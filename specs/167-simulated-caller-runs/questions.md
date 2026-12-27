@@ -64,7 +64,7 @@ Scope, premises and consequences: Runs with simulated callers. Decides whether a
 
 ## Q3: Cancelled or stopped runs
 
-**Question:** What should **Latest run** and the callers list show after a run was cancelled or stopped early? (FR-015, FR-016)
+**Question:** What should "Latest run" and the callers list show after a run was cancelled or stopped early? (FR-015, FR-016)
 
 Why it matters: What has finished stays, but a partial run says little about all callers. A run also stops by itself when another version goes live.
 
