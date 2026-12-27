@@ -11,7 +11,7 @@ ledger, not here. The gates need the failing test and the fix as two tasks.
 
 **Independent test**: The regression test of T001.
 
-- [ ] T001 [US1] Reproduce `FR-009` with `code/management/tests/browser/test_display.py::test_checks_run_on_time_while_the_page_keeps_rendering`; expected failure: no check has run after 60 seconds, because each render started the timer again; fix task T002
+- [X] T001 [US1] Reproduce `FR-009` with `code/management/tests/browser/test_display.py::test_checks_run_on_time_while_the_page_keeps_rendering`; expected failure: no check has run after 60 seconds, because each render started the timer again; fix task T002
   Add the two checks to `code/management/tests/gallery.py` and the test to `code/management/tests/browser/test_display.py`, and name it in `docs/testing.md` (SC-001).
 - [ ] T002 [US1] Fix `FR-009` in `code/management/management_app/components/configuration_graph.py`; rerun `code/management/tests/browser/test_display.py::test_checks_run_on_time_while_the_page_keeps_rendering`
   Change `CallerInterval` as the plan describes (FR-001 to FR-003).
