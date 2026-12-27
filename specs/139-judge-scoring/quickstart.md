@@ -4,10 +4,11 @@ Everything runs locally with in-memory containers and a stand-in for the model. 
 
 ```bash
 cd code/backend
-uv run --locked pytest tests/contract/test_judge_endpoint.py tests/contract/test_judge_vector.py
+uv run --locked pytest tests/unit/test_judging.py tests/contract/test_judge_endpoint.py tests/contract/test_judge_vector.py
 cd ../management
 uv run --locked pytest tests/integration/test_judging.py tests/integration/test_evaluation_runs.py \
-  tests/contract/test_judge_vector.py tests/unit/test_judges_state.py tests/integration/test_live_composition.py
+  tests/contract/test_judge_vector.py tests/unit/test_judges_state.py tests/unit/test_evaluation_models.py \
+  tests/integration/test_live_composition.py
 uv run --locked pytest tests/browser/test_judges.py
 ```
 

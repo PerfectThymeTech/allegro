@@ -5,8 +5,8 @@ awaiting: agent
 clarify: passed
 clarify_rounds: 1
 plan: done
-tasks: pending
-analyze: pending
+tasks: done
+analyze: in-progress
 analyze_passes: 0
 accepted_risks: 0
 approval: pending
@@ -51,3 +51,4 @@ as a person's answer or approval.
 - 2026-12-27 — agent decision Q7: Correct handover fails when the tested revision has no expected agent — a missing specialist is what the rule should find
 - 2026-12-27 — agent decision Q8: runs without remembered judges are not scored — no environment has any
 - 2026-12-27 — clarify passed after 1 round(s); fresh scan found no remaining questions
+- 2026-12-27 — plan and tasks written: 11 tasks; agent decision (visual): Try it as third column, one diagram — as in the spec
