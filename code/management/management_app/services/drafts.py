@@ -29,6 +29,7 @@ from management_app.services.configuration_validation import (
 )
 from management_app.services.draft_changes import COLLECTIONS, compare, reconcile
 from management_app.services.graph_view import unreachable
+from management_app.services.issue_wording import named
 from management_app.services.notifications import (
     Sender,
     send_decided,
@@ -46,6 +47,7 @@ from management_app.services.release_approval import (
 from management_app.services.test_revisions import checked_graph
 
 COMMON = {"operation", "version", "liveEtag", "action"}
+PUBLISH = COMMON | {"draftId"}
 RECOVERY_LIMIT = 8
 DELIVERY_SECONDS = 2
 
@@ -183,8 +185,14 @@ class DraftService:
             ],
         }
 
-    async def review(self, scope: DraftScope) -> Document:
+    async def review(self, scope: DraftScope, shown: tuple[str, str] | None = None) -> Document:
+        """Check the user's open draft, or only the one with the shown ID and version."""
         view = await self.repository.load(scope)
+        if shown is not None:
+            draft_id, version = shown
+            if draft_id != view.draft_id:
+                raise DraftConflict
+            self.repository.check_version(view, version)
         body = self.response(view)
         conflicts: Document = {}
         if body["updateRequired"]:
@@ -309,11 +317,13 @@ class DraftService:
     async def publish(
         self, scope: DraftScope, command: Document, *, if_match: str, confirmed: bool
     ) -> tuple[Document, bool]:
-        if command.keys() - {"note"} != COMMON or not all(
+        if command.keys() - {"note"} != PUBLISH or not all(
             isinstance(v, str) for v in command.values()
         ):
             raise ValueError("invalid_command")
         view = await self.repository.load(scope)
+        if command["draftId"] != view.draft_id:
+            raise DraftConflict
         self.repository.check_version(view, command["version"], reviewed=True)
         if (
             command["liveEtag"] != if_match
@@ -405,7 +415,10 @@ class DraftService:
                 raise ValueError("invalid_command")
             issues = self.repository.writer.validator.validate(graph, previous_revision=view.base)
             if issues:
-                raise ConfigurationRejected(issues)
+                # The page doesn't know the configuration that an update makes, so name its items.
+                raise ConfigurationRejected(
+                    named(issues, graph) if action == "draft.update" else issues
+                )
             whole = command.get("target") == "all"
             receipt = await self.repository.commit(
                 view,

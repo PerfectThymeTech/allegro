@@ -5,7 +5,7 @@ import asyncio
 import httpx
 import pytest
 
-from tests.unit.test_draft_review_state import MINE, THEIRS, VIEW, drain, opened
+from tests.unit.test_draft_review_state import CHECK, MINE, THEIRS, VIEW, drain, opened
 from tests.unit.test_release_card_state import Card, checked
 
 THEIR_DETAIL = f"/draft/v1/drafts/{THEIRS['id']}"
@@ -86,7 +86,7 @@ def test_unsaved_edits_stop_a_request(page):
 def test_a_request_is_sent_once_with_the_checked_version(page):
     page.start(**approval("none"))
     assert page.card.request_reason == ""
-    page.answers["/draft/v1/review"] = checked(**approval("requested"))
+    page.answers[CHECK] = checked(**approval("requested"))
     page.request()
     assert page.commands == [VIEW | {"action": "request-review"}]
     assert page.card.status == "Review requested." and page.card.request_reason
@@ -97,7 +97,7 @@ def test_a_request_is_sent_once_with_the_checked_version(page):
 def test_an_unclear_request_is_read_and_not_sent_again(page, answer):
     page.start(**approval("none"))
     page.put = answer
-    page.answers["/draft/v1/review"] = checked(**approval("requested"))
+    page.answers[CHECK] = checked(**approval("requested"))
     page.request()
     assert len(page.commands) == 1 and page.card.refusal
     assert page.state.approval["state"] == "requested"
