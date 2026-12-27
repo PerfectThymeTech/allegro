@@ -1,13 +1,13 @@
 ---
 feature: 318-datasets-audio-cases
 issue: 318
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 1
 plan: done
 tasks: done
-analyze: in-progress
-analyze_passes: 1
+analyze: passed
+analyze_passes: 2
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -60,3 +60,5 @@ as a person's answer or approval.
 - 2026-12-27 — spec changed by A2, A3, A5 and A6; clarify, plan and tasks reopened for a rescan
 - 2026-12-27 — clarify passed again after the spec change of pass 1; fresh scan of all categories found no remaining questions
 - 2026-12-27 — plan and tasks checked again against the changed spec; both already contain the fixes of pass 1
+- 2026-12-27 — analyze pass 2 at 46fb9c5, complete, with the same independent review: A1 to A6 are fixed, no new finding; 12 of 12 requirements have a task, 4 tasks in 4 phases, no size limit exceeded
+- 2026-12-27 — analyze passed after 2 pass(es); waiting for approval (Q9), which also asks to defer the independent security and privacy reviews to #273

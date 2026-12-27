@@ -1,89 +1,42 @@
 ---
 feature: 318-datasets-audio-cases
-gate: clarify
-round: 1
-status: answered
-presentation_id: P318C1
+gate: analyze
+round: 2
+status: open
 ---
 
-# Open questions: clarify round 1
+# Open questions: approval
 
-Presentation ID: **P318C1**. The questions belong to the [specification](spec.md) at `7815d607`.
+The analysis found nothing open. Only the approval is missing. Answer in one pull request
+comment, for example `@copilot Q9: A`, or `@copilot Q9: B` followed by the changes you want.
 
-All three questions are answered. The answers are under [Settled](#settled) and in the
-[specification](spec.md#clarifications).
+The answers to clarify round 1 are in the [specification](spec.md#clarifications) and in
+[the earlier version of this file](https://github.com/PerfectThymeTech/allegro/blob/46fb9c5fbbe425a4cfa2feb598b029d200233b79/specs/318-datasets-audio-cases/questions.md).
 
-## Ready
+## Q9: Implementation approval
 
-## Q1: Transcript
+**Question:** Do you approve the spec, plan and tasks at `46fb9c5` for implementation, and defer the independent security and privacy reviews to #273, to be done before the evaluation setting is first switched on? Approving also confirms the rollback limit (once a clip has been saved, don't go back to an image from before this change, because it can't read that dataset version) and these agent decisions: Q4 and Q5: `CALLER_EVALUATION_STORAGE` accepts the address of the storage as a second value, which switches audio on, while `enabled` stays without audio (the app doesn't know the address today, and you wanted no new setting); Q6: if audio is switched off or the change is reverted, the operator deletes unused clips by hand within the same 24 hours, with steps in the runbook (the app can't reach the storage then); Q7: the page's state on the server keeps the clip's id, duration and digest, never the audio (otherwise a lost answer could save a case twice); Q8: each turn of a refused import line is checked on its own (otherwise an empty turn hides a secret in another one); Layout: play button at the right edge of the case row, duration beside the name, clip before transcript in the form (fits the existing rows); Upload: the file is sent when it is chosen, two at a time, for at most 4 minutes (the editor learns about a wrong file before typing); Time limits: a clip can be saved for 20 hours and is deleted after 22 to 23 hours if unused (the gap protects a clip that is being saved); Playback: no audit entry for each playback, unlike test recordings (the clips are made up).
 
-**Question:** How does an editor type the transcript of a clip? (FR-001)
+Why it matters: Implementation starts automatically once you approve. All checklist items are checked.
 
-Why it matters: Ten minutes of speech can be longer than one block of text may be.
-
-**Recommended:** Option A: The editor types everything once, and the transcript of a 10-minute clip fits.
-
-| Option | Description |
-| --- | --- |
-| A | One line for each thing the caller says. These lines take the place of the typed caller turns. |
-| B | One block of text of up to 4,096 bytes, next to the typed caller turns, which stay required. |
-| Short | Another short answer (up to five words) |
-
-Depends on: none. Covers: [FR-001](spec.md#functional-requirements).
-Scope, premises and consequences: The form and the content of an audio case. A turn of a text case holds up to 4,096 bytes, and a case holds up to 50 turns. Decides what the form asks for and how long a transcript can be.
-
-## Q2: Number of cases left out
-
-**Question:** Where do people see how many audio cases a test run leaves out, as long as no page starts runs? (FR-009)
-
-Why it matters: The issue wants the page to say the number before the start, but that page doesn't exist yet.
-
-**Recommended:** Option A: People see the number right away, and #169 has nothing to change in the engine.
+**Recommended:** Option A: The analysis found nothing open, and no environment has the evaluation setting on.
 
 | Option | Description |
 | --- | --- |
-| A | On the Datasets page now, in the details of a dataset with audio cases. The run engine also reports the number, so that #169 can show it before the start. |
-| B | Only the run engine reports it now. People see it when #169 adds its page. |
-| Short | Another short answer (up to five words) |
+| A | Approve and defer both reviews to #273: start implementation |
+| B | Request changes (describe them, or name an agent decision to overturn) |
 
-Depends on: none. Covers: [FR-009](spec.md#functional-requirements).
-Scope, premises and consequences: The page text about audio cases that a run leaves out. No page starts test runs yet; the Quality page of #169 will. Decides whether the number is visible now or only with #169.
+**What to know before approving**
 
-## Q3: Datasets with only audio cases
+- **Two findings were rated HIGH by the independent design review**, and MEDIUM by me. Both are
+  fixed, and its second pass found nothing new. The first is Q6: the plan left unused clips in
+  the storage after audio was switched off. Now deleting them is a required step, but a person
+  has to do it. The second is Q7: a lost answer could have looked like a conflict.
+- **Not tested yet:** whether the Azure ingress lets a 30 MB request through. Terraform sets no
+  limit. #273 tries it in `int`.
 
-**Question:** What happens when a run includes a dataset that has only audio cases? (FR-009)
-
-Why it matters: A run can include many datasets at once.
-
-**Recommended:** Option A: The Quality page will run all datasets at once, and one dataset with only audio cases shouldn't block the rest.
-
-| Option | Description |
-| --- | --- |
-| A | The run leaves this dataset out and counts its cases as left out. It is refused only when no text case is left at all. |
-| B | The whole run is refused, and the message names the dataset. |
-| Short | Another short answer (up to five words) |
-
-Depends on: none. Covers: [FR-009](spec.md#functional-requirements).
-Scope, premises and consequences: Runs with one or more datasets without a text case that could run. A run can include several datasets. A dataset with a typed case for voice only is still refused, as decided for #126. Decides whether one dataset with only audio cases can stop the run of all the others.
-
-## Blocked
-
-None.
-
-## Settled
-
-Copilot answered under the
-[standing instruction](https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685),
-not @marvinbuss personally.
-
-- **Q1**: A, one line for each thing the caller says ([answer](https://github.com/PerfectThymeTech/allegro/pull/441#issuecomment-8116709307))
-- **Q2**: A, in the details of the dataset and in the estimate of a run ([answer](https://github.com/PerfectThymeTech/allegro/pull/441#issuecomment-8116709307))
-- **Q3**: A, the run leaves the dataset out and counts its cases ([answer](https://github.com/PerfectThymeTech/allegro/pull/441#issuecomment-8116709307))
-
-## Presentation
-
-For the agent that reads the answers:
-
-```json
-{"gate": "clarify", "revision": "commit:7815d607b701691d96423945324f5546b27fdf7c", "presentation_id": "P318C1", "ready_ids": ["Q1", "Q2", "Q3"], "prior_ids": []}
-```
+**What the deferral means:** the server starts to accept an untrusted file and to store voices,
+so an independent security owner and a privacy owner have to review the design. This moves to
+#273, before the evaluation setting is first switched on. A maintainer has to make sure that #273
+lists both reviews. The [plan](plan.md#review-deferral) has the reasons and the owners. The code
+and spec reviews of this pull request and CodeQL aren't deferred.
