@@ -132,6 +132,9 @@ there, the page says so and selects the live one.
 Datasets reads the [Evaluation Module](architecture.md#evaluation-module) directly, without an
 endpoint. `state/datasets.py` holds the rows and the selection, saves changes and opens versions, and
 `pages/datasets.py` shows them.
+`state/datasets_coverage.py` counts the cases per scenario and source for the Coverage card in
+`components/datasets_coverage.py`. It reads only the scenario names, with one more query in the
+background, and stops waiting after 2 seconds. If that fails, only the card shows an error.
 The address names the selected dataset. Because `returnTo` carries no query, the browser tab keeps
 a linked dataset's ID, and nothing else, until sign-in is done. The navigation shows the number of
 datasets that the app read last, and no number before the first read. Without the evaluation
@@ -591,7 +594,7 @@ as invalid data: show a safe error, not the input, a clamped value or fabricated
 | `stacked_area`, `legend` | At least two time labels and two `(name, tone, counts)` series with one nonnegative integer per time. Supply `title`, `subtitle` and an image `summary` including the combined peak. The header legend takes the two `(name, tone)` pairs in lower/total line order (solid/dashed). The marker shows the first maximum sum unless `peak_index` selects another tied maximum. |
 | `percentage_bars` | A group `name` and independent `Share(label, percent, tone, warning)` rows in 0–100. Give `warn` rows visible warning text. Shares are not renormalised. |
 | `percentile_meters` | A group `name`, `(label, value)` pairs, a positive `target` and shared `unit`. The meter and marker use the same scale. Only values strictly above target say “over target”. |
-| `heatmap` | A table `name`, row labels, `(label, tone)` columns and a rectangular grid of nonnegative integer counts. Zero has a dashed outline and “No cases yet” as tooltip and accessible text. |
+| `heatmap` | A table `name`, row labels, `(label, tone)` columns and a rectangular grid of nonnegative integer counts. Zero has a dashed outline and “No cases yet” as tooltip and accessible text. Rows and counts can both be state variables instead; that state then keeps the grid rectangular. |
 | `confusion_matrix` | A table `name`, two judge rows and two people columns in matching outcome order, plus 2×2 counts. Diagonal cells say “agree”; other cells say “disagree”. |
 | `waterfall` | Ordered `WaterfallStep(label, start, duration, tone, nested)` intervals, `total_label`, positive `elapsed` and `unit`. Intervals must fit within elapsed time. Overlaps and zero durations are valid; nested work is labelled and indented, not added to elapsed time. |
 | `sequence_bar` | Consecutive `(label, duration, tone)` steps, `total_label` and `unit`. Durations are nonnegative with a positive sum. Dividers separate segments; the ordered legend retains zero steps. |

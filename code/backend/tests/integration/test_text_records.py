@@ -17,6 +17,8 @@ from caller_runtime.services.conversation_policy import ConversationPolicy
 from caller_runtime.services.record_queries import live
 from caller_runtime.services.record_writer import Observer, RecordWriter
 from caller_runtime.services.text_conversation import TurnRecording
+from caller_runtime.services.turn_timing import TurnTiming
+from tests.contract.test_record_reads import read_latency
 from tests.contract.test_text_endpoint import (
     admission_case as admission_case,
 )
@@ -39,8 +41,10 @@ from tests.contract.test_text_endpoint import (
     text_execution_case as text_execution_case,
 )
 from tests.doubles import parse_sse
+from tests.integration.test_turn_timing import clock as clock
+from tests.integration.test_turn_timing import slow_model
 from tests.record_doubles import RecordStore
-from tests.unit.test_record_writer import start, worker
+from tests.unit.test_record_writer import start, waits, worker
 
 
 @pytest.fixture
@@ -105,6 +109,51 @@ def test_routed_answer_and_goodbye_have_distinct_outcomes(endpoint):
     endpoint.client.portal.call(endpoint.runtime.records.flush)
     assert len(endpoint.records._versions[goodbye]) == 2
     assert endpoint.runtime.records.counts["late"] == 1
+
+
+@pytest.mark.parametrize("endpoint", [RecordStore()], indirect=True)
+def test_reply_time_counts_answered_turns_but_no_greeting_or_failure(endpoint):
+    records = endpoint.records._container.records
+
+    def flushed(response):
+        key = identifier(response)
+        endpoint.client.portal.call(endpoint.runtime.records.flush)
+        return key
+
+    greeted = flushed(open_conversation(endpoint, 1))
+    assert "latency" not in records[greeted]
+    writes = len(endpoint.records._versions[greeted])
+    # The conversation goes on; its greeting never becomes a turn.
+    endpoint.clock.advance(1)
+    assert flushed(endpoint.post(2, conversationId=greeted)) == greeted
+    assert waits(records[greeted]) == {"reply": (1, 0)}
+    assert len(endpoint.records._versions[greeted]) == 2 * writes
+    endpoint.clock.advance(1)
+    endpoint.controls["oversized"] = True
+    assert flushed(endpoint.post(3, conversationId=greeted)) == greeted
+    assert records[greeted]["failedTurns"]
+    assert waits(records[greeted]) == {"reply": (1, 0)}
+
+
+@pytest.mark.parametrize("endpoint", [RecordStore()], indirect=True)
+def test_a_known_text_wait_is_read_back(endpoint, text_execution_case, clock, monkeypatch):
+    received = TurnTiming.text_received
+
+    def admitted(timing, at):
+        # The request arrived half a second before it was admitted.
+        clock.now = at + 0.5
+        received(timing, at)
+
+    monkeypatch.setattr(TurnTiming, "text_received", admitted)
+    slow_model(text_execution_case[-1], clock, 1.2)
+    key = identifier(endpoint.post(1))
+    assert len(endpoint.requests) == 1
+    # From the request to the completed reply.
+    wait = pytest.approx(1700, rel=0.1)
+    assert read_latency(endpoint, key) == {
+        "audible": None,
+        "reply": {"turns": 1, "estimated": 0, "p50Ms": wait, "p95Ms": wait},
+    }
 
 
 @pytest.mark.parametrize("endpoint", [RecordStore()], indirect=True)
