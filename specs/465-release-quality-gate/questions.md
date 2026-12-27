@@ -1,66 +1,38 @@
 ---
 feature: 465-release-quality-gate
-gate: clarify
-round: 1
-status: answered
-presentation_id: P465-C1
+gate: analyze
+round: 2
+status: open
 ---
 
-# Open questions: clarify round 1
+# Implementation approval
 
-Two decisions need a person. Answer in one pull request comment that starts with `@copilot`, for example:
+The analysis took three passes, and the last one found nothing left to fix. Answer in one pull request
+comment, for example `@copilot Q6: A`. The answered first round is in
+[`bbfe774`](https://github.com/PerfectThymeTech/allegro/blob/bbfe7745c9c23e47bc52962795d177639ca8540c/specs/465-release-quality-gate/questions.md).
 
-`@copilot P465-C1 Q1: A, Q2: yes`
+## Q6: Implementation approval
 
-`Q2: yes` or `Q2: recommended` accepts the recommendation. You can also write a different answer of at most five words. Questions you leave out stay open. In a live agent session, answer in chat.
+**Question:** Do you approve the spec, plan and tasks at `f559527` for implementation once #466 is on `main`, and defer two independent reviews to #273: the security review of the check on publishing, and the privacy review of the places that now show results of a draft? Approving also confirms these agent decisions: Look: the result is a row above the publish button, and "Last result" is the last labeled row of a dataset (as in the issue's image); Q3: Needs attention gets one line that names the live version, the draft or both (each rule there gives one line); Q4: reading a result may take 5 seconds, then it counts as not readable (a slow storage must not hold up a publish or the Overview); Q5: a damaged result comes before a cancelled or stopped run, and Releases shows numbers only for passed and failed (as on the Quality page and in FR-001). It also confirms the fix of C1, the only finding rated HIGH: the notification task now names every field of the data model with its rule (wording only).
 
-Presentation **P465-C1**, for the spec at [`8fbbc60`](https://github.com/PerfectThymeTech/allegro/blob/8fbbc6093cf91b66839c9db9d81a90185516bff0/specs/465-release-quality-gate/spec.md):
+Why it matters:
 
-```json
-{"gate": "clarify", "revision": "commit:8fbbc6093cf91b66839c9db9d81a90185516bff0", "presentation_id": "P465-C1", "ready_ids": ["Q1", "Q2"], "prior_ids": []}
-```
+- **After publishing Draft R14, R14 is "Not run"** until someone runs it again. Publishing can raise the
+  format version of the content, and then the same content gets another fingerprint. Comparing the
+  fingerprint isn't enough, so this part is left out, as you asked for that case.
+- **The gate can't be required in the live app yet.** It has no drafts, and the console refuses to start
+  with the setting until it has them.
+- **Where the gate is required, only "passed" publishes.** "No verdict", a result that can't be read and a
+  cancelled newest run all block, also when an earlier run passed. If the storage of the results is
+  down, nobody can publish until it is back or the setting is removed.
+- **Older pages and the default prompts command can't publish there,** because they publish without a draft.
+- **Until both reviews are recorded in #273,** nobody may require the gate or switch the evaluation setting
+  on in an environment. No environment does either today.
 
-## Ready
-
-## Q1: Publishing without a draft
-
-**Question:** Where the gate is required, does the server also refuse a publish that doesn't come from a draft? (FR-010)
-
-Why it matters: The older editing pages and the command for the default prompts publish without a draft. Such content can't be tested before it is live, so it never has a result. If these ways stay open, anyone who may publish can go around the gate.
-
-**Recommended:** Option A: it is the rule that #355 already uses for the approval of a second person, and it leaves no way around the gate. The downside: the gate can't be required in the live app until it has drafts.
-
-| Option | Description |
-| --- | --- |
-| A | Yes, every one except the first configuration of a new environment. The console doesn't start if the gate is required while drafts are off |
-| B | No. Only publishing a draft is checked; the older pages and the command publish without a result |
-| C | Yes, but the default prompts command may still publish without a result |
-| Short | Provide a different short answer (at most 5 words) |
-
-Depends on: none. Covers: [FR-010](spec.md#functional-requirements).
-Scope, premises and consequences: Only environments that require the gate; none does with this change. Only a draft or the live version can be run. With A and C, going back to earlier content in an emergency needs a draft and a passed run first.
-
-## Q2: A run that stops on its own
-
-**Question:** Does the editor get a notification when their run stops before its end without anyone cancelling it? (FR-013)
-
-Why it matters: A run stops, for example, when another version goes live during a run on the live version, or after 24 hours. It has no result then. The issue only names a finished run, so the editor could wait for a message that never comes.
-
-**Recommended:** Option A: the editor waits for this run and has to start it again. It needs only a second wording of the same notification.
+**Recommended:** Option A: the design is checked against the code of #466, it is off everywhere, and removing the setting ends it.
 
 | Option | Description |
 | --- | --- |
-| A | Yes: "Quality run stopped", with the reason and without a result |
-| B | No. Only a finished run sends one; the Quality page shows the stop |
-| Short | Provide a different short answer (at most 5 words) |
-
-Depends on: none. Covers: [FR-013](spec.md#functional-requirements).
-Scope, premises and consequences: Quality runs only. A run that someone cancels sends no notification in either case.
-
-## Blocked
-
-None.
-
-## Settled
-
-None.
+| A | Approve: start implementation once #466 is on `main`, and defer both reviews to #273 |
+| B | Request changes: describe them, or name an agent decision to overturn |
+| C | Do both reviews first, then start implementation |

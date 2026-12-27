@@ -1,13 +1,13 @@
 ---
 feature: 465-release-quality-gate
 issue: 465
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 1
 plan: done
 tasks: done
-analyze: in-progress
-analyze_passes: 2
+analyze: passed
+analyze_passes: 3
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -55,3 +55,5 @@ as a person's answer or approval.
 - 2026-12-27 — analyze pass 1, no choice in it: C1 HIGH, the notification task cites every constrained field of the data model; U2 LOW, the plan says where the role and the owner are checked before the reader; C2 LOW, the quickstart runs the tests of runs and live composition; C3 LOW, the publish task names the job that runs the Terraform assertion
 - 2026-12-27 — agent decision Q5 (I1, MEDIUM; I2, LOW): the reader names a damaged result before a cancelled or stopped run, and the review gives numbers only for passed and failed — the first is the order of the Quality page (FR-002), the second is what FR-001 asks for
 - 2026-12-27 — analyze pass 2: 0 CRITICAL, 0 HIGH, 1 MEDIUM, 1 LOW, both settled as Q5 in the data model and the contract; plan and tasks checked again, no change needed
+- 2026-12-27 — analyze passed after 3 pass(es) at f559527; waiting for approval. main with 462 is merged and doesn't touch the design
+- 2026-12-27 — approval asked as Q6, with the agent decisions (visual), Q3, Q4 and Q5, the fix of the HIGH finding C1 and the deferral of two independent reviews to issue 273
