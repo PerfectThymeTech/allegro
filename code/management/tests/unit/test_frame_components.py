@@ -23,6 +23,7 @@ def test_test_route_shows_the_lab_only_in_v2(name):
     from management_app.management_app import create_app, export_app
     from management_app.pages.test_console import test_console_content
     from management_app.pages.test_lab import lab_content
+    from management_app.state.save_case import SaveCaseState
     from management_app.state.test_console import TestConsoleState
     from management_app.state.test_session import TestSessionState
 
@@ -31,7 +32,7 @@ def test_test_route_shows_the_lab_only_in_v2(name):
     assert (page.route, page.access, page.aliases) == ("/test", "test", ("/configuration/test",))
     content = lab_content if registry.v2 else test_console_content
     enter = TestConsoleState.enter_view
-    on_load = [enter, TestSessionState.enter] if registry.v2 else enter
+    on_load = [enter, TestSessionState.enter, SaveCaseState.offer] if registry.v2 else enter
     assert page.bind(registry) == (content, on_load)
     assert registry.return_path("/test?lab=true") is None
     assert registry.return_path("/test#lab") is None
@@ -72,7 +73,7 @@ def test_lab_guards_the_entire_workspace_and_keeps_the_composer_before_the_tabs(
     assert guard["cond_state"] == str(TestConsoleState.authorized)
     denied = str(guard["false_value"])
     assert "Unavailable" in denied and "New session" not in denied and "test-text" not in denied
-    header, notes, _, _, _, grid = guard["true_value"]["children"]
+    header, _, notes, *_, grid = guard["true_value"]["children"]
     assert '"Test Lab"' in str(header) and '"aria-label":"New session"' in str(header)
     assert 'id:"test-revision-choice"' in str(header) and 'id:"test-revision-notes"' in str(notes)
     conversation, panel = map(str, grid["children"])
@@ -467,7 +468,7 @@ def test_candidate_export_binds_canonical_pages_and_redirects_without_probes():
     for entry in V2.pages:
         route = pages[entry.route.lstrip("/") or "index"]
         assert route.title == "Allegro Console"
-        if entry.id in {"overview", "conversations"}:
+        if entry.id == "overview":
             assert route.on_load is None, "Reads must not start before the access gate"
         else:
             assert route.on_load is not None
