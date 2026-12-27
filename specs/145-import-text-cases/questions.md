@@ -2,7 +2,7 @@
 feature: 145-import-text-cases
 gate: clarify
 round: 1
-status: open
+status: answered
 presentation_id: P145C1
 ---
 
@@ -37,6 +37,8 @@ Why it matters: Example: a dataset has 180 cases and the file has 50 good ones. 
 | Short | A different short answer (5 words at most) |
 
 Depends on: none. Covers: [FR-006](spec.md#functional-requirements).
+**Answer:** A, refuse the import and say how many cases still fit ([comment](https://github.com/PerfectThymeTech/allegro/pull/422#issuecomment-8110628738)). Decided by Copilot under the standing instruction in #176.
+
 Scope, premises and consequences: Applies to both limits of a version, 200 cases and 1 MB. A file that alone has more than 200 cases or 1 MB is always refused, as the issue says.
 
 ## Q2: Same name in upper and lower case
@@ -54,6 +56,8 @@ Why it matters: If they count as the same, the second line is a problem and isn'
 | Short | A different short answer (5 words at most) |
 
 Depends on: none. Covers: [FR-005](spec.md#functional-requirements).
+**Answer:** A, they are the same name ([comment](https://github.com/PerfectThymeTech/allegro/pull/422#issuecomment-8110628738)). Decided by Copilot under the standing instruction in #176.
+
 Scope, premises and consequences: Applies within the file and against the dataset. Spaces around a name never count. Cases that are already stored don't change.
 
 ## Blocked

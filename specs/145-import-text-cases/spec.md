@@ -42,6 +42,17 @@ Acceptance scenarios: check a file; problems by line; import all or only the goo
 Visual decision: a secondary **Import** button to the left of **New dataset**; the dialog reads top to bottom: dataset, file and template, number of ready cases, problems and warnings, actions; the number of ready cases stands out first
 Diagram decision: not required
 
+### Session 2026-12-27
+
+Copilot answered under the standing instruction in
+[#176](https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685), not
+@marvinbuss personally: [P145C1 answers](https://github.com/PerfectThymeTech/allegro/pull/422#issuecomment-8110628738).
+
+- Q1: What happens when the dataset has no room for all good cases of the file? → A: Refuse
+  the import and say how many cases still fit (FR-006).
+- Q2: Do two case names that differ only in upper and lower case count as the same name? → A:
+  Yes, they are duplicates (FR-005).
+
 ## User Scenarios & Testing
 
 ### User Story 1 - Import many cases at once (Priority: P1)
@@ -96,6 +107,8 @@ An editor downloads a template and fills it in.
 - A line that isn't valid, has an unknown or repeated field, or has text that looks like
   a secret: this line is a problem, and the other lines are still checked.
 - Another dataset is chosen after the check: the file is checked again for that dataset.
+- The dataset has no room for all good cases: nothing can be imported, and the dialog says
+  how many still fit. The editor shortens the file or chooses another dataset.
 - An older version is open: the import adds to the latest version.
 - There is no dataset yet: there is no **Import**, because there is nothing to add to.
 - The live revision can't be read: the dialog says that the agents weren't checked and
@@ -119,11 +132,12 @@ An editor downloads a template and fills it in.
   cases and list each problem with its line, field and reason, in the order of the file.
   Apply every rule that saving applies, including the one for text that looks like a secret.
 - **FR-005 Names**: A case name that the dataset or an earlier good line already has is a
-  problem. [NEEDS CLARIFICATION: Q2, whether names that differ only in upper and lower case
-  count as the same]
+  problem. Names that differ only in upper and lower case, or in the spaces around them,
+  are the same.
 - **FR-006 Limits**: Refuse a file of more than 1 MB, one that isn't UTF-8 and one with more
   than 200 cases, and name the limit. A dataset holds at most 200 cases and 1 MB per version.
-  [NEEDS CLARIFICATION: Q1, what happens when the good cases don't all fit into the dataset]
+  If the good cases don't all fit, the import is refused, and the dialog says how many of
+  them, counted from the top of the file, still fit.
 - **FR-007 Agents**: An expected agent that isn't in the live revision is a warning, not a problem.
 - **FR-008 Save**: After the editor confirms, add all good cases in the order of the file as
   exactly one new version, and name that version in a message. The button says how many
