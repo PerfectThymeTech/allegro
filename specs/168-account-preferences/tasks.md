@@ -32,7 +32,7 @@ Independent test: compare a long table and every v2 page in both densities, wide
 
 ## Phase 4: Documentation
 
-- [ ] T004 Describe the preferences, the one way to show a time, the UTC days of the Overview, the vertical tokens and that copied and exported values stay in UTC (FR-006) in `docs/management-frontend.md`, and correct its sentences that say v2 times are UTC.
+- [X] T004 Describe the preferences, the one way to show a time, the UTC days of the Overview, the vertical tokens and that copied and exported values stay in UTC (FR-006) in `docs/management-frontend.md`, and correct its sentences that say v2 times are UTC.
   Check: `ci.py check` passes, including the documentation check.
 
 ## Dependencies and implementation strategy

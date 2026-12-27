@@ -296,8 +296,36 @@ Use **Skip to content** to bypass navigation. Above 1180 px the sidebar shows pe
 groups and links. From 768 to 1180 px, focus or hover over a rail icon for its name. Below
 768 px open **Menu**; selecting a page focuses content and Escape returns to the opener.
 The tenant hides before the environment and page on narrow screens. Open the account menu
-with Enter or Space, then use the arrow keys for **Profile** (read-only) or **Sign out**.
-Escape closes the menu or profile and restores focus.
+with Enter or Space, then use the arrow keys for the preferences, **Profile** (read-only) or
+**Sign out**. Escape closes the menu, the list of time zones or the profile and restores focus.
+
+The account menu holds three preferences, each with the current choice marked:
+
+| Preference | Choices | Without a choice | Entry in `localStorage` |
+|---|---|---|---|
+| **Theme** | Light, Dark, Match system | Match system | `theme` |
+| **Time zone** | Browser, UTC, or one from a searchable list | The browser's zone | `caller-time-zone` |
+| **Density** | Comfortable, Compact | Comfortable | `caller-density` |
+
+A choice applies at once, without a reload, and unsaved input stays. It belongs to the browser,
+not to the user: it survives signing out and is never sent to the server or logged. An entry with
+an unknown value is removed and its default applies; the other choices stay. If the browser
+refuses to store a choice, the choice lasts until the reload.
+
+The script in `components/preferences.py` reads and checks the entries in the document head,
+before the first paint, and sets `data-time-zone` and `data-density` on `<html>`. Other code reads
+only these attributes; a missing one stands for the default. The legacy shell doesn't load the
+script, so it keeps the browser's zone and today's spacing.
+
+```mermaid
+flowchart LR
+    Menu[Account menu] -->|choice| Script[Script in the head]
+    Stored[Browser storage] -->|on load| Script
+    Script -->|choice| Stored
+    Script --> Zone[data-time-zone] --> Times[Shared time components]
+    Script --> Density[data-density] --> Tokens[Vertical spacing tokens]
+    Menu -->|theme| Mode[Reflex colour mode]
+```
 
 ### Judges
 
@@ -409,12 +437,13 @@ refresh counts as failed.
 
 The **Conversations** and **Resolved by agents** cards (`components/overview_kpis.py`) follow the
 time range in the header. `OverviewKpiState.range` holds the choice for the browser tab, and later
-cards read it there. All times are UTC:
+cards read it there. The days are UTC days, whatever time zone a person chooses, and **Voice and
+text** says so. Its clock times follow the [chosen zone](#header-sidebar-and-account-menu).
 
 | Range | Period | Compared with | One point of the line |
 |---|---|---|---|
 | 1 h | The last 60 minutes | The 60 minutes before | 5 minutes |
-| 24 h | Today since 00:00 | Yesterday up to the same time | 1 hour |
+| 24 h | Today since 00:00 UTC | Yesterday up to the same time | 1 hour |
 | 7 days | Today and the six days before | The same stretch one week earlier | 1 day |
 
 - **Resolved by agents** is the share of ended conversations whose recorded outcome is Resolved.
@@ -422,7 +451,7 @@ cards read it there. All times are UTC:
 - Every console test counts, because all conversations are console tests today.
 - `services/overview_kpis.py` checks the editor or tester role on each read and checks it again if
   the caller waited for a shared result. Results are kept for 60 seconds and shared between users.
-  Only counts, shares and the line reach the browser. Just after midnight, **Conversations today**
+  Only counts, shares and the line reach the browser. Just after midnight UTC, **Conversations today**
   can therefore show the day before for up to a minute.
 - An open, visible page refreshes the cards every 60 seconds. A hidden page waits until it is
   visible again.
@@ -479,7 +508,8 @@ of an unreachable conversation service. Editors find these details in the Servic
 
 Editors and testers look back at running and past conversations, newest first, 50 rows at a time
 up to 1,000. The page shows events, timings and outcomes only; it never shows what was said, tool
-arguments or results, or who called. Times are in UTC.
+arguments or results, or who called. Times are in the
+[chosen zone](#header-sidebar-and-account-menu), which the heading of the first column names.
 
 - **Search** offers agents and tools of the published revision; pick one to filter by it. A
   complete conversation id is searched at once in the last 30 days, without the other filters.
@@ -672,11 +702,23 @@ row disappears. Focus stays in the browser, independent of selection.
 ### Time and events
 
 Pass an offset-bearing ISO instant to `time_display`. The initial `–` stays for missing or
-invalid values. After hydration the browser uses its local zone, 24-hour time (`minute` or
-`second`), short `date` (year only outside the current local year), `recent` (the time today,
-otherwise the date) and short `zone` (otherwise
-the UTC offset at that instant). Status uses `stamp` for every timestamp, for example
-`11 Nov, 11:00:00 CET`. Supply `timeline` events in reading order; mark elapsed labels such
+invalid values. After hydration it uses the [chosen zone](#header-sidebar-and-account-menu), by
+default the browser's, and 24-hour time. The modes are `minute` or `second`, short `date` (year
+only outside the current year), `datetime` (for example `11 Nov, 11:00`), `recent` (the time
+today, otherwise the date) and short `zone` (otherwise the UTC offset at that instant). Status
+uses `stamp` for every timestamp, for example `11 Nov, 11:00:00 CET`.
+
+A v2 page shows an absolute time only through this module:
+
+- The server sends the moment in UTC, never a finished local text, and doesn't know the zone. For
+  a time inside a sentence, pass a `Moment` (`services/area_points.py`) to `moment_text`.
+- The page names the zone. Put `zone_name` before several times, for example "Times in
+  Europe/Stockholm": a label such as CET would be wrong for times on the other side of a clock
+  change. A single time can have the short `zone` after it.
+- Copied and exported values stay in UTC.
+
+`tests/unit/test_time_source.py` searches the sources for times formatted in another way and for
+copy functions, and names each exception. Supply `timeline` events in reading order; mark elapsed labels such
 as `+3:12` as relative so they are not converted. `audit_log` names a list of timed sentences.
 
 ### Data areas
@@ -756,11 +798,17 @@ colour, so a theme switch restyles every page at once.
 | Type | `font`, `font-d`, `mono`, `fs-10-5` to `fs-54`, `fw-400` to `fw-700`, `lh-body` | shared |
 | Legacy type | `fs-legacy-16`, `fs-legacy-20`, `fw-legacy-500`, `fs-legacy-markdown-h1` to `fs-legacy-markdown-h3` | shared; preserve existing sizes and weights outside the design scale |
 | Layout | `nav-w`, `nav-w-rail`, `top-h`, `r-5` to `r-14`, `r-pill`, `r-legacy-4` (existing 4 px corners), `sp-2` to `sp-24` | shared |
+| Vertical spacing | `v-3` to `v-24` | shared; smaller in Compact |
 
 The fonts are system fonts (Segoe UI Variable, then Segoe UI, Liberation Sans and Arial; Cascadia
 Code for code), so no font file is downloaded. The page background is the `--glow` gradient over
 `--bg`. Primary actions, such as the sign-in link and `.caller-button-primary`, use the `--btn`
 gradient with white `--on-btn` text, which measures 5.2 to 5.7:1 on each gradient stop.
+
+On v2 pages, use the `v-` tokens for vertical padding, margins and gaps, not a fixed number.
+In Comfortable, `v-10` is 10 px; `COMPACT_TOKENS` holds the smaller sizes for
+`data-density="compact"`. The `sp-` tokens also set horizontal gaps and the 24 px minimum of
+targets, so they never change with the density.
 
 To add a token, put it in `GLOBAL_TOKENS` when both themes share it, or in both `dark` and `light`
 of `THEME_TOKENS`. Register each text or graphic pair it forms in `TEXT_PAIRS` or `GRAPHIC_PAIRS`,
