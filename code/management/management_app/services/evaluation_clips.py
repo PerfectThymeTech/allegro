@@ -8,13 +8,13 @@ import asyncio
 import hashlib
 import struct
 import tempfile
-from collections.abc import AsyncIterable, Callable
+from collections.abc import AsyncGenerator, AsyncIterable, Callable
 from contextlib import suppress
 from datetime import UTC, datetime, timedelta
 from typing import IO, Literal
 from uuid import uuid4
 
-from management_app.adapters.clip_store import ClipStore
+from management_app.adapters.clip_store import ClipStore, StoredClip
 from management_app.adapters.evaluation_store import EvaluationStore
 from management_app.models.evaluation import CLIP_MS, Clip, EvaluationRefused
 from management_app.observability import Telemetry
@@ -23,6 +23,8 @@ MAX_BYTES = 30_000_000
 RATES = {8_000, 16_000, 24_000}
 MAX_CHUNKS = 64
 UPLOADS = 2
+PLAYBACKS = 4
+PART_BYTES = 256 * 1024
 UPLOAD_SECONDS = 240.0
 SAVE_AGE = timedelta(hours=20)
 DELETE_AGE = timedelta(hours=22)
@@ -110,6 +112,7 @@ class Clips:
         self._store, self._versions = store, versions
         self._telemetry, self._clock = telemetry, clock
         self._uploads = 0
+        self.playing = 0
         # A clip is in memory while it goes to the storage, so only one does at a time.
         self._storing = asyncio.Lock()
 
@@ -138,8 +141,19 @@ class Clips:
         finally:
             self._uploads -= 1
 
+    async def find(self, clip_id: str) -> StoredClip | None:
+        return await self._store.find(clip_id)
+
+    async def parts(self, clip_id: str, first: int, stop: int) -> AsyncGenerator[bytes]:
+        while first < stop:
+            part = await self._store.read(clip_id, first, min(PART_BYTES, stop - first))
+            if not part:
+                raise EvaluationRefused("unavailable")
+            yield part
+            first += len(part)
+
     async def can_be_saved(self, clip: Clip) -> bool:
-        found = await self._store.find(clip.id)
+        found = await self.find(clip.id)
         return (
             found is not None and found.clip == clip and self._clock() - found.stored_at < SAVE_AGE
         )

@@ -779,7 +779,13 @@ async def compose_management(
                 api.state.evaluation = EvaluationService(
                     resolved.evaluation, validator.detector, clips=startup.clips
                 )
-            api.include_router(clip_router(identity, startup.clips))
+            api.include_router(
+                clip_router(
+                    identity,
+                    request.tests.test_role if request.tests is not None else None,
+                    startup.clips,
+                )
+            )
             if (
                 resolved.evaluation is not None
                 and resolved.evaluation_runs is not None

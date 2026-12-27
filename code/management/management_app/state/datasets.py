@@ -25,6 +25,7 @@ from management_app.models.evaluation import (
 )
 from management_app.observability import Telemetry
 from management_app.services.evaluation import Actor, EvaluationService, FullVersion, actor_for
+from management_app.state.datasets_audio import SENDING, UNUSABLE, DatasetsAudio, clip_length
 from management_app.state.datasets_coverage import DatasetsCoverage
 from management_app.state.datasets_import import DatasetsImport
 from management_app.state.overview import OverviewServices
@@ -83,12 +84,14 @@ def _reason(field: str, code: str, turn: str = "") -> str:
         return "Fill this in."
     if code == "too_long" and field in LIMITS:
         return f"Use at most {LIMITS[field]}."
+    if field == "clip":
+        return UNUSABLE
     if code == "secret":
         return "This looks like a password or key. Use made-up text."
     return "This value isn't allowed."
 
 
-class DatasetsState(DatasetsCoverage, DatasetsImport, rx.State):
+class DatasetsState(DatasetsAudio, DatasetsCoverage, DatasetsImport, rx.State):
     available: bool = True
     loading: bool = True
     error: str = ""
@@ -187,6 +190,7 @@ class DatasetsState(DatasetsCoverage, DatasetsImport, rx.State):
         self._sent, self.unclear = None, False
         self.import_dataset = ""
         self._drop_import()
+        self._drop_clip()
 
     def _want_latest(self) -> None:
         self.older, self._version = 0, None
@@ -245,7 +249,7 @@ class DatasetsState(DatasetsCoverage, DatasetsImport, rx.State):
             for item in found
         ]
         _last_count = self.count = len(found)
-        self.can_create = actor.editor
+        self.can_create, self.audio_available = actor.editor, service.has_audio
         self._show_rows()
         self._expect_coverage(found)
 
@@ -347,8 +351,10 @@ class DatasetsState(DatasetsCoverage, DatasetsImport, rx.State):
             "use": USES[content["intendedUse"]],
             "version": version,
             "cases": [
-                case
+                {key: value for key, value in case.items() if key != "clip"}
                 | {
+                    "clipId": (case.get("clip") or {"id": ""})["id"],
+                    "clipLength": clip_length(case.get("clip")),
                     "key": str(index),
                     "channel": CHANNELS[case["channel"]],
                     "turnCount": _counted(len(case["turns"]), "turn"),
@@ -485,6 +491,8 @@ class DatasetsState(DatasetsCoverage, DatasetsImport, rx.State):
             case: Document = {key: form[field] for key, field in CASE_FIELDS.items()}
             case["scenario"] = self._known_scenario(case["scenario"])
             turns = [line.strip() for line in form["turns"].split("\n") if line.strip()]
+            if self._clip is not None:
+                case |= {"clip": dict(self._clip), "channel": "voice"}
             cases.append(case | {"turns": turns, "expectedAgent": form["agent"] or None})
         return base
 
@@ -494,6 +502,9 @@ class DatasetsState(DatasetsCoverage, DatasetsImport, rx.State):
         if self.dialog in ("", "versions"):
             return
         if self.dialog == "import" and (not self._import_content or result != self.import_result):
+            return
+        if self.clip_sending:
+            self.problems = self.problems | {"clip": SENDING}
             return
         self.saving, self.notice, self.problems = True, "", {}
         yield
@@ -601,7 +612,7 @@ class DatasetsState(DatasetsCoverage, DatasetsImport, rx.State):
         """Put each reason at its field; other cases of the dataset have no field here."""
         fields, prefix = DATASET_FIELDS, ""
         if self.dialog != "dataset":
-            fields, prefix = CASE_FIELDS, f"cases.{len(self._base['cases'])}."
+            fields, prefix = CASE_FIELDS | {"clip": "clip"}, f"cases.{len(self._base['cases'])}."
         for path, code in problems:
             key, _, rest = path.removeprefix(prefix).partition(".")
             if self.dialog in ("dataset", "case") and path.startswith(prefix) and key in fields:

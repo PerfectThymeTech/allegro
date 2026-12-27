@@ -9,6 +9,7 @@ from unittest.mock import Mock
 
 import pytest
 from fastapi import FastAPI
+from fastapi.testclient import TestClient
 
 from management_app.adapters.clip_store import ClipStore
 from management_app.adapters.evaluation_store import EvaluationStore
@@ -49,7 +50,7 @@ def setup(security, monkeypatch, tmp_path):
 async def send(setup, parts, headers=None, clips=None):
     """The status and the answer, and how many messages of the body were read."""
     app = FastAPI()
-    app.include_router(create_router(setup.identity, clips))
+    app.include_router(create_router(setup.identity, TESTER, clips))
     messages = [{"type": "http.request", "body": part, "more_body": True} for part in parts]
     waiting, sent = iter([*messages, {"type": "http.request", "body": b""}]), []
     read = 0
@@ -258,3 +259,69 @@ def test_a_failed_or_damaged_query_deletes_nothing(setup, damaged):
     setup.control.failing = not damaged
     assert cleanup(setup, 23) == ("evaluation.clip_cleanup", "failure")
     assert len(setup.blobs.blobs) == 1
+
+
+def player(setup, clips):
+    app = FastAPI()
+    app.include_router(create_router(setup.identity, TESTER, clips))
+    return TestClient(app, base_url="https://testserver")
+
+
+def test_only_editors_and_testers_can_play(setup):
+    clip = stored_clip(setup)
+    path = f"/v1/evaluation/clips/{clip['id']}/audio"
+    with player(setup, setup.clips) as client:
+        for role in (EDITOR, TESTER):
+            whole = client.get(path, headers=browser(setup.identity, roles=(role,)))
+            assert whole.status_code == 200 and whole.content == wav()
+            assert whole.headers["content-type"] == "audio/wav"
+            assert whole.headers["cache-control"] == "private, no-store"
+        other = browser(setup.identity, roles=("Other.Role",))
+        assert client.get(path, headers=other).status_code == 403
+        client.cookies.clear()
+        assert client.get(path).status_code == 401
+    with player(setup, None) as client:
+        assert client.get(path, headers=setup.headers).status_code == 503
+
+
+def test_a_jump_gets_exactly_the_asked_bytes(setup, monkeypatch):
+    monkeypatch.setattr(evaluation_clips, "PART_BYTES", 100)
+    clip, data = stored_clip(setup), wav()
+    # Only an old version of an archived dataset uses this clip.
+    asyncio.run(use(setup, clip))
+    path = f"/v1/evaluation/clips/{clip['id']}/audio"
+    with player(setup, setup.clips) as client:
+
+        def ask(span, path=path):
+            return client.get(path, headers=setup.headers | {"Range": span})
+
+        for span, part in (
+            ("bytes=700-", data[700:]),
+            ("bytes=44-345", data[44:346]),
+            ("bytes=-50", data[-50:]),
+        ):
+            answer = ask(span)
+            assert answer.status_code == 206 and answer.content == part
+            first = len(data) - len(part) if span != "bytes=44-345" else 44
+            last = first + len(part) - 1
+            assert answer.headers["content-range"] == f"bytes {first}-{last}/{len(data)}"
+        outside = ask(f"bytes={len(data)}-")
+        assert outside.status_code == 416
+        assert outside.headers["content-range"] == f"bytes */{len(data)}"
+        for unknown in (f"clip-{0:032x}", "clips"):
+            assert ask("bytes=0-", f"/v1/evaluation/clips/{unknown}/audio").status_code == 404
+        # The storage fails, and its details stay on the server.
+        setup.blobs.failing = True
+        failed = ask("bytes=0-")
+        assert (failed.status_code, failed.json()) == (503, {"code": "unavailable"})
+        assert PRIVATE not in str(failed.headers)
+
+
+def test_a_fifth_playback_at_a_time_is_refused(setup):
+    path = f"/v1/evaluation/clips/{stored_clip(setup)['id']}/audio"
+    with player(setup, setup.clips) as client:
+        setup.clips.playing = evaluation_clips.PLAYBACKS
+        assert client.get(path, headers=setup.headers).status_code == 429
+        setup.clips.playing -= 1
+        for _ in range(2):
+            assert client.get(path, headers=setup.headers).status_code == 200

@@ -139,6 +139,16 @@ class EvaluationService:
         # The item limits and a caller's judges span several documents.
         self._changes = asyncio.Lock()
 
+    @property
+    def has_audio(self) -> bool:
+        return self._clips is not None
+
+    async def clip(self, actor: Actor, clip_id: str) -> dict[str, Any] | None:
+        """What a case stores about this clip; None if it isn't there."""
+        self._require_editor(actor)
+        found = await self._clips.find(clip_id) if self._clips else None
+        return found and found.clip.model_dump(mode="json", by_alias=True)
+
     def check(
         self, actor: Actor, kind: Kind, item_id: str, content: object, expected_version: int
     ) -> None:

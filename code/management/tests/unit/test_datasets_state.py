@@ -13,17 +13,20 @@ from azure.cosmos.exceptions import CosmosHttpResponseError
 from reflex.event import EventHandler
 from reflex.istate.data import RouterData
 
+from management_app.adapters.clip_store import ClipStore
 from management_app.adapters.evaluation_store import EvaluationStore
 from management_app.models.evaluation import EvaluationRefused, new_item_id
 from management_app.page_registry import V2
 from management_app.services.evaluation import Actor, EvaluationService
+from management_app.services.evaluation_clips import Clips
 from management_app.state import datasets as module
 from management_app.state.datasets import DatasetsState
-from tests.evaluation_double import DATASET, PRIVATE, AuditDouble, ControlDouble
+from tests.evaluation_double import DATASET, PRIVATE, AuditDouble, BlobsDouble, ControlDouble
 from tests.integration.test_live_composition import (  # noqa: F401  (fixture)
     reflex_environment,
 )
 from tests.unit.test_overview_state import EDITOR, TESTER, composed, connect
+from tests.wav import wav
 
 COLLEAGUE = Actor(key="made-up-editor-id", name="Made-up Colleague", editor=True, tester=False)
 AGENT = "Cards"
@@ -1016,3 +1019,95 @@ def test_a_late_answer_is_never_shown(page, ends):
         assert not state.coverage_loading and bool(state.error) is (ends == "role")
 
     asyncio.run(scenario())
+
+
+async def one_part(data: bytes):
+    yield data
+
+
+def with_audio(page) -> Clips:
+    """Let the page store clips; they have the page's time."""
+    page.blobs = BlobsDouble(now=page.now)
+    store = EvaluationStore(page.control, page.audit)
+    clips = Clips(ClipStore(page.blobs), store, page.app.telemetry, clock=page.clock)
+    page.app.evaluation = page.service = EvaluationService(
+        store, page.service._detector, clips=clips, clock=page.clock
+    )
+    return clips
+
+
+async def attach(page, clips: Clips) -> str:
+    """What the browser does: name the file's arrival, send it and name the clip."""
+    clip = await clips.add(one_part(wav(24_000)))
+    page.state.expect_clip()
+    await page.run(page.state.save())
+    assert page.state.problems["clip"] == "Wait until the clip is sent."
+    await page.run(page.state.use_clip(clip.id))
+    assert (page.state.clip_length, page.state.problems) == ("0:03", {})
+    return clip.id
+
+
+def test_a_clip_and_its_text_are_kept_until_the_case_is_saved(page):
+    async def run():
+        clips = with_audio(page)
+        item_id = await page.store("Made-up calls")
+        state = await page.open(EDITOR)
+        await page.fill_case("Spoken case")
+        clip_id = await attach(page, clips)
+
+        page.fill(turns=" ")
+        await page.run(state.save())
+        assert (list(state.problems), state.clip_length) == (["turns"], "0:03")
+
+        page.fill(turns="Hello.\nGoodbye.")
+        await page.colleague_saves(item_id)
+        await page.run(state.save())
+        assert "Your text is kept" in state.notice and state.clip_length == "0:03"
+
+        stored = page.now
+        page.now += timedelta(hours=20)
+        await page.run(state.save())
+        assert state.problems == {"clip": "This clip is gone or too old. Choose the file again."}
+        assert (state.form["turns"], state.clip_length) == ("Hello.\nGoodbye.", "0:03")
+
+        # The answer gets lost, but the case arrived: trying again adds nothing.
+        page.now = stored
+        page.lose_answers(arrives=True)
+        await page.run(state.save())
+        page.state.remove_clip()
+        assert state.unclear and state.clip_length == "0:03"
+        page.control.failing = False
+        await page.run(state.save())
+        assert (state.dialog, await page.versions(item_id)) == ("", 3)
+        case = state.details["cases"][-1]
+        assert (case["name"], case["channel"]) == ("Spoken case", "Voice")
+        assert (case["clipId"], case["clipLength"]) == (clip_id, "0:03")
+        assert "clip" not in case
+
+    asyncio.run(run())
+
+
+def test_a_case_without_its_clip_is_a_text_case(page):
+    async def run():
+        clips = with_audio(page)
+        item_id = await page.store("Made-up calls")
+        state = await page.open(EDITOR)
+        await page.fill_case()
+        await attach(page, clips)
+        await page.run(state.use_clip(f"clip-{0:032x}"))
+        assert state.clip_length == "0:03", "only a chosen file can replace a clip"
+        state.remove_clip()
+        await page.run(state.save())
+        found = await page.service.read(COLLEAGUE, "dataset", item_id)
+        assert found.content["cases"][-1]["channel"] == "text"
+        assert "clip" not in found.content["cases"][-1]
+
+        # Without a place for clips, text cases can still be saved.
+        page.app.evaluation = page.replica
+        await page.open(EDITOR)
+        assert not state.audio_available
+        await page.fill_case("Another typed case")
+        await page.run(state.save())
+        assert (await page.saved(item_id))[-1] == "Another typed case"
+
+    asyncio.run(run())

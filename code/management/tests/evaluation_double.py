@@ -227,7 +227,11 @@ class BlobsDouble:
             self._call()
             assert overwrite is False and name not in self.blobs
             self.blobs[name] = SimpleNamespace(
-                name=name, data=data, metadata=metadata, creation_time=self.now
+                name=name,
+                data=data,
+                size=len(data),
+                metadata=metadata,
+                creation_time=self.now,
             )
             if self.losing:
                 raise ConnectionError(PRIVATE)
@@ -236,6 +240,15 @@ class BlobsDouble:
             self._call(name)
             return self.blobs[name]
 
+        async def download_blob(*, offset, length):
+            self._call(name)
+            part = self.blobs[name].data[offset : offset + length]
+
+            async def readall():
+                return part
+
+            return SimpleNamespace(readall=readall)
+
         async def delete_blob():
             self._call(name)
             del self.blobs[name]
@@ -243,6 +256,7 @@ class BlobsDouble:
         return SimpleNamespace(
             upload_blob=upload_blob,
             get_blob_properties=get_blob_properties,
+            download_blob=download_blob,
             delete_blob=delete_blob,
         )
 

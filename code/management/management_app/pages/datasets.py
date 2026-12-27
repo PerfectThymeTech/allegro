@@ -10,6 +10,7 @@ from management_app.components.control_fields import field, text_input, textarea
 from management_app.components.control_selection import Choice, segmented
 from management_app.components.control_toast import toast_region
 from management_app.components.controls import button, chip
+from management_app.components.datasets_audio import CLIP_STYLE, clip_case, clip_field
 from management_app.components.datasets_coverage import coverage_card, scenario_field
 from management_app.components.datasets_import import import_button, import_dialog
 from management_app.components.display import card, facts, page_header, section_label
@@ -158,13 +159,18 @@ def _agent(case: Any) -> rx.Component:
 
 
 def _case(case: Any, index: Any) -> rx.Component:
-    turns = case["turns"].to(list[str])
-    return cast(
-        rx.Component,
+    turns, length = case["turns"].to(list[str]), case["clipLength"].to(str)
+    return clip_case(
+        case,
         rx.el.details(
             rx.el.summary(
                 rx.el.strong(case["name"].to(str)),
-                rx.el.span(" · ", case["turnCount"].to(str), color=var("fg-subtle")),
+                rx.el.span(
+                    rx.cond(length != "", f" · Audio {length}", ""),
+                    " · ",
+                    case["turnCount"].to(str),
+                    color=var("fg-subtle"),
+                ),
                 rx.el.div(turns[0], margin_top=var("sp-6")),
                 rx.el.div(
                     "Expected: ",
@@ -180,7 +186,7 @@ def _case(case: Any, index: Any) -> rx.Component:
                     ("Channel", case["channel"].to(str)),
                     ("Expected agent", _agent(case)),
                 ),
-                section_label("Caller turns"),
+                section_label(rx.cond(length != "", "Transcript", "Caller turns")),
                 rx.el.ol(
                     rx.foreach(turns, lambda turn: rx.el.li(turn, white_space="pre-wrap")),
                     margin="0",
@@ -202,15 +208,15 @@ def _case(case: Any, index: Any) -> rx.Component:
                 gap=var("sp-10"),
                 margin_top=var("sp-10"),
             ),
-            # The cases of another dataset or version start closed.
-            key=rx.Var.create(
-                f"{DatasetsState.selected}:{cast(Any, DatasetsState.details)['version']}:{index}"
-            ),
             padding=var("sp-12"),
             border=f"1px solid {var('line')}",
             border_radius=var("r-6"),
             font_size=var("fs-13"),
             overflow_wrap="anywhere",
+        ),
+        # The cases of another dataset or version start closed.
+        rx.Var.create(
+            f"{DatasetsState.selected}:{cast(Any, DatasetsState.details)['version']}:{index}"
         ),
     )
 
@@ -264,6 +270,7 @@ def _loaded_details() -> rx.Component:
                 rx.foreach(cases, _case),
                 rx.el.p("This dataset has no cases yet.", margin="0"),
             ),
+            style=CLIP_STYLE,
             display="grid",
             grid_template_columns="minmax(0, 1fr)",
             gap=var("sp-12"),
@@ -373,12 +380,13 @@ def _text(name: str, label: str, hint: str = "") -> rx.Component:
     return field(f"dataset-{name}", label, control, hint=hint, error=_problem(name))
 
 
-def _paragraph(name: str, label: str, hint: str = "") -> rx.Component:
+def _paragraph(name: str, label: Any, hint: Any = "") -> rx.Component:
     control = textarea(mode="prose", **_value(name))
     return field(f"dataset-{name}", label, control, hint=hint, error=_problem(name))
 
 
-def _select(name: str, label: str, *options: rx.Component) -> rx.Component:
+def _select(name: str, label: str, *options: rx.Component, fixed: Any = "") -> rx.Component:
+    """A list of options; `fixed` is the value that something else in the form decides."""
     form, control_id = cast(Any, DatasetsState.form), f"dataset-{name}"
     return cast(
         rx.Component,
@@ -390,9 +398,11 @@ def _select(name: str, label: str, *options: rx.Component) -> rx.Component:
             rx.el.select(
                 *options,
                 id=control_id,
-                value=rx.cond(form.contains(name), form[name], "").to(str),
+                value=rx.cond(
+                    fixed != "", fixed, rx.cond(form.contains(name), form[name], "").to(str)
+                ),
                 on_change=cast(Any, DatasetsState.fill_in)(name),
-                disabled=DatasetsState.unclear,
+                disabled=cast(Any, DatasetsState.unclear) | (fixed != ""),
                 aria_invalid=_problem(name) != "",
                 aria_describedby=f"{control_id}-problem",
                 class_name="allegro-control allegro-select",
@@ -517,6 +527,7 @@ def _versions_dialog() -> rx.Component:
 
 def _dialogs() -> rx.Component:
     form = cast(Any, DatasetsState.form)
+    spoken = DatasetsState.clip_length != ""
     return cast(
         rx.Component,
         rx.el.div(
@@ -531,11 +542,25 @@ def _dialogs() -> rx.Component:
             _form_dialog(
                 "case",
                 "Add a case",
-                "Use made-up text only, never data of real people.",
+                "Use made-up text and audio only, never recorded calls or data of real people.",
                 _text("name", "Name"),
                 scenario_field(_problem("scenario")),
-                _select("channel", "Channel", *_choices(CHANNELS)),
-                _paragraph("turns", "Caller turns", "One turn per line, in order."),
+                _select(
+                    "channel",
+                    "Channel",
+                    *_choices(CHANNELS),
+                    fixed=rx.cond(spoken, "voice", ""),
+                ),
+                clip_field(_problem("clip")),
+                _paragraph(
+                    "turns",
+                    rx.cond(spoken, "Transcript", "Caller turns"),
+                    rx.cond(
+                        spoken,
+                        "One line for each thing the caller says.",
+                        "One turn per line, in order.",
+                    ),
+                ),
                 _paragraph("outcome", "Expected outcome"),
                 _select(
                     "agent",

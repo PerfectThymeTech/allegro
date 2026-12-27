@@ -15,6 +15,7 @@ from tests.browser.test_frame import answer_identity_provider
 from tests.browser.test_releases import DISPLAY, check_axe, tab_to
 from tests.browser.test_theme import expect_theme
 from tests.evaluation_double import DATASET, DATASET_ID
+from tests.wav import wav
 
 pytestmark = pytest.mark.browser
 
@@ -396,5 +397,69 @@ def test_an_editor_imports_cases_by_keyboard(browser: Browser, datasets_host, th
         page.reload()
         expect(page.get_by_text("No datasets yet", exact=True)).to_be_visible()
         expect(opener).to_have_count(0)
+    finally:
+        context.close()
+
+
+@pytest.mark.parametrize("theme", ["light", "dark"])
+def test_an_editor_adds_and_plays_clips_by_keyboard(browser: Browser, datasets_host, theme):
+    context = narrow_context(browser, datasets_host, theme)
+    try:
+        answer_identity_provider(context, datasets_host, USER + ":editor")
+        page = context.new_page()
+        page.on("filechooser", lambda _: None)
+        page.goto(datasets_host["ui"] + "/datasets?dataset=" + DATASET_ID)
+        page.get_by_role("link", name="Sign in", exact=True).click()
+        expect(details(page).get_by_role("heading", name=DATASET["name"])).to_be_visible()
+        expect_theme(page, theme)
+        dialog = page.get_by_role("dialog", name="Add a case", exact=True)
+
+        def choose(content: bytes) -> None:
+            tab_to(page, dialog.get_by_label("Audio clip", exact=True))
+            with page.expect_file_chooser() as chooser:
+                page.keyboard.press("Enter")
+            chooser.value.set_files(
+                {"name": "clip.wav", "mimeType": "audio/wav", "buffer": content}
+            )
+
+        for number, name in enumerate(("Spoken one", "Spoken two")):
+            tab_to(page, page.get_by_role("button", name="Add case", exact=True))
+            page.keyboard.press("Enter")
+            if not number:
+                choose(b"ID3 made-up music in another format")
+                refused = dialog.get_by_role("alert").filter(has_text="16-bit PCM")
+                expect(refused).to_contain_text("Nothing was stored.")
+                _check_visual_contrast(refused)
+            choose(wav(60 * 8000))
+            expect(dialog.get_by_role("status")).to_have_text("Clip added: 1:00")
+            expect(dialog.get_by_role("combobox", name="Channel")).to_have_value("voice")
+            check_fit(page, dialog)
+            check_axe(page, "[role=dialog]")
+            for label, text in (
+                ("Name", name),
+                ("Scenario", "cards"),
+                ("Transcript", "Hello.\nMy made-up card is gone."),
+                ("Expected outcome", "The card is blocked."),
+            ):
+                dialog.get_by_label(label, exact=True).fill(text)
+            tab_to(page, dialog.get_by_role("button", name="Save", exact=True))
+            page.keyboard.press("Enter")
+            expect(dialog).to_have_count(0)
+
+        expect(details(page).locator("summary").last).to_contain_text("Audio 1:00 · 2 turns")
+        players = {}
+        for name in ("Spoken one", "Spoken two"):
+            tab_to(page, page.get_by_role("button", name=f"Play: {name}", exact=True))
+            page.keyboard.press("Enter")
+            player = players[name] = page.get_by_label(f"Audio of {name}", exact=True)
+            expect(player).to_be_focused()
+            expect(player).to_have_js_property("paused", False)
+            player.evaluate("audio => { audio.currentTime = 30; }")
+            page.wait_for_function(
+                "audio => audio.currentTime > 30 && !audio.paused", arg=player.element_handle()
+            )
+        expect(players["Spoken one"]).to_have_js_property("paused", True)
+        check_fit(page)
+        check_axe(page)
     finally:
         context.close()

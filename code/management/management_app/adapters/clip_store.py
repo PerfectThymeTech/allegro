@@ -27,6 +27,7 @@ LONG_SECONDS = 30.0
 class StoredClip:
     clip: Clip
     stored_at: datetime
+    size: int
 
 
 class ClipStore:
@@ -71,9 +72,17 @@ class ClipStore:
                 duration_ms=int(found.metadata["durationms"]),
                 digest=found.metadata["digest"],
             )
-            return StoredClip(clip, found.creation_time)
+            return StoredClip(clip, found.creation_time, found.size)
 
         return await self._guarded(read)
+
+    async def read(self, clip_id: str, offset: int, length: int) -> bytes | None:
+        async def download() -> bytes:
+            blob = self._container.get_blob_client(PREFIX + clip_id)
+            reader = await blob.download_blob(offset=offset, length=length)
+            return await reader.readall()
+
+        return await self._guarded(download)
 
     async def older_than(self, limit: datetime) -> list[str]:
         """The ids of the clips that were stored before this time."""

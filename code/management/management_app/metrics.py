@@ -31,7 +31,7 @@ RECORDING_ROUTES = frozenset(
         "recording_availability",
     }
 )
-CLIP_ROUTES = frozenset({"clip_upload"})
+CLIP_ROUTES = frozenset({"clip_upload", "clip_audio"})
 ROUTES = (
     RECORDING_ROUTES
     | CLIP_ROUTES
@@ -203,6 +203,8 @@ class ManagementMetrics:
                 case [identifier] if identifier:
                     return "recording_delete"
             return "unmatched"
+        if path.startswith("/v1/evaluation/clips/") and path.endswith("/audio"):
+            return "clip_audio"
         routes = {
             "/v1/evaluation/clips": "clip_upload",
             "/healthz": "health",
