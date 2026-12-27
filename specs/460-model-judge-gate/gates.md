@@ -11,8 +11,8 @@ analyze_passes: 1
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: in-progress
-converge: pending
+implement: done
+converge: in-progress
 converge_passes: 0
 converge_gap_passes: 0
 updated: 2026-12-27
@@ -55,3 +55,4 @@ as a person's answer or approval.
 - 2026-12-27 — T001: scope compared before the start and unchanged (issue #460, the approved design at 34af059f, the diff, and #457, which reads the gate from the judge and assumes nothing about its kind). The changed integration test first failed with EvaluationRefused invalid (gate, unchecked). After the change 115 tests of the two files pass, and ci.py check passes (1959 passed, 9 skipped)
 - 2026-12-27 — T002: scope compared before the start and unchanged. The journey and the corrected test first failed on the old text and the disabled switch. The check of the open dialog then found that the shared red button has a contrast of 3.7:1, so this dialog uses the normal accent, because nothing is lost here. A screenshot at 320 px showed the judge's name squeezed to one letter per line (239 px high), so the card can now move its chips below the name. Neither changes the approved design. After the change the 7 browser tests of the page pass, the callers page, which shares the dialog, passes, and ci.py check passes (1959 passed, 9 skipped)
 - 2026-12-27 — old rule: one search of the code, documents and help texts corrected docs/architecture.md, docs/management-frontend.md, the explanation under the switch and the text of the New judge dialog, which said that a new judge never blocks a release
+- 2026-12-27 — implementation complete
