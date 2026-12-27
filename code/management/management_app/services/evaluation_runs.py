@@ -11,25 +11,19 @@ import asyncio
 import json
 import logging
 import math
-import secrets
-from collections.abc import AsyncGenerator, Awaitable, Callable, Iterator, Sequence
-from contextlib import aclosing, contextmanager, suppress
+from collections.abc import Awaitable, Callable, Iterator, Sequence
+from contextlib import contextmanager, suppress
 from dataclasses import dataclass
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 from functools import partial
-from typing import Any, Final, Protocol
+from typing import Any, Final
 
-import httpx
-from azure.core.exceptions import AzureError
 from opentelemetry import trace
 from pydantic import ValidationError
 
-from management_app.adapters.backend_connection import correlation_for
 from management_app.adapters.configuration_repository import Publication
 from management_app.adapters.evaluation_run_store import EvaluationRunStore
 from management_app.adapters.evaluation_store import EvaluationStore
-from management_app.adapters.text_relay import TURN_SECONDS as TURN_LIMIT
-from management_app.adapters.text_relay import TurnFailure
 from management_app.models.evaluation import (
     Case,
     Dataset,
@@ -38,15 +32,12 @@ from management_app.models.evaluation import (
     Problem,
 )
 from management_app.models.evaluation_runs import (
-    ITEM_TIME,
     NO_START_TIME,
     RUN_ITEMS,
     RUNNING_ITEMS,
     Answer,
     Counts,
     DatasetRef,
-    ItemReason,
-    ItemState,
     JudgeRef,
     LiveRevision,
     Run,
@@ -54,19 +45,25 @@ from management_app.models.evaluation_runs import (
     RunInfo,
     RunItem,
 )
-from management_app.models.test_session import StartPermit
 from management_app.observability import sanitize_correlation_id
 from management_app.services.evaluation import Actor
+from management_app.services.evaluation_talk import (
+    ABANDONED_TIME,
+    CALLERS,
+    Ended,
+    Places,
+    SendTurn,
+    Talk,
+    Talks,
+    Waits,
+    pause_seconds,
+    texts_of,
+)
 
 LOG = logging.getLogger("management.evaluation")
 # A rough constant between the target for a greeting and the time limit for the work of a turn.
 TURN_SECONDS: Final = 10
-# One technical caller per worker: the runtime allows each caller one conversation at a time.
-CALLERS: Final = tuple(f"evaluation-{number}" for number in range(1, RUNNING_ITEMS + 1))
 IDLE_SECONDS: Final = 5
-LONGEST_PAUSE: Final = 60
-# Longer than any item takes, so a running item this old was left behind by another instance.
-ABANDONED_TIME: Final = timedelta(minutes=12)
 
 Datasets = Sequence[tuple[str, int]]
 
@@ -85,14 +82,6 @@ def _now() -> datetime:
     return datetime.now(UTC)
 
 
-def pause_seconds() -> Iterator[int]:
-    """5, 10, 20, 40 and then always 60 seconds."""
-    seconds = 5
-    while True:
-        yield seconds
-        seconds = min(seconds * 2, LONGEST_PAUSE)
-
-
 class EvaluationRuns:
     def __init__(
         self,
@@ -107,6 +96,8 @@ class EvaluationRuns:
         self._read_active, self.clock = read_active, clock
         # Every change of a run takes it, so no turn starts after a cancel has returned.
         self.changes = asyncio.Lock()
+        # A try with a simulated caller takes one of the same places.
+        self.places = Places()
         # Set once and then replaced, so everyone who waits for it wakes up.
         self.woken = asyncio.Event()
 
@@ -329,70 +320,14 @@ class EvaluationRuns:
         return version.content.cases
 
 
-class SendTurn(Protocol):
-    """`send_turn` of the text client, bound to the runtime."""
-
-    def __call__(
-        self,
-        text: str | None,
-        *,
-        conversation_id: str | None,
-        permit: StartPermit,
-        correlation_id: str,
-    ) -> AsyncGenerator[tuple[str, dict[str, Any]]]: ...
-
-
-class _Waits(Exception):
-    """The item can't start now, so it goes back to the waiting ones."""
-
-
-class _Ended(Exception):
-    """The item can't go on."""
-
-    def __init__(self, state: ItemState, reason: ItemReason | None = None) -> None:
-        super().__init__(state)
-        self.state, self.reason = state, reason
-
-
-@dataclass(slots=True)
-class _Talk:
-    """What the task knows about the conversation of a running item."""
-
-    permit: StartPermit
-    conversation: str | None = None
-    # When the runtime accepted the greeting, and the time of the loop when the item must end.
-    opened_at: datetime | None = None
-    deadline: float = math.inf
-
-    @property
-    def left(self) -> float:
-        return self.deadline - asyncio.get_running_loop().time()
-
-
-def _can_wait(error: Exception, talk: _Talk) -> bool:
-    """Whether the runtime was full or out of reach, so it hasn't begun to work on the turn."""
-    if isinstance(
-        error, httpx.ConnectError | httpx.ConnectTimeout | httpx.PoolTimeout | AzureError
-    ):
-        return True
-    if not isinstance(error, TurnFailure):
-        return False
-    if talk.opened_at is not None:
-        return error.reason in {"capacity_unavailable", "manager_busy"}
-    # The runtime's own `internal_error` is a 500, so with a 503 the answer came from the gateway.
-    return error.code in {"capacity_unavailable", "upstream_unavailable"} or (
-        error.status == 503 and error.code == "internal_error"
-    )
-
-
 class EvaluationTask:
-    """Works off the queue: one run after the other, with one worker per technical caller."""
+    """Works off the queue: one run after the other, with one worker per place."""
 
     def __init__(
         self, runs: EvaluationRuns, send: SendTurn, *, issuer: str, audience: str, tenant_id: str
     ) -> None:
-        self._runs, self._send = runs, send
-        self._issuer, self._audience, self._tenant_id = issuer, audience, tenant_id
+        self._runs = runs
+        self.talks = Talks(send, runs.clock, issuer=issuer, audience=audience, tenant_id=tenant_id)
         # The items that a worker of this instance holds, by run and position.
         self._held: set[tuple[int, int]] = set()
         self._turns: dict[tuple[str, int], list[list[str]]] = {}
@@ -466,8 +401,8 @@ class EvaluationTask:
                 continue
             self._turns.clear()
             async with asyncio.TaskGroup() as workers:
-                for caller in CALLERS:
-                    workers.create_task(self._worker(number, caller))
+                for _ in CALLERS:
+                    workers.create_task(self._worker(number))
             return await self._end(number)
         return False
 
@@ -537,34 +472,42 @@ class EvaluationTask:
             update={"state": "failed", "reason": "interrupted", "ended_at": moment}
         )
 
-    async def _worker(self, number: int, caller: str) -> None:
+    async def _worker(self, number: int) -> None:
         """Take one item after the other until none waits or the run is over."""
         pauses = pause_seconds()
         while True:
-            woken, tried = self._runs.woken, set[datetime]()
-            run, item = await self._stored(partial(self._take, number, caller, tried))
-            if item is None:
-                if run.state != "active" or not run.counts.waiting:
-                    return
+            woken, tried, ended = self._runs.woken, set[datetime](), False
+            caller = self._runs.places.take()
+            try:
+                run, item = await self._stored(partial(self._take, number, caller, tried))
+                if item is None:
+                    if run.state != "active" or not run.counts.waiting:
+                        return
+                else:
+                    self._held.add((number, item.position))
+                    try:
+                        ended = await self._converse(number, item)
+                    finally:
+                        self._held.discard((number, item.position))
+            finally:
+                if caller is not None:
+                    self._runs.places.give_back(caller)
+            if ended:
+                pauses = pause_seconds()
             else:
-                self._held.add((number, item.position))
-                try:
-                    ended = await self._converse(number, item)
-                finally:
-                    self._held.discard((number, item.position))
-                if ended:
-                    pauses = pause_seconds()
-                    continue
-            await self._pause(next(pauses), woken)
+                # Without a place, a try holds it, and that says nothing about the runtime.
+                await self._pause(IDLE_SECONDS if caller is None else next(pauses), woken)
 
     async def _take(
-        self, number: int, caller: str, tried: set[datetime]
+        self, number: int, caller: str | None, tried: set[datetime]
     ) -> tuple[Run, RunItem | None]:
-        """Store the next waiting item as running, if one may start now."""
+        """Store the next waiting item as running, if there is a place and one may start now."""
         live = await self._live()
 
         def take(run: Run) -> Run:
-            busy = any(item.state == "running" and item.caller == caller for item in run.items)
+            busy = caller is None or any(
+                item.state == "running" and item.caller == caller for item in run.items
+            )
             position = next((item.position for item in run.items if item.state == "waiting"), None)
             if busy or position is None or run.state != "active":
                 return run
@@ -587,7 +530,7 @@ class EvaluationTask:
 
     async def _converse(self, number: int, item: RunItem) -> bool:
         """Hold the conversation of an item; False when it goes back to the waiting ones."""
-        talk = _Talk(self._permit(item.caller or ""))
+        talk = Talk(self.talks.permit(item.caller or "", "quality_run"))
         fields: dict[str, Any] = {"state": "finished"}
         try:
             for turn, text in enumerate((None, *await self._case_turns(item))):
@@ -600,11 +543,11 @@ class EvaluationTask:
                 try:
                     await self._runs.store.add_answer(answer)
                 except EvaluationRefused:
-                    raise _Ended("failed", "not_stored") from None
+                    raise Ended("failed", "not_stored") from None
             await self._go_on(number, item, talk, pause_seconds())
-        except _Waits:
+        except Waits:
             fields = {"state": "waiting", "started_at": None, "caller": None}
-        except _Ended as end:
+        except Ended as end:
             fields = {"state": end.state, "reason": end.reason}
         ended = bool(fields["state"] != "waiting")
         if ended:
@@ -612,7 +555,7 @@ class EvaluationTask:
         await self._stored(partial(self._change_item, number, item, talk, **fields))
         return ended
 
-    async def _change_item(self, number: int, item: RunItem, talk: _Talk, **fields: Any) -> Run:
+    async def _change_item(self, number: int, item: RunItem, talk: Talk, **fields: Any) -> Run:
         """Change a running item, unless another instance has ended it already."""
         # Another revision can go live after the last check, so the end of an item checks again.
         live = await self._live() if "ended_at" in fields else None
@@ -639,47 +582,26 @@ class EvaluationTask:
             try:
                 version = await self._runs.datasets.version(*key)
             except EvaluationRefused:
-                raise _Waits from None
+                raise Waits from None
             if version is None or not isinstance(version.content, Dataset):
-                raise _Waits
+                raise Waits
             self._turns[key] = [case.turns for case in version.content.cases]
         return self._turns[key][item.case]
 
-    def _permit(self, caller: str) -> StartPermit:
-        """The permit of one item; `TurnPermits` makes a fresh one from it for every turn."""
-        now = self._runs.clock()
-        return StartPermit(
-            iss=self._issuer,
-            aud=self._audience,
-            iat=int(now.timestamp()),
-            exp=int(now.timestamp()) + 30,
-            issuedAt=now,
-            admissionStartedAt=now,
-            admissionDeadlineUtc=now + timedelta(seconds=10),
-            tenantId=self._tenant_id,
-            actorId=caller,
-            mode="text",
-            managementSessionDigest=secrets.token_hex(32),
-            requestId="evaluation-" + secrets.token_hex(8),
-            nonce=secrets.token_hex(32),
-            authExpiresAt=now + ABANDONED_TIME,
-            origin="quality_run",
-        )
-
     async def _answered(
-        self, number: int, item: RunItem, talk: _Talk, text: str | None
+        self, number: int, item: RunItem, talk: Talk, text: str | None
     ) -> list[str]:
         """Send a turn, again after a pause while the runtime is full, and return its answer."""
         pauses = pause_seconds()
         while True:
             woken = self._runs.woken
             await self._go_on(number, item, talk, pauses)
-            texts = await self._attempt(talk, text)
-            if texts is not None:
-                return texts
+            answer = await self.talks.attempt(talk, text)
+            if answer is not None:
+                return texts_of(answer)
             await self._wait(talk, next(pauses), woken)
 
-    async def _go_on(self, number: int, item: RunItem, talk: _Talk, pauses: Iterator[int]) -> None:
+    async def _go_on(self, number: int, item: RunItem, talk: Talk, pauses: Iterator[int]) -> None:
         """Return once the item may go on; this must be known before every turn and at the end."""
         while True:
             woken = self._runs.woken
@@ -692,53 +614,15 @@ class EvaluationTask:
                     or stored.state != "running"
                     or stored.started_at != item.started_at
                 ):
-                    raise _Ended("cancelled")
+                    raise Ended("cancelled")
                 if live is not None:
                     return
             await self._wait(talk, next(pauses), woken)
 
-    async def _wait(self, talk: _Talk, seconds: float, woken: asyncio.Event) -> None:
+    async def _wait(self, talk: Talk, seconds: float, woken: asyncio.Event) -> None:
         """An item that hasn't started waits in the queue, any other one within its time."""
         if talk.opened_at is None:
-            raise _Waits
+            raise Waits
         await self._pause(min(seconds, max(talk.left, 0)), woken)
         if talk.left <= 0:
-            raise _Ended("failed", "time_limit")
-
-    async def _attempt(self, talk: _Talk, text: str | None) -> list[str] | None:
-        """Send a turn once; None when the runtime was full or out of reach."""
-        texts: dict[str, list[str]] = {}
-        begun = complete = False
-        try:
-            async with asyncio.timeout(max(min(TURN_LIMIT + 5, talk.left), 0)):
-                turn = self._send(
-                    text,
-                    conversation_id=talk.conversation,
-                    permit=talk.permit,
-                    correlation_id=correlation_for(talk.permit.request_id),
-                )
-                async with aclosing(turn):
-                    async for kind, data in turn:
-                        begun = True
-                        if talk.opened_at is None:
-                            talk.opened_at = self._runs.clock()
-                            now = asyncio.get_running_loop().time()
-                            talk.deadline = now + ITEM_TIME.total_seconds()
-                        if kind == "conversation":
-                            if talk.conversation not in {None, data["conversationId"]}:
-                                raise ValueError("another_conversation")
-                            talk.conversation = data["conversationId"]
-                        elif kind in {"text.delta", "text.completed"}:
-                            texts.setdefault(data["messageId"], []).append(data["text"])
-                            complete = kind == "text.completed"
-            if talk.conversation is None or not complete:
-                raise ValueError("incomplete_turn")
-        except Exception as error:
-            if not begun and _can_wait(error, talk):
-                return None
-            if talk.left <= 0:
-                raise _Ended("failed", "time_limit") from None
-            if talk.opened_at is None and isinstance(error, TurnFailure):
-                raise _Ended("failed", "refused") from None
-            raise _Ended("failed", "conversation_broke") from None
-        return ["".join(parts) for parts in texts.values()]
+            raise Ended("failed", "time_limit")

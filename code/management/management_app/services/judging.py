@@ -31,7 +31,8 @@ from management_app.models.evaluation import (
 from management_app.models.evaluation_runs import JudgeRef, Run, RunItem
 from management_app.models.judging import CaseRef, Finding, Result
 from management_app.services.evaluation import Actor
-from management_app.services.evaluation_runs import IDLE_SECONDS, EvaluationRuns, pause_seconds
+from management_app.services.evaluation_runs import IDLE_SECONDS, EvaluationRuns
+from management_app.services.evaluation_talk import pause_seconds
 
 # People keep the runtime's capacity.
 PLACES: Final = 2
@@ -96,7 +97,7 @@ class Choice:
     name: str
 
 
-class _Places:
+class ModelPlaces:
     """The requests that may run at once. Background work waits while a try waits."""
 
     def __init__(self) -> None:
@@ -148,7 +149,7 @@ def _agents(revision: dict[str, Any]) -> list[dict[str, Any]]:
     ]
 
 
-async def _stored[Found](operation: Callable[[], Awaitable[Found]]) -> Found:
+async def until_stored[Found](operation: Callable[[], Awaitable[Found]]) -> Found:
     """Try again until the storage answers. A damaged document is an answer."""
     pauses = pause_seconds()
     while True:
@@ -171,7 +172,7 @@ class Judging:
         checked: Callable[[Kind, object], Content],
     ) -> None:
         self.runs, self._client, self._read_revision = runs, client, read_revision
-        self._checked, self._places = checked, _Places()
+        self._checked, self.places = checked, ModelPlaces()
         # When each editor started the tries of the last minute.
         self._tries: dict[str, list[float]] = {}
         # When the runtime stopped answering the background work.
@@ -283,7 +284,7 @@ class Judging:
 
     async def score(self, run: Run, item: RunItem, talk: Talk | None, ref: JudgeRef) -> Result:
         """The result of one remembered judge. It waits while the runtime is full or away."""
-        judge = await _stored(partial(self._version, ref.id, ref.version))
+        judge = await until_stored(partial(self._version, ref.id, ref.version))
         finding = await self._find(judge, talk, partial(self._patiently, item))
         return Result(
             **finding.model_dump(),
@@ -323,7 +324,7 @@ class Judging:
     ) -> Finding:
         if item.caller is None or item.conversation_id is None:
             raise JudgeFailed("refused")
-        async with self._places.taken(trying=trying):
+        async with self.places.taken(trying=trying):
             return await self._client.judge(
                 request, actor_id=item.caller, conversation_id=item.conversation_id
             )
@@ -361,7 +362,7 @@ class JudgingTask:
         while True:
             worked = False
             with self._runs.logged("evaluation.judging"):
-                for number in await _stored(self._runs.store.unjudged):
+                for number in await until_stored(self._runs.store.unjudged):
                     # A run that fails is tried again in the next pass; the others go on.
                     with self._runs.logged("evaluation.judging"):
                         worked |= await self._judge(number)
@@ -370,7 +371,7 @@ class JudgingTask:
 
     async def _judge(self, number: int) -> bool:
         """Score what has finished by now; False when there was nothing to do."""
-        found = await _stored(partial(self._runs.store.run, number))
+        found = await until_stored(partial(self._runs.store.run, number))
         if found is None:
             return False
         run = found[0]
@@ -390,7 +391,7 @@ class JudgingTask:
             async with self._runs.changes:
                 await self._runs.store.change(number, judged)
 
-        await _stored(store)
+        await until_stored(store)
         self._done = {key for key in self._done if key[0] != number}
         self._runs.log(
             "evaluation.judged",
@@ -403,12 +404,12 @@ class JudgingTask:
     async def _worker(self, run: Run, waiting: Iterator[RunItem]) -> None:
         for item in waiting:
             store = self._runs.store
-            results = await _stored(partial(store.results, run.number, item.position))
+            results = await until_stored(partial(store.results, run.number, item.position))
             known = {result.judge.id for result in results}
             missing = [ref for ref in run.judges or [] if ref.id not in known]
             if missing:
-                talk = await _stored(partial(self._judging.conversation, run, item))
+                talk = await until_stored(partial(self._judging.conversation, run, item))
                 for ref in missing:
                     result = await self._judging.score(run, item, talk, ref)
-                    await _stored(partial(store.add_result, result))
+                    await until_stored(partial(store.add_result, result))
             self._done.add((run.number, item.position))
