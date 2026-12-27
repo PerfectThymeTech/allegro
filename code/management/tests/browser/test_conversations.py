@@ -150,7 +150,8 @@ def test_a_click_shows_the_order_of_events_beside_the_table(browser: Browser, ho
                 "+3:12EndedTool timeout",
             ]
         )
-        expect(panel(page).get_by_role("heading")).to_have_text(re.compile("· 3 min 12 s$"))
+        expect(panel(page).get_by_role("heading")).to_have_text("Conversation")
+        expect(panel(page)).to_contain_text(re.compile(r"Times in .+ · \d\d:\d\d · 3 min 12 s"))
         table = page.get_by_role("region", name="Conversations data", exact=True).bounding_box()
         assert panel(page).bounding_box()["x"] >= table["x"] + table["width"]
         rows(page).nth(40).click()
@@ -316,13 +317,15 @@ def test_an_editor_reads_a_timeline_and_copies_the_id_with_the_keyboard(
         copy = panel(page).get_by_role("button", name="Copy id", exact=True)
         tab_to(page, copy)
         page.keyboard.press("Enter")
-        expect(panel(page).get_by_role("status")).to_have_text("Id copied")
+        answer = panel(page).get_by_role("status").filter(has_text="Id copied")
+        expect(answer).to_be_visible()
         copied = page.evaluate("navigator.clipboard.readText()")
         page.evaluate("""() => {
             navigator.clipboard.writeText = () => Promise.reject(Error('refused'));
         }""")
         page.keyboard.press("Enter")
-        expect(panel(page).get_by_role("status")).to_contain_text("Couldn't copy")
+        refused = panel(page).get_by_role("status").filter(has_text="Couldn't copy")
+        expect(refused).to_be_visible()
         expect(panel(page).get_by_text(copied, exact=True)).to_be_visible()
 
         page.set_viewport_size({"width": 320, "height": 800})

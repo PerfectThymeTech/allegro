@@ -14,13 +14,16 @@ from management_app.components.display import (
     timeline_event,
 )
 from management_app.components.frame import Delayed
+from management_app.components.save_case import save_case_dialog, save_case_result
 from management_app.components.states import error_state
 from management_app.components.time_display import time_display, zone_name
 from management_app.state.conversation_panel import PANEL
 from management_app.state.conversation_timeline import Entry, Timeline
 from management_app.state.conversations import ConversationsState
+from management_app.state.save_case import SaveCaseState
 from management_app.theme import var
 
+_OPENER: Final = "conversation-save-case"
 _BESIDE: Final = "@media (min-width: 1181px)"
 _COPY: Final = rx.Var(
     "(async (id) => { try { await navigator.clipboard.writeText(id); return [id, 'copied']; } "
@@ -41,10 +44,13 @@ def _entry(entry: rx.Var[Entry]) -> Any:
     )
 
 
-def _title(conversation: Any) -> rx.Component:
+def _times(conversation: Any) -> rx.Component:
     return cast(
         rx.Component,
         rx.fragment(
+            "Times in ",
+            zone_name(),
+            " · ",
             time_display(conversation.start),
             rx.cond(conversation.duration != "", rx.fragment(" · ", conversation.duration)),
         ),
@@ -75,13 +81,23 @@ def _shown(conversation: Any) -> Any:
     )
 
 
-def _copy_id() -> rx.Component:
+def _actions(shown: Any) -> rx.Component:
     state, record = ConversationsState, ConversationsState.conversation_id
     copy = rx.run_script(cast(Any, _COPY).call(record), callback=state.show_copy_result)
     refused = cast(Any, state.copy_result) == "refused"
     return cast(
         rx.Component,
         rx.el.div(
+            rx.cond(
+                shown & SaveCaseState.offered,
+                button(
+                    "Turn into test case",
+                    icon="i-dataset",
+                    size="sm",
+                    element_id=_OPENER,
+                    on_click=cast(Any, SaveCaseState.open_conversation),
+                ),
+            ),
             button("Copy id", icon="i-copy", size="sm", on_click=copy),
             rx.el.span(
                 rx.match(
@@ -135,9 +151,10 @@ def conversation_panel(table: rx.Component, *, channel: Any) -> rx.Component:
                     color=var("fg-muted"),
                 ),
             ),
-            rx.cond(cast(Any, ConversationsState.conversation_id) != "", _copy_id()),
-            title=cast(rx.Component, rx.cond(shown, _title(conversation), "Timeline")),
-            subtext=cast(rx.Component, rx.cond(shown, rx.fragment("Times in ", zone_name()))),
+            rx.cond(cast(Any, ConversationsState.conversation_id) != "", _actions(shown)),
+            save_case_result(),
+            title=cast(rx.Component, rx.cond(shown, "Conversation", "Timeline")),
+            subtext=cast(rx.Component, rx.cond(shown, _times(conversation))),
             right=rx.cond(shown, channel),
         ),
         id=PANEL,
@@ -152,6 +169,7 @@ def conversation_panel(table: rx.Component, *, channel: Any) -> rx.Component:
         rx.el.div(
             table,
             panel,
+            save_case_dialog(_OPENER),
             display="grid",
             align_items="start",
             gap=f"{var('v-14')} {var('sp-14')}",

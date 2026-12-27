@@ -58,7 +58,7 @@ Independent test: have a test session, save it and find the case in the dataset.
 
 Independent test: select a recorded conversation, write its turns, save and find the case.
 
-- [ ] T003 [US2] Place **Turn into test case** in the conversation detail, with the documentation.
+- [X] T003 [US2] Place **Turn into test case** in the conversation detail, with the documentation.
   `management_app/state/conversation_timeline.py` gives the agents, tools, outcome and current agent
   of the loaded record to the dialog, and `management_app/state/conversation_panel.py` clears them
   with the panel (FR-003, FR-005). `management_app/components/conversation_panel.py` places the

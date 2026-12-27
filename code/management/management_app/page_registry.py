@@ -203,8 +203,9 @@ def _judges_badge(principal: Principal) -> Badge | None:
 
 def _conversations(registry: Registry) -> Binding:
     from management_app.pages.conversations import conversations_content
+    from management_app.state.save_case import SaveCaseState
 
-    return conversations_content, None
+    return conversations_content, SaveCaseState.offer
 
 
 def _releases(registry: Registry) -> Binding:

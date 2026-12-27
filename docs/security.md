@@ -702,8 +702,9 @@ on.
 
 ### Test cases saved from real use
 
-**Save to dataset** in Test Lab copies the caller's turns of a test session into a dataset. It
-needs the evaluation setting, which is off everywhere until the independent privacy and security
+**Save to dataset** in Test Lab copies the caller's turns of a test session into a dataset. **Turn
+into test case** on the Conversations page copies nothing: it shows the agents, tools and outcome of
+the record, and the editor writes the caller's turns. Both need the evaluation setting, which is off everywhere until the independent privacy and security
 review in [#273](https://github.com/PerfectThymeTech/allegro/issues/273) is recorded.
 
 | Risk | Control |

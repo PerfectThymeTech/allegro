@@ -190,7 +190,7 @@ def save_case_result() -> rx.Component:
             rx.cond(
                 SaveCaseState.saved_in != "",
                 rx.fragment(
-                    f"Saved in {SaveCaseState.saved_name}. ",
+                    f"Saved “{SaveCaseState.saved_case}” in {SaveCaseState.saved_name}. ",
                     rx.link(
                         "Open dataset",
                         href=f"/datasets?dataset={SaveCaseState.saved_in}",

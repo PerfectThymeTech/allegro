@@ -22,6 +22,7 @@ from management_app.state.case_form import (
     explain,
     spellings,
 )
+from management_app.state.conversations import ConversationsState
 
 # Always the same ID, so that two first saves meet in one dataset.
 TEST_LAB_SAVES: Final = "dataset-7e57ab5a4e5c4a5e8d3f0b6c9a2e1d58"
@@ -120,7 +121,8 @@ class SaveCaseState(CaseForm, rx.State):
     confirmed: bool = False
     saving: bool = False
     notice: str = ""
-    # The dataset of the last save, for the link on the page.
+    # The case and dataset of the last save, for the message and its link on the page.
+    saved_case: str = ""
     saved_in: str = ""
     saved_name: str = ""
     # Late answers for an earlier dialog change nothing.
@@ -145,7 +147,7 @@ class SaveCaseState(CaseForm, rx.State):
     def offer(self) -> None:
         """Start the page: show the button to an editor, and forget an earlier dialog."""
         self._close()
-        self.saved_in = self.saved_name = ""
+        self.saved_case = self.saved_in = self.saved_name = ""
         try:
             self._editor()
             self.offered = True
@@ -158,13 +160,23 @@ class SaveCaseState(CaseForm, rx.State):
         """Open the dialog with the caller's turns of a test session."""
         return self._open("session", agent, turns=turns)
 
+    @rx.event
+    async def open_conversation(self) -> Any:
+        """Open the dialog with what the panel shows about the selected conversation."""
+        page = await self.get_state(ConversationsState)
+        shown = page.timeline
+        if page.panel != "shown":
+            return None
+        flow = {"agents": shown.agents, "tools": shown.called, "outcome": shown.outcome}
+        return self._open("conversation", shown.last_agent, flow=flow)
+
     def _open(
         self, source: str, agent: str, *, turns: list[str] | None = None, flow: Any = None
     ) -> Any:
         if self.source:
             return None
         self._close()
-        self.saved_in = self.saved_name = ""
+        self.saved_case = self.saved_in = self.saved_name = ""
         try:
             self._editor()
         except Exception:
@@ -251,6 +263,7 @@ class SaveCaseState(CaseForm, rx.State):
             failed = error
         async with self:
             if failed is None:
+                self.saved_case = case["name"]
                 self.saved_in, self.saved_name = dataset_id, save.name
             if opened != self._opened:
                 return None

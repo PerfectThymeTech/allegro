@@ -468,7 +468,7 @@ def test_candidate_export_binds_canonical_pages_and_redirects_without_probes():
     for entry in V2.pages:
         route = pages[entry.route.lstrip("/") or "index"]
         assert route.title == "Allegro Console"
-        if entry.id in {"overview", "conversations"}:
+        if entry.id == "overview":
             assert route.on_load is None, "Reads must not start before the access gate"
         else:
             assert route.on_load is not None

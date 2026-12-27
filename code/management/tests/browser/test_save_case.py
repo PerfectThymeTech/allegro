@@ -5,6 +5,7 @@ import re
 import pytest
 from playwright.sync_api import Browser, Page, expect
 
+from tests.browser.test_conversations import panel, rows
 from tests.browser.test_datasets import check_fit, details
 from tests.browser.test_frame import DISPLAY, signed_in
 from tests.browser.test_releases import check_axe
@@ -55,7 +56,7 @@ def fill_in(page: Page, dialog, **values: str) -> None:
         page.keyboard.type(text)
 
 
-def save_confirmed(page: Page, dialog, opener) -> None:
+def save_confirmed(page: Page, dialog, opener, name: str) -> None:
     """The first try misses the confirmation; the second one saves and returns the focus."""
     save = dialog.get_by_role("button", name="Save", exact=True)
     confirmation = dialog.get_by_role("checkbox", name="This case contains no real personal data.")
@@ -69,7 +70,8 @@ def save_confirmed(page: Page, dialog, opener) -> None:
     press(page, save)
     expect(dialog).to_have_count(0)
     expect(opener).to_be_focused()
-    expect(page.get_by_role("status").filter(has_text="Saved in Test Lab saves.")).to_be_visible()
+    saved = page.get_by_role("status").filter(has_text=f"Saved “{name}” in Test Lab saves.")
+    expect(saved).to_be_visible()
 
 
 def open_saved(page: Page, name: str):
@@ -130,7 +132,7 @@ def test_an_editor_saves_cases_by_keyboard(browser: Browser, host, theme):
         expect(turns).to_have_value(PRIVATE + "\nLock it")
 
         fill_in(page, dialog, Name="Blue card", Scenario="cards", Expected_outcome=OUTCOME)
-        save_confirmed(page, dialog, opener)
+        save_confirmed(page, dialog, opener, "Blue card")
         check_fit(page)
         check_axe(page)
         case = open_saved(page, "Blue card")
@@ -138,6 +140,31 @@ def test_an_editor_saves_cases_by_keyboard(browser: Browser, host, theme):
         expect(case.get_by_text("Lock it", exact=True)).to_be_visible()
         expect(case).to_contain_text(OUTCOME)
         expect(case).to_contain_text("2 turns")
+
+        page.goto(host["ui"] + "/conversations")
+        tab_to(page, rows(page).first)
+        page.keyboard.press("ArrowDown")
+        page.keyboard.press("Enter")
+        opener = panel(page).get_by_role("button", name="Turn into test case", exact=True)
+        check_fit(page)
+        press(page, opener)
+        dialog = page.get_by_role("dialog", name="Turn into test case", exact=True)
+        # The refused handover to the next agent isn't part of what happened.
+        expect(dialog.get_by_role("definition")).to_have_text(
+            ["Desk welcome → Desk routing", "Unknown tool", "Tool timeout"]
+        )
+        expect(dialog).to_contain_text("weren't stored in its record")
+        expect(dialog).to_contain_text("Last agent: Desk routing")
+        expect(dialog.get_by_label("Caller turns", exact=True)).to_have_value("")
+        fill_in(page, dialog, Caller_turns="Hello\nWhere is it\nMy parcel")
+        fill_in(page, dialog, Caller_turns="Hello\nWhere is my parcel")
+        fill_in(page, dialog, Name="Late parcel", Scenario="parcels", Expected_outcome=OUTCOME)
+        save_confirmed(page, dialog, opener, "Late parcel")
+        case = open_saved(page, "Late parcel")
+        expect(case.get_by_text("Where is my parcel", exact=True)).to_be_visible()
+        expect(case).to_contain_text("2 turns")
+        expect(case).not_to_contain_text("Tool timeout")
+        expect(details(page).locator("details").filter(has_text="Blue card")).to_be_visible()
 
 
 def test_spoken_turns_are_taken_as_understood(voice_clock):
@@ -165,23 +192,29 @@ def test_spoken_turns_are_taken_as_understood(voice_clock):
     expect(reason).to_be_visible()
 
 
-def test_the_button_needs_the_editor_role_and_the_evaluation_setting(browser: Browser, host):
+def test_the_buttons_need_the_editor_role_and_the_evaluation_setting(browser: Browser, host):
     context, page = signed_in(browser, host, user="save-one", target="/test")
-    opener = page.get_by_role("button", name="Save to dataset", exact=True)
-    try:
-        expect(opener).to_be_visible()
-        fixture_call(host, "/_test/judges/missing")
-        page.reload()
-        expect(page.get_by_label("Message", exact=True)).to_be_visible()
+    lab = page.get_by_role("button", name="Save to dataset", exact=True)
+    detail = panel(page).get_by_role("button", name="Turn into test case", exact=True)
+
+    def offered(count: int) -> None:
+        page.goto(host["ui"] + "/test")
         expect(page.get_by_role("button", name="New session")).to_be_enabled()
-        expect(opener).to_have_count(0)
+        expect(lab).to_have_count(count)
+        page.goto(host["ui"] + "/conversations")
+        rows(page).first.click()
+        expect(panel(page).get_by_role("button", name="Copy id")).to_be_visible()
+        expect(detail).to_have_count(count)
+
+    try:
+        offered(1)
+        fixture_call(host, "/_test/judges/missing")
+        offered(0)
         fixture_call(host, "/_test/datasets")
         assert context.request.get(host["ui"] + "/_test/tester-only/true").ok
         login = host["management"] + "/_test/login/save-one"
         context.request.get(login, params={"roles": "tester", "target": "/test"})
-        page.reload()
-        expect(page.get_by_role("button", name="New session")).to_be_enabled()
-        expect(opener).to_have_count(0)
+        offered(0)
     finally:
         context.request.get(host["ui"] + "/_test/tester-only/false")
         context.close()

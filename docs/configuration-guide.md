@@ -1168,6 +1168,9 @@ or tester alone when `TESTER_ONLY_TESTS` permits it.
   and what you enter are saved. The session goes on meanwhile, and the page links to the dataset
   afterwards. If someone else changed the dataset, both changes are kept. If nothing was saved,
   the dialog says why and keeps your text.
+  A conversation that went wrong can become a test case too: select it on **Conversations** and
+  choose **Turn into test case**. The dialog shows its agents, tools and outcome. Its words weren't
+  stored in the record, so write what the caller says yourself.
 - **New session:** Choose Text or Voice. During a live test, Cancel or Escape
   returns to the same conversation. **End and start new** waits for confirmed
   cleanup, then starts fresh. For Voice, review the choice and press the mic
