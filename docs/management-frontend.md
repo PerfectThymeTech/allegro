@@ -1684,9 +1684,10 @@ The browser suites under `code/management/tests/browser/` cover the frame (`test
 Community and Agent page (`test_configuration_editor.py`), the Test page (`test_test_page.py`),
 the Status page (`test_status_page.py`), the v2 Overview (`test_overview.py`), its Live now card and
 badge (`test_live_now.py`) and its time range and KPI cards (`test_overview_kpis.py`), the Settings
-page (`test_settings_page.py`), the v2 Channels page (`test_channels_page.py`), the v2 Datasets
+page (`test_settings_page.py`), the v2 Quality page (`test_quality.py`), the v2 Channels page
+(`test_channels_page.py`), the v2 Datasets
 page (`test_datasets.py`), the v2 Judges page (`test_judges.py`),
-the v2 Simulated callers page (`test_callers.py`), the v2 Quality page (`test_quality.py`),
+the v2 Simulated callers page (`test_callers.py`),
 the v2 Conversations page (`test_conversations.py`), the component gallery
 (`test_display.py` and `test_controls.py`) and the two themes (`test_theme.py`). They run
 against the owned fixture host in `tests/editor_app.py`, which provides role-switchable sessions,
