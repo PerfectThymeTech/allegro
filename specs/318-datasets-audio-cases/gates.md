@@ -1,7 +1,7 @@
 ---
 feature: 318-datasets-audio-cases
 issue: 318
-awaiting: agent
+awaiting: human
 clarify: in-progress
 clarify_rounds: 0
 plan: pending
@@ -43,3 +43,4 @@ as a person's answer or approval.
 ## History
 
 - 2026-12-27 — agent decision (visual): play button at the right edge of the closed case row, duration beside the case name, clip before transcript in the form — matches the existing rows and lets people play without opening a case
+- 2026-12-27 — clarify round 1: 3 question(s) posted (P318C1)
