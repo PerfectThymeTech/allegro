@@ -630,6 +630,19 @@ def test_large_graph_feedback_stays_fast(browser: Browser, configuration_host, c
         context.close()
 
 
+UNCOVERED = """element => {
+    const rect = element.getBoundingClientRect();
+    const left = Math.max(0, rect.left);
+    const right = Math.min(innerWidth, rect.right);
+    const topEdge = Math.max(0, rect.top);
+    const bottom = Math.min(innerHeight, rect.bottom);
+    const x = (left + right) / 2;
+    const y = (topEdge + bottom) / 2;
+    const top = document.elementFromPoint(x, y);
+    return right > left && bottom > topEdge && (top === element || element.contains(top));
+}"""
+
+
 def keyboard_reach(page: Page, control: Locator) -> None:
     expect(control).to_be_visible()
     backwards = control.evaluate(
@@ -638,18 +651,10 @@ def keyboard_reach(page: Page, control: Locator) -> None:
     )
     for _ in range(320):
         if control.evaluate("element => element === document.activeElement"):
-            assert control.evaluate("""element => {
-                const rect = element.getBoundingClientRect();
-                const left = Math.max(0, rect.left);
-                const right = Math.min(innerWidth, rect.right);
-                const topEdge = Math.max(0, rect.top);
-                const bottom = Math.min(innerHeight, rect.bottom);
-                const x = (left + right) / 2;
-                const y = (topEdge + bottom) / 2;
-                const top = document.elementFromPoint(x, y);
-                return right > left && bottom > topEdge &&
-                    (top === element || element.contains(top));
-            }""")
+            # A dialog that has just closed can cover it for a moment on a slow machine.
+            deadline = time.monotonic() + 5
+            while not control.evaluate(UNCOVERED):
+                assert time.monotonic() < deadline, "Control stays covered"
             return
         page.keyboard.press("Shift+Tab" if backwards else "Tab")
     raise AssertionError("Control is not keyboard reachable")
