@@ -6,18 +6,19 @@ import reflex as rx
 from reflex_base.constants import MemoizationDisposition, MemoizationMode
 from reflex_base.utils.imports import ImportDict, ImportVar
 
-from management_app.components.control_fields import field, text_input, textarea
+from management_app.components.case_form import FormFields, choices
 from management_app.components.control_selection import Choice, segmented
 from management_app.components.control_toast import toast_region
 from management_app.components.controls import button, chip
-from management_app.components.datasets_coverage import coverage_card, scenario_field
+from management_app.components.datasets_coverage import coverage_card
 from management_app.components.datasets_import import import_button, import_dialog
 from management_app.components.display import card, facts, page_header, section_label
 from management_app.components.frame import page_content
 from management_app.components.states import empty_state, inline_notice
 from management_app.components.table import TableColumn, TableRow, data_table
 from management_app.components.time_display import time_display, zone_name
-from management_app.state.datasets import ALL, CHANNELS, SOURCES, USES, DatasetsState
+from management_app.state.case_form import CHANNELS
+from management_app.state.datasets import ALL, SOURCES, USES, DatasetsState
 from management_app.theme import var
 
 # Sign-in returns to `/datasets` without its query, so this tab remembers the linked ID until
@@ -50,6 +51,7 @@ function CallerDatasetLink({selected, count}) {
 }
 """
 
+_FORM = FormFields(DatasetsState, "dataset")
 _MISSING_LINK = "The linked dataset doesn't exist."
 
 # The state opens the dialogs, so Radix knows no trigger to focus again.
@@ -352,62 +354,6 @@ def _datasets() -> rx.Component:
     )
 
 
-def _value(name: str) -> dict[str, Any]:
-    """What a text field shows; the edit ID keeps late answers from replacing newer typing."""
-    form, edits = cast(Any, DatasetsState.form), cast(Any, DatasetsState.edits)
-    return {
-        "value": rx.cond(form.contains(name), form[name], "").to(str),
-        "edit_id": rx.cond(edits.contains(name), edits[name], 0).to(int),
-        "on_change": cast(Any, DatasetsState.fill_in)(name),
-        "read_only": DatasetsState.unclear,
-    }
-
-
-def _problem(name: str) -> rx.Var[str]:
-    problems = cast(Any, DatasetsState.problems)
-    return cast(rx.Var[str], rx.cond(problems.contains(name), problems[name], "").to(str))
-
-
-def _text(name: str, label: str, hint: str = "") -> rx.Component:
-    control = text_input(**_value(name))
-    return field(f"dataset-{name}", label, control, hint=hint, error=_problem(name))
-
-
-def _paragraph(name: str, label: str, hint: str = "") -> rx.Component:
-    control = textarea(mode="prose", **_value(name))
-    return field(f"dataset-{name}", label, control, hint=hint, error=_problem(name))
-
-
-def _select(name: str, label: str, *options: rx.Component) -> rx.Component:
-    form, control_id = cast(Any, DatasetsState.form), f"dataset-{name}"
-    return cast(
-        rx.Component,
-        rx.el.div(
-            rx.el.div(
-                rx.el.label(label, html_for=control_id),
-                class_name="allegro-label-row",
-            ),
-            rx.el.select(
-                *options,
-                id=control_id,
-                value=rx.cond(form.contains(name), form[name], "").to(str),
-                on_change=cast(Any, DatasetsState.fill_in)(name),
-                disabled=DatasetsState.unclear,
-                aria_invalid=_problem(name) != "",
-                aria_describedby=f"{control_id}-problem",
-                class_name="allegro-control allegro-select",
-                width="100%",
-            ),
-            rx.el.span(_problem(name), id=f"{control_id}-problem", class_name="allegro-error"),
-            class_name="allegro-field",
-        ),
-    )
-
-
-def _choices(labels: dict[str, str]) -> list[rx.Component]:
-    return [rx.el.option(label, value=key) for key, label in labels.items()]
-
-
 def _notice() -> rx.Component:
     return cast(
         rx.Component,
@@ -524,27 +470,20 @@ def _dialogs() -> rx.Component:
                 "dataset",
                 "New dataset",
                 "Datasets hold made-up data only. Add its cases afterwards.",
-                _text("name", "Name"),
-                _select("source", "Source", *_choices(SOURCES)),
-                _select("use", "Used for", *_choices(USES)),
+                _FORM.text("name", "Name"),
+                _FORM.select("source", "Source", *choices(SOURCES)),
+                _FORM.select("use", "Used for", *choices(USES)),
             ),
             _form_dialog(
                 "case",
                 "Add a case",
                 "Use made-up text only, never data of real people.",
-                _text("name", "Name"),
-                scenario_field(_problem("scenario")),
-                _select("channel", "Channel", *_choices(CHANNELS)),
-                _paragraph("turns", "Caller turns", "One turn per line, in order."),
-                _paragraph("outcome", "Expected outcome"),
-                _select(
-                    "agent",
-                    "Expected agent",
-                    rx.el.option("Any agent", value=""),
-                    rx.foreach(
-                        DatasetsState.agents, lambda agent: rx.el.option(agent, value=agent)
-                    ),
-                ),
+                _FORM.text("name", "Name"),
+                _FORM.scenario(),
+                _FORM.select("channel", "Channel", *choices(CHANNELS)),
+                _FORM.paragraph("turns", "Caller turns", "One turn per line, in order."),
+                _FORM.paragraph("outcome", "Expected outcome"),
+                _FORM.agent(),
             ),
             rx.alert_dialog.root(
                 rx.alert_dialog.content(

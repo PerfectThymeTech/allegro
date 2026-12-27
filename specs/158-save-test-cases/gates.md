@@ -76,3 +76,4 @@ as a person's answer or approval.
 - 2026-12-27 — the approval covers the planned disabled increment: the independent privacy and security review moves to #273 and stays due before the evaluation setting is switched on. It covers neither merging nor switching anything on
 - 2026-12-27 — direction for the checks of the tasks, same comment: ci.py check, the changed test files and the browser tests of the changed pages after each task, ci.py quick once at the end; CI runs the whole ci.py test on the finished work
 - 2026-12-27 — resumed: T001; main has nothing new; scope compared with issue #158, its links and the approved design at d5e523cf: unchanged
+- 2026-12-27 — T001 done: the dialog and its save, with the case form moved first. ci.py check passed, as did the 20 new state tests and the browser tests of the Datasets and Test Lab pages. The closed dialog is already mounted in Test Lab because the module check needs a user.

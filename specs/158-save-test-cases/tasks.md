@@ -9,7 +9,7 @@ passes too. Merge `main` again before the last push.
 
 Independent test: the state tests of the dialog against the store double, without a page.
 
-- [ ] T001 [US3] Add the dialog and its save per [data-model.md](data-model.md). Move the case form
+- [X] T001 [US3] Add the dialog and its save per [data-model.md](data-model.md). Move the case form
   of `management_app/state/datasets.py` and `management_app/pages/datasets.py` into
   `management_app/state/case_form.py` and `management_app/components/case_form.py`, for
   `Case.turns`, `Case.name`, `Case.scenario`, `Case.expectedOutcome` and `Case.expectedAgent` of

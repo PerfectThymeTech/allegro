@@ -18,6 +18,7 @@ from management_app.components.lab_trace import turn_trace
 from management_app.components.lab_turns import TURN_ROW_STYLE, turn_samples
 from management_app.components.lab_voice import restart_dialog, voice_picker
 from management_app.components.live_audio import LiveAudio, recording_controls
+from management_app.components.save_case import save_case_dialog
 from management_app.components.states import empty_state, inline_notice
 from management_app.pages.test_console import TEXT_RETENTION_NOTICE, device_control, icon_control
 from management_app.state.test_console import TestConsoleState as Console
@@ -442,6 +443,7 @@ def lab_content() -> rx.Component:
                     Interval.create(seconds=DRAFT_SECONDS, on_tick=Session.load),
                 ),
                 restart_dialog(),
+                save_case_dialog("test-save-case"),
                 toast_region(Session.copies, Session.copy_message),
                 rx.el.div(
                     _conversation(),
