@@ -84,6 +84,7 @@ from management_app.state.test_session import LabServices
 from tests.conftest import capability_graph_document
 from tests.conversation_records import Records, fixture_conversations
 from tests.evaluation_double import (
+    CALLER,
     DATASET,
     DATASET_ID,
     HANDOVER_JUDGE,
@@ -126,7 +127,7 @@ if fixture.get("shell_v2") is not None:
         V2,
         pages=tuple(
             page
-            if page.id in {"datasets", "judges"}
+            if page.id in {"callers", "datasets", "judges"}
             else replace(page, badge_provider=providers.get(page.id))
             for page in V2.pages
         ),
@@ -486,6 +487,32 @@ async def fixture_judges(mode: str):
         )
     else:
         raise HTTPException(400, "unknown_fixture_judges")
+    return {"mode": mode}
+
+
+CALLER_ID = f"caller-{1:032x}"
+
+
+@api.get("/_test/callers/{mode}")
+async def fixture_callers(mode: str):
+    """Made-up callers in memory: judges only, two callers, or a change by someone else."""
+    if mode in {"empty", "some"}:
+        await fixture_judges("empty")
+        service = api.state.evaluation
+        contents = (JUDGE, HANDOVER_JUDGE | {"gate": True}, TOOL_USE_JUDGE | {"appliesTo": "both"})
+        for item_id, content in zip(JUDGE_IDS, contents, strict=True):
+            await service.save(SOMEONE, "judge", item_id, content, 0)
+        if mode == "some":
+            hotel = CALLER | {"name": "Booked hotel", "channel": "text", "judges": JUDGE_IDS[1:]}
+            await service.save(SOMEONE, "caller", CALLER_ID, CALLER, 0)
+            await service.save(SOMEONE, "caller", f"caller-{2:032x}", hotel, 0)
+    elif mode == "change":
+        latest = await api.state.evaluation.read(SOMEONE, "caller", CALLER_ID)
+        content = latest.content | {"summary": "Changed by someone else"}
+        version = latest.info.version
+        await api.state.evaluation.save(SOMEONE, "caller", CALLER_ID, content, version)
+    else:
+        raise HTTPException(400, "unknown_fixture_callers")
     return {"mode": mode}
 
 
