@@ -333,6 +333,12 @@ arguments or results, or who called. Times are in UTC.
 - **Path** shows the last two agents. Welcome and Goodbye appear only when nobody else took part.
   All agents are in the tooltip and for a screen reader. Names come from the revision that the
   conversation started with; a name that can't be found shows as "Unknown agent".
+- **Audible p95** is how long the caller waited at most in 95 percent of the timed voice turns of
+  this conversation, from the end of the caller's speech to the first audio of the answer. It
+  needs no minimum number of turns, and a running conversation shows its value so far. A value
+  above the target of 2.0 seconds (`targets.py`) is colored and says "above target". The target is
+  compared with the unrounded value, so 2.001 seconds shows as "2.0 s above target". Text
+  conversations and those without a timed turn show "—".
 - **The number** counts every match, not only the rows shown. "At least" and a notice appear when
   the runtime reports that a result may be incomplete. The notice also appears when no rows were
   found; the page then says "No matching conversations found".
@@ -341,7 +347,9 @@ arguments or results, or who called. Times are in UTC.
 - "No conversations yet" appears only when the last 30 days hold none.
 
 `state/conversations.py` reads the conversation records and the agents' names on the server and
-checks the role on every read; `pages/conversations.py` shows them. The page adds no HTTP endpoint.
+checks the role on every read, for the rows again right before they are shown;
+`pages/conversations.py` shows them, with **Audible p95** from `components/audible_column.py` and
+`services/audible_latency.py`. The page adds no HTTP endpoint.
 See also [who may see what](security.md).
 
 ### Activation

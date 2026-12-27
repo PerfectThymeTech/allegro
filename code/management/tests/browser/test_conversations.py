@@ -39,6 +39,12 @@ def rows(page: Page):
     return page.get_by_role("table", name="Conversations").locator("tbody tr")
 
 
+def audible(page: Page, index: int):
+    headings = page.get_by_role("table", name="Conversations").get_by_role("columnheader")
+    column = headings.all_text_contents().index("Audible p95")
+    return rows(page).nth(index).get_by_role("cell").nth(column)
+
+
 def test_a_tester_looks_back_and_recovers_from_failed_reads(browser: Browser, host):
     context, page = signed_in(browser, host, roles="tester", target=PATH)
     try:
@@ -138,6 +144,8 @@ def test_an_editor_finds_conversations_with_the_keyboard(browser: Browser, host,
         choose(page, "Time", "Last 7 days")
         expect(rows(page)).to_have_count(1)
         expect(rows(page)).to_contain_text("Tool timeout")
+        expect(audible(page, 0)).to_have_text("2.6 s above target")
+        check_axe(page)
 
         page.get_by_role("link", name="Releases", exact=True).press("Enter")
         expect(page.get_by_role("heading", name="Releases", exact=True)).to_be_visible()
@@ -163,6 +171,8 @@ def test_an_editor_finds_conversations_with_the_keyboard(browser: Browser, host,
         expect(rows(page)).to_have_count(50)
         expect(search).to_have_value("")
         expect(page.get_by_role("combobox", name="Time: Last 30 days")).to_be_visible()
+        for index, shown in enumerate(("—", "2.6 s above target", "1.9 s")):
+            expect(audible(page, index)).to_have_text(shown)
         assert page.evaluate("document.documentElement.scrollWidth") <= 320
 
         tab_to(page, search, limit=100)

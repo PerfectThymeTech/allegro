@@ -15,6 +15,7 @@ from reflex_base.registry import RegistrationContext
 
 from management_app.adapters.record_client import RecordClient
 from management_app.observability import Telemetry
+from management_app.services.audible_latency import conversation
 from management_app.state.overview import READ_SECONDS
 
 Document = dict[str, Any]
@@ -116,6 +117,9 @@ class Row:
     start: str
     channel: str
     duration: str
+    # The p95 of the waits for an answer, and whether it is above the target.
+    audible: str
+    slow: bool
     previous: str
     last: str
     agents: str
@@ -160,11 +164,14 @@ def _row(record: Document, names: Names, key: str) -> Row:
     shown = [agent for agent in agents if agent[1] not in {"welcome", "goodbye"}] or agents
     started = datetime.fromisoformat(record["startedAt"]).astimezone(UTC)
     running = record["status"] == "active"
+    audible, slow = conversation(record.get("latency"))
     return Row(
         key=key,
         start=f"{started.day} {started:%b, %H:%M}",
         channel=" and ".join(CHANNELS[channel] for channel in record["channels"]),
         duration="—" if running else length(record["lengthSeconds"]),
+        audible=audible,
+        slow=slow,
         previous=shown[-2][0] if len(shown) > 1 else "",
         last=shown[-1][0],
         agents=" › ".join(name for name, _ in agents),
@@ -257,6 +264,8 @@ class ConversationsServices:
                 _row(item, names[item["revision"]["id"]], str(first + index))
                 for index, item in enumerate(items)
             ]
+            # The role can be lost while the rows are read.
+            self.authorize(sid, token)
             return Page(rows, answer["continuationToken"], answer["potentiallyIncomplete"])
 
         return await self._measured(query, read, lambda page: len(page.rows))

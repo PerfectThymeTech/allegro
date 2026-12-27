@@ -48,7 +48,7 @@ Independent test: the Overview with known waiting times shows the right p95, cha
 
 Independent test: Conversations with voice and text conversations marks only the slow ones.
 
-- [ ] T003 [US3] Add the column **Audible p95** after Length: the text and mark of one record in
+- [X] T003 [US3] Add the column **Audible p95** after Length: the text and mark of one record in
   `management_app/services/audible_latency.py`, `audible` and `slow` in `Row` of
   `management_app/state/conversations.py` per [data-model.md](data-model.md#column), the heading
   and cell in `management_app/components/audible_column.py`, and only the lines that place them
