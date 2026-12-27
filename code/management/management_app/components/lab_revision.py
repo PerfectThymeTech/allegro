@@ -47,6 +47,7 @@ def _option(row: RevisionRow) -> rx.Component:
             value=row["id"],
             text_value=row["name"],
             class_name="allegro-control allegro-option",
+            padding_block=var("sp-4"),
         ),
     )
 

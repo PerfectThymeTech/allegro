@@ -12,9 +12,11 @@ from management_app.theme import var
 
 # Radix knows no trigger for this dialog. After a confirmed restart the running session is over,
 # so the focus goes to the message field in a text session. In a voice session it goes to the
-# microphone once that can start the next one, and waits in the thread.
+# microphone once that can start the next one, and waits in the thread. The next text session can
+# be live before the dialog has closed; the message field then has the focus and keeps it.
 RETURN_FOCUS = """() => {
     const find = name => document.getElementById("test-" + name);
+    if (document.activeElement === find("text")) return;
     const asked = find("revision-choice")?.dataset.asked;
     const target = !find("end-action")?.hidden ? find(asked || "voice-choice") :
         !find("text-chip")?.hidden ? find("text") :

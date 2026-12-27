@@ -134,7 +134,7 @@ live revision is unchanged, and the copy is gone after the session.
 
 ## Phase 4: Look and proof
 
-- [ ] T008 Merge `main`, then follow every step of
+- [X] T008 Merge `main`, then follow every step of
   `specs/347-test-lab-revision-choice/quickstart.md`. Extend one browser journey in
   `tests/browser/test_test_lab.py`: with the keyboard only, in dark and light, pick a
   revision, start, change it and confirm (FR-014). Compare the page with the image in
