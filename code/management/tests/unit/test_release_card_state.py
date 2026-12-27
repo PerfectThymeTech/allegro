@@ -1,0 +1,448 @@
+"""The release card: what a check says, and what a publish or an update sends and then shows."""
+
+import asyncio
+
+import httpx
+import pytest
+
+from management_app.api.configuration import CONFIRMATION_HEADER
+from tests.unit.test_draft_review_state import DETAIL, LIVE, MINE, VIEW, Page, drain, opened
+
+ALPHA = {
+    "key": "Agent:agents:alpha",
+    "kind": "Agent",
+    "title": "Billing desk",
+    "label": "Agent: Billing desk — Edited prompt",
+}
+PASSED = [
+    "Every community has a routing description",
+    "Only reviewed tools are used",
+    "Every community can be reached",
+]
+PUBLISHED = {"id": "revision-4", "number": 4, "live": True}
+NEWER = {"id": "revision-5", "number": 5, "live": True}
+
+
+def checked(**values) -> dict:
+    return VIEW | {
+        "nextRevision": 4,
+        "changes": [ALPHA | {"actor": "Ada Example", "edited_at": "2026-12-26"}],
+        "graph": {
+            "agents": [{"agentId": "alpha", "name": "Billing desk"}],
+            "communities": [{"communityId": "billing", "name": "Billing"}],
+        },
+        "overlaps": [],
+        "overlapUnavailable": False,
+        "unreachable": [],
+        "updateRequired": False,
+        "conflicts": {},
+        "blockers": [],
+        "confirmations": [],
+        **values,
+    }
+
+
+class Card(Page):
+    def start(self, **values) -> None:
+        """Open the user's draft and check it, as the page does."""
+        self.answers["/draft/v1/review"] = checked(**values)
+        self.answers["/v2/revisions"] = {"revisions": self.releases.revisions, "next": None}
+        self.open(ALPHA["key"])
+        self.check()
+
+    def check(self) -> None:
+        asyncio.run(drain(self.card.check()))
+
+    def publish(self) -> list:
+        return asyncio.run(drain(self.card.publish()))
+
+    def update(self) -> list:
+        return asyncio.run(drain(self.card.update_draft()))
+
+    def published(self, *, number: int | None = 4, newer: bool = False) -> None:
+        """From now on, the server knows the draft as published; `newer` is live by now."""
+        earlier = [row | {"live": False} for row in self.releases.revisions]
+        rows = [NEWER, PUBLISHED | {"live": False}] if newer else [PUBLISHED]
+        self.answers |= {
+            "/draft/v1/drafts": {"drafts": []},
+            DETAIL: {"state": "published"} | ({"revision": number} if number else {}),
+            "/v2/revisions": {"revisions": [*rows, *earlier], "next": None},
+        }
+
+
+@pytest.fixture
+def card(monkeypatch):
+    return Card(monkeypatch)
+
+
+def test_a_draft_without_findings_passes_with_the_three_named_checks(card):
+    card.start()
+    assert card.card.result == "Passed" and card.card.passed == PASSED
+    assert card.card.problems == card.card.warnings == []
+    assert card.card.revision == "R4" and card.card.reason == ""
+
+
+def test_warnings_name_the_item_and_do_not_stop_publishing(card):
+    card.start(unreachable=["billing"], overlaps=[ALPHA["key"]], overlapUnavailable=True)
+    unreachable, overlap, unknown = card.card.warnings
+    assert "Billing" in unreachable and "Billing desk" in overlap and "check" in unknown
+    assert card.card.result == "3 warnings" and card.card.reason == ""
+    assert card.card.passed == PASSED[:2]
+
+
+def test_a_refused_name_is_in_no_warning_of_an_outdated_draft(card):
+    refused = "Bearer " + "a" * 40
+    graph, changes = checked()["graph"], checked()["changes"]
+    graph["agents"][0]["name"] = refused
+    card.start(
+        updateRequired=True,
+        overlaps=[ALPHA["key"]],
+        changes=[changes[0] | {"title": refused}],
+        graph=graph,
+        blockers=[{"path": "agents[0].name", "rule_id": "bearer_token"}],
+    )
+    (overlap,) = card.card.warnings
+    assert overlap.startswith("Agent without a name") and refused not in overlap
+    assert card.card.outdated and card.card.problems == []
+
+
+def test_problems_come_first_in_the_validators_order_and_stop_publishing(card):
+    card.start(
+        unreachable=["billing"],
+        blockers=[
+            {"path": "communities[0].description", "rule_id": "community_description_required"},
+            {"path": "agents[0].prompt", "rule_id": "enabled_prompt"},
+        ],
+    )
+    assert card.card.result == "2 problems" and len(card.card.warnings) == 1
+    community, agent = card.card.problems
+    assert "Billing" in community and "Billing desk" in agent
+    assert "enabled_prompt" not in agent and "agents[" not in agent
+    assert card.card.passed == ["Only reviewed tools are used"]
+    assert "problems" in card.card.reason
+    card.publish()
+    assert card.commands == []
+
+
+def test_no_check_is_called_passed_when_the_validator_stopped_early(card):
+    card.start(blockers=[{"path": "schema", "rule_id": "schema"}])
+    assert card.card.result == "1 problem" and card.card.passed == []
+
+
+def test_a_check_that_cannot_be_read_says_so_and_can_be_repeated(card):
+    card.start()
+    del card.answers["/draft/v1/review"]
+    card.check()
+    assert card.card.error and not card.card.result and card.card.reason
+    card.publish()
+    assert card.commands == []
+    card.answers["/draft/v1/review"] = checked()
+    card.check()
+    assert card.card.result == "Passed" and not card.card.error
+
+
+def test_unsaved_edits_stop_the_check(card):
+    card.settings.dirty = True
+    card.start()
+    assert "unsaved edits" in card.card.reason and not card.card.result
+    assert ("GET", "/draft/v1/review") not in card.requests
+
+
+def test_an_outdated_draft_is_updated_with_one_choice_per_conflict(card):
+    prompt = ALPHA["key"] + "/prompt"
+    card.start(updateRequired=True, conflicts={prompt: {"mine": "My text", "live": None}})
+    (row,) = card.card.conflicts
+    assert row["label"] == "Agent: Billing desk · prompt"
+    assert (row["mine"], row["live"]) == ("My text", "Removed")
+    assert card.card.outdated and not card.card.result and card.card.reason
+    card.publish()
+    card.update()
+    assert card.commands == []
+    card.card.choose(prompt, "other")
+    assert card.card.update_reason
+    card.card.choose(prompt, "mine")
+    card.answers["/draft/v1/review"] = checked()
+    card.put = (200, checked())
+    card.update()
+    assert card.commands == [VIEW | {"action": "update", "choices": {prompt: "mine"}}]
+    assert card.sent[0]["etag"] is None
+    assert card.card.status == "Draft updated." and card.card.result == "Passed"
+
+
+def test_a_new_check_clears_the_confirmation(card):
+    card.start(confirmations=["voiceInstructions"])
+    assert (
+        "Voice conversation instructions" in card.card.confirmations
+        and "Confirm" in card.card.reason
+    )
+    card.publish()
+    assert card.commands == []
+    card.card.confirm(True)
+    assert card.card.reason == ""
+    card.check()
+    assert not card.card.confirmed and card.card.reason
+    card.card.confirm(True)
+    card.published()
+    card.put = (200, {"publishedRevision": 4})
+    card.publish()
+    assert card.sent[0]["headers"] == {CONFIRMATION_HEADER: "confirmed"}
+
+
+@pytest.mark.parametrize("audit", ["recorded", "pending"])
+def test_a_publish_selects_the_new_live_revision_and_says_who_uses_it(card, audit):
+    card.start()
+    card.published()
+    card.put = (200, {"publishedRevision": 4}, {"X-Audit-Status": audit})
+    events = card.publish()
+    assert card.commands == [VIEW | {"action": "publish"}]
+    assert card.sent == [{"etag": VIEW["liveEtag"], "headers": {}}]
+    assert card.state.selected == "" and card.releases.selected == "revision-4"
+    assert card.state.published == "revision-4"
+    outcome = card.state.outcome
+    assert "R4" in outcome and "New conversations use it" in outcome and "keep" in outcome
+    assert ("audit" in outcome) is (audit == "pending")
+    assert card.drafts.revision == "" and len(events) == 3
+
+
+def test_a_publish_whose_revision_list_fails_never_selects_an_old_live_revision(card):
+    card.start()
+    card.published()
+    del card.answers["/v2/revisions"]
+    card.put = (200, {"publishedRevision": 4})
+    card.publish()
+    assert card.releases.selected == "" and card.state.ended == "This draft was published."
+    # Without the list, nobody knows whether a colleague published after this.
+    assert "R4" in card.state.status and "New conversations" not in card.state.status
+
+
+def test_a_publish_that_is_not_live_any_more_says_what_is(card):
+    card.start()
+    card.published(newer=True)
+    card.put = (200, {"publishedRevision": 4})
+    card.publish()
+    assert card.releases.selected == card.state.published == "revision-4"
+    assert card.state.outcome == "Published R4. R5 is live now."
+    assert len(card.commands) == 1
+
+
+def test_a_publish_reads_a_revision_list_that_the_page_could_not(card):
+    card.start()
+    card.published()
+    card.releases.revisions, card.releases.error = [], "Releases unavailable"
+    card.put = (200, {"publishedRevision": 4})
+    card.publish()
+    assert card.releases.selected == "revision-4" and not card.releases.error
+    assert not card.card.busy
+
+
+def test_a_draft_or_live_that_changed_is_checked_again(card):
+    card.start()
+    card.answers["/draft/v1/review"] = checked(
+        blockers=[{"path": "agents[0].prompt", "rule_id": "enabled_prompt"}], version="w" * 32
+    )
+    card.put = (409, {})
+    card.publish()
+    assert "changed" in card.card.refusal and "Nothing was published" in card.card.refusal
+    assert card.card.result == "1 problem" and len(card.commands) == 1
+
+
+def test_a_refused_draft_says_why_in_plain_words(card):
+    card.start()
+    card.put = (422, {"errors": [{"path": "agents[0].prompt", "rule_id": "enabled_prompt"}]})
+    card.publish()
+    assert "Nothing was published" in card.card.refusal and "Billing desk" in card.card.refusal
+    assert "enabled_prompt" not in card.card.refusal
+
+
+@pytest.mark.parametrize("after_write", [False, True])
+def test_a_lost_role_is_not_reported_as_nothing_happened(card, after_write):
+    card.start()
+    card.put = (403, {})
+    if after_write:
+        card.put = (200, {"publishedRevision": 4})
+
+        def lost(sid, token):
+            raise PermissionError
+
+        card.authorize = lost
+    card.publish()
+    assert "refused" in card.card.refusal and "colleague" in card.card.refusal
+    assert "Nothing was published" not in card.card.refusal
+    assert card.card.reason and not card.state.published
+    card.publish()
+    assert len(card.commands) == 1
+
+
+def write(card, text: str) -> None:
+    card.card.write_note(text, card.card.note_edit + 1, card.card.note_reset)
+
+
+def test_the_note_is_counted_as_it_is_stored_and_sent_only_when_there_is_one(card):
+    card.start()
+    write(card, " \n\n ")
+    assert card.card.note_count == "0 of 1,000 characters"
+    write(card, "\U0001f4de" * 1000 + "\n")
+    assert card.card.note_count == "1,000 of 1,000 characters" and card.card.reason == ""
+    write(card, "n" * 1001)
+    assert card.card.note_count == "1,001 of 1,000 characters"
+    assert "Shorten the release note" in card.card.reason
+    card.publish()
+    assert card.commands == []
+    write(card, "Clearer answers\r\nThe desk asks first.\n")
+    card.published()
+    card.put = (200, {"publishedRevision": 4})
+    card.publish()
+    note = "Clearer answers\nThe desk asks first."
+    assert card.commands == [VIEW | {"action": "publish", "note": note}]
+    assert card.card.note == ""
+
+
+def test_a_refused_note_says_why_and_keeps_the_check_and_the_text(card):
+    card.start(confirmations=["voiceInstructions"])
+    card.card.confirm(True)
+    write(card, "Synthetic note")
+    card.requests.clear()
+    card.put = (422, {"errors": [{"path": "releaseNote", "rule_id": "bearer_token"}]})
+    card.publish()
+    assert "Nothing was published" in card.card.refusal
+    assert "The release note" in card.card.refusal and "access token" in card.card.refusal
+    assert "bearer_token" not in card.card.refusal
+    assert card.card.note == "Synthetic note" and card.card.confirmed
+    assert card.requests == [("PUT", "/draft/v1")] and card.card.reason == ""
+
+
+@pytest.mark.parametrize("answer", [(409, {}), (422, {"errors": []}), httpx.ReadTimeout("late")])
+def test_a_note_stays_until_the_page_is_left_or_the_draft_is_another_one(card, answer):
+    card.start()
+    write(card, "Synthetic note")
+    card.put = answer
+    card.publish()
+    assert card.card.note == "Synthetic note" and card.card.refusal
+    asyncio.run(drain(card.state.load()))
+    assert card.card.note == ""
+    # A late keystroke from the field that was cleared doesn't bring the text back.
+    card.card.write_note("Synthetic note", 9, card.card.note_reset - 1)
+    assert card.card.note == ""
+
+
+def test_a_note_never_moves_to_another_draft(card):
+    card.start()
+    write(card, "Synthetic note")
+    card.state.selected = "b" * 32
+    card.check()
+    assert card.card.note == ""
+
+
+@pytest.mark.parametrize("answer", [httpx.ReadTimeout("late"), (503, {}), (504, {})])
+@pytest.mark.parametrize("state", ["published", "open"])
+def test_an_unknown_result_is_read_and_never_sent_again(card, answer, state):
+    card.start()
+    if state == "published":
+        card.published()
+    card.put = answer
+    card.publish()
+    assert len(card.commands) == 1
+    if state == "published":
+        assert card.state.ended == "Your draft was published as R4."
+        assert card.state.status == "R4 is live now."
+    else:
+        assert "isn't known" in card.card.refusal and "R3 is live" in card.card.refusal
+        assert card.card.result == "Passed"
+
+
+@pytest.mark.parametrize(
+    ("number", "listed", "text"),
+    [
+        (4, True, "Your draft was published as R4. R5 is live now."),
+        (4, False, "Your draft was published as R4. Reload the page to see what is live."),
+        (
+            None,
+            True,
+            "This draft was published. Its revision number couldn't be read. R5 is live now.",
+        ),
+    ],
+)
+def test_an_unknown_result_names_the_drafts_own_revision_and_what_is_live(
+    card, number, listed, text
+):
+    card.start()
+    card.published(number=number, newer=True)
+    if not listed:
+        del card.answers["/v2/revisions"]
+    card.put = httpx.ReadTimeout("late")
+    card.publish()
+    assert f"{card.state.ended} {card.state.status}" == text
+    card.publish()
+    assert len(card.commands) == 1
+
+
+def test_an_unknown_result_that_cannot_be_read_leaves_nothing_to_publish(card):
+    card.start()
+    card.put = httpx.ReadTimeout("late")
+    card.answers = {}
+    card.publish()
+    assert "isn't known" in card.card.refusal and card.card.reason
+    card.publish()
+    assert len(card.commands) == 1
+
+
+def test_a_late_check_for_another_selection_is_dropped(card):
+    card.start()
+
+    def closes(path):
+        if path == "/draft/v1/review":
+            card.state.selected = "b" * 32
+
+    card.during = closes
+    card.check()
+    assert not card.card.result and card.card.problems == [] and not card.card._versions
+
+
+def test_a_colleagues_draft_is_never_checked(card):
+    card.start()
+    card.state.own = False
+    card.requests.clear()
+    card.check()
+    assert card.requests == [] and not card.card.result
+    card.publish()
+    assert card.commands == []
+
+
+def test_without_the_draft_host_nothing_is_sent(monkeypatch):
+    card = Card(monkeypatch, host=False)
+    card.state.selected, card.state.own, card.state.live = MINE["id"], True, "R3"
+    card.check()
+    card.publish()
+    card.update()
+    card.card.choose("key", "mine")
+    card.card.confirm(True)
+    assert card.requests == [] and card.commands == []
+
+
+def test_the_top_bar_opens_the_users_draft_on_releases(card):
+    card.start()
+    asyncio.run(drain(card.state.load()))
+    card.releases.selected = LIVE["id"]
+    asyncio.run(card.drafts.open_review("overview"))
+    # The earlier list would show the page twice, and the second time closes the draft.
+    assert card.releases.revisions == [] and card.releases.loading
+    asyncio.run(drain(card.state.load()))
+    assert card.state.selected == MINE["id"] and card.releases.selected == ""
+    # Only the top bar asks for the draft: opening the page itself keeps live selected.
+    asyncio.run(drain(card.state.load()))
+    assert card.state.selected == ""
+
+
+def test_the_top_bar_keeps_unsaved_edits_on_the_page(card):
+    card.settings.dirty = True
+    assert asyncio.run(card.drafts.open_review("channels")) is None
+    assert "unsaved edits" in card.drafts.result and not card.state._wanted
+
+
+def test_changes_on_the_page_ask_for_a_new_check(card):
+    card.answers[DETAIL] = opened(ALPHA["key"])
+    check = type(card.card).check
+    asyncio.run(drain(card.state.load()))
+    assert check in asyncio.run(drain(card.state.open(MINE["id"])))
+    assert check in asyncio.run(drain(card.state.refresh()))
+    assert check in card.discard(ALPHA["key"])

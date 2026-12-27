@@ -159,6 +159,19 @@ undrain API. A reviewed later save can publish corrected values as a new revisio
 history or revoke already pinned ordinary state. Image/infrastructure rollback is separate and
 must preserve active owners and current security revocations. See [scaling](scaling.md).
 
+## Going back to a console without release notes
+
+A console from before release notes refuses a revision that has one. Before you go back:
+
+1. Publish once more with the current console and leave the release note empty.
+2. Open **Releases** and check that the live revision shows no note.
+3. Go back to the earlier image.
+
+If the live revision still has a note, the earlier console can't read the live configuration, and
+neither can the calls that depend on it. Return to the current console, then follow the steps.
+Earlier revisions with a note stay in the list. The earlier console can't show their details or
+compare with them; the current one can again. Never edit a stored revision to remove its note.
+
 ## Personal draft recovery
 
 This procedure applies only to the [synthetic host](../configuration-guide.md#personal-drafts-in-the-disposable-host).

@@ -10,20 +10,27 @@ from management_app.components.display import card, row_group, section_label
 from management_app.components.frame import page_content
 from management_app.components.states import error_state, inline_notice
 from management_app.components.time_display import time_display
-from management_app.state.draft_review import LOAD, STATUS, DraftReviewState
+from management_app.state.draft_review import DRAFT, LOAD, STATUS, DraftReviewState
 from management_app.state.releases import ReleasesState
 from management_app.theme import var
 
 STEPS = (
     ("Changes", "Read each change below."),
-    ("Validation", "Not available here yet. Publishing still checks the draft."),
+    (
+        "Validation",
+        rx.cond(
+            DraftReviewState.own,
+            "See Ready to publish? on this page.",
+            "Only the author can check this draft.",
+        ),
+    ),
     ("Quality", "Not available yet."),
     ("Approval", "Not available yet."),
     (
         "Publish",
         rx.cond(
             DraftReviewState.own,
-            "Use Review and publish at the top of the page.",
+            "Use Ready to publish? on this page.",
             "Only the author can publish this draft.",
         ),
     ),
@@ -235,7 +242,7 @@ def load_button() -> rx.Component:
 
 
 def revision_result() -> rx.Component:
-    """On a revision's card: why it wasn't loaded, or that the user's draft was discarded."""
+    """On a revision's card: why it wasn't loaded, or what became of the user's draft."""
     return cast(
         rx.Component,
         rx.el.p(
@@ -246,6 +253,12 @@ def revision_result() -> rx.Component:
                 (DraftReviewState.discarded != "")
                 & (DraftReviewState.discarded == ReleasesState.selected),
                 "Draft discarded.",
+                "",
+            ),
+            rx.cond(
+                (DraftReviewState.published != "")
+                & (DraftReviewState.published == ReleasesState.selected),
+                DraftReviewState.outcome,
                 "",
             ),
             # The draft's card has the same id: only one of the two cards is on the page.
@@ -269,6 +282,9 @@ def draft_card() -> rx.Component:
             card(
                 rx.el.p(
                     DraftReviewState.ended,
+                    rx.cond(
+                        (DraftReviewState.ended != "") & (DraftReviewState.status != ""), " ", ""
+                    ),
                     DraftReviewState.status,
                     id=STATUS,
                     role="status",
@@ -278,7 +294,16 @@ def draft_card() -> rx.Component:
                 ),
                 rx.cond(
                     DraftReviewState.ended != "",
-                    button("Show live revision", on_click=cast(Any, DraftReviewState.show_live)),
+                    rx.cond(
+                        DraftReviewState.unread != "",
+                        error_state(
+                            cast(rx.Var[str], DraftReviewState.unread),
+                            on_retry=DraftReviewState.select_live,
+                        ),
+                        button(
+                            "Show live revision", on_click=cast(Any, DraftReviewState.show_live)
+                        ),
+                    ),
                 ),
                 page_content(
                     loading=cast(rx.Var[bool], DraftReviewState.loading),
@@ -340,6 +365,8 @@ def draft_card() -> rx.Component:
                     gap=var("sp-8"),
                 ),
             ),
+            id=DRAFT,
+            tab_index=-1,
             aria_label="Draft details",
             min_width="0",
         ),
