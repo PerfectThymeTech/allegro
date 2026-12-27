@@ -685,6 +685,23 @@ executed writes (#170).
   ages it out. TTL does not erase backups. Follow the [record runbook](runbooks/conversation-records.md)
   for restore checks, exceptional deletion and rollback.
 
+## Notifications
+
+Off everywhere. The reviews in [#297](https://github.com/PerfectThymeTech/allegro/issues/297) must
+be recorded before [the setting](configuration-guide.md#notification-storage) is turned on.
+
+- **Collection:** an event holds its type, time, target roles, the revision and the name of the
+  person who published it. A reading record holds the signed-in person's ID and which events they
+  have read. Neither holds a prompt, a note, a conversation or data about callers.
+- **Access:** only the management app reads and writes the container. The two requests work only
+  with a browser sign-in and the editor or tester role, and marking also needs the origin and CSRF
+  token. The person and roles come from the session and never from the request, so nobody can read
+  or change another person's state. Someone who lost a role no longer sees what was sent to it.
+- **Deletion:** every item expires 30 days after its last write. The app also ignores older events
+  and removes them from a reading record at each change. Backups can keep deleted items until the
+  configured backup tier ages them out, seven days by default.
+- **Logs:** a failed write or read is logged with its duration only, never an ID, name or revision.
+
 ## Test voice recordings
 
 Treat test voices and derived waveforms as personal data. Feature 122 replaces feature 007's
