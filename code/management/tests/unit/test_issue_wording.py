@@ -7,6 +7,7 @@ import re
 
 import pytest
 
+from management_app.adapters import configuration_repository
 from management_app.services import configuration_validation, secret_detection
 from management_app.services.issue_wording import SENTENCES, named, sentences
 
@@ -35,6 +36,7 @@ PLACES = {
     "connection_count": ("configuration", None),
     "snapshot_bytes": ("configuration", None),
     "batch_bytes": ("configuration", None),
+    "approval": ("configuration", None),
     "protected_role": ("agents", None),
     "protected_identity": ("agents", None),
     "unique_id": ("agents", None),
@@ -42,7 +44,7 @@ PLACES = {
 
 
 def rules() -> set[str]:
-    """Every rule that the validator and the detection policy can report, read from their code."""
+    """Every rule that these three modules can report, read from their code."""
     found = set(secret_detection.RULE_IDS) | set(configuration_validation.SETTING_RULES.values())
     constants = vars(configuration_validation)
 
@@ -52,7 +54,7 @@ def rules() -> set[str]:
         elif isinstance(node, ast.Name) and isinstance(constants.get(node.id), str):
             found.add(constants[node.id])
 
-    for module in (configuration_validation, secret_detection):
+    for module in (configuration_validation, secret_detection, configuration_repository):
         for node in ast.walk(ast.parse(inspect.getsource(module))):
             if isinstance(node, ast.FunctionDef) and node.name == "relationship_rule":
                 for answer in ast.walk(node):

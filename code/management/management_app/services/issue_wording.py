@@ -47,6 +47,7 @@ UNREVIEWED: Final = "{item} uses an action of {tool} that isn't approved. Remove
 TOO_LARGE: Final = "The configuration is too large. Shorten texts or remove what isn't needed."
 LAYOUT: Final = "The canvas layout doesn't match the agents and communities. Save it again."
 SENTENCES: Final = {
+    "approval": "These changes aren't approved. Ask another person to approve them on Releases.",
     "private_key_pem": "{where} contains a private key. Remove it.",
     "uri_userinfo": "{where} contains an address with sign-in details. Remove them.",
     "connection_string": "{where} contains a connection string with a key. Remove it.",

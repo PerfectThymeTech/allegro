@@ -544,9 +544,32 @@ targets, never who else changed them.
 The main threat is that reading turns into changing. The
 [read endpoints](management-frontend.md#draft-review) accept only `GET`, use a
 reader without a write method, and return no version, account ID or owner
-value. Every change still derives the draft from the caller's own session, so a
-colleague's draft ID gives no way to change it. After reading the store, the
+value. Every change to a draft's content still derives the draft from the
+caller's own session, so a colleague's draft ID gives no way to change what is
+in it. The one write by ID is an approver's decision, and it can change only
+the approval, never the content, owner or lifetime. After reading the store, the
 server checks the session and the draft's expiry again before it answers.
+
+An environment can [require approval by a second person](configuration-guide.md#approval-before-publishing);
+the [diagram](configuration-guide.md#personal-drafts-in-the-disposable-host) shows the flow.
+
+- **Who decides:** a person with the editor and approver roles at that moment, never the
+  draft's owner. The server checks both, and again right before it stores the decision, so a
+  role lost during an open session counts too. A role lost afterwards doesn't undo an approval.
+- **What it covers:** exactly the draft version that the request named. Every change ends it.
+  The store's version check decides which of two approvers was first.
+- **Where it is enforced:** at the one place in the repository that every publish passes, so
+  a publish by access token or without a draft is refused too.
+- **What is stored:** state, times, the approver's name and the rejection reason, in the draft
+  document and deleted with it. Every editor can read them. A notification keeps the person's
+  name for 30 days, also after the draft is gone.
+- **What is logged:** one audit record for each request, approval, rejection, lost request or
+  approval, and publish, with person, action, draft or revision, and outcome. Reasons never
+  enter audit records, notifications or logs.
+
+The independent security and privacy reviews are part of
+[#298](https://github.com/PerfectThymeTech/allegro/issues/298) and must be finished before
+drafts are switched on.
 
 A release note is content. It is checked for secrets and stored only in the
 published revision, which only editors can read. It never enters drafts,

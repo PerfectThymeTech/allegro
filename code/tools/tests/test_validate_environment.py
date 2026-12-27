@@ -711,3 +711,14 @@ def test_the_runtime_registration_must_differ_from_the_management_registration(b
 def test_the_management_role_name_is_required(base):
     mutate(base, "app_environment.identity.roles.management", "")
     assert ("app_environment.identity.roles.management", "missing") in problems(base)
+
+
+def test_an_approver_role_is_optional_but_needs_a_name_of_its_own(base):
+    setting = "app_environment.identity.roles.approver"
+    assert not {path for path, _problem in problems(base)} & {setting}
+    mutate(base, setting, "Configuration.Approver")
+    assert not {path for path, _problem in problems(base)} & {setting}
+    mutate(base, setting, " ")
+    assert (setting, "missing") in problems(base)
+    mutate(base, setting, read(base)["app_environment"]["identity"]["roles"]["editor"])
+    assert (setting, "must_differ") in problems(base)

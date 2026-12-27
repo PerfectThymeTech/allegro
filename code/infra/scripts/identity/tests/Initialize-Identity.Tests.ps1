@@ -116,6 +116,37 @@ Describe 'Initialize-Identity registration phase' {
         @((Get-App $script:Case 'caller-int-runtime').appRoles | ForEach-Object { $_.value }) | Should -Be @('Org.Management')
     }
 
+    It 'creates an approver role only when the variable file names one, and assigns it to nobody' {
+        $before = Invoke-Identity $script:Case
+        $before.Output | Should -Not -Match 'roles.approver'
+        $script:Case.Document.app_environment.identity.roles['approver'] = 'Configuration.Approver'
+        Save-Document $script:Case
+        Clear-Log $script:Case
+        $preview = Invoke-Identity $script:Case @('-WhatIf')
+        $preview.ExitCode | Should -Be 0
+        $preview.Output | Should -Match 'define the application roles Configuration.Approver'
+        (Get-Mutations $script:Case).Count | Should -Be 0
+        $result = Invoke-Identity $script:Case
+        $result.ExitCode | Should -Be 0
+        $result.Output | Should -Match 'roles.approver +=\s+Configuration.Approver'
+        $role = @((Get-App $script:Case 'caller-int-management').appRoles | Where-Object { $_.value -eq 'Configuration.Approver' })
+        $role.Count | Should -Be 1
+        @($role[0].allowedMemberTypes) | Should -Be @('User')
+        @((Get-State $script:Case).assignments | Where-Object { $_.appRoleId -eq $role[0].id }).Count | Should -Be 0
+        Clear-Log $script:Case
+        (Invoke-Identity $script:Case).ExitCode | Should -Be 0
+        (Get-Mutations $script:Case).Count | Should -Be 0
+    }
+
+    It 'refuses an approver role that is empty or the name of another role' {
+        foreach ($name in '', $script:Case.Document.app_environment.identity.roles.editor) {
+            $script:Case.Document.app_environment.identity.roles['approver'] = $name
+            Save-Document $script:Case
+            (Invoke-Identity $script:Case).ExitCode | Should -Be 2
+        }
+        (Get-Mutations $script:Case).Count | Should -Be 0
+    }
+
     It 'assigns the runtime, tester, Graph and group roles' {
         (Invoke-Identity $script:Case).ExitCode | Should -Be 0
         $state = Get-State $script:Case

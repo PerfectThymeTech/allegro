@@ -21,6 +21,24 @@ PUBLISHED = {
     "revision": 13,
     "person": "Kim Lee",
 }
+DRAFT = "0" * 32
+REQUESTED = {
+    "type": "review-requested",
+    "subject": "2026-12-27-" + "1" * 32,
+    "audience": ["approver"],
+    "draft": DRAFT,
+    "person": "Alex Doe",
+    "exceptFor": ALEX.person,
+}
+APPROVED = {
+    "type": "draft-approved",
+    "subject": "2026-12-27-" + "1" * 32,
+    "audience": ["editor"],
+    "draft": DRAFT,
+    "person": "Kim Lee",
+    "onlyFor": ALEX.person,
+}
+REJECTED = APPROVED | {"type": "draft-rejected"}
 
 
 @pytest.fixture
@@ -109,11 +127,17 @@ def test_the_same_event_twice_even_at_once_is_one_notification(service, log):
         {"person": "x" * 257},
         {"person": "Kim\nLee"},
         {"subject": "a/b"},
+        {"draft": DRAFT},
+        REQUESTED | {"exceptFor": None},
+        REQUESTED | {"exceptFor": ""},
+        REQUESTED | {"revision": 13},
+        APPROVED | {"onlyFor": None},
+        APPROVED | {"reason": "made-up text"},
     ],
 )
 def test_a_wrong_event_is_not_stored_and_does_not_raise(service, container, log, change):
     async def run():
-        service.send(PUBLISHED | change)
+        service.send((PUBLISHED if "draft" not in change or len(change) == 1 else {}) | change)
         await service.settle()
 
     asyncio.run(run())
@@ -253,3 +277,37 @@ def test_a_failed_read_or_mark_is_one_fixed_error(service, container, log, fault
 
     asyncio.run(run())
     assert log.events == [FAILED, FAILED]
+
+
+def test_a_request_reaches_the_other_approvers_and_a_result_only_the_owner(service, container):
+    approver = ("editor", "approver")
+    owner, other = Reader(ALEX.person, approver), Reader(KIM.person, approver)
+
+    async def run():
+        for sent in (REQUESTED, REQUESTED, APPROVED, REJECTED):
+            service.send(sent)
+        await service.settle()
+        return [await service.page(reader) for reader in (owner, other, KIM)]
+
+    pages = asyncio.run(run())
+    shown = [{(row["title"], row["detail"]) for row in page["notifications"]} for page in pages]
+    assert shown == [
+        {("Draft approved", "Approved by Kim Lee"), ("Draft rejected", "Rejected by Kim Lee")},
+        {("Review requested", "Requested by Alex Doe")},
+        set(),
+    ]
+    rows = [row for page in pages for row in page["notifications"]]
+    assert {row["href"] for row in rows} == {f"/releases?draft={DRAFT}"}
+    assert ALEX.person not in str(pages) and len(container.documents) == 3
+
+
+def test_events_for_other_people_do_not_shorten_the_list(service, container):
+    container.add(event(1))
+    container.add(
+        *(
+            event(number, audience=("editor",), type="draft-approved", onlyFor="made-up-other")
+            | {"id": f"draft-approved:{number}", "draft": DRAFT}
+            for number in range(2, 150)
+        )
+    )
+    assert unread(asyncio.run(service.page(ALEX))) == ["1"]

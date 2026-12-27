@@ -520,3 +520,17 @@ def test_an_action_whose_retention_ends_during_the_lookup_is_not_used(host, monk
     # The search for the open draft takes the first second, the lookup of its actions the last.
     monkeypatch.setattr(draft_reader, "_bounded_scan", slow)
     assert read(client, auth, draft) == {"state": "gone"}
+
+
+def test_without_the_setting_the_answers_name_no_approval_and_nothing_can_be_asked(host):
+    client, _, ada, ben = host
+    save(client, ada, graph=edited(client, ada, prompt=PROMPT))
+    row = drafts(client, ben)[0]
+    view = client.get(PATH + "/review", headers=ada).json()
+    assert "state" not in row and "approval" not in view
+    assert "approval" not in read(client, ben, row["id"])
+    asked = client.put(PATH, headers=ada, json=command(view, action="request-review"))
+    assert asked.status_code == 422
+    decision = {"decision": "approve", "operation": view["operation"], "request": "r"}
+    path = f"{PATH}/drafts/{row['id']}/decision"
+    assert client.put(path, headers=ben, json=decision).status_code == 403

@@ -357,8 +357,16 @@ def draft_environments():
         def now(self):
             return datetime.fromtimestamp(self.manual.now(), UTC)
 
-        def authorized(self, principal):
-            return (principal.tenant_id, principal.actor_id) in self.grants
+        def authorized(self, principal, role=None):
+            person = (principal.tenant_id, principal.actor_id)
+            return person in self.grants and (
+                role is None
+                or any(
+                    role in owner.roles
+                    for owner in self.owners
+                    if (owner.tenant_id, owner.actor_id) == person
+                )
+            )
 
         def bind_revocation(self, listener):
             self.listeners.append(listener)

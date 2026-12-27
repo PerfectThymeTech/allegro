@@ -246,6 +246,23 @@ def test_v2_display_only_on_authenticated_reads_and_renewals(security, signing_k
             assert refused.status_code == 401 and fields.keys().isdisjoint(refused.json())
 
 
+@pytest.mark.parametrize(
+    "roles,shown",
+    [
+        (["Configuration.Manager", "Configuration.Approver"], ["editor", "approver"]),
+        (["Configuration.Approver"], []),
+    ],
+)
+def test_the_user_card_names_an_approver_only_with_the_editor_role(
+    security, signing_key, roles, shown
+):
+    shell = {"approver_role": "Configuration.Approver"}
+    app = sign_in_app(security[0], signing_key, roles=roles, shell=shell)
+    with TestClient(app, base_url=ORIGIN) as client:
+        assert complete(client).status_code == 303
+        assert client.get("/auth/session").json()["roles"] == shown
+
+
 def test_v2_router_requires_display(security, signing_key):
     from management_app.page_registry import V2
 

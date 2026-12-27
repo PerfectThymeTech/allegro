@@ -140,7 +140,9 @@ def hosted(values, harness):
     return result
 
 
-def draft_host(access, configuration_graph, validator, *, expect_pending, notifications=None):
+def draft_host(
+    access, configuration_graph, validator, *, expect_pending, notifications=None, **options
+):
     """The `draft_api` app: its lifespan shutdown runs only teardown, on the portal loop."""
     from management_app.adapters.audit_repository import DisposableAuditSink
     from management_app.adapters.configuration_repository import GuardedConfigurationRepository
@@ -149,7 +151,10 @@ def draft_host(access, configuration_graph, validator, *, expect_pending, notifi
     from tests.unit.test_configuration_bootstrap_audit import AuditContainerDouble
 
     env = access.authority
-    writer = GuardedConfigurationRepository(env.container, validator)
+    approval = options.get("approval")
+    writer = GuardedConfigurationRepository(
+        env.container, validator, approval_required=approval is not None and approval.required
+    )
     asyncio.run(writer.initialize(configuration_graph, actor_id="fixture"))
     repo = DraftRepository(writer, env.clock, 3600, 86400)
 
@@ -176,7 +181,7 @@ def draft_host(access, configuration_graph, validator, *, expect_pending, notifi
 
     app = FastAPI(lifespan=lifespan)
     drafts = compose_synthetic_drafts(
-        app, access, repo, sink, env.manual, notifications=notifications
+        app, access, repo, sink, env.manual, notifications=notifications, **options
     )
     assert drafts.guard.access is access
     harness = TeardownHarness(drafts.recovery, env.manual, dispose, expect_pending=expect_pending)

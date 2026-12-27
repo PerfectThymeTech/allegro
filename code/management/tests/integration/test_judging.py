@@ -427,6 +427,25 @@ def test_a_damaged_version_is_an_error_and_the_others_go_on():
     play(scenario)
 
 
+def test_a_damaged_answer_is_an_error_and_the_other_conversations_are_scored():
+    async def scenario():
+        bench = Bench()
+        await bench.talked(JUDGE, items=2)
+        damaged = next(
+            document
+            for document in bench.records.documents.values()
+            if document["recordType"] == "evaluation-answer-v1" and document["item"] == 0
+        )
+        damaged["texts"] = PRIVATE
+        async with bench.scoring():
+            await bench.judged()
+        results = {found["item"]: (found["outcome"], found["cause"]) for found in bench.stored()}
+        assert results == {0: ("error", "refused"), 1: ("pass", None)}
+        assert len(bench.asked) == 1 and damaged["texts"] == PRIVATE
+
+    play(scenario)
+
+
 def test_a_run_that_cant_be_read_doesnt_hold_up_the_next_one(caplog):
     async def scenario():
         bench = Bench()
@@ -520,6 +539,37 @@ def test_the_50_newest_finished_conversations_can_be_tried():
         assert len({(choice.run, choice.item) for choice in found}) == 50
         assert found[0].name == DATASET["cases"][0]["name"]
 
+    play(scenario)
+
+
+@pytest.mark.parametrize(
+    ("damage", "error"),
+    [
+        # The list of runs has the state, but only the whole document has the ID.
+        ({"state": PRIVATE}, "ValidationError"),
+        ({"id": PRIVATE}, "EvaluationDamaged"),
+    ],
+)
+def test_a_damaged_run_doesnt_hide_the_conversations_of_the_others(damage, error, caplog):
+    async def scenario():
+        bench = Bench()
+        await bench.started(runs=3)
+        async with bench.working():
+            await bench.ended(3)
+        bench.run(2).update(damage)
+        before = copy.deepcopy(bench.records.documents)
+        caplog.clear()
+        found = await bench.judging.conversations(EDITOR)
+        assert [choice.run for choice in found] == [3, 1]
+        assert bench.records.documents == before
+        (line,) = [json.loads(record.message) for record in caplog.records]
+        assert (line["event"], line["error"]) == ("evaluation.judging", error)
+        assert "run" not in line and PRIVATE not in caplog.text
+
+        bench.records.failing = True
+        await refused(bench.judging.conversations(EDITOR), "unavailable")
+
+    caplog.set_level("INFO", "management.evaluation")
     play(scenario)
 
 

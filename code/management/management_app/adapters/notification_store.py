@@ -22,6 +22,8 @@ LIST_LIMIT: Final = 100
 EVENTS: Final = (
     "SELECT TOP @limit * FROM c WHERE c.at >= @since "
     "AND EXISTS(SELECT VALUE r FROM r IN c.audience WHERE ARRAY_CONTAINS(@roles, r)) "
+    "AND (NOT IS_DEFINED(c.exceptFor) OR c.exceptFor != @person) "
+    "AND (NOT IS_DEFINED(c.onlyFor) OR c.onlyFor = @person) "
     "ORDER BY c.at DESC"
 )
 
@@ -81,14 +83,17 @@ class NotificationStore:
 
         await _guarded(create)
 
-    async def events(self, roles: tuple[Role, ...], since: datetime) -> tuple[list[Event], bool]:
-        """The newest events for the roles, and whether a damaged one was left out."""
+    async def events(
+        self, person: str, roles: tuple[Role, ...], since: datetime
+    ) -> tuple[list[Event], bool]:
+        """The newest events for this person and their roles, and whether one is damaged."""
 
         async def query() -> list[Document]:
             values = {
                 "@limit": LIST_LIMIT,
                 "@since": since.strftime("%Y-%m-%dT%H:%M:%SZ"),
                 "@roles": list(roles),
+                "@person": person,
             }
             rows = self._container.query_items(
                 query=EVENTS,
@@ -151,7 +156,9 @@ class NotificationStore:
 
     async def _create(self, item: Event | Reading) -> bool:
         try:
-            await self._container.create_item(body=item.model_dump(mode="json"), retry_write=0)
+            await self._container.create_item(
+                body=item.model_dump(mode="json", exclude_none=True), retry_write=0
+            )
         except CosmosHttpResponseError as error:
             if error.status_code == 409:
                 return False
