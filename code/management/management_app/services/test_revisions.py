@@ -186,11 +186,12 @@ class RevisionChoices:
         editor: bool,
         session: str,
         copy_seconds: int = COPY_SECONDS,
+        snapshot: DraftView | None = None,
     ) -> Verdict:
         if application or choice.kind == "draft" and not editor:
             return NOT_PERMITTED
         if choice.revision_id is None:
-            return await self._check_draft(session, copy_seconds)
+            return await self._check_draft(session, copy_seconds, snapshot)
         try:
             async with asyncio.timeout(READ_SECONDS):
                 revision = await self._revisions.published(choice.revision_id)
@@ -218,13 +219,17 @@ class RevisionChoices:
             return None
         return view, runtime_projection(self._copies.frozen(view)["revision"])["policyHash"]
 
-    async def _check_draft(self, session: str, copy_seconds: int) -> Verdict:
+    async def _check_draft(
+        self, session: str, copy_seconds: int, snapshot: DraftView | None
+    ) -> Verdict:
         """The publish checks. Being behind live or changing platform rules doesn't stop a test."""
         if self._copies is None:
             return UNAVAILABLE
         try:
-            async with asyncio.timeout(READ_SECONDS):
-                view = await self._copies.own(session)
+            view = snapshot
+            if view is None:
+                async with asyncio.timeout(READ_SECONDS):
+                    view = await self._copies.own(session)
             if view is None:
                 return NOT_FOUND
             issues = self._store.validator.validate(

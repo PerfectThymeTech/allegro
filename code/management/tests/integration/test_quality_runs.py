@@ -217,12 +217,87 @@ def test_a_refused_start_stores_nothing(lab):
         await refused(board.mine.start(EDITOR, target, 2), "unavailable")
         lab.audit.available = True
         lab.save(board.cookies[0], incomplete)
+        await refused(board.mine.start(EDITOR, target, 2), "conflict")
+        target = (await board.mine.overview(EDITOR)).target
         with pytest.raises(EvaluationRefused, match="^invalid$") as error:
             await board.mine.start(EDITOR, target, 2)
         [(field, sentence)] = error.value.problems
         assert field == "draft" and lab.stored() == [] and sentence.endswith(".")
         assert lab.audit.records[-1].reason_code == "test_content_rejected"
         assert not [document for document in board.records.documents if "run-1" in document]
+
+    play(scenario)
+
+
+def test_a_changed_draft_cannot_start_from_an_old_confirmation(lab):
+    async def scenario():
+        board = Board(lab)
+        await board.filled()
+        target = (await board.mine.overview(EDITOR)).target
+        lab.save(board.cookies[0], rename("Changed before confirming"))
+        await refused(board.mine.start(EDITOR, target, 2), "conflict")
+        assert not lab.stored() and not lab.audit.records
+
+    play(scenario)
+
+
+def test_a_draft_replaced_during_the_busy_check_cannot_start(lab, monkeypatch):
+    async def scenario():
+        board = Board(lab)
+        await board.filled()
+        target = (await board.mine.overview(EDITOR)).target
+        check_busy = board.store.open_long_run
+
+        async def replace_draft():
+            view = lab.client.get("/draft/v1", headers=board.cookies[0]).json()
+            discard = command(view, action="discard", target="all", confirm="all")
+            assert (
+                lab.client.put("/draft/v1", headers=board.cookies[0], json=discard).status_code
+                == 200
+            )
+            lab.save(board.cookies[0], rename("Replacement draft"))
+            return await check_busy()
+
+        monkeypatch.setattr(board.store, "open_long_run", replace_draft)
+        await refused(board.mine.start(EDITOR, target, 2), "conflict")
+        assert not lab.stored() and not lab.audit.records
+
+    play(scenario)
+
+
+def test_polling_does_not_replace_an_open_confirmation(lab, monkeypatch):
+    async def scenario():
+        board = Board(lab)
+        await board.filled()
+        state = QualityState(_reflex_internal_init=True)
+        state._seen = await board.mine.overview(EDITOR)
+        state.act_on_run("start")
+
+        lab.save(board.cookies[0], rename("Changed while confirming"))
+        await board.add(OTHER_ID)
+        state._seen = await board.mine.overview(EDITOR)
+        assert state.start["total"].startswith("2 conversations")
+
+        class Background:
+            async def __aenter__(self):
+                pass
+
+            async def __aexit__(self, *_):
+                pass
+
+            def __getattr__(self, name):
+                return getattr(state, name)
+
+            def __setattr__(self, name, value):
+                setattr(state, name, value)
+
+        monkeypatch.setattr(
+            QualityState, "_service", staticmethod(lambda *_args, **_kw: (EDITOR, board.mine))
+        )
+        await QualityState.start_run.fn(Background())
+        assert not lab.stored() and not lab.audit.records
+        assert state.asks_to_start and "has changed" in state.run_refused
+        assert state.start["total"].startswith("3 conversations")
 
     play(scenario)
 

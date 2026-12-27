@@ -2,13 +2,14 @@
 
 import asyncio
 from collections.abc import Awaitable
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from datetime import datetime
 from typing import Final, Literal
 from uuid import uuid4
 
 from fastapi import HTTPException
 
+from management_app.adapters.draft_repository import DraftView
 from management_app.adapters.test_copies import RUN_COPY_SECONDS
 from management_app.models.evaluation import EvaluationRefused
 from management_app.models.evaluation_runs import (
@@ -49,8 +50,7 @@ class Target:
     kind: Literal["draft", "live"]
     id: str
     number: int
-    # A draft that changes stays the same target.
-    fingerprint: str = field(default="", compare=False)
+    fingerprint: str = ""
 
 
 @dataclass(frozen=True, slots=True)
@@ -120,7 +120,8 @@ class QualityRuns:
     async def overview(self, actor: Actor, known: Latest | None = None) -> QualityOverview:
         """All that the page shows. A `known` result with all its scores isn't counted again."""
         self._runs.require_reader(actor)
-        target, since, limited = await self._target(actor)
+        target, draft = await self._target(actor)
+        since = draft.created if draft else None
         parts = await self._parts()
         store = self._runs.store
         going_on = await store.open_long_run()
@@ -139,27 +140,28 @@ class QualityRuns:
             outdated=bool(
                 newest and newest.draft and newest.draft.fingerprint != target.fingerprint
             ),
-            limited=limited,
+            limited=limited_tools(draft.graph, draft.live[0]) if draft else [],
         )
 
     async def start(self, actor: Actor, target: Target, total: int) -> RunDetails:
         """Queue all of it, unless the target or the total isn't the one that the editor saw."""
         self._runs.require_editor(actor)
         parts = await self._parts()
-        current, _, _ = await self._target(actor)
+        # The store decides whether a run can start. Check here before preparing a copy.
+        busy = await self._runs.store.open_long_run()
+        current, snapshot = await self._target(actor)
         if (current, parts.estimate.conversations) != (target, total):
             raise EvaluationRefused("conflict")
         if total > RUN_ITEMS:
             raise EvaluationRefused("limit_reached")
         if not total:
             raise EvaluationRefused("invalid", (("run", "empty"),))
-        # The store decides. This only saves the copy.
-        if await self._runs.store.open_long_run() is not None:
+        if busy is not None:
             raise EvaluationRefused("conflict")
-        if target.kind == "live":
+        if snapshot is None:
             live = LiveRevision(id=target.id, number=target.number)
             return await self._queue(actor, parts, live, None)
-        revision, draft = await self._freeze(actor)
+        revision, draft = await self._freeze(actor, snapshot)
         try:
             return await self._queue(actor, parts, revision, draft)
         except EvaluationRefused as refused:
@@ -183,16 +185,16 @@ class QualityRuns:
             raise EvaluationRefused("not_found")
         return run
 
-    async def _target(self, actor: Actor) -> tuple[Target, datetime | None, list[str]]:
-        """The target and, for a draft, when it was created and which of its tools can't run."""
+    async def _target(self, actor: Actor) -> tuple[Target, DraftView | None]:
+        """The target and, for a draft, the exact snapshot that it identifies."""
         found = await _answered(self._choices.draft(self._session)) if actor.editor else None
         if found is not None:
             view, fingerprint = found
             number = view.live[0]["revisionNumber"] + 1
             target = Target("draft", view.draft_id or "", number, fingerprint)
-            return target, view.created, limited_tools(view.graph, view.live[0])
+            return target, view
         live = await self._runs.live_revision()
-        return Target("live", live.id, live.number), None, []
+        return Target("live", live.id, live.number), None
 
     async def _parts(self) -> Parts:
         gate = [
@@ -219,7 +221,7 @@ class QualityRuns:
             estimate=estimated(seconds + [caller.seconds for caller in callers]),
         )
 
-    async def _freeze(self, actor: Actor) -> tuple[LiveRevision, RunDraft]:
+    async def _freeze(self, actor: Actor, snapshot: DraftView) -> tuple[LiveRevision, RunDraft]:
         """Check the draft as Test Lab does, record the decision and store the copy."""
         verdict = await _answered(
             self._choices.check(
@@ -228,6 +230,7 @@ class QualityRuns:
                 editor=True,
                 session=self._session,
                 copy_seconds=RUN_COPY_SECONDS,
+                snapshot=snapshot,
             )
         )
         await _answered(self._choices.record(verdict, _DRAFT, actor.key, str(uuid4())))

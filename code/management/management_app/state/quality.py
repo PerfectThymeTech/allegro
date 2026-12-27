@@ -131,6 +131,7 @@ class QualityState(RunView, rx.State):
     # What is wrong with the draft, for its owner.
     problems: list[str] = []
     _seen: QualityOverview | None = None
+    _confirmation: QualityOverview | None = None
 
     @staticmethod
     def _service(session: Any, *, mutation: bool) -> tuple[Actor, QualityRuns]:
@@ -228,7 +229,7 @@ class QualityState(RunView, rx.State):
     @rx.var
     def start(self) -> dict[str, str]:
         """What the dialog says before the start."""
-        seen = self._seen
+        seen = self._confirmation or self._seen
         if seen is None:
             return {}
         parts, estimate = seen.parts, seen.parts.estimate
@@ -270,18 +271,26 @@ class QualityState(RunView, rx.State):
         self._runs_refused, self.problems = "", []
         if action == "cancel":
             self._ask_to_cancel()
-        elif not self.off:
+        elif not self.off and not self.asks_to_start:
+            self._confirmation = self._seen
             self.asks_to_start = True
 
     @rx.event
     def keep_waiting(self, _open: bool = False) -> None:
         self.asks_to_start = False
+        self._confirmation = None
 
     @rx.event(background=True)
     async def start_run(self) -> None:
         async with self:
-            seen = self._seen
-            if not self.asks_to_start or self._runs_doing or seen is None or self.start["off"]:
+            seen = self._confirmation
+            if (
+                not self.asks_to_start
+                or self._runs_doing
+                or seen is None
+                or self._seen is None
+                or self.start["off"]
+            ):
                 return
             self._runs_doing, self._runs_refused, self.problems = "start", "", []
             target, total = seen.target, seen.parts.estimate.conversations
@@ -297,8 +306,11 @@ class QualityState(RunView, rx.State):
         await change(cast(Any, self), ask, REFUSED_START, FAILED_START)
         async with self:
             # With a refusal it stays open and shows the numbers of now.
-            waits = self._runs_refused != "" and self.run_action == "start"
+            waits = (
+                self._runs_refused != "" and self.run_action == "start" and self._seen is not None
+            )
             self.asks_to_start = self.asks_to_start and waits
+            self._confirmation = self._seen if self.asks_to_start else None
             self.shows_all = self.shows_all and waits
             self.problems = problems
 
