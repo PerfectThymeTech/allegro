@@ -44,7 +44,7 @@ never into this file.
 - [X] T009 Compare the author of the stored version after a refused or unclear save in `code/management/management_app/state/judges.py`, and extend the two journeys in `code/management/tests/browser/test_judges.py` (FR-020, FR-021)
   - Tests first in `code/management/tests/unit/test_judges_state.py`: the same change by two editors tells the second one that someone else saved first; the editor's own change after a lost answer still counts as stored; the page state has no user ID. The journeys change what a judge reads, where it applies and the allowed handovers once, and read them again after a reload.
   - Check: `uv run --locked pytest tests/unit/test_judges_state.py tests/browser/test_judges.py` passes in `code/management`.
-- [ ] T010 Merge `main`, run all checks and collect the proof that the feature is off everywhere (FR-017, FR-018)
+- [X] T010 Merge `main`, run all checks and collect the proof that the feature is off everywhere (FR-017, FR-018)
   - Search `code/infra` and `.github` for `CALLER_EVALUATION_STORAGE` and compare the fingerprint without the setting with the one on `main`. Expected: no environment sets it, and the fingerprint is the same.
   - Check: `uv run --project code/tools --locked python code/tools/scripts/ci.py check` passes from the repository root, and so do the tests listed in [quickstart.md](quickstart.md).
 
