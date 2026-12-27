@@ -154,7 +154,7 @@ def test_an_editor_saves_and_never_loses_typed_text_without_a_question(
         context.close()
 
 
-@pytest.mark.parametrize(("theme", "width"), [("light", 1280), ("dark", 320)])
+@pytest.mark.parametrize(("theme", "width"), [("light", 1280), ("light", 320), ("dark", 320)])
 def test_an_editor_adds_changes_and_archives_a_caller_with_the_keyboard_only(
     browser: Browser, callers_host, theme, width
 ):

@@ -3,6 +3,7 @@
 import asyncio
 import re
 from copy import deepcopy
+from unittest.mock import AsyncMock
 
 import pytest
 import reflex as rx
@@ -195,6 +196,34 @@ def test_the_live_revision_is_read_outside_the_lock_and_its_failure_is_only_a_te
     monkeypatch.setattr(type(services), "live_revision", failing)
     asyncio.run(read(page))
     assert page.live == "Live revision can't be read"
+
+
+@pytest.mark.parametrize(
+    ("answer", "text"),
+    [
+        ({"return_value": None}, "Nothing is live yet"),
+        ({"side_effect": RuntimeError}, "Live revision can't be read"),
+    ],
+)
+def test_nothing_published_and_a_failed_read_are_told_apart(library, answer, text):
+    services = library.app.overview_services
+    read_active = AsyncMock(**answer)
+    library.app.overview_services = type(services)(services.guard, services.test_role, read_active)
+    page = Background(library.page(TESTER))
+    asyncio.run(CallersState.read_live.fn(page))
+    assert page.live == text
+    read_active.assert_awaited_once()
+
+
+def test_without_the_setting_the_live_revision_is_not_read(library):
+    services = library.app.overview_services
+    read_active = AsyncMock(return_value=None)
+    library.app.overview_services = type(services)(services.guard, services.test_role, read_active)
+    del library.app.evaluation
+    page = library.page(TESTER)
+    asyncio.run(CallersState.read_live.fn(Background(page)))
+    assert page.status == "missing"
+    read_active.assert_not_awaited()
 
 
 TEXT = f"Ask for a new card twice. {PRIVATE}"

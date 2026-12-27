@@ -343,7 +343,11 @@ class CallersState(rx.State):
             self.live = READING_LIVE
             session = self.router.session
         try:
-            revision = await _app_state().overview_services.live_revision(
+            state = _app_state()
+            if service_of(state) is None:
+                # The page is about to say that callers aren't set up here, without this step.
+                return
+            revision = await state.overview_services.live_revision(
                 session.session_id, session.client_token
             )
             live = (

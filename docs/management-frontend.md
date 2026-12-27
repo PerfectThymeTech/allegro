@@ -348,8 +348,8 @@ up here. What both pages share is in `state/evaluation_page.py` and `components/
 `components/caller_editor.py` shows and edits one caller. No caller can be started yet.
 
 A strip above the list explains the steps and names the live revision. That revision is read in the
-background, so a slow or failed answer changes only this step. The number in the navigation follows
-the same rules as the one of Judges.
+background, so a slow or failed answer changes only this step. Without the setting it isn't read.
+The number in the navigation follows the same rules as the one of Judges.
 
 An editor changes every value on one form:
 
@@ -379,10 +379,10 @@ caller then leaves the list and the count. This can't be undone, but its version
 
 ### Overview
 
-The header names the live revision, says **Nothing is live yet** when no community is enabled,
-or says that the revision can't be read. Neither Overview read starts until the session allows
-the page. Only editors and testers get the revision number and whether anything is live;
-the server sends no other configuration data to this page.
+The header names the live revision, says **Nothing is live yet** when nothing was published or no
+community is enabled, or says that the revision can't be read. Neither Overview read starts until
+the session allows the page. Only editors and testers get the revision number and whether anything
+is live; the server sends no other configuration data to this page.
 
 The **Service health** card (`components/service_health.py`) shows the same answer as the Status
 page as one row each for the conversation service, the text model and the voice model:
