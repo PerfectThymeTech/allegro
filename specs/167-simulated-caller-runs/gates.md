@@ -2,7 +2,7 @@
 feature: 167-simulated-caller-runs
 issue: 167
 awaiting: agent
-clarify: in-progress
+clarify: passed
 clarify_rounds: 1
 plan: pending
 tasks: pending
@@ -46,3 +46,9 @@ as a person's answer or approval.
 - 2026-12-27 — clarify round 1: 3 question(s) posted (P167-C1, spec at 3cf8536)
 - 2026-12-27 — resumed: clarify round 1 answers arrived. Scope compared with issue #167, its linked authority and the diff: unchanged, only feature artifacts, no approved design yet
 - 2026-12-27 — clarify round 1: 3 answered (Q1 A, Q2 A, Q3 A), 0 deferred. Decided by Copilot under the standing instruction (https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685), posted in https://github.com/PerfectThymeTech/allegro/pull/457#issuecomment-8125723076; not personal decisions of @marvinbuss
+- 2026-12-27 — agent decision Q4 (FR-012): a conversation that broke is an error for every judge of its caller — none of them could score it, and Q2 counts errors as not passed
+- 2026-12-27 — agent decision Q5 (FR-015): Latest run keeps the run before while a new one goes on — a result stays readable until there is a newer one
+- 2026-12-27 — agent decision Q6 (FR-015, FR-016): the totals count the conversations that ended, cancelled ones stand beside them — a cancelled conversation says nothing about the caller
+- 2026-12-27 — agent decision Q7 (out of scope): Try it on the Judges page stays with dataset conversations — the issue doesn't ask for it
+- 2026-12-27 — agent decision (visual): two cards as in the images and the transcript of a failed conversation in a dialog — the reader keeps the place on the page
+- 2026-12-27 — clarify passed after 1 round(s); fresh scan found no remaining questions

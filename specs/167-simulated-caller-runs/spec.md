@@ -33,7 +33,7 @@
 
 Acceptance scenarios: new cases for starting, progress, cancelling, passed and failed conversations, thresholds, errors, the 200 limit, the callers list, roles and the missing setting, listed under the user stories below.
 
-Visual decision: two cards on the Simulated callers page, as in the issue's images without the parts of other issues (choice of target, voice variation, cost, rating and the link to Quality). The **Run** card has the number of conversations for each caller, the total and the button, and during a run the progress and **Cancel run**. The **Latest run** card shows the verdict and "23 of 24 passed" first, then the judges with their bars, then the failed conversations. On a narrow screen the cards are below each other.
+Visual decision: two cards on the Simulated callers page, as in the issue's images without the parts of other issues (choice of target, voice variation, cost, rating and the link to Quality). The **Run** card has the number of conversations for each caller, the total and the button, and during a run the progress and **Cancel run**. The **Latest run** card shows the verdict and "23 of 24 passed" first, then the judges with their bars, then the failed conversations. A failed conversation opens its transcript with all results in a dialog, so the place on the page is kept. On a narrow screen the cards are below each other.
 
 Diagram decision: required
 
@@ -46,6 +46,13 @@ Decided by Copilot under the [standing instruction](https://github.com/PerfectTh
 - Q: What should a conversation count as when none of its caller's judges can block a release? → A: It has no verdict and is counted separately. If this is true for all of them, the run says "No verdict" (Q1, FR-010, FR-013).
 - Q: Should errors lower a judge's pass rate, and with it the verdict? → A: Yes, an error counts as not passed in the pass rate. The number of errors stands beside it (Q2, FR-012, FR-013).
 - Q: What should "Latest run" and the callers list show after a run was cancelled or stopped early? → A: That run, marked as cancelled or stopped, with its finished results and without "Passed" or "Failed" (Q3, FR-015, FR-016).
+
+Settled after round 1:
+
+- Q: For which judges does a conversation that broke count as an error? → A: For every judge of its caller, because none could score it (FR-012) (agent decision Q4).
+- Q: What does **Latest run** show while a new run goes on? → A: The run before it, until the new one has ended. The **Run** card shows the new one (FR-015) (agent decision Q5).
+- Q: Which conversations does "23 of 24 passed" count? → A: All that ended, with errors and those without a verdict. Cancelled ones are named beside it (FR-015, FR-016) (agent decision Q6).
+- Q: Can **Try it** on the Judges page use conversations of callers? → A: No, it stays with dataset conversations, as today (out of scope) (agent decision Q7).
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -128,11 +135,11 @@ An editor stops a run that isn't needed any more.
 - **FR-009 Passed judge**: A judge has passed a conversation with **Pass** or a score of 4 or more. **Fail**, a lower score and **Unsure** aren't passed.
 - **FR-010 Passed conversation**: A conversation passes when every judge of its caller that can block a release passed it. A judge that doesn't apply to the conversation isn't counted. When no such judge is left, the conversation has no verdict and is counted separately, never as passed.
 - **FR-011 Errors**: A conversation that broke, or for which a judge that can block has no usable result, is an error, unless another judge that can block failed it. Errors are shown separately and never count as passed.
-- **FR-012 Judges**: Each judge has a row with its pass rate, and its threshold if it can block a release. Other judges are marked as advisory. The rate is the share of passed conversations among those the judge applies to. An error counts as not passed in it, and the number of errors stands beside it.
+- **FR-012 Judges**: Each judge has a row with its pass rate, and its threshold if it can block a release. Other judges are marked as advisory. The rate is the share of passed conversations among those the judge applies to. An error counts as not passed in it, and the number of errors stands beside it. A conversation that broke is an error for every judge of its caller. Cancelled conversations are in no rate.
 - **FR-013 Verdict**: When all scores are there, the run says "Failed" if a judge that can block is below its threshold, otherwise "Passed". When no conversation has a judge that can block, it says "No verdict". A note says that this is only about the callers and the release gate is on the Quality page.
 - **FR-014 Failed conversations**: Up to three are shown with caller, judge and reason, from different callers first, and the number of the others. Each opens the full transcript with the results of all judges.
-- **FR-015 Latest run**: Shows the newest run with callers: its number, the tested version, the time and how many conversations passed. A cancelled or stopped run is marked as such, with its finished results and without "Passed" or "Failed".
-- **FR-016 Callers list**: Each caller shows how many of its conversations passed in the latest run, also when that was cancelled or stopped, or that it wasn't part of it.
+- **FR-015 Latest run**: Shows the newest run with callers that has ended: its number, the tested version, the time and how many of the conversations that ended passed. While another run goes on, it stays. Cancelled conversations are named separately. A cancelled or stopped run is marked as such, with its finished results and without "Passed" or "Failed".
+- **FR-016 Callers list**: Each caller shows how many of its conversations that ended passed in that run, also when that was cancelled or stopped, or that it wasn't part of it.
 - **FR-017 States**: No run yet, loading, slow and failed requests each have a message and a next step.
 
 **Operation**
@@ -175,4 +182,4 @@ An editor stops a run that isn't needed any more.
 ### Out of scope
 
 - Voice callers (#363), drafts and older versions (#347), prices, saving conversations as dataset cases, ratings (#157), the release gate (#169), notifications (#146) and playing audio.
-- A list of earlier runs.
+- A list of earlier runs, and conversations of callers under **Try it** on the Judges page.
