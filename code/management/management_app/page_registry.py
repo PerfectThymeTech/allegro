@@ -175,6 +175,19 @@ def _channels(registry: Registry) -> Binding:
     return settings_content, SettingsState.load
 
 
+def _judges(registry: Registry) -> Binding:
+    from management_app.pages.judges import judges_content
+    from management_app.state.judges import JudgesState
+
+    return judges_content, JudgesState.load
+
+
+def _judges_badge(principal: Principal) -> Badge | None:
+    from management_app.state.judges import judges_badge
+
+    return judges_badge(principal)
+
+
 def _releases(registry: Registry) -> Binding:
     from management_app.pages.releases import releases_content
     from management_app.state.releases import ReleasesState
@@ -280,6 +293,17 @@ V2 = Registry(
             bind=_datasets,
             description="Read the made-up test cases that versions are compared with.",
             badge_provider=_datasets_badge,
+        ),
+        Page(
+            "judges",
+            "/judges",
+            "Judges",
+            "TEST",
+            "i-judge",
+            "either",
+            bind=_judges,
+            description="See how test conversations are scored and what can block a release.",
+            badge_provider=_judges_badge,
         ),
         Page(
             "releases",

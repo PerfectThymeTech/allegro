@@ -137,8 +137,10 @@ results, not new hosted CI, image publication or live-environment acceptance.
 `CALLER_EVALUATION_STORAGE` turns on the management app's
 [evaluation module](architecture.md#evaluation-module), including the background task for
 evaluation runs. `enabled` is the only valid value. Without the setting, the module is off, no
-evaluation container is opened and no task starts. Any other value, even an
-empty one, stops the start with `settings_invalid`.
+evaluation container is opened, no task starts, and the
+[Datasets](#read-and-change-datasets-console-v2) and [Judges](management-frontend.md#judges) pages
+say that they aren't set up here. Any other value, even an empty one, stops the start with
+`settings_invalid`.
 
 Don't set it in any environment yet, and don't grant access to the evaluation containers or store
 data in them. The privacy and security reviews in

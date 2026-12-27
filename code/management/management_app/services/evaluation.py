@@ -20,6 +20,7 @@ from management_app.models.evaluation import (
     Content,
     EvaluationRefused,
     Kind,
+    ModelJudge,
     case_count,
     dump,
     parse,
@@ -139,6 +140,9 @@ class EvaluationService:
         """Store the next version; `expected_version` 0 creates the item."""
         self._require_editor(actor)
         parsed = self._checked(kind, content)
+        # Only new versions are refused, so a stored one always stays readable.
+        if isinstance(parsed, ModelJudge) and parsed.gate:
+            raise EvaluationRefused("invalid", (("gate", "unchecked"),))
         async with self._changes:
             if expected_version == 0 and _fits(kind, item_id):
                 if await self._store.item(item_id) is not None:
