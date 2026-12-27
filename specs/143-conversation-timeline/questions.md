@@ -92,5 +92,5 @@ Scope: the panel only. The table stays as it is.
 ## Presentation record
 
 ```json
-{"gate": "clarify", "revision": "commit:SPEC_SHA", "presentation_id": "P143-C1", "ready_ids": ["Q1", "Q2", "Q3", "Q4"], "prior_ids": []}
+{"gate": "clarify", "revision": "commit:4306186325b7d093ea690c49300be175c89ac10f", "presentation_id": "P143-C1", "ready_ids": ["Q1", "Q2", "Q3", "Q4"], "prior_ids": []}
 ```

@@ -1,7 +1,7 @@
 ---
 feature: 143-conversation-timeline
 issue: 143
-awaiting: agent
+awaiting: human
 clarify: in-progress
 clarify_rounds: 0
 plan: pending
@@ -43,3 +43,4 @@ as a person's answer or approval.
 ## History
 
 - 2026-12-27 — agent decision (visual): table left, panel right, panel below the table on narrow screens; no diagram — follows the issue's images
+- 2026-12-27 — clarify round 1: 4 question(s) posted (P143-C1)
