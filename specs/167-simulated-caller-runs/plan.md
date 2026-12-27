@@ -119,19 +119,22 @@ One conversation, the first match wins:
 
 | Situation | Counts as |
 | --- | --- |
-| Cancelled, or not finished when the run stopped | Cancelled |
-| It broke | Error |
+| It was cancelled, by a person or because the run stopped | Cancelled |
+| It broke, also in a run that was cancelled or stopped later | Error |
 | A judge that can block didn't pass it: fail, below 4 or unsure | Failed |
 | A judge that can block has an error, or no result although scoring has ended | Error |
-| A judge that can block has no result yet, and the run is still being scored | Open |
+| It hasn't ended, or a judge that can block has no result yet and the run is still being scored | Open |
 | No judge that can block applies | No verdict |
 | All judges that can block passed it | Passed |
 
 One judge:
 
-- **Counted** are the conversations of its callers that ended, without cancelled ones and without those
-  that it doesn't apply to. A conversation that broke is an error for it (Q4), unless the judge never
-  applies to callers. Whether it applies is one question in the code, which scoring and counting share.
+- **Counted** are the conversations that the run gives to this judge and that ended: those of its callers,
+  and in a run with cases also the cases. Cancelled ones and those that it doesn't apply to are left out.
+- A conversation that broke is an error for it (Q4), unless the judge never applies to that kind of
+  conversation. A missing result after scoring is an error too.
+- Which judges a conversation has, and whether one applies to its kind, is one question in the code, which
+  scoring and counting share.
 - **Rate**: passed ÷ counted. It is compared with the threshold in whole numbers, and the shown
   percentage is rounded down, so 94.9 % never looks like 95 %.
 - **Nothing counted**: the row says "Doesn't apply to these conversations" and has no part in the verdict.
