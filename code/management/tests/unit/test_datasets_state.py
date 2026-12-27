@@ -1083,6 +1083,10 @@ def test_a_clip_and_its_text_are_kept_until_the_case_is_saved(page):
         assert (case["name"], case["channel"]) == ("Spoken case", "Voice")
         assert (case["clipId"], case["clipLength"]) == (clip_id, "0:03")
         assert "clip" not in case
+        total = len(state.details["cases"])
+        assert state.details["audioNote"] == (
+            f"Audio cases: 1 of {total}. Test runs leave them out."
+        )
 
     asyncio.run(run())
 
@@ -1100,6 +1104,7 @@ def test_a_case_without_its_clip_is_a_text_case(page):
         await page.run(state.save())
         found = await page.service.read(COLLEAGUE, "dataset", item_id)
         assert found.content["cases"][-1]["channel"] == "text"
+        assert state.details["audioNote"] == ""
         assert "clip" not in found.content["cases"][-1]
 
         # Without a place for clips, text cases can still be saved.

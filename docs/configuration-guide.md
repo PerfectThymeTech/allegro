@@ -198,6 +198,9 @@ Before turning it on, deploy a runtime version that accepts the `origin` field i
 refuses every conversation of a run. Without the endpoint, judging waits, and after 60 minutes the
 results become **Error** and stay so.
 
+Test runs leave [audio cases](security.md#audio-clips-of-dataset-cases) out. The details of a dataset
+and the estimate of a run say how many there are. A run without any text case is refused.
+
 Judges read handovers and tool calls from the runtime's own text history, which Terraform keeps for
 1 day after the last turn (`text_history_ttl`). A conversation that isn't scored by then, for example
 because the management app was off, gives **Error** for the judges that need them.

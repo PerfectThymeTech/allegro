@@ -224,6 +224,7 @@ def _case(case: Any, index: Any) -> rx.Component:
 def _loaded_details() -> rx.Component:
     shown = cast(Any, DatasetsState.details)
     cases = shown["cases"].to(list[dict[str, Any]])
+    note = shown["audioNote"].to(str)
     return cast(
         rx.Component,
         rx.el.div(
@@ -264,6 +265,10 @@ def _loaded_details() -> rx.Component:
                 align_items="center",
                 justify_content="space-between",
                 gap=var("sp-8"),
+            ),
+            rx.cond(
+                note != "",
+                rx.el.p(note, margin="0", font_size=var("fs-13"), color=var("fg-muted")),
             ),
             rx.cond(
                 cases.length() > 0,

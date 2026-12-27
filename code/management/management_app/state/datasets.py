@@ -345,11 +345,14 @@ class DatasetsState(DatasetsAudio, DatasetsCoverage, DatasetsImport, rx.State):
         version = found.info.version
         self.older = version if version < found.item.version else 0
         self.read_only = not actor.editor or self.older > 0
+        audio = sum("clip" in case for case in content["cases"])
+        note = f"Audio cases: {audio} of {len(content['cases'])}. Test runs leave them out."
         self.details = {
             "name": content["name"],
             "source": SOURCES[content["source"]],
             "use": USES[content["intendedUse"]],
             "version": version,
+            "audioNote": note if audio else "",
             "cases": [
                 {key: value for key, value in case.items() if key != "clip"}
                 | {
