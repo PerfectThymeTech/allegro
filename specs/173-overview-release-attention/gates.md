@@ -86,3 +86,5 @@ as a person's answer or approval.
 - 2026-12-27 — implementation complete
 - 2026-12-27 — merged main at 9b0b476 in d540158 (431, 439 and 445). Three conflicts resolved: one LiveRevision that both pages share, one test of an empty and a failed live revision, one paragraph of docs. 435, 436 and 442 are not on main, so the approval line stays out and issue 355 adds it
 - 2026-12-27 — found while preparing the convergence pass: the Release card said Checks passed where FR-002 and data-model.md say Passed, the word of Releases. Fixed before the pass in the component and docs; no change to the design
+- 2026-12-27 — merged main at 5185769 (428) without a conflict, before the convergence comparison, so that it covers the final code; 435, 436 and 442 are still not on main
+- 2026-12-27 — correction: the count of 1957 passed and 9 skipped in the T003 entry belongs to the tools tests that ci.py check runs. The management half of ci.py quick also passed, but it prints no count when it succeeds
