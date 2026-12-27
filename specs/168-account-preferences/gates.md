@@ -1,7 +1,7 @@
 ---
 feature: 168-account-preferences
 issue: 168
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 1
 plan: done
@@ -9,9 +9,9 @@ tasks: done
 analyze: passed
 analyze_passes: 2
 accepted_risks: 0
-approval: pending
-approved_by:
-implement: pending
+approval: approved
+approved_by: marvinbuss
+implement: in-progress
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -62,3 +62,5 @@ as a person's answer or approval.
 - 2026-12-27 — Q7, proposed departure from the plan comment (https://github.com/PerfectThymeTech/allegro/pull/436#issuecomment-8115612964): add vertical spacing tokens instead of shrinking the existing ones, which also set horizontal gaps and the 24 px minimum of targets; named in the approval question
 - 2026-12-27 — analyze passed after 2 pass(es); waiting for approval
 - 2026-12-27 — implementation approval requested (Q8) for the design at 44795cbb
+- 2026-12-27 — approved for implementation at 44795cbb (Q8: A, with agent decisions Q3 to Q7) in https://github.com/PerfectThymeTech/allegro/pull/436#issuecomment-8115971885. Decided by Copilot under the standing instruction (https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685), posted from the account of marvinbuss as principle XI allows since version 8.1.0, not a personal decision of his; covers neither merging nor switching v2 on
+- 2026-12-27 — resumed: T001. Scope comparison of the edited issue, the design at 44795cbb and the full diff: unchanged. The issue and the approval add one small test (audible latency compares with the literal dash), done with T002; main merged with #422

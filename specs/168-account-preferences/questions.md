@@ -2,7 +2,7 @@
 feature: 168-account-preferences
 gate: analyze
 round: 2
-status: open
+status: answered
 ---
 
 # Open questions: implementation approval
@@ -24,3 +24,9 @@ Why it matters: implementation starts automatically once you approve. Approving 
 | B | Request changes (describe them, or name a decision to overturn) |
 
 Earlier decisions, made by Copilot under the [standing instruction](https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685) and posted from @marvinbuss's account: Q1 and Q2 in [P168-C1](https://github.com/PerfectThymeTech/allegro/pull/436#issuecomment-8115612964).
+
+**Answer:** A, for the design at `44795cbb`, including agent decisions Q3 to Q7
+([comment](https://github.com/PerfectThymeTech/allegro/pull/436#issuecomment-8115971885)). Decided by Copilot under the
+[standing instruction](https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685)
+and posted from @marvinbuss's account, as principle XI allows since version 8.1.0. It
+isn't a personal decision of his. It covers neither merging nor switching v2 on.
