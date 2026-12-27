@@ -116,6 +116,7 @@ def revision(number, **settings):
         "id": f"revision-{number}",
         "revisionNumber": number,
         "agents": agents,
+        "tools": [],
         "conversationSettings": settings,
     }
 
@@ -304,12 +305,14 @@ def test_a_choice_that_left_the_list_is_dropped_with_a_message(lab_page):
     assert state.picked == ""
 
 
-def test_only_an_editor_receives_agent_names_of_the_running_revision(lab_page, lab):
+def test_only_an_editor_receives_names_of_the_running_revision(lab_page, lab):
     document = asyncio.run(lab.repository.read_active())[0]
 
     def revision(number):
         agents = [agent | {"name": f"{agent['role']} {number}"} for agent in document["agents"]]
-        return document | {"id": f"revision-{number}", "revisionNumber": number, "agents": agents}
+        tools = [{"toolId": "invoice-lookup", "name": f"Invoice lookup {number}"}]
+        changes = {"revisionNumber": number, "agents": agents, "tools": tools}
+        return document | {"id": f"revision-{number}"} | changes
 
     async def newest():
         return revision(2), "etag"
@@ -324,13 +327,17 @@ def test_only_an_editor_receives_agent_names_of_the_running_revision(lab_page, l
     # Loaded before the start, so that the greeting already has its name.
     names = shown(EDITOR, TESTER).names
     assert (names["revisionId"], names["agents"][welcome]) == ("revision-2", "welcome 2")
+    assert names["tools"] == {"invoice-lookup": "Invoice lookup 2"}
     names = shown(EDITOR, TESTER, run="revision-1").names
     assert (names["revisionId"], names["agents"][welcome]) == ("revision-1", "welcome 1")
+    assert names["tools"] == {"invoice-lookup": "Invoice lookup 1"}
     assert len(names["agents"]) == len(document["agents"])
 
     # The same page after the editor role was taken away, and after all access was.
     state = shown(TESTER, run="revision-1")
-    assert state.names["agents"] == {} and "welcome" not in str(state._run) + str(state._next)
+    assert state.names["agents"] == state.names["tools"] == {}
+    kept = str(state._run) + str(state._next)
+    assert "welcome" not in kept and "Invoice" not in kept
     assert shown(EDITOR, TESTER, run="revision-1").names["agents"]
     state._clear()
-    assert state.names == {"revisionId": "", "agents": {}}
+    assert state.names == {"revisionId": "", "agents": {}, "tools": {}}
