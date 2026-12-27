@@ -37,6 +37,17 @@ Visual decision: only additions to existing v2 components. In **Ready to publish
 
 Diagram decision: required
 
+## Clarifications
+
+### Session 2026-12-27
+
+Decided by Copilot under the [standing instruction](https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685), in [this comment](https://github.com/PerfectThymeTech/allegro/pull/470#issuecomment-8132405594). They aren't personal decisions of the maintainer.
+
+- Q: Where the gate is required, does the server also refuse a publish that doesn't come from a draft? → A: Yes, every one except the first configuration of a new environment. It is the rule of the approval in #355, at the same place. The console doesn't start when the gate is required without drafts or without the evaluation setting (Q1, FR-010, FR-011)
+- Q: Does the editor get a notification when their run stops before its end without anyone cancelling it? → A: Yes, "Quality run stopped" with the reason, as a second wording of the same notification (Q2, FR-013)
+- Given with the answers, not asked: after publishing, the new version shows the draft's result only if comparing the fingerprint is enough. It isn't, so this is left out: publishing can raise the format version of the content, and then the same content gets another fingerprint ([research.md](research.md)) (FR-005)
+- Q: Does **Needs attention** get one line for each failed target? → A: No, one line that names the live version, the draft or both, because each rule there gives one line and the issue asks for a line (agent decision Q3) (FR-015)
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - See the result before publishing (Priority: P1)
@@ -69,7 +80,7 @@ In an environment that requires the gate, only content that passed goes live.
 2. **Given** the gate is required, **When** the content failed, is out of date, was not run, has no verdict yet or no verdict at all, **Then** the server refuses the publish, nothing changes, and the page says why.
 3. **Given** a page that still shows a passed result, **When** the draft changed in the meantime, **Then** the server refuses the publish.
 4. **Given** the gate is required, **When** the server can't read the result, **Then** it refuses the publish and the page says to try again.
-5. **Given** the gate is required, **When** someone publishes without a draft, for example on an older editing page or with a command, **Then** [NEEDS CLARIFICATION: Q1 - refused, except for the first configuration of a new environment?]
+5. **Given** the gate is required, **When** someone publishes without a draft, for example on an older editing page or with a command, **Then** the server refuses it and says that only a draft with a passed result can be published. Only the first configuration of a new environment is possible without a result.
 6. **Given** a tester or someone without a role, **When** they try to publish, **Then** they are refused as before, whatever the result is.
 
 ### User Story 3 - Hear that a run has finished (Priority: P2)
@@ -83,7 +94,7 @@ The editor who started a run gets a notification with the result.
 **Acceptance Scenarios**:
 
 1. **Given** a run that I started, **When** all its conversations are done and scored, **Then** I get "Quality run finished" once, with the result and a link to the Quality page. Nobody else gets it.
-2. **Given** a run that I started, **When** it stops before its end without anyone cancelling it, **Then** [NEEDS CLARIFICATION: Q2 - is there a notification?]
+2. **Given** a run that I started, **When** it stops before its end without anyone cancelling it, **Then** I get "Quality run stopped" once, with the reason and without a result. A run that someone cancels sends nothing.
 3. **Given** the notification can't be stored, **When** the run finishes, **Then** the result is still there.
 
 ### User Story 4 - See the result elsewhere (Priority: P3)
@@ -98,7 +109,7 @@ Editors and testers see the last result of a dataset, and the Overview points to
 
 1. **Given** a dataset in a finished Quality run, **When** someone opens its detail, **Then** it shows the last result, for example "5 of 5 passed on R14" or, for my own draft, "5 of 5 passed on Draft R14".
 2. **Given** a dataset without a finished run that I may read, **When** I open its detail, **Then** it says that it was not run.
-3. **Given** the live version or my draft fails the gate, **When** I open the Overview, **Then** **Needs attention** has one line for each of them with a link to the Quality page.
+3. **Given** the live version or my draft fails the gate, **When** I open the Overview, **Then** **Needs attention** has a line that names what fails, with a link to the Quality page. If both fail, one line names both.
 4. **Given** a run on another person's draft, **When** an editor or tester opens Releases, Datasets or the Overview, **Then** nothing shows that this run exists.
 
 ### Edge Cases
@@ -122,7 +133,7 @@ Editors and testers see the last result of a dataset, and the Overview points to
 - **FR-002 One answer**: What passed, what is out of date and which run counts is decided only where the Quality page decides it. No page counts or judges a run itself.
 - **FR-003 Same content**: Content is the same when its fingerprint is the same.
 - **FR-004 Warning**: Where the gate isn't required, everything but a passed result is a warning and never prevents the publish.
-- **FR-005 After publishing**: For the person who ran the draft, the new live version shows the draft's result while the live version has no run of its own and the content is the same. This only compares the fingerprint. For everyone else it is "Not run".
+- **FR-005 After publishing**: A newly published version is "Not run" until it has a run of its own, as on the Quality page. It doesn't take over the draft's result, because comparing the fingerprint isn't enough for that.
 - **FR-006 Label**: While no check of the draft has succeeded, the publish button names no revision number.
 
 **Gate**
@@ -130,15 +141,15 @@ Editors and testers see the last result of a dataset, and the Overview points to
 - **FR-007 Refusal**: Where the gate is required, the server refuses to publish a draft unless the newest run for exactly the published content passed. It checks this for the content that it stores, not for what the page shows. The refusal changes nothing.
 - **FR-008 Reason**: The page says why the publish isn't possible and offers the way to the Quality page.
 - **FR-009 Result can't be read**: Where the gate is required and the result can't be read, the publish is refused.
-- **FR-010 Other ways to publish**: [NEEDS CLARIFICATION: Q1 - does the gate also refuse a publish that doesn't come from a draft?]
-- **FR-011 Setting**: One setting for each environment makes the gate required. It is off by default, and no environment sets it with this change. The console doesn't start when the gate is required but the evaluation setting is missing, because then nothing could ever pass.
+- **FR-010 Other ways to publish**: Where the gate is required, the server also refuses every publish that doesn't come from a draft. The only exception is the first configuration of a new environment.
+- **FR-011 Setting**: One setting for each environment makes the gate required. It is off by default, and no environment sets it with this change. The console doesn't start when the gate is required without the evaluation setting or without drafts, because then nothing could ever pass.
 
 **Notification, Datasets and Overview**
 
 - **FR-012 Notification**: When a Quality run is finished and scored, the person who started it gets "Quality run finished" once, with the result. Runs of the Simulated callers page send none. A cancelled run sends none. A notification that can't be sent changes neither the run nor its result.
-- **FR-013 Stopped run**: [NEEDS CLARIFICATION: Q2 - does a run that stops on its own send a notification?]
+- **FR-013 Stopped run**: A Quality run that stops before its end without anyone cancelling it sends "Quality run stopped" once to the person who started it, with the reason and without a result.
 - **FR-014 Dataset**: A dataset's detail shows how many of its conversations passed in the newest finished Quality run that contained it and that the person may read, and on which version or draft.
-- **FR-015 Overview**: **Needs attention** has a line for the live version and one for the person's own draft while the Quality page would say "fails the gate" for it. The line disappears when a newer run counts or the result is out of date.
+- **FR-015 Overview**: **Needs attention** has one line while the Quality page would say "fails the gate" for the live version, for the person's own draft or for both. It names which of them. The line disappears when a newer run counts or the result is out of date.
 
 **Operation**
 
@@ -153,7 +164,7 @@ Editors and testers see the last result of a dataset, and the Overview points to
 
 - **Quality result**: The answer of the Quality page about a draft or the live version. This feature only reads it.
 - **Quality gate setting**: Whether an environment requires a passed result.
-- **Notification "Quality run finished"**: One message to the person who started the run. It has the result and no content of the conversations.
+- **Notification of a run**: One message to the person who started the run, "Quality run finished" with the result or "Quality run stopped" with the reason. It has no content of the conversations.
 
 ## Success Criteria *(mandatory)*
 
@@ -180,3 +191,4 @@ Editors and testers see the last result of a dataset, and the Overview points to
 - The run and its verdict (#169), running a single case (#368), numbers over time (#172, #374) and the approval of a second person (#355).
 - Requiring the gate or switching on the evaluation setting in an environment.
 - A way to publish in an emergency although the gate isn't met.
+- Taking over a draft's result for the version that was published from it.

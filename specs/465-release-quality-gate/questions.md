@@ -2,7 +2,7 @@
 feature: 465-release-quality-gate
 gate: clarify
 round: 1
-status: open
+status: answered
 presentation_id: P465-C1
 ---
 
