@@ -808,6 +808,9 @@ def test_keyboard_journey_through_header_tabs_and_history(
         if theme == "dark":
             page.get_by_test_id("theme-toggle").click()
         expect_theme(page, theme)
+        # The legend opens or stays closed for the width at which the canvas appears.
+        card = node(page, "a-agent-peer")
+        expect(card).to_be_visible()
         page.set_viewport_size({"width": width, "height": 900})
         panel, keys = inspector(page), page.keyboard
 
@@ -822,7 +825,6 @@ def test_keyboard_journey_through_header_tabs_and_history(
             expect(opened).to_be_visible()
             return opened
 
-        card = node(page, "a-agent-peer")
         keyboard_reach(page, card)
         keys.press("Enter")
         toggle = panel.get_by_role("switch", name="Enabled", exact=True)
