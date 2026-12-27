@@ -43,6 +43,31 @@ Visual decision: both buttons sit at the end of the Trace tab, as in the issue's
 
 Diagram decision: not required
 
+## Clarifications
+
+### Session 2026-12-27
+
+Q1 and Q2 were answered in [this comment](https://github.com/PerfectThymeTech/allegro/pull/447#issuecomment-8119564256).
+They were decided by Copilot under @marvinbuss's
+[standing instruction](https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685)
+and posted from his account. They aren't personal decisions by him.
+
+- Q: What happens to a text session that is still open when a replay starts? → A: It
+  stays open. After **Back to session** the tester can go on writing, within the normal
+  limits. If it has ended meanwhile, it is read-only and says why (P159-1 Q1: A; FR-010)
+- Q: May **Replay as text** run after a voice session on a draft that has changed
+  since? → A: No. The button is off and says so. **Compare with…** offers the draft as
+  it is saved now (P159-1 Q2: A; FR-001, FR-002)
+- Q: What can the tester do with **New session**, **Revision** and **Voice** while a
+  comparison is shown? → A: Nothing. They are off and say why, because they would end or
+  replace the session behind it (FR-010) (agent decision Q3)
+- Q: What if a caller turn is longer than a message may be? → A: It isn't sent, its place
+  says so, and the replay goes on (FR-009) (agent decision Q4)
+- Q: When can agents and tools be compared? → A: When the steps of both turns are
+  complete. After an interruption, a failure or a shortened list of steps the turn says
+  that they weren't compared. A voice answer without an agent counts as "no agent"
+  (FR-008) (agent decision Q5)
+
 ## User Scenarios & Testing *(mandatory)*
 
 Test Lab works as approved in [#346](../346-test-lab-page/spec.md),
@@ -75,7 +100,8 @@ An editor replays a session on another version and compares the answers turn by 
 7. **Given** more than 20 caller turns, **when** the replay starts, **then** the first
    20 are replayed and the page says so.
 8. **Given** a comparison, **when** the tester chooses **Back to session**, **then**
-   the session is shown as it was.
+   the session is shown as it was. An open text session can go on. If it has ended
+   meanwhile, it is read-only and says why.
 9. **Given** a comparison, **when** the page is reloaded, **then** it is gone.
 
 ### User Story 2 - Replay a voice session as text (Priority: P2)
@@ -88,7 +114,8 @@ A tester checks whether a conversation goes the same way in text as in voice.
 compare the answers.
 
 1. **Given** an ended voice session with caller turns, **when** the tester confirms
-   **Replay as text**, **then** its turns are replayed as text on the same version.
+   **Replay as text**, **then** its turns are replayed as text on the same version. If
+   it ran on the own draft and that has changed since, the button is off and says so.
 2. **Given** spoken turns, **when** they are replayed, **then** the text that was
    understood is sent.
 3. **Given** an open voice session, **when** the tester looks at both buttons,
@@ -106,8 +133,16 @@ compare the answers.
 - The runtime is full in the middle of a replay: that turn failed.
 - The replay is stopped, reaches the ten-minute limit of a test, or loses its
   session: turns that weren't reached say "Not replayed", and the page says why.
+- An open text session ends during the replay, for example after ten minutes: the
+  replay goes on, and **Back to session** shows the session read-only with the reason.
+- The draft that a voice session ran on was discarded: **Replay as text** is off and
+  says so, as for a changed draft.
 - The caller interrupted an answer: the original shows the part that was given.
-- A turn has no timing on one side: only the answers are compared, without a mark.
+- The steps of a turn are missing or incomplete on one side, for example after an
+  interruption: only the answers are compared, and the turn says so.
+- The voice model answered without an agent, and in text an agent did: the turn is marked.
+- A caller turn is longer than a message may be (4 KiB): its place says so, and the
+  replay goes on.
 - The tester hides or leaves the page, or loses access: the replay ends and
   everything is cleared, as for any test today.
 
@@ -117,9 +152,12 @@ compare the answers.
 
 - **FR-001 - Buttons**: The Trace tab MUST offer **Compare with…** for a session with
   caller turns, and **Replay as text** if it was a voice session. While a voice
-  session is open, both MUST be off and say that it has to end first.
+  session is open, both MUST be off and say that it has to end first. After a voice
+  session on the own draft, **Replay as text** MUST be off and say so if the draft has
+  changed or is gone.
 - **FR-002 - Versions**: **Compare with…** MUST offer only versions that the user may
-  test under #347, without the one that the session ran on.
+  test under #347, without the one that the session ran on. A draft that has changed
+  since the session counts as another version and is offered as it is saved now.
 - **FR-003 - Confirmation**: Before a replay, a short confirmation MUST say how many
   turns are replayed and on which version, and that the replay is stored like any
   text test. The notices of #347 about the chosen version MUST appear here too.
@@ -136,12 +174,16 @@ compare the answers.
   a tester without the editor role sees "Agent" and "Tool".
 - **FR-008 - Differences**: A turn MUST be marked in words when a different set of
   agents or a different set of tools took part. This applies to every role, without
-  revealing a name. Differences in the text MUST NOT be marked. Without timing on
-  both sides, only the answers MUST be compared.
+  revealing a name. Differences in the text MUST NOT be marked. Unless the steps of
+  both turns are complete, only the answers MUST be compared, and the turn MUST say so.
 - **FR-009 - Failures**: A failed turn MUST say so in its place, isn't repeated, and
-  the replay MUST go on. A turn that wasn't reached MUST say that it wasn't replayed.
+  the replay MUST go on. So MUST a turn that is too long to send. A turn that wasn't
+  reached MUST say that it wasn't replayed.
 - **FR-010 - Back**: **Back to session** MUST return to the session as it was, with
-  its messages and its trace.
+  its messages and its trace. An open text session MUST stay open during a replay, and
+  the tester MUST be able to go on writing afterwards, within the normal limits. If it
+  has ended meanwhile, it MUST be read-only and say why. While a comparison is shown,
+  **New session**, **Revision** and **Voice** MUST be off and say why.
 - **FR-011 - Storage**: A replay MUST be stored and visible like any other text test.
   The comparison MUST exist only on the page, and MUST be gone after a reload.
 - **FR-012 - Privacy**: Logs and audit records MUST NOT contain conversation text.

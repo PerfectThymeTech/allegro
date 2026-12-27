@@ -2,11 +2,17 @@
 feature: 159-test-lab-replay-compare
 gate: clarify
 round: 1
-status: open
+status: answered
 presentation_id: P159-1
 ---
 
-# Open questions: clarify round 1
+# Clarify round 1: answered
+
+Q1: A and Q2: A, integrated into the [spec](spec.md#clarifications). The
+[answers](https://github.com/PerfectThymeTech/allegro/pull/447#issuecomment-8119564256)
+were decided by Copilot under @marvinbuss's
+[standing instruction](https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685)
+and posted from his account. They aren't personal decisions by him.
 
 Two decisions for [the spec](https://github.com/PerfectThymeTech/allegro/blob/5fb7d8fb61bac7eadc4d46809a6f12ca196706d5/specs/159-test-lab-replay-compare/spec.md).
 Answer both in one pull request comment, for example
