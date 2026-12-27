@@ -1,13 +1,13 @@
 ---
 feature: 149-overview-audible-latency
 issue: 149
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 1
 plan: done
 tasks: done
-analyze: in-progress
-analyze_passes: 2
+analyze: passed
+analyze_passes: 3
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -62,3 +62,6 @@ as a person's answer or approval.
 - 2026-12-27 — analyze pass 2 on e98314563bfb00ec861519795edea9c25e626611: F1-F4 resolved, 1 new finding (F5, MEDIUM), settled as an agent decision
 - 2026-12-27 — agent decision Q7 (F5, MEDIUM): an automatic refresh moves the focus only to the card whose focused Retry it removes — data model, tasks and the cards of #148 already say so, only the plan said never
 - 2026-12-27 — plan updated for Q7; the tasks already cover it and stay unchanged
+- 2026-12-27 — analyze pass 3 on 991959260fa74069ed6e504930e546c7175a05f9: no findings, also in the independent review; Q1 and Q2 still settled; size within limits
+- 2026-12-27 — clarify questions as presented and answered: https://github.com/PerfectThymeTech/allegro/blob/991959260fa74069ed6e504930e546c7175a05f9/specs/149-overview-audible-latency/questions.md
+- 2026-12-27 — analyze passed after 3 pass(es); waiting for approval (Q8), asked with the agent decisions Q3-Q7 and the visual decision

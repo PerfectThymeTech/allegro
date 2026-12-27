@@ -1,68 +1,35 @@
 ---
 feature: 149-overview-audible-latency
-gate: clarify
-round: 1
-status: answered
-presentation_id: P149-C1
+gate: analyze
+round: 4
+status: open
 ---
 
-# Open questions: clarify round 1
+# Implementation approval: #149
 
-Both questions are answered in [this reply](https://github.com/PerfectThymeTech/allegro/pull/429#issuecomment-8112682614): Q1 A, Q2 A. Decided by Copilot
-under the [standing instruction](https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685), not personal decisions of @marvinbuss.
-Below is the list as it was presented.
+Analyze pass 3 found nothing at design revision `9919592`, also in an independent review.
+Answer with one pull request comment: `@copilot approve`, or `@copilot` and the changes
+you want.
 
-## Ready
+## Q8: Implementation approval
 
-## Q1: Accuracy near the target
+**Question:** Do you approve the spec, plan, and tasks for implementation? Approving also confirms these agent decisions: Visual: the card takes the fourth column of the second row (#417 leaves it free) and shows its change like the cards next to it, and the new column follows Length (both are times of one conversation); Q3: Conversations checks the role again after reading its rows (until now only the Overview did); Q4: a range covers all timed turns of the conversations that started in it (the cards of #148 count the same way); Q5: the docs promise the accuracy of 10% only from 0.1 to 60 seconds (outside that, the stored steps don't hold it); Q6: check T001 with the full tests (the quick run skips browser tests); Q7: an automatic refresh moves the focus only to the card whose focused Retry it removes (the other cards do the same). The independent reviewer rated the problems behind Q3 and Q4 HIGH, I rated them MEDIUM; both are fixed in the design, so please check these two.
 
-**Question:** Stored waiting times can be up to 10% off. Is it enough to say so in the docs, or should the console say it too? (FR-002, FR-011)
+Why it matters: implementation starts automatically once you approve. The first code change
+also waits until #417 is in `main`.
 
-Why it matters: a real p95 of 2.04 seconds would show as "1.9 s" and not be marked as above the target.
+- **New access:** in Console v2, editors and testers see how long callers waited, for each
+  time range and each conversation. This makes the change high-risk.
+- **Deferred review:** approving also accepts that the independent security review of this
+  access moves to #297, to be done before Console v2 is switched on. This is an exception
+  to constitution principle X. Until then v2 stays off by default.
 
-**Recommended:** Option A: Say it in the docs only. The card stays easy to read, and the difference near the target is small for judging how an answer feels.
+Review the [design at 9919592](https://github.com/PerfectThymeTech/allegro/tree/991959260fa74069ed6e504930e546c7175a05f9/specs/149-overview-audible-latency).
+Earlier answers and all agent decisions are in the [ledger](gates.md#history).
 
-| Option | Description |
-| --- | --- |
-| A | Docs only: compare and mark the value as reported |
-| B | Also on the card: a short note such as "accurate to about 10%" |
-| Short | Provide a different short answer (5 words) |
-
-Depends on: none. Covers: [FR-002, FR-004, FR-011](spec.md#functional-requirements).
-Scope: The card and the column in Console v2.
-Premises: #350 stores waiting times in fixed steps; The target is 2.0 seconds; Changing how #350 stores values is out of scope.
-Consequences: Between about 1.7 and 2.05 seconds every value shows as 1.9 s and isn't marked. The next value shown is 2.2 s, marked. Small changes can show as No change.
-
-## Q2: Security review
-
-**Question:** May the independent security review of this new access wait until just before Console v2 is first switched on (#297)? (FR-008)
-
-Why it matters: editors and testers will see waiting times that no page shows today, and the constitution asks for an independent review of new access before the merge.
-
-**Recommended:** Option A: Yes, wait for #297. Console v2 is off everywhere, and #297 can review all its pages at once, as for the cards of #148.
+**Recommended:** Option A: the last analysis and the independent review found nothing left to fix.
 
 | Option | Description |
 | --- | --- |
-| A | Yes: do it in #297, before Console v2 is first switched on or used live |
-| B | No: do it before this pull request is merged |
-| Short | Provide a different short answer (5 words) |
-
-Depends on: none. Covers: [FR-008](spec.md#functional-requirements).
-Scope: New access of editors and testers to waiting times.
-Premises: Console v2 is off by default; Only durations and counts are shown; #297 tracks the review before activation.
-Consequences: With A, this needs your approval as an exception to constitution principle X and takes effect with the implementation approval. With B, someone independent must review before the merge.
-
-## Blocked
-
-None.
-
-## Settled
-
-- Q1: A, docs only. [Answer](https://github.com/PerfectThymeTech/allegro/pull/429#issuecomment-8112682614), for the presented revision. Covers: [FR-002, FR-004, FR-011](spec.md#functional-requirements).
-- Q2: A, wait for #297. [Answer](https://github.com/PerfectThymeTech/allegro/pull/429#issuecomment-8112682614), for the presented revision. Covers: [FR-008](spec.md#functional-requirements). It takes effect with the implementation approval.
-
-## Presentation
-
-```json
-{"gate": "clarify", "revision": "commit:83dd7f9e52c94ae7222f359330eef62619c1468b", "presentation_id": "P149-C1", "ready_ids": ["Q1", "Q2"], "prior_ids": []}
-```
+| A | Approve: start implementation |
+| B | Request changes (describe them, or name an agent decision to overturn) |
