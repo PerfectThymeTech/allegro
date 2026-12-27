@@ -1,0 +1,193 @@
+"""What passed in a run, as one table of made-up conversations and results."""
+
+from datetime import UTC, datetime
+
+import pytest
+
+from management_app.models.evaluation import EvaluationDamaged, parse
+from management_app.models.evaluation_runs import Counts, Run
+from management_app.models.judging import Result
+from management_app.services.run_summary import summarize
+from tests.evaluation_double import HANDOVER_JUDGE, JUDGE
+
+NOW = datetime(2026, 1, 1, tzinfo=UTC)
+CALLERS = [f"caller-{digit:032x}" for digit in (1, 2)]
+DATASET = {"id": f"dataset-{1:032x}", "version": 1}
+JUDGES = {
+    "gate": JUDGE | {"gate": True, "gateThreshold": 90},
+    "strict": JUDGE | {"gate": True, "gateThreshold": 100},
+    "advice": JUDGE,
+    "voice": JUDGE | {"gate": True, "channels": "voice"},
+    "handover": HANDOVER_JUDGE | {"gate": True},
+    "cases": JUDGE | {"gate": True, "appliesTo": "datasets"},
+}
+IDS = {name: f"judge-{digit:032x}" for digit, name in enumerate(JUDGES)}
+VERSIONS = {
+    (IDS[name], 1): parse("judge", content | {"name": name}) for name, content in JUDGES.items()
+}
+
+
+def summary(judges, talks, *, state="finished", scored=True, cases=(), case_judges=()):
+    """Count the talks of one caller, each a state or the outcomes by judge, then the cases."""
+    items, results = [], []
+    for position, talk in enumerate([*talks, *cases]):
+        ended = talk if isinstance(talk, str) else "finished"
+        caller = position < len(talks)
+        tested = (
+            {"simulated_caller": {"id": CALLERS[0], "version": 1}}
+            if caller
+            else {"dataset_id": DATASET["id"], "dataset_version": 1, "case": position}
+        )
+        reason = {"reason": "conversation_broke"} if ended == "failed" else {}
+        ending = {"ending": "goal_reached"} if caller and ended == "finished" else {}
+        items.append({"position": position, "state": ended} | tested | reason | ending)
+        for name, outcome in {} if isinstance(talk, str) else talk.items():
+            found = (
+                {"outcome": "score", "score": outcome}
+                if isinstance(outcome, int)
+                else {"outcome": outcome}
+            )
+            found |= {
+                "error": {"cause": "unavailable"},
+                "not_applicable": {"cause": "no_expected_agent"},
+            }.get(outcome, {"turn": 0, "reason": f"{name} says so"})
+            case = {"dataset_id": DATASET["id"], "dataset_version": 1, "position": position}
+            results.append(
+                Result(
+                    run=1,
+                    item=position,
+                    judge={"id": IDS[name], "version": 1},
+                    revision_id="made-up-revision",
+                    revision_number=1,
+                    at=NOW,
+                    **(
+                        {"simulated_caller": tested["simulated_caller"]}
+                        if caller
+                        else {"case": case}
+                    ),
+                    **found,
+                )
+            )
+    going_on = state == "active"
+    callers = [
+        {"id": caller, "version": 1, "name": "Made up", "judges": refs}
+        for caller, refs in zip(
+            CALLERS, ([{"id": IDS[name], "version": 1} for name in judges], []), strict=True
+        )
+    ]
+    run = Run(
+        id="run-1",
+        number=1,
+        state=state,
+        reason="revision_changed" if state == "stopped" else None,
+        revision_id="made-up-revision",
+        revision_number=1,
+        datasets=[DATASET] if cases else [],
+        started_at=NOW,
+        started_by="made-up-editor-id",
+        started_by_name="Made-up Editor",
+        ended_at=None if going_on else NOW,
+        judged_at=NOW if scored and not going_on else None,
+        counts={
+            name: [item["state"] for item in items].count(name) for name in Counts.model_fields
+        },
+        items=items,
+        callers=callers,
+        judges=[{"id": IDS[name], "version": 1} for name in case_judges] or None,
+    )
+    return summarize(run, results, VERSIONS)
+
+
+@pytest.mark.parametrize(
+    ("judges", "talk", "scored", "standing", "judge"),
+    [
+        (["gate"], {"gate": "pass"}, True, "passed", None),
+        (["gate"], {"gate": 4}, True, "passed", None),
+        (["gate"], {"gate": 3}, True, "failed", "gate"),
+        (["gate"], {"gate": "fail"}, True, "failed", "gate"),
+        (["gate"], {"gate": "unsure"}, True, "failed", "gate"),
+        (["gate"], "failed", True, "error", None),
+        (["gate"], "failed", False, "error", None),
+        (["gate"], "cancelled", True, "cancelled", None),
+        (["gate"], {"gate": "error"}, True, "error", "gate"),
+        # One judge that can block is enough, whatever the others say.
+        (["strict", "gate"], {"strict": "pass", "gate": "fail"}, True, "failed", "gate"),
+        (["strict", "gate"], {"strict": "error", "gate": "fail"}, True, "failed", "gate"),
+        (["strict", "gate"], {"gate": "fail"}, False, "failed", "gate"),
+        (["strict", "gate"], {"gate": "error"}, False, "error", "gate"),
+        # A missing score is awaited while the run is being scored, and an error afterwards.
+        (["strict", "gate"], {"strict": "pass"}, False, "open", None),
+        (["strict", "gate"], {"strict": "pass"}, True, "error", "gate"),
+        # A judge that can't block never decides, and one that doesn't apply isn't asked.
+        (["gate", "advice"], {"gate": "pass", "advice": "fail"}, True, "passed", None),
+        (["gate", "advice"], {"gate": "pass"}, False, "passed", None),
+        (["advice"], {"advice": "fail"}, True, "no_verdict", None),
+        ([], {}, True, "no_verdict", None),
+        (["handover"], {"handover": "not_applicable"}, True, "no_verdict", None),
+        (["voice", "handover"], {}, False, "no_verdict", None),
+    ],
+)
+def test_how_a_conversation_counts(judges, talk, scored, standing, judge):
+    found = summary(judges, [talk], scored=scored)
+    (shown,) = found.conversations
+    assert (shown.standing, shown.judge, shown.caller) == (standing, judge, CALLERS[0])
+    assert shown.reason == (f"{judge} says so" if standing == "failed" else None)
+    ended = 0 if talk == "cancelled" else 1
+    assert found.callers == {CALLERS[0]: (int(standing == "passed"), ended), CALLERS[1]: (0, 0)}
+
+
+PASS, FAIL, ERROR = {"gate": "pass"}, {"gate": "fail"}, {"gate": "error"}
+
+
+@pytest.mark.parametrize(
+    ("judges", "talks", "options", "verdict", "rate"),
+    [
+        # Passed, errors, counted and percentage of the first judge.
+        (["gate"], [PASS] * 9 + [FAIL], {}, "passed", (9, 0, 10, 90)),
+        (["gate"], [PASS] * 9 + [ERROR], {}, "passed", (9, 1, 10, 90)),
+        (["gate"], [PASS] * 9 + ["failed"], {}, "passed", (9, 1, 10, 90)),
+        (["gate"], [PASS] * 9 + [{}], {}, "passed", (9, 1, 10, 90)),
+        # 89.9 % is shown as 89 % and is below 90 %.
+        (["gate"], [PASS] * 169 + [FAIL] * 19, {}, "failed", (169, 0, 188, 89)),
+        (["gate"], ["failed"], {}, "failed", (0, 1, 1, 0)),
+        (["strict"], [{"strict": "pass"}] * 199 + [{"strict": 3}], {}, "failed", (199, 0, 200, 99)),
+        (["advice"], [{"advice": "fail"}], {}, "no_verdict", (0, 0, 1, 0)),
+        (["advice", "gate"], [PASS | {"advice": "fail"}], {}, "passed", (0, 0, 1, 0)),
+        # What doesn't apply is in no rate, also when the conversation broke.
+        (["handover", "gate"], [PASS, "failed"], {}, "failed", (0, 0, 0, None)),
+        (["voice"], [{}], {}, "no_verdict", (0, 0, 0, None)),
+        ([], [{}], {}, "no_verdict", None),
+        (["gate"], [PASS, {}], {"scored": False}, "scoring", (1, 0, 1, 100)),
+        (["gate"], [PASS, "running"], {"state": "active"}, None, (1, 0, 1, 100)),
+        # An early end has no verdict, but keeps what was there. A broken one stays an error.
+        (["gate"], [PASS, "cancelled"], {"state": "cancelled"}, "cancelled", (1, 0, 1, 100)),
+        (["gate"], ["failed", "cancelled"], {"state": "stopped"}, "stopped", (0, 1, 1, 0)),
+        # With cases in the same run, their judges can block it as well.
+        (
+            ["gate"],
+            [PASS],
+            {"cases": [{"cases": "fail"}], "case_judges": ["cases"]},
+            "failed",
+            (1, 0, 1, 100),
+        ),
+        (
+            ["gate"],
+            [PASS],
+            {"cases": [{"gate": "fail"}, "failed"], "case_judges": ["gate"]},
+            "failed",
+            (1, 1, 3, 33),
+        ),
+    ],
+)
+def test_the_rate_of_a_judge_and_the_verdict_of_a_run(judges, talks, options, verdict, rate):
+    found = summary(judges, talks, **options)
+    assert found.verdict == verdict
+    rows = [(row.passed, row.errors, row.counted, row.percentage) for row in found.judges]
+    assert rows[:1] == ([rate] if rate else [])
+    assert all((row.id, row.version) in VERSIONS for row in found.judges)
+
+
+def test_a_judge_that_cannot_be_read_gives_no_verdict(monkeypatch):
+    monkeypatch.delitem(VERSIONS, (IDS["gate"], 1))
+    with pytest.raises(EvaluationDamaged):
+        summary(["gate"], [PASS])

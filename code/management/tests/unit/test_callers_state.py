@@ -13,11 +13,23 @@ from reflex.istate.data import ReflexURL, RouterData, SessionData
 
 from management_app.adapters.evaluation_store import EvaluationStore
 from management_app.models.evaluation import EvaluationRefused
-from management_app.models.evaluation_runs import Message
+from management_app.models.evaluation_runs import Message, RunCaller
 from management_app.page_registry import V2
+from management_app.services.caller_runs import Overview
 from management_app.services.caller_tries import Conversation
 from management_app.services.evaluation import Actor, EvaluationService
+from management_app.services.evaluation_runs import TextCaller
+from management_app.services.run_summary import ConversationSummary, RunSummary
 from management_app.state import callers
+from management_app.state.caller_runs import (
+    DENIED,
+    FAILED_READ,
+    NO_CALLERS,
+    REFUSED_START,
+    TOO_MANY,
+    CallerRunsState,
+    _failures,
+)
 from management_app.state.caller_try import (
     FAILED_START,
     SAVE_FIRST,
@@ -487,10 +499,10 @@ def talk(number=1, result="running") -> Conversation:
 
 
 class Panel:
-    """What a background event of the panel sees: the state, without the lock."""
+    """What a background event of a panel sees: its state, without the lock."""
 
-    def __init__(self, page) -> None:
-        self.__dict__["state"] = page.get_substate([CallerTryState.get_name()])
+    def __init__(self, page, state=CallerTryState) -> None:
+        self.__dict__["state"] = page.get_substate([state.get_name()])
 
     def __getattr__(self, name):
         return getattr(self.state, name)
@@ -576,7 +588,7 @@ def test_a_start_that_fails_before_the_greeting_says_so_and_keeps_the_last_conve
 
     async def scenario():
         tries = Tries()
-        tries.replies = [says("", "gave_up")]
+        tries.caller_replies = [says("", "gave_up")]
         await tries.add_caller()
         async with tries.working():
             library.app.caller_tries = tries.tries
@@ -645,3 +657,109 @@ def test_without_the_evaluation_setting_there_is_no_panel(library):
     asyncio.run(CallerTryState.open_panel.fn(panel))
     assert (page.status, page.selected) == ("missing", "")
     assert panel.panel == {"state": "loading"}
+
+
+def overview(callers=1) -> Overview:
+    entries = [
+        RunCaller(id=f"caller-{number:032x}", version=1, name="Made up", judges=[])
+        for number in range(callers)
+    ]
+    return Overview([TextCaller(entry, 60) for entry in entries], 0, None, None)
+
+
+def test_an_older_answer_never_replaces_a_newer_one(library):
+    answers = []
+
+    async def read(_actor, _known):
+        answers.append(asyncio.get_running_loop().create_future())
+        return await answers[-1]
+
+    library.app.caller_runs = SimpleNamespace(overview=read)
+    cards = Panel(library.page(TESTER), CallerRunsState)
+
+    async def scenario():
+        reads = []
+        for _ in range(2):
+            reads.append(asyncio.create_task(CallerRunsState.read_runs.fn(cards)))
+            await asyncio.sleep(0)
+        answers[1].set_result(overview(callers=2))
+        await reads[1]
+        answers[0].set_result(overview(callers=1))
+        await reads[0]
+        assert cards.run_card["total"].startswith("2 text callers")
+
+    asyncio.run(scenario())
+
+
+@pytest.mark.parametrize(("callers", "off"), [(0, NO_CALLERS), (100, ""), (101, TOO_MANY)])
+def test_a_run_that_cannot_start_says_why_and_sends_nothing(library, callers, off):
+    service = SimpleNamespace(
+        overview=AsyncMock(return_value=overview(callers)), start=AsyncMock(return_value=None)
+    )
+    library.app.caller_runs = service
+    cards = Panel(library.page(EDITOR), CallerRunsState)
+    cards.conversations = 2
+    asyncio.run(CallerRunsState.read_runs.fn(cards))
+    assert cards.run_card["off"] == off
+    asyncio.run(CallerRunsState.act_on_run.fn(cards, "start"))
+    assert service.start.await_count == (0 if off else 1)
+
+
+@pytest.mark.parametrize("code", ["conflict", "limit_reached", "unavailable"])
+def test_a_refused_start_says_what_to_do_next(library, code):
+    library.app.caller_runs = SimpleNamespace(
+        overview=AsyncMock(return_value=overview()),
+        start=AsyncMock(side_effect=EvaluationRefused(code)),
+    )
+    cards = Panel(library.page(EDITOR), CallerRunsState)
+    asyncio.run(CallerRunsState.read_runs.fn(cards))
+    asyncio.run(CallerRunsState.act_on_run.fn(cards, "start"))
+    assert cards.run_card["refused"] == REFUSED_START[code] and not cards.run_busy
+
+
+def test_a_testers_start_is_refused_on_the_server(library):
+    service = SimpleNamespace(overview=AsyncMock(return_value=overview()), start=AsyncMock())
+    library.app.caller_runs = service
+    cards = Panel(library.page(TESTER), CallerRunsState)
+    asyncio.run(CallerRunsState.read_runs.fn(cards))
+    asyncio.run(CallerRunsState.act_on_run.fn(cards, "start"))
+    assert cards.run_card["refused"] == REFUSED_START["forbidden"]
+    service.start.assert_not_awaited()
+
+
+def test_a_failed_read_keeps_the_cards_and_a_lost_role_clears_them(library):
+    read = AsyncMock(
+        side_effect=[overview(), RuntimeError(PRIVATE), EvaluationRefused("forbidden")]
+    )
+    library.app.caller_runs = SimpleNamespace(overview=read)
+    cards = Panel(library.page(TESTER), CallerRunsState)
+    seen = []
+    for _ in range(3):
+        asyncio.run(CallerRunsState.read_runs.fn(cards))
+        seen.append((cards.run_card["state"], cards.run_card["unread"]))
+    assert seen == [("ready", ""), ("ready", FAILED_READ), ("loading", DENIED)]
+
+
+def test_failed_conversations_of_different_callers_come_first():
+    callers = [CARD_ID, CARD_ID, CARD_ID, HOTEL_ID]
+    summary = RunSummary(
+        verdict="failed",
+        scored=True,
+        conversations=[
+            ConversationSummary(position, caller, "failed", "Judge", "Made-up reason")
+            for position, caller in enumerate(callers)
+        ],
+        judges=[],
+        callers={},
+    )
+    shown = _failures(SimpleNamespace(callers=[]), summary)
+    assert [row["position"] for row in shown] == ["0", "3", "1"]
+
+
+def test_without_the_evaluation_setting_no_run_is_read(library):
+    del library.app.evaluation
+    library.app.caller_runs = SimpleNamespace(overview=AsyncMock())
+    cards = Panel(library.page(EDITOR), CallerRunsState)
+    asyncio.run(CallerRunsState.read_runs.fn(cards))
+    library.app.caller_runs.overview.assert_not_awaited()
+    assert cards.run_card["state"] == "loading"

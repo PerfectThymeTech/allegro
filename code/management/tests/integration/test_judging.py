@@ -18,10 +18,12 @@ from management_app.adapters.evaluation_run_store import EvaluationRunStore
 from management_app.adapters.judge_client import JudgeClient
 from management_app.models.configuration import RevisionDamaged
 from management_app.models.evaluation import EvaluationRefused, parse
+from management_app.models.evaluation_runs import LISTED_RUNS
 from management_app.models.judging import Result
 from management_app.services.evaluation import EvaluationService
 from management_app.services.judging import Judging, JudgingTask
 from tests.evaluation_double import (
+    CALLER,
     DATASET,
     HANDOVER_JUDGE,
     JUDGE,
@@ -32,14 +34,18 @@ from tests.evaluation_double import (
     RecordsDouble,
 )
 from tests.integration.test_evaluation_runs import (
+    CALLER_ID,
     DATASET_ID,
     EDITOR,
+    FULL,
     NOBODY,
     NOW,
     TESTER,
+    WRITTEN,
     Queue,
     play,
     refused,
+    says,
 )
 
 
@@ -84,11 +90,13 @@ REVISION = {
         {
             "agentId": "agent-welcome",
             "name": "Welcome",
+            "role": "welcome",
             "capabilityAssignments": [],
         },
         {
             "agentId": "agent-cards",
             "name": "Cards",
+            "role": "ordinary",
             "capabilityAssignments": [
                 {"toolId": "tool-cards", "permittedActionNames": ["search"]},
                 {"toolId": "tool-gone", "permittedActionNames": ["search"]},
@@ -649,5 +657,121 @@ def test_a_slow_try_ends_after_65_seconds_and_frees_its_place():
         assert loop.time() - began == 65
         bench.pause, bench.replies = 2, []
         assert (await bench.judging.attempt(EDITOR, 1, 0, JUDGE))[0].outcome == "pass"
+
+    play(scenario)
+
+
+def test_each_caller_is_scored_by_its_own_judges_with_its_success_criteria():
+    async def scenario():
+        bench = Bench()
+        bench.runtime.origins = {"simulated_caller"}
+        contents = JUDGE, HANDOVER_JUDGE, JUDGE | {"reads": ["case"]}
+        first, handover, other = [
+            await bench.add_judge(digit, content) for digit, content in enumerate(contents, 1)
+        ]
+        await bench.add_caller(turns=1, judges=[first, handover])
+        second = await bench.add_caller(
+            digit=6,
+            turns=1,
+            judges=[other],
+            summary="Another call",
+            successCriteria=["The card is blocked", "Nothing else changes"],
+        )
+        async with bench.working(), bench.scoring():
+            await bench.service.start(EDITOR, conversations=1)
+            await bench.judged()
+        found = {(row["item"], row["judge"]["id"]): row for row in bench.stored()}
+        assert set(found) == {(0, first), (0, handover), (1, other)}
+        assert found[0, handover]["cause"] == "no_expected_agent"
+        assert found[0, first]["simulatedCaller"] == {"id": CALLER_ID, "version": 1}
+        assert found[1, other]["simulatedCaller"]["id"] == second and "case" not in found[1, other]
+        asked = {body["case"]["scenario"]: body for body, _ in bench.asked}
+        assert asked["Another call"]["case"] == {
+            "scenario": "Another call",
+            "expectedOutcome": "The card is blocked\nNothing else changes",
+        }
+        said = f"{PRIVATE} question"
+        assert asked[CALLER["summary"]]["transcript"] == [
+            {"assistant": [f"{PRIVATE} answer to None"]},
+            {"caller": said, "assistant": [f"{PRIVATE} answer to {said}"]},
+        ]
+
+    play(scenario)
+
+
+@pytest.mark.parametrize(
+    ("last", "ending"), [("goal_reached", "goal_reached"), ("go_on", "minute_limit")]
+)
+def test_a_judge_never_gets_a_last_message_without_an_answer(last, ending):
+    async def scenario():
+        bench = Bench()
+        bench.runtime.origins = {"simulated_caller"}
+        await bench.add_caller(minutes=1, judges=[await bench.add_judge(1)])
+        bench.caller_replies = [says("One"), says("Last", last)]
+        bench.runtime.answer = lambda sent: FULL if sent.text == "Last" else None
+        async with bench.working(), bench.scoring():
+            await bench.service.start(EDITOR, conversations=1)
+            await bench.judged()
+        assert bench.run()["items"][0]["ending"] == ending
+        assert (await bench.store.messages(1, 0))[-1].text == "Last"
+        ((body, _),) = bench.asked
+        assert body["turns"] == 1 and "Last" not in json.dumps(body)
+
+    play(scenario)
+
+
+def test_what_a_cancelled_run_with_callers_has_finished_is_scored():
+    async def scenario():
+        bench = Bench()
+        bench.runtime.origins = {"simulated_caller"}
+        await bench.add_caller(judges=[await bench.add_judge(1)])
+        bench.caller_replies = [says("", "gave_up")]
+        async with bench.working(), bench.scoring():
+            await bench.service.start(EDITOR, conversations=6)
+            await bench.until(lambda: bench.run()["counts"]["finished"])
+            await bench.service.cancel(EDITOR, 1)
+            await bench.judged()
+        (finished,) = [item for item in bench.run()["items"] if item["state"] == "finished"]
+        assert [row["item"] for row in bench.stored()] == [finished["position"]]
+
+    play(scenario)
+
+
+def test_a_run_with_callers_and_its_scoring_write_no_text_to_logs_or_audit_records(caplog):
+    async def scenario():
+        bench = Bench()
+        bench.runtime.origins = {"simulated_caller"}
+        await bench.add_caller(turns=1, judges=[await bench.add_judge(1)])
+        bench.replies = [PASS | {"reason": f"{PRIVATE} reason"}]
+        async with bench.working(), bench.scoring():
+            await bench.service.start(EDITOR, conversations=1)
+            await bench.judged()
+        assert bench.stored()[0]["reason"] == f"{PRIVATE} reason"
+        assert bench.caller_asked[0]["instructions"] == WRITTEN
+        kept = json.dumps(list(bench.audit.documents.values()))
+        for text in (PRIVATE, WRITTEN, CALLER["name"], JUDGE["rubric"]):
+            assert text not in kept and text not in caplog.text
+        assert "evaluation.run" in caplog.text and "evaluation.judged" in caplog.text
+
+    caplog.set_level("DEBUG")
+    play(scenario)
+
+
+def test_a_conversation_of_a_caller_cannot_be_tried():
+    async def scenario():
+        bench = Bench()
+        bench.runtime.origins.add("simulated_caller")
+        await bench.add()
+        await bench.add_caller(turns=1)
+        async with bench.working():
+            await bench.service.start(EDITOR, [(DATASET_ID, 1)], conversations=1)
+            assert await bench.ended() == ("finished", None)
+        # However many newer runs have only callers, the case can still be tried.
+        for _ in range(LISTED_RUNS):
+            run = await bench.service.start(EDITOR, conversations=1)
+            await bench.service.cancel(EDITOR, run.number)
+        assert [choice.item for choice in await bench.judging.conversations(EDITOR)] == [0]
+        await refused(bench.judging.attempt(EDITOR, 1, 1, JUDGE), "not_found")
+        assert bench.asked == []
 
     play(scenario)

@@ -1,7 +1,7 @@
 """Formats, states and limits of evaluation runs, their items and the stored answers.
 
 A run holds the state of all its items, so every change is one write and its counts always match.
-Items name the case they belong to, but hold none of its text.
+Items name the case or the simulated caller they belong to, but hold none of its text.
 """
 
 from collections import Counter
@@ -51,13 +51,25 @@ class JudgeRef(Stored):
     version: int = Field(ge=1)
 
 
+class CallerRef(Stored):
+    id: Annotated[str, StringConstraints(pattern=r"^caller-[0-9a-f]{32}$")]
+    version: int = Field(ge=1)
+
+
+class RunCaller(CallerRef):
+    """A simulated caller of a run, with its judges when the run started."""
+
+    name: str = Field(max_length=256)
+    judges: list[JudgeRef] = Field(max_length=50)
+
+
 class LiveRevision(Stored):
     id: Identifier
     number: int = Field(ge=1)
 
 
 class RunItem(Stored):
-    """One conversation; `position` counts within the run and `case` within the dataset, from 0."""
+    """One case; `position` counts within the run and `case` within the dataset, from 0."""
 
     position: Count
     dataset_id: str
@@ -65,6 +77,22 @@ class RunItem(Stored):
     case: Count
     state: ItemState = "waiting"
     reason: ItemReason | None = None
+    started_at: AwareDatetime | None = None
+    ended_at: AwareDatetime | None = None
+    caller: str | None = None
+    conversation_id: str | None = None
+
+
+class CallerItem(Stored):
+    """One conversation of a simulated caller; `caller` is the technical caller, as for a case."""
+
+    position: Count
+    simulated_caller: CallerRef
+    state: ItemState = "waiting"
+    reason: TryReason | None = None
+    ending: CallerEnding | None = None
+    # How many messages are stored, set at the end.
+    messages: Count = 0
     started_at: AwareDatetime | None = None
     ended_at: AwareDatetime | None = None
     caller: str | None = None
@@ -79,7 +107,7 @@ class Counts(Stored):
     cancelled: Count
 
     @classmethod
-    def of(cls, items: Sequence[RunItem | TryItem]) -> Self:
+    def of(cls, items: Sequence[RunItem | CallerItem | TryItem]) -> Self:
         found = Counter(item.state for item in items)
         return cls(**{state: found[state] for state in cls.model_fields})  # type: ignore[index]
 
@@ -92,7 +120,7 @@ class RunInfo(Stored):
     reason: RunReason | None = None
     revision_id: Identifier
     revision_number: int = Field(ge=1)
-    datasets: list[DatasetRef] = Field(min_length=1, max_length=RUN_ITEMS)
+    datasets: list[DatasetRef] = Field(max_length=RUN_ITEMS)
     started_at: AwareDatetime
     started_by_name: UserName = Field(repr=False)
     active_at: AwareDatetime | None = None
@@ -102,7 +130,7 @@ class RunInfo(Stored):
 
 
 class RunDetails(RunInfo):
-    items: list[RunItem] = Field(min_length=1, max_length=RUN_ITEMS)
+    items: list[RunItem | CallerItem] = Field(min_length=1, max_length=RUN_ITEMS)
 
 
 class Run(RunDetails):
@@ -113,7 +141,11 @@ class Run(RunDetails):
     last_item_started_at: AwareDatetime | None = None
     # The run has ended and both of its audit records are stored.
     settled: bool = False
-    # Every judge of datasets when the run started. A run without this field isn't scored.
+    # Left out when the run has none, so that runs stored before keep their form.
+    callers: list[RunCaller] | None = Field(
+        default=None, min_length=1, max_length=RUN_ITEMS, exclude_if=lambda value: value is None
+    )
+    # Every judge of datasets when the run started. Cases of a run without this field aren't scored.
     judges: list[JudgeRef] | None = Field(
         default=None, min_length=1, max_length=50, exclude_if=lambda value: value is None
     )
@@ -136,9 +168,27 @@ class Run(RunDetails):
             self.state in {"waiting", "active"} or self.counts.waiting or self.counts.running
         ):
             raise ValueError("invalid_run_end")
-        if self.judged_at is not None and (self.judges is None or self.ended_at is None):
+        if self.judged_at is not None and (
+            (self.judges is None and self.callers is None) or self.ended_at is None
+        ):
             raise ValueError("invalid_run_judging")
+        if not self.datasets and self.callers is None:
+            raise ValueError("invalid_run_parts")
+        callers = {(caller.id, caller.version) for caller in self.callers or []}
+        for item in self.items:
+            if isinstance(item, CallerItem):
+                if (item.simulated_caller.id, item.simulated_caller.version) not in callers:
+                    raise ValueError("invalid_item_caller")
+                if (item.ending is not None) != (item.state == "finished"):
+                    raise ValueError("invalid_ending")
         return self
+
+    def judges_of(self, item: RunItem | CallerItem) -> list[JudgeRef]:
+        """The judges that score this conversation."""
+        if isinstance(item, CallerItem):
+            wanted = item.simulated_caller.id
+            return next(caller.judges for caller in self.callers or [] if caller.id == wanted)
+        return self.judges or []
 
     def changed(self, **fields: Any) -> Run:
         """The checked run after a change, with counts that match its items."""
@@ -155,11 +205,6 @@ class Answer(Stored):
     turn: Count
     at: AwareDatetime
     texts: list[str] = Field(repr=False)
-
-
-class CallerRef(Stored):
-    id: Annotated[str, StringConstraints(pattern=r"^caller-[0-9a-f]{32}$")]
-    version: int = Field(ge=1)
 
 
 class TryItem(Stored):
@@ -230,11 +275,11 @@ class CallerTry(Stored):
 
 
 class Message(Stored):
-    """One message of a try; `turn` 0 is the greeting. It's only ever created."""
+    """One message of a simulated conversation; `turn` 0 is the greeting. It's only ever created."""
 
     record_type: Literal["evaluation-message-v1"] = "evaluation-message-v1"
     run: int = Field(ge=1)
-    item: Literal[0] = 0
+    item: Count = 0
     position: Count
     turn: Count
     speaker: Literal["caller", "agent"]
