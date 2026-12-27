@@ -113,6 +113,9 @@ function StudioNode({id, data, selected}) {
         studioAnchor("source", Position.Top, "top"));
 }
 const studioNodeTypes = {studio: StudioNode};
+const studioFit = {
+    padding: {top: "144px", right: "24px", bottom: "72px", left: "24px"}, maxZoom: 1
+};
 const studioEdge = (edge, nodes) => {
     const line = studioLines[edge.data.kind];
     const source = nodes.get(edge.source), target = nodes.get(edge.target);
@@ -188,7 +191,7 @@ function StudioView({
         // The label rounds, so only the exact zoom tells whether a reset changes anything.
         if (name === "full" ? zoom === 1 : name !== "fit" && next === level) return;
         moved.current = true;
-        if (name === "fit") studioFit(area, flow);
+        if (name === "fit") flow.fitView(studioFit);
         else flow.zoomTo(next / 100);
     };
     const pick = id => { if (onPick && callerNodeId.test(id || "")) onPick(id); };
@@ -221,8 +224,6 @@ function StudioView({
         colorMode: resolvedColorMode === "dark" ? "dark" : "light",
         deleteKeyCode: null, multiSelectionKeyCode: null,
         elementsSelectable: false, edgesFocusable: false,
-        // `studioUncover` does it, also for buttons and for the agents inside a community.
-        autoPanOnNodeFocus: false,
         ariaLabelConfig: {
             "node.a11yDescription.default": "Press Enter or Space to open the settings.",
             "node.a11yDescription.keyboardDisabled": "Press Enter or Space to open the settings."
