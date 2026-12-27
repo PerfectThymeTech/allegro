@@ -26,7 +26,7 @@ checked first, and the chosen cases are saved together as one new version.
     "interface": {"value": "yes", "fact": "Editors write files in a documented format: JSON Lines with the case fields of #119. Issue #145 rules out a new API."},
     "data": {"value": "no", "fact": "Saves the case format, limits and versions of #119 unchanged; the file itself is never stored."},
     "access": {"value": "no", "fact": "Editors can already add the same cases one by one; the same role checks apply, and testers get nothing new."},
-    "security": {"value": "unknown", "fact": "The file is untrusted input. Issue #145 rules out a new API and upload storage, but how the file reaches the server, and whether the session and role checks cover that path, isn't verified yet. The plan must settle it."},
+    "security": {"value": "yes", "fact": "The server starts to accept an untrusted file of up to 1 MB. Issue #145 rules out a new API and upload storage. How the file reaches the server, and that the session and role checks cover that path, is still to be verified in the plan."},
     "privacy": {"value": "no", "fact": "Only made-up text, readable by the same people as today; file content and case text stay out of logs."},
     "breaking": {"value": "no", "fact": "The Datasets page and stored datasets keep working as in #130 and #144."},
     "destructive": {"value": "no", "fact": "An import saves a new version and keeps all earlier ones."},
