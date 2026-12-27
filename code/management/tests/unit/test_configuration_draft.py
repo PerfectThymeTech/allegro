@@ -841,43 +841,6 @@ def test_capability_removal_cleans_assignments_and_preserves_unsaved_constraints
     assert validator.validate(draft.graph) == []
 
 
-def test_only_v2_refuses_constraints_that_are_no_schema(capability_draft) -> None:
-    text = '{"type": "no-such-type"}'
-    capability_draft.add_connection("connection-one")
-    capability_draft.add_tool("tool-public")
-    capability_draft.set_action("agent-alpha", "tool-public", "lookup", True)
-    capability_draft.edit_constraints("agent-alpha", "tool-public", text)
-    # Without v2, turning off the last action still removes the tool.
-    capability_draft.set_action("agent-alpha", "tool-public", "lookup", False)
-    assert capability_draft.graph["agents"][3]["capabilityAssignments"] == []
-    capability_draft.set_action("agent-alpha", "tool-public", "lookup", True)
-    capability_draft.v2 = True
-    with pytest.raises(ValueError, match="invalid_input_constraints"):
-        capability_draft.edit_constraints("agent-alpha", "tool-public", text)
-
-
-@pytest.mark.parametrize("v2", [False, True])
-def test_only_v2_keeps_the_rows_of_a_tool_that_left_the_catalog(capability_graph, v2) -> None:
-    from types import SimpleNamespace
-
-    from management_app.state.configuration_editor import ConfigurationEditorState as Editor
-    from management_app.state.editor_draft import EditorDraft
-
-    draft = EditorDraft.from_revision(capability_graph, '"etag"', v2=v2)
-    draft.committed({**capability_graph, "id": "revision-two"}, '"etag-two"')
-    state = SimpleNamespace(authorized=True, _draft=draft)
-    rows = [Editor.tool_rows.fget, Editor.connection_rows.fget, Editor.assignment_rows.fget]
-    if not v2:
-        for read in rows:
-            with pytest.raises(ValueError, match="unreviewed_capability"):
-                read(state)
-        return
-    tools, connections, agents = (read(state) for read in rows)
-    assert tools[0]["groupLabel"] == "Public lookup"
-    assert connections[0]["groupLabel"] == "Reviewed connection"
-    assert agents[0]["tools"][0]["actions"] == []
-
-
 def test_editor_api_client_uses_real_session_and_rechecks_revocation(
     configuration_graph, validator
 ) -> None:

@@ -25,12 +25,8 @@ from reflex.event import EventSpec
 from management_app.models.capabilities import ApprovedCapabilities
 from management_app.models.configuration import SCHEMA_VERSION, GraphPosition
 from management_app.reflex_security import DraftEventGuard, ReflexEventGuard
-from management_app.services.agent_tools import choosable_actions, is_on
 from management_app.services.configuration_validation import (
-    ACTION_LIMIT,
     GRAPH_FIELDS,
-    TOOL_LIMIT,
-    invalid_schema,
     relationship_rule,
     required_relationship_pairs,
 )
@@ -71,10 +67,6 @@ class EditorServices:
     api: FastAPI = field(repr=False)
     guard: ReflexEventGuard = field(repr=False)
     reviewed: ApprovedCapabilities = field(default_factory=ApprovedCapabilities, repr=False)
-    # Only the v2 composition sets it; without it the shared editor behaves as before (#165).
-    v2: bool = False
-    # The names of the destinations that calls can reach, never their addresses.
-    destinations: frozenset[str] = frozenset()
 
     async def request(
         self,
@@ -107,17 +99,11 @@ class EditorDraft:
     conflict: bool = False
     labels: dict[str, str] = field(default_factory=dict, repr=False)
     reviewed: ApprovedCapabilities = field(default_factory=ApprovedCapabilities, repr=False)
-    v2: bool = False
     _identity: str = field(default_factory=lambda: uuid4().hex, init=False, repr=False)
 
     @classmethod
     def from_revision(
-        cls,
-        revision: Document,
-        etag: str,
-        *,
-        reviewed: ApprovedCapabilities | None = None,
-        v2: bool = False,
+        cls, revision: Document, etag: str, *, reviewed: ApprovedCapabilities | None = None
     ) -> Self:
         graph = {
             key: copy.deepcopy(value)
@@ -132,7 +118,6 @@ class EditorDraft:
             etag,
             labels={agent["agentId"]: agent["name"] for agent in revision["agents"]},
             reviewed=reviewed if reviewed is not None else ApprovedCapabilities(),
-            v2=v2,
         )
 
     def changes(self, base: Document, *, actor: str, now: datetime) -> list[Change]:
@@ -501,8 +486,6 @@ class EditorDraft:
             if not isinstance(constraints, dict):
                 raise ValueError("invalid_input_constraints")
             json.dumps(constraints, allow_nan=False)
-            if self.v2 and invalid_schema(constraints):
-                raise ValueError("invalid_input_constraints")
         except ValueError, TypeError, RecursionError:
             raise ValueError("invalid_input_constraints") from None
         assignment = next(
@@ -511,50 +494,6 @@ class EditorDraft:
         if assignment is None:
             raise ValueError("assignment_required")
         assignment["allowedInputConstraints"] = constraints
-
-    def addable_actions(self, tool_id: str) -> list[str]:
-        """The reviewed actions that a new assignment can permit; none without the connection."""
-        configured = (item for item in self.graph["tools"] if item["toolId"] == tool_id)
-        needed = (next(configured, None) or self.reviewed.tool(tool_id))["mcpConnectionId"]
-        if needed is None:
-            return choosable_actions(self.reviewed, tool_id, None)
-        for connection in self.graph["mcpConnections"]:
-            if connection["connectionId"] == needed:
-                return choosable_actions(self.reviewed, tool_id, connection)
-        return []
-
-    def permit_action(self, agent_id: str, tool_id: str, action: str) -> None:
-        """Permit one more action, which needs the tool and its connection to be on."""
-        tool = self._capability("tools", "toolId", tool_id)
-        needed, connection = tool["mcpConnectionId"], None
-        if needed is not None:
-            connection = self._capability("mcpConnections", "connectionId", needed)
-        if not is_on(tool, connection):
-            raise ValueError("capability_disabled")
-        if action not in choosable_actions(self.reviewed, tool_id, connection):
-            raise ValueError("unreviewed_capability")
-        self.set_action(agent_id, tool_id, action, True)
-
-    def assign_tool(self, agent_id: str, tool_id: str, action: str) -> None:
-        """Give a reviewed tool to an agent, and turn on one that wasn't configured yet."""
-        assignments = self._agent(agent_id)["capabilityAssignments"]
-        if sum(len(item["permittedActionNames"]) for item in assignments) >= ACTION_LIMIT:
-            raise ValueError("effective_tool_count")
-        if action not in self.addable_actions(tool_id):
-            raise ValueError("unreviewed_capability")
-        if all(tool["toolId"] != tool_id for tool in self.graph["tools"]):
-            if len(self.graph["tools"]) >= TOOL_LIMIT:
-                raise ValueError("too_many_tools")
-            self.add_tool(tool_id)
-            self.edit_tool(tool_id, "enabled", True)
-        self.set_action(agent_id, tool_id, action, True)
-
-    def remove_assignment(self, agent_id: str, tool_id: str) -> None:
-        """Take a tool from one agent, also when it left the reviewed catalog."""
-        agent = self._agent(agent_id)
-        agent["capabilityAssignments"] = [
-            item for item in agent["capabilityAssignments"] if item["toolId"] != tool_id
-        ]
 
     def delete_tool(self, identifier: str) -> None:
         tool = self._capability("tools", "toolId", identifier)
@@ -580,7 +519,7 @@ class EditorDraft:
         }
 
     def committed(self, revision: Document, etag: str) -> None:
-        accepted = self.from_revision(revision, etag, reviewed=self.reviewed, v2=self.v2)
+        accepted = self.from_revision(revision, etag, reviewed=self.reviewed)
         self.graph, self.etag, self.labels = accepted.graph, accepted.etag, accepted.labels
         self.errors.clear()
         self.conflict = False

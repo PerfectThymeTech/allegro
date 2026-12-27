@@ -562,7 +562,7 @@ class DoctorTest(unittest.TestCase):
     def test_github_reads_only_names_and_distinguishes_denied_from_missing(self):
         self.github_fixture([{"context": "Build"}], [[]])
         self.api["/actions/secrets"] = "UNRELATED_REPO_NAME\nCOPILOT_GITHUB_TOKEN"
-        self.api["/actions/variables"] = "SDD_INTAKE_ASSIGN\tMANUAL\nSDD_DASHBOARD\tOff\nAGENTIC_WORKFLOWS\tyes"
+        self.api["/actions/variables"] = "SDD_INTAKE_ASSIGN\tMANUAL\nSDD_DASHBOARD\tOff\nSDD_TRIAGE\tOn-Request\nAGENTIC_WORKFLOWS\tyes"
         for shared, expected in ((None, "UNKNOWN "), ("", "FAILED  "), ("GH_AW_AGENT_TOKEN", "VERIFIED")):
             self.api["/actions/organization-secrets"] = None if shared is None else "UNRELATED_ORG_NAME\n" + shared
             _, output = self.diagnose("--github", "--repo", REPO)
@@ -571,6 +571,7 @@ class DoctorTest(unittest.TestCase):
             self.assertNotIn("UNRELATED_", output)
             self.assertIn("VERIFIED SDD_INTAKE_ASSIGN: MANUAL", output)
             self.assertIn("VERIFIED SDD_DASHBOARD: Off", output)
+            self.assertIn("VERIFIED SDD_TRIAGE: On-Request", output)
             self.assertIn("FAILED   AGENTIC_WORKFLOWS: unknown", output)
 
 
