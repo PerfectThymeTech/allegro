@@ -156,6 +156,8 @@ class RunView(rx.State, mixin=True):
     _runs_unread: str = ""
     _runs_refused: str = ""
     _runs_doing: str = ""
+    # The run that the open question is about. Another one can go on when it is answered.
+    _asked_about: int = 0
     # The run and the position of the conversation in the dialog. A late answer for another is lost.
     _reading: tuple[int, int] | None = None
     # A read that began later is newer, also when it answers first.
@@ -196,15 +198,18 @@ class RunView(rx.State, mixin=True):
     async def read_runs(self) -> None:
         await _read(self)
 
+    def _ask_to_cancel(self) -> None:
+        self.asks_to_cancel, self._asked_about = True, self._seen.going_on.number
+
     @rx.event(background=True)
     async def cancel_run(self) -> None:
         async with self:
             going_on = self._seen.going_on if self._seen else None
             self.asks_to_cancel = False
-            if self._runs_doing or going_on is None:
+            number = self._asked_about
+            if self._runs_doing or going_on is None or going_on.number != number:
                 return
             self._runs_doing, self._runs_refused = "cancel", ""
-            number = going_on.number
         await change(
             self,
             lambda actor, service: service.cancel(actor, number),

@@ -159,7 +159,7 @@ class CallerRunsState(RunView, CallersState):
             if self._runs_doing or self._seen is None or action != self.run_action:
                 return
             if action == "cancel":
-                self.asks_to_cancel = True
+                self._ask_to_cancel()
                 return
             if self.run_card["off"]:
                 return

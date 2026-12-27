@@ -265,6 +265,8 @@ def test_the_log_has_no_content(judge, caplog):
         ("model", "judged"),
         ("model", "unusable_answer"),
     ]
-    logged = caplog.text + json.dumps(judge.telemetry.events)
+    spans = "".join(span.to_json() for span in judge.telemetry.spans)
+    assert "http.request" in spans
+    logged = caplog.text + json.dumps(judge.telemetry.events) + spans
     for content in (MARKER, MODEL["rubric"], VERDICT["reason"], "conversation-1"):
         assert content not in logged

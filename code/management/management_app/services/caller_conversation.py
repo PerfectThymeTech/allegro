@@ -7,6 +7,7 @@ import asyncio
 from collections.abc import Awaitable, Callable, Set
 from contextlib import AbstractAsyncContextManager
 from dataclasses import dataclass
+from functools import partial
 from typing import Any, Literal, Protocol
 
 from management_app.adapters.judge_client import WAITING, JudgeClient, JudgeFailed
@@ -95,19 +96,11 @@ async def patiently[Found](talk: Talk, operation: Callable[[], Awaitable[Found |
 
 
 async def store_patiently[Found](talk: Talk, store: Callable[[], Awaitable[Found]]) -> Found:
-    """Store a message; `not_stored` when the storage refused it until the time was over."""
-    refused = False
-
-    async def attempt() -> Found | None:
-        nonlocal refused
-        found = await available(store)
-        refused = refused or found is None
-        return found
-
+    """Store a message; `not_stored` when the time was over before the storage had it."""
     try:
-        return await patiently(talk, attempt)
+        return await patiently(talk, partial(available, store))
     except Ended as end:
-        if refused and end.reason == "time_limit":
+        if end.reason == "time_limit":
             raise Ended("failed", "not_stored") from None
         raise
 

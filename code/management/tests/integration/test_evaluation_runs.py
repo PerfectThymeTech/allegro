@@ -1544,6 +1544,19 @@ def test_a_call_whose_message_is_refused_until_its_minutes_are_over_is_not_store
     play(scenario)
 
 
+def test_a_call_whose_first_write_never_returns_is_not_stored():
+    async def scenario():
+        queue = calls()
+        await queue.add_caller(minutes=1)
+        queue.store.add_message = lambda _message: asyncio.Event().wait()
+        async with queue.working():
+            await queue.service.start(EDITOR, conversations=1)
+            assert await queue.ended() == ("finished", None)
+        assert queue.item() == ("failed", "not_stored")
+
+    play(scenario)
+
+
 @pytest.mark.parametrize(
     ("replies", "limits", "item", "ending"),
     [
