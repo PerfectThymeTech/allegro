@@ -22,6 +22,7 @@ from tests.integration.test_test_copies import (
 )
 
 __all__ = ["draft_access", "lab", "security", "signing_key"]
+TOKEN = "runtime-fixture"
 
 
 @pytest.fixture
@@ -40,38 +41,35 @@ def runtime(lab, signing_key, monkeypatch):  # noqa: F811
 
     class Identity:
         async def require_runtime(self, request):
-            if request.headers.get("Authorization") != "******":
+            if request.headers.get("Authorization", "").split()[-1:] != [TOKEN]:
                 raise HTTPException(401, "not_the_runtime")
 
     class Store:
-        document = None
+        document, writes = None, 0
 
         async def read_item(self, **_):
             return copy.deepcopy(self.document)
 
         async def create_item(self, document, **_):
-            self.document = copy.deepcopy(document) | {"_etag": '"0"'}
+            self.writes += 1
+            self.document = copy.deepcopy(document) | {"_etag": f'"{self.writes}"'}
             return copy.deepcopy(self.document)
 
         async def replace_item(self, *, body, etag, **_):
             assert etag == self.document["_etag"]
-            count = int(etag.strip('"')) + 1
-            return await self.create_item(body) | self._tag(count)
-
-        def _tag(self, count):
-            self.document["_etag"] = f'"{count}"'
-            return {"_etag": f'"{count}"'}
+            return await self.create_item(body)
 
     class Credential:
         async def get_token(self, scope):
-            return SimpleNamespace(token="runtime-fixture", expires_on=time.time() + 900)
+            return SimpleNamespace(token=TOKEN, expires_on=time.time() + 900)
 
     telemetry = Telemetry("management", "local")
     app, shared = FastAPI(), {"identity": Identity(), "telemetry": telemetry}
     app.include_router(runtime_configuration.create_router(repository=lab.store, **shared))
     app.include_router(runtime_test_revision.create_router(revisions=lab.content, **shared))
     env = lab.env
-    repository = TestAdmissionRepository(container=Store())
+    store = Store()
+    repository = TestAdmissionRepository(container=store)
     cache = RevisionCache(monotonic=env.manual.now)
     pem = signing_key.public_key().public_bytes(Encoding.PEM, PublicFormat.SubjectPublicKeyInfo)
     verifier = TestPermitVerifier(
@@ -102,7 +100,8 @@ def runtime(lab, signing_key, monkeypatch):  # noqa: F811
         """Start a session like the runtime does and return the content it is pinned to."""
         permit = await verifier.verify(raw)
         deadline = asyncio.get_running_loop().time() + 5
-        await repository.initialize(now=env.now, deadline=deadline)
+        if store.document is None:
+            await repository.initialize(now=env.now, deadline=deadline)
         assert await client.refresh(require_current=True)
         named = permit.revision
         tested = None if named is None else await client.read(named)

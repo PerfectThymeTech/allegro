@@ -124,7 +124,7 @@ live revision is unchanged, and the copy is gone after the session.
 
 **Independent test**: try each forbidden use against the servers directly.
 
-- [ ] T007 [US3] Prove the boundary across both services (FR-007 to FR-011, SC-002 to
+- [X] T007 [US3] Prove the boundary across both services (FR-007 to FR-011, SC-002 to
   SC-006) in a new `tests/integration/test_test_revision_boundary.py`, with the real
   permit, endpoint and runtime checks connected: a draft test and a live test side by
   side, an editor role removed during a draft test, two editors with drafts, and an old
