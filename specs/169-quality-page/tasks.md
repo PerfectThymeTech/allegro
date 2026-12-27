@@ -40,7 +40,7 @@ The three stories share one banner and one state, so they are built together.
 
 ## Phase 4: Proof
 
-- [ ] T005 Add the new tests to `docs/testing.md`, merge `main`, and run all checks and the tests of [quickstart.md](quickstart.md) (FR-020, FR-021, FR-024)
+- [X] T005 Add the new tests to `docs/testing.md`, merge `main`, and run all checks and the tests of [quickstart.md](quickstart.md) (FR-020, FR-021, FR-024)
   - Search `code/infra` and `.github` for `CALLER_EVALUATION_STORAGE`. Expected: no environment sets it.
   - Check: `uv run --project code/tools --locked python code/tools/scripts/ci.py check` (`docs/testing.md`) passes from the repository root, and so do the tests in [quickstart.md](quickstart.md).
 

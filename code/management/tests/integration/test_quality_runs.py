@@ -10,8 +10,8 @@ from management_app.models.evaluation import EvaluationRefused
 from management_app.services.caller_runs import CallerRuns
 from management_app.services.evaluation import Actor
 from management_app.services.quality_runs import QualityRuns
-from management_app.state.quality import banner_of
-from tests.contract.test_drafts import command, draft_access
+from management_app.state.quality import QualityState, banner_of
+from tests.contract.test_drafts import command, draft_access, publish
 from tests.evaluation_double import DATASET, JUDGE, TOOL_USE_JUDGE
 from tests.integration.test_evaluation_runs import (
     DATASET_ID,
@@ -372,22 +372,63 @@ def test_the_banner_of_each_situation(lab):
     play(scenario)
 
 
-def test_a_result_ends_with_its_draft(lab):
+@pytest.mark.parametrize("end", ["discard", "publish"])
+def test_a_result_ends_with_its_draft(lab, end):
     async def scenario():
         board = Board(lab)
         await board.filled()
         await board.started()
         await board.mine.cancel(EDITOR, 1)
         assert (await board.mine.overview(EDITOR)).latest.run.number == 1
-        view = lab.client.get("/draft/v1", headers=board.cookies[0]).json()
-        discard = command(view, action="discard", target="all", confirm="all")
-        lab.client.put("/draft/v1", headers=board.cookies[0], json=discard)
+        if end == "publish":
+            review = lab.client.get("/draft/v1/review", headers=board.cookies[0]).json()
+            assert publish(lab.client, board.cookies[0], review).status_code == 200
+        else:
+            view = lab.client.get("/draft/v1", headers=board.cookies[0]).json()
+            discard = command(view, action="discard", target="all", confirm="all")
+            lab.client.put("/draft/v1", headers=board.cookies[0], json=discard)
         shown = await board.mine.overview(EDITOR)
         assert (shown.target.kind, shown.latest) == ("live", None)
         lab.env.advance(60)
-        lab.save(board.cookies[0], rename("My draft"))
+        lab.save(board.cookies[0], rename("My next draft"))
         shown = await board.mine.overview(EDITOR)
         assert (shown.target.kind, shown.latest) == ("draft", None)
+
+    play(scenario)
+
+
+def test_the_dialog_names_the_tools_that_only_the_draft_allows(lab):
+    def grant(graph):
+        given = graph["agents"][3]["capabilityAssignments"][0] | {"agentId": "agent-beta"}
+        graph["agents"][4]["capabilityAssignments"] = [given]
+
+    async def scenario():
+        board = Board(lab)
+        await board.filled()
+        assert (await board.mine.overview(EDITOR)).limited == []
+        lab.save(board.cookies[0], grant)
+        state = QualityState(_reflex_internal_init=True)
+        state._seen = await board.mine.overview(EDITOR)
+        assert "Public lookup can't run" in state.start["limited"]
+
+    play(scenario)
+
+
+def test_every_failed_conversation_can_be_shown(lab):
+    async def scenario():
+        board = Board(lab)
+        await board.filled()
+        await board.started()
+        async with board.working(), board.scoring():
+            await board.judged()
+        seen = await board.mine.overview(EDITOR)
+        failed = replace(seen.latest.summary.conversations[0], standing="failed")
+        summary = replace(seen.latest.summary, verdict="failed", conversations=[failed] * 5)
+        state = QualityState(_reflex_internal_init=True)
+        state._seen = replace(seen, latest=replace(seen.latest, summary=summary))
+        assert (len(state.failures), state.failed_others) == (3, "Show all 5")
+        state.show_all()
+        assert (len(state.failures), state.failed_others) == (5, "")
 
     play(scenario)
 

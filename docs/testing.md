@@ -41,7 +41,8 @@ replace required CI, security checks, independent review or human acceptance.
 - **[Runs of the Quality page](../code/management/tests/integration/test_quality_runs.py)** — a run on a
   frozen draft keeps its copy while the draft and the live version change, and the copy is gone after
   every end. Only the owner reads and cancels such a run. Also what runs, the limit of 200, one long run
-  at a time over both pages, an outdated result, each sentence of the banner, and no text in logs.
+  at a time over both pages, an outdated result, one that ends with its draft, all failed
+  conversations, each sentence of the banner, and no text in logs.
 
   `uv run --directory code/management --no-sync python -m pytest -q tests/integration/test_quality_runs.py`
 

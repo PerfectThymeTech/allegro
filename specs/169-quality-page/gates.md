@@ -11,7 +11,7 @@ analyze_passes: 2
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: in-progress
+implement: done
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -85,3 +85,6 @@ as a person's answer or approval.
 - 2026-12-27 — paused after the documentation of T005: session time budget
 - 2026-12-27 — resumed: T005, asked for in https://github.com/PerfectThymeTech/allegro/pull/466#issuecomment-8130387655
 - 2026-12-27 — scope check on resume: the issue, the approved design at d3e10d9 with Q7 removed and the full diff agree, no new impact. main has nothing new and doesn't hold #457 yet, so SDD gates on this pull request still find the directory of #457 beside this one
+- 2026-12-27 — T005 done: ci.py check with 1959 tests passed; the management tests without a browser passed as CI runs them; test_quality.py, test_callers.py and test_frame.py passed to their end, 52 tests; the four runtime files of quickstart.md passed, 377 tests. CI had found nine lists of pages and one rule for the browser double that T004 missed; 8c3b180 fixes them. main has nothing new since b16a9d1
+- 2026-12-27 — small points of the converge pass, fixed before it: tests for a result that ends with a published draft, for the tools that only the draft allows, and for showing all failed conversations
+- 2026-12-27 — implementation complete
