@@ -49,7 +49,8 @@ def revision_row(revision: Document, live_id: str) -> Document:
         "number": number,
         "publishedAt": revision["createdAt"],
         "author": publication.get("publishedByName") or "",
-        "title": _title(number, revision["agents"], publication.get("agentStamps") or {}),
+        "title": (publication.get("releaseNote") or "").partition("\n")[0].rstrip()
+        or _title(number, revision["agents"], publication.get("agentStamps") or {}),
         "live": revision["id"] == live_id,
     }
 

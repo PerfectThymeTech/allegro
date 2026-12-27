@@ -1,10 +1,9 @@
-"""One review dialog for the two personal draft slots in the synthetic shell."""
+"""The two personal draft slots of the synthetic shell. Both open the draft on Releases."""
 
 from typing import cast
 
 import reflex as rx
 from reflex.event import EventHandler
-from reflex.vars.object import ObjectVar
 
 from management_app.state.drafts import DraftState
 from management_app.theme import var
@@ -15,7 +14,6 @@ CSS = f"""
   border-radius: {var("r-6")}; padding-inline: 10px; font-size: {var("fs-13")}; }}
 #draft-pill {{ border-radius: {var("r-pill")}; }}
 #draft-action {{ gap: 0; display: inline-block; }}
-.draft-choice[aria-pressed=true] {{ outline: 2px solid {var("focus")}; }}
 @media (max-width: 940px) {{
   .draft-long {{ display: none; }}
 }}
@@ -45,10 +43,9 @@ def triggers(page: str) -> tuple[rx.Component, rx.Component]:
                     short,
                     rx.el.span(suffix, class_name="draft-long"),
                     aria_label=label,
-                    aria_haspopup="dialog",
                     id="draft-" + opener,
                     class_name=style,
-                    on_click=cast(EventHandler, DraftState.review)(page, opener),
+                    on_click=cast(EventHandler, DraftState.open_review)(page),
                 ),
             ),
         )
@@ -72,42 +69,7 @@ def triggers(page: str) -> tuple[rx.Component, rx.Component]:
     )
 
 
-def _conflict(row: ObjectVar[dict[str, str]]) -> rx.Component:
-    def option(side: str) -> rx.Component:
-        chosen = row["choice"] == side
-        return cast(
-            rx.Component,
-            rx.box(
-                rx.text(side.capitalize() + ": " + row[side], white_space="pre-wrap"),
-                rx.button(
-                    rx.cond(chosen, "✓ ", ""),
-                    "Use " + side,
-                    aria_pressed=chosen,
-                    variant="soft",
-                    class_name="draft-choice",
-                    on_click=cast(EventHandler, DraftState.choose)(row["key"], side),
-                ),
-            ),
-        )
-
-    return cast(
-        rx.Component,
-        rx.vstack(
-            rx.text(row["key"], weight="bold"),
-            option("mine"),
-            option("live"),
-            role="group",
-            aria_label=row["key"],
-            align="start",
-        ),
-    )
-
-
-def _change(row: ObjectVar[dict[str, str]]) -> rx.Component:
-    return cast(rx.Component, rx.box(rx.text(row["label"]), rx.text(row["byline"], size="1")))
-
-
-def review_panel(page: str) -> rx.Component:
+def draft_status(page: str) -> rx.Component:
     state = DraftState
     return cast(
         rx.Component,
@@ -129,58 +91,6 @@ def review_panel(page: str) -> rx.Component:
                 ),
                 role="status",
                 on_mount=state.refresh if page not in ("channels", "studio") else None,
-            ),
-            rx.dialog.root(
-                rx.dialog.content(
-                    rx.dialog.title("Review and publish"),
-                    rx.dialog.description(
-                        "Provisional draft " + state.revision + state.count_label
-                    ),
-                    rx.vstack(
-                        rx.foreach(state.markers, _change),
-                        rx.el.div(
-                            rx.foreach(state.warnings, lambda text: rx.text(text)), role="status"
-                        ),
-                        rx.el.div(
-                            rx.foreach(state.blockers, lambda text: rx.text(text)), role="alert"
-                        ),
-                        rx.cond(
-                            state.outdated,
-                            rx.fragment(
-                                rx.text(
-                                    "Update required. Independent edits merge automatically.",
-                                    role="status",
-                                ),
-                                rx.foreach(state.conflicts, _conflict),
-                            ),
-                        ),
-                        rx.cond(
-                            state.confirmations,
-                            rx.checkbox(
-                                "Confirm changes to voice instructions or platform rules: "
-                                + state.confirmations,
-                                checked=state.confirmed,
-                                on_change=state.confirm,
-                            ),
-                        ),
-                        rx.hstack(
-                            rx.dialog.close(rx.button("Cancel", variant="soft")),
-                            rx.button(
-                                rx.cond(state.outdated, "Update draft", "Publish draft"),
-                                on_click=state.apply_review,
-                                disabled=~state.ready,
-                            ),
-                            wrap="wrap",
-                        ),
-                        align="start",
-                        margin_top="12px",
-                    ),
-                    max_width="520px",
-                    overflow_wrap="anywhere",
-                    on_close_auto_focus=state.restore_focus,
-                ),
-                open=state.reviewing,
-                on_open_change=state.close_review,
             ),
         ),
     )
