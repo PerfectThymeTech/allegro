@@ -6,8 +6,8 @@ clarify: passed
 clarify_rounds: 1
 plan: done
 tasks: done
-analyze: pending
-analyze_passes: 0
+analyze: in-progress
+analyze_passes: 1
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -36,6 +36,29 @@ as a person's answer or approval.
 | `converge` | `/speckit-converge` reported `Converged` |
 | `converge_gap_passes` | Nonconverging passes since the last explicit answer to the converge gate, across sessions |
 
+## Enhanced review decision — proposed
+
+**Constitution X:** proposed, and granted only with the approval. It follows
+[P355-C1 Q1 A](https://github.com/PerfectThymeTech/allegro/pull/435#issuecomment-8115612160),
+decided by Copilot under the standing instruction.
+
+- **Rationale:** the change is a reversible pre-production increment that works
+  only in the disposable test host of #129.
+- **Why it is inactive everywhere:** only the synthetic composition mounts draft
+  routes. A deployed console refuses to start if approval is required, no
+  environment file names the approver role, and nobody has it.
+- **How to undo it:** revert the change and destroy the test host. No deployed
+  draft can hold a request or decision before #298.
+- **Deferred reviews:** security (who may decide on a colleague's draft, and the
+  check in the publish path) and data and privacy (names and the free-text reason).
+- **Owner and activation issue:** the Console drafts owner, in
+  [#298](https://github.com/PerfectThymeTech/allegro/issues/298), before drafts
+  are first activated or any affected live operation, whichever comes first.
+- **Planned proof before merge (not deferred):** tests that every deployed
+  composition serves none of the draft, request and decision routes, refuses the
+  approval setting, and publishes as before with the settings absent. Pull request
+  reviews are not deferred.
+
 ## Accepted risks
 
 <!-- One bullet per accepted finding: `- <ID> (<SEVERITY>) <summary> — accepted by @user on YYYY-MM-DD: <reason>` -->
@@ -61,3 +84,10 @@ as a person's answer or approval.
 - 2026-12-27 — agent decision Q14 (page opened before a decision): a save gets the existing 409 and keeps the edits — otherwise it would end an approval the owner never saw
 - 2026-12-27 — plan created or updated
 - 2026-12-27 — tasks created or updated
+- 2026-12-27 — analyze started: gates reset
+- 2026-12-27 — analyze pass 1: 7 findings (1 CRITICAL, 3 MEDIUM, 3 LOW); no size finding; A1 (CRITICAL, missing Constitution X record) fixed as P355-C1 Q1 A directs: https://github.com/PerfectThymeTech/allegro/pull/435#issuecomment-8115612160
+- 2026-12-27 — agent decision Q15 (A2, MEDIUM): a start without the role gets its own code approval_needs_role — the spec asks that the refusal names the setting
+- 2026-12-27 — agent decision Q16 (A3, MEDIUM): T002 also proves that no deployed console serves the request and decision routes — the deferral needs that proof
+- 2026-12-27 — agent decision Q17 (A4, MEDIUM): a decision can change only the approval part, and the approver never gets the draft's version or owner ID — keeps today's rule for colleagues' drafts
+- 2026-12-27 — agent decision Q18 (A5, A6, A7, LOW): add docs/architecture.md, two field citations and api/drafts.py to plan and tasks — they were missing
+- 2026-12-27 — tasks updated after analyze pass 1

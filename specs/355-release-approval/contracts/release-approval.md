@@ -58,8 +58,9 @@ configuration of a new environment needs no approval.
 | `CALLER_APPROVER_ROLE` | App role value, different from the other roles. Optional |
 | `CALLER_DRAFT_APPROVAL` | Absent, or `required` |
 
-The start is refused with `settings_invalid` for any other value or if approval is
-required without a role, and with `approval_needs_drafts` if drafts are off.
+The start is refused with `settings_invalid` for any other value, and if approval is
+required with `approval_needs_role` without a role or `approval_needs_drafts` while
+drafts are off. The code says what is missing, and no value is printed.
 
 ## Notifications
 

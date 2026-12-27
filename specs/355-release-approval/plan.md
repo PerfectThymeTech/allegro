@@ -46,8 +46,8 @@ Diagram index: `docs/configuration-guide.md`, "Personal drafts in the disposable
    sentence for each state. No storage and no HTTP.
 2. `adapters/draft_repository.py`, `adapters/draft_reader.py`,
    `services/drafts.py`, `services/draft_review.py`, `services/audit.py`,
-   `adapters/audit_repository.py`, `api/draft_review.py` and `security.py`: store
-   request and decision, check role and owner, write the audit records and return
+   `adapters/audit_repository.py`, `api/drafts.py`, `api/draft_review.py` and
+   `security.py`: store request and decision, check role and owner, write the audit records and return
    the status.
 3. `adapters/configuration_repository.py`: the check in `publish`, and
    `publish_reviewed` as the only way to pass an approval. `settings.py`,
@@ -66,7 +66,8 @@ Diagram index: `docs/configuration-guide.md`, "Personal drafts in the disposable
    `components/release_card.py`, `state/release_card.py`, `state/draft_review.py`,
    `components/draft_card.py` and `pages/releases.py` get a few lines each, because
    #347 changes the page too.
-7. The five guides that the issue names.
+7. The five guides that the issue names, and the short notification section of
+   `docs/architecture.md`, which says who an event can address.
 
 **The publish check.** With approval required, `publish` refuses with the code
 `approval_required` before it writes. Only `publish_reviewed`, which the draft
@@ -84,7 +85,9 @@ publish.
 
 **Who may decide.** Session, origin, editor role and approver role are checked for
 each decision and again directly before the write. Owner and approver are compared
-by their account ID, never by name. A role lost later changes nothing.
+by their account ID, never by name. A role lost later changes nothing. A decision
+writes only the approval part: it can't change the draft's content, base, owner or
+lifetime, and the approver never gets the draft's version or its owner's ID.
 
 **Settings.** `CALLER_APPROVER_ROLE` names the role. `CALLER_DRAFT_APPROVAL` is
 absent or `required`. The console refuses to start if approval is required without a
