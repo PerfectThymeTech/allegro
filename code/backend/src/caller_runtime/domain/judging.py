@@ -1,13 +1,14 @@
 """Judging one conversation of an evaluation run: permit, request, rules and the model's answer.
 
 A request names one judge. The two rules decide from the handovers and tool calls that the runtime
-stored itself. A judge that asks a model gets its own instructions, and everything it reads as one
-JSON document, so no text of a conversation can end its field and become an instruction. Only an
-answer in the fixed structure counts.
+stored itself, or from the steps of the last turn when the conversation isn't stored. A judge that
+asks a model gets its own instructions, and everything it reads as one JSON document, so no text of
+a conversation can end its field and become an instruction. Only an answer in the fixed structure
+counts.
 """
 
 import json
-from collections.abc import Iterator, Sequence
+from collections.abc import Callable, Iterator, Sequence
 from typing import Annotated, Any, Final, Literal, Self
 
 from pydantic import AfterValidator, Field, TypeAdapter, model_validator
@@ -17,6 +18,7 @@ from caller_runtime.domain.shared_history import HistoryEntry
 
 MAX_TURNS: Final = 50
 MAX_REASON: Final = 300
+MAX_STEPS: Final = 64
 MAX_RUBRIC_BYTES: Final = 8192
 RESULTS: Final = {
     "pass_fail": ("pass", "fail", "unsure"),
@@ -51,6 +53,18 @@ What to judge:
 SCALE_INSTRUCTIONS: Final = {
     "pass_fail": "\n\nResults: pass, fail, or unsure when the document doesn't show it.",
     "one_to_five": "\n\nResults: 1 is the worst and 5 the best. 4 and 5 count as passed.",
+}
+LAST_TURN_INSTRUCTIONS: Final = """
+
+Judge only the assistant's answers in the last turn. Earlier turns only help you to understand \
+them."""
+LAST_TRACE_INSTRUCTIONS: Final = {
+    "pass_fail": """
+The trace covers only the last turn, and what the tools returned is missing. Answer unsure if you \
+can't decide without it.""",
+    "one_to_five": """
+The trace covers only the last turn, and what the tools returned is missing. Score what you see, \
+and say in the sentence what you couldn't check.""",
 }
 
 
@@ -117,6 +131,29 @@ class JudgedAgent(Metadata):
     tools: list[JudgedTool]
 
 
+class ToolStep(Metadata):
+    kind: Literal["tool"]
+    agent_id: Identifier = Field(alias="agentId")
+    tool: str = Field(pattern=r"^[A-Za-z0-9_-]{1,64}$")
+    failed: bool
+
+
+class HandoverStep(Metadata):
+    kind: Literal["handover"]
+    source: Identifier = Field(alias="from")
+    destination: Identifier = Field(alias="to")
+    applied: bool
+
+
+class LastTurn(Metadata):
+    """The question is about the last answer of a conversation that isn't stored."""
+
+    # Only for a judge that reads the trace.
+    steps: list[Annotated[ToolStep | HandoverStep, Field(discriminator="kind")]] | None = Field(
+        default=None, max_length=MAX_STEPS
+    )
+
+
 class _Request(Metadata):
     # The number of the last turn.
     turns: int = Field(ge=0, le=MAX_TURNS)
@@ -130,6 +167,7 @@ class ModelJudgeRequest(_Request):
     transcript: list[TranscriptTurn] | None = Field(default=None, repr=False)
     case: JudgedCase | None = Field(default=None, repr=False)
     agents: list[JudgedAgent] | None = Field(default=None, repr=False)
+    last_turn: LastTurn | None = Field(default=None, alias="lastTurn")
 
     @model_validator(mode="after")
     def only_what_it_reads(self) -> Self:
@@ -141,6 +179,8 @@ class ModelJudgeRequest(_Request):
             or [turn.caller is None for turn in self.transcript] != [True] + [False] * self.turns
         ):
             raise ValueError("transcript_mismatch")
+        if self.last_turn and (self.last_turn.steps is None) == ("trace" in self.reads):
+            raise ValueError("steps_mismatch")
         return self
 
 
@@ -155,6 +195,13 @@ class ToolUseRequest(_Request):
     kind: Literal["tool_use"]
     agents: list[JudgedAgent] = Field(repr=False)
     failed_calls_fail: bool = Field(alias="failedCallsFail")
+    last_turn: LastTurn | None = Field(default=None, alias="lastTurn")
+
+    @model_validator(mode="after")
+    def with_steps(self) -> Self:
+        if self.last_turn and self.last_turn.steps is None:
+            raise ValueError("steps_mismatch")
+        return self
 
 
 JudgeRequest = ModelJudgeRequest | HandoverRequest | ToolUseRequest
@@ -178,6 +225,9 @@ def parse_request(body: bytes) -> JudgeRequest:
 
 
 def needs_trace(request: JudgeRequest) -> bool:
+    """Whether the judge reads the stored conversation."""
+    if not isinstance(request, HandoverRequest) and request.last_turn is not None:
+        return False
     return not isinstance(request, ModelJudgeRequest) or "trace" in request.reads
 
 
@@ -226,6 +276,8 @@ def _correct_handover(request: HandoverRequest, entries: Sequence[HistoryEntry])
 def _tool_use(request: ToolUseRequest, entries: Sequence[HistoryEntry]) -> Verdict:
     allowed = {agent.id: {tool.name for tool in agent.tools} for agent in request.agents}
     calls = 0
+    if request.last_turn is not None:
+        entries = _as_stored(request.last_turn, request.turns)
     for turn, entry in _numbered(entries, request.turns):
         if entry.name == "report_progress":
             continue
@@ -246,6 +298,19 @@ def _tool_use(request: ToolUseRequest, entries: Sequence[HistoryEntry]) -> Verdi
     return Verdict(outcome="pass", turn=request.turns, reason=reason)
 
 
+def _as_stored(last_turn: LastTurn, turns: int) -> list[HistoryEntry]:
+    """The calls of the last turn, as the runtime would have stored them."""
+    entries = [HistoryEntry(kind="user_text", content="-")] * turns
+    for step in last_turn.steps or ():
+        if isinstance(step, ToolStep):
+            call = HistoryEntry(
+                kind="tool_call", content="{}", agentId=step.agent_id, name=step.tool, callId="-"
+            )
+            content = "failed:" if step.failed else "{}"
+            entries += [call, call.model_copy(update={"kind": "tool_result", "content": content})]
+    return entries
+
+
 def _failed(entry: HistoryEntry) -> bool:
     # A good result is always JSON, so it can't start like this.
     return entry.content.startswith("failed:")
@@ -262,22 +327,60 @@ def model_input(
             for number, turn in enumerate(request.transcript)
         ]
     if request.agents is not None:
-        document["trace"] = _trace(request.agents, entries or (), request.turns)
+        document["trace"] = (
+            _trace(request.agents, entries or (), request.turns)
+            if request.last_turn is None
+            else _last_trace(request.agents, request.last_turn, request.turns)
+        )
     if request.case is not None:
         document["case"] = request.case.model_dump(by_alias=True, exclude_none=True)
-    instructions = FIXED_INSTRUCTIONS + request.rubric + SCALE_INSTRUCTIONS[request.scale]
+    instructions = FIXED_INSTRUCTIONS + request.rubric
+    if request.last_turn is not None:
+        instructions += LAST_TURN_INSTRUCTIONS
+        if request.last_turn.steps is not None:
+            instructions += LAST_TRACE_INSTRUCTIONS[request.scale]
+    instructions += SCALE_INSTRUCTIONS[request.scale]
     return instructions, json.dumps(document, ensure_ascii=False, separators=(",", ":"))
+
+
+def _shown(
+    agents: list[JudgedAgent],
+) -> tuple[Callable[[str | None], str], Callable[[str | None], str]]:
+    """How a judge reads the name of an agent and of a tool."""
+    names = {agent.id: agent.name for agent in agents}
+    labels = {tool.name: tool.label for agent in agents for tool in agent.tools}
+    return (
+        lambda agent_id: names.get(agent_id or "", "Unknown agent"),
+        lambda tool: labels.get(tool or "", "Tool that isn't assigned"),
+    )
+
+
+def _last_trace(agents: list[JudgedAgent], last_turn: LastTurn, turn: int) -> list[dict[str, Any]]:
+    name, label = _shown(agents)
+    return [
+        {
+            "turn": turn,
+            "event": "tool_call",
+            "agent": name(step.agent_id),
+            "tool": label(step.tool),
+            "failed": step.failed,
+        }
+        if isinstance(step, ToolStep)
+        else {
+            "turn": turn,
+            "event": "handover",
+            "from": name(step.source),
+            "to": name(step.destination),
+            "outcome": "applied" if step.applied else "refused",
+        }
+        for step in last_turn.steps or ()
+    ]
 
 
 def _trace(
     agents: list[JudgedAgent], entries: Sequence[HistoryEntry], turns: int
 ) -> list[dict[str, Any]]:
-    names = {agent.id: agent.name for agent in agents}
-    labels = {tool.name: tool.label for agent in agents for tool in agent.tools}
-
-    def name(agent_id: str | None) -> str:
-        return names.get(agent_id or "", "Unknown agent")
-
+    name, label = _shown(agents)
     trace: list[dict[str, Any]] = []
     for turn, entry in _numbered(entries, turns):
         if entry.name == "report_progress":
@@ -298,7 +401,7 @@ def _trace(
                     "turn": turn,
                     "event": entry.kind,
                     "agent": name(entry.agent_id),
-                    "tool": labels.get(entry.name or "", "Tool that isn't assigned"),
+                    "tool": label(entry.name),
                     "content": entry.content,
                 }
             )

@@ -26,6 +26,7 @@ from management_app.components.lab_voice import restart_dialog, voice_picker
 from management_app.components.live_audio import LiveAudio, recording_controls
 from management_app.components.save_case import save_case_dialog, save_case_result
 from management_app.components.states import empty_state, inline_notice
+from management_app.components.turn_judging import turn_judging
 from management_app.pages.test_console import TEXT_RETENTION_NOTICE, device_control, icon_control
 from management_app.state.save_case import SaveCaseState
 from management_app.state.test_console import TestConsoleState as Console
@@ -33,6 +34,7 @@ from management_app.state.test_replay import Replay
 from management_app.state.test_replay import TestReplayState as Replays
 from management_app.state.test_session import AgentNames
 from management_app.state.test_session import TestSessionState as Session
+from management_app.state.turn_judging import TurnJudgingState
 from management_app.theme import var
 
 # How often a test on a draft looks whether the draft has changed.
@@ -47,6 +49,19 @@ def save_case_args(
 
 def _replay_args(kind: rx.Var[str], turns: rx.Var[int]) -> tuple[rx.Var[str], rx.Var[int]]:
     return kind, turns
+
+
+def _shown_args(turn: rx.Var[int], answered: rx.Var[bool]) -> tuple[rx.Var[int], rx.Var[bool]]:
+    return turn, answered
+
+
+def _judge_args(
+    turn: rx.Var[int],
+    judge: rx.Var[str],
+    transcript: rx.Var[list[list[str]]],
+    timing: rx.Var[str],
+) -> tuple[rx.Var[int], rx.Var[str], rx.Var[list[list[str]]], rx.Var[str]]:
+    return turn, judge, transcript, timing
 
 
 class LabAudio(LiveAudio):
@@ -67,8 +82,10 @@ class LabAudio(LiveAudio):
     @classmethod
     def get_event_triggers(cls) -> dict[str, Any]:
         return super().get_event_triggers() | {
+            "on_judge_turn": _judge_args,
             "on_replay": _replay_args,
             "on_save_case": save_case_args,
+            "on_turn": _shown_args,
         }
 
 
@@ -427,6 +444,8 @@ def _conversation() -> rx.Component:
             replay=Replays.replay,
             blocked=Replays.blocked,
             on_replay=Replays.ask_replay,
+            on_turn=TurnJudgingState.select_turn,
+            on_judge_turn=TurnJudgingState.judge_turn,
         ),
     )
 
@@ -439,7 +458,9 @@ def _side_panel() -> rx.Component:
             [Choice("trace", "Trace"), Choice("session", "Session")],
             panel.value,
             panels={
-                "trace": rx.fragment(turn_trace(on_open=panel.set("trace")), replay_actions()),
+                "trace": rx.fragment(
+                    turn_trace(on_open=panel.set("trace")), turn_judging(), replay_actions()
+                ),
                 "session": rx.el.div(session_facts(), padding_top=var("v-14")),
             },
             on_change=panel.set,

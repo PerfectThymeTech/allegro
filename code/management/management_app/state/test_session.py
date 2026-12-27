@@ -23,6 +23,7 @@ from management_app.services.configuration_publication import ConfigurationRejec
 from management_app.services.configuration_validation import ConfigurationValidator
 from management_app.services.issue_wording import sentences
 from management_app.services.test_revisions import checked_graph, limited_tools
+from management_app.services.turn_judging import AgentTools
 from management_app.state.settings import voice_cards
 from management_app.state.test_console import TestConsoleState, require_tester
 from management_app.state.test_revision import (
@@ -71,6 +72,8 @@ class Facts(NamedTuple):
     # The id and name of every agent and tool, for an editor only.
     agents: tuple[tuple[str, str], ...] = ()
     tools: tuple[tuple[str, str], ...] = ()
+    # Every agent with the read-only tools that it may use, for the judges of a turn.
+    assigned: tuple[AgentTools, ...] = ()
 
 
 class AgentNames(TypedDict):
@@ -135,6 +138,29 @@ def revision_label(identifier: str, number: int) -> str:
     return MY_DRAFT if draft else f"Revision {number}"
 
 
+def assigned_tools(document: dict[str, Any]) -> tuple[AgentTools, ...]:
+    names = {
+        tool["toolId"]: tool["name"]
+        for tool in document["tools"]
+        if tool.get("effect") == "read_only"
+    }
+    return tuple(
+        (
+            agent["agentId"],
+            agent["name"],
+            # A tool can be assigned once for each of its actions.
+            tuple(
+                {
+                    grant["toolId"]: names[grant["toolId"]]
+                    for grant in agent.get("capabilityAssignments", [])
+                    if grant["toolId"] in names
+                }.items()
+            ),
+        )
+        for agent in document["agents"]
+    )
+
+
 def revision_facts(
     document: dict[str, Any], status: dict[str, Any] | None, *, editor: bool
 ) -> Facts:
@@ -156,6 +182,7 @@ def revision_facts(
         idle=seconds(idle) if idle else "",
         agents=tuple((agent["agentId"], agent["name"]) for agent in document["agents"]),
         tools=tuple((tool["toolId"], tool["name"]) for tool in document["tools"]),
+        assigned=assigned_tools(document),
     )
 
 

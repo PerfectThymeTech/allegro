@@ -1600,6 +1600,15 @@ color and the word “Selected”. The focus stays on the button. New turns don'
 selection. **Show last turn** returns to the last ended turn and moves the focus to the
 tab's heading. Clearing the conversation also clears the selection.
 
+**Judges on this turn** follows the trace, for editors and only with the
+[evaluation setting](configuration-guide.md#evaluation-storage). `components/turn_judging.py` shows
+it, and `TurnJudgingState` in `state/turn_judging.py` keeps the results by turn number, so they are
+still there when the editor returns to a turn. `components/turn_judging_js.py` tells the state only
+the number of the shown turn and whether it has a complete answer. The words and the timing leave
+the page after **Judge this turn** or **Retry**, and no state keeps them. A new session, leaving the
+page and a reload remove the results and cancel pending judging. The
+[flow of judging](architecture.md#evaluation-module) shows which judges are asked.
+
 **Compare with…** and **Replay as text** below the trace are `components/lab_replay.py`. A
 replay is one more text test: it needs no endpoint, setting or data type of its own.
 `TestReplayState` in `state/test_replay.py` offers the versions, checks the chosen one when it
@@ -1657,7 +1666,7 @@ the Status page (`test_status_page.py`), the v2 Overview (`test_overview.py`), i
 badge (`test_live_now.py`) and its time range and KPI cards (`test_overview_kpis.py`), the Settings
 page (`test_settings_page.py`), the v2 Channels page (`test_channels_page.py`), the v2 Datasets
 page (`test_datasets.py`), the v2 Judges page (`test_judges.py`),
-the v2 Simulated callers page (`test_callers.py`),
+the v2 Simulated callers page (`test_callers.py`), judging a turn (`test_turn_judging.py`),
 the v2 Conversations page (`test_conversations.py`), the component gallery
 (`test_display.py` and `test_controls.py`) and the two themes (`test_theme.py`). They run
 against the owned fixture host in `tests/editor_app.py`, which provides role-switchable sessions,

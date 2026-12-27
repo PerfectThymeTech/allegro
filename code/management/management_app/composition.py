@@ -114,6 +114,7 @@ from management_app.services.recording_expiry import Expiry
 from management_app.services.recordings import Recordings
 from management_app.services.release_approval import NO_APPROVAL, ApprovalPolicy
 from management_app.services.test_revisions import NamedRevisions, RevisionChoices
+from management_app.services.turn_judging import OwnSessions, TurnJudging
 from management_app.settings import Display, Settings
 from management_app.state.conversations import ConversationsServices
 from management_app.state.editor_draft import EditorServices
@@ -573,6 +574,7 @@ async def compose_management(
             )
             signer: TestPermitSigner | None = None
             record_client = None
+            own_sessions = None
             if request.tests is not None and resolved.tests is not None:
                 signer = TestPermitSigner(
                     issuer=request.tests.issuer,
@@ -612,6 +614,12 @@ async def compose_management(
                     credential=resolved.tests.credential,
                     transport=resolved.tests.transport,
                 )
+                if (
+                    registry.v2
+                    and resolved.evaluation is not None
+                    and resolved.evaluation_runs is not None
+                ):
+                    own_sessions = OwnSessions()
                 startup.test_relay = TestSessionClient(
                     endpoint=request.tests.runtime_endpoint,
                     audience=request.tests.runtime_audience,
@@ -625,6 +633,7 @@ async def compose_management(
                     active_revision=active_revision,
                     http_transport=resolved.tests.transport,
                     v2=registry.v2,
+                    note=own_sessions.note if own_sessions is not None else None,
                 )
             gateway = CapabilityGateway(
                 repository=repository,
@@ -885,6 +894,10 @@ async def compose_management(
                 )
                 api.state.caller_runs = CallerRuns(api.state.evaluation_runs)
                 startup.judging = JudgingTask(api.state.judging)
+                if own_sessions is not None:
+                    api.state.turn_judging = TurnJudging(
+                        api.state.judging, api.state.evaluation, own_sessions
+                    )
                 api.state.caller_tries = startup.tries = CallerTries(
                     api.state.evaluation_runs,
                     startup.evaluation.talks,

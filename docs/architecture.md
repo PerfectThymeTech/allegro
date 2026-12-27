@@ -124,16 +124,19 @@ flowchart LR
 ```mermaid
 flowchart LR
     F[Finished conversation of a run] --> J{Judge fits the channel<br/>and the case?}
+    T[Turn in Test Lab,<br/>sent after a click] --> G{Editor's own session, and<br/>gate judges that fit the turn?}
+    G -->|yes| P
+    G -->|no| O[Not asked, the page says why]
     J -->|no| N[Not applicable]
     J -->|yes| P[Signed permit for judging,<br/>at most two requests at once]
     P --> E[Judge endpoint of the runtime]
-    E -->|Correct handover, Tool use| H[Rule reads the stored<br/>handovers and tool calls]
+    E -->|Correct handover, Tool use| H[Rule reads the stored handovers<br/>and tool calls, or the turn's timing]
     E -->|other judges| M[Text model, without tools]
     H --> R[Result]
     M --> R
     N --> R
     R -->|background task| S[(evaluation-records<br/>stored once)]
-    R -->|Try it| V[Shown to the editor, never stored]
+    R -->|Try it, Judge this turn| V[Shown to the editor, never stored]
 ```
 
 - For its cases, a run remembers every judge that applies to datasets and isn't archived, in the
@@ -150,7 +153,12 @@ flowchart LR
 - The largest run (200 conversations, 50 judges) causes 10,000 model calls, or 20,000 if every first
   answer is unusable. The largest run with the starter set causes 600, or 1,200. Requests that a
   restart or a broken connection cuts off come on top. The two rules cause none.
-- The runtime reads only conversations of runs and treats their text as data, never as orders. The
+- **Judge this turn** in Test Lab uses the same service, permit and limits as **Try it**. It asks at
+  most ten judges, in the order of the Judges page: those that can block a release, fit the channel
+  and need no expected outcome of a case. They get the conversation up to the turn and the timing
+  event of the turn, both from the page, because no trace of a test is stored. See
+  [who may judge a turn](security.md#judged-turns-of-test-lab).
+- The runtime reads stored traces only of runs and treats all text as data, never as orders. The
   [endpoint](conversation-endpoints.md#judge-a-test-conversation) describes both.
 - Results keep a reason of at most 300 characters. There is no expiry yet. Logs hold only numbers.
 
