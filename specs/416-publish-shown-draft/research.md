@@ -11,8 +11,20 @@ sent too, as the issue asks, and makes the request say which draft it means.
 ## The existing request, not a new one
 
 `GET /draft/v1/review` gets two query fields. Rejected: a path with the draft's ID (a
-new endpoint) and a header (the other fields are in the body or path). Both fields are
-required, so no caller can skip the comparison by leaving them out.
+new endpoint) and a header (the other fields are in the body or path).
+
+## The Overview keeps its request
+
+Two pages read this check: Releases, and since #443 the Overview, which shows how far
+the editor's own draft is. The Overview has shown no draft that a new one could
+replace, and it publishes nothing. So the two fields go together: with both, the server
+compares them; with neither, it checks the open draft as before; with only one it
+refuses the request, so a mistake can't skip the comparison unnoticed. **Publish** always
+needs the ID, so nothing can be published without the comparison.
+
+Rejected: both fields required for everyone. The Overview would then have to read the
+draft first only to send its version back, with one more request within the same time
+limit, and would say that the draft can't be read whenever it changes in between.
 
 ## One more try, then stop
 

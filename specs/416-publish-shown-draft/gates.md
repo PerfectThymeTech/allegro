@@ -2,12 +2,12 @@
 feature: 416-publish-shown-draft
 issue: 416
 awaiting: agent
-clarify: pending
+clarify: passed
 clarify_rounds: 0
-plan: pending
-tasks: pending
-analyze: pending
-analyze_passes: 2
+plan: done
+tasks: done
+analyze: in-progress
+analyze_passes: 3
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -50,3 +50,7 @@ as a person's answer or approval.
 - 2026-12-27 — waiting for approval (Q3) of spec, plan and tasks at 000880ad.
 - 2026-12-27 — Q3: A, spec, plan and tasks at 000880ad approved in https://github.com/PerfectThymeTech/allegro/pull/452#issuecomment-8122424458: decided by Copilot under the standing instruction https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685, posted from the account of marvinbuss as principle XI allows since version 8.1.0, not a personal decision of his. It includes the visual decision and the agent decisions Q1 and Q2, not merging or switching drafts on.
 - 2026-12-27 — scope reassessed before the first code change, after merging main at e71833f: changed. Issue 416 and specs 154 and 166 are unchanged, but the approved spec and contract say that only one page uses the check request. The Overview of 173 (pull request 443) also reads it, without an ID or a version, so requiring them would break its draft summary. The design had missed this caller, although it was on main before. No code was written; clarify, plan, tasks, analyze and approval reopened.
+- 2026-12-27 — clarify passed again: a fresh scan of issue 416 and specs 154, 166 and 173 leaves no question. Spec 173 already settles what the Overview shows, so FR-006 only keeps it.
+- 2026-12-27 — plan and tasks corrected: the check takes the ID and version together or neither, so the request of the Overview stays valid and its code unedited; publish still requires the ID. Rejected: both required for every caller, which would give the Overview one more read and a false error when the draft changes in between. A search of the code found two callers of the check, Releases and the Overview, and one of publish, Releases.
+- 2026-12-27 — analyze pass 3, complete: 1 finding. F3 (MEDIUM), tasks.md T001: today the access check refuses the two query fields with 403, so the stated failure of 200 for draft B can't be observed that way.
+- 2026-12-27 — agent decision Q4 (F3, MEDIUM): T001 states the failure that the code really gives, 403 instead of 409; otherwise the reproducer would fail for another reason than the approved one.

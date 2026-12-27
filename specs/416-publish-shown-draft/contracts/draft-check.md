@@ -1,6 +1,6 @@
 # Contract: check and publish the shown draft — #416
 
-Compatibility: the two private requests below need new fields. Their only caller is the console's own server-side page state, which is deployed together with them, and drafts exist only in the synthetic host. The names in a refused update are additive. All other requests stay as they are.
+Compatibility: only the console's own server-side page states call these private requests, and they are deployed together. The check stays valid without the new fields, as the Overview sends it. Publish needs a new field; only Releases sends it. Drafts exist only in the synthetic host. The names in a refused update are additive. All other requests stay as they are.
 
 Session, origin, role and ownership checks are those of
 [#129](../../129-per-user-drafts/contracts/drafts.md). Responses are `no-store`.
@@ -8,14 +8,15 @@ Session, origin, role and ownership checks are those of
 ## `GET /draft/v1/review?draftId=…&version=…`
 
 `draftId` is the ID of the draft that the page shows, `version` the one that
-`GET /draft/v1` returned for it.
+`GET /draft/v1` returned for it. Releases always sends both. Without both, the open
+draft is checked as before; the Overview uses this.
 
 | Status | Meaning |
 | --- | --- |
-| 200 | The check of exactly this draft, as before |
-| 409 | The open draft is another one, there is none, or the version is old or expired |
+| 200 | The check of exactly this draft, or of the open draft if no field is sent |
+| 409 | Fields are sent, and the open draft is another one, there is none, or the version is old or expired |
 | 403 | An unknown field, as before, or no access |
-| 422 | A field is missing |
+| 422 | Only one of the two fields is sent |
 
 ## `PUT /draft/v1` with `publish`
 

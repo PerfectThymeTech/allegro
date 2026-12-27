@@ -11,9 +11,11 @@ update returns item names from the configuration that was refused. See
 [decisions](research.md), [data](data-model.md) and the
 [contract](contracts/draft-check.md).
 
+The Overview reads the same check for its summary. It has shown no draft yet, so its request stays without an ID and a version and works as before.
+
 Rationale: The server always answers for the editor's open draft, so only the server can compare it with the one the page means in the same read. The version check for this already exists and is reused; the ID makes the intent explicit, as the issue asks. The refused configuration exists only on the server, so the names have to come from there.
 
-Checks: One new test per user story fails without the fix and passes with it. The existing draft, card, approval and audit tests pass with the new fields, `ci.py check` passes, and Project checks run the complete suite in CI. See [quickstart](quickstart.md).
+Checks: One new test per user story fails without the fix and passes with it. The existing draft, card, approval, audit and Overview tests pass, `ci.py check` passes, and Project checks run the complete suite in CI. See [quickstart](quickstart.md).
 
 Evidence: {"track":"standard","reason":"interaction, interface","required":["spec","ledger","scope","expected outcome","requirement link","visual decision","plan","rationale","checks","research","data model","quickstart","flow","layout","reading order","accessible use","contract","compatibility","tasks","reproducer and linked fix","failed reproduction","passing regression","current scope"]}
 
@@ -33,10 +35,12 @@ Reading order: Unchanged. The sentence comes where a refused publish or update i
 
 Accessible use: That place already announces its text. If the check finds that the draft is gone, its button disappears, so the focus moves to the page's status as after the other actions.
 
-1. `api/drafts.py`, `services/drafts.py`: the check requires `draftId` and `version`,
-   and publish requires `draftId`. The access check already refuses unknown query
-   fields; it allows these two for the check only. The service loads the draft once, compares the ID,
-   uses the existing `check_version` and raises the existing `DraftConflict`.
+1. `api/drafts.py`, `services/drafts.py`: the check takes `draftId` and `version`
+   together, or neither, and publish requires `draftId`. The access check already
+   refuses unknown query fields; it allows these two for the check only. The service
+   loads the draft once, compares the ID, uses the existing `check_version` and raises
+   the existing `DraftConflict`. Without the two fields it checks the open draft as
+   before, which `state/overview.py` uses and which stays unedited (FR-006).
 2. `state/release_card.py`: `_check` sends `review.selected` and the version that
    `_read` stored with it. After a 409 it calls `_read_rows` and `_read` and checks
    once more; a second 409 shows "The check isn't available". Only the publish command
