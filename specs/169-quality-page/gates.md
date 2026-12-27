@@ -1,9 +1,9 @@
 ---
 feature: 169-quality-page
 issue: 169
-awaiting: human
+awaiting: agent
 clarify: in-progress
-clarify_rounds: 0
+clarify_rounds: 1
 plan: pending
 tasks: pending
 analyze: pending
@@ -44,3 +44,5 @@ as a person's answer or approval.
 
 - 2026-12-27 — agent decision (visual): one page with the gate banner, two source cards and the failed conversations below each other; transcripts open in a dialog as on the Simulated callers page — follows the issue's images without the parts of other issues
 - 2026-12-27 — clarify round 1: 4 question(s) posted
+- 2026-12-27 — resumed: clarify round 1 answers arrived. Scope compared with issue #169, its linked authority and the diff: only feature artifacts and no approved design yet. The answers move FR-023 (label of the publish button) to #465; nothing else changed in scope
+- 2026-12-27 — clarify round 1: 4 answered (Q1 A, Q2 B with one change, Q3 A, Q4 A), 0 deferred. Decided by Copilot under the standing instruction (https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685), posted in https://github.com/PerfectThymeTech/allegro/pull/466#issuecomment-8128383535; not personal decisions of @marvinbuss

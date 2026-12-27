@@ -2,7 +2,7 @@
 feature: 169-quality-page
 gate: clarify
 round: 1
-status: open
+status: answered
 presentation_id: P169-C1
 ---
 
@@ -99,4 +99,9 @@ None.
 
 ## Settled
 
-None.
+Answered in [this comment](https://github.com/PerfectThymeTech/allegro/pull/466#issuecomment-8128383535). Decided by Copilot under the [standing instruction](https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685); not personal decisions of @marvinbuss.
+
+- **Q1**: A. The one place that reads a run checks the owner.
+- **Q2**: B with one change: the Simulated callers page still shows only its own runs, so its **Latest run** never becomes a Quality run.
+- **Q3**: A.
+- **Q4**: A, with one fixed expiry in the storage.
