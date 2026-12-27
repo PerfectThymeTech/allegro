@@ -42,6 +42,8 @@ flowchart LR
 
 - An event is stored once for its roles, and only its values are stored. The text comes from a
   template in the code.
+- An event can also address the approvers except one person, or one person only, as the
+  [approval](configuration-guide.md#approval-before-publishing) of a draft does.
 - A list has the newest 100 events of the last 30 days for the person's current roles.
 - A reading record changes only if nobody else changed it, so two tabs never undo each other.
 - A failed write is logged without content. It never delays or fails the change it reports.

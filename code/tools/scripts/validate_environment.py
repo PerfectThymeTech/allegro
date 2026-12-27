@@ -300,6 +300,21 @@ def check_model(data: dict[str, Any], report: Report, file: str) -> None:
         report.error(file, f"{prefix}.text.deployment", "must_differ")
 
 
+def check_approver_role(data: dict[str, Any], report: Report, file: str) -> None:
+    """The role is optional. If the environment names one, it differs from every other role."""
+    path = "app_environment.identity.roles"
+    roles = data["app_environment"]
+    for key in ("identity", "roles"):
+        roles = roles.get(key) if isinstance(roles, dict) else None
+    if not isinstance(roles, dict) or roles.get("approver") is None:
+        return
+    value = get(data, f"{path}.approver", report, file)
+    if value is not None and not value.strip():
+        report.error(file, f"{path}.approver", "missing")
+    elif value in [name for role, name in roles.items() if role != "approver"]:
+        report.error(file, f"{path}.approver", "must_differ")
+
+
 def check_evaluation(data: dict[str, Any], report: Report, file: str) -> None:
     prefix = "app_environment.evaluation"
     app = data["app_environment"]
@@ -396,6 +411,7 @@ def check_app_environment(data: dict[str, Any], report: Report, file: str) -> No
         value = get(data, f"app_environment.identity.roles.{role}", report, file)
         if value is not None and not value.strip():
             report.error(file, f"app_environment.identity.roles.{role}", "missing")
+    check_approver_role(data, report, file)
     check_model(data, report, file)
     if isinstance(data["app_environment"], dict):
         check_evaluation(data, report, file)

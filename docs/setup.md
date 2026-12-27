@@ -102,6 +102,12 @@ every project; the others depend on your needs.
    **Adaptive**. Without the cap, a review of a larger pull request can run
    for half an hour and then fail to post.
 
+The application's app roles aren't part of this list: a directory administrator creates them with
+the identity script, described in [environments.md](environments.md). That includes the optional
+approver role for [approval before publishing](configuration-guide.md#approval-before-publishing).
+Nobody has it until [#297](https://github.com/PerfectThymeTech/allegro/issues/297) assigns it and
+switches approval on.
+
 ## Secrets for the agentic workflows
 
 The agentic workflows run on your own Copilot license. They need two personal

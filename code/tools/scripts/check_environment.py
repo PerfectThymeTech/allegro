@@ -1002,8 +1002,9 @@ def registration_and_roles_exist(context: Context) -> Check:
     roles = context.manifest["identity"]["roles"]
     missing = sorted(
         f"identity.roles.{key}"
-        for key in ("editor", "tester", "runtime")
-        if roles[key] not in values
+        for key in ("editor", "tester", "runtime", "approver")
+        # The approver role is optional; without it the manifest holds null.
+        if (key != "approver" or roles.get(key) is not None) and roles[key] not in values
     )
     runtime = service_principal(context, "runtime_app_client_id")
     if runtime is None:

@@ -4,6 +4,7 @@ The server decides who may read and who may change a draft. This state only keep
 screen, and discards or loads with the version that was read before it.
 """
 
+import re
 from collections.abc import AsyncIterator
 from typing import Any
 
@@ -11,9 +12,15 @@ import reflex as rx
 
 from management_app.services.draft_review import HISTORY_MAX, HISTORY_SIZE
 from management_app.services.issue_wording import after_discard, sentences
+from management_app.services.release_approval import BLANK, described
 from management_app.state.configuration_editor import ConfigurationEditorState
 from management_app.state.drafts import DraftState
-from management_app.state.editor_draft import DRAFT_UNAVAILABLE, Document, EditorServices
+from management_app.state.editor_draft import (
+    DRAFT_UNAVAILABLE,
+    Document,
+    EditorServices,
+    forget_parameter,
+)
 from management_app.state.releases import ReleasesState
 from management_app.state.settings import SettingsState
 
@@ -64,6 +71,9 @@ class DraftReviewState(rx.State):
     lines: list[Document] = []
     history: list[Document] = []
     more: bool = False
+    # The approval in words, and whether this user may decide about it now.
+    approval: dict[str, str] = BLANK
+    can_decide: bool = False
     ended: str = ""
     status: str = ""
     # The live revision that was selected because the user discarded their whole draft.
@@ -87,6 +97,8 @@ class DraftReviewState(rx.State):
     _view: Document = {}
     # The saved draft and its changes: they name the items of a refused discard.
     _saved: Document = {}
+    # What a decision needs: the request that was on screen and an operation.
+    _ticket: Document = {}
     # The load command and displayed revision number awaiting confirmation.
     _pending: tuple[Document, int] | None = None
     # The top bar asked for the user's draft before the page was open.
@@ -115,7 +127,9 @@ class DraftReviewState(rx.State):
                 row
                 | {
                     "name": "My draft" if row["mine"] else row["author"] or NO_AUTHOR,
-                    "count": f"{row['items']} change" + ("" if row["items"] == 1 else "s"),
+                    "count": f"{row['items']} change"
+                    + ("" if row["items"] == 1 else "s")
+                    + (" · Waiting for approval" if row.get("state") == "requested" else ""),
                 }
                 for row in drafts
             ]
@@ -141,6 +155,7 @@ class DraftReviewState(rx.State):
         self.changes, self.lines, self.history = [], [], []
         self.selected_change = self.live = self.moved = self.overlap = self.ended = ""
         self.unread = ""
+        self.approval, self._ticket, self.can_decide = BLANK, {}, False
         self.more, self.history_error = False, ""
 
     async def _read(self) -> None:
@@ -172,6 +187,11 @@ class DraftReviewState(rx.State):
     def _show(self, body: Document) -> None:
         self.draft = body["draft"] | {"author": body["draft"]["author"] or NO_AUTHOR}
         self.live = f"R{body['live']}"
+        approval = body.get("approval")
+        self.approval = described(approval)
+        if approval and "request" in approval and not self.own:
+            self._ticket = {key: approval[key] for key in ("request", "operation")}
+            self.can_decide = True
         if body["outdated"]:
             self.moved = (
                 f"Live moved on. This draft is based on R{body['base']} and live is now "
@@ -196,7 +216,7 @@ class DraftReviewState(rx.State):
 
     @rx.event
     async def load(self) -> AsyncIterator[Any]:
-        """List the drafts when the page opens. The live revision stays selected."""
+        """List the drafts when the page opens. Without a link, live stays selected."""
         from management_app.state.release_card import ReleaseCardState
 
         wanted, self._wanted = self._wanted, False
@@ -212,8 +232,31 @@ class DraftReviewState(rx.State):
         if wanted:
             async for event in self._open_mine():
                 yield event
+        elif (linked := self._linked()) and not self.error:
+            async for event in self._open_linked(linked):
+                yield event
+
+    def _linked(self) -> str:
+        """The draft that a notification links to."""
+        linked = str(self.router.url.query_parameters.get("draft", ""))
+        return linked if re.fullmatch("[0-9a-f]{32}", linked) else ""
+
+    async def _open_linked(self, draft_id: str) -> AsyncIterator[Any]:
+        row = next((row for row in self.rows if row["id"] == draft_id), None)
+        if row is not None:
+            async for event in self._open(row):
+                yield event
+        else:
+            # Not listed any more: the answer says how the draft ended.
+            await self._select(draft_id, own=False)
+            await self._read()
+        yield forget_parameter("/releases", "draft", draft_id)
+        yield rx.set_focus(DRAFT)
 
     async def _select(self, draft_id: str, *, own: bool) -> None:
+        from management_app.state.release_approval import ReleaseApprovalState
+
+        (await self.get_state(ReleaseApprovalState))._drop()
         releases = await self.get_state(ReleasesState)
         releases.selected, releases.comparing = "", False
         self.selected, self.own = draft_id, own

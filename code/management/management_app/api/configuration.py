@@ -97,6 +97,7 @@ def problem(status: int, correlation: str, issues: list[Issue] | None = None) ->
         "configuration_text_too_large",
         "platform_rules_unconfirmed",
         "community_description_required",
+        "approval_required",
     }
     code = next((item["code"] for item in safe if item["code"] in allowed), ERROR_CODES[status])
     return problem_response(status, correlation, code, safe)

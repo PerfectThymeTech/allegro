@@ -1873,6 +1873,11 @@ def test_registration_roles_and_the_runtime_assignment_are_read_through_graph(ca
     assert module.runtime_role_assigned(build()).status == "pass"
     management = f"/servicePrincipals?$filter=appId eq '{CLIENT_ID}'"
     runtime = f"/servicePrincipals?$filter=appId eq '{RUNTIME_CLIENT_ID}'"
+    context = build()
+    context.manifest["identity"]["roles"]["approver"] = None
+    assert module.registration_and_roles_exist(context).status == "pass"
+    context.manifest["identity"]["roles"]["approver"] = "Approver"
+    assert "identity.roles.approver" in module.registration_and_roles_exist(context).detail
     graph[management]["value"][0]["appRoles"].pop()
     result = module.registration_and_roles_exist(build())
     assert result.status == "fail" and "identity.roles.runtime" in result.detail

@@ -20,6 +20,8 @@ DISPLAY = {
 }
 EVALUATION = {"CALLER_EVALUATION_STORAGE": "enabled"}
 NOTIFICATIONS = {"CALLER_NOTIFICATION_STORAGE": "enabled"}
+APPROVER = {"CALLER_APPROVER_ROLE": "Configuration.Approver"}
+REQUIRED = {"CALLER_DRAFT_APPROVAL": "required"}
 INT_SHELL = DISPLAY | {"CALLER_ENVIRONMENT_CODE": "INT", "CALLER_MANAGEMENT_SHELL": "v2"}
 
 
@@ -53,7 +55,7 @@ def complete() -> dict[str, str]:
 
 
 def load(monkeypatch: pytest.MonkeyPatch, values: dict[str, str]) -> Settings:
-    for name in complete() | INT_SHELL | EVALUATION | NOTIFICATIONS:
+    for name in complete() | INT_SHELL | EVALUATION | NOTIFICATIONS | APPROVER | REQUIRED:
         monkeypatch.delenv(name, raising=False)
     for name, value in values.items():
         monkeypatch.setenv(name, value)
@@ -151,6 +153,42 @@ def test_notification_storage_changes_the_review_only_in_the_v2_shell(monkeypatc
     enabled, off = read(v2 | NOTIFICATIONS, V2), read(v2, V2)
     assert enabled[0] == "enabled" and off[0] is None
     assert enabled[1] != off[1]
+
+
+@pytest.mark.parametrize(
+    "change,code",
+    [
+        ({"CALLER_APPROVER_ROLE": ""}, "settings_invalid"),
+        ({"CALLER_APPROVER_ROLE": SENTINEL + " "}, "settings_invalid"),
+        ({"CALLER_APPROVER_ROLE": "Caller.Tester"}, "settings_invalid"),
+        (APPROVER | {"CALLER_DRAFT_APPROVAL": "true"}, "settings_invalid"),
+        (REQUIRED, "approval_needs_role"),
+        (APPROVER | REQUIRED, "approval_needs_drafts"),
+    ],
+)
+def test_an_approval_that_cannot_work_refuses_the_start(monkeypatch, change, code):
+    from management_app.fingerprint import fingerprint_of
+
+    values = complete() | INT_SHELL | change
+    with pytest.raises(StartupError, match=f"^{code}$"):
+        load(monkeypatch, values).validate_startup()
+    with pytest.raises(StartupError, match=f"^{code}$"):
+        fingerprint_of(values)
+
+
+def test_only_a_named_approver_role_in_v2_needs_a_new_review(monkeypatch):
+    from management_app.live import reviewed_fingerprint
+    from management_app.page_registry import LEGACY, V2
+
+    def read(values, registry):
+        live = load(monkeypatch, values).live(registry=registry)
+        return live.approver_role, reviewed_fingerprint(live)
+
+    v2 = complete() | INT_SHELL
+    assert read(complete() | APPROVER, LEGACY) == read(complete(), LEGACY)
+    named, absent = read(v2 | APPROVER, V2), read(v2, V2)
+    assert named[0] == "Configuration.Approver" and absent[0] is None
+    assert named[1] != absent[1]
 
 
 def test_evaluation_storage_needs_its_own_review_and_leaves_no_trace_when_removed(monkeypatch):
@@ -283,6 +321,8 @@ def test_the_reason_codes_are_the_fixed_contract_set() -> None:
         "identity_unavailable",
         "store_unavailable",
         "key_invalid",
+        "approval_needs_role",
+        "approval_needs_drafts",
     }
 
 

@@ -106,6 +106,7 @@ from management_app.services.overview_traffic import OverviewTraffic
 from management_app.services.ports import ReadinessPort
 from management_app.services.recording_expiry import Expiry
 from management_app.services.recordings import Recordings
+from management_app.services.release_approval import NO_APPROVAL, ApprovalPolicy
 from management_app.services.test_revisions import NamedRevisions, RevisionChoices
 from management_app.settings import Display, Settings
 from management_app.state.conversations import ConversationsServices
@@ -173,6 +174,7 @@ def compose_synthetic_drafts(
     *,
     parameters: RecoveryParameters | None = None,
     notifications: Sender | None = None,
+    approval: ApprovalPolicy = NO_APPROVAL,
 ) -> SyntheticDrafts:
     """Only the owned test fixture supplies a disposable partition, sink and synthetic authority.
 
@@ -197,6 +199,8 @@ def compose_synthetic_drafts(
         or any(_claims_draft_namespace(route) for route in api.routes)
     ):
         raise ValueError("isolated_draft_host_required")
+    if repository.writer.approval_required != approval.required:
+        raise ValueError("approval_policy_mismatch")
     # Imported here so that live composition never loads the recovery task.
     from management_app.services.draft_recovery import DraftRecovery, RecoveryParameters
 
@@ -211,8 +215,9 @@ def compose_synthetic_drafts(
         tenant_id=access.identity.policy.tenant_id,
         parameters=RecoveryParameters() if parameters is None else parameters,
     )
-    api.include_router(draft_router(DraftService(access, repository, audit, notifications)))
-    api.include_router(draft_review_router(DraftReview(access, DraftReader(repository))))
+    service = DraftService(access, repository, audit, notifications, approval)
+    api.include_router(draft_router(service))
+    api.include_router(draft_review_router(DraftReview(access, DraftReader(repository), approval)))
     return SyntheticDrafts(
         DraftEventGuard(access=access), recovery, DraftCopies(access, repository)
     )
@@ -276,6 +281,8 @@ class ManagementRequest(BaseModel):
     runtime_role: str = Field(pattern=r"^[A-Za-z][A-Za-z0-9_.]{0,127}$")
     runtime_clients: tuple[str, ...] = Field(min_length=1, max_length=32)
     tests: ManagementTestRequest | None = None
+    approval_required: bool = False
+    approver_role: str | None = None
 
     @model_validator(mode="after")
     def distinct_boundaries(self) -> ManagementRequest:
@@ -502,7 +509,9 @@ async def compose_management(
                 reviewed=resolved.reviewed,
             )
             repository = CosmosConfigurationRepository(
-                container=resolved.configuration_container, validator=validator
+                container=resolved.configuration_container,
+                validator=validator,
+                approval_required=request.approval_required,
             )
             audit = AuditService(
                 repository=CosmosAuditRepository(
@@ -621,6 +630,7 @@ async def compose_management(
                         notifications=startup.notifications,
                         identity=identity,
                         test_role=test_role,
+                        approver_role=request.approver_role,
                         audit=audit,
                     )
                 )
@@ -675,6 +685,7 @@ async def compose_management(
                     registry=registry,
                     display=resolved.display,
                     oidc=resolved.oidc,
+                    approver_role=request.approver_role,
                     test_role=request.tests.test_role if request.tests is not None else None,
                     telemetry=telemetry,
                     notifications=startup.notifications is not None,
