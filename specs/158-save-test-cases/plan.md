@@ -27,8 +27,8 @@ Layout: a dialog with one column that scrolls inside a narrow screen. In Test La
 between the voice choice and **New session**; in the conversation detail left of **Copy id**.
 
 Reading order: title, where the case comes from (for a conversation its agents, tools and outcome,
-and that the words weren't stored), turns, name, scenario, expected agent with the agent that
-answered last, expected outcome, dataset, who will see the case, confirmation, message, **Cancel**
+and that the words weren't stored in the record), turns, name, scenario, expected agent with the last
+agent, expected outcome, dataset, who will see the case, confirmation, message, **Cancel**
 and **Save**.
 
 Accessible use: every field has a visible label, and its problem is linked to it. A disabled button
@@ -37,6 +37,7 @@ a refusal to the first problem, closing and saving back to the button. The resul
 
 Impact: what a person said or typed in a test session lasts in a dataset that every editor and
 tester can read, instead of at most 30 days for its owner. Earlier versions keep a removed case.
+No new Azure resource and no recurring cost; a save writes one version and one audit record.
 
 Rollout: merging activates nothing. The buttons need the v2 shell (#297) and the evaluation setting
 (#273), which are off everywhere. The independent privacy and security review is due before #273.
@@ -68,8 +69,11 @@ Evidence: {"track": "high-risk", "reason": "intentChanged, interaction, privacy"
   running session (`state/test_session.py` does the same). After 10 seconds the dialog says so.
 - **Turns leave the browser only when the dialog opens.** The page state drops them when the dialog
   closes, after a save and when the page loads.
-- **The agent that answered last** in Test Lab comes from the page and is only shown. In the
-  conversation detail it comes from the loaded record.
+- **The agent next to the field** is only shown. In Test Lab it is the one that answered last, read
+  from the page. In the conversation detail it is the record's current agent, called "Last agent",
+  because a handover changes it before the new agent answers.
+- **The event that brings the turns has exact types**, so the existing guard refuses a malformed one
+  before Reflex can log its text.
 - **The heading of the detail is "Conversation".** The line below gets the zone, the start and the
   duration from `components/time_display.py`; a running conversation has no duration yet.
 
@@ -78,9 +82,9 @@ Evidence: {"track": "high-risk", "reason": "intentChanged, interaction, privacy"
 | Risk | Control |
 | --- | --- |
 | Real personal data ends up in a dataset | Notice and confirmation, checked on the server; the editor sees every turn first |
-| A case is lost or saved twice | Expected version on every save; an identical case in the latest version counts as saved |
+| A case is lost or saved twice | Expected version on every save; `wrote` tells whether an earlier attempt arrived |
 | A tester or a former editor saves | Role checked by the service on every read and save; the button is hidden only in addition |
-| Text of a case in logs | No new log event; a test looks for the text in logs and audit records after a save and a failure |
+| Text of a case in logs | No new log event; tests look for the text after a save, a failure and a malformed event |
 | #159 changes the same files | Own browser module; edits to its files only place the button and read the turns |
 
 ## Constitution Check

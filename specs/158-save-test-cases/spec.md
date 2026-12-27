@@ -59,6 +59,11 @@ They were posted from @marvinbuss's account and are not his personal decisions.
   empty, and known scenarios are suggested as on the Datasets page. (FR-004)
 - Q3: May the independent privacy and security review wait until the evaluation setting is first
   switched on? → A: yes, it moves to #273 and must be finished before that. (FR-007)
+- Q: What does the dialog of a conversation say about the words? → They aren't in its record. The
+  runtime keeps the history of a text conversation for a short time, so "never stored" would be
+  wrong there. (FR-003, agent decision Q6)
+- Q: Which agent does the dialog of a conversation name? → The last one in its record, called "Last
+  agent". The record doesn't say whether that agent still answered. (FR-005, agent decision Q7)
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -91,7 +96,7 @@ As an editor, I save the test session I just had as a test case and correct its 
 ### User Story 2 - Turn a conversation into a test case (Priority: P2)
 
 As an editor, I turn a conversation that went wrong into a test case. I write the caller's words
-myself, because they were never stored.
+myself, because they aren't in its record.
 
 **Why this priority**: It needs more typing than a test session, but covers real use.
 
@@ -101,7 +106,8 @@ myself, because they were never stored.
 
 1. **Given** a conversation in the detail panel, **When** an editor chooses **Turn into test
    case**, **Then** the dialog shows its agents, tools and outcome, says that the words weren't
-   stored, and has room for the caller's turns.
+   stored in the record, and has room for the caller's turns. It names the last agent of the record
+   next to the expected agent.
 2. **Given** the open dialog, **When** the editor adds, changes and removes turns, **Then** the
    saved case has exactly the turns as shown, and the agents, tools and recorded outcome aren't
    saved with it.
@@ -161,13 +167,14 @@ As an editor, I know where the case goes and who will read it, and I lose nothin
 - **FR-002**: Its dialog MUST start with all the caller's turns of the session shown on the page,
   in order, which the editor can change and remove.
 - **FR-003**: The conversation detail MUST offer editors **Turn into test case**. Its dialog MUST
-  show the agents, tools and outcome of the loaded record, say that the words weren't stored, and
+  show the agents, tools and outcome of the loaded record, say that the words weren't stored in it, and
   let the editor add, change and remove turns.
 - **FR-004**: Both dialogs MUST let the editor enter everything a case needs: turns, expected
   agent, expected outcome, name and scenario. Name and scenario MUST start empty, and known
   scenarios MUST be suggested, as on the Datasets page.
-- **FR-005**: Both dialogs MUST start with "Any agent", which checks no agent, and name the agent
-  that answered last next to the field. The editor can choose another agent.
+- **FR-005**: Both dialogs MUST start with "Any agent", which checks no agent, and name next
+  to the field the agent that answered last, or the last agent in the record of a conversation. The
+  editor can choose another agent.
 - **FR-006**: Both dialogs MUST let the editor pick a dataset and start with "Test Lab saves",
   which the first save creates as a dataset from chats for exploratory use. Simultaneous first
   saves MUST end in one dataset with all cases.
@@ -211,7 +218,7 @@ As an editor, I know where the case goes and who will read it, and I lose nothin
 - The heading of the conversation detail is "Conversation"; its channel stays next to it.
 - Merging activates nothing. #297 covers the v2 shell and #273 the evaluation setting. The
   independent privacy and security review of this feature must be finished before that setting is
-  first switched on. @marvinbuss is responsible for it and adds it to #273.
+  first switched on. #273 lists it, and @marvinbuss is responsible for it.
 
 ## Scope
 

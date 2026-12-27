@@ -10,12 +10,17 @@
   there the editor looks at the dataset, here not.
 - **Decision: three attempts.** Rationale: each one needs another person's save within the same
   moment. Alternative: no limit, which could go on for as long as others save.
-- **Decision: recognize an unclear save by an identical case.** Rationale: names are unique in a
-  dataset, so an identical case is the editor's own. This also covers a conflict that the page's own
-  earlier write caused. Alternative: looking only at the next version, as the Datasets page does;
-  here someone else's version can come first.
+- **Decision: recognize an own save with `wrote`, as the Datasets page does.** Rationale: a version
+  never changes, so its author and content say for certain whether the attempt arrived. If someone
+  else's version is there, the attempt can't arrive any more. Alternative: an identical case in the
+  latest version; it takes someone else's case for the own one and adds a case again that someone
+  removed.
 - **Decision: read the turns from the page.** Decided in the issue. Alternative: the stored text
   history, which the management app doesn't read.
+- **Decision: exact types for the event that brings the turns.** Rationale: Reflex logs an event it
+  can't run together with its values. The guard of `management_app/reflex_security.py` refuses such
+  an event first, by the types of its handler ([#145](../145-import-text-cases/research.md)).
+  Alternative: checking the values in the handler, which is too late.
 - **Decision: background events.** Rationale: Reflex holds the lock of the page state during a normal
   event, so a slow store would delay **Mute** or **End** of a running session. Alternative: normal
   events, as on the Datasets page, which has no live session.

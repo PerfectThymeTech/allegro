@@ -12,8 +12,8 @@ Nothing new is stored. Datasets, cases, versions and limits are those of
 | Expected agent | "Any agent" | "Any agent" |
 | Channel | Text, not shown as a choice | Text, not shown as a choice |
 
-Shown but never saved: the agent that answered last and, for a conversation, its agents, tools and
-outcome.
+Shown but never saved: the agent that answered last or, for a conversation, its agents, tools,
+outcome and last agent.
 
 ## "Test Lab saves"
 
@@ -26,9 +26,12 @@ The form and the choice of dataset can't change while a save runs or its result 
 
 1. Without the confirmation, or with a missing or invalid field, nothing is sent.
 2. Read the latest version. For "Test Lab saves", "not found" means version 0 without cases.
-3. After a conflict or an unclear answer: if that version has an identical case, it is saved. Done.
+3. After an earlier attempt: if the version it would have written exists by now, ask the existing
+   `wrote` whether it is the editor's own with that content. If so, the case is saved. Done.
 4. If a case has the same name, ask for another one.
-5. Add the case at the end and save with the version read. On a conflict go to 2, three attempts in all.
+5. Add the case at the end and save with the version read. On a conflict go to 2, three attempts in
+   all. The same goes for "no room for a new dataset", because someone may just have created
+   "Test Lab saves" in the last place.
 
 | Result | Dialog |
 | --- | --- |

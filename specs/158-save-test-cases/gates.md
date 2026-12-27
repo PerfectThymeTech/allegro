@@ -7,7 +7,7 @@ clarify_rounds: 1
 plan: done
 tasks: done
 analyze: in-progress
-analyze_passes: 0
+analyze_passes: 1
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -50,5 +50,17 @@ as a person's answer or approval.
 - 2026-12-27 — merged main (#436, account preferences); scope compared with issue #158, its links and the answers of round 1: unchanged
 - 2026-12-27 — clarify passed after 1 round(s); fresh scan found no remaining questions
 - 2026-12-27 — planned disabled increment (constitution X), not yet approved: both buttons need the v2 shell (#297) and the evaluation setting (#273), both off everywhere, so merging activates nothing. Proof: step 5 of quickstart.md. Undo: leave either unselected or revert. Deferred: the independent privacy and security review of saving test sessions, due before the evaluation setting is first switched on. Owner: @marvinbuss, who adds it to #273
+- 2026-12-27 — plan created or updated
+- 2026-12-27 — tasks created or updated
+- 2026-12-27 — analyze pass 1: 8 findings, none CRITICAL or HIGH, no SIZE. An independent agent reviewer rated F1 and F2 HIGH; rated MEDIUM and LOW here, because both need a rare coincidence and no entry is lost. All settled by the agent; spec, plan and tasks reopened
+- 2026-12-27 — agent decision Q4 (F1, MEDIUM): recognize an own save with the existing wrote instead of an identical case — it can't mistake someone else's case for the own one or undo a removal, and still looks before saving again
+- 2026-12-27 — agent decision Q5 (F2, LOW): if there is no room for "Test Lab saves", read again — another first save may just have taken the last place
+- 2026-12-27 — agent decision Q6 (F3, MEDIUM): the dialog says that the words weren't stored in the record — the runtime keeps text conversations for a short time, so "never stored" would be wrong
+- 2026-12-27 — agent decision Q7 (F4, MEDIUM): a conversation names the last agent of its record as "Last agent" — the record doesn't say whether that agent still answered
+- 2026-12-27 — agent decision Q8 (F5, MEDIUM): exact types for the event that brings the turns, with a test — otherwise Reflex could log the text of a malformed event
+- 2026-12-27 — agent decision Q9 (F6, MEDIUM): T001 also covers Retry, a pending audit record and too many turns — the spec names these cases and no existing test covers them in the dialog
+- 2026-12-27 — agent decision Q10 (F7 and F8, LOW): the plan names the cost, and spec and ledger say that #273 already lists the deferred review — both were missing or outdated
+- 2026-12-27 — correction: #273 already lists the deferred privacy and security review of this feature; nobody has to add it
+- 2026-12-27 — clarify scan repeated after Q6, Q7 and Q10: no remaining questions; scope and answers of round 1 unchanged
 - 2026-12-27 — plan created or updated
 - 2026-12-27 — tasks created or updated
