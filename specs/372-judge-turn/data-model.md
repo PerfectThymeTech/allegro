@@ -62,4 +62,5 @@ The timing has no actions and no results of tools, so only the assignment of a t
 A judge that reads the trace ends with an error, without a call, when the timing is missing or was cut
 off, or when the agents of the tested version couldn't be read. **Retry** helps if they arrive later.
 A turn after number 50, or a request over 1 MiB, ends with the error for a conversation that is too
-long.
+long. The page holds at most 256 KiB of conversation text, so an event stays below the 1 MB that
+Reflex accepts.

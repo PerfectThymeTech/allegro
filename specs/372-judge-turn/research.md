@@ -37,8 +37,11 @@
 ## Timing before the text
 
 - **Decision**: the page keeps timing that matches no turn yet, and applies it when the reply's ID
-  becomes known, at the latest when the reply ends.
-- **Rationale**: a turn learns its reply ID only from the first text. Without any text it never does
-  today.
+  becomes known: with the first text, or with the event that ends the reply. A stop before the first
+  word brings no ID. Then the kept timing goes to the turns that still wait, in order. What is left
+  is dropped.
+- **Rationale**: a turn learns its reply ID only from the first text today. The runtime answers
+  messages in order, sends no timing for the greeting or a failed turn, and sends the timing of the
+  open turns when it stops.
 - **Alternatives considered**: giving the timing to the oldest waiting turn at once, which could show
   the greeting's timing on a turn; a change of the runtime, which isn't needed.

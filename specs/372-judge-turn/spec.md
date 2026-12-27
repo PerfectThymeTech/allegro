@@ -62,6 +62,9 @@ they were posted from @marvinbuss's account in
 - Q: What happens with judges that read the trace when the turn has no complete timing? →
   A: They end with an error that says so, and the other judges are asked. (agent decision
   Q4)
+- Q: What does a judge do that gives a score, which has no Unsure, when it needs the
+  missing tool results? → A: It scores what it can see and says in its sentence what it
+  couldn't check. (agent decision Q7)
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -142,7 +145,8 @@ reply, and open its trace.
   the conversation up to and including this turn, and the timing event of this turn as
   its trace. The question MUST be about the last answer. A judge with a model that reads
   the trace MUST be told that what the tools returned is missing, so that it says Unsure
-  if it can't decide without it.
+  if it can't decide without it. A judge that gives a score has no Unsure as a result, so
+  it MUST be told to say in its sentence what it couldn't check.
 - **FR-005 - Results**: Each judge MUST show Pass, Fail or Unsure, or a score from 1
   to 5, and one sentence. A score of 4 or 5 counts as passed, as in #139. The summary
   MUST say how many of the judges with a result passed, and name errors separately.

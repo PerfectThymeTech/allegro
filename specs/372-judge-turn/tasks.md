@@ -12,8 +12,9 @@ text shows it.
 
 - [ ] T001 [US2] Match timing that arrives before the ID of its reply is known (FR-014, SC-006). In
   `management/management_app/components/lab_turns_js.py` keep unmatched timing until the reply's ID
-  is known, also when the reply ends or is stopped without any text; for that,
-  `management/management_app/components/lab_audio_js.py` passes the ID on. One table of cases in
+  is known, as [decided](research.md#timing-before-the-text), also for a reply without text and for a
+  stop; for that, `management/management_app/components/lab_audio_js.py` passes on the ID of a reply
+  that ends. One table of cases in
   `management/tests/browser/test_test_lab.py`: timing before the text, a reply without text, a stop
   before the first word, the greeting, and an unknown reply. The last two show no timing.
   Check: `uv run --locked pytest tests/browser/test_test_lab.py` passes in `code/management`; the
@@ -30,7 +31,7 @@ Independent test: hold a text test, judge a turn and read the results.
   and the fixed sentences; `backend/src/caller_runtime/services/judging.py` reads no history when the
   field is there. Cover in `backend/tests/unit/test_judging.py`: a rule with an allowed, a not
   assigned and a failed call; the instructions and document of a model judge with and without the
-  trace; steps that are missing or not asked for; an order in the transcript, which stays data
+  trace, and for both scales; steps that are missing or not asked for; an order in the transcript, which stays data
   (SC-004); and requests without the field, whose instructions and document stay the same. In
   `backend/tests/contract/test_judge_endpoint.py`: no access to the history, and no text in logs.
   Describe the field in `docs/conversation-endpoints.md`.
@@ -51,7 +52,8 @@ Independent test: hold a text test, judge a turn and read the results.
   an error that counts neither way, and its **Retry**; missing and cut off timing; a conversation
   that is too long; the 20 turns; the 10 tries, shared with **Try it**, where neither a refused click
   nor **Retry** counts as a turn; another turn selected while judges run; a new session while judges
-  run, whose late results are dropped; a tester, an editor who loses the role, a foreign and an
+  run, whose late results are dropped, and the same after leaving the page; a turn of a session that
+  has ended but is still shown; a tester, an editor who loses the role, a foreign and an
   unknown session, the last two with the same refusal; no evaluation setting; and no text or reason
   in logs or audit records after a result, an error and a malformed event. Use events, not real
   waits. The tests of runs and **Try it** stay as they are.

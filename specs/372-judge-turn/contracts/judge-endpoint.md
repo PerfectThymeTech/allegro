@@ -24,7 +24,8 @@ the question is about the last answer.
   `agents` for its agent fails, and so does a failed call if `failedCallsFail` is set.
 - For `model` the runtime adds fixed sentences to its instructions: judge only the assistant's
   answers in the last turn; and with `trace`, that it covers only this turn and that what the tools
-  returned is missing.
+  returned is missing. With `pass_fail` it is to answer `unsure` if it can't decide without that; with
+  `one_to_five` it is to score what it sees and to say in its sentence what it couldn't check.
 
 Compatibility: the field is optional, and runs and **Try it** never send it, so their requests and
 answers stay the same. An older runtime answers 400 `invalid_request`, which the page shows as an

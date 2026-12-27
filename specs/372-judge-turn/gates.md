@@ -6,8 +6,8 @@ clarify: passed
 clarify_rounds: 1
 plan: done
 tasks: done
-analyze: pending
-analyze_passes: 0
+analyze: in-progress
+analyze_passes: 1
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -51,3 +51,12 @@ as a person's answer or approval.
 - 2026-12-27 — clarify passed after 1 round(s); fresh scan found no remaining questions
 - 2026-12-27 — plan created or updated
 - 2026-12-27 — tasks created or updated
+- 2026-12-27 — analyze pass 1: 2 findings (U1 MEDIUM: no rule for the timing of a reply that is stopped before its first word; C1 LOW: judging an ended session and leaving the page had no test)
+- 2026-12-27 — agent decision Q5 (U1, MEDIUM): timing without a turn waits for the reply's ID, and after a stop the turns that still wait get it in order — a stop never brings an ID, and the runtime answers messages in order
+- 2026-12-27 — agent decision Q6 (C1, LOW): T003 also tests a turn of an ended session and leaving the page — the spec names both cases
+- 2026-12-27 — analyze pass 1, independent agent reviewer: C2 (reviewer HIGH, agent MEDIUM: a judge that gives a score can't answer Unsure; #139 never offered that, and nothing is stored or decided from it) and U2 (event size; no finding, because live_audio_js.py caps the page's text at 262144 bytes)
+- 2026-12-27 — agent decision Q7 (C2, MEDIUM): a judge that gives a score and reads the trace scores what it sees and says in its sentence what it couldn't check — it is asked and told as answered in Q1, and the answer format of #139 stays the same
+- 2026-12-27 — spec changed by agent decision Q7: clarify, plan, tasks and analyze reopened
+- 2026-12-27 — clarify passed again: fresh scan of the whole spec after Q7 found no remaining question
+- 2026-12-27 — plan created or updated: contract and data model follow Q7
+- 2026-12-27 — tasks created or updated: T002 covers both scales
