@@ -21,7 +21,7 @@ DRAFT = {"kind": "draft"}
 
 
 @pytest.fixture
-def lab(draft_access, capability_graph, validator, signing_key):
+def lab(request, draft_access, capability_graph, validator, signing_key):
     from management_app.adapters.configuration_repository import GuardedConfigurationRepository
     from management_app.adapters.draft_repository import DraftRepository
     from management_app.adapters.test_copies import DraftCopies
@@ -31,7 +31,10 @@ def lab(draft_access, capability_graph, validator, signing_key):
     from management_app.services.test_revisions import NamedRevisions, RevisionChoices
 
     access, env = draft_access, draft_access.authority
-    app, _, harness = draft_host(access, capability_graph, validator, expect_pending=False)
+    options = getattr(request, "param", {})
+    app, sink, harness = draft_host(
+        access, capability_graph, validator, expect_pending=False, **options
+    )
     store = GuardedConfigurationRepository(env.container, validator)
     copies = DraftCopies(access, DraftRepository(store, env.clock, 3600, 86400))
     telemetry = Telemetry("management", "local")
@@ -130,6 +133,7 @@ def lab(draft_access, capability_graph, validator, signing_key):
         result.__dict__.update(
             access=access, audit=audit, client=client, choices=choices, env=env, relay=relay
         )
+        result.__dict__.update(sink=sink)
         result.__dict__.update(store=store, copies=copies, content=NamedRevisions(store, copies))
         yield result
     harness.verify()

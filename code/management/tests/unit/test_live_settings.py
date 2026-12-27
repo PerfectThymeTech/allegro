@@ -22,6 +22,7 @@ EVALUATION = {"CALLER_EVALUATION_STORAGE": "enabled"}
 NOTIFICATIONS = {"CALLER_NOTIFICATION_STORAGE": "enabled"}
 APPROVER = {"CALLER_APPROVER_ROLE": "Configuration.Approver"}
 REQUIRED = {"CALLER_DRAFT_APPROVAL": "required"}
+GATE = {"CALLER_QUALITY_GATE": "required"}
 INT_SHELL = DISPLAY | {"CALLER_ENVIRONMENT_CODE": "INT", "CALLER_MANAGEMENT_SHELL": "v2"}
 
 
@@ -186,9 +187,12 @@ def test_notification_storage_changes_the_review_only_in_the_v2_shell(monkeypatc
         (APPROVER | {"CALLER_DRAFT_APPROVAL": "true"}, "settings_invalid"),
         (REQUIRED, "approval_needs_role"),
         (APPROVER | REQUIRED, "approval_needs_drafts"),
+        (EVALUATION | {"CALLER_QUALITY_GATE": ""}, "settings_invalid"),
+        (GATE, "quality_gate_needs_evaluation"),
+        (EVALUATION | GATE, "quality_gate_needs_drafts"),
     ],
 )
-def test_an_approval_that_cannot_work_refuses_the_start(monkeypatch, change, code):
+def test_a_condition_for_publishing_that_cannot_work_refuses_the_start(monkeypatch, change, code):
     from management_app.fingerprint import fingerprint_of
 
     values = complete() | INT_SHELL | change
@@ -345,6 +349,8 @@ def test_the_reason_codes_are_the_fixed_contract_set() -> None:
         "key_invalid",
         "approval_needs_role",
         "approval_needs_drafts",
+        "quality_gate_needs_evaluation",
+        "quality_gate_needs_drafts",
     }
 
 

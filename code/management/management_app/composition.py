@@ -110,6 +110,7 @@ from management_app.services.notifications import Notifications, Sender
 from management_app.services.overview_kpis import OverviewKpis
 from management_app.services.overview_traffic import OverviewTraffic
 from management_app.services.ports import ReadinessPort
+from management_app.services.quality_gate import QualityGate
 from management_app.services.quality_runs import QualityRuns
 from management_app.services.recording_expiry import Expiry
 from management_app.services.recordings import Recordings
@@ -183,6 +184,7 @@ def compose_synthetic_drafts(
     parameters: RecoveryParameters | None = None,
     notifications: Sender | None = None,
     approval: ApprovalPolicy = NO_APPROVAL,
+    quality: QualityGate | None = None,
 ) -> SyntheticDrafts:
     """Only the owned test fixture supplies a disposable partition, sink and synthetic authority.
 
@@ -209,6 +211,8 @@ def compose_synthetic_drafts(
         raise ValueError("isolated_draft_host_required")
     if repository.writer.approval_required != approval.required:
         raise ValueError("approval_policy_mismatch")
+    if repository.writer.quality_required != (quality is not None and quality.required):
+        raise ValueError("quality_policy_mismatch")
     # Imported here so that live composition never loads the recovery task.
     from management_app.services.draft_recovery import DraftRecovery, RecoveryParameters
 
@@ -223,7 +227,7 @@ def compose_synthetic_drafts(
         tenant_id=access.identity.policy.tenant_id,
         parameters=RecoveryParameters() if parameters is None else parameters,
     )
-    service = DraftService(access, repository, audit, notifications, approval)
+    service = DraftService(access, repository, audit, notifications, approval, quality)
     api.include_router(draft_router(service))
     api.include_router(draft_review_router(DraftReview(access, DraftReader(repository), approval)))
     return SyntheticDrafts(
@@ -290,6 +294,7 @@ class ManagementRequest(BaseModel):
     runtime_clients: tuple[str, ...] = Field(min_length=1, max_length=32)
     tests: ManagementTestRequest | None = None
     approval_required: bool = False
+    quality_required: bool = False
     approver_role: str | None = None
 
     @model_validator(mode="after")
@@ -536,6 +541,7 @@ async def compose_management(
                 container=resolved.configuration_container,
                 validator=validator,
                 approval_required=request.approval_required,
+                quality_required=request.quality_required,
             )
             audit = AuditService(
                 repository=CosmosAuditRepository(

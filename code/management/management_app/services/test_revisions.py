@@ -220,7 +220,7 @@ class RevisionChoices:
     def fingerprint(self, view: DraftView) -> str:
         """The fingerprint of a loaded draft, as a frozen copy of it has."""
         assert self._copies is not None
-        return str(runtime_projection(self._copies.frozen(view)["revision"])["policyHash"])
+        return self._copies.fingerprint(view)
 
     async def _check_draft(
         self, session: str, copy_seconds: int, snapshot: DraftView | None

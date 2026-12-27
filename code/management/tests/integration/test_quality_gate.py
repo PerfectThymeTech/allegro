@@ -1,10 +1,13 @@
 """The result of the Quality page where people publish: one answer for all places."""
 
 import asyncio
+import copy
 from dataclasses import replace
 
 import pytest
 
+from management_app.services.configuration_publication import runtime_projection
+from management_app.services.quality_gate import QualityGate
 from management_app.services.quality_result import (
     QualityResult,
     TestedDraft,
@@ -12,8 +15,9 @@ from management_app.services.quality_result import (
     live_result,
     result_of,
 )
-from tests.contract.test_drafts import draft_access
-from tests.evaluation_double import JUDGE
+from management_app.services.release_approval import ApprovalPolicy
+from tests.contract.test_drafts import draft_access, publish
+from tests.evaluation_double import DATASET, JUDGE
 from tests.integration.test_evaluation_runs import (
     DATASET_ID,
     EDITOR,
@@ -46,8 +50,69 @@ STATES = (
 SAID = {"cancelled": "none", "stopped": "none"}
 
 
+# Why a publish is refused where the gate is required. Only "passed" is published.
+REFUSED = {
+    "none": "quality_not_run",
+    "going_on": "quality_pending",
+    "damaged": "quality_damaged",
+    "cancelled": "quality_not_run",
+    "stopped": "quality_not_run",
+    "scoring": "quality_pending",
+    "outdated": "quality_outdated",
+    "passed": None,
+    "failed": "quality_failed",
+    "no_verdict": "quality_no_verdict",
+}
+
+
+class Runs:
+    """The runs of a test, which begin after its host."""
+
+    service = None
+
+    def __call__(self):
+        return self.service
+
+
+RUNS = Runs()
+OPTIONAL, REQUIRED = (
+    {"quality": QualityGate(RUNS, required=required)} for required in (False, True)
+)
+gate_required = pytest.mark.parametrize("lab", [REQUIRED], indirect=True)
+
+
 class Gate(Board):
     """A case and a caller with one judge that counts for the gate."""
+
+    def __init__(self, lab):
+        super().__init__(lab)
+        RUNS.service = self.service
+        # The people of the runs are the ones who are signed in at the host.
+        self.editor, self.colleague = (
+            replace(actor, key=owner.actor_id)
+            for actor, owner in zip((EDITOR, COLLEAGUE), lab.env.owners, strict=False)
+        )
+
+    async def started(self, service=None, actor=None):
+        return await super().started(service, actor or self.editor)
+
+    def publish(self, who=0):
+        """Publish as the page does: with a fresh check."""
+        auth = self.cookies[who]
+        review = self.lab.client.get("/draft/v1/review", headers=auth).json()
+        return publish(self.lab.client, auth, review)
+
+    def stored(self):
+        """The live version and all drafts."""
+        items = self.lab.env.container.items
+        kept = {k: v for k, v in items.items() if k == "active" or v.get("kind") == "draft-v1"}
+        return copy.deepcopy(kept)
+
+    def refuses(self, *codes, who=0):
+        before, answer = self.stored(), self.publish(who)
+        assert answer.status_code == 422 and self.stored() == before
+        assert [issue["code"] for issue in answer.json()["errors"]] == list(codes)
+        return True
 
     async def prepared(self, *, draft=True, gate=True):
         judge = await self.add_judge(1, JUDGE | {"gate": gate})
@@ -58,7 +123,7 @@ class Gate(Board):
 
     async def scored(self, *, replies=()):
         await self.started()
-        number = max(run.number for run in await self.service.runs(EDITOR))
+        number = max(run.number for run in await self.service.runs(self.editor))
         self.replies = list(replies)
         async with self.working(), self.scoring():
             await self.until(lambda: self.run(number).get("judgedAt"), minutes=24 * 60)
@@ -77,7 +142,7 @@ class Gate(Board):
             return
         await self.started()
         if state == "cancelled":
-            await self.mine.cancel(EDITOR, 1)
+            await self.mine.cancel(self.editor, 1)
         if state == "stopped" and draft:
             await asyncio.sleep(24 * 3600 - 599)
         elif state == "stopped":
@@ -92,12 +157,12 @@ class Gate(Board):
         digest = self.lab.digest(self.cookies[0])
         view, fingerprint = await self.lab.choices.draft(digest)
         assert fingerprint == self.lab.choices.fingerprint(view)
-        return TestedDraft(EDITOR.key, view.created, fingerprint)
+        return TestedDraft(self.editor.key, view.created, fingerprint)
 
     async def result(self, *, draft=True) -> QualityResult:
         if draft:
             return await result_of(self.service, await self.tested())
-        return (await live_result(self.service, EDITOR))[1]
+        return (await live_result(self.service, self.editor))[1]
 
 
 @pytest.mark.parametrize("draft", [True, False])
@@ -125,7 +190,7 @@ def test_a_draft_that_is_changed_back_has_its_result_again(lab):
         lab.save(gate.cookies[0], rename("My draft"))
         assert (await gate.result()).state == "passed"
         # The same content of another person was never tested.
-        other = replace(await gate.tested(), account=COLLEAGUE.key)
+        other = replace(await gate.tested(), account=gate.colleague.key)
         assert (await result_of(gate.service, other)).state == "none"
 
     play(scenario)
@@ -140,24 +205,134 @@ def test_the_last_result_of_a_dataset_is_the_newest_that_the_reader_may_see(lab)
             return found and (found.state, found.share, found.draft, found.revision_number)
 
         await gate.prepared(draft=False)
-        assert await seen(EDITOR) is None
+        assert await seen(gate.editor) is None
         await gate.scored(replies=[FAIL])
         live = ("scored", (0, 1), False, 4)
         lab.save(gate.cookies[0], rename("My draft"))
         await gate.scored()
         # A newer run that didn't finish has no result.
         await gate.started()
-        await gate.mine.cancel(EDITOR, 3)
-        assert await seen(EDITOR) == ("scored", (1, 1), True, 2)
-        assert [await seen(actor) for actor in (COLLEAGUE, TESTER)] == [live, live]
+        await gate.mine.cancel(gate.editor, 3)
+        assert await seen(gate.editor) == ("scored", (1, 1), True, 2)
+        assert [await seen(actor) for actor in (gate.colleague, TESTER)] == [live, live]
         await refused(seen(NOBODY), "forbidden")
         await refused(live_result(gate.service, NOBODY), "forbidden")
 
         await gate.started()
         async with gate.working():
             await gate.until(lambda: gate.run(4)["endedAt"])
-        assert await seen(EDITOR) == ("scoring", None, True, 2)
+        assert await seen(gate.editor) == ("scoring", None, True, 2)
         del gate.control.documents[f"{gate.run(4)['judges'][0]['id']}-v1"]
-        assert (await seen(EDITOR))[:2] == ("damaged", None)
+        assert (await seen(gate.editor))[:2] == ("damaged", None)
+
+    play(scenario)
+
+
+@pytest.mark.parametrize("lab", [REQUIRED, OPTIONAL], ids=["required", "optional"], indirect=True)
+@pytest.mark.parametrize("state", STATES)
+def test_only_a_passed_result_of_this_content_is_published_where_it_is_required(
+    lab, request, state
+):
+    required = request.node.callspec.params["lab"] is REQUIRED
+
+    async def scenario():
+        gate = Gate(lab)
+        await gate.reaches(state)
+        code = REFUSED[state] if required else None
+        if code:
+            assert gate.refuses(code)
+        else:
+            answer = gate.publish()
+            assert answer.status_code == 200, answer.text
+
+    play(scenario)
+
+
+@gate_required
+@pytest.mark.parametrize("slow", [False, True])
+def test_a_result_that_cannot_be_read_refuses_without_its_text(lab, caplog, monkeypatch, slow):
+    caplog.set_level("INFO")
+    monkeypatch.setattr("management_app.services.quality_gate.READ_SECONDS", 0.05)
+
+    async def unread(_account):
+        if slow:
+            await asyncio.Event().wait()
+        raise RuntimeError(PRIVATE)
+
+    async def scenario():
+        gate = Gate(lab)
+        await gate.reaches("passed")
+        monkeypatch.setattr(gate.service.store, "draft_run", unread)
+        assert gate.refuses("quality_unavailable")
+        monkeypatch.undo()
+        assert gate.publish().status_code == 200
+
+    play(scenario)
+    for text in (PRIVATE, "My draft", *DATASET["cases"][0]["turns"]):
+        assert text not in caplog.text + repr(lab.sink.documents)
+
+
+@gate_required
+def test_only_the_tested_content_counts_also_after_a_check_that_said_passed(lab):
+    async def scenario():
+        gate = Gate(lab)
+        await gate.reaches("passed")
+        auth = gate.cookies[0]
+        checked = lab.client.get("/draft/v1/review", headers=auth).json()
+        lab.save(auth, rename("Changed later"))
+        assert publish(lab.client, auth, checked).status_code == 409
+        assert gate.refuses("quality_outdated")
+        # Another person's draft with the tested content has no run.
+        lab.save(gate.cookies[1], rename("My draft"))
+        assert gate.refuses("quality_not_run", who=1)
+        lab.save(auth, rename("My draft"))
+        assert gate.publish().status_code == 200
+
+    play(scenario)
+
+
+@gate_required
+def test_a_draft_that_is_published_in_a_newer_format_keeps_its_result(lab):
+    async def scenario():
+        gate = Gate(lab)
+        await gate.prepared()
+        lab.save(
+            gate.cookies[0], lambda graph: graph["agents"][3].update(voiceAddition="Speak slowly.")
+        )
+        await gate.scored()
+        draft = await gate.tested()
+        assert gate.publish().status_code == 200
+        live, _ = await lab.store.read_active()
+        assert runtime_projection(live)["policyHash"] != draft.fingerprint
+
+    play(scenario)
+
+
+@pytest.mark.parametrize(
+    "lab",
+    [REQUIRED | {"approval": ApprovalPolicy(required=True, role="Configuration.Approver")}],
+    indirect=True,
+)
+@pytest.mark.parametrize("state", ["failed", "passed"])
+def test_each_condition_gives_its_own_reason(lab, state):
+    async def scenario():
+        gate = Gate(lab)
+        await gate.reaches(state)
+        assert gate.refuses("approval_required", *filter(None, [REFUSED[state]]))
+
+    play(scenario)
+
+
+@gate_required
+@pytest.mark.parametrize("roles", [("Configuration.Test",), ()])
+def test_without_the_editor_role_no_result_is_read(lab, monkeypatch, roles):
+    async def scenario():
+        gate = Gate(lab)
+        await gate.reaches("failed")
+        review = lab.client.get("/draft/v1/review", headers=gate.cookies[0]).json()
+        monkeypatch.setattr(RUNS, "service", None)
+        auth = lab.signed_in(0, roles)
+        extra = {"draftId": "0" * 32}
+        assert publish(lab.client, auth, review, **extra).status_code == 403
 
     play(scenario)

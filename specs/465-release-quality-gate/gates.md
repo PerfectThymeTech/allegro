@@ -62,3 +62,6 @@ as a person's answer or approval.
 - 2026-12-27 — scope compared with issue 465, the approval and the diff before implementation: unchanged apart from that point of the review of 466
 - 2026-12-27 — T001 scope: issue, approval of 8132806952, approved design and diff compared; unchanged. Added as the approval asks: the Quality page reads the run and the result before the parts of the next run, and a missing dataset version only keeps a new run from starting
 - 2026-12-27 — T001 done: reader, dataset query and count. 93 integration and unit tests, 2 browser tests and ci.py check pass. One assertion of the Quality page tests changed on purpose: overview with a missing version is no longer refused, start still is
+- 2026-12-27 — scope compared before T002: issue, linked comments, approved design at f559527 and full diff agree; no new impact
+- 2026-12-27 — T002 done: every state of the contract is refused or published as its table says, sent directly to the server; named test files pass except test_live_composition_leaks_no_secret in test_audit_privacy, which needs the built frontend folder that this clone lacks and fails the same way at b8092bc of 466; CI builds it
+- 2026-12-27 — T002 places: the check is in services/quality_gate.py, the fingerprint of a draft moved to adapters/test_copies.py; no change of the approved design

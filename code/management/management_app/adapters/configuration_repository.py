@@ -60,11 +60,13 @@ from management_app.services.configuration_validation import (
     ConfigurationValidator,
     encoded,
 )
+from management_app.services.secret_detection import Issue
 
 Document = dict[str, Any]
 Publication = tuple[Document, str]
 BatchOperation = tuple[str, tuple[Any, ...]] | tuple[str, tuple[Any, ...], dict[str, Any]]
 COPY_KIND = "test-copy-v1"
+NEEDS_DRAFT = "quality_needs_draft"
 COSMOS_METADATA = frozenset({"_rid", "_self", "_attachments", "_ts", "_etag"})
 # What a history list shows; only revisions have a graph hash. Prompts and settings stay behind.
 REVISIONS_QUERY = (
@@ -342,14 +344,29 @@ class CosmosConfigurationRepository:
         container: ContainerPort,
         validator: ConfigurationValidator,
         approval_required: bool = False,
+        quality_required: bool = False,
     ) -> None:
         self.container = container
         self.validator = validator
         self.approval_required = approval_required
+        self.quality_required = quality_required
 
     def _approved(self) -> bool:
         """Only a publisher that compared an approval with the content can answer yes."""
         return False
+
+    def _quality_refusal(self) -> str | None:
+        """Only a publisher that read the result of a draft can answer None, which allows it."""
+        return NEEDS_DRAFT
+
+    def _unmet(self) -> list[Issue]:
+        """One issue for each condition of this environment that the publish doesn't meet."""
+        issue, unmet = self.validator.detector.issue, []
+        if self.approval_required and not self._approved():
+            unmet.append(issue("configuration", "approval_required", "approval"))
+        if self.quality_required and (code := self._quality_refusal()) is not None:
+            unmet.append(issue("configuration", code, "quality_gate"))
+        return unmet
 
     async def _read(self, identifier: str) -> Document | None:
         try:
@@ -587,10 +604,8 @@ class CosmosConfigurationRepository:
         actor_name: str = "",
         note: str = "",
     ) -> Publication | None:
-        if self.approval_required and not self._approved():
-            raise ConfigurationRejected(
-                [self.validator.detector.issue("configuration", "approval_required", "approval")]
-            )
+        if unmet := self._unmet():
+            raise ConfigurationRejected(unmet)
         try:
             async with asyncio.timeout(5):
                 for _attempt in range(3):
@@ -875,11 +890,15 @@ class GuardedConfigurationRepository(CosmosConfigurationRepository):
         validator: ConfigurationValidator,
         *,
         approval_required: bool = False,
+        quality_required: bool = False,
     ):
         if not isinstance(container, SyntheticPartition):
             raise ValueError("synthetic_partition_required")
         super().__init__(
-            container=container, validator=validator, approval_required=approval_required
+            container=container,
+            validator=validator,
+            approval_required=approval_required,
+            quality_required=quality_required,
         )
         container.guarded = True
         self._observed: ContextVar[tuple[str, str] | None] = ContextVar("observed", default=None)
@@ -887,9 +906,13 @@ class GuardedConfigurationRepository(CosmosConfigurationRepository):
             "consume", default=None
         )
         self._approval: ContextVar[bool] = ContextVar("approval", default=False)
+        self._quality: ContextVar[str | None] = ContextVar("quality", default=NEEDS_DRAFT)
 
     def _approved(self) -> bool:
         return self._approval.get()
+
+    def _quality_refusal(self) -> str | None:
+        return self._quality.get()
 
     async def publish_reviewed(
         self,
@@ -901,14 +924,17 @@ class GuardedConfigurationRepository(CosmosConfigurationRepository):
         consume: Callable[[Document], list[BatchOperation]],
         note: str = "",
         approved: bool = False,
+        quality_refusal: str | None = NEEDS_DRAFT,
     ) -> Publication | None:
         # Preserve the original conditions across authority-only retries.
         observed = self._observed.set((if_match, marker_tag))
         pending = self._consume.set(consume)
         approval = self._approval.set(approved)
+        quality = self._quality.set(quality_refusal)
         try:
             return await self.publish(graph, if_match=if_match, actor_id=actor_id, note=note)
         finally:
+            self._quality.reset(quality)
             self._approval.reset(approval)
             self._consume.reset(pending)
             self._observed.reset(observed)

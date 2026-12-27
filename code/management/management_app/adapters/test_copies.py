@@ -28,6 +28,7 @@ from management_app.adapters.draft_repository import (
 )
 from management_app.models.capabilities import ConfigurationModel
 from management_app.security import DraftAccess, DraftScope
+from management_app.services.configuration_publication import runtime_projection
 from management_app.services.configuration_validation import encoded
 
 COPY = re.compile(r"test-copy-[0-9a-f]{32}")
@@ -88,6 +89,10 @@ class DraftCopies:
             "expiresAt": (now + timedelta(seconds=seconds)).isoformat(),
             "ttl": seconds,
         }
+
+    def fingerprint(self, view: DraftView) -> str:
+        """The fingerprint of a loaded draft, as a frozen copy of it has."""
+        return str(runtime_projection(self.frozen(view)["revision"])["policyHash"])
 
     async def write(self, copy: Document) -> None:
         await self._drafts.writer.container.execute_item_batch(

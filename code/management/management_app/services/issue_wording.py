@@ -41,6 +41,19 @@ FIELDS: Final = {
     "outputAllowlist": "list of results",
     "reviewedCapabilityCatalog": "list of reviewed actions",
 }
+# The one rule whose issues need different steps, by their code.
+QUALITY: Final = {
+    "quality_failed": "The draft didn't pass its quality run. Correct it and run it on Quality.",
+    "quality_outdated": "The draft changed after its quality run. Run it again on Quality.",
+    "quality_not_run": "The draft has no quality run yet. Run it on Quality.",
+    "quality_pending": "The quality run isn't finished. Wait for its result.",
+    "quality_no_verdict": (
+        "The quality run has no verdict. Turn on the gate for a judge and run it again."
+    ),
+    "quality_damaged": "The result of the quality run can't be read. Run it again on Quality.",
+    "quality_unavailable": "The result of the quality run can't be read now. Try again.",
+    "quality_needs_draft": "Save this change as a draft and run it on Quality before publishing.",
+}
 PREDEFINED: Final = "The Welcome, Routing and Goodbye agents"
 GENERAL: Final = "{where} doesn't pass the checks. Correct it."
 UNREVIEWED: Final = "{item} uses an action of {tool} that isn't approved. Remove the action."
@@ -48,6 +61,7 @@ TOO_LARGE: Final = "The configuration is too large. Shorten texts or remove what
 LAYOUT: Final = "The canvas layout doesn't match the agents and communities. Save it again."
 SENTENCES: Final = {
     "approval": "These changes aren't approved. Ask another person to approve them on Releases.",
+    "quality_gate": "The draft needs a quality run that passed. Run it on Quality.",
     "private_key_pem": "{where} contains a private key. Remove it.",
     "uri_userinfo": "{where} contains an address with sign-in details. Remove them.",
     "connection_string": "{where} contains a connection string with a key. Remove it.",
@@ -163,6 +177,8 @@ def _sentence(issue: Mapping[str, Any], graph: Document, names: dict[str, list[s
     if section in KINDS and field and field != "unknown":
         where += f": the {FIELDS.get(field) or _label(field).lower()}"
     text = SENTENCES.get(rule, GENERAL)
+    if rule == "quality_gate":
+        text = QUALITY.get(str(issue.get("code")), text)
     if rule == "capability_review" and section == "agents":
         text = UNREVIEWED
     if rule == "unique_name":
