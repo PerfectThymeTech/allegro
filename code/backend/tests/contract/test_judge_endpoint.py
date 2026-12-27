@@ -247,6 +247,21 @@ def test_a_judge_needs_the_stored_conversation_only_for_its_trace(judge):
     refused(judge.ask(RULE), 503, "upstream_unavailable")
 
 
+def test_a_turn_that_is_not_stored_is_judged_without_the_history(judge, caplog):
+    caplog.set_level("INFO")
+    step = {"kind": "tool", "agentId": "billing", "tool": "tool_read", "failed": False}
+    agents = [{"id": "billing", "name": MARKER, "tools": []}]
+    last = {"agents": agents, "lastTurn": {"steps": [step]}}
+    rule = {"kind": "tool_use", "turns": 1, "failedCallsFail": True}
+    assert judge.ask(rule | last).json()["outcome"] == "fail"
+    model = MODEL | last | {"reads": ["transcript", "trace"]}
+    assert judge.ask(model).json()["reason"] == VERDICT["reason"]
+    assert not judge.store.calls
+    logged = caplog.text + json.dumps(judge.telemetry.events)
+    for content in (MARKER, VERDICT["reason"], "tool_read", "conversation-1"):
+        assert content not in logged
+
+
 def test_input_over_a_limit_is_refused(judge):
     long = MODEL | {"transcript": [{"assistant": ["x" * 140_000]}, MODEL["transcript"][1]]}
     refused(judge.ask(long), 413, "too_long")

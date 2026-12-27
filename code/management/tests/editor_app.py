@@ -83,6 +83,7 @@ from management_app.services.overview_kpis import OverviewKpis
 from management_app.services.overview_traffic import OverviewTraffic
 from management_app.services.run_summary import summarize
 from management_app.services.test_revisions import NamedRevisions, RevisionChoices
+from management_app.services.turn_judging import OwnSessions, TurnJudging
 from management_app.settings import Display, Settings
 from management_app.state.conversations import ConversationsServices
 from management_app.state.editor_draft import EditorServices
@@ -465,6 +466,7 @@ async def fixture_overview_reads():
     return {"count": len(overview_reads)}
 
 
+own_sessions = OwnSessions()
 JUDGE_IDS = [f"judge-{number:032x}" for number in (1, 2, 3)]
 SOMEONE = Actor("made-up-key", "Made-up Editor", editor=True, tester=False)
 
@@ -473,7 +475,9 @@ class JudgingDouble:
     """Two finished conversations, or none, and a verdict that quotes what it was asked."""
 
     def __init__(self, found: bool) -> None:
-        self.found = found
+        self.found, self.asked = found, False
+        self.hold: asyncio.Event | None = None
+        self.started = self.cancelled = 0
 
     async def conversations(self, _actor):
         found = [Choice(3, 0, "Made-up lost card"), Choice(2, 0, "Made-up new address")]
@@ -483,23 +487,64 @@ class JudgingDouble:
         reason = f"Run {run} was judged with: {judge['rubric']}"
         return Finding(outcome="unsure", turn=2, reason=reason), 2.4
 
+    def require_editor(self, actor):
+        if not actor.editor:
+            raise EvaluationRefused("forbidden")
+
+    def count_try(self, _actor):
+        pass
+
+    @asynccontextmanager
+    async def one_try(self):
+        yield
+
+    async def try_on(self, judge, turn, _session_id):
+        """The name of the judge says how it ends. The one that is busy answers when asked again."""
+        if self.hold is not None:
+            self.started += 1
+            try:
+                await self.hold.wait()
+            except asyncio.CancelledError:
+                self.cancelled += 1
+                raise
+        reason = f"{judge.name} read {len(turn.texts) - 1} turns."
+        if "busy" in judge.name and not self.asked:
+            self.asked = True
+            return Finding(outcome="error", cause="unavailable")
+        return Finding(outcome="fail" if "strict" in judge.name else "pass", turn=1, reason=reason)
+
 
 @api.get("/_test/judges/{mode}")
 async def fixture_judges(mode: str):
-    """Made-up judges in memory: none set up, an empty library, three judges, or a change."""
-    if mode in {"empty", "some"}:
+    """Made-up judges in memory: none set up, an empty library, three judges, or a change.
+
+    With `gates` the three count for the release gate and can judge a turn.
+    """
+    if mode == "progress":
+        judging = api.state.judging
+        return {"started": judging.started, "cancelled": judging.cancelled}
+    if mode == "release":
+        api.state.judging.hold.set()
+    elif mode in {"empty", "some", "gates", "held"}:
         control = ControlDouble()
         api.state.evaluation_control = control
         api.state.judging = JudgingDouble(mode == "some")
         api.state.evaluation = EvaluationService(
             EvaluationStore(control, AuditDouble()), validator.detector
         )
-        if mode == "some":
+        api.state.turn_judging = TurnJudging(api.state.judging, api.state.evaluation, own_sessions)
+        if mode == "held":
+            api.state.judging.hold = asyncio.Event()
+        if mode != "empty":
             contents = (JUDGE | {"gate": False}, HANDOVER_JUDGE, TOOL_USE_JUDGE)
+            if mode in {"gates", "held"}:
+                names = ("The calm one", "The strict one", "The busy one")
+                contents = tuple(TOOL_USE_JUDGE | {"name": name, "gate": True} for name in names)
             for item_id, content in zip(JUDGE_IDS, contents, strict=True):
                 await api.state.evaluation.save(SOMEONE, "judge", item_id, content, 0)
     elif mode == "missing":
         del api.state.evaluation
+        api.state.turn_judging = None
     elif mode in {"fail", "work"}:
         api.state.evaluation_control.failing = mode == "fail"
     elif mode == "change":
@@ -1094,6 +1139,7 @@ test_relay = (
         active_revision=fixture_revision,
         http_transport=FixtureRuntimeTransport(),
         v2=registry.v2,
+        note=own_sessions.note,
     )
     if fixture.get("runtime_port")
     else None

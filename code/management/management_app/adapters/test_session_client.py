@@ -41,6 +41,7 @@ from management_app.adapters.relay_frames import (
 from management_app.adapters.text_relay import ActiveRevision, TextRelay, valid_progress
 from management_app.models.test_session import (
     ConsoleSnapshot,
+    Mode,
     StartPermit,
     utc,
     valid_turn_timing,
@@ -87,6 +88,7 @@ class TestSessionClient:
         active_revision: Callable[..., Awaitable[ActiveRevision]] | None = None,
         http_transport: httpx.AsyncBaseTransport | None = None,
         v2: bool = False,
+        note: Callable[[str, str, Mode], None] | None = None,
     ) -> None:
         try:
             parts = urlsplit(endpoint)
@@ -113,6 +115,8 @@ class TestSessionClient:
             raise ValueError("invalid_test_relay_binding") from None
         self._origin = parts.netloc
         self._settings = {"turnTiming": True} if v2 else None
+        # Told who started which test, for what a person may do only with their own.
+        self._note = note
         self._text = (
             TextRelay(
                 origin=parts.netloc,
@@ -125,6 +129,7 @@ class TestSessionClient:
                 transport=http_transport,
                 telemetry=telemetry,
                 v2=v2,
+                note=note,
             )
             if permits is not None and active_revision is not None
             else None
@@ -609,6 +614,8 @@ class TestSessionClient:
                     raise PermissionError("invalid_test_ready")
                 snapshot = self._ready(ready, permit)
                 self._startup(permit, deadline)
+                if self._note is not None and snapshot.session_id is not None:
+                    self._note(snapshot.session_id, permit.actor_id, "speech")
                 async with asyncio.timeout_at(deadline):
                     await browser.send_text(ready)
                     if self._telemetry is not None:

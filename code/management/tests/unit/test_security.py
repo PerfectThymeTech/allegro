@@ -650,7 +650,7 @@ def test_the_guard_accepts_every_registered_event_and_no_other(caplog) -> None:
 
     applications = [create_app(editor=export_editor(), registry=page) for page in (RELEASE, V2)]
     known = {f"{State.get_full_name()}.private": "private"}
-    values = (None, False, True, 7, 0.5, "private", ["private"], known)
+    values = (None, False, True, 7, 0.5, "private", ["private"], [["private"]], known)
 
     def fits(value: object, hint: Any) -> bool:
         try:

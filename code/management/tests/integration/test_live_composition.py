@@ -1143,6 +1143,45 @@ def test_only_the_v2_shell_asks_for_turn_timing(monkeypatch):
         assert start.get("settings") == settings and ("settings" in start) is bool(settings)
 
 
+@pytest.mark.parametrize("v2", [False, True])
+@pytest.mark.parametrize("evaluation", [False, True])
+def test_ready_sessions_have_owners_only_when_turn_judging_is_enabled(monkeypatch, v2, evaluation):
+    from management_app import composition
+    from tests.evaluation_double import AuditDouble, ControlDouble, RecordsDouble
+
+    Cosmos.shared = {
+        "configuration": ContainerDouble(),
+        "configuration-audit": Audit(),
+        "evaluation-control": ControlDouble(),
+        "evaluation-records": RecordsDouble(),
+        "evaluation-audit": AuditDouble(),
+    }
+    changes = (INT_SHELL if v2 else {}) | (EVALUATION if evaluation else {})
+    settings = settings_for(monkeypatch, changes)
+    with patch.object(
+        composition, "TestSessionClient", side_effect=composition.TestSessionClient
+    ) as relay:
+        managed = asyncio.run(compose(settings, registry=V2 if v2 else RELEASE))
+    enabled = v2 and evaluation
+    assert hasattr(managed.api.state, "turn_judging") == enabled
+    note = relay.call_args.kwargs["note"]
+
+    async def handler(_request):
+        return reply()
+
+    text, _, _ = run_text_session(handler, ["Synthetic question"], note=note, v2=v2)
+    client, browser, _, permit, _, _, voice, *_ = build_active_relay_case(note=note, v2=v2)
+    run_relay(client, browser, permit)
+    text_ready = next(event for event in text.displayed if event["type"] == "ready")
+    voice_ready = next(event for event in voice if event["type"] == "ready")
+    if enabled:
+        service = managed.api.state.turn_judging
+        for ready in (text_ready, voice_ready):
+            assert service._sessions.mode(ready["sessionId"], permit.actor_id) == ready["mode"]
+    else:
+        assert note is None
+
+
 @pytest.mark.parametrize(
     "registry,changes", [(V2, {}), (LEGACY, NOTIFICATIONS), (V2, NOTIFICATIONS)]
 )
