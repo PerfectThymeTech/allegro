@@ -55,8 +55,10 @@ Merge `main` again before the last push.
   names for the chart and rows, 320 px, and an unchanged number of runtime reads. The whole
   journey waits for what the page shows, never for a number of milliseconds, so replace its
   two existing waits: compare the reads after the refreshed values show, or wait for the
-  count itself where a failed refresh changes nothing on the page, and prove that a hidden
-  page read nothing by the count after it is visible again. Describe the cards in
+  count itself where a failed refresh changes nothing on the page. For the hidden page, let
+  the refresh fall due, choose another range while still hidden, and count only that
+  range's reads once its values show: ranges are read in turn, so an unwanted refresh would
+  be counted by then. Check the refresh on return separately. Describe the cards in
   `docs/management-frontend.md`, with one sentence that a conversation handed back and ended
   at routing counts in both rows, and the tests in `docs/testing.md`. Compare the page with
   the issue's images in both themes per [quickstart](quickstart.md).

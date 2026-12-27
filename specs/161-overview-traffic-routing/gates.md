@@ -7,7 +7,7 @@ clarify_rounds: 1
 plan: done
 tasks: done
 analyze: in-progress
-analyze_passes: 1
+analyze_passes: 2
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -57,3 +57,5 @@ as a person's answer or approval.
 - 2026-12-27 — agent decision Q5 (F4, MEDIUM): replace the two existing millisecond waits of the extended journey — the reply for the plan rules them out for browser tests
 - 2026-12-27 — agent decision Q6 (F5, LOW): T002 also adapts the reader in the state tests — the changed return value would otherwise break the quick check
 - 2026-12-27 — tasks rechecked against the changed plan: T001 to T003 keep their IDs and scope
+- 2026-12-27 — analyze pass 2 at 3d2cd18: F1 to F5 resolved, also according to the independent review; 1 new finding, F6
+- 2026-12-27 — agent decision Q7 (F6, MEDIUM): prove that a hidden page reads nothing by choosing another range while it is hidden — a count taken after the page is visible again would miss an unwanted refresh, because its result is kept
