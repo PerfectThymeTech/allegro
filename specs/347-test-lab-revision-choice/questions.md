@@ -1,103 +1,87 @@
 ---
 feature: 347-test-lab-revision-choice
-gate: clarify
-round: 1
-status: answered
-presentation_id: P347-1
+gate: analyze
+round: 2
+status: open
+presentation_id: P347-2
 ---
 
-# Open questions: clarify round 1
+# Open questions: analyze round 2
 
-All four are answered. The answers and their source are in the [spec](spec.md#clarifications).
+One decision is open. Answer it from any device:
 
-## Q1: What testers see about earlier revisions
+- **On the pull request**, with one comment: `@copilot P347-2 Q10: A`
+- **In a live agent session**, in chat.
 
-**Question:** What may a tester without the editor role see about earlier revisions in the list?
+`Q10: yes` accepts the recommendation. A short answer of up to ten words also works.
+Approval to implement and the later date for the reviews are asked separately, after
+this answer.
 
-Why it matters: Until now these testers learn only the number of the live revision, so this widens what they can see.
+## Ready
 
-**Recommended:** Option A: This is enough to find the revision from before a problem appeared. It names no colleague and no agent.
+## Q10: Tools in a test
 
-| Option | Description |
-| --- | --- |
-| A | Number and publish date |
-| B | Number, publish date and who published it |
-| C | Number only |
+**Question:** Which tools may a test on a draft or an earlier revision use? (F1, HIGH)
 
-Depends on: none. Covers: [FR-001](spec.md#functional-requirements).
-Scope: Revision list for testers without the editor role.
-Premises: Editors see the same list as on Releases, with title and author. Release notes and titles stay with editors, as #166 requires.
-Consequences: Decides which fields the server sends to these testers.
+Why it matters: the documents contradict each other. The spec promises that an earlier
+revision is tested exactly as published, except for blocked tools. The plan keeps
+today's server rule, which also refuses a tool that the live revision doesn't allow for
+that agent. This also limits drafts: a tool that is new in a draft doesn't run in its test.
 
-## Q2: Drafts behind the live revision
-
-**Question:** May an editor test a draft that a publish would still stop because someone else has published since, or because changed platform rules aren't confirmed yet?
-
-Why it matters: A publish refuses both cases, but neither says that the draft itself is wrong.
-
-**Recommended:** Option A: Both steps protect callers, and a test reaches none. All content checks still apply, so a draft with real problems is refused.
+**Recommended:** Option A: A test then never reaches a real service that isn't allowed live. The price is that a new tool can't be tried before it is published, and a removed tool can't be tested again.
 
 | Option | Description |
 | --- | --- |
-| A | Yes. The page notes that the draft is behind live or changes platform rules |
-| B | No. Exactly as for a publish: update the draft and confirm the rules first |
+| A | Only tools that both the tested revision and the live revision allow. The server rule stays. FR-006, SC-001, the page and the guide say so. |
+| B | An earlier revision may also use tools that live no longer allows. A draft follows A. The server's tool rule changes for these tests. |
+| C | The tested revision alone decides, also for a draft. An unpublished draft could then call real services. |
+| Short | Your own resolution (10 words or fewer) |
 
-Depends on: none. Covers: [FR-004](spec.md#functional-requirements).
-Scope: Checks before a test on a draft.
-Premises: The issue asks for the same rules as a publish. The copy holds the draft as it is, without newer live changes.
-Consequences: With A, a passed test doesn't mean the draft can be published right away.
+Depends on: none. Covers: F1, [FR-006 and SC-001](spec.md#functional-requirements),
+[plan, Tools](plan.md#tools).
+Scope: Tool calls in tests on a draft or an earlier revision.
+Premises: The existing server rule runs a tool only if both the session's own revision and the live revision allow it for that agent, and it isn't blocked. FR-006 promises that an earlier revision is tested exactly as published, except for blocked tools. The issue decides only that blocked tools stay blocked.
+Consequences: Decides whether FR-006 and SC-001 or the server's tool rule changes. After the answer, the spec, plan and tasks are
+updated and checked again.
 
-## Q3: Earlier revisions that fail today's checks
+## Blocked
 
-**Question:** What happens when an earlier revision no longer passes today's checks, for example because a tool or voice is no longer approved?
+None.
 
-Why it matters: Some old revisions can't then be tested, but no test runs on something that isn't approved any more.
+## Settled
 
-**Recommended:** Option A: It keeps today's safety rules for every test. Restoring an earlier revision into a draft already works this way.
+- **Clarify Q1 to Q4** (P347-1): the [answers](spec.md#clarifications) and their source
+  are in the spec.
+- **Q5 to Q9** were settled by the agent for findings F2 to F6 of pass 1. The
+  [ledger](gates.md) has each choice with its reason, and the approval question will list
+  them again.
 
-| Option | Description |
-| --- | --- |
-| A | The test is refused, and the page says that this revision can no longer be tested |
-| B | The test runs with a warning, and only blocked tools stay blocked |
+## Presentation and scan
 
-Depends on: none. Covers: [FR-006](spec.md#functional-requirements).
-Scope: Tests on earlier published revisions.
-Premises: Blocked tools stay blocked in both options. Published revisions never change.
-Consequences: Decides whether every earlier revision can be tested. With A, editors also see the reasons.
-
-## Q4: Outcome in the audit record
-
-**Question:** What should the outcome in the audit record of such a test cover?
-
-Why it matters: The record must exist before the test starts, so it can't yet say how the test ended.
-
-**Recommended:** Option A: It shows who tried what and whether it was allowed. Only one write can fail, and it happens before the test.
-
-| Option | Description |
-| --- | --- |
-| A | One record per request: allowed or refused, with a reason code |
-| B | As A, plus a second record when the session ends, with how it ended |
-
-Depends on: none. Covers: [FR-012](spec.md#functional-requirements).
-Scope: Audit of tests on a draft or an earlier revision.
-Premises: A test doesn't start when its record can't be written. Records hold no configuration text.
-Consequences: With A, a refusal by the conversation service after the allowed record shows only in the logs, by id. With B, a crash can leave the second record missing.
-
-# Record
-
-The list as published. Agents use it to match answers.
+Agents use these records to match the answer.
 
 ```json
 {
-  "gate": "clarify",
-  "revision": "commit:8e8ec3dcd1e9be6677a918319005192bb9556e76",
-  "presentation_id": "P347-1",
+  "gate": "analyze",
+  "revision": "commit:180cc84beef741cb8b8b07a62332aeaeea980254",
+  "presentation_id": "P347-2",
   "ready_ids": [
-    "Q1",
-    "Q2",
-    "Q3",
-    "Q4"
+    "Q10"
   ],
-  "prior_ids": []
+  "prior_ids": [
+    "P347-1"
+  ]
+}
+```
+
+```json
+{
+  "scan": {
+    "revision": "commit:180cc84beef741cb8b8b07a62332aeaeea980254",
+    "pass": 2,
+    "finding_ids": [
+      "F1"
+    ]
+  }
 }
 ```

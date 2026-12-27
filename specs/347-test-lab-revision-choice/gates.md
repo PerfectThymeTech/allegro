@@ -1,13 +1,13 @@
 ---
 feature: 347-test-lab-revision-choice
 issue: 347
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 1
 plan: done
 tasks: done
 analyze: in-progress
-analyze_passes: 1
+analyze_passes: 2
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -56,3 +56,4 @@ as a person's answer or approval.
 - 2026-12-27 — agent decision Q8 (F5, LOW): T004 adds the page's note on which tools a test can use — the plan promised it but no task built it
 - 2026-12-27 — agent decision Q9 (F6, LOW): the plan's file list names mgmt/page_registry.py — T004 already changes it
 - 2026-12-27 — tasks redone for Q5 to Q9; also completed two references found on the way: T005 cites each field of the frozen copy, and T004 names FR-010's clear message
+- 2026-12-27 — analyze pass 2 of 180cc84: Q5 to Q9 hold, 1 finding(s) posted as questions (F1 HIGH as Q10, P347-2)
