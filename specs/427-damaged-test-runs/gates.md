@@ -1,12 +1,12 @@
 ---
 feature: 427-damaged-test-runs
 issue: 427
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 0
 plan: done
 tasks: done
-analyze: in-progress
+analyze: passed
 analyze_passes: 2
 accepted_risks: 0
 approval: pending
@@ -48,3 +48,5 @@ as a person's answer or approval.
 - 2026-12-27 — agent decision Q1 (F1, MEDIUM): explain the lightweight track in the plan — the spec also names two requirements of spec 139, but it is one fault, and the gates ask for no research or data model
 - 2026-12-27 — agent decision Q2 (F2, LOW): write out the three paths in the check of T002 — a placeholder can't be run
 - 2026-12-27 — agent decision Q3 (F3, LOW): name the existing outage tests for FR-005 in T002 — the behavior is already tested and the code stays as it is
+- 2026-12-27 — analyze passed after 2 pass(es); waiting for approval
+- 2026-12-27 — approval requested as Q4 for the design at 04cf4f91
