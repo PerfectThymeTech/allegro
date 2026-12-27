@@ -34,7 +34,9 @@ Merge groups also require QUEUE_ENTRIES, QUEUE_BASE_REF, QUEUE_PR and
 APPROVAL_HISTORY (the pull request's own head, set only in the merge queue)
 from the live queue and event. COPILOT_REVIEWS and PR_EVENTS (JSON Lines
 files with all reviews and events of the pull request) and BASE_REF (its base
-branch), optional GITHUB_STEP_SUMMARY and GITHUB_OUTPUT.
+branch), optional GITHUB_STEP_SUMMARY and GITHUB_OUTPUT. Outside the merge
+queue, the fetched tip of BASE_REF replaces BASE_SHA: GitHub stores the base
+when the branch is pushed, so it can predate commits that are on both branches.
 """
 
 from __future__ import annotations
@@ -519,6 +521,15 @@ def main() -> int:
                     print(output, *drift, sep="\n", file=sys.stderr)
                     return 1
     else:
+        # Only an older copy of the workflow passes no branch.
+        if branch := os.environ.get("BASE_REF"):
+            base = (_git("rev-parse", "--verify", "--quiet", f"refs/remotes/origin/{branch}^{{commit}}") or "").strip()
+            if not base:
+                # The stored base could hide that a changed feature already existed, so don't fall back to it.
+                print(f"::error::Can't read the current commit of `{branch}`, which this pull request is compared with. "
+                      "Rerun this check.")
+                return 1
+            os.environ["BASE_SHA"] = base  # for gates.py
         paths = listed_files(listed) if listed else changed_files(base, head)
     result = evaluate(paths, draft, exempt, closes, existed_at(base),
                       unresolved=int(os.environ.get("UNRESOLVED_THREADS") or 0),

@@ -100,6 +100,12 @@ changelog. Harness pull requests (`sdd:exempt`) add a line under
   Copilot closed as "won't fix" waits for a person. Open feature pull requests
   need the new `main` merged into them
   ([upgrade notes](docs/versioning.md#210-to-220)).
+- Upgraded from 2.2.0 to
+  [agentic-engineering 2.2.1](https://github.com/PerfectThymeTech/agentic-engineering/releases/tag/v2.2.1)
+  ([#232](https://github.com/PerfectThymeTech/allegro/issues/232)).
+  `SDD gates` no longer counts features that are already on `main` as part of
+  a pull request. Open pull requests need no update for this, unless they
+  change `tooling/ci/` ([upgrade notes](docs/versioning.md#220-to-221)).
 
 ### Changed (Allegro differences from the template)
 
