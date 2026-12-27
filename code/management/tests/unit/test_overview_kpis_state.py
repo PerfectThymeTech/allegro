@@ -67,7 +67,7 @@ class Reader:
 def result(key, total, seconds=60):
     current, earlier = periods(key, NOON)
     rows = (answer(current.params, (total, 4, 3)), answer(earlier.params, (10, 4, 2)))
-    return figures(key, NOON, *rows), seconds
+    return figures(key, NOON, *rows), rows[0], seconds
 
 
 @pytest.fixture

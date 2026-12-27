@@ -67,3 +67,5 @@ as a person's answer or approval.
 - 2026-12-27 — scope compared before implementation: issue 161, the approved design at f1ab1dd and the diff are unchanged, main has no new commits
 - 2026-12-27 — T001 finished: the chart takes its points from page state; the state holds one nested area value with ticks, times and points instead of three separate fields, and text and summary as own fields, same values as planned; the import in test_charts.py changed, its existing cases did not
 - 2026-12-27 — T001 checks: test_charts.py failed on the old code and passes with 137 tests, ci.py quick for backend and management, and the browser tests of the gallery and the Overview; the first browser run failed because this sandbox had no Chromium, which was then installed with the command ci.py uses
+- 2026-12-27 — scope compared before T002: issue 161, the approved design at f1ab1dd and the full diff agree; no new endpoint, stored data, setting or dependency
+- 2026-12-27 — T002 checks: the changed test files, the management part of ci.py quick and the browser tests of the Overview pass; the backend part of ci.py quick was not repeated because no task changes the backend

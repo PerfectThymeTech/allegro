@@ -17,7 +17,7 @@ Merge `main` again before the last push.
   Update the component text in `docs/management-frontend.md`.
   Check: `uv run --project code/tools --no-sync python code/tools/scripts/ci.py quick`
   passes; the new cases fail before the change.
-- [ ] T002 [US2] Add `management_app/services/overview_traffic.py` with the chart, the
+- [X] T002 [US2] Add `management_app/services/overview_traffic.py` with the chart, the
   shares, the names and the role check per [data-model.md](data-model.md) (FR-002 to
   FR-007, FR-009, FR-011), and compose it for v2 in `management_app/composition.py`. Let
   `read` in `management_app/services/overview_kpis.py` also return the accepted answer of

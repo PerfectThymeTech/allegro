@@ -53,7 +53,7 @@ async def _read(page: Any, *, announce: bool) -> AsyncIterator[Any]:
         if announce:
             page._clear()
     try:
-        found, seconds = await _reader().read(session.session_id, session.client_token, key)
+        found, _, seconds = await _reader().read(session.session_id, session.client_token, key)
     except Exception:
         found, seconds = None, KEEP_SECONDS
     async with page:

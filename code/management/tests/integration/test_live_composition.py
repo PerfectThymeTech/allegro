@@ -783,13 +783,14 @@ def test_the_reviewed_settings_compose_the_live_app_and_the_runtime_identity_is_
 
 
 @pytest.mark.parametrize("registry", [LEGACY, V2])
-def test_only_the_v2_shell_composes_the_reader_of_the_overview_figures(monkeypatch, registry):
+def test_only_the_v2_shell_composes_the_services_of_the_overview_cards(monkeypatch, registry):
     settings = settings_for(monkeypatch, INT_SHELL if registry.v2 else {})
 
     async def scenario() -> None:
         managed = await compose(settings, registry=registry)
         async with lifecycle(managed.api, settings):
-            assert hasattr(managed.api.state, "overview_kpis") is registry.v2
+            for name in ("overview_kpis", "overview_traffic"):
+                assert hasattr(managed.api.state, name) is registry.v2
 
     asyncio.run(scenario())
 
