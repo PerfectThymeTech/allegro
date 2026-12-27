@@ -1,7 +1,7 @@
 ---
 feature: 427-damaged-test-runs
 issue: 427
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 0
 plan: done
@@ -9,8 +9,8 @@ tasks: done
 analyze: passed
 analyze_passes: 2
 accepted_risks: 0
-approval: pending
-approved_by:
+approval: approved
+approved_by: marvinbuss
 implement: pending
 converge: pending
 converge_passes: 0
@@ -50,3 +50,5 @@ as a person's answer or approval.
 - 2026-12-27 — agent decision Q3 (F3, LOW): name the existing outage tests for FR-005 in T002 — the behavior is already tested and the code stays as it is
 - 2026-12-27 — analyze passed after 2 pass(es); waiting for approval
 - 2026-12-27 — approval requested as Q4 for the design at 04cf4f91
+- 2026-12-27 — approved for implementation by @marvinbuss's account [Q4: A](https://github.com/PerfectThymeTech/allegro/pull/434#issuecomment-8117124946) at 04cf4f91: spec, plan and T001-T002, including agent decisions Q1-Q3. Decided by Copilot under his [standing instruction](https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685); not a personal decision by him. No merge.
+- 2026-12-27 — scope reassessed at the resume: issue #427, FR-007 of spec 126, FR-013 and SC-001 of spec 139 and the design are unchanged since 04cf4f91; main has nothing new since the last merge, and the diff holds the fix, its tests, two lines in docs/architecture.md and this feature's artifacts. No gate reopens.
