@@ -7,7 +7,7 @@ clarify_rounds: 1
 plan: done
 tasks: done
 analyze: in-progress
-analyze_passes: 0
+analyze_passes: 2
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -52,3 +52,13 @@ as a person's answer or approval.
 - 2026-12-27 — agent decision Q8: runs without remembered judges are not scored — no environment has any
 - 2026-12-27 — clarify passed after 1 round(s); fresh scan found no remaining questions
 - 2026-12-27 — plan and tasks written: 11 tasks; agent decision (visual): Try it as third column, one diagram — as in the spec
+- 2026-12-27 — analyze pass 1 (scan of 430ffe7, F1-F8): 0 CRITICAL, 0 HIGH, 6 MEDIUM, 2 LOW; an independent agent read the design against the code; no fix changes the spec
+- 2026-12-27 — agent decision Q9 (F1, MEDIUM): failedCallsFail is written only when it is off — a written default would make every older Tool use judge unreadable
+- 2026-12-27 — agent decision Q10 (F2, F3, MEDIUM): tasks reordered to T001-T010, each new module is used in the push that adds it, route inventory and metric route ship with the endpoint — otherwise four pushes fail CI
+- 2026-12-27 — agent decision Q11 (F4, MEDIUM): a shortened history also gives Error for Correct handover — the messages that number the turns are gone, and FR-004 says so
+- 2026-12-27 — agent decision Q12 (F5, LOW): one server limit of 65 seconds for a whole try — nothing enforced SC-004
+- 2026-12-27 — agent decision Q13 (F6, MEDIUM): score each conversation as soon as it has finished — int keeps text conversations for 1 day, not the 30 days that Q1 was asked with; Q1's answer still works, and the approval question names the difference
+- 2026-12-27 — agent decision Q14 (F7, F8, LOW): rules always answer Pass or Fail, errors use the runtime's usual form — both follow what the code does today
+- 2026-12-27 — plan changed by Q9-Q14: tasks, analyze and approval reopened, tasks rewritten to match
+- 2026-12-27 — analyze pass 2 (F9): 0 CRITICAL, 0 HIGH, 0 MEDIUM, 1 LOW; all files, requirements, tasks and planned pushes checked again
+- 2026-12-27 — agent decision Q15 (F9, LOW): the coverage table names only T006 for FR-011 — only the background task recovers missing results

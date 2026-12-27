@@ -22,7 +22,7 @@ Rollout: deploy the runtime first, then the management app, then switch the sett
 
 Success and failure checks: tests prove that without the setting no container is opened, no task starts, no permit for judging is signed, Try it is missing and the fingerprint is unchanged; that the endpoint refuses a missing, expired, reused or foreign permit before it reads anything; and that today's permits stay byte for byte the same.
 
-Recovery: remove the setting and restore the reviewed fingerprint from before. Missing results are made up if the setting returns within 30 days; after that, judges that need the trace give Error. Switch the setting off before reverting the code, because the older app can't read runs and Tool use judges with the new fields.
+Recovery: remove the setting and restore the reviewed fingerprint from before. Missing results are made up when the setting returns; judges that need the trace give Error if the runtime has deleted the conversation by then. Switch the setting off before reverting the code, because the older app can't read runs with the new fields or a Tool use judge whose switch is off.
 
 ## Technical Context
 
@@ -66,8 +66,11 @@ Checked before and after design; no violation.
 The rules need the endpoint, because only the runtime has their data (Q1). Not applicable doesn't.
 The [contract](contracts/judge-endpoint.md) describes the endpoint and the permit.
 
-**Transcript without trace**: a judge that reads only the transcript or the case still works after 30
-days, because the run keeps the answers and the dataset version the texts of the caller.
+**How long the trace exists**: the runtime deletes a text conversation some time after its last turn.
+Terraform sets 1 day (`text_history_ttl`, 86,400 seconds), and `int` doesn't change that; the runtime's own default
+is 30 days. This feature changes neither. So scoring starts right after each conversation, and in Try it
+a judge that needs the trace gives Error for an older one. A judge that reads only the transcript or the
+case always works, because the run keeps the answers and the dataset version the texts of the caller.
 
 ### In the runtime
 
@@ -97,12 +100,13 @@ days, because the run keeps the answers and the dataset version the texts of the
 
    | Rule | Pass | Fail names | Error |
    | --- | --- | --- | --- |
-   | Correct handover | the expected agent spoke or got a handover, and at most the allowed number was applied | the first handover too many, else the last turn | the conversation is gone |
+   | Correct handover | the expected agent spoke or got a handover, and at most the allowed number was applied | the first handover too many, else the last turn | the conversation is gone or was shortened |
    | Tool use | every call was in the list for its agent and, with the switch on, none has a result that starts with `failed:` | the first bad call | the conversation is gone or was shortened |
 
-   The runtime shortens long histories. That can drop tool calls but keeps handovers. So Tool use and
-   model judges that read the trace give Error then, and Correct handover still works. The progress
-   message of an agent is a built-in, reads nothing and isn't counted as a tool.
+   Rules always answer Pass or Fail, whatever scale is stored with them. The runtime shortens long
+   histories. That can drop tool calls and the messages that number the turns, so both rules and model
+   judges that read the trace give Error then. The progress message of an agent is a built-in, reads
+   nothing and isn't counted as a tool.
 
 ### In the management app
 
@@ -111,13 +115,14 @@ datasets. An item's judges are therefore fixed.
 
 **Background task** (`services/judging.py`), beside the engine's task and started the same way:
 
-1. Take the oldest ended run with remembered judges and without `judgedAt`.
+1. Look every 5 seconds for runs with remembered judges and without `judgedAt`, the oldest first.
 2. For each finished item and judge, skip results that exist. That is the whole recovery: there is no
-   other list of open work.
+   other list of open work. A run that is still going on gives its finished items.
 3. Get the result and create it under its fixed ID. If it exists already, keep the stored one.
-4. When none is missing, set `judgedAt` and write the log line.
+4. When the run has ended and none is missing, set `judgedAt` and write the log line.
 
-It starts when the run has ended, so it never competes with the engine for the run document.
+Results are documents of their own. The task writes to the run only after it has ended, so it never
+competes with the engine for the run document.
 
 **Two at a time**. One gate with two places covers the background work and tries. Background work
 takes a place only when no try waits.
@@ -131,13 +136,14 @@ takes a place only when no try waits.
 | `trace_gone`, `trace_shortened`, `too_long` | Error with this reason, at once |
 | Any other refusal | Error `refused` |
 
-The 60 minutes belong to the task, not to each judge, so an outage doesn't cost 60 minutes for every
-result. After them each open result gets one attempt until one succeeds. A storage failure stores
+The 60 minutes count only while a call waits. They belong to the task, not to each judge, so an
+outage doesn't cost 60 minutes for every result. After them each open result gets one attempt until one succeeds. A storage failure stores
 nothing and is tried again with the same pauses.
 
 **Try it** (`state/judge_try.py`, `components/judge_try.py`). The server checks the role, takes the
 judge from the editor's state, validates it like a save, and uses the same function as the background
-task, without storing. The busy answer is shown at once instead of waiting. The limit of 10 a minute
+task, without storing. The busy answer is shown at once instead of waiting. The whole try, with both
+requests, ends after 65 seconds on the server with a clear refusal (SC-004). The limit of 10 a minute
 is kept in memory per user ID, which is enough with one instance; a restart forgets it.
 
 **Reading results**. `results(actor, run, item)` for editors and testers. No page calls it yet (Q4).
@@ -153,7 +159,8 @@ that is **10,000 model calls, or 20,000 if every first answer is unusable**. Wit
 (three such judges) it is 600, at most 1,200. Rules and Not applicable need none.
 
 Two at a time and about 4 seconds each, an assumption, the largest run takes 5 to 6 hours and the
-starter set about 20 minutes. A call whose connection breaks, or that a restart interrupts, is made
+starter set about 20 minutes. If several of the largest runs wait at once, the last conversations can
+expire before their turn; judges that need the trace then give Error. A call whose connection breaks, or that a restart interrupts, is made
 again and comes on top. There is no cost limit beyond these numbers; costs are out of scope.
 
 ### Page
@@ -179,7 +186,8 @@ Diagram index: The flow goes under "Evaluation module" in `docs/architecture.md`
 | Someone else reaches the endpoint | Sign-in of the management app, a permit bound to one request, and only run conversations can be read |
 | Judging slows down people | Two calls at most, none while all slots are taken, and a pause after a 429. The model's quota is shared, so a call that began earlier can still take a part of it |
 | Two instances overlap during a deployment | The same result can be asked for twice, but its ID exists once. The first one stays |
-| Many judges make runs take hours | The numbers above are in the documentation. Nothing waits for them before #169 |
+| Many judges make scoring take hours | The numbers above are in the documentation. Nothing waits for them before #169 |
+| The trace is gone after 1 day | Scoring follows each conversation at once. After an outage of a day, these judges give Error. A longer time is a setting that exists already, and a privacy decision for #273 |
 | A judge or case version can't be read | Error `refused` for this result; the others continue |
 
 **Deferral, asked with the approval**: the independent security review of the endpoint and its permit,
@@ -201,13 +209,14 @@ code/backend/src/caller_runtime/
 ├── services/judging.py            new: limits, reading the conversation, rule or model
 ├── api/judge.py                   new: the endpoint
 ├── adapters/identity.py           check of the judging permit
+├── metrics.py                     the new path
 └── composition.py                 wiring
 code/management/management_app/
 ├── models/judging.py              new: request, result, remembered judge
 ├── adapters/judge_client.py       new: permit and request
 ├── services/judging.py            new: scoring, background task, tries, reading
 ├── state/judge_try.py, components/judge_try.py   new: the card
-├── models/evaluation.py           one field of Tool use
+├── models/evaluation.py           one field of Tool use, written only when it is off
 ├── models/evaluation_runs.py, services/evaluation_runs.py, adapters/evaluation_run_store.py
 ├── state/judges.py, pages/judges.py
 └── composition.py                 wiring

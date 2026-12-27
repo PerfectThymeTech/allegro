@@ -46,7 +46,7 @@ Unknown fields are refused. The runtime adds the trace itself.
 
 ## Refusals
 
-A body with one `code` and nothing else:
+The body has the runtime's usual form and nothing else, for example `{"error": {"code": "trace_gone"}}`:
 
 | Status | Code | Meaning |
 | --- | --- | --- |
@@ -54,7 +54,7 @@ A body with one `code` and nothing else:
 | 401 | `unauthorized` | No valid sign-in |
 | 403 | `invalid_permit` | Permit missing, expired, used, for another body or of another kind |
 | 413 | `too_long` | Over 1 MiB, or over the model's input limit |
-| 409 | `trace_gone`, `trace_shortened` | The conversation has expired, or its tool calls were shortened away |
+| 409 | `trace_gone`, `trace_shortened` | The conversation has expired, or its older entries were shortened away |
 | 502 | `unusable_answer` | The model's answer isn't in the format, or it took over 30 seconds |
 | 503 | `capacity_unavailable` | Two requests run already, no conversation slot is free, or the model answered 429 |
 | 503 | `upstream_unavailable` | Storage or model can't be reached |

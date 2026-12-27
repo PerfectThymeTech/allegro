@@ -32,21 +32,24 @@ as passed or failed.
 
 ```mermaid
 stateDiagram-v2
-    [*] --> missing: run ended, conversation finished
+    [*] --> missing: conversation finished
     missing --> stored: verdict, not applicable or error
     stored --> [*]: never changes
 ```
 
 ## Tool use judge, one new field
 
-`failedCallsFail`, true or false. Missing means true, so stored judges keep their rule (Q3).
+`failedCallsFail`, true or false. Missing means true, so stored judges keep their rule (Q3). True is
+never written: a stored judge must equal its own parsed form, and so older ones stay readable.
+
+Rules may be stored with the 1 to 5 scale, but always answer `pass` or `fail`.
 
 ## Personal data
 
 A result has no name and no user ID. The reason can repeat made-up text. Editors and testers can read
 it. There is no expiry until #273 sets one. Tries and their limit are only in memory.
 
-Integrity: a result is only created, never replaced, and its fixed ID makes a second one impossible. Its fields are checked against each other when written and when read; an invalid document gives `unavailable`. `judgedAt` is set on condition of the run's ETag, and only after every expected result exists.
+Integrity: a result is only created, never replaced, and its fixed ID makes a second one impossible. Its fields are checked against each other when written and when read; an invalid document gives `unavailable`. `judgedAt` is set on condition of the run's ETag, and only after the run has ended and every expected result exists.
 
 Transition: no migration. Stored runs and judges without the new fields stay valid. An older app can't read documents with them, so the setting goes off before a rollback. No environment has such documents, because the setting isn't set anywhere.
 
