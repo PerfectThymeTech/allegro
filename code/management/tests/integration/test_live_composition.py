@@ -938,6 +938,52 @@ def test_a_private_key_that_is_not_rsa_stops_the_start_with_key_invalid(
     assert all(client.closed == 1 for client in Cosmos.created)
 
 
+@pytest.mark.parametrize("v2", [False, True])
+def test_only_console_v2_offers_a_voice_and_names_the_conversation(monkeypatch, v2):
+    from management_app.adapters.runtime_status_client import RuntimeStatusClient
+    from management_app.adapters.test_session_client import TestSessionClient
+    from management_app.security import Principal
+
+    settings = settings_for(monkeypatch, INT_SHELL if v2 else {})
+    read = AsyncMock(return_value={"supportedVoices": [{"id": "marin"}]})
+    monkeypatch.setattr(RuntimeStatusClient, "fetch", read)
+
+    async def scenario():
+        with patch(
+            "management_app.composition.TestSessionClient", side_effect=TestSessionClient
+        ) as relay:
+            managed = await compose(settings, registry=V2 if v2 else RELEASE)
+        async with lifecycle(managed.api, settings):
+            assert relay.call_args.kwargs["v2"] is v2
+            identity = managed.api.state.management_identity
+            roles = "Caller.Editor", "Caller.Tester"
+            ticket = identity.sessions.issue(
+                Principal(str(uuid4()), TENANT, int(time.time()) + 300, roles)
+            )
+            origin = identity.policy.origin
+            headers = {
+                "Cookie": f"{identity.cookie_name}={ticket.cookie}",
+                "Origin": origin,
+                "X-CSRF-Token": ticket.csrf,
+            }
+            async with httpx.AsyncClient(
+                transport=httpx.ASGITransport(app=managed.asgi), base_url=origin
+            ) as http:
+
+                async def start(**voice):
+                    body = {"mode": "speech", "requestId": uuid4().hex} | voice
+                    return await http.post("/v1/console/tickets", json=body, headers=headers)
+
+                assert (await start()).status_code == 200
+                read.assert_not_awaited()
+                response = await start(voice="marin")
+                assert response.status_code == (200 if v2 else 503)
+                assert v2 or response.json()["code"] == "test_unavailable"
+                assert read.await_count == int(v2)
+
+    asyncio.run(scenario())
+
+
 def test_only_the_v2_shell_asks_for_turn_timing(monkeypatch):
     from management_app import composition
 
@@ -964,14 +1010,14 @@ def test_only_the_v2_shell_asks_for_turn_timing(monkeypatch):
         registry = V2 if shell is INT_SHELL else RELEASE
         asyncio.run(compose(settings_for(monkeypatch, shell), registry=registry))
         browser, requests, _tokens = run_text_session(
-            handler, ["Synthetic question"], turn_timing=options["turn_timing"]
+            handler, ["Synthetic question"], v2=options["v2"]
         )
         assert len(browser.opened) == len(requests) == 1
         for request in browser.opened + requests:
             body = json.loads(request.content)
             assert body.get("settings") == settings and ("settings" in body) is bool(settings)
         client, socket, _runtime, permit, _credentials, sent, *_rest = build_active_relay_case(
-            turn_timing=options["turn_timing"]
+            v2=options["v2"]
         )
         run_relay(client, socket, permit)
         start = json.loads(sent[0])

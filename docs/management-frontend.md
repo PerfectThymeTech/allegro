@@ -829,6 +829,9 @@ flowchart TD
     Live -->|New session| Choose[Choose channel and confirm]
     Choose -->|Cancel or Escape| Live
     Choose -->|Confirm| Stop[Stop media and await cleanup]
+    Live -->|Another voice in a voice session| Restart[Ask to restart]
+    Restart -->|Cancel or Escape| Live
+    Restart -->|Confirm| Stop
     Live -->|End| Stop
     Stop -->|Confirmed normal end| Review[Read-only thread]
     Stop -->|Confirmed replacement| Fresh[Clear view and start fresh]
@@ -837,14 +840,34 @@ flowchart TD
     Stop -->|Missing receipt| Pending[No automatic restart]
 ```
 
+**Voice** in the header is `components/lab_voice.py` with the state in
+`state/test_session.py`. `LabServices` reads the published revision and the voice
+catalog on the server when the page opens, when a test begins and after it ends. It
+first applies the rule of the test itself (`require_tester`), so whoever may not test
+gets nothing. An editor gets the name of the published voice and its mark in the list. A tester without
+the editor role gets neither, only “Published voice” as the first entry. The choice
+lives in the page's state until it is changed or the page is left or reloaded. A
+refresh keeps it, also when that voice becomes the published one. While the catalog
+can't be read it isn't used, and it is dropped with a message only when a readable
+catalog no longer has the voice. The browser sends it with the next voice ticket, and the server
+[signs it into the start permit](conversation-endpoints.md). It never reaches the
+configuration, another session or a caller. A confirmed restart ends the session
+once; the next one needs a fresh press of the microphone.
+
+The **Session** tab is `components/lab_session.py`. Its facts come from the revision
+the session is pinned to, read by id, and not from a newer published one. The server
+reduces the revision to what the role may see before it reaches the page's state. The
+conversation id is part of `ConsoleSnapshot`: a voice session's own id, or the one text
+gets with its first turn. A revision that can't be read shows “Not available”.
+
 One browser engine owns the channel, clock, draft, media and thread. Reflex
 receives only the mode and bounded control metadata. Without a display name
 already authorized for the pinned revision and current agent, the bar,
-bubbles and announcements say “Agent”, never an ID. The page gets no names
-yet, so everyone sees “Agent” until
-[#142](https://github.com/PerfectThymeTech/allegro/issues/142). A handover updates
-**Now with** and turns an unfinished reply's earlier name neutral, without a
-handover row. The streaming region is not live; a separate
+bubbles and announcements say “Agent”, never an ID. The server sends the names
+of the running revision's agents to editors only; other testers get none. A name
+that arrives late is added to earlier bubbles, and all names go with the editor
+role. A handover updates **Now with** and turns an unfinished reply's earlier name
+neutral, without a handover row. The streaming region is not live; a separate
 polite region announces each completed turn once. For example, “Your balance”
 at 0 ms and “is zero” at 500 ms produce one announcement at 1500 ms unless
 the speaker changes or the session ends sooner. Later words start a new row.
