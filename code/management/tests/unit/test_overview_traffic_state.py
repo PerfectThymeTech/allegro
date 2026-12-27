@@ -33,6 +33,8 @@ class Host:
 
     def __init__(self):
         self.reads, self.lookups, self.tasks = [], [], []
+        # The chart's text at the moment when each script is sent.
+        self.charts = []
         self.allowed = True
 
     def authorize(self, *_):
@@ -66,7 +68,11 @@ class Host:
                 page.range = key
 
         async def run():
-            return [sent async for sent in event.fn(page)]
+            scripts = []
+            async for sent in event.fn(page):
+                scripts.append(sent)
+                self.charts.append((await self.cards()).summary.partition(":")[0])
+            return scripts
 
         self.tasks.append(asyncio.create_task(run()))
         await settle()
@@ -235,6 +241,27 @@ def test_a_refresh_is_silent_and_a_failed_lookup_leaves_the_chart(scenario):
     scenario(steps)
 
 
+@pytest.mark.parametrize("during", ["read", "lookup"])
+def test_a_refresh_that_overtakes_a_load_announces_in_its_place(scenario, during):
+    async def steps(host):
+        await host.start()
+        if during == "lookup":
+            await host.found(0, "24h", 11)
+        await host.start(OverviewKpiState.refresh)
+        await host.found(1, "24h", 12)
+        await host.named(-1)
+        if during == "read":
+            await host.found(0, "24h", 11)
+        else:
+            await host.named(0)
+        assert (await host.shown(), await host.figures()) == (ready(12), ("12", "75%", "", False))
+        page = await host.state(OverviewKpiState)
+        assert "Conversations today: 12," in page.announcement
+        assert "peak 12 at 00:00" in (await host.cards()).announcement
+
+    scenario(steps)
+
+
 @pytest.mark.parametrize("ends", ["empty", "failure"])
 def test_a_refresh_without_a_chart_moves_the_focus_from_show_data_to_the_card(scenario, ends):
     async def steps(host):
@@ -252,5 +279,6 @@ def test_a_refresh_without_a_chart_moves_the_focus_from_show_data_to_the_card(sc
         (moved,) = host.tasks[1].result()
         assert "#overview-traffic" in str(moved)
         assert "#overview-routing" not in str(moved)
+        assert host.charts == ["11 conversations"], "the focus moves while the chart is there"
 
     scenario(steps)

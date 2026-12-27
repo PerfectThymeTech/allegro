@@ -54,7 +54,10 @@ async def _read(page: Any, *, announce: bool) -> AsyncIterator[Any]:
         key, session = page.range, page.router.session
         if announce:
             page._clear()
-        number = (await page.get_state(OverviewTrafficState))._begin(clear=announce)
+        cards = await page.get_state(OverviewTrafficState)
+        number = cards._begin(clear=announce)
+        # A refresh that overtakes a load announces the result in its place.
+        announce = announce or cards.shown_for != key
     who = (session.session_id, session.client_token)
     try:
         found, answer, seconds = await _reader().read(*who, key)
