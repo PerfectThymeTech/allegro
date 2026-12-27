@@ -43,10 +43,9 @@ COUNTER: Final = "counter"
 # Another instance can win a write a few times in a row, but not for long.
 ATTEMPTS: Final = 5
 _FIELDS = ", ".join(f"c.{field.alias}" for field in RunInfo.model_fields.values())
-RUNS: Final = (
-    f"SELECT TOP @limit {_FIELDS} FROM c WHERE c.recordType = 'evaluation-run-v1' "
-    "ORDER BY c.number DESC"
-)
+_RUNS = f"SELECT TOP @limit {_FIELDS} FROM c WHERE c.recordType = 'evaluation-run-v1'"
+RUNS: Final = f"{_RUNS} ORDER BY c.number DESC"
+DATASET_RUNS: Final = f"{_RUNS} AND ARRAY_LENGTH(c.datasets) > 0 ORDER BY c.number DESC"
 OPEN_NUMBERS: Final = (
     "SELECT VALUE c.number FROM c WHERE c.recordType = 'evaluation-run-v1' "
     "AND IS_NULL(c.endedAt) ORDER BY c.number"
@@ -57,7 +56,13 @@ UNSETTLED: Final = (
 )
 UNJUDGED: Final = (
     "SELECT VALUE c.number FROM c WHERE c.recordType = 'evaluation-run-v1' "
-    "AND IS_DEFINED(c.judges) AND NOT IS_DEFINED(c.judgedAt) ORDER BY c.number"
+    "AND (IS_DEFINED(c.judges) OR IS_DEFINED(c.callers)) AND NOT IS_DEFINED(c.judgedAt) "
+    "ORDER BY c.number"
+)
+# At most one run with callers is open, so the newest one that ended is always among these.
+CALLER_RUNS: Final = (
+    "SELECT TOP 2 VALUE c.number FROM c WHERE c.recordType = 'evaluation-run-v1' "
+    "AND IS_DEFINED(c.callers) ORDER BY c.number DESC"
 )
 ANSWERS: Final = "SELECT * FROM c WHERE c.recordType = 'evaluation-answer-v1' AND c.item = @item"
 # A try whose conversation never opened isn't the last one, so the one before stays.
@@ -71,7 +76,11 @@ UNSETTLED_TRIES: Final = (
     "AND c.settled = false ORDER BY c.number"
 )
 MESSAGES: Final = "SELECT * FROM c WHERE c.recordType = 'evaluation-message-v1' AND c.run = @run"
-RESULTS: Final = "SELECT * FROM c WHERE c.recordType = 'evaluation-result-v1' AND c.item = @item"
+ITEM_MESSAGES: Final = (
+    "SELECT * FROM c WHERE c.recordType = 'evaluation-message-v1' AND c.item = @item"
+)
+RUN_RESULTS: Final = "SELECT * FROM c WHERE c.recordType = 'evaluation-result-v1'"
+RESULTS: Final = f"{RUN_RESULTS} AND c.item = @item"
 
 
 class _Counter(ConfigurationModel):
@@ -106,11 +115,15 @@ def _etag(document: Document) -> str:
 
 def _audit_records(run: Run | CallerTry) -> list[Document]:
     """The records that are due now, derived from the run, so each can be written again."""
-    tested: dict[str, object] = (
-        {"datasets": [dataset.model_dump(by_alias=True) for dataset in run.datasets]}
-        if isinstance(run, Run)
-        else {"simulatedCaller": run.item.simulated_caller.model_dump(by_alias=True)}
-    )
+    tested: dict[str, object]
+    if isinstance(run, Run):
+        tested = {"datasets": [dataset.model_dump(by_alias=True) for dataset in run.datasets]}
+        if run.callers is not None:
+            tested["simulatedCallers"] = [
+                {"id": caller.id, "version": caller.version} for caller in run.callers
+            ]
+    else:
+        tested = {"simulatedCaller": run.item.simulated_caller.model_dump(by_alias=True)}
 
     def record(name: str, action: str, moment: datetime, **fields: object) -> Document:
         moment = moment.astimezone(UTC)
@@ -161,11 +174,11 @@ class EvaluationRunStore:
                 raise EvaluationDamaged from None
             raise EvaluationRefused("unavailable") from None
 
-    async def _read(self, identifier: str) -> Document | None:
+    async def _read(self, identifier: str, bucket: str = BUCKET) -> Document | None:
         try:
             return await self._records.read_item(
                 item=identifier,
-                partition_key=BUCKET,
+                partition_key=bucket,
                 initial_headers={"x-ms-consistency-level": "Strong"},
             )
         except CosmosHttpResponseError as error:
@@ -197,10 +210,15 @@ class EvaluationRunStore:
 
         return await self._guarded(write)
 
-    async def start(self, build: Callable[[int], Run]) -> Run:
-        """Store the run that `build` returns for the next number, unless too many are open."""
+    async def start(self, build: Callable[[int], Run], *, callers: bool = False) -> Run:
+        """Store the run that `build` returns for the next number, unless too many are open.
+
+        Only one open run can have simulated callers.
+        """
 
         async def check() -> None:
+            if callers and any(run.ended_at is None for run in await self.caller_runs()):
+                raise EvaluationRefused("conflict")
             if len(await self.open_runs()) >= OPEN_RUNS:
                 raise EvaluationRefused("limit_reached")
 
@@ -272,6 +290,15 @@ class EvaluationRunStore:
 
         return await self._guarded(read)
 
+    async def caller_runs(self) -> list[Run]:
+        """The newest two runs with simulated callers, newest first."""
+
+        async def read() -> list[int]:
+            return [_NUMBER.validate_python(row) async for row in self._query(CALLER_RUNS)]
+
+        found = [await self.run(number) for number in await self._guarded(read)]
+        return [run for run, _ in filter(None, found)]
+
     async def last_try(self, caller_id: str) -> CallerTry | None:
         """The running try of a caller, or else its newest one with a conversation."""
 
@@ -289,13 +316,20 @@ class EvaluationRunStore:
         return await self._numbers(UNSETTLED_TRIES)
 
     async def runs(
-        self, parsing: Callable[[], AbstractContextManager[None]] = nullcontext
+        self,
+        parsing: Callable[[], AbstractContextManager[None]] = nullcontext,
+        *,
+        with_datasets: bool = False,
     ) -> list[RunInfo]:
-        """The newest runs, newest first. `parsing` surrounds each and can skip a damaged one."""
+        """The newest runs, newest first, or only those with datasets.
+
+        `parsing` surrounds each and can skip a damaged one.
+        """
+        query = DATASET_RUNS if with_datasets else RUNS
 
         async def read() -> list[RunInfo]:
             found = []
-            async for row in self._query(RUNS, limit=LISTED_RUNS):
+            async for row in self._query(query, limit=LISTED_RUNS):
                 with parsing():
                     found.append(_parse(RunInfo, row))
             return found
@@ -376,13 +410,29 @@ class EvaluationRunStore:
 
         return sorted(await self._guarded(read), key=lambda answer: answer.turn)
 
-    async def messages(self, number: int) -> list[Message]:
-        """The messages of a try in the order of its conversation."""
+    async def add_message(self, message: Message) -> bool:
+        """Store a message of a run once. The same message again changes nothing."""
+        bucket = f"run-{message.run}"
+        identifier = f"{bucket}-item-{message.item}-message-{message.position}"
+        document = _document(message, bucket, id=identifier)
+        if not await self._write(("create", (document,)), bucket=bucket):
+            stored = await self._guarded(partial(self._read, identifier, bucket))
+            if {key: value for key, value in (stored or {}).items() if key in document} != document:
+                raise EvaluationRefused("conflict")
+        return True
+
+    async def messages(self, number: int, item: int | None = None) -> list[Message]:
+        """The messages of a try, or of one item of a run, in the order of the conversation."""
 
         async def read() -> list[Message]:
+            rows = (
+                self._query(MESSAGES, run=number)
+                if item is None
+                else self._query(ITEM_MESSAGES, f"run-{number}", item=item)
+            )
             return [
                 _parse(Message, {key: value for key, value in row.items() if key != "id"})
-                async for row in self._query(MESSAGES, run=number)
+                async for row in rows
             ]
 
         return sorted(await self._guarded(read), key=lambda message: message.position)
@@ -393,12 +443,18 @@ class EvaluationRunStore:
         document = _document(result, bucket, id=result.id)
         return await self._write(("create", (document,)), bucket=bucket)
 
-    async def results(self, number: int, item: int) -> list[Result]:
-        """The results of one item, by the ID of the judge."""
+    async def results(self, number: int, item: int | None = None) -> list[Result]:
+        """The results of a run, or of one of its items, by the ID of the judge."""
 
         async def read() -> list[Result]:
             found = []
-            async for row in self._query(RESULTS, f"run-{number}", item=item):
+            bucket = f"run-{number}"
+            rows = (
+                self._query(RUN_RESULTS, bucket)
+                if item is None
+                else self._query(RESULTS, bucket, item=item)
+            )
+            async for row in rows:
                 identifier = row.pop("id")
                 result = _parse(Result, row)
                 if result.id != identifier:

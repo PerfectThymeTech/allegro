@@ -12,10 +12,14 @@ from azure.cosmos.exceptions import CosmosBatchOperationError, CosmosHttpRespons
 
 from management_app.adapters.evaluation_run_store import (
     ANSWERS,
+    CALLER_RUNS,
+    DATASET_RUNS,
+    ITEM_MESSAGES,
     LAST_TRY,
     MESSAGES,
     OPEN_NUMBERS,
     RESULTS,
+    RUN_RESULTS,
     RUNS,
     UNJUDGED,
     UNSETTLED,
@@ -318,7 +322,9 @@ class RecordsDouble(_Double):
             if bucket == partition_key
         ]
         runs = [row for row in rows if row["recordType"] == "evaluation-run-v1"]
-        if query == RUNS:
+        if query in {RUNS, DATASET_RUNS}:
+            if query == DATASET_RUNS:
+                runs = [row for row in runs if row["datasets"]]
             runs.sort(key=lambda row: row["number"], reverse=True)
             fields = [name.removeprefix("c.") for name in query.split() if name.startswith("c.")]
             fields = [name.rstrip(",") for name in fields[: fields.index("recordType")]]
@@ -331,8 +337,12 @@ class RecordsDouble(_Double):
             found = sorted(row["number"] for row in runs if row["settled"] is False)
         elif query == UNJUDGED:
             found = sorted(
-                row["number"] for row in runs if "judges" in row and "judgedAt" not in row
+                row["number"]
+                for row in runs
+                if ("judges" in row or "callers" in row) and "judgedAt" not in row
             )
+        elif query == CALLER_RUNS:
+            found = sorted((row["number"] for row in runs if "callers" in row), reverse=True)[:2]
         elif query == LAST_TRY:
             tries = [
                 row["number"]
@@ -355,9 +365,16 @@ class RecordsDouble(_Double):
                 if row["recordType"] == "evaluation-message-v1" and row["run"] == values["@run"]
             ]
         else:
-            kind = {ANSWERS: "evaluation-answer-v1", RESULTS: "evaluation-result-v1"}[query]
+            kind = {
+                ANSWERS: "evaluation-answer-v1",
+                RESULTS: "evaluation-result-v1",
+                ITEM_MESSAGES: "evaluation-message-v1",
+                RUN_RESULTS: "evaluation-result-v1",
+            }[query]
             found = [
-                row for row in rows if row["recordType"] == kind and row["item"] == values["@item"]
+                row
+                for row in rows
+                if row["recordType"] == kind and row["item"] == values.get("@item", row["item"])
             ]
         for row in found:
             yield row

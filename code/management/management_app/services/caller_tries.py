@@ -13,12 +13,19 @@ from management_app.models.evaluation import Caller, EvaluationRefused
 from management_app.models.evaluation_runs import (
     CallerRef,
     CallerTry,
-    CallerTurn,
     Counts,
     Message,
     TryItem,
 )
-from management_app.services.caller_conversation import converse, patiently
+from management_app.services.caller_conversation import (
+    Agents,
+    ask_caller,
+    available,
+    converse,
+    patiently,
+    read_agents,
+    store_patiently,
+)
 from management_app.services.evaluation import Actor
 from management_app.services.evaluation_runs import EvaluationRuns
 from management_app.services.evaluation_talk import Ended, Talk, Talks, Waits
@@ -49,20 +56,13 @@ class Conversation:
 
 
 @dataclass(frozen=True, slots=True)
-class _Agents:
-    names: dict[str, str]
-    welcome: str
-    closing: frozenset[str]
-
-
-@dataclass(frozen=True, slots=True)
 class _Held:
     """A conversation that this instance holds; `greeted` is done once its greeting is stored."""
 
     task: asyncio.Task[Literal["busy"] | None]
     greeted: asyncio.Future[None]
     talk: Talk
-    agents: _Agents
+    agents: Agents
 
 
 def _result(run: CallerTry) -> str:
@@ -250,9 +250,9 @@ class CallerTries:
 
     async def _stored_try(
         self, actor: Actor, place: str, caller_id: str, version: int
-    ) -> tuple[CallerTry, _Agents]:
+    ) -> tuple[CallerTry, Agents]:
         revision = await self._runs.live_revision()
-        agents = await self._agents(revision.id)
+        agents = await read_agents(self._read_revision, revision.id)
         moment = self._runs.clock()
         item = TryItem(
             simulated_caller=CallerRef(id=caller_id, version=version),
@@ -276,20 +276,6 @@ class CallerTries:
 
         return await self._store.start_try(build, caller_id), agents
 
-    async def _agents(self, revision_id: str) -> _Agents:
-        try:
-            revision = await self._read_revision(revision_id)
-        except Exception:
-            raise EvaluationRefused("unavailable") from None
-        if revision is None:
-            raise EvaluationRefused("unavailable")
-        roles = [(agent["role"], agent["agentId"]) for agent in revision["agents"]]
-        return _Agents(
-            names={agent["agentId"]: agent["name"] for agent in revision["agents"]},
-            welcome=next(identifier for role, identifier in roles if role == "welcome"),
-            closing=frozenset(identifier for role, identifier in roles if role == "goodbye"),
-        )
-
     def _give_back(self, place: str) -> None:
         self._runs.places.give_back(place)
         # An item of a dataset run may wait for it.
@@ -300,7 +286,7 @@ class CallerTries:
         run: CallerTry,
         caller: Caller,
         talk: Talk,
-        agents: _Agents,
+        agents: Agents,
         greeted: asyncio.Future[None],
     ) -> Literal["busy"] | None:
         """Hold the conversation and store how it ended; `busy` when the runtime was full."""
@@ -319,7 +305,9 @@ class CallerTries:
                     caller,
                     talk,
                     self._talks,
-                    ask=partial(self._ask, talk),
+                    ask=partial(
+                        ask_caller, self._client, partial(self._model.taken, trying=True), talk
+                    ),
                     keep=self._keeper(run.number, talk, agents, stored),
                     go_on=partial(self._go_on, run, talk),
                     closing=agents.closing,
@@ -357,21 +345,13 @@ class CallerTries:
     async def _moved(self, run: CallerTry) -> bool:
         return (await self._runs.live_revision()).id != run.revision_id
 
-    async def _ask(self, talk: Talk, request: dict[str, Any]) -> CallerTurn:
-        async with self._model.taken(trying=True):
-            return await self._client.caller_turn(
-                request,
-                actor_id=talk.permit.actor_id,
-                conversation_id=talk.conversation or "",
-            )
-
     async def _go_on(self, run: CallerTry, talk: Talk) -> None:
         """Agents of another version never answer in this conversation."""
-        moved = await patiently(talk, partial(_available, partial(self._moved, run)))
+        moved = await patiently(talk, partial(available, partial(self._moved, run)))
         if moved:
             raise Ended("cancelled")
 
-    def _keeper(self, number: int, talk: Talk, agents: _Agents, stored: Callable[[], None]) -> Any:
+    def _keeper(self, number: int, talk: Talk, agents: Agents, stored: Callable[[], None]) -> Any:
         """Stores each message once and in order, and none after the end."""
         position = 0
 
@@ -402,9 +382,7 @@ class CallerTries:
                     }
                 )
 
-            await patiently(
-                talk, partial(_available, partial(self._store.change_try, number, added, message))
-            )
+            await store_patiently(talk, partial(self._store.change_try, number, added, message))
             position += 1
             stored()
 
@@ -451,13 +429,3 @@ class CallerTries:
             run.number,
             lambda current: current.changed(state="finished", ended_at=moment, item=item),
         )
-
-
-async def _available[Found](operation: Callable[[], Awaitable[Found]]) -> Found | None:
-    """The answer of the storage, or None while it doesn't answer."""
-    try:
-        return await operation()
-    except EvaluationRefused as refusal:
-        if refusal.code != "unavailable":
-            raise
-        return None

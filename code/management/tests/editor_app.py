@@ -52,9 +52,9 @@ from management_app.api.voice_samples import create_router as voice_samples_rout
 from management_app.health import create_health_api
 from management_app.management_app import create_app, editor_asgi
 from management_app.models.capabilities import ApprovedCapabilities
-from management_app.models.evaluation import EvaluationRefused
-from management_app.models.evaluation_runs import Message
-from management_app.models.judging import Finding
+from management_app.models.evaluation import EvaluationRefused, parse
+from management_app.models.evaluation_runs import Counts, Message, Run, RunCaller
+from management_app.models.judging import Finding, Result
 from management_app.observability import Telemetry
 from management_app.page_registry import RELEASE, V2, Badge
 from management_app.reflex_security import ReflexEventGuard
@@ -70,15 +70,18 @@ from management_app.security import (
     create_auth_router,
 )
 from management_app.services.audit import AuditService
+from management_app.services.caller_runs import CallerConversation, Latest, Overview, Score
 from management_app.services.caller_tries import Conversation
 from management_app.services.configuration_publication import runtime_projection
 from management_app.services.configuration_validation import ConfigurationValidator
 from management_app.services.evaluation import Actor, EvaluationService
 from management_app.services.evaluation_clips import Clips
+from management_app.services.evaluation_runs import TextCaller, details
 from management_app.services.judging import Choice
 from management_app.services.notifications import Notifications
 from management_app.services.overview_kpis import OverviewKpis
 from management_app.services.overview_traffic import OverviewTraffic
+from management_app.services.run_summary import summarize
 from management_app.services.test_revisions import NamedRevisions, RevisionChoices
 from management_app.services.turn_judging import OwnSessions, TurnJudging
 from management_app.settings import Display, Settings
@@ -618,6 +621,132 @@ async def fixture_tries(step: str):
     return {"step": step}
 
 
+class MadeUpRuns:
+    """Runs of the text caller, which go on only when a test asks for the next conversation."""
+
+    def __init__(self) -> None:
+        judges = [{"id": item_id, "version": 1} for item_id in JUDGE_IDS[:2]]
+        self.caller = RunCaller(
+            id=f"caller-{2:032x}", version=1, name="Booked hotel", judges=judges
+        )
+        contents = (JUDGE | {"gate": True}, HANDOVER_JUDGE)
+        self.judges = {
+            (item_id, 1): parse("judge", content)
+            for item_id, content in zip(JUDGE_IDS, contents, strict=False)
+        }
+        self.runs: list[Run] = []
+
+    async def overview(self, _actor, _known=None):
+        ended = [run for run in self.runs if run.ended_at]
+        going_on = [details(run) for run in self.runs if not run.ended_at]
+        latest = None
+        if ended:
+            summary = summarize(ended[-1], self.results(ended[-1]), self.judges)
+            latest = Latest(details(ended[-1]), [self.caller], summary)
+        return Overview([TextCaller(self.caller, 60)], 1, going_on[0] if going_on else None, latest)
+
+    async def start(self, actor, conversations, total):
+        if not actor.editor or total != conversations:
+            raise EvaluationRefused("forbidden")
+        number, caller = len(self.runs) + 1, {"id": self.caller.id, "version": 1}
+        items = [{"position": n, "simulated_caller": caller} for n in range(conversations)]
+        run = Run(
+            id=f"run-{number}",
+            number=number,
+            state="active",
+            revision_id="made-up-revision",
+            revision_number=7,
+            datasets=[],
+            started_at=datetime.now(UTC),
+            started_by="made-up-editor-id",
+            started_by_name=actor.name,
+            counts=Counts(waiting=conversations, running=0, finished=0, failed=0, cancelled=0),
+            items=items,
+            callers=[self.caller],
+        )
+        self.runs.append(run)
+
+    def go_on(self, ending, number=1, **ended):
+        """Let this many waiting conversations end."""
+        fields = {"state": ending} | ({"ending": "goal_reached"} if ending == "finished" else {})
+        waiting = [item.position for item in self.runs[-1].items if item.state == "waiting"]
+        items = [
+            item.model_copy(update=fields) if item.position in waiting[:number] else item
+            for item in self.runs[-1].items
+        ]
+        self.runs[-1] = self.runs[-1].changed(items=items, **ended)
+
+    async def cancel(self, actor, _number):
+        if not actor.editor:
+            raise EvaluationRefused("forbidden")
+        now = datetime.now(UTC)
+        self.go_on("cancelled", 200, state="cancelled", ended_at=now, judged_at=now)
+
+    def results(self, run):
+        """The first conversation fails; the judge of handovers applies to none."""
+        found = []
+        for item in run.items:
+            if item.state != "finished":
+                continue
+            said = "Nobody named the new date." if item.position == 0 else "The date is right."
+            outcomes = (
+                {"outcome": "fail" if item.position == 0 else "pass", "turn": 1, "reason": said},
+                {"outcome": "not_applicable", "cause": "no_expected_agent"},
+            )
+            for ref, outcome in zip(self.caller.judges, outcomes, strict=True):
+                found.append(
+                    Result(
+                        run=run.number,
+                        item=item.position,
+                        judge=ref,
+                        simulated_caller=item.simulated_caller,
+                        revision_id=run.revision_id,
+                        revision_number=run.revision_number,
+                        at=run.started_at,
+                        **outcome,
+                    )
+                )
+        return found
+
+    async def conversation(self, _actor, number, position):
+        run = self.runs[number - 1]
+        texts = ("Welcome to the made-up hotel line.", "I need another day.")
+        messages = [
+            Message(
+                run=number,
+                item=position,
+                position=place,
+                turn=place,
+                speaker="caller" if place else "agent",
+                agent_name=None if place else "Made-up reception",
+                text=text,
+                at=run.started_at,
+            )
+            for place, text in enumerate(texts)
+        ]
+        scores = [
+            Score(
+                self.judges[result.judge.id, 1].name, self.judges[result.judge.id, 1].gate, result
+            )
+            for result in self.results(run)
+            if result.item == position
+        ]
+        return CallerConversation(self.caller.name, "goal_reached", None, messages, scores)
+
+
+@api.get("/_test/runs/{step}")
+async def fixture_runs(step: str):
+    """Let one conversation of the run end, or all of them with their results."""
+    now = datetime.now(UTC)
+    if step == "next":
+        api.state.caller_runs.go_on("finished")
+    elif step == "end":
+        api.state.caller_runs.go_on("finished", 200, state="finished", ended_at=now, judged_at=now)
+    else:
+        raise HTTPException(400, "unknown_fixture_runs")
+    return {"step": step}
+
+
 @api.get("/_test/callers/{mode}")
 async def fixture_callers(mode: str):
     """Made-up callers in memory: judges only, two callers, or a change by someone else."""
@@ -632,6 +761,7 @@ async def fixture_callers(mode: str):
             await service.save(SOMEONE, "caller", CALLER_ID, CALLER, 0)
             await service.save(SOMEONE, "caller", f"caller-{2:032x}", hotel, 0)
             api.state.caller_tries = MadeUpTries()
+        api.state.caller_runs = MadeUpRuns()
     elif mode == "change":
         latest = await api.state.evaluation.read(SOMEONE, "caller", CALLER_ID)
         content = latest.content | {"summary": "Changed by someone else"}

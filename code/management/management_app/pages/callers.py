@@ -6,6 +6,7 @@ from typing import Any, cast
 import reflex as rx
 
 from management_app.components.caller_editor import caller_editor
+from management_app.components.caller_runs import caller_runs, latest_result
 from management_app.components.caller_try import caller_try
 from management_app.components.configuration_graph import ConfigurationLeaveGuard
 from management_app.components.control_toast import toast_region
@@ -65,6 +66,7 @@ def _row(caller: Any) -> rx.Component:
         rx.el.span(
             caller["summary"].to(str),
             chip(caller["channel"].to(str), size="sm"),
+            latest_result(caller["id"].to(str)),
             display="inline-flex",
             flex_wrap="wrap",
             align_items="center",
@@ -152,6 +154,7 @@ def _content() -> rx.Component:
             ),
             rx.el.div(
                 _strip(),
+                caller_runs(),
                 rx.cond(
                     (cast(Any, CallersState.rows).length() > 0) | (CallersState.selected != ""),
                     _library(),

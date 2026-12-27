@@ -8,69 +8,36 @@ from contextlib import asynccontextmanager
 import pytest
 
 from management_app.adapters.judge_client import JudgeFailed
-from management_app.models.evaluation import parse
-from management_app.models.evaluation_runs import CallerTurn
 from management_app.services.caller_tries import CallerTries
-from management_app.services.judging import ModelPlaces
-from tests.evaluation_double import CALLER, PRIVATE
+from tests.evaluation_double import PRIVATE
 from tests.integration.test_evaluation_runs import (
+    CALLER_ID,
     DATASET_ID,
     EDITOR,
     FULL,
     NOBODY,
     TESTER,
+    WRITTEN,
     Queue,
     play,
     problem,
     refused,
+    says,
 )
 from tests.unit.test_backend_connection import sse
 
-CALLER_ID = f"caller-{5:032x}"
-WRITTEN = "made-up instructions of this caller"
-REVISION = {
-    "agents": [
-        {"agentId": "agent-welcome", "name": "Welcome", "role": "welcome"},
-        {"agentId": "agent-cards", "name": "Cards", "role": "ordinary"},
-        {"agentId": "agent-goodbye", "name": "Goodbye", "role": "goodbye"},
-    ]
-}
-
-
-def says(message, then="go_on"):
-    return CallerTurn(message=message, next=then, model="made-up-model")
-
 
 class Tries(Queue):
-    """The service for tries; `replies` are the caller's next messages, then it always goes on."""
+    """The service for tries."""
 
     def __init__(self):
         super().__init__()
         self.runtime.origins = {"simulated_caller"}
-        self.replies, self.asked = [], []
-
-    async def caller_turn(self, request, *, actor_id, conversation_id):
-        assert conversation_id and actor_id.startswith("evaluation-")
-        self.asked.append(json.loads(json.dumps(request)))
-        await asyncio.sleep(1)
-        reply = self.replies.pop(0) if self.replies else says(f"{PRIVATE} question")
-        if isinstance(reply, Exception):
-            raise reply
-        return reply
-
-    async def add_caller(self, *, number=1, archived=False, minutes=5, turns=3, **fields):
-        limits = {"minutes": minutes, "turns": turns}
-        content = CALLER | {"channel": "text", "instructions": WRITTEN, "limits": limits} | fields
-        await self.store_item(CALLER_ID, "caller", parse("caller", content), 0, number, archived)
-
-    async def read_revision(self, revision):
-        assert revision == "made-up-revision"
-        return REVISION
 
     @asynccontextmanager
     async def working(self):
         async with super().working() as talks:
-            self.tries = CallerTries(self.service, talks, self, ModelPlaces(), self.read_revision)
+            self.tries = CallerTries(self.service, talks, self, self.model, self.read_revision)
             task = asyncio.create_task(self.tries.run())
             try:
                 yield
@@ -113,7 +80,7 @@ def spoken(conversation):
 def test_a_conversation_has_one_ending(replies, limits, result, turns):
     async def scenario():
         tries = Tries()
-        tries.replies = replies
+        tries.caller_replies = replies
         await tries.add_caller(**limits)
         async with tries.working():
             assert await tries.start() == 1
@@ -135,7 +102,7 @@ def test_the_minutes_end_the_conversation_also_while_the_model_is_away():
     async def scenario():
         for replies in ([], [JudgeFailed("upstream_unavailable")] * 50):
             tries = Tries()
-            tries.replies = replies
+            tries.caller_replies = replies
             await tries.add_caller(minutes=1, turns=50)
             async with tries.working():
                 await tries.start()
@@ -162,7 +129,7 @@ def test_the_caller_knows_its_instructions_and_the_conversation_only():
         async with tries.working():
             await tries.start()
             assert (await tries.over()).result == "turn_limit"
-        first, last = tries.asked
+        first, last = tries.caller_asked
         assert set(first) == {"instructions", "mood", "language", "transcript"}
         assert first["instructions"] == last["instructions"] == WRITTEN
         assert last["transcript"][-1] == {"speaker": "agent", "text": hostile}
@@ -188,7 +155,7 @@ def test_each_agent_of_an_answer_is_named_and_goodbye_ends_the_conversation():
             )
 
         tries.runtime.answer = answer
-        tries.replies = [says("A card, please")]
+        tries.caller_replies = [says("A card, please")]
         await tries.add_caller()
         async with tries.working():
             await tries.start()
@@ -272,7 +239,7 @@ def test_an_ending_of_another_instance_stays():
 def test_without_a_free_place_or_runtime_nothing_starts_and_the_last_one_stays():
     async def scenario():
         tries = Tries()
-        tries.replies = [says("", "gave_up")]
+        tries.caller_replies = [says("", "gave_up")]
         await tries.add_caller()
         async with tries.working():
             assert await tries.last() is None
@@ -293,12 +260,12 @@ def test_without_a_free_place_or_runtime_nothing_starts_and_the_last_one_stays()
 def test_a_start_whose_greeting_cannot_be_stored_in_time_goes_no_further():
     async def scenario():
         tries = Tries()
-        tries.replies = [says("", "gave_up")]
+        tries.caller_replies = [says("", "gave_up")]
         await tries.add_caller()
         async with tries.working():
             await tries.start()
             before = await tries.over()
-            asked = len(tries.asked)
+            asked = len(tries.caller_asked)
 
             def answer(_):
                 tries.records.failing = True
@@ -306,7 +273,28 @@ def test_a_start_whose_greeting_cannot_be_stored_in_time_goes_no_further():
 
             tries.runtime.answer = answer
             await refused(tries.start(), "unavailable")
-            assert await tries.last() == before and len(tries.asked) == asked
+            assert await tries.last() == before and len(tries.caller_asked) == asked
+
+    play(scenario)
+
+
+def test_a_try_whose_message_is_refused_until_its_minutes_are_over_is_an_error():
+    async def scenario():
+        tries = Tries()
+        await tries.add_caller(minutes=1)
+
+        def answer(sent):
+            if sent.text:
+                tries.records.failing = True
+                later = asyncio.get_running_loop().call_later
+                later(120, setattr, tries.records, "failing", False)
+
+        tries.runtime.answer = answer
+        async with tries.working():
+            await tries.start()
+            found = await tries.over()
+        assert (found.result, len(found.messages)) == ("error", 2)
+        assert tries.stored()["items"][0]["reason"] == "not_stored"
 
     play(scenario)
 
@@ -331,7 +319,7 @@ def test_two_starts_at_once_share_one_conversation():
 def test_a_closed_page_does_not_stop_the_start():
     async def scenario():
         tries = Tries()
-        tries.replies = [says("", "goal_reached")]
+        tries.caller_replies = [says("", "goal_reached")]
         await tries.add_caller()
         async with tries.working():
             page = asyncio.create_task(tries.start())
@@ -412,7 +400,7 @@ def test_a_caller_that_is_saved_meanwhile_keeps_its_version():
             await tries.add_caller(number=2, turns=9, instructions="Another made-up text")
             found = await tries.over()
             assert (found.version, found.result) == (1, "turn_limit")
-            assert {request["instructions"] for request in tries.asked} == {WRITTEN}
+            assert {request["instructions"] for request in tries.caller_asked} == {WRITTEN}
 
     play(scenario)
 
@@ -438,7 +426,7 @@ def test_logs_and_audit_records_hold_no_text(caplog):
     async def scenario():
         for replies in ([], [RuntimeError(f"{PRIVATE} {WRITTEN}")]):
             tries = Tries()
-            tries.replies = replies
+            tries.caller_replies = replies
             await tries.add_caller()
             async with tries.working():
                 await tries.start()
@@ -470,5 +458,20 @@ def test_a_try_and_a_dataset_run_share_three_places():
             await refused(tries.start(), "busy")
             await refused(tries.service.run(EDITOR, 1), "not_found")
             assert "simulatedCaller" not in json.dumps(tries.run(3))
+
+    play(scenario)
+
+
+def test_a_try_and_a_run_with_callers_share_three_places():
+    async def scenario():
+        tries, most = Tries(), []
+        tries.runtime.seen = lambda: most.append(len(tries.runtime.busy))
+        await tries.add_caller()
+        async with tries.working():
+            await tries.start()
+            await tries.service.start(EDITOR, conversations=8)
+            assert await tries.ended(2) == ("finished", None)
+            assert max(most) == 3
+            assert (await tries.over()).result == "turn_limit"
 
     play(scenario)
