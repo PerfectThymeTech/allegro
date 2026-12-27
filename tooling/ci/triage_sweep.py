@@ -18,7 +18,9 @@ round is running or requested (`sdd:review-triage`, `sdd:re-triage`), where a
 round already started after the latest Copilot review (the lock label was
 added), or where the triage was already dispatched since that review (a
 dispatch that failed is retried, up to 3 times). The triage's own guards
-(roles, pre-check, lock label, round limit) still apply.
+(roles, pre-check, lock label, round limit) still apply. While a
+spec-conformance review runs, it waits too: the round which that review starts
+at its end, however it ends, handles the findings of both.
 
 gh-aw runs a dispatched pull request round only on behalf of a person with
 write access, named in `aw_context`. The sweep names the first of these with
@@ -84,6 +86,7 @@ LOCK_LABEL = auto_continue.TRIAGE_LOCK_LABEL
 WRITE_ROLES = frozenset({"admin", "maintain", "write"})
 NON_WRITE_ROLES = frozenset({"read", "triage", "none"})
 TRIAGE_WORKFLOW = "sdd-review-triage.lock.yml"
+SPEC_WORKFLOW = "sdd-spec-review.lock.yml"
 # The triage's run-name ends with "PR #<number>".
 RUN_TITLE = re.compile(r"\bPR #(\d+)\s*$")
 RUN_LOOKBACK_DAYS = 30
@@ -500,6 +503,23 @@ def _runs_for(runs: list[dict], number: int) -> list[dict]:
     return [run for run in runs if (m := RUN_TITLE.search(run.get("display_title") or "")) and int(m.group(1)) == number]
 
 
+def spec_runs(repo: str, pr: dict, since: str) -> list[dict]:
+    """The runs of the spec-conformance review for the pull request since `since`. A run for another label doesn't
+    name the pull request. A branch that lacks this version's workflow names none, so all of its runs count."""
+    pages = gh_pages(f"repos/{repo}/actions/workflows/{SPEC_WORKFLOW}/runs?created=%3E%3D{since}&per_page=100")
+    runs = [run for page in pages for run in page["workflow_runs"]]
+    return _runs_for(runs, pr["number"]) + [
+        r for r in runs if r["display_title"] == "SDD spec-conformance review" and r["head_branch"] == pr["head"]["ref"]]
+
+
+def spec_round_follows(reviews: list[dict], rounds: list[dict], has_write: Callable[[str], bool]) -> bool:
+    """Whether a running spec-conformance review will still start a triage round. gh-aw refuses a review that was
+    started by someone without write access, and after its round started, only cleanup is left."""
+    return any(run["status"] != "completed"
+               and (run["event"] == "workflow_dispatch" or (_is_person(run["actor"]) and has_write(_login(run["actor"]))))
+               and not any(triage["created_at"] >= run["created_at"] for triage in rounds) for run in reviews)
+
+
 def round_started_since(timeline: list[dict], since: str) -> bool:
     return any(event.get("event") == "labeled" and (event.get("label") or {}).get("name") == LOCK_LABEL
                and (event.get("created_at") or "") >= since for event in timeline)
@@ -544,8 +564,8 @@ def candidates(pr: dict, timeline: list[dict]) -> list[str]:
 
 
 def plan(pr: dict, timeline: list[dict], load_threads: Callable[[], list[dict]], load_runs: Callable[[], list[dict]],
-         has_write: Callable[[str], bool]) -> tuple[str, str, str]:
-    """Decide one pull request: (`skip` | `dispatch` | `ask`, reason, actor). No I/O of its own."""
+         has_write: Callable[[str], bool], load_reviews: Callable[[], list[dict]]) -> tuple[str, str, str]:
+    """Decide one pull request: (`skip` | `wait` | `dispatch` | `ask`, reason, actor). No I/O of its own."""
     reason = precheck(pr)
     if reason:
         return "skip", reason, ""
@@ -559,9 +579,13 @@ def plan(pr: dict, timeline: list[dict], load_threads: Callable[[], list[dict]],
         return "skip", "no Copilot thread waits for triage", ""
     if round_started_since(timeline, since):
         return "skip", "a triage round already ran after the latest Copilot review; add `sdd:re-triage` for another", ""
-    reason = dispatched_since(load_runs(), int(pr["number"]), since)
+    runs = load_runs()
+    reason = dispatched_since(runs, int(pr["number"]), since)
     if reason:
         return "skip", reason, ""
+    if spec_round_follows(load_reviews(), _runs_for(runs, int(pr["number"])), has_write):
+        return "wait", (f"{pending} Copilot thread(s) wait for the running spec-conformance review; the triage round at "
+                        "its end handles both"), ""
     for login in candidates(pr, timeline):
         if has_write(login):
             return "dispatch", f"{pending} Copilot thread(s) wait for triage; started for @{login}", login
@@ -1147,7 +1171,9 @@ def sweep_pr(repo: str, pr: dict, has_write: Callable[[str], bool], dry_run: boo
         try:
             timeline, threads = verified_review_history(repo, number, has_write, head=pr["head"].get("sha") or "")
             awaited = any([waiting_since(t, has_write) for t in threads])
-            action, reason, actor = plan(pr, timeline, lambda: threads, lambda: fetch_triage_runs(repo), has_write)
+            # A spec review can still be queued regardless of its age.
+            action, reason, actor = plan(pr, timeline, lambda: threads, lambda: fetch_triage_runs(repo), has_write,
+                                         lambda: spec_runs(repo, pr, pr["created_at"]))
         except (HistoryIncomplete, PermissionUnavailable) as err:
             reason = history_error(err)
             print(f"::error::PR #{number}: {reason}")
@@ -1204,6 +1230,8 @@ def sweep_pr(repo: str, pr: dict, has_write: Callable[[str], bool], dry_run: boo
         try:
             if action == "dispatch":
                 why = "review triage was dispatched in this sweep"
+            elif action == "wait":
+                why = "review triage follows the running spec-conformance review"
             elif awaited:
                 why = "an escalated review thread waits for a human decision"
             elif not (why := auto_continue.pr_skip_reason(repo, pr)):

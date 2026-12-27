@@ -24,7 +24,7 @@ non-negotiable.
   `@copilot P42 Q1: B, Q2: yes`, using the displayed presentation ID.
 - Bugs follow the same pipeline at a smaller scale. The bug issue gets its own
   `specs/<NNN>-<slug>/` directory whose spec states the expected behavior and
-  names any requirement it restores (for example,
+  names every requirement it restores (for example,
   `Restores FR-003 of specs/042-photo-albums`). Its first task is a failing
   test that reproduces the bug. Never edit the original feature's directory.
 - Ideas that might not be worth building start from an *Idea assessment*
