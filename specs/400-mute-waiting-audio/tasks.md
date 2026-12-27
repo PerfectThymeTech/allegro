@@ -12,7 +12,7 @@ their first lines, `FR-004` is the restored requirement of issue 132.
 
 **Independent test**: The test table of T001.
 
-- [ ] T001 [US1] Reproduce `FR-004` with `code/management/tests/browser/test_test_lab.py::test_mute_lets_waiting_audio_leave`; expected failure: with audio waiting, the test ends as "Unavailable" at the press instead of muting; fix task T002
+- [X] T001 [US1] Reproduce `FR-004` with `code/management/tests/browser/test_test_lab.py::test_mute_lets_waiting_audio_leave`; expected failure: with audio waiting, the test ends as "Unavailable" at the press instead of muting; fix task T002
   Add the table with the four scenarios of the spec to `code/management/tests/browser/test_test_lab.py` (SC-001). The row with nothing waiting passes already.
 - [ ] T002 [US1] Fix `FR-004` in `code/management/management_app/components/live_audio_js.py`; rerun `code/management/tests/browser/test_test_lab.py::test_mute_lets_waiting_audio_leave`
   Change `mute()`, `enqueue()`, `drain()`, `stop()` and the handling of a new generation as the plan describes (FR-001 to FR-005), and cover the edge cases of the spec in the same table.
