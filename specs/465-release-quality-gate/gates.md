@@ -1,7 +1,7 @@
 ---
 feature: 465-release-quality-gate
 issue: 465
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 1
 plan: done
@@ -9,8 +9,8 @@ tasks: done
 analyze: passed
 analyze_passes: 3
 accepted_risks: 0
-approval: pending
-approved_by:
+approval: approved
+approved_by: marvinbuss
 implement: pending
 converge: pending
 converge_passes: 0
@@ -57,3 +57,6 @@ as a person's answer or approval.
 - 2026-12-27 — analyze pass 2: 0 CRITICAL, 0 HIGH, 1 MEDIUM, 1 LOW, both settled as Q5 in the data model and the contract; plan and tasks checked again, no change needed
 - 2026-12-27 — analyze passed after 3 pass(es) at f559527; waiting for approval. main with 462 is merged and doesn't touch the design
 - 2026-12-27 — approval asked as Q6, with the agent decisions (visual), Q3, Q4 and Q5, the fix of the HIGH finding C1 and the deferral of two independent reviews to issue 273
+- 2026-12-27 — approved for implementation: Q6 A for the spec, plan and tasks at f559527, with the agent decisions and the fix of C1. Decided by Copilot under the standing instruction (https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685), posted from the account of marvinbuss in https://github.com/PerfectThymeTech/allegro/pull/470#issuecomment-8132806952 as principle XI allows since version 8.1.0; not a personal decision of his. The security review of the publish check and the privacy review of the draft results are deferred to issue 273 and stay due before the gate or the evaluation setting is switched on anywhere
+- 2026-12-27 — the approval changes the order of the merges, not the scope: the branch of 466 at b8092bc and main are merged now, main isn't merged again before the maintainer does it, and T001 also lets the Quality page read the running run and the latest result before the parts of the next run, with one test
+- 2026-12-27 — scope compared with issue 465, the approval and the diff before implementation: unchanged apart from that point of the review of 466
