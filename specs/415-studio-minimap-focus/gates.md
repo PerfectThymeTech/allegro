@@ -1,7 +1,7 @@
 ---
 feature: 415-studio-minimap-focus
 issue: 415
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 0
 plan: done
@@ -9,8 +9,8 @@ tasks: done
 analyze: passed
 analyze_passes: 1
 accepted_risks: 0
-approval: pending
-approved_by:
+approval: approved
+approved_by: marvinbuss
 implement: pending
 converge: pending
 converge_passes: 0
@@ -50,3 +50,4 @@ as a person's answer or approval.
 - 2026-12-27 — plan created: it describes the fix that is already on the branch; short research, data model and quickstart as the standard track asks
 - 2026-12-27 — tasks created: T001 the tests that fail without the fix, T002 the fix. Both stay open until the approval.
 - 2026-12-27 — analyze passed after 1 pass(es) at 5f0271f9: no findings; FR-001 to FR-003 and SC-001 are covered by T001 and T002. Waiting for approval (Q1).
+- 2026-12-27 — approved for implementation by the account of @marvinbuss, Q1: A at https://github.com/PerfectThymeTech/allegro/pull/438#issuecomment-8117125685: spec, plan and tasks at 5f0271f9, including the visual agent decision. Decided by Copilot under the standing instruction https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685 and posted from the account of @marvinbuss, as principle XI allows since version 8.1.0. Not a personal decision of @marvinbuss. Merging is not covered. The same reply accepts showing the wrong fit and the wrong removal in scratch copies.

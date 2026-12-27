@@ -2,7 +2,7 @@
 feature: 415-studio-minimap-focus
 gate: analyze
 round: 1
-status: open
+status: answered
 ---
 
 # Implementation approval
@@ -33,3 +33,5 @@ Approval doesn't authorize a merge.
 | --- | --- |
 | A | Approve: comment `@copilot Q1: A` on the pull request. |
 | B | Request changes: comment `@copilot Q1: B` and describe them, or name the agent decision to overturn. |
+
+**Answer:** A, approved at `5f0271f9` in [the reply on pull request #438](https://github.com/PerfectThymeTech/allegro/pull/438#issuecomment-8117125685), including the visual decision. Decided by Copilot under the [standing instruction](https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685) and posted from the account of @marvinbuss, as principle XI allows since version 8.1.0. It is not a personal decision of @marvinbuss. Merging is not covered.
