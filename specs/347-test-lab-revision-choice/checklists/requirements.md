@@ -31,4 +31,4 @@
 
 ## Notes
 
-- Q1 to Q4 are answered and part of the spec.
+- Q1 to Q4 and Q10 are answered and part of the spec.

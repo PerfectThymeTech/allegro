@@ -1,12 +1,12 @@
 ---
 feature: 347-test-lab-revision-choice
 issue: 347
-awaiting: human
-clarify: passed
+awaiting: agent
+clarify: in-progress
 clarify_rounds: 1
-plan: done
-tasks: done
-analyze: in-progress
+plan: pending
+tasks: pending
+analyze: pending
 analyze_passes: 2
 accepted_risks: 0
 approval: pending
@@ -57,3 +57,8 @@ as a person's answer or approval.
 - 2026-12-27 — agent decision Q9 (F6, LOW): the plan's file list names mgmt/page_registry.py — T004 already changes it
 - 2026-12-27 — tasks redone for Q5 to Q9; also completed two references found on the way: T005 cites each field of the frozen copy, and T004 names FR-010's clear message
 - 2026-12-27 — analyze pass 2 of 180cc84: Q5 to Q9 hold, 1 finding(s) posted as questions (F1 HIGH as Q10, P347-2)
+- 2026-12-27 — scope compared on resume: issue 347 text unchanged since round 1; the Q10 answer narrows FR-006 and SC-001 and adds one sentence on the page, no new impact. No product code exists. main has nothing new to merge
+- 2026-12-27 — analyze round 2: Q10 answered A (F1 HIGH), decided by Copilot under @marvinbuss's standing instruction (https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685) and posted from his account (https://github.com/PerfectThymeTech/allegro/pull/419#issuecomment-8109946488); not a personal decision by him. The question as asked: https://github.com/PerfectThymeTech/allegro/blob/8e52e706ca45cda213cad05d17bbc3f2151a3ec5/specs/347-test-lab-revision-choice/questions.md
+- 2026-12-27 — spec changes for Q10 (FR-006, SC-001, one new scenario): clarify, plan, tasks, analyze and approval reopened
+- 2026-12-27 — agent decision Q11 (clarify, FR-016): only editors see the name of a tool that can't run in the test; other testers read the sentence without the name — Q1 gives them number and date only, and #141 FR-009 keeps tool names from them
+- 2026-12-27 — Q11 withdrawn before any use: it contradicted the Q10 answer ('It names that tool'), so the agent may not settle it. The spec follows the answer: the sentence names the tool to every tester. #141 FR-009 keeps tool names in the trace from testers without the editor role; the approval question names this difference for a person to decide

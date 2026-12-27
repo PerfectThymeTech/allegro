@@ -2,7 +2,7 @@
 feature: 347-test-lab-revision-choice
 gate: analyze
 round: 2
-status: open
+status: answered
 presentation_id: P347-2
 ---
 

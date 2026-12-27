@@ -37,7 +37,7 @@ already existed in an earlier revision.
 }
 ```
 
-Acceptance scenarios: US1 1-8, US2 1-6 and US3 1-7 below are new cases.
+Acceptance scenarios: US1 1-8, US2 1-7 and US3 1-7 below are new cases.
 
 Visual decision: the header in the issue's image without the buttons of #158 and #160. Reading order: title, **Revision**, **Voice**, **New session**. Revision looks and behaves like Voice. Its list shows the own draft first, then the live revision, then earlier ones, newest first, with "Show more" at the end.
 
@@ -67,6 +67,15 @@ and posted from his account. They aren't personal decisions by him.
 - Q: What does the outcome in the audit record cover? → A: One record for each
   request, written before the test starts: allowed or refused, with a reason code
   (P347-1 Q4: A; FR-012)
+
+Q10 was answered in [this comment](https://github.com/PerfectThymeTech/allegro/pull/419#issuecomment-8109946488),
+in the same way: decided by Copilot under the standing instruction, not a personal
+decision by @marvinbuss.
+
+- Q: Which tools may a test on a draft or an earlier revision use? → A: Only tools that
+  both the tested and the live revision allow and that aren't blocked. The page says
+  so in one sentence before the start, only when it matters, and names the tool
+  (P347-2 Q10: A; FR-006, FR-016, SC-001)
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -126,6 +135,10 @@ earlier one, and see the old behavior.
 6. **Given** an earlier revision that no longer passes today's checks, **when** a
    test starts, **then** no session starts, and the page says that this revision can
    no longer be tested. An editor also sees the reasons.
+7. **Given** a draft or an earlier revision that allows a tool the live revision
+   doesn't, **when** the tester picks it, **then** one sentence before the start says
+   that this tool can't run in the test, and the server refuses its use. Without such
+   a tool, no sentence appears.
 
 ### User Story 3 - Drafts never leak (Priority: P1)
 
@@ -171,8 +184,8 @@ without the page.
   shows what the next session uses, and a list with the live revision, earlier
   published revisions (newest first, 20 at a time) and, for an editor who has
   one, their own draft with its number of changes. It MUST start on the live
-  revision. A tester without the editor role MUST receive only the number and
-  publish date of each revision: no names of colleagues, titles or release notes.
+  revision. In this list, a tester without the editor role MUST receive only the number
+  and publish date of each revision: no names of colleagues, titles or release notes.
 - **FR-002 - Effect**: A choice MUST apply only to the tester's own text and
   voice sessions, until they change it, or leave or reload the page. It MUST NOT
   change the live revision, a draft, or any other session.
@@ -187,8 +200,8 @@ without the page.
   Session tab MUST say when the draft has changed since. A copy MUST work only
   for the session it was made for, MUST NOT be publishable, and MUST be deleted
   when the session ends. It MUST expire by itself within 15 minutes of being made.
-- **FR-006 - Earlier revision**: A published revision MUST be tested exactly as
-  published, except that blocked tools stay blocked. If it no longer passes
+- **FR-006 - Earlier revision**: A published revision MUST be tested as published,
+  except for the tools that FR-016 excludes. If it no longer passes
   today's checks, the test MUST be refused with a clear message, and an editor MUST
   also see the reasons.
 - **FR-007 - Ownership**: Only an editor MUST be able to test a draft, and only
@@ -217,6 +230,13 @@ without the page.
   reader, and in both themes and the narrow layout.
 - **FR-015 - Off**: Console v2, per-user drafts and this feature MUST stay
   switched off in every environment.
+- **FR-016 - Tools**: A test on a draft or an earlier revision MUST use a tool only if
+  both the tested and the live revision allow it for that agent and it isn't blocked.
+  If the tested revision allows a tool that live doesn't, the page MUST say in one
+  sentence before the start that this tool can't run in the test, and MUST name it. This
+  sentence is the only place where this feature gives a tool name to a tester without
+  the editor role. Without such a tool, the page MUST NOT show it. The guide MUST
+  explain the rule.
 
 ### Key Entities
 
@@ -233,7 +253,8 @@ without the page.
 ### Measurable Outcomes
 
 - **SC-001**: An editor hears a draft change in a conversation without
-  publishing, in every tested case.
+  publishing, in every tested case. The exception is a tool that live doesn't allow:
+  it never runs in a test.
 - **SC-002**: Every attempt in the tests to use another person's draft, another
   session's copy, or a choice in a public conversation is refused.
 - **SC-003**: In all tests, other sessions that run beside a draft test use the
