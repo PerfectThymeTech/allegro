@@ -141,6 +141,34 @@ a linked dataset's ID, and nothing else, until sign-in is done. The navigation s
 datasets that the app read last, and no number before the first read. Without the evaluation
 setting, the page says that datasets aren't set up.
 
+The import of text cases has three files of its own. `components/datasets_import.py` shows the
+button and the dialog and sends the file, `state/datasets_import.py` collects and saves it, and
+`services/evaluation_import.py` checks it with the rules of saving and knows nothing about the page.
+A message of the page's connection holds at most 1,000,000 characters, so the file is sent in pieces
+of 240,000 bytes in base64. Its content is only kept in the memory of the page's session, until the
+dialog closes.
+
+```mermaid
+sequenceDiagram
+    participant B as Browser
+    participant G as Event guard
+    participant S as Datasets state
+    participant C as Import check
+    participant E as Evaluation Module
+    B->>B: Refuse more than 1 MB
+    loop Each piece of the file
+        B->>G: Piece
+        G->>S: Only a known event with fitting values
+        S->>S: Check session, editor role and size, then decode
+    end
+    S->>C: Lines and the dataset's latest version
+    C-->>S: Good cases, problems and warnings
+    S-->>B: Result by line
+    B->>S: Confirm
+    S->>E: Save all good cases as one version
+    E-->>S: New version, or a conflict that starts the check again
+```
+
 Channels plays voice samples from `GET /v2/voices/{voice}/sample` (`api/voice_samples.py`), which
 also needs editor access and exists only in v2. The clips are the files
 `management_app/voice_samples/<voice ID>.wav`. A voice without a file gets the same 404 as an
@@ -975,7 +1003,8 @@ the middle and keeps the zoom. A card that shows at least a part of itself stays
 #### Layout and focus
 
 The page fills the window without scrolling. From 960 px the inspector stays beside the canvas;
-below that it is a drawer that opens for a selection or with **Tools**. The drawer takes
+below that it is a drawer that opens for a selection, and **Tools** in the studio bar opens the
+dialog for tools and connections. The drawer takes
 the focus and pauses interaction with the canvas and outline, while the studio bar remains
 available. Esc or **Close inspector** returns focus to the control that opened the drawer. Every
 group and card is focusable, and Enter or Space opens its settings.
@@ -1031,8 +1060,11 @@ Only the v2 shell uses `pages/studio_inspector/`; the legacy page keeps its form
 | `__init__.py` | Header, tabs and bottom line for agents and communities |
 | `instructions.py`, `handovers.py`, `tools.py`, `history.py` | One agent tab each, so that a tab can be replaced on its own |
 | `community.py` | The community tabs |
+| `manage_tools.py` | The dialog with the unchanged Tools section of `pages/tools.py` |
 | `state/inspector.py` | Open tabs, header text and labels |
 | `state/agent_history.py` | The history rows of the selected agent |
+| `state/agent_tools.py` | The tool rows of the selected agent and their edits |
+| `services/agent_tools.py` | The state of a tool, by the rules that `CapabilityPolicy` applies to a call |
 
 The controls call the actions of the configuration editor, and the rules stay in
 `services/graph_view.py`. `services/handover_rows.py` decides which handovers an agent has, why, and
@@ -1063,6 +1095,16 @@ handovers. Each call checks editor access and returns up to ten revision numbers
 names, never prompt text or account IDs; pass its `next` as `before` for older ones. If a revision
 is missing, it answers 503 instead of a partial history. See the
 [contract](../specs/150-studio-inspector-tabs/contracts/agent-history.md).
+
+`GET /v2/agents/{id}/blocked-tools` (`api/agent_tools.py`) is read-only too, and only the v2 shell
+mounts it. It returns what the permission record blocks: the identifiers of tools and connections,
+which are blocked for every agent, and the blocked actions of this agent. Each call checks editor
+access. If the record can't be read, it answers 503 and the tab shows **State unknown**. See the
+[contract](../specs/165-studio-tools-tab/contracts/blocked-tools.md).
+
+The composition sets `EditorServices.v2` for the v2 shell. Only then must input
+constraints be a valid JSON Schema, and only then does a tool that left the reviewed catalog still
+show. The legacy page runs without it and behaves as before.
 
 ## Settings Page
 

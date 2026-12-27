@@ -23,6 +23,7 @@ class Server:
     def __init__(self, graph: dict, *, personal: bool):
         self.live, self.saved, self.personal = graph, copy.deepcopy(graph), personal
         self.guard = SimpleNamespace(authorize=lambda sid, token: "editor-one")
+        self.v2 = True
         self.reviewed = None
 
     async def request(self, sid, token, method, *, graph=None, etag=None, path=""):
