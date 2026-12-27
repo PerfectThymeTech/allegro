@@ -1,13 +1,13 @@
 ---
 feature: 140-simulated-callers-page
 issue: 140
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 1
 plan: done
 tasks: done
-analyze: in-progress
-analyze_passes: 1
+analyze: passed
+analyze_passes: 2
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -60,3 +60,5 @@ as a person's answer or approval.
 - 2026-12-27 — agent decision Q9 (A4, LOW): one keyboard journey in both themes, the other browser tests in one theme — T005 called it the only browser journey
 - 2026-12-27 — agent decision Q10 (A5, LOW): the archive question says that unsaved changes are lost — as on Judges, and typed text is never lost without a question
 - 2026-12-27 — tasks done again after the fixes of pass 1
+- 2026-12-27 — analyze passed after 2 pass(es) at 57333b0: no findings, 5 tasks within the size limits; waiting for approval
+- 2026-12-27 — proposed, not yet granted: defer the independent privacy review of the editor's name and ID to #273. Owner @marvinbuss, who names another reviewer. Inactive: no environment selects v2 or sets CALLER_EVALUATION_STORAGE, and no app identity may use the evaluation containers. Undo: revert the pull request. Until the review: no activation, no access, no stored callers in an environment

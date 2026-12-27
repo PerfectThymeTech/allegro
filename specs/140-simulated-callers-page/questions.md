@@ -1,94 +1,29 @@
 ---
 feature: 140-simulated-callers-page
-gate: clarify
-round: 1
-status: answered
-presentation_id: P140-C1
+gate: analyze
+round: 2
+status: open
 ---
 
-# Open questions: clarify round 1
+# Open question: implementation approval
 
-**Answered** in [comment 8113568322](https://github.com/PerfectThymeTech/allegro/pull/431#issuecomment-8113568322). The list below is kept as it was shown.
+The analysis found nothing left to fix. Answer in one pull request comment, for example
+`@copilot Q11: A`, or in a live session. Only @marvinbuss's own answer counts, because it
+defers an independent review. The answered first round is in
+[`54dc049`](https://github.com/PerfectThymeTech/allegro/blob/54dc049e928b905e823425800f36632da5e35513/specs/140-simulated-callers-page/questions.md).
 
-Three decisions about the [specification](https://github.com/PerfectThymeTech/allegro/blob/d2c8a29e20d35e3e12453a5496a272ae97e69fac/specs/140-simulated-callers-page/spec.md) need a person.
-Answer them in one pull request comment that starts with `@copilot`. To accept every
-recommendation:
+## Q11: Implementation approval
 
-`@copilot P140-C1 Q1: yes, Q2: yes, Q3: yes`
+**Question:** Do you approve the spec, plan and tasks at `57333b0` for implementation, and defer the independent privacy review of the editor's name and ID to #273? Approving also confirms these agent decisions: Q4: a new caller starts with the judges that can block a release and fit, and with none if there is no such judge (the issue's default, limited by your Q3); Q5: two small modules shared with Judges, and the channel and judge checks in the evaluation service (your comment asks for both, the issue limited shared edits); Q6: the live revision is read in the background (a slow answer must not block the page); Q7: a chosen judge that was archived is shown with its name (the editor must know what to remove); Q8: the plan names threats and cost in one place (the constitution asks for it); Q9: one keyboard journey in both themes, other browser tests in one theme (your comment asks for one); Q10: the archive question says that unsaved changes are lost (typed text is never lost without a question).
 
-Replace `yes` with a letter or a short answer of up to five words where you want
-something else. Questions you leave out stay open. In a live agent session, answer in the chat.
+Why it matters: this page is the first way to store a caller, and each version keeps the editor's name and ID. Until the review is done under #273, nobody may switch the evaluation setting on, grant access to its containers or store callers in an environment. The code needs #418, which isn't in `main` yet. If you approve before it is merged, the work waits, and you start it with `@copilot continue` after the merge.
 
-```json
-{"presentation": {"gate": "clarify", "revision": "commit:d2c8a29e20d35e3e12453a5496a272ae97e69fac", "presentation_id": "P140-C1", "ready_ids": ["Q1", "Q2", "Q3"], "prior_ids": []}}
-```
-
-## Ready
-
-## Q1: Traits
-
-**Question:** How should editors describe language and accent, background, mood and interruptions? (FR-009)
-
-Why it matters: Later issues turn these words into a caller's voice and behavior, so the choice sets how precise and how free they are.
-
-**Recommended:** Option A: it is quick to fill in, and still allows values such as "Once, during amounts" from your images.
+**Recommended:** Option A: the page is off in every environment, stores nothing there and can be undone by reverting the pull request.
 
 | Option | Description |
 | --- | --- |
-| A | A text field with suggestions, such as "Quiet" or "Train, light noise". Any text of up to 200 characters is allowed |
-| B | Fixed choices only. Every caller is comparable, but values like those in your images must be on the list |
-| C | A plain text field without suggestions |
-| Short | Another short answer (up to 5 words) |
+| A | Approve and defer the privacy review to #273 |
+| B | Request changes (describe them, or name a decision to overturn) |
+| C | Privacy review first: implementation waits for an independent reviewer |
 
-Depends on: none. Covers: [FR-009](https://github.com/PerfectThymeTech/allegro/blob/d2c8a29e20d35e3e12453a5496a272ae97e69fac/specs/140-simulated-callers-page/spec.md#functional-requirements).
-Scope, premises and consequences: Simulated callers page of issue 140. The storage of #119 takes any text of 1 to 200 characters for each trait. With A or C, later issues have to understand free text. With B, someone has to maintain the lists.
-
-## Q2: Judges of a new caller
-
-**Question:** Which judges should be chosen in a new caller when no judge can block a release? (FR-010)
-
-Why it matters: You asked for every judge that can block a release, but all five starter judges are advisory, so this is the normal case at first.
-
-**Recommended:** Option A: it follows your default literally, and the editor decides on purpose what scores the caller.
-
-| Option | Description |
-| --- | --- |
-| A | None. The field asks for at least one judge, and saving waits until the editor picks one |
-| B | Every judge that fits the caller, so that a new caller can be saved without picking |
-| Short | Another short answer (up to 5 words) |
-
-Depends on: none. Covers: [FR-010](https://github.com/PerfectThymeTech/allegro/blob/d2c8a29e20d35e3e12453a5496a272ae97e69fac/specs/140-simulated-callers-page/spec.md#functional-requirements).
-Scope, premises and consequences: Simulated callers page of issue 140. A caller needs at least one judge. Only rule-based judges can block a release until #157. Decides whether an editor must always pick a judge while no gate is on.
-
-## Q3: Judges on offer
-
-**Question:** Should the editor offer only judges that fit the caller? (FR-011)
-
-Why it matters: Each judge says whether it applies to callers and to which channels, but the storage doesn't compare that with the caller.
-
-**Recommended:** Option A: a judge for voice datasets can't score a text caller in a useful way.
-
-| Option | Description |
-| --- | --- |
-| A | Yes. If a chosen judge stops fitting, for example after a channel change, the page marks it and asks to remove it before saving. The server checks this too |
-| B | Offer all judges and mark those that don't fit, but allow saving |
-| C | Offer all judges without a mark |
-| Short | Another short answer (up to 5 words) |
-
-Depends on: none. Covers: [FR-011](https://github.com/PerfectThymeTech/allegro/blob/d2c8a29e20d35e3e12453a5496a272ae97e69fac/specs/140-simulated-callers-page/spec.md#functional-requirements).
-Scope, premises and consequences: Simulated callers page of issue 140. Judges of #131 store where they apply (datasets, callers or both) and their channels. With A, a change to a judge can make the next save of a caller ask for another judge.
-
-## Blocked
-
-None.
-
-## Settled
-
-Answered from @marvinbuss's account. Copilot decided the answers under his
-[standing instruction](https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685);
-they aren't his personal decisions.
-
-- Q1: A. A text field with suggestions, any text of up to 200 characters.
-- Q2: A. A new caller starts without a judge, and the editor picks at least one.
-- Q3: A. Only judges that fit are offered. A chosen one that stops fitting is marked and
-  has to be removed before saving. The server checks the same.
+**Answer:** _pending_
