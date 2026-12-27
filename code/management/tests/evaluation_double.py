@@ -3,8 +3,11 @@
 import asyncio
 import json
 from dataclasses import dataclass, field
+from datetime import UTC, datetime
+from types import SimpleNamespace
 from typing import Any
 
+from azure.core.exceptions import ResourceNotFoundError
 from azure.cosmos.exceptions import CosmosBatchOperationError, CosmosHttpResponseError
 
 from management_app.adapters.evaluation_run_store import (
@@ -16,6 +19,8 @@ from management_app.adapters.evaluation_run_store import (
     UNSETTLED,
 )
 from management_app.adapters.evaluation_store import (
+    CLIPS,
+    DAMAGED_CASES,
     ITEMS,
     KINDS_IN_USE,
     VERSIONS,
@@ -113,7 +118,7 @@ class _Double:
 
 @dataclass
 class ControlDouble(_Double):
-    """`evaluation-control`: point reads, the four queries, and all-or-nothing batches."""
+    """`evaluation-control`: point reads, the five queries, and all-or-nothing batches."""
 
     sequence: int = 0
 
@@ -148,6 +153,22 @@ class ControlDouble(_Double):
             found: list[Any] = [row for row in items if row["kind"] == values["@kind"]]
         elif query == KINDS_IN_USE:
             found = [row["kind"] for row in items]
+        elif query == CLIPS:
+            versions = [row for row in rows if row["recordType"] == "evaluation-version-v1"]
+            cases = [case for row in versions for case in row["content"].get("cases", [])]
+            found = [case["clip"] for case in cases if "clip" in case]
+        elif query == DAMAGED_CASES:
+            found = [
+                row["id"]
+                for row in rows
+                if row["recordType"] == "evaluation-version-v1"
+                and row["id"].startswith("dataset-")
+                and not (
+                    type(row.get("cases")) is int
+                    and isinstance(row["content"].get("cases"), list)
+                    and len(row["content"]["cases"]) == row["cases"]
+                )
+            ]
         elif query == scenarios_query(len(values)):
             found = [
                 {
@@ -194,6 +215,69 @@ class ControlDouble(_Double):
             candidate[document["id"]] = document | {"_etag": f'"made-up-{self.sequence}"'}
         self.documents = candidate
         return []
+
+
+@dataclass
+class BlobsDouble:
+    """The `evaluation` container for clips: each blob is written once."""
+
+    now: datetime = datetime(2026, 12, 24, 12, tzinfo=UTC)
+    blobs: dict[str, SimpleNamespace] = field(default_factory=dict)
+    failing: bool = False
+    # The write succeeds, but its answer never arrives.
+    losing: bool = False
+
+    def _call(self, name: str | None = None) -> None:
+        if self.failing:
+            raise ConnectionError(PRIVATE)
+        if name is not None and name not in self.blobs:
+            error = ResourceNotFoundError(PRIVATE)
+            error.error_code = "BlobNotFound"
+            raise error
+
+    def get_blob_client(self, name: str) -> SimpleNamespace:
+        async def upload_blob(data, *, overwrite, metadata, content_settings):
+            self._call()
+            assert overwrite is False and name not in self.blobs
+            self.blobs[name] = SimpleNamespace(
+                name=name,
+                data=data,
+                size=len(data),
+                metadata=metadata,
+                creation_time=self.now,
+            )
+            if self.losing:
+                raise ConnectionError(PRIVATE)
+
+        async def get_blob_properties():
+            self._call(name)
+            return self.blobs[name]
+
+        async def download_blob(*, offset, length):
+            self._call(name)
+            part = self.blobs[name].data[offset : offset + length]
+
+            async def readall():
+                return part
+
+            return SimpleNamespace(readall=readall)
+
+        async def delete_blob():
+            self._call(name)
+            del self.blobs[name]
+
+        return SimpleNamespace(
+            upload_blob=upload_blob,
+            get_blob_properties=get_blob_properties,
+            download_blob=download_blob,
+            delete_blob=delete_blob,
+        )
+
+    async def list_blobs(self, *, name_starts_with: str):
+        self._call()
+        for name, blob in list(self.blobs.items()):
+            if name.startswith(name_starts_with):
+                yield blob
 
 
 @dataclass

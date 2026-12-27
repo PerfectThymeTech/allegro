@@ -197,19 +197,21 @@ def textarea(
 
 def field(
     control_id: str,
-    label: str,
+    label: Text,
     control: TextControl,
     *,
     chip: rx.Component | None = None,
     note: str = "",
-    hint: str = "",
+    hint: Text = "",
     hint_icon: IconName | None = None,
     error: Text = "",
     byte_limit: int | None = None,
 ) -> rx.Component:
     """Bind a visible label and only the descriptions present on this field."""
-    if not control_id or any(c.isspace() for c in control_id) or not label.strip():
-        raise ValueError("Expected a single control ID and a non-blank label")
+    if not control_id or any(c.isspace() for c in control_id):
+        raise ValueError("Expected a single control ID")
+    if isinstance(label, str) and not label.strip():
+        raise ValueError("Expected a non-blank label")
     row = [rx.el.label(label, html_for=control_id, id=f"{control_id}-label")]
     if chip is not None:
         row.append(chip)
@@ -218,7 +220,7 @@ def field(
         descriptions.append(f"{control_id}-note")
         row.append(rx.el.span(note, id=descriptions[-1], class_name="allegro-note"))
     below = []
-    if hint:
+    if isinstance(hint, rx.Var) or hint:
         descriptions.append(f"{control_id}-hint")
         icons = [icon(hint_icon, size=14)] if hint_icon else []
         below.append(rx.el.span(*icons, hint, id=descriptions[-1], class_name="allegro-hint"))

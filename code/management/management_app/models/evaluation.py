@@ -14,6 +14,8 @@ from pydantic import (
     StringConstraints,
     TypeAdapter,
     ValidationError,
+    ValidationInfo,
+    field_validator,
 )
 from pydantic_core import ErrorDetails, PydanticCustomError
 
@@ -24,6 +26,7 @@ KINDS: tuple[Kind, ...] = get_args(Kind)
 ITEM_LIMITS: dict[Kind, int] = {"caller": 200, "dataset": 100, "judge": 50}
 VERSION_BYTES = 1_000_000
 ITEM_ID = r"^(caller|dataset|judge)-[0-9a-f]{32}$"
+CLIP_MS = 600_000
 # Left out of lists, because only one opened version needs them. The `*Summary` models lack them.
 LONG_FIELDS = {"instructions", "rubric", "cases"}
 
@@ -112,6 +115,14 @@ class Caller(CallerSummary):
     instructions: Annotated[str, _long_text(4096)]
 
 
+class Clip(ConfigurationModel):
+    """The audio of a case. The server makes every field, never the browser."""
+
+    id: Annotated[str, StringConstraints(pattern=r"^clip-[0-9a-f]{32}$")]
+    duration_ms: int = Field(alias="durationMs", ge=1, le=CLIP_MS)
+    digest: Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{64}$")]
+
+
 class Case(ConfigurationModel):
     name: Name
     scenario: Short
@@ -119,6 +130,16 @@ class Case(ConfigurationModel):
     turns: list[Turn] = Field(min_length=1, max_length=50)
     expected_outcome: Outcome = Field(alias="expectedOutcome")
     expected_agent: Name | None = Field(default=None, alias="expectedAgent")
+    # With a clip the turns are its transcript. Left out without one, so that cases stored
+    # before keep their form.
+    clip: Clip | None = Field(default=None, exclude_if=lambda value: value is None)
+
+    @field_validator("clip")
+    @classmethod
+    def check_channel(cls, clip: Clip | None, info: ValidationInfo) -> Clip | None:
+        if clip is not None and info.data.get("channel", "voice") != "voice":
+            raise PydanticCustomError("not_allowed", "not_allowed")
+        return clip
 
 
 class DatasetSummary(ConfigurationModel):
@@ -193,6 +214,7 @@ _CODES = {
     "less_than_equal": "out_of_range",
     "literal_error": "not_allowed",
     "union_tag_invalid": "not_allowed",
+    "not_allowed": "not_allowed",
     "duplicate": "duplicate",
 }
 

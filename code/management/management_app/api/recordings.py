@@ -9,22 +9,24 @@ from contextlib import suppress
 
 from fastapi import APIRouter, HTTPException, Request, Response
 from fastapi.responses import JSONResponse
-from starlette.types import Message, Receive, Scope, Send
+from starlette.types import Receive, Scope, Send
 
 from management_app.adapters.recording_audit import Advanced, AuditUnavailable, Reservation
 from management_app.adapters.recording_store import CorruptRecording
+from management_app.api.audio_stream import (
+    PRIVATE,
+    WRITE_TIMEOUT,
+    AudioStream,
+    byte_range,
+    decimal,
+    range_headers,
+)
 from management_app.models.recording import RECORDING, RUN, Action, Outcome, Reason
 from management_app.observability import Telemetry
 from management_app.security import IdentityService
 from management_app.services.recording_playback import RATE, length
 from management_app.services.recordings import STEP_MS, Actor, Grant, InvalidRunRequest, Recordings
 
-WRITE_TIMEOUT = 10
-PRIVATE = {
-    "Cache-Control": "private, no-store",
-    "Cross-Origin-Resource-Policy": "same-origin",
-    "X-Content-Type-Options": "nosniff",
-}
 FAILURES: dict[int, Reason] = {
     400: "invalid_request",
     404: "not_found",
@@ -236,36 +238,10 @@ class RecordingAccess:
         return reason
 
 
-def _decimal(value: str) -> int:
-    # Even the longest possible recording fits in eight decimal digits.
-    digits = value.lstrip("0")
-    return int(digits or "0") if len(digits) <= 8 else 100_000_000
-
-
-def _range(fields: list[str], size: int) -> tuple[int, int] | None:
-    if not size:
-        return None
-    if not fields:
-        return 0, size
-    match = re.fullmatch(r"(?i:bytes)=([0-9]*)-([0-9]*)", fields[0])
-    if len(fields) != 1 or not match:
-        return None
-    start, last = match.groups()
-    if start:
-        first = _decimal(start)
-        stop = min(size, _decimal(last) + 1) if last else size
-    else:
-        first, stop = max(0, size - _decimal(last)), size
-    return (first, stop) if first < stop else None
-
-
-async def _disconnect(receive: Receive) -> None:
-    while (await receive())["type"] != "http.disconnect":
-        pass
-
-
-class _Audio(Response):
+class _Audio(AudioStream):
     """Own the stream slot and the pending audit through the last ASGI write."""
+
+    interrupted = "recording_stream_interrupted"
 
     def __init__(
         self,
@@ -276,56 +252,31 @@ class _Audio(Response):
         headers: dict[str, str],
         started: float,
     ) -> None:
-        super().__init__(status_code=status, headers=PRIVATE | headers, media_type="audio/wav")
-        self.access, self.reservation, self.chunks = access, reservation, chunks
+        super().__init__(chunks, status, headers, WRITE_TIMEOUT)
+        self.access, self.reservation = access, reservation
         self.started = started
         self.reason: Reason = "interrupted"
 
-    async def _write(self, scope: Scope, receive: Receive, send: Send) -> None:
-        async def write(message: Message) -> None:
-            async with asyncio.timeout(WRITE_TIMEOUT):
-                await send(message)
+    def unavailable(self) -> Response:
+        return failure(503)
 
-        remaining = int(self.headers["content-length"])
-        started = False
-        try:
-            async for chunk in self.chunks:
-                if not started:
-                    started = True
-                    await write(
-                        {
-                            "type": "http.response.start",
-                            "status": self.status_code,
-                            "headers": self.raw_headers,
-                        }
-                    )
-                remaining -= len(chunk)
-                await write(
-                    {"type": "http.response.body", "body": chunk, "more_body": remaining > 0}
-                )
-                if self.started:
-                    metrics = self.access.service.metrics
-                    if metrics:
-                        with suppress(Exception):
-                            metrics.recording_latency("first_byte", time.monotonic() - self.started)
-                    self.started = 0
-                if not remaining:
-                    self.reason = "play"
-                    return
-                del chunk
-        except TimeoutError:
+    def sent(self) -> None:
+        if self.started:
+            metrics = self.access.service.metrics
+            if metrics:
+                with suppress(Exception):
+                    metrics.recording_latency("first_byte", time.monotonic() - self.started)
+            self.started = 0
+
+    def ended(self, error: Exception | None) -> None:
+        if error is None:
+            self.reason = "play"
+        elif isinstance(error, TimeoutError):
             self.reason = "timeout"
-        except OSError:
-            return
-        except Exception as error:
+        elif not isinstance(error, OSError):
             self.reason = (
                 "corrupt" if isinstance(error, CorruptRecording) else "storage_unavailable"
             )
-        if not started:
-            await failure(503)(scope, receive, write)
-            return
-        # Never append an error body to a partially delivered WAV.
-        raise RuntimeError("recording_stream_interrupted") from None
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         service = self.access.service
@@ -334,17 +285,7 @@ class _Audio(Response):
             await failure(429 if reason == "overload" else 503)(scope, receive, send)
             return
         try:
-            writer = asyncio.create_task(self._write(scope, receive, send))
-            watcher = asyncio.create_task(_disconnect(receive))
-            try:
-                done, _ = await asyncio.wait((writer, watcher), return_when=asyncio.FIRST_COMPLETED)
-                if writer in done:
-                    writer.result()
-            finally:
-                watcher.cancel()
-                writer.cancel()
-                await asyncio.gather(watcher, writer, return_exceptions=True)
-                await self.chunks.aclose()
+            await super().__call__(scope, receive, send)
         finally:
             service.playback.release()
             await self.access.finish_stream(self.reservation, self.reason)
@@ -451,22 +392,14 @@ def create_router(access: RecordingAccess) -> APIRouter:
             }
             if not media.samples:
                 return Response(status_code=204, headers=headers)
-            offset = _decimal(start)
+            offset = decimal(start)
             size = length(media, offset)
             ranges = request.headers.getlist("range")
-            span = _range(ranges, size)
+            span = byte_range(ranges, size)
             if span is None:
                 return Response(status_code=416, headers={"Content-Range": f"bytes */{size}"})
             first, stop = span
-            headers.update(
-                {
-                    "Accept-Ranges": "bytes",
-                    "Content-Disposition": "inline",
-                    "Content-Length": str(stop - first),
-                }
-            )
-            if ranges:
-                headers["Content-Range"] = f"bytes {first}-{stop - 1}/{size}"
+            headers |= range_headers(ranges, first, stop, size)
             service = access.service
             chunks = service.playback.chunks(service, media, track, offset, first, stop)
             return _Audio(access, grant.audit, chunks, 206 if ranges else 200, headers, started)

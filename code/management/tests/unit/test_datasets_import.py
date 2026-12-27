@@ -85,6 +85,7 @@ def test_each_bad_line_is_named_and_the_others_stay_ready(checked, end):
             line(name="Secret", expectedOutcome="AccountKey=" + "a1B2" * 21 + "ab=="),
             line(name="", channel="fax"),
             line(name="Last"),
+            line(name="Spoken", channel="voice", clip={"id": MARK}),
             end=end,
         )
     )
@@ -97,9 +98,28 @@ def test_each_bad_line_is_named_and_the_others_stay_ready(checked, end):
         8: {"": "unknown"},
         9: {"expectedOutcome": "secret"},
         10: {"name": "too_short", "channel": "not_allowed"},
+        12: {"": "unknown"},
     }
     assert [case["name"] for case in result.content["cases"][-2:]] == ["First", "Last"]
     assert MARK not in repr(result)
+
+
+def test_every_bad_turn_of_a_line_is_named_once(checked):
+    secret = "AccountKey=" + "a1B2" * 21 + "ab=="  # pragma: allowlist secret
+    result = checked(
+        lines(
+            line(turns=["Fine.", MARK * 1_000, "Fine.", " "]),
+            line(turns=["", "Fine.", "Fine.", secret], channel="fax"),
+            line(turns=["Fine.", 7, secret + "x" * 4_096]),
+            line(turns=[""] * 51),
+        )
+    )
+    assert found(result) == {
+        1: {"turns.1": "too_long", "turns.3": "too_short"},
+        2: {"channel": "not_allowed", "turns.0": "too_short", "turns.3": "secret"},
+        3: {"turns.1": "invalid", "turns.2": "too_long"},
+        4: {"turns": "too_long"},
+    }
 
 
 @pytest.mark.parametrize(
