@@ -1,87 +1,62 @@
 ---
 feature: 347-test-lab-revision-choice
 gate: analyze
-round: 2
-status: answered
-presentation_id: P347-2
+round: 5
+status: open
 ---
 
-# Open questions: analyze round 2
+# Implementation approval: #347
 
-One decision is open. Answer it from any device:
+One question with everything that is still open. Answer it in one pull request
+comment, for example `@copilot Q13: A`. Implementation starts with A.
 
-- **On the pull request**, with one comment: `@copilot P347-2 Q10: A`
-- **In a live agent session**, in chat.
+## Q13: Implementation approval
 
-`Q10: yes` accepts the recommendation. A short answer of up to ten words also works.
-Approval to implement and the later date for the reviews are asked separately, after
-this answer.
+**Question:** Do you approve the spec, plan and tasks at `e7e55ae1` for implementation, and do you defer the independent Enhanced reviews? **A:** approve, and defer them: security, privacy and management page owner for the Test Lab to #299, security and privacy for drafts to #298. **B:** approve the design, but implementation waits until these reviews are finished. **C:** request changes. A and B also confirm that the sentence about tools names the tool to testers without the editor role too, as the answer to Q10 says, although #141 hides tool names from them in the turn trace. If they shouldn't see the name, choose C and say so. A and B also confirm these agent decisions: Visual: the image from the issue without the buttons of #158 and #160, with Revision left of Voice; Q5: the new route is also added to the fixed trace and metric lists, the path test and the contracts README, because tests fail without it; Q6: a draft session checks the editor role itself while it runs, because today's check can skip it; Q7: a conflicting request, or an application token that names a revision, also gets a "denied" audit record; Q9: the plan's file list names one more file that T004 changes; Q12: the sentence reads "*Tool* can't run in this test for agents that may not use it live". Q8 was replaced by the Q10 answer, and Q11 was withdrawn.
 
-## Ready
-
-## Q10: Tools in a test
-
-**Question:** Which tools may a test on a draft or an earlier revision use? (F1, HIGH)
-
-Why it matters: the documents contradict each other. The spec promises that an earlier
-revision is tested exactly as published, except for blocked tools. The plan keeps
-today's server rule, which also refuses a tool that the live revision doesn't allow for
-that agent. This also limits drafts: a tool that is new in a draft doesn't run in its test.
-
-**Recommended:** Option A: A test then never reaches a real service that isn't allowed live. The price is that a new tool can't be tried before it is published, and a removed tool can't be tested again.
+**Recommended:** The design is ready: the last check found nothing open, and the work is eight tasks. Whether to defer the reviews (A or B) has no recommendation on purpose, because the constitution leaves it to a person.
 
 | Option | Description |
 | --- | --- |
-| A | Only tools that both the tested revision and the live revision allow. The server rule stays. FR-006, SC-001, the page and the guide say so. |
-| B | An earlier revision may also use tools that live no longer allows. A draft follows A. The server's tool rule changes for these tests. |
-| C | The tested revision alone decides, also for a draft. An unpublished draft could then call real services. |
-| Short | Your own resolution (10 words or fewer) |
+| A | Approve and defer the reviews to #299 and #298: implementation starts |
+| B | Approve the design, but finish the reviews first: implementation waits |
+| C | Request changes: describe them, or name an agent decision to overturn |
 
-Depends on: none. Covers: F1, [FR-006 and SC-001](spec.md#functional-requirements),
-[plan, Tools](plan.md#tools).
-Scope: Tool calls in tests on a draft or an earlier revision.
-Premises: The existing server rule runs a tool only if both the session's own revision and the live revision allow it for that agent, and it isn't blocked. FR-006 promises that an earlier revision is tested exactly as published, except for blocked tools. The issue decides only that blocked tools stay blocked.
-Consequences: Decides whether FR-006 and SC-001 or the server's tool rule changes. After the answer, the spec, plan and tasks are
-updated and checked again.
+Review the [spec](https://github.com/PerfectThymeTech/allegro/blob/e7e55ae1dc449177a4db9d5034805ad7850b8040/specs/347-test-lab-revision-choice/spec.md),
+[plan](https://github.com/PerfectThymeTech/allegro/blob/e7e55ae1dc449177a4db9d5034805ad7850b8040/specs/347-test-lab-revision-choice/plan.md) and
+[tasks](https://github.com/PerfectThymeTech/allegro/blob/e7e55ae1dc449177a4db9d5034805ad7850b8040/specs/347-test-lab-revision-choice/tasks.md).
+No product code has changed yet, and no checklist item is unchecked.
 
-## Blocked
+### What deferring the reviews means
 
-None.
+The code is merged switched off before these reviews are done. Their findings must be
+fixed before v2 is first switched on (#297) or any affected live work starts, and for
+drafts before drafts are switched on anywhere. That may mean rework.
 
-## Settled
+| | Test Lab, #299 | Drafts, #298 |
+| --- | --- | --- |
+| Reviews | Security, privacy, management page owner | Security, privacy |
+| What they look at | The choice in the signed permit, the new read endpoint, what each role sees, the audit record, failures | The runtime reads frozen copies of drafts, which live at most 15 minutes |
+| Why it stays inactive | Only v2 can send a choice, and no environment selects v2 | Drafts exist only in the test host |
+| Owner | @marvinbuss | @marvinbuss |
 
-- **Clarify Q1 to Q4** (P347-1): the [answers](spec.md#clarifications) and their source
-  are in the spec.
-- **Q5 to Q9** were settled by the agent for findings F2 to F6 of pass 1. The
-  [ledger](gates.md) has each choice with its reason, and the approval question will list
-  them again.
+#298 also asks to verify that the runtime never reads drafts. This feature lets it read
+frozen copies, so that point must be judged again there. Pull request reviews aren't
+deferred.
 
-## Presentation and scan
+### Good to know
 
-Agents use these records to match the answer.
+- **Release order:** the runtime comes before management. With an older runtime, a test
+  on another revision fails with a message. It never falls back to live.
+- **Audit:** "allowed" means that the test was allowed, not that it started.
+- **Conversation records:** the record of a draft test names the copy's id and the
+  draft's next revision number.
+- **Tools:** a tool that is new in a draft can't be tried before it is published.
 
-```json
-{
-  "gate": "analyze",
-  "revision": "commit:180cc84beef741cb8b8b07a62332aeaeea980254",
-  "presentation_id": "P347-2",
-  "ready_ids": [
-    "Q10"
-  ],
-  "prior_ids": [
-    "P347-1"
-  ]
-}
-```
+Approval doesn't authorize a merge.
 
-```json
-{
-  "scan": {
-    "revision": "commit:180cc84beef741cb8b8b07a62332aeaeea980254",
-    "pass": 2,
-    "finding_ids": [
-      "F1"
-    ]
-  }
-}
-```
+## Earlier decisions
+
+Q1 to Q4 and Q10 are answered in the [spec](spec.md#clarifications). The agent decisions
+and their reasons are in the [ledger](gates.md#history). Q10 is kept
+[as it was asked](https://github.com/PerfectThymeTech/allegro/blob/8e52e706ca45cda213cad05d17bbc3f2151a3ec5/specs/347-test-lab-revision-choice/questions.md).

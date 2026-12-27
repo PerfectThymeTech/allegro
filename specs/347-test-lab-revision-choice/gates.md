@@ -1,13 +1,13 @@
 ---
 feature: 347-test-lab-revision-choice
 issue: 347
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 1
 plan: done
 tasks: done
-analyze: in-progress
-analyze_passes: 3
+analyze: passed
+analyze_passes: 4
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -67,3 +67,6 @@ as a person's answer or approval.
 - 2026-12-27 — analyze pass 3 of 4d92883: F1 is resolved by Q10; 1 finding, F7 (LOW): the plan's sample sentence on tools doesn't say what FR-016 requires
 - 2026-12-27 — agent decision Q12 (F7, LOW): the sentence reads '*Tool* can't run in this test for agents that may not use it live.' — it says that the tool can't run, as FR-016 requires, and stays right when live allows the tool for another agent
 - 2026-12-27 — tasks rechecked after the plan's wording fix: T004 and T006 point to the sentence in the plan, so they need no change
+- 2026-12-27 — analyze pass 4 of commit e7e55ae1dc449177a4db9d5034805ad7850b8040: no findings; F7 is resolved
+- 2026-12-27 — analyze passed after 4 pass(es); waiting for approval
+- 2026-12-27 — approval asked as the single question Q13 (round 5): the design at e7e55ae1, the agent decisions, the review deferral to 299 and 298, and the tool name for testers without the editor role
