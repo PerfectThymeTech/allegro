@@ -11,8 +11,8 @@ analyze_passes: 2
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: in-progress
-converge: pending
+implement: done
+converge: in-progress
 converge_passes: 0
 converge_gap_passes: 0
 updated: 2026-12-27
@@ -57,3 +57,5 @@ as a person's answer or approval.
 - 2026-12-27 — reproduction {"requirement":"specs/132-test-lab-conversation/spec.md#FR-004","test":"code/management/tests/browser/test_test_lab.py::test_mute_lets_waiting_audio_leave","revision":"snapshot:f07d66546c80e56e9c6153f27d4c305997f66507ea509f1e63636adb9f134716","expected":"Mute silences the microphone at once and the voice test goes on; audio recorded before the press may still leave for 2 seconds, and audio recorded after it is never sent.","actual":"With audio waiting, the press ended the voice test as unavailable and left the microphone on; nine of ten rows failed, and the row with nothing waiting passed.","result":"fail"}
 - 2026-12-27 — regression {"requirement":"specs/132-test-lab-conversation/spec.md#FR-004","test":"code/management/tests/browser/test_test_lab.py::test_mute_lets_waiting_audio_leave","revision":"snapshot:3f45fc3a04746660208cb0865d0b6dd6fa5ae3b378e62c86628837b211751440","expected":"Mute silences the microphone at once and the voice test goes on; audio recorded before the press may still leave for 2 seconds, and audio recorded after it is never sent.","actual":"Mute silences the microphone at once and the voice test goes on; audio recorded before the press may still leave for 2 seconds, and audio recorded after it is never sent.","result":"pass"}
 - 2026-12-27 — T002 checks on this code: the complete browser files of Test Lab and test page and the unit tests of the test console pass; ci.py check passes (1959 passed, 9 skipped); ci.py quick passes (1794 passed). Three trial mutations of the fix each made at least one row of the table fail.
+- 2026-12-27 — scope reassessed after T002: issue 400, its decisions, FR-004 of spec 132 and the design at 514ac510 are unchanged; the full diff touches the voice engine, its browser tests, two documents and this directory only
+- 2026-12-27 — implementation complete
