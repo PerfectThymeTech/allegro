@@ -54,7 +54,7 @@ then replay an ended voice test as text. Every caller turn appears once with bot
   Then add `mgmt/components/lab_replay.py` and change `mgmt/components/lab_trace.py` and
   `mgmt/pages/test_lab.py`. Save one screenshot per theme for the pull request.
   Check: `ci.py check` and `ci.py test` pass, and today's test page is unchanged.
-- [ ] T003 [US1] [US2] Describe replay and comparison (FR-011; constitution III): how to
+- [X] T003 [US1] [US2] Describe replay and comparison (FR-011; constitution III): how to
   use them, their limits and what is stored in `docs/configuration-guide.md`, the design
   with its flow in `docs/management-frontend.md`, and the new tests in `docs/testing.md`.
   Then follow [quickstart.md](quickstart.md) once from start to end.

@@ -610,7 +610,7 @@ responses and page-view telemetry. Neither suite is evidence of a live rollout.
 | `test_studio.py` | Agent Studio of the v2 console: item states and lines, editing and publishing beside the canvas, links, page fit, the drawer, the leave warning of Test agent, the actions of the warnings, the navigation count after publishing, the Voice and Text views, zoom limits and keys, the minimap and what covers what, response times with 50 communities and 200 agents, the remembered view for each user, and keyboard-only editing, adding, fixing a warning, reading its count and finding the way in both themes |
 | `test_studio_inspector.py` | Inspector of the Agent Studio: header, tabs and history of agents and communities, adding and removing handovers with their list, dialog and focus, input kept across tabs, how often typing sends an edit, **Try in Test Lab** with and without the tester role, **Copy** with exact line endings, and one keyboard journey in both themes and in the narrow drawer, through the prompt stack, its preview and the standard system bar to Channels and back |
 | `test_test_page.py` | Text and voice console on `/test`, leaving during a test, role checks |
-| `test_test_lab.py`, `test_test_console_formatting.py` | [Test Lab page of Console v2](#test-lab-verification), published console controls, safe formatting, announcements and cleanup |
+| `test_test_lab.py`, `test_test_lab_replay.py`, `test_test_console_formatting.py` | [Test Lab page of Console v2](#test-lab-verification), its replay and comparison, published console controls, safe formatting, announcements and cleanup |
 | `test_datasets.py` | Datasets page of the v2 console: a linked dataset after sign-in, a read-only tester, and an editor's keyboard journey through adding a case, a conflict, removing a case, the Coverage card and an older version. Another one downloads the template and imports a file: too large, nearly 1 MB with a bad line, a conflict and one saved version. Both run in both themes and at 320 px |
 | `test_status_page.py` | Browser-local Status timestamps, changed and missing history, runtime down, loading and Retry |
 | `test_overview.py` | Console v2 Overview: both roles and no role, live revision states, Service health states, independent loading, and no button for a tester in **Release** and **Needs attention**. One keyboard journey in both themes covers an editor's draft in both cards, the refresh while visible or hidden, a slow status, failure and Retry, the page each button opens, and 320 px |
@@ -656,6 +656,15 @@ For the [revision choice](configuration-guide.md),
 endpoint against the runtime's own permit check, configuration client and
 reservation: a draft test beside a live test, two editors with drafts, a copy that
 is gone or changed, and an older runtime that refuses the permit.
+
+For the [replay and comparison](management-frontend.md#test-lab-page),
+`tests/browser/test_test_lab_replay.py` runs the pairing and the replay without a page: other
+agents or tools, incomplete steps, a failed or too long turn, a full runtime, more than 20
+turns, stopping in the middle of an answer and leaving. On the real page it covers one keyboard
+journey in both themes and at 320 px, and a voice session on a draft that changes afterwards.
+`tests/unit/test_test_replay_state.py` covers what each role is offered, a changed draft, a
+version that is gone or can't be read, and a question closed during its check. The [feature's
+validation](../specs/159-test-lab-replay-compare/quickstart.md) lists the steps by hand.
 
 Exercise the keyboard journey at 320, 767, 768, 1180 and 1181 px in both
 themes with and without reduced motion. Check focus return, the Trace tab before
