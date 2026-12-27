@@ -11,7 +11,7 @@ analyze_passes: 2
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: in-progress
+implement: done
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -57,3 +57,4 @@ as a person's answer or approval.
 - 2026-12-27 — regression {"requirement":"specs/126-evaluation-runs/spec.md#FR-007","test":"code/management/tests/integration/test_evaluation_runs.py::test_a_damaged_run_doesnt_stop_the_others_after_a_restart","revision":"snapshot:9947a1fa70e3c98e1afeb8417a3d5a069e1a3518bb146498f7c2e7f6aaa98467","expected":"Damaged stored data of a test run affects only that run or conversation: after a restart the other runs continue, their conversations can be tried, and the other conversations of a run are scored.","actual":"Damaged stored data of a test run affects only that run or conversation: after a restart the other runs continue, their conversations can be tried, and the other conversations of a run are scored.","result":"pass"}
 - 2026-12-27 — T002 done: the three source files are identical to 26d48351; the regression passes in all 4 cases, both changed test files pass (95 passed) and ci.py check passes (1955 passed, 9 skipped)
 - 2026-12-27 — scope reassessed on the full diff: issue #427, the restored requirements and the design approved at 04cf4f91 are unchanged (only ticks differ); the code and tests equal a55849ed, and nothing is outside the approved scope. No gate reopens.
+- 2026-12-27 — implementation complete
