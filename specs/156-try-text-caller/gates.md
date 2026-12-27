@@ -7,7 +7,7 @@ clarify_rounds: 1
 plan: done
 tasks: done
 analyze: in-progress
-analyze_passes: 1
+analyze_passes: 2
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -61,3 +61,6 @@ as a person's answer or approval.
 - 2026-12-27 — agent decision Q14 (F3, MEDIUM): tries have their own IDs, try-<number> — a dataset run is read by its number without a look at its type
 - 2026-12-27 — agent decision Q15 (F4, MEDIUM): a turn returns its texts with their agents — one answer can hold text of two agents under one message ID
 - 2026-12-27 — analyze fixes without a choice: F5 (MEDIUM), T002 and T003 name the tests for a goal after the last turn, a refused start, a changed or newly saved caller and the polite log; F6 (LOW), the contract says who checks that a try is running
+- 2026-12-27 — analyze pass 2 (scan of 55a834f, F7-F10): 0 CRITICAL, 0 HIGH, 4 MEDIUM; the independent agent rated F7 and F8 HIGH; both are gaps of the fixes from pass 1 for two instances at once or a lost task; no fix changes the spec, the plan changes reopened tasks
+- 2026-12-27 — agent decision Q16 (F7, F8, MEDIUM), replaces the details of Q13: a message is written in one batch with its run, and a try without a task ends as Error at the next read or start, once the caller's minutes were over for a minute — a check before the write left a gap, and 12 minutes didn't fit a caller with fewer
+- 2026-12-27 — analyze fixes without a choice: F9 (MEDIUM), the turn that the runtime finishes takes up to 20 seconds of work, then saving, then up to 10 seconds of cleanup, so the 30 seconds in Q12 were not the whole time; F10 (MEDIUM), the browser journey also reloads while the conversation runs

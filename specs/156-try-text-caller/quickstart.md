@@ -31,7 +31,7 @@ uv run --project code/tools --locked python code/tools/scripts/ci.py check
 | Testers read, others are refused | FR-014, SC-006 |
 | Known test text is in no log, trace or audit record | FR-017, SC-005 |
 | Without the setting there is no panel, task or permit | FR-019 |
-| One journey with the keyboard in both themes: start, follow, end, reload, read as a tester | FR-012, FR-013, FR-020, SC-001 |
+| One journey with the keyboard in both themes: start, follow, reload while it runs, end, read as a tester | FR-011, FR-012, FR-013, FR-020, SC-001 |
 
 ## Undo
 

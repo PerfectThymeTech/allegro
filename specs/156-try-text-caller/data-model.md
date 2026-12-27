@@ -20,6 +20,7 @@ The existing field `caller` stays the technical caller.
 
 | New field of the item | Meaning |
 | --- | --- |
+| `messages` | how many messages are stored; the next one gets this position |
 | `ending` | `goal_reached`, `gave_up`, `turn_limit`, `minute_limit` or `ended_by_agents`. Only with the state `finished` |
 | `reason` | as today for `failed`, plus `caller_failed` for an unusable message of the caller |
 
@@ -27,8 +28,9 @@ New fields are left out of dataset runs, so their documents don't change.
 
 ## Message, new
 
-`evaluation-message-v1` in the partition of the run, only ever created. Its ID is made of run, item and
-position.
+`evaluation-message-v1` in the partition `runs`, where the run itself is, only ever created. The answers of
+dataset runs have a partition for each run, which a batch with the run can't reach. Its ID is made of run,
+item and position.
 
 | Field | Meaning |
 | --- | --- |
@@ -40,7 +42,8 @@ position.
 
 A message of the caller is stored before it is sent. An agent's messages are stored when its whole
 answer is there, one for each agent that wrote in it. The last message of the caller is stored, but not
-sent. Nothing is stored after the ending.
+sent. A message and the new count in its run are written in one batch with the ETag of the run, only
+while the run is active, so nothing is stored after the ending.
 
 ## Which ending the page shows
 
