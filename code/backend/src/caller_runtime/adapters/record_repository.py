@@ -107,11 +107,17 @@ def _validated[T: Metadata](model: type[T], body: Mapping[str, Any]) -> T:
 def _summary(body: dict[str, Any]) -> RecordSummary:
     """Validate a private projection copy without serializing every timestamp twice."""
     _encoded(body)
-    # Only these two JSON types differ from their strict Python representations.
+    # Only lists and times differ from their strict Python representations.
     # Check the wire spelling before parsing so offsets and rounded fractions fail.
     if not isinstance(body["channels"], list):
         raise RecordUnavailable
     body["channels"] = tuple(body["channels"])
+    if "latency" in body:
+        # Copied, because the projection's nested values belong to the caller.
+        body["latency"] = {
+            key: value | {"counts": tuple(value["counts"])} if isinstance(value, dict) else value
+            for key, value in body["latency"].items()
+        }
     for key in SUMMARY_TIMES:
         value = body.get(key)
         if value is not None:

@@ -5,6 +5,7 @@ from datetime import datetime, timedelta
 
 import pytest
 
+from caller_runtime.domain.latency import Latency
 from tests.contract.test_record_reads import check_error
 from tests.contract.test_record_reads import endpoint as endpoint
 from tests.contract.test_record_schema import BASE, START, response_validator
@@ -34,8 +35,8 @@ FIRST = EMPTY | {
 }
 
 
-def read(client, **changes):
-    response = client.get(PATH, headers=AUTH, params=QUERY | changes)
+def read(client, *, headers=AUTH, **changes):
+    response = client.get(PATH, headers=headers, params=QUERY | changes)
     assert response.status_code == 200
     assert response.headers["cache-control"] == "no-store"
     return response.json()
@@ -132,6 +133,25 @@ def test_intersect_filters_and_warn_only_for_possible_omissions(endpoint):
             "interrupts": 257,
         }
     )
+
+
+def test_latency_is_added_to_every_bucket_and_the_totals_on_request(endpoint, contract):
+    client, store, _ = endpoint
+    row = start(store, "timed", offset=300)
+    for wait_ms in (800, 900, 5000):
+        row = row.add_latency(Latency.of("audible", wait_ms, estimated=False))
+    asyncio.run(seed(store, row))
+    period = {"to": "2026-12-01T00:10:00Z"}
+    plain = read(client, **period)
+    result = read(client, headers=AUTH | {"Prefer": "turn-latency"}, **period)
+    response_validator(contract, "/aggregates").validate(result)
+    none = {"audible": None, "reply": None}
+    older, timed = (bucket["counts"].pop("latency") for bucket in result["buckets"])
+    assert older == none and timed == result["totals"].pop("latency")
+    assert timed["reply"] is None and timed["audible"]["turns"] == 3
+    assert timed["audible"].keys() == {"turns", "estimated", "p50Ms", "p95Ms", "p99Ms"}
+    # Everything else stays as it is without the header.
+    assert result == plain
 
 
 def test_aggregate_authorization_and_query_validation_precede_storage(endpoint):

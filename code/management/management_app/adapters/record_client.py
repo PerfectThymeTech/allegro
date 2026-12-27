@@ -45,6 +45,7 @@ LIST_PARAMS = RANGE_PARAMS | {"pageSize", "continuationToken"}
 AGGREGATE_PARAMS = RANGE_PARAMS | {"bucket"}
 Identifier = Annotated[str, Field(pattern=ID)]
 Count = Annotated[int, Field(ge=0)]
+Milliseconds = Annotated[int, Field(ge=0, le=60_000)]
 Failure = Literal[
     "lost_client",
     "unauthorized",
@@ -127,6 +128,40 @@ class _Live(_Position):
 _LIVE_ROWS = TypeAdapter(list[_Live])
 
 
+def _not_null[T](value: T | None) -> T:
+    """Runtimes before 1.1.0 leave the field out. None of them sends null."""
+    if value is None:
+        raise ValueError
+    return value
+
+
+class _TurnLatency(_Body):
+    turns: int = Field(ge=1)
+    estimated: Count
+    p50_ms: Milliseconds
+    p95_ms: Milliseconds
+
+    @model_validator(mode="after")
+    def estimated_turns(self) -> Self:
+        if self.estimated > self.turns:
+            raise ValueError
+        return self
+
+
+class _TotalTurnLatency(_TurnLatency):
+    p99_ms: Milliseconds
+
+
+class _Latency(_Body):
+    audible: _TurnLatency | None
+    reply: _TurnLatency | None
+
+
+class _TotalLatency(_Body):
+    audible: _TotalTurnLatency | None
+    reply: _TotalTurnLatency | None
+
+
 class _Record(_Position):
     schema_version: Literal["1.0.0"]
     status: Literal["active", "ended"]
@@ -168,6 +203,7 @@ class _Record(_Position):
         | None
     ) = None
     outcome: Outcome | None = None
+    latency: Annotated[_Latency | None, AfterValidator(_not_null)] = None
 
     @model_validator(mode="after")
     def conditional_fields(self) -> Self:
@@ -213,6 +249,7 @@ class _Counts(_Body):
     by_outcome: dict[Outcome, Count]
     by_first_community: dict[Identifier, Count]
     interrupts: Count
+    latency: Annotated[_TotalLatency | None, AfterValidator(_not_null)] = None
 
 
 class _Bucket(_Body):
@@ -334,6 +371,7 @@ class RecordClient:
                             "Authorization": "Bearer " + token.token,
                             "Accept": "application/json",
                             "Accept-Encoding": "identity",
+                            "Prefer": "turn-latency",
                         },
                     ) as response:
                         if (

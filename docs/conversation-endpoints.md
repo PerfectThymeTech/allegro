@@ -687,7 +687,7 @@ can't validate and the conversation goes on.
 
 ## Conversation record reads
 
-The [OpenAPI 1.0.0 contract](../code/contracts/conversation-records.openapi.json) is for
+The [OpenAPI 1.1.0 contract](../code/contracts/conversation-records.openapi.json) is for
 the management **server**, using HTTPS and the same workload identity and role as
 `GET /v1/status`. A browser cookie or conversation permit is not sufficient. Responses use
 `Cache-Control: no-store`. The management client rejects redirects and invalid response shapes.
@@ -764,6 +764,56 @@ first four applicable filters but lacks evidence for a requested revision, commu
 or tool. This warning can accompany an empty page or zero totals. It never adds speculative
 matches. Without those four evidence-dependent filters, counts are exact for retained records.
 
+### Latency of turns
+
+Send `Prefer: turn-latency` to learn how long callers waited:
+
+```http
+GET /v1/conversation-records/aggregates?from=2026-12-01T00:00:00Z&to=2026-12-02T00:00:00Z&bucket=hour
+Prefer: turn-latency
+```
+
+A record, in the detail and in the list, then has `latency`:
+
+```json
+{"latency": {"audible": {"turns": 12, "estimated": 1, "p50Ms": 1314, "p95Ms": 2676}, "reply": null}}
+```
+
+In the totals, the `counts` of each bucket and `totals` have it too, there also with `p99Ms`.
+`live` doesn't.
+
+- **`audible`:** voice, from "caller stops" to the first audio of the answer. **`reply`:** text,
+  from the request to the completed reply. Both are the `totalMs` of the
+  [turn timing](#interrupted-and-estimated-turns), also when no client asked for its events.
+- **Which turns count:** completed turns only. A turn that the caller interrupted before the
+  answer started doesn't count, nor does a failed one. Estimated turns count, and `estimated`
+  says how many there were.
+- **No turns of a kind:** `null`, never 0. The same holds for a record from before 1.1.0. Such
+  records add nothing to the totals and aren't counted separately. When a text conversation from
+  before 1.1.0 continues, only its later turns count.
+- **Percentiles** are computed over turns, never averaged over conversations. The record keeps one
+  count per fixed step, so a value is **at most 10 percent off** from 0.1 to 60 seconds. Longer
+  waits count as 60 seconds, shorter ones as 0.05 seconds.
+- **Losses:** if a record write is lost, its turns are missing, as with the other counters. A
+  record from before 1.1.0 that is already full gets no latency.
+
+**Release order:** the console first is recommended, but either order works. Without the header,
+responses have the fields of 1.0.0, which older consoles need because they reject unknown fields.
+An older runtime ignores the header; a missing `latency` means that it can't report the values.
+
+**Going back to an older runtime:** it can't read a record that has latency. This also applies for
+a moment while old and new replicas run side by side.
+
+| Read or write by the older runtime | Result for such a record |
+| --- | --- |
+| Its detail, or a list page that contains it | `503` |
+| Totals filtered by revision, community, agent or tool | `503` if it is in the range |
+| Other totals, and live | Work, without latency |
+| Continuing its text conversation | The conversation works, but the record isn't updated |
+
+This ends when the records expire or the newer runtime is back. Follow the
+[rollback steps](runbooks/conversation-records.md#roll-back-or-restore).
+
 ### Record fields and compatibility
 
 Each `schemaVersion: "1.0.0"` record has the live position fields except `elapsedSeconds`,
@@ -785,7 +835,8 @@ Duplicate delegations and silent frames do not start another reply. Text adds `l
 and `reopenOffsetsMs`. The opening greeting and turn replies use the `text.completed` timestamp,
 not the time the later handover or history save finishes. Offsets are milliseconds from the
 original start, including closed gaps.
-At 256 combined event rows or the 32 KiB item limit, further detail may be omitted. Use the
+At 256 combined event rows or the 32 KiB item limit, further detail may be omitted. The record
+keeps up to 1 KiB of this limit free for the [latency of turns](#latency-of-turns). Use the
 separate counters, not array lengths. `truncated` also signals revision overflow.
 Delayed evidence from earlier admissions is reconciled **before** the goodbye commit. No
 replacement follows it. A disconnect before the completed goodbye enters the conditional

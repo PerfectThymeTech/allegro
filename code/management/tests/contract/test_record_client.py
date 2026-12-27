@@ -118,6 +118,47 @@ def test_bearer_only_reads_match_published_schema():
         assert request.method == "GET" and not request.content
         assert request.headers["authorization"].split() == ["Bearer", "workload-token"]
         assert "cookie" not in request.headers and "x-test-permit" not in request.headers
+        assert request.headers["prefer"] == "turn-latency"
+
+
+# The records and totals above have no latency, as from a runtime before 1.1.0.
+TURNS = {"turns": 12, "estimated": 1, "p50Ms": 1314, "p95Ms": 2676}
+TIMED = RECORD | {"latency": {"audible": TURNS, "reply": None}}
+TOTALS = COUNTS | {"latency": {"audible": None, "reply": TURNS | {"p99Ms": 5449}}}
+
+
+def test_latency_of_records_lists_and_totals_is_returned_unchanged():
+    page = PAGE | {"items": [TIMED, RECORD]}
+    totals = AGGREGATES | {"buckets": [BUCKET | {"counts": TOTALS}], "totals": TOTALS}
+    bodies = {PATH: page, PATH + "/c1": TIMED, PATH + "/aggregates": totals}
+    reader = client(lambda request: httpx.Response(200, json=bodies[request.url.path]))
+    assert asyncio.run(reader.list_records(QUERY)) == page
+    assert asyncio.run(reader.detail("c1")) == TIMED
+    assert asyncio.run(reader.aggregates(AGGREGATE_QUERY)) == totals
+
+
+@pytest.mark.parametrize(
+    "latency",
+    [
+        None,
+        {"audible": TURNS},
+        {"audible": TURNS, "reply": None, "steps": 1},
+        {"audible": TURNS | {"turns": 0, "estimated": 0}, "reply": None},
+        {"audible": TURNS | {"estimated": 13}, "reply": None},
+        {"audible": TURNS | {"p95Ms": 60_001}, "reply": None},
+        {"audible": TURNS | {"p50Ms": 1314.5}, "reply": None},
+        {"audible": TURNS | {"p99Ms": 5449}, "reply": None},
+    ],
+)
+def test_latency_that_breaks_the_contract_fails_the_read(latency):
+    reader = client(lambda _: httpx.Response(200, json=RECORD | {"latency": latency}))
+    with pytest.raises(ValueError, match=r"^invalid_record_response$"):
+        asyncio.run(reader.detail("c1"))
+    # Totals need p99.
+    totals = COUNTS | {"latency": {"audible": TURNS, "reply": None}}
+    reader = client(lambda _: httpx.Response(200, json=AGGREGATES | {"totals": totals}))
+    with pytest.raises(ValueError, match=r"^invalid_record_response$"):
+        asyncio.run(reader.aggregates(AGGREGATE_QUERY))
 
 
 @pytest.mark.parametrize("count", [0, 105])
