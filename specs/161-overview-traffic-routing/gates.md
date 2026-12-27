@@ -11,8 +11,8 @@ analyze_passes: 3
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: in-progress
-converge: pending
+implement: done
+converge: in-progress
 converge_passes: 0
 converge_gap_passes: 0
 updated: 2026-12-27
@@ -74,3 +74,5 @@ as a person's answer or approval.
 - 2026-12-27 — T003 found in the screenshots: a two-digit label of the value axis wrapped to two lines; the browser journey reproduced it (31.5 instead of 15.75 pixels) and passes since the label no longer wraps in charts.py
 - 2026-12-27 — T003 images: same order, structure and colors as in the issue; differences from the reused components: percent beside the name, lines instead of squares in the legend, bold peak, subtitle below the title with the time zone, last tick with its time; compared in both themes and at 320 pixels
 - 2026-12-27 — T003 checks: the state tests failed before the code existed and pass; the extended journey in both themes, the browser tests of the Overview, Live now and the gallery, the management part of ci.py quick and ci.py check pass; the backend part of quick was not repeated because no task changes the backend, and the whole ci.py test is left to CI
+- 2026-12-27 — scope compared after the last task: issue 161, the approved design at f1ab1dd and the full diff agree; no change of requirement, interface, data, access or dependency beyond the approved ones; main 193448c merged without conflict
+- 2026-12-27 — implementation complete
