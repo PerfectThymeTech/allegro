@@ -319,8 +319,10 @@ def test_late_results_are_dropped(tab, leave):
             tab.show("console-newer")
         elif leave == "loses the role":
             tab.actor = TESTER
+        elif leave == "leaves":
+            await tab.select(0, answered=False)
         else:
-            getattr(tab.state, "leave_judging" if leave == "leaves" else "enter_judging")()
+            tab.state.enter_judging()
         await running
         assert len(tab.asked) < 4, "no more judges are asked"
         tab.show(OWN)

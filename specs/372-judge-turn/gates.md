@@ -71,3 +71,4 @@ as a person's answer or approval.
 - 2026-12-27 — T002 done: the 40 tests of the two named files passed, and ci.py check passed. services/judging.py of the runtime needed no edit, because a request with the new field needs no trace
 - 2026-12-27 — T003 scope compared with the issue, the approved design and the full diff: unchanged. Running judges are stopped when the page is left, the session changes or the role is lost, checked every second and at each result
 - 2026-12-27 — T003 done: tests/integration/test_turn_judging.py has 16 passing cases with a stand-in for the runtime; the unchanged tests of runs and Try it and of the test session state pass
+- 2026-12-27 — T004 scope compared with the issue, the approved design and the full diff: unchanged. The browser tests of Test Lab run with it; the whole test suite is left to CI, as decided with the approval

@@ -170,18 +170,18 @@ class TurnJudgingState(TestSessionState):
         except Exception:
             self.offered = False
 
-    @rx.event
-    def leave_judging(self) -> None:
-        self._forget()
-
     # In the background, so that reading the judges can't hold up the test.
     @rx.event(background=True)
     async def select_turn(self, turn: int, answered: bool) -> None:
         async with self:
             self.turn, self.answered = turn, answered
             session_id = self._follow_session()
+            if not turn:
+                # The conversation is gone from the page, or the page was left.
+                self._forget()
+                return
             # Without a fitting judge look again, because one can be added in the meantime.
-            if not self.offered or not turn or (self._checked and not self.unfit):
+            if not self.offered or (self._checked and not self.unfit):
                 return
             self._checked = True
             visit, session = self._visit, self.router.session

@@ -715,6 +715,21 @@ review in [#273](https://github.com/PerfectThymeTech/allegro/issues/273) is reco
 | The text reaches a log or an audit record | An audit record names the dataset and its version, never a text. The event that carries the turns has exact types, so a malformed one is refused before it could be logged. |
 | A case is kept too long | Datasets have no expiry. Removing a case or archiving its dataset hides it from new use, but earlier versions keep it. Never save personal data on the assumption that it can be deleted here. |
 
+### Judged turns of Test Lab
+
+**Judge this turn** sends a test conversation up to one turn to the judges. It needs the same
+evaluation setting, which stays off until the review in
+[#273](https://github.com/PerfectThymeTech/allegro/issues/273) is recorded.
+
+| Risk | Control |
+| --- | --- |
+| Someone judges another person's session | The page only names a session. The server refuses it unless its own record says that this person started it, and doesn't say why. |
+| Someone without the right judges a turn | The server checks the editor role when the section opens and again for each click. |
+| A conversation contains orders for the judge | The judge gets it as data, has no tools and can only answer with a result and a sentence. |
+| The browser changes the text or timing it sends | It can only mislead the person who sent it: the result is shown to them, never stored and never used for a release. |
+| The text or a reason reaches a log or an audit record | The event has exact types, so a malformed one is refused before it could be logged. Records hold no text and no reason. |
+| Clicks cause too many model calls | At most ten judges are asked, 20 turns of a session can be judged, and each click counts toward the limit of **Try it**. |
+
 ## Conversation records and model last calls
 
 Metadata is disabled by default and in all reviewed inputs. A fresh disabled installation

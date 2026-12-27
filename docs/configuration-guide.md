@@ -1180,6 +1180,13 @@ or tester alone when `TESTER_ONLY_TESTS` permits it.
   A conversation that went wrong can become a test case too: select it on **Conversations** and
   choose **Turn into test case**. The dialog shows its agents, tools and outcome. Its words weren't
   stored in the record, so write what the caller says yourself.
+- **Judge this turn:** Editors can ask the judges about the turn in the **Trace** tab if
+  [judges](management-frontend.md#judges) are set up. Those that can block a release and fit the
+  turn answer with **Pass**, **Fail**, **Unsure** or a score from 1 to 5, and one sentence. They
+  read the conversation up to this turn, but not the results of tools. A judge with an error counts
+  as neither passed nor failed; choose **Retry** to ask it again. You can judge 20 turns in a
+  session, and each click also counts toward the limit of **Try it**. The results are never stored
+  and are gone after a new session or a reload.
 - **New session:** Choose Text or Voice. During a live test, Cancel or Escape
   returns to the same conversation. **End and start new** waits for confirmed
   cleanup, then starts fresh. For Voice, review the choice and press the mic
