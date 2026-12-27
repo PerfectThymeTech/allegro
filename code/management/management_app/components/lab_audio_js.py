@@ -202,6 +202,8 @@ const createLabEngine = (events, authorized = null) =>
             'article[data-turn="assistant"]') || []) this.title(turn, this.label(turn.agent));
         this.write("agent-label", this.label());
         this.turns.rename();
+        // The names of the other version leave with the editor role too.
+        if (!this.attribution.agents.size) this.comparison.names = labNames(null);
         this.comparison.render();
         if (!this.attribution.agents.size) this.element("completion")?.replaceChildren();
     }
@@ -534,10 +536,11 @@ const createLabEngine = (events, authorized = null) =>
 }(events);
 
 function CallerLabAudio({
-    authorized, voice, revision, restarts, names, replays, replay, blocked, onBegin, onControl
+    authorized, voice, revision, restarts, names, replays, replay, blocked,
+    onBegin, onControl, onReplay
 }) {
     const callbacks = useRef(), running = useRef(null);
-    callbacks.current = {onBegin, onControl, voice, revision};
+    callbacks.current = {onBegin, onControl, onReplay, voice, revision};
     useEffect(() => {
         if (!authorized) return;
         const engine = createLabEngine({
@@ -580,6 +583,15 @@ function CallerLabAudio({
             engine.stop();
             engine.element("messages").focus();
         }, options);
+        for (const kind of ["compare", "text"])
+            engine.element("replay-" + kind).addEventListener("click", () => {
+                engine.element("replay").dataset.asked = kind;
+                callbacks.current.onReplay?.(kind, engine.turns.turns.length);
+            }, options);
+        engine.element("comparison-stop").addEventListener("click", () =>
+            engine.comparison.stop(), options);
+        engine.element("comparison-back").addEventListener("click", () =>
+            engine.comparison.back(), options);
         engine.disclosure = engine.element("record-note").textContent;
         void engine.refreshRecording();
         engine.element("record").addEventListener("click", event => {

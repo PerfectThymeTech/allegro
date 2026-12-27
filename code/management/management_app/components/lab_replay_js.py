@@ -4,6 +4,10 @@ REPLAY_CODE = r"""
 const LAB_REPLAY_LIMIT = 20, LAB_TEXT_BYTES = 4096;
 // The steps of the last answer follow right after it. A turn can also have none.
 const LAB_LAST_STEPS_MS = 2000;
+const LAB_ENDING = "The replay is still ending. You can write again in a moment.";
+const LAB_PLACES = {waiting: "Not replayed yet", sent: "Waiting for the answer…",
+    failed: "This turn failed.", stopped: "Stopped before the answer.",
+    long: "Not sent. The text is longer than 4 KiB.", skipped: "Not replayed."};
 
 const labWords = turn => turn.messages.map(
     message => message.querySelector("[data-speaker]").textContent.trim()).join(" ");
@@ -158,7 +162,7 @@ class LabComparison {
     offer() {
         const root = this.lab.element("replay");
         if (!root) return;
-        const refusal = this.refusal();
+        const refusal = this.shown ? "Go back to the session first." : this.refusal();
         root.hidden = !this.lab.turns.turns.length;
         this.lab.element("replay-voice").hidden = this.lab.mode !== "speech";
         for (const kind of ["compare", "text"]) {
@@ -186,6 +190,7 @@ class LabComparison {
         this.entries = this.original.map(turn => ({words: labWords(turn), state: "waiting"}));
         this.engine = createLabReplay(this, replay.version);
         this.layout();
+        this.render();
         this.part("title")?.focus();
         void this.engine.start("text");
         lab.updateComposer();
@@ -224,12 +229,16 @@ class LabComparison {
         }
         this.render();
         lab.updateComposer();
+        if (!this.ending && lab.element("error-hint")?.textContent === LAB_ENDING)
+            lab.write("error-hint", "");
         if (!this.ending && lab.canStart()) void lab.refreshRecording();
     }
 
     // The session is there again. It can be written in once the replay has ended.
     back() {
-        if (this.over) this.close();
+        if (!this.over) return;
+        this.close();
+        if (this.ending) this.lab.write("error-hint", LAB_ENDING);
     }
 
     close() {
@@ -250,8 +259,79 @@ class LabComparison {
         this.close();
     }
 
-    layout() {}
+    layout() {
+        const {lab, replay, shown, over} = this;
+        const show = (name, visible) => {
+            const part = lab.element(name);
+            if (part) part.hidden = !visible;
+        };
+        const stopping = document.activeElement === this.part("stop");
+        show("conversation", !shown);
+        show("comparison", shown);
+        show("header-reason", shown);
+        show("comparison-stop", !over);
+        show("comparison-back", over);
+        if (stopping && shown && over) this.part("back").focus();
+        const actions = lab.element("header-actions");
+        if (actions) actions.disabled = shown;
+        if (!shown) return;
+        lab.write("comparison-title", replay.kind === "text" ?
+            replay.original + ": voice and text" : replay.original + " and " + replay.name);
+        lab.write("comparison-note", this.total > LAB_REPLAY_LIMIT ? "Only the first " +
+            LAB_REPLAY_LIMIT + " of " + this.total + " caller turns are replayed." : "");
+    }
 
-    render() {}
+    // Unchanged rows stay, so a screen reader or a selection keeps its place.
+    render() {
+        const {lab, entries, over} = this, rows = this.part("rows"), sample = this.part("sample");
+        if (!this.shown || !rows || !sample) return;
+        const at = entries.filter(entry => entry.state !== "waiting").length;
+        const status = over ? this.message : at ? "Turn " + at + " of " + entries.length :
+            "Connecting…";
+        if (this.part("status").textContent !== status) lab.write("comparison-status", status);
+        this.rows.forEach((row, index) => {
+            const fresh = this.fill(sample.firstElementChild.cloneNode(true), row,
+                over || row.replay.reported || index + 1 < at);
+            const old = rows.children[index];
+            if (!old) rows.append(fresh);
+            else if (!fresh.isEqualNode(old)) old.replaceWith(fresh);
+        });
+    }
+
+    fill(place, {number, words, original, replay, state, compared, differs}, known) {
+        const {lab, names} = this;
+        const put = (root, name, text) => {
+            const part = root.querySelector('[data-part="' + name + '"]');
+            part.textContent = text;
+            part.hidden = !text;
+            return part;
+        };
+        const side = (name, title, turn, note, agent, tool) => {
+            const root = place.querySelector('[data-part="' + name + '"]');
+            const agents = labUsed(turn, "agent").map(({id}) => agent(id));
+            const tools = labUsed(turn, "tool").map(
+                ({id, ok}) => tool(id) + (ok ? "" : ", failed"));
+            put(root, "side", title);
+            put(root, "agents", !turn.timing ? "" : agents.length ? "Agents: " +
+                agents.join(" → ") : turn.timing.mode === "speech" ?
+                "The voice model answered itself." : "Agents: none");
+            put(root, "tools", turn.timing ? "Tools: " + (tools.join(" · ") || "none") : "");
+            put(root, "answers", "").append(...turn.answers.flatMap(answer =>
+                [...answer.querySelectorAll("[data-speaker]")].map(said => said.cloneNode(true))));
+            root.querySelector('[data-part="answers"]').hidden = !turn.answers.length;
+            put(root, "note", note || (turn.answers.length ? "" : "No answer."));
+        };
+        place.ariaLabel = put(place, "number", "Turn " + number).textContent;
+        put(place, "differs", differs.length ? "Other " + differs.join(" and ") : "");
+        put(place, "words", words);
+        side("original", "Original · " + this.replay.original + ", " +
+            (lab.mode === "speech" ? "voice" : "text"), original,
+            original.failed ? LAB_PLACES.failed : "", id => lab.label(id), id => lab.tool(id));
+        side("replay", "Replay · " + this.replay.name + ", text", replay, LAB_PLACES[state],
+            id => names.agents.get(id) || "Agent", id => names.tools.get(id) || "Tool");
+        put(place, "uncompared", known && !compared && ["answered", "failed"].includes(state) ?
+            "Agents and tools weren't compared." : "");
+        return place;
+    }
 }
 """

@@ -9,6 +9,7 @@ from management_app.adapters.test_copies import COPY
 from management_app.state.test_revision import (
     DRAFT,
     DRAFT_REJECTED,
+    MORE,
     MY_DRAFT,
     PAGE_SIZE,
     REJECTED,
@@ -75,6 +76,16 @@ class TestReplayState(TestSessionState):
         return {"compare": compare, "text": text}
 
     @rx.var
+    def replaces_voice(self) -> bool:
+        """Whether the replay stores words that the session itself doesn't keep."""
+        return self.metadata.get("mode") == "speech"
+
+    @rx.var
+    def draft_kept(self) -> bool:
+        """Whether a voice session on a draft can be replayed until that draft changes."""
+        return self.replaces_voice and self._run_source != ""
+
+    @rx.var
     def version_name(self) -> str:
         if self.version == DRAFT:
             return MY_DRAFT
@@ -138,6 +149,8 @@ class TestReplayState(TestSessionState):
 
     @rx.event
     def choose_version(self, version: str) -> EventSpec | None:
+        if self.asking and version == MORE:
+            return cast(EventSpec, TestReplayState.offer_more())
         if not self.asking or all(row["id"] != version for row in self.offered):
             return None
         self._pick(version)

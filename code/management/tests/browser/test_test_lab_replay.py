@@ -1,14 +1,27 @@
 """Test Lab replays a session as a text test and compares both conversations."""
 
-import pytest
+import json
+import re
 
+import pytest
+from playwright.sync_api import expect
+
+from tests.browser.test_drafts import save
+from tests.browser.test_frame import DISPLAY, USERS, signed_in
 from tests.browser.test_test_lab import (  # noqa: F401
     clip_markup,
+    install_synthetic_microphone,
     lab_host,
+    pick_revision,
+    say,
     text_clock,
     turn_timing,
+    two_revisions,
     voice_clock,
+    voice_page,
 )
+from tests.browser.test_theme import tab_to
+from tests.conftest import configuration_graph_document
 
 pytestmark = pytest.mark.browser
 
@@ -227,3 +240,188 @@ def test_a_replay_needs_a_quiet_session(replaying):
     page = replaying
     page.evaluate("lab.submit('four'); replayOn()")
     assert page.evaluate("[lab.comparison.shown, !!window.replay]") == [False, False]
+
+
+@pytest.mark.parametrize(
+    ("voice_page", "width"),
+    [("lab-revision-light", 1280), ("lab-revision-dark", 1280), ("lab-trace-light", 320)],
+    indirect=["voice_page"],
+)
+def test_keyboard_compares_with_another_version_and_goes_on_writing(
+    two_revisions,  # noqa: F811
+    voice_page,  # noqa: F811
+    width,
+):
+    page, (earlier, live) = voice_page, two_revisions
+    old, new = (f"R{version['revisionNumber']}" for version in (earlier, live))
+    sockets, held, waiting = [], [], [True]
+
+    def relay(socket):
+        sockets.append(socket)
+        number, server = len(sockets), socket.connect_to_server()
+        answers, completed = [], []
+        socket.on_message(server.send)
+
+        def receive(message):
+            event = json.loads(message)
+            if event["type"] == "turn.timing":
+                answers.append(event["timing"]["messageId"])
+                timing = turn_timing(messageId=answers[-1])
+                if number == 2 and len(answers) == 1:
+                    timing["phases"] = [one for one in timing["phases"] if one["kind"] != "tool"]
+                event["timing"] = timing
+            # The second answer of the replay waits until the test has seen the progress.
+            if event["type"] == "text.completed":
+                completed.append(event)
+            # The greeting and the first answer pass.
+            if held or (
+                number == 2 and waiting and completed[1:] and event["type"] == "text.delta"
+            ):
+                held.append(event)
+            else:
+                socket.send(json.dumps(event))
+
+        server.on_message(receive)
+
+    page.route_web_socket(re.compile("/v1/console/sessions"), relay)
+    page.set_viewport_size({"width": width, "height": 900})
+    page.reload(wait_until="networkidle")
+    compare = page.get_by_role("button", name="Compare with…")
+    dialog = page.get_by_role("alertdialog")
+    title = page.locator("#test-comparison-title")
+    status = page.locator("#test-comparison-status")
+    header = page.locator("#test-revision-choice")
+    expect(compare).to_be_hidden()
+    say(page, "First")
+    say(page, "Second")
+    expect(compare).to_be_enabled()
+    expect(page.get_by_role("button", name="Replay as text")).to_be_hidden()
+
+    tab_to(page, compare)
+    page.keyboard.press("Enter")
+    expect(dialog).to_contain_text(f"2 caller turns are replayed as a text test on {old}")
+    page.keyboard.press("Escape")
+    expect(dialog).to_be_hidden()
+    expect(compare).to_be_focused()
+    page.keyboard.press("Enter")
+    start = dialog.get_by_role("button", name="Start replay")
+    expect(start).to_be_enabled()
+    tab_to(page, start)
+    page.keyboard.press("Enter")
+
+    expect(title).to_be_focused()
+    expect(title).to_have_text(f"{new} and {old}")
+    expect(status).to_have_text("Turn 2 of 2")
+    expect(page.locator("#test-messages")).to_be_hidden()
+    expect(header).to_be_disabled()
+    expect(compare).to_be_disabled()
+    page.keyboard.press("Space")
+    waiting.clear()
+    while held:
+        sockets[1].send(json.dumps(held.pop(0)))
+    expect(status).to_have_text("Replay finished.")
+    expect(status).to_have_role("status")
+    assert page.evaluate("[media.requests, media.tickets.length]") == [0, 2]
+    first, second = (page.get_by_role("group", name=f"Turn {turn}") for turn in (1, 2))
+    expect(first).to_contain_text("Other tools")
+    expect(first).to_contain_text("Tools: none")
+    expect(first.get_by_text("Synthetic shared reply")).to_have_count(2)
+    expect(second).not_to_contain_text("Other")
+    tops = first.evaluate("""row => ["original", "replay"].map(name =>
+        row.querySelector(`[data-part=${name}]`).getBoundingClientRect().top)""")
+    assert (tops[0] == tops[1]) is (width > 320)
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+
+    back = page.get_by_role("button", name="Back to session")
+    tab_to(page, back)
+    page.keyboard.press("Enter")
+    expect(compare).to_be_focused()
+    expect(header).to_be_enabled()
+    say(page, "Third")
+    expect(page.locator("#test-messages")).to_contain_text("First")
+
+    expect(compare).to_be_enabled()
+    compare.press("Enter")
+    expect(start).to_be_enabled()
+    start.press("Enter")
+    expect(title).to_be_visible()
+    page.reload(wait_until="networkidle")
+    expect(title).to_be_hidden()
+    expect(compare).to_be_hidden()
+
+
+def test_a_voice_session_on_a_draft_is_replayed_as_the_understood_words(
+    browser, editor_host_factory
+):
+    sent = []
+
+    def relay(socket):
+        server, added = socket.connect_to_server(), []
+
+        def forward(message):
+            if isinstance(message, str):
+                sent.append(json.loads(message))
+            server.send(message)
+
+        def receive(message):
+            if isinstance(message, bytes):
+                return socket.send(message)
+            event = json.loads(message)
+            event["sequence"] += len(added)
+            socket.send(json.dumps(event))
+            if event["type"] == "ready" and event.get("mode") == "speech":
+                added.append(1)
+                base = {name: event[name] for name in ("sessionId", "generation")}
+                words = {"speaker": "user", "fragment": "I moved", "start_ms": 0, "end_ms": 400}
+                sequence = event["sequence"] + 1
+                heard = base | words | {"type": "transcript.delta", "sequence": sequence}
+                socket.send(json.dumps(heard))
+
+        socket.on_message(forward)
+        server.on_message(receive)
+
+    with editor_host_factory(
+        graph=configuration_graph_document(),
+        identities=USERS,
+        mode="local",
+        shell_v2=DISPLAY,
+        synthetic_drafts=True,
+    ) as host:
+        context, editing = signed_in(browser, host, target="/channels")
+        try:
+            save(editing, 47)
+            page = context.new_page()
+            page.add_init_script("window.media = {commands: [], frames: 0}")
+            page.route_web_socket(re.compile("/v1/console/sessions"), relay)
+            page.goto(host["ui"] + "/test", wait_until="networkidle")
+            install_synthetic_microphone(page)
+            pick_revision(page, "My draft")
+            choice = page.locator("#test-revision-choice")
+            expect(choice).to_have_accessible_name("Revision: My draft")
+            page.locator("#test-voice-action").press("Enter")
+            expect(page.locator("#test-status")).to_have_text("Live")
+            compare = page.get_by_role("button", name="Compare with…")
+            text = page.get_by_role("button", name="Replay as text")
+            for button in (compare, text):
+                expect(button).to_be_disabled()
+                expect(button).to_have_accessible_description("The voice session has to end first.")
+            page.get_by_role("button", name="End", exact=True).press("Enter")
+            expect(compare).to_be_enabled()
+            text.press("Enter")
+            dialog = page.get_by_role("alertdialog")
+            expect(dialog).to_contain_text("1 caller turn is replayed as a text test on My draft")
+            expect(dialog).to_contain_text("This replay stores the caller's words")
+            dialog.get_by_role("button", name="Start replay").press("Enter")
+            expect(page.locator("#test-comparison-status")).to_have_text("Replay finished.")
+            assert "I moved" in [message.get("text") for message in sent]
+            page.get_by_role("button", name="Back to session").press("Enter")
+            expect(text).to_be_focused()
+            save(editing, 49)
+            # The page looks again by itself every 15 seconds.
+            expect(text).to_be_disabled(timeout=30000)
+            expect(text).to_have_accessible_description(
+                "My draft has changed or is gone since this session."
+            )
+            expect(compare).to_be_enabled()
+        finally:
+            context.close()
