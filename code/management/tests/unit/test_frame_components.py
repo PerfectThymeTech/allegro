@@ -62,7 +62,7 @@ def test_lab_guards_the_entire_workspace_and_keeps_the_composer_before_the_tabs(
     assert guard["cond_state"] == str(TestConsoleState.authorized)
     denied = str(guard["false_value"])
     assert "Unavailable" in denied and "New session" not in denied and "test-text" not in denied
-    header, notes, _, _, grid = guard["true_value"]["children"]
+    header, notes, _, _, _, grid = guard["true_value"]["children"]
     assert '"Test Lab"' in str(header) and '"aria-label":"New session"' in str(header)
     assert 'id:"test-revision-choice"' in str(header) and 'id:"test-revision-notes"' in str(notes)
     conversation, panel = map(str, grid["children"])

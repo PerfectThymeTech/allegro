@@ -109,7 +109,7 @@ live revision is unchanged, and the copy is gone after the session.
   from `docs/conversation-endpoints.md` and `docs/configuration-guide.md`, and add the
   threats to `docs/security.md`.
   Check: `ci.py test` passes, with the draft tests unchanged.
-- [ ] T006 [US1] Show the own draft on the page (FR-001, FR-004, FR-005, FR-007,
+- [X] T006 [US1] Show the own draft on the page (FR-001, FR-004, FR-005, FR-007,
   FR-014, FR-016). Tests first in `tests/unit/test_test_revision_state.py`: only an editor with
   a draft gets it, with its number of changes; notices for behind live, platform rules,
   problems, tools that live doesn't allow, and a draft that was published or discarded; "changed since" after a later

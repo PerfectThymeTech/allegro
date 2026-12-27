@@ -5,6 +5,7 @@ from typing import cast
 import reflex as rx
 
 from management_app.components.audio_visuals import clip_waveform
+from management_app.components.configuration_graph import Interval
 from management_app.components.control_selection import Choice, tabs
 from management_app.components.control_toast import toast_region
 from management_app.components.controls import button, chip, icon_button, key_hint, status_dot
@@ -23,6 +24,9 @@ from management_app.state.test_console import TestConsoleState as Console
 from management_app.state.test_session import AgentNames
 from management_app.state.test_session import TestSessionState as Session
 from management_app.theme import var
+
+# How often a test on a draft looks whether the draft has changed.
+DRAFT_SECONDS = 15
 
 
 class LabAudio(LiveAudio):
@@ -430,6 +434,10 @@ def lab_content() -> rx.Component:
                     ],
                 ),
                 revision_notes(),
+                rx.cond(
+                    Session.draft_running,
+                    Interval.create(seconds=DRAFT_SECONDS, on_tick=Session.load),
+                ),
                 restart_dialog(),
                 toast_region(Session.copies, Session.copy_message),
                 rx.el.div(

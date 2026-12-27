@@ -60,6 +60,10 @@ def session_facts() -> rx.Component:
                     ),
                 ),
                 rx.cond(
+                    values["changed"],
+                    rx.el.p("The draft has changed since this test started.", margin="0"),
+                ),
+                rx.cond(
                     values["revision_id"] != "",
                     _identifier("revision", "revision id", values["revision_id"].to(str)),
                 ),

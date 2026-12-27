@@ -9,7 +9,8 @@ from playwright.sync_api import Error, expect
 
 from management_app.services.configuration_validation import GRAPH_FIELDS
 from tests.browser.test_configuration_editor import api_client, publish_graph
-from tests.browser.test_frame import DISPLAY, signed_in
+from tests.browser.test_drafts import save
+from tests.browser.test_frame import DISPLAY, USERS, signed_in
 from tests.browser.test_theme import MOTION, expect_theme, new_context, tab_to
 from tests.conftest import capability_graph_document, configuration_graph_document
 
@@ -892,6 +893,43 @@ def test_lab_tests_an_earlier_revision_and_asks_before_a_restart(two_revisions, 
     expect(status).to_have_text("Live")
     chosen = {"kind": "published", "revisionId": earlier["id"]}
     assert page.evaluate("media.revisions") == [None, chosen, chosen, None]
+
+
+def test_lab_tests_the_own_draft_and_says_when_it_has_changed(browser, editor_host_factory):
+    with editor_host_factory(
+        graph=configuration_graph_document(),
+        identities=USERS,
+        mode="local",
+        shell_v2=DISPLAY,
+        synthetic_drafts=True,
+    ) as host:
+        context, editing = signed_in(browser, host, target="/channels")
+        try:
+            save(editing, 47)
+            page = context.new_page()
+            page.goto(host["ui"] + "/test", wait_until="networkidle")
+            choice = page.locator("#test-revision-choice")
+            expect(choice).to_contain_text("Live")
+            pick_revision(page, "My draft")
+            expect(choice).to_have_accessible_name("Revision: My draft")
+            message = page.get_by_label("Message", exact=True)
+            message.fill("On my draft")
+            with page.expect_request("**/v1/console/tickets") as ticket:
+                message.press("Enter")
+            assert ticket.value.post_data_json["revision"] == {"kind": "draft"}
+            expect(page.locator("#test-messages")).to_contain_text("Synthetic shared reply")
+            page.get_by_role("tab", name="Session").click()
+            session = page.get_by_role("tabpanel")
+            changed = session.get_by_text("The draft has changed since this test started.")
+            expect(session).to_contain_text("My draft")
+            expect(session).to_contain_text("47 seconds")
+            expect(changed).to_be_hidden()
+            save(editing, 49)
+            # The page looks again by itself every 15 seconds.
+            expect(changed).to_be_visible(timeout=30000)
+            expect(session).to_contain_text("47 seconds")
+        finally:
+            context.close()
 
 
 @pytest.mark.parametrize("voice_page", ["lab-revision-more"], indirect=True)

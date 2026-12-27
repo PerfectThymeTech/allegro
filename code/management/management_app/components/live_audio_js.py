@@ -837,7 +837,8 @@ class CallerTestEngine {
                 body: JSON.stringify({mode, requestId, ...(this.record ? {record: true} : {}),
                     ...(this.voice ? {voice: this.voice} : {}),
                     ...(this.revision ?
-                        {revision: {kind: "published", revisionId: this.revision}} : {})}),
+                        {revision: this.revision === ":draft" ? {kind: "draft"} :
+                            {kind: "published", revisionId: this.revision}} : {})}),
                 signal: this.abort.signal
             }));
             identity = null;

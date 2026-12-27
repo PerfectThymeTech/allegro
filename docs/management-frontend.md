@@ -1047,8 +1047,13 @@ made, so the page can say early what is wrong; the ticket request checks it agai
 decides. `limited_tools` in `services/test_revisions.py` names the tools that the tested
 revision allows an agent and the live one doesn't. The browser sends the chosen id with
 each ticket. Without a choice it sends none, and the test uses the live revision. A start
-that fails with a choice says that the live revision wasn't used instead. Drafts aren't
-offered yet.
+that fails with a choice says that the live revision wasn't used instead.
+
+In a host with drafts, `LabServices.copies` adds the editor's own draft as the first
+entry, with `:draft` as its value. The ticket request then only says that it wants the
+draft; the server knows whose. The page finds the draft that a running test came from by
+the id of its copy, and only if the copy belongs to the same person. While such a test
+runs, the page checks every 15 seconds whether the draft has changed.
 
 The **Session** tab is `components/lab_session.py`. Its facts come from the revision
 the session is pinned to, read by id, and not from a newer published one. The server

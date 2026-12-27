@@ -110,6 +110,14 @@ class DraftCopies:
             return None
         return verified_revision(stored.revision)
 
+    async def mine(self, session: str, identifier: str) -> StoredCopy | None:
+        """A copy of the caller's own draft, because the browser reports which one a test uses."""
+        scope = self.require(session)
+        stored = await self._stored(identifier)
+        self._access.recheck(scope)
+        owners = owner_key(scope), namespace(scope)
+        return stored if stored and (stored.owner, stored.namespace) == owners else None
+
     async def discard(self, identifier: str) -> None:
         stored = await self._stored(identifier)
         if stored is None:

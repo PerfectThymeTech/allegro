@@ -120,6 +120,9 @@ def lab(draft_access, capability_graph, validator, signing_key):
                     socket.receive_json()
                 return closed.value.code
 
+            def digest(self, auth):
+                return access.identity.sessions.digest(auth["Cookie"].split("=", 1)[1])
+
             def stored(self):
                 return [key for key in env.container.items if key.startswith("test-copy-")]
 
@@ -127,7 +130,7 @@ def lab(draft_access, capability_graph, validator, signing_key):
         result.__dict__.update(
             access=access, audit=audit, client=client, choices=choices, env=env, relay=relay
         )
-        result.__dict__.update(store=store, content=NamedRevisions(store, copies))
+        result.__dict__.update(store=store, copies=copies, content=NamedRevisions(store, copies))
         yield result
     harness.verify()
     telemetry.close()
@@ -164,11 +167,16 @@ def test_a_session_runs_on_the_callers_own_frozen_draft_and_leaves_no_copy(lab):
         validate_current()
         seen["named"] = permit.revision
         seen["before"] = await lab.content.content(permit.revision.id)
+        # The page asks with an id from the browser, so a colleague gets nothing for this one.
+        seen["mine"] = [
+            await lab.copies.mine(lab.digest(auth), permit.revision.id) for auth in (editor, other)
+        ]
 
     lab.relay.during = during
     lab.save(editor, rename("Changed later"))
     assert lab.session(editor, issued.json()["permit"]) == 1000
     named, content = seen["named"], seen["before"]
+    assert [stored is not None for stored in seen["mine"]] == [True, False]
     assert (named.id, named.fingerprint) == (identifier, content["policyHash"])
     assert content["agents"][3]["name"] == "My draft"
     # Gone with its session, the ticket can't start another one, and live is unchanged.

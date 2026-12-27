@@ -930,8 +930,14 @@ or tester alone when `TESTER_ONLY_TESTS` permits it.
   takes its place. A test uses only tools that both the tested and the live revision allow
   and that aren't blocked. The page names a tool that live no longer allows before you
   start. During a session, **Restart** ends it and starts the next one on the new revision;
-  a voice session needs a press of the mic. **Cancel** keeps both. How a draft is tested
-  is described under [Test of a draft](architecture.md#test-of-a-draft).
+  a voice session needs a press of the mic. **Cancel** keeps both.
+- **My draft:** In a host with drafts, editors who have one also see **My draft** with its
+  number of changes; nobody sees another person's. A test uses the draft as last saved. It
+  must pass the same checks as a publish. The page says when the draft is behind the live
+  revision, when it changes the platform rules, and which tools can't run because only the
+  draft allows them; publish the change to try such a tool. If you save the draft during a
+  test, the test keeps its copy and the **Session** tab says that the draft has changed.
+  See [Test of a draft](architecture.md#test-of-a-draft).
 - **New session:** Choose Text or Voice. During a live test, Cancel or Escape
   returns to the same conversation. **End and start new** waits for confirmed
   cleanup, then starts fresh. For Voice, review the choice and press the mic

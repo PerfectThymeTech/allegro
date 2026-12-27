@@ -1,16 +1,22 @@
 """Which revisions Test Lab offers each role, what a choice does, and what it says beforehand."""
 
 import copy
+from datetime import UTC, datetime
+from types import SimpleNamespace
 
 import pytest
 
 from management_app.adapters.configuration_repository import listed_revisions
+from management_app.reflex_security import ReflexEventGuard
 from management_app.services.configuration_publication import publication
 from management_app.services.test_revisions import limited_tools
+from management_app.state.test_revision import DRAFT
 from tests.conftest import capability_graph_document, configuration_graph_document
 from tests.integration.test_live_composition import reflex_environment  # noqa: F401
 from tests.unit.test_overview_state import EDITOR, TESTER
 from tests.unit.test_test_session_state import lab, lab_page, session  # noqa: F401
+
+COPY_ID = "test-copy-" + "0" * 32
 
 
 class Store:
@@ -237,3 +243,113 @@ def test_the_sentence_names_the_tools_to_every_tester(shown, store, monkeypatch)
         "Refund lookup and Invoice lookup can't run in this test for agents that may not use "
         "them live."
     )
+
+
+@pytest.fixture
+def drafting(lab_page, store, monkeypatch):  # noqa: F811
+    """The page of an editor whose own draft and frozen copy are held in memory."""
+    monkeypatch.setattr("management_app.state.test_session.DraftEventGuard", ReflexEventGuard)
+    monkeypatch.setattr(
+        ReflexEventGuard,
+        "draft_scope",
+        lambda self, sid, token: SimpleNamespace(session_digest="own"),
+        raising=False,
+    )
+
+    class Copies:
+        draft = copied = None
+
+        async def own(self, session):
+            if self.draft == "broken":
+                raise RuntimeError("synthetic")
+            return self.draft
+
+        async def mine(self, session, identifier):
+            return self.copied if identifier == COPY_ID else None
+
+    copies, page = Copies(), {}
+
+    def show(*roles, run=""):
+        state = page.get("state")
+        page["state"] = lab_page(
+            *(roles or (EDITOR, TESTER)),
+            read_active=store.read_active,
+            read_revision=store.read_revision,
+            list_revisions=store.list_revisions,
+            copies=copies,
+            run=run,
+            picked=state.tested if state else "",
+        )
+        return page["state"]
+
+    def draft(changed=(), **values):
+        live = store.documents[-1]
+        copies.draft = SimpleNamespace(
+            stamps={name: datetime(2026, 11, 11, tzinfo=UTC) for name in changed or ("agent",)},
+            base=live,
+            live=(live, "live"),
+            graph={key: live[key] for key in configuration_graph_document()},
+            **({"base_etag": "live", "item_tag": '"one"'} | values),
+        )
+        return copies.draft
+
+    show.copies, show.draft = copies, draft
+    return show
+
+
+def test_only_an_editor_with_a_draft_sees_it_and_losing_the_role_removes_it(drafting, store):
+    store.publish()
+    assert rows(drafting()) == ["R1"]
+    drafting.draft(changed=("agent", "community"))
+    state = drafting()
+    assert rows(state) == ["My draft", "R1"] and state.revisions[0]["title"] == "2 changes"
+    assert state.tested == "" and state.facts["revision"] == "Revision 1"
+    state.pick_revision(DRAFT)
+    state = drafting()
+    assert (state.tested, state.facts["revision"]) == (DRAFT, "My draft")
+    assert state.facts["revision_id"] == "" and not state.facts["earlier"]
+    state = drafting(TESTER)
+    assert rows(state) == ["R1"] and state.tested == ""
+    assert "can't test drafts any more" in state.draft_gone
+
+
+def test_the_page_says_beforehand_what_a_draft_test_does_not_show(drafting, store):
+    store.publish()
+    graph = drafting.draft(base_etag="older").graph
+    graph["conversationSettings"] = {"voicePlatformRules": "Reviewed rules"}
+    drafting().pick_revision(DRAFT)
+    state = drafting()
+    behind, rules = state.revision_notes
+    assert "was published since" in behind and "platform rules" in rules
+    assert state.revision_problem == ""
+    graph["agents"] = []
+    state = drafting()
+    assert "can't be tested or published yet" in state.revision_problem and state.revision_issues
+    drafting.copies.draft = "broken"
+    state = drafting()
+    # A failed read is not a discarded draft, and no test may start on it.
+    assert state.tested == DRAFT and state.revision_problem and not state.draft_gone
+    assert rows(state) == ["My draft", "R1"]
+    drafting.copies.draft = None
+    state = drafting()
+    assert state.tested == "" and "published or discarded" in state.draft_gone
+
+
+def test_a_running_draft_test_says_when_the_draft_has_changed(drafting, store):
+    store.publish()
+    drafting.draft()
+    drafting().pick_revision(DRAFT)
+    state = drafting()
+    copied = store.documents[-1] | {"id": COPY_ID, "revisionNumber": 2}
+    drafting.copies.copied = SimpleNamespace(source='"one"', revision=copied)
+    session(state, "ready")
+    state.parent_state.metadata |= {"revisionId": COPY_ID, "revisionNumber": 2}
+    state.follow()
+    state = drafting(run=COPY_ID)
+    assert (state.facts["revision"], state.facts["changed"]) == ("My draft", False)
+    assert state.draft_running and not state.facts["earlier"]
+    drafting.draft(item_tag='"two"')
+    assert drafting(run=COPY_ID).facts["changed"]
+    # The copy is deleted with its session, and the page still knows what it was made from.
+    drafting.copies.copied = None
+    assert drafting(run=COPY_ID).facts["changed"]

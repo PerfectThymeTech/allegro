@@ -22,7 +22,7 @@ def _option(row: RevisionRow) -> rx.Component:
             row["name"],
             " ",
             rx.el.span(
-                time_display(row["at"], mode="minute"),
+                rx.cond(row["at"] != "", time_display(row["at"], mode="minute")),
                 color=var("fg-muted"),
                 margin_inline_start=var("sp-8"),
             ),
@@ -119,6 +119,8 @@ def revision_notes() -> rx.Component:
                     ),
                 ),
             ),
+            rx.cond(Session.draft_gone != "", inline_notice("warning", Session.draft_gone)),
+            rx.foreach(Session.revision_notes, lambda note: inline_notice("info", note)),
             rx.cond(Session.limited_tools != "", inline_notice("info", Session.limited_tools)),
             id="test-revision-notes",
             role="status",

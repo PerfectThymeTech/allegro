@@ -548,6 +548,7 @@ if registry.v2:
         list_revisions=repository.list_revisions,
         validator=repository.validator,
         fetch_status=lambda: fixture_status(),
+        copies=copies,
     )
     api.state.evaluation = made_up_evaluation()
     api.state.live_now_services = LiveNowServices(
@@ -693,9 +694,12 @@ class FixtureRuntimeTransport(httpx.AsyncBaseTransport):
         return await self._inner.handle_async_request(request)
 
 
+named_revisions = NamedRevisions(repository, copies)
+
+
 async def fixture_revision(identifier=""):
     if identifier:
-        document = await repository.read_revision(identifier)
+        document = await named_revisions.content(identifier)
     else:
         document = (await repository.read_active())[0]
     welcome = next(agent["agentId"] for agent in document["agents"] if agent["role"] == "welcome")
@@ -727,7 +731,7 @@ api.include_router(
 )
 api.include_router(
     named_revision_router(
-        revisions=NamedRevisions(repository, copies),
+        revisions=named_revisions,
         identity=FixtureWorkload(),
         telemetry=test_telemetry,
     )
