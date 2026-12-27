@@ -8,7 +8,7 @@ Merge `main` again before the last push.
 
 ## Phase 1: US1 to US3 — Both cards (P2)
 
-- [ ] T001 [US1] Move the scale, points, ticks and peak of `stacked_area` from
+- [X] T001 [US1] Move the scale, points, ticks and peak of `stacked_area` from
   `management_app/components/charts.py` to `management_app/services/area_points.py`, add
   `area_plot`, which draws the same chart and table from page state, and let
   `percentage_bars` accept rows from page state (FR-002, FR-003, FR-006, FR-012). Extend

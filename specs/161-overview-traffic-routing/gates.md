@@ -11,7 +11,7 @@ analyze_passes: 3
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: pending
+implement: in-progress
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -65,3 +65,5 @@ as a person's answer or approval.
 - 2026-12-27 — constitution X exception approved with it: the independent security review of this access is deferred to 297 and must be done before v2 is first switched on; decided by Copilot under the same standing instruction, not a personal decision of the maintainer
 - 2026-12-27 — checks in this session, set by the same reply: after each task ci.py quick, the changed test files and the browser tests of the page; the whole ci.py test is left to CI on the finished work and counts as the check of the tasks
 - 2026-12-27 — scope compared before implementation: issue 161, the approved design at f1ab1dd and the diff are unchanged, main has no new commits
+- 2026-12-27 — T001 finished: the chart takes its points from page state; the state holds one nested area value with ticks, times and points instead of three separate fields, and text and summary as own fields, same values as planned; the import in test_charts.py changed, its existing cases did not
+- 2026-12-27 — T001 checks: test_charts.py failed on the old code and passes with 137 tests, ci.py quick for backend and management, and the browser tests of the gallery and the Overview; the first browser run failed because this sandbox had no Chromium, which was then installed with the command ci.py uses
