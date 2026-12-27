@@ -5,7 +5,7 @@ awaiting: agent
 clarify: passed
 clarify_rounds: 1
 plan: done
-tasks: pending
+tasks: done
 analyze: pending
 analyze_passes: 0
 accepted_risks: 0
@@ -51,3 +51,4 @@ as a person's answer or approval.
 - 2026-12-27 — clarify passed after 1 round(s); fresh scan found no remaining questions
 - 2026-12-27 — planned disabled increment (constitution X), not yet approved: both buttons need the v2 shell (#297) and the evaluation setting (#273), both off everywhere, so merging activates nothing. Proof: step 5 of quickstart.md. Undo: leave either unselected or revert. Deferred: the independent privacy and security review of saving test sessions, due before the evaluation setting is first switched on. Owner: @marvinbuss, who adds it to #273
 - 2026-12-27 — plan created or updated
+- 2026-12-27 — tasks created or updated
