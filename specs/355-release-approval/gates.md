@@ -5,7 +5,7 @@ awaiting: agent
 clarify: passed
 clarify_rounds: 1
 plan: done
-tasks: pending
+tasks: done
 analyze: pending
 analyze_passes: 0
 accepted_risks: 0
@@ -60,3 +60,4 @@ as a person's answer or approval.
 - 2026-12-27 — agent decision Q13 (Terraform): only the role name is passed, and #297 adds the setting that requires approval — every deployed console refuses it until drafts are on
 - 2026-12-27 — agent decision Q14 (page opened before a decision): a save gets the existing 409 and keeps the edits — otherwise it would end an approval the owner never saw
 - 2026-12-27 — plan created or updated
+- 2026-12-27 — tasks created or updated

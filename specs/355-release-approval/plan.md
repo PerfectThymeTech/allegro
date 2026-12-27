@@ -58,8 +58,9 @@ Diagram index: `docs/configuration-guide.md`, "Personal drafts in the disposable
    `adapters/notification_store.py` and `api/notifications.py`: three events, the
    approver role and two optional address fields. `security.py` and
    `components/profile.py`: the role on the user card.
-5. `code/infra/scripts/identity/Initialize-Identity.ps1` and
-   `code/infra/terraform/app_environment/`: the optional role name.
+5. `code/infra/scripts/identity/Initialize-Identity.ps1`,
+   `code/infra/terraform/app_environment/` and, in `code/tools/scripts/`,
+   `validate_environment.py` and `check_environment.py`: the optional role name.
 6. `components/approval_section.py`, `components/approval_card.py` and
    `state/release_approval.py` (new): section, approver's card and their actions.
    `components/release_card.py`, `state/release_card.py`, `state/draft_review.py`,
