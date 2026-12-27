@@ -15,8 +15,8 @@ implement: done
 converge: converged
 converge_passes: 2
 converge_gap_passes: 1
+updated: 2026-12-27
 review_rounds: 0
-updated: 2026-12-26
 ---
 
 # Gate ledger: 133-conversations-list
@@ -99,3 +99,4 @@ on the human's behalf.
 - 2026-12-26 — Review fix 3 (thread 5060340627): the container test expects conversations in the v2 page list, in the exported v2 routes, in the served paths and among the paths the legacy console refuses; read by hand, because it needs a container image
 - 2026-12-26 — Merged the head of #357 at ba04280 in d1b6bf7 (Judges, Datasets and main) and then the head of #365 at 6ad73ce in b24d82f (Overview figures, Live now): the v2 page lists hold Datasets, Judges and Conversations, one public authorization check of the Overview serves all of them, and the files of #351 left this branch. No design change
 - 2026-12-26 — FR-015 done in 147af42: the Live now card offers Open conversations in every state; test_live_now.py opens the page by keyboard with nothing running and reaches the button while live data is unavailable, and failed before the change. 2545 unit, live integration and browser tests pass
+- 2026-12-27 — merged main at 54f3a8d in 534ce5a and kept Conversations in every page list; the design is unchanged and no gate reopens; 79 browser tests pass, paging and Retry are now checked once (cc00744)
