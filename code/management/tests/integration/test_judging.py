@@ -421,6 +421,32 @@ def test_a_damaged_version_is_an_error_and_the_others_go_on():
     play(scenario)
 
 
+def test_a_run_that_cant_be_read_doesnt_hold_up_the_next_one(caplog):
+    async def scenario():
+        bench = Bench()
+        await bench.queued(JUDGE)
+        await bench.service.start(EDITOR, [(DATASET_ID, 1)])
+        async with bench.working():
+            assert await bench.ended(1) == await bench.ended(2) == ("finished", None)
+        bench.run(1)["state"] = PRIVATE
+        caplog.clear()
+        async with bench.scoring():
+            await bench.until(lambda: bench.run(2).get("judgedAt"))
+            assert [(found["run"], found["outcome"]) for found in bench.stored()] == [(2, "pass")]
+            caplog.clear()
+            await asyncio.sleep(60)
+        lines = [json.loads(record.message) for record in caplog.records]
+        # Every pass only fails now, and there is a pause of 5 seconds after each.
+        assert 10 <= len(lines) <= 13
+        assert {(line["event"], line["error"]) for line in lines} == {
+            ("evaluation.judging", "EvaluationDamaged")
+        }
+        assert PRIVATE not in caplog.text
+
+    caplog.set_level("INFO", "management.evaluation")
+    play(scenario)
+
+
 def test_scoring_writes_no_content_to_logs_or_audit_records(caplog):
     async def scenario():
         bench = Bench()

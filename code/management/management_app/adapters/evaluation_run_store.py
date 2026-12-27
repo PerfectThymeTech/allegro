@@ -2,7 +2,8 @@
 
 A run is one document, replaced only on condition of its ETag. The counter changes in the same
 batch as a new run, so numbers and limits also hold when two instances overlap. Every fault becomes
-the fixed code `unavailable`, so no storage detail reaches a caller.
+the fixed code `unavailable`, so no storage detail reaches a caller. A document that can't be read
+is an `EvaluationDamaged` with the same code.
 """
 
 import asyncio
@@ -23,7 +24,7 @@ from management_app.adapters.configuration_repository import (
 from management_app.adapters.evaluation_store import TIMEOUT_SECONDS, ControlContainer
 from management_app.metrics import ManagementMetrics
 from management_app.models.capabilities import ConfigurationModel
-from management_app.models.evaluation import EvaluationRefused
+from management_app.models.evaluation import EvaluationDamaged, EvaluationRefused
 from management_app.models.evaluation_runs import (
     LISTED_RUNS,
     OPEN_RUNS,
@@ -133,10 +134,12 @@ class EvaluationRunStore:
         try:
             async with asyncio.timeout(TIMEOUT_SECONDS):
                 return await operation()
-        except Exception:
+        except Exception as error:
             if self.metrics is not None:
                 with suppress(Exception):
                     self.metrics.dependency_failure("evaluation_store", "unavailable")
+            if isinstance(error, ValueError):
+                raise EvaluationDamaged from None
             raise EvaluationRefused("unavailable") from None
 
     async def _read(self, identifier: str) -> Document | None:

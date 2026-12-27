@@ -9,7 +9,7 @@ import asyncio
 import hashlib
 import logging
 from collections.abc import AsyncIterator, Awaitable, Callable, Iterator
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, contextmanager
 from dataclasses import dataclass
 from functools import partial
 from typing import Any, Final
@@ -148,11 +148,13 @@ def _agents(revision: dict[str, Any]) -> list[dict[str, Any]]:
 
 
 async def _stored[Found](operation: Callable[[], Awaitable[Found]]) -> Found:
-    """Try again until the storage answers."""
+    """Try again until the storage answers. A damaged document is an answer."""
     pauses = pause_seconds()
     while True:
         try:
             return await operation()
+        except EvaluationDamaged:
+            raise
         except EvaluationRefused as refusal:
             if refusal.code != "unavailable":
                 raise
@@ -347,14 +349,21 @@ class JudgingTask:
         """Work until cancelled. A call that is cut off is made again after the next start."""
         while True:
             worked = False
-            try:
+            with self._logged():
                 for number in await _stored(self._runs.store.unjudged):
-                    worked |= await self._judge(number)
-            except Exception as error:
-                # The text of an error can hold content, so only its type is logged.
-                self._runs.log("evaluation.judging", logging.ERROR, error=type(error).__name__)
+                    # A run that fails is tried again in the next pass; the others go on.
+                    with self._logged():
+                        worked |= await self._judge(number)
             if not worked:
                 await asyncio.sleep(IDLE_SECONDS)
+
+    @contextmanager
+    def _logged(self) -> Iterator[None]:
+        try:
+            yield
+        except Exception as error:
+            # The text of an error can hold content, so only its type is logged.
+            self._runs.log("evaluation.judging", logging.ERROR, error=type(error).__name__)
 
     async def _judge(self, number: int) -> bool:
         """Score what has finished by now; False when there was nothing to do."""
