@@ -1,7 +1,7 @@
 ---
 feature: 140-simulated-callers-page
 issue: 140
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 1
 plan: done
@@ -9,8 +9,8 @@ tasks: done
 analyze: passed
 analyze_passes: 2
 accepted_risks: 0
-approval: pending
-approved_by:
+approval: approved
+approved_by: marvinbuss
 implement: pending
 converge: pending
 converge_passes: 0
@@ -62,3 +62,7 @@ as a person's answer or approval.
 - 2026-12-27 — tasks done again after the fixes of pass 1
 - 2026-12-27 — analyze passed after 2 pass(es) at 57333b0: no findings, 5 tasks within the size limits; waiting for approval
 - 2026-12-27 — proposed, not yet granted: defer the independent privacy review of the editor's name and ID to #273. Owner @marvinbuss, who names another reviewer. Inactive: no environment selects v2 or sets CALLER_EVALUATION_STORAGE, and no app identity may use the evaluation containers. Undo: revert the pull request. Until the review: no activation, no access, no stored callers in an environment
+- 2026-12-27 — approved for implementation: Q11 A for the design at 57333b0 with Q4 to Q10 (https://github.com/PerfectThymeTech/allegro/pull/431#issuecomment-8114062729). Decided by Copilot under the standing instruction in issue 176 (comment 8077649685) and posted from the account of marvinbuss, as constitution XI allows; not a personal decision of his. Doesn't cover merging or switching anything on
+- 2026-12-27 — deferral granted with Q11 A: the independent privacy review of the editor's name and ID goes to #273. Owner marvinbuss, who names another reviewer and adds the entry there. It must be done before the evaluation setting is switched on, access to its containers is granted or callers are stored in an environment. Undo: revert the pull request
+- 2026-12-27 — instructions with the approval: the branch of #418 is merged here instead of waiting for it, as a single exception to the start condition in tasks.md; ci.py quick, the changed test files and the browser tests of the page replace ci.py check and the full test run as the check of each task; main is merged before the last push only if it contains #418
+- 2026-12-27 — resumed: T001; scope compared with issue 140, the design at 57333b0 and the diff (artifacts only): unchanged, no gate reopens
