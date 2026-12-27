@@ -145,7 +145,9 @@ def editor_asgi(application: rx.App, *, additional_paths: frozenset[str] = froze
         raise RuntimeError("editor_services_required")
     RegistrationContext.set(application._registration_context)
     asgi = application()
-    install_reflex_security(application, guard=api.state.editor_services.guard)
+    install_reflex_security(
+        application, guard=api.state.editor_services.guard, telemetry=api.state.telemetry
+    )
     return ProtectedReflexBoundary(asgi, additional_paths=additional_paths)
 
 

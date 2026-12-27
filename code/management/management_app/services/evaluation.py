@@ -135,6 +135,14 @@ class EvaluationService:
         # The item limits and a caller's judges span several documents.
         self._changes = asyncio.Lock()
 
+    def check(
+        self, actor: Actor, kind: Kind, item_id: str, content: object, expected_version: int
+    ) -> None:
+        """Refuse content that `save` would refuse, without reading or storing anything."""
+        self._require_editor(actor)
+        parsed = self.checked(kind, content)
+        self._next_version(actor, kind, item_id, parsed, expected_version).check_size()
+
     async def save(
         self, actor: Actor, kind: Kind, item_id: str, content: object, expected_version: int
     ) -> Change:
@@ -151,18 +159,7 @@ class EvaluationService:
                 if current.archived:
                     raise EvaluationRefused("archived")
                 self._require_current_version(current, expected_version)
-            moment, number = self._clock(), expected_version + 1
-            version = Version(
-                id=f"{item_id}-v{number}",
-                kind=kind,
-                item_id=item_id,
-                version=number,
-                created_at=moment,
-                created_by=actor.key,
-                created_by_name=actor.name,
-                cases=case_count(parsed),
-                content=parsed,
-            )
+            version = self._next_version(actor, kind, item_id, parsed, expected_version)
             version.check_size()
             if current is not None:
                 await self._require_audit(current)
@@ -173,9 +170,9 @@ class EvaluationService:
             item = Item(
                 id=item_id,
                 kind=kind,
-                latest_version=number,
+                latest_version=version.version,
                 archived=False,
-                changed_at=moment,
+                changed_at=version.created_at,
                 changed_by=actor.key,
                 changed_by_name=actor.name,
                 cases=version.cases,
@@ -279,6 +276,22 @@ class EvaluationService:
         if secrets:
             raise EvaluationRefused("invalid", secrets)
         return parsed
+
+    def _next_version(
+        self, actor: Actor, kind: Kind, item_id: str, content: Content, expected_version: int
+    ) -> Version:
+        number = expected_version + 1
+        return Version(
+            id=f"{item_id}-v{number}",
+            kind=kind,
+            item_id=item_id,
+            version=number,
+            created_at=self._clock(),
+            created_by=actor.key,
+            created_by_name=actor.name,
+            cases=case_count(content),
+            content=content,
+        )
 
     async def _current(self, kind: Kind, item_id: str) -> tuple[Item, str]:
         found = await self._store.item(item_id) if _fits(kind, item_id) else None

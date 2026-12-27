@@ -232,6 +232,7 @@ Only editors can change datasets. Use made-up text only, never data of real peop
 - **Scenario** suggests the scenarios that datasets already use, and also accepts a new one. If you
   type a known scenario in upper or lower case, it is saved in the spelling that is already shown.
   Stored cases don't change. While the coverage can't be read, the scenario is saved as typed.
+- **Import** adds many text cases from one file, see [below](#import-text-cases).
 - Each change saves a new version, and a message names it. Earlier versions never change, so a
   removed case can still be read there.
 - If someone else saved first, nothing is saved, and the page shows their version. When you add a
@@ -239,6 +240,43 @@ Only editors can change datasets. Use made-up text only, never data of real peop
   adds it to that version. A removal has to be started again.
 - If it's unclear whether a change was saved, **Save** or **Remove** again. The page never saves
   the same change twice.
+
+#### Import text cases
+
+**Import** is offered to editors as soon as there is a dataset. The file has one case per line in
+[JSON Lines](https://jsonlines.org), in UTF-8, with at most 200 cases and 1 MB. **Download a
+template** in the dialog gives you a file with two made-up cases:
+
+```json
+{"name": "Lost card", "scenario": "cards", "channel": "text", "turns": ["I lost my card."], "expectedOutcome": "The card is blocked."}
+{"name": "New address", "scenario": "address", "channel": "both", "turns": ["I moved.", "The street is Example Road 1."], "expectedOutcome": "The address is changed."}
+```
+
+| Field | Required | Value |
+| --- | --- | --- |
+| `name` | Yes | At most 128 characters, unique in the file and the dataset |
+| `scenario` | Yes | At most 200 characters |
+| `channel` | Yes | `voice`, `text` or `both` |
+| `turns` | Yes | 1 to 50 texts of at most 4,096 bytes each |
+| `expectedOutcome` | Yes | At most 1,000 characters |
+| `expectedAgent` | No | The name of an agent, or `null` |
+
+Other fields and repeated fields are problems. Empty lines are skipped.
+
+1. Choose **Import**, the dataset and the file. The file is checked right away, and nothing is
+   saved.
+2. Read the result: the number of cases that are ready, and each problem with its line and reason.
+   A name that the dataset or the file already has is a problem, also if only upper and lower case
+   differ. A text that looks like a secret is one too. An expected agent that isn't live is only a
+   warning.
+3. Correct the file and choose it again, or import only the good cases. They are saved together as
+   one new version, and a message names it.
+
+If the cases don't fit into the dataset, the import is refused and says how many still fit. If
+someone else saved first, nothing is saved. The file is then checked against their version, and you
+can confirm again. **Import** only ever confirms the result that you see. If it is unclear whether
+the import was saved, **Try again** first compares with the stored version, so the cases are never
+added twice. The file itself is never stored or logged.
 
 ## Explicit Browser-Test Runtime
 
@@ -422,8 +460,9 @@ is never replaced silently, and **Reload** is your choice.
 In the [Console v2 candidate](management-frontend.md#console-v2-candidate) the same editor is
 **Agent Studio** (`/studio`). Its settings open in the inspector beside the canvas instead of under
 the graph, **Show outline** in the toolbar of the canvas opens the list of communities and agents,
-and the Tools section shows when nothing is selected. **Add** opens a menu for a community, agent, handover, community connection or
-Routing link. An agent or a connection starts at the selected community and a handover at the
+and **Manage tools and connections** opens the Tools section in a dialog. **Add** opens a menu for a
+community, agent, handover, community connection or Routing link. An agent or a connection starts at
+the selected community and a handover at the
 selected agent; an entry that can't be used now says why and keeps the menu open. A bar below the canvas lists the problems
 of the draft, the ones that block publishing first. **Open** selects a community to correct;
 **Add handover from Routing** and **Disable** fix all communities that callers can't reach at once,
@@ -463,7 +502,7 @@ off; the inspector says why. **Delete agent**, next to the switch, asks for conf
 |---|---|
 | Instructions | Name, community, the [prompt stack](#prompt-stack-console-v2) and the description |
 | Handovers | Everyone the agent can hand over to, and why |
-| Tools | The agent's tools |
+| Tools | [The agent's tools](#tools-tab-console-v2) and whether their calls work |
 | History | The published revisions that changed the agent |
 
 The open tab stays open when you select another agent, and text you typed survives a change of tab.
@@ -533,6 +572,41 @@ the voice, and the sizes of the shared texts for text. Each part opens its secti
 the model can't be read, the bar says **model unknown**.
 
 The [limits and the order](#voice-and-text-behavior-schema-220) are the same as on the legacy page.
+
+### Tools tab (console v2)
+
+This tab, too, exists only in the v2 shell. It lists the tools of the selected agent, each with
+"read only", its connection if it has one, and its state. The first state that applies is shown:
+
+| State | Meaning |
+|---|---|
+| **Blocked** | Calls are refused because of an earlier change or a security decision. One blocked action is enough; the open row names it |
+| **Not reviewed** | The tool, its constraints or its destination don't pass the runtime's checks: for example, the tool no longer matches its review. Calls are refused |
+| **Off** | The tool or its connection is turned off |
+| **Reviewed** | None of these. Each call still checks its input against the constraints |
+
+If the server can't read what is blocked, every tool shows **State unknown** and **Retry** reads it
+again. You can still edit the tools.
+
+- **Open a row** to choose the permitted actions and enter the input constraints. A tool keeps at
+  least one action; to take away the last one, use **Remove from agent**. While the tool or its
+  connection is off, no other action can be permitted. Constraints must be a valid JSON Schema;
+  otherwise the earlier ones stay.
+- **Add a reviewed tool** lists the reviewed tools that the agent doesn't have. If a connection is
+  missing, the entry names it; add it first in the dialog. For a tool with several actions, choose
+  the first one. Only reviewed actions that the configured connection lists are offered. A tool that
+  isn't configured yet is turned on in the draft. A configured tool that is off stays off. An agent
+  can have at most 128 tools and actions.
+- **Manage tools and connections** opens the Tools section for all agents in a dialog. The button is
+  in this tab and in the inspector when nothing is selected. In narrow windows, **Tools** in the
+  studio bar opens it too.
+
+Publishing can block calls for good, and the page warns where you make such a change. If an agent's
+published tool was removed from the agent or given other actions or constraints, its published actions
+are blocked for this agent. A tool or connection that is off or was removed in the dialog is blocked
+for every agent.
+
+Pre-defined agents can't use tools.
 
 ## Settings Page
 
