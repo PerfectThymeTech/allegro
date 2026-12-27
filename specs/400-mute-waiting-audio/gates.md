@@ -1,7 +1,7 @@
 ---
 feature: 400-mute-waiting-audio
 issue: 400
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 0
 plan: done
@@ -49,3 +49,4 @@ as a person's answer or approval.
 - 2026-12-27 — agent decision Q2 (F2, LOW): tasks.md says that FR-004 in the task lines is the restored requirement of issue 132, because this spec has its own FR-004
 - 2026-12-27 — clarify scan 2 after the added edge case: no open question
 - 2026-12-27 — analyze passed after 2 pass(es); waiting for approval
+- 2026-12-27 — approval requested as Q3 for the design at 514ac510
