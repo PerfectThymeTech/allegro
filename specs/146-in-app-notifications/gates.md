@@ -2,10 +2,10 @@
 feature: 146-in-app-notifications
 issue: 146
 awaiting: agent
-clarify: in-progress
+clarify: passed
 clarify_rounds: 1
-plan: pending
-tasks: pending
+plan: done
+tasks: done
 analyze: pending
 analyze_passes: 0
 accepted_risks: 0
@@ -48,3 +48,6 @@ as a person's answer or approval.
 - 2026-12-27 — scope compared on resume: issue unchanged; the answers narrow access (no new page for testers) and page-change reads; impacts unchanged, still high-risk
 - 2026-12-27 — agent decision Q4: someone with both roles lands on Releases — it is the richer page they may already open
 - 2026-12-27 — agent decision Q5: a notification stays after its revision was replaced — it reports what happened, and Releases shows earlier revisions
+- 2026-12-27 — clarify passed after 1 round(s); fresh scan found no remaining questions
+- 2026-12-27 — plan created or updated
+- 2026-12-27 — tasks created or updated
