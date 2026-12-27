@@ -98,6 +98,7 @@ composes another registry.
 | BUILD | Agent Studio `/studio` | Community and Agent | `/communities`, `/configuration`, `/configuration/communities/[community_id]` |
 | BUILD | [Channels `/channels`](#channels-page) | Settings, laid out by section | `/settings` |
 | TEST | [Test Lab `/test`](#test-lab-page) | Test access, own content | `/configuration/test` |
+| TEST | [Quality `/quality`](#quality) | None; editors and testers | — |
 | TEST | [Simulated callers `/callers`](#simulated-callers) | None; editors and testers | — |
 | TEST | Datasets `/datasets` | None; editors and testers | — |
 | TEST | [Judges `/judges`](#judges) | None; editors and testers | — |
@@ -516,6 +517,36 @@ module](architecture.md#evaluation-module) runs and scores the conversations and
   starts shows after a reload.
 - Testers read everything and see no controls. The server checks the role on each read, start and
   cancel. When something is refused or fails, the card says so and names the next step.
+
+### Quality
+
+`/quality` answers one question: does the draft, or else the live version, pass the release gate?
+`components/quality.py` draws it and `state/quality.py` holds it. What it shares with the page of
+simulated callers (progress, cancel, failed conversations and the transcript) is in
+`components/run_view.py` and `state/run_view.py`. The [evaluation
+module](architecture.md#evaluation-module) runs, scores and decides.
+
+- **Run all on Draft R14** runs every text case of the datasets for the quality gate and every text
+  caller once. It keeps the text cases from mixed datasets and names datasets without any text cases
+  in the dialog. Without an own draft the button names the live version. The dialog shows the number
+  of conversations, about how long they take and which tools the live version doesn't allow. With
+  nothing to run or more than 200 conversations it can't start. If the target or count changes after
+  the dialog opens, nothing starts until the editor confirms the refreshed details.
+- A run on a draft uses a frozen copy. Later changes don't affect the run but make its result **out of
+  date**, until the draft has the same content again. A new or discarded draft starts as **Not run**, and
+  so does a run that was cancelled or stopped.
+- The banner says that the version **passes the gate** or **fails the gate**, with the pass rate, the
+  number of judges below their threshold and the time. Only judges that can block a release count.
+  Without such a judge there is no verdict. Errors never count as passed.
+- **Datasets** and **Simulated callers** show how many of their conversations passed and link to their
+  pages.
+- Three failed conversations are listed with the judge's reason and **Show all** lists the rest. Each
+  opens its transcript.
+- One run with callers or on this page can go on at a time. The page says when another one does.
+- Only its owner sees a run on a draft and can cancel it. Everyone else learns only that a Quality run
+  goes on. Testers read the result of the live version and see no controls.
+- Drafts exist only on the test host so far. A live app offers only the live version. Without the
+  [setting](configuration-guide.md#evaluation-storage) the page says that Quality isn't set up.
 
 ### Overview
 
@@ -1664,7 +1695,8 @@ The browser suites under `code/management/tests/browser/` cover the frame (`test
 Community and Agent page (`test_configuration_editor.py`), the Test page (`test_test_page.py`),
 the Status page (`test_status_page.py`), the v2 Overview (`test_overview.py`), its Live now card and
 badge (`test_live_now.py`) and its time range and KPI cards (`test_overview_kpis.py`), the Settings
-page (`test_settings_page.py`), the v2 Channels page (`test_channels_page.py`), the v2 Datasets
+page (`test_settings_page.py`), the v2 Quality page (`test_quality.py`), the v2 Channels page
+(`test_channels_page.py`), the v2 Datasets
 page (`test_datasets.py`), the v2 Judges page (`test_judges.py`),
 the v2 Simulated callers page (`test_callers.py`), judging a turn (`test_turn_judging.py`),
 the v2 Conversations page (`test_conversations.py`), the component gallery

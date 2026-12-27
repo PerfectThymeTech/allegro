@@ -61,6 +61,9 @@ class RunSummary:
     judges: list[JudgeSummary]
     # The conversations of each simulated caller that passed and that ended.
     callers: dict[str, tuple[int, int]]
+    # The same for all dataset cases, and for the conversations of all callers.
+    cases: tuple[int, int] = (0, 0)
+    called: tuple[int, int] = (0, 0)
 
     def count(self, standing: Standing) -> int:
         return sum(found.standing == standing for found in self.conversations)
@@ -152,21 +155,25 @@ def summarize(
         for version in [judge(ref)]
     ]
     conversations = [conversation(item) for item in run.items]
+    ended = {item.position for item in run.items if item.state in {"finished", "failed"}}
+
+    def share(found: Iterable[ConversationSummary]) -> tuple[int, int]:
+        listed = [shown for shown in found if shown.position in ended]
+        return sum(shown.standing == "passed" for shown in listed), len(listed)
+
     callers = {
-        caller.id: (
-            sum(
-                shown.caller == caller.id and shown.standing == "passed" for shown in conversations
-            ),
-            sum(
-                isinstance(item, CallerItem)
-                and item.simulated_caller.id == caller.id
-                and item.state in {"finished", "failed"}
-                for item in run.items
-            ),
-        )
+        caller.id: share(shown for shown in conversations if shown.caller == caller.id)
         for caller in run.callers or []
     }
-    return RunSummary(_verdict(run, scored, judges), scored, conversations, judges, callers)
+    return RunSummary(
+        _verdict(run, scored, judges),
+        scored,
+        conversations,
+        judges,
+        callers,
+        cases=share(shown for shown in conversations if shown.caller is None),
+        called=share(shown for shown in conversations if shown.caller is not None),
+    )
 
 
 def _verdict(run: Run, scored: bool, judges: list[JudgeSummary]) -> RunVerdict | None:

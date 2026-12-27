@@ -115,7 +115,7 @@ flowchart LR
 - Audio cases are left out, and the estimate says how many. A dataset with only audio cases is left
   out too. If no text case remains, the run is refused.
 - A run belongs to the live revision it was started with. When another revision goes live, it
-  stops.
+  stops. Only a [run on a draft](management-frontend.md#quality) goes on.
 - Runs keep the starter's name and ID, and the assistant's answers. There is no expiry yet. Logs
   and audit records hold no conversation content.
 
@@ -242,6 +242,36 @@ flowchart LR
     run has no verdict, and its finished results stay.
 - Messages, reasons and results are kept without an expiry yet. Logs and audit records hold none of
   them.
+
+**Running everything on a draft or the live version**
+
+The [Quality page](management-frontend.md#quality) starts one run that holds the text cases of the
+datasets for the quality gate and every text caller once.
+
+```mermaid
+flowchart LR
+    E[Editor] -->|Run all, confirm| Q[Quality service<br/>role, own draft, total]
+    Q -->|draft: check, audit, copy| C[(Frozen copy<br/>24 h at most)]
+    Q -->|start with the mark| R[Queue of runs<br/>one with callers or Quality at a time]
+    R -->|permit names run and copy| T[Runtime]
+    T -->|reads the named content| C
+    T -->|answers| D[(evaluation-records)]
+    R -->|run ended: delete| C
+    D --> J[Judges] --> D
+    D --> S[run_summary<br/>what passed]
+    S --> O{Owner, or a run on<br/>the live version?}
+    O -->|yes| B[Banner, two cards,<br/>failed conversations]
+    O -->|no| N[Same answer as for<br/>a missing run]
+```
+
+- A run on a draft tests a frozen copy, which has passed the same check as a copy in Test Lab. The copy
+  is deleted when the run has ended and expires after 24 hours in any case.
+- The runtime reads the copy only with a permit that names the run and the copy together. The tools of
+  the draft follow the rule of Test Lab: only those that the live version allows are called.
+- One method decides who may read a run. A run on a draft exists only for the person who started it,
+  also for the other pages and the judging.
+- Only one run with callers or of the Quality page can wait or go on at a time.
+- A run on the live version stops when another version goes live. A run on a draft goes on.
 
 The module is off by default. Its
 [setting](configuration-guide.md#evaluation-storage) stays unset in every environment until both
@@ -532,7 +562,8 @@ to pending and cannot turn a manifest into live approval.
 ## Test of a draft
 
 An editor can test their own draft in Test Lab without publishing it. The runtime never reads the
-draft: it reads a frozen copy that exists for one test session. Published revisions are tested the
+draft: it reads a frozen copy that exists for one test session, or for one run of the
+[Quality page](management-frontend.md#quality). Published revisions are tested the
 same way, without the copy. Both are off with Console v2, and drafts exist only in the test host
 until [#298](https://github.com/PerfectThymeTech/allegro/issues/298).
 
@@ -561,8 +592,9 @@ sequenceDiagram
 ```
 
 If a step before the conversation fails, no test starts, and the live revision never takes the
-draft's place. A copy can't be read after 15 minutes: ten for the longest session and five for its
-start and end. Storage then removes it, also after a crash. The threats and their controls are in
+draft's place. A copy for a session can't be read after 15 minutes: ten for the longest session and
+five for its start and end. Storage then removes it, also after a crash. The threats and their
+controls are in
 [Tests of a draft or an earlier revision](security.md#tests-of-a-draft-or-an-earlier-revision).
 
 ## Text Conversation History

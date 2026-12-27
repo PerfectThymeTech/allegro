@@ -69,14 +69,15 @@ sequenceDiagram
   Test Lab may carry `voice`, a voice of the catalog, which this one session uses instead of the
   voice of the published revision. An unknown voice, `null` or the field in a text permit makes the
   permit invalid. `settings` stays reserved and doesn't accept a voice.
-- **Tested revision.** A permit of Test Lab may carry
+- **Tested revision.** A permit of Test Lab, or a text permit of an evaluation run on a draft, may carry
   `revision: {"id", "fingerprint"}`, the content that this one session uses instead of the live
   revision. The runtime reads it from management with its own identity
   (`GET /v2/runtime/test-revisions/{id}`) within the ten-second start limit and compares the id and
   the `policyHash` with the permit. If the content can't be read or differs, the start fails with
   `upstream_unavailable`; the live revision never takes its place. The session's content isn't
-  cached, so other sessions keep the live revision. `null`, another shape or `revision` together
-  with `origin` makes the permit invalid, and a request that carries `revision` itself is refused.
+  cached, so other sessions keep the live revision. A permit of a run carries `origin` and `revision`
+  together and is always a text permit. `null` or another shape makes the permit invalid, and a
+  request that carries `revision` itself is refused.
   The management endpoint exists only with Console v2. It accepts only the runtime's identity,
   takes no parameters or body, and answers like `GET /v2/runtime/configuration` but with
   `Cache-Control: no-store`. The id names a published revision or the

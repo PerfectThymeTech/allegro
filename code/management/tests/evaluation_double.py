@@ -14,11 +14,14 @@ from management_app.adapters.evaluation_run_store import (
     ANSWERS,
     CALLER_RUNS,
     DATASET_RUNS,
+    DRAFT_RUN,
     ITEM_MESSAGES,
     LAST_TRY,
     MESSAGES,
+    OPEN_LONG_RUNS,
     OPEN_NUMBERS,
     RESULTS,
+    REVISION_RUN,
     RUN_RESULTS,
     RUNS,
     UNJUDGED,
@@ -323,6 +326,7 @@ class RecordsDouble(_Double):
         ]
         runs = [row for row in rows if row["recordType"] == "evaluation-run-v1"]
         if query in {RUNS, DATASET_RUNS}:
+            runs = [r for r in runs if "draft" not in r or r["startedBy"] == values["@reader"]]
             if query == DATASET_RUNS:
                 runs = [row for row in runs if row["datasets"]]
             runs.sort(key=lambda row: row["number"], reverse=True)
@@ -342,7 +346,25 @@ class RecordsDouble(_Double):
                 if ("judges" in row or "callers" in row) and "judgedAt" not in row
             )
         elif query == CALLER_RUNS:
-            found = sorted((row["number"] for row in runs if "callers" in row), reverse=True)[:2]
+            own = [row["number"] for row in runs if "callers" in row and "quality" not in row]
+            found = sorted(own, reverse=True)[:2]
+        elif query == OPEN_LONG_RUNS:
+            found = sorted(
+                row["number"]
+                for row in runs
+                if row["endedAt"] is None and ("callers" in row or "quality" in row)
+            )
+        elif query in {DRAFT_RUN, REVISION_RUN}:
+            found = sorted(
+                row["number"]
+                for row in runs
+                if "quality" in row
+                and (
+                    row["revisionId"] == values["@revision"]
+                    if query == REVISION_RUN
+                    else "draft" in row and row["startedBy"] == values["@reader"]
+                )
+            )[-1:]
         elif query == LAST_TRY:
             tries = [
                 row["number"]

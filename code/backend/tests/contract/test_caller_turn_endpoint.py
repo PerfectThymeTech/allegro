@@ -118,6 +118,8 @@ def test_the_log_has_no_content(caller, caplog):
     ask(caller)
     events = [e for e in caller.telemetry.events if e["event"] == "evaluation.caller_turn"]
     assert [event["reason_code"] for event in events] == ["written", "unusable_answer"]
-    logged = caplog.text + json.dumps(caller.telemetry.events)
+    spans = "".join(span.to_json() for span in caller.telemetry.spans)
+    assert "http.request" in spans
+    logged = caplog.text + json.dumps(caller.telemetry.events) + spans
     for content in (MARKER, REQUEST["instructions"], TURN["message"], "conversation-1"):
         assert content not in logged
