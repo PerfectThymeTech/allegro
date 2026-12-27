@@ -11,8 +11,8 @@ analyze_passes: 4
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: in-progress
-converge: pending
+implement: done
+converge: in-progress
 converge_passes: 0
 converge_gap_passes: 0
 updated: 2026-12-27
@@ -77,3 +77,7 @@ as a person's answer or approval.
 - 2026-12-27 — T003 done: the six new state tests failed because the selection was missing, and five of six Conversations browser tests failed on the old page because its rows could not be selected. With the change the 82 tests of the task pass, management quick passes (3538) and the whole ci.py check passes, which also covers T002 after its type fix. Backend quick was not repeated because no backend file changed; ci.py test is left to CI. The panel was compared with the images of the issue in both themes; the four values are in two columns like the other tiles
 - 2026-12-27 — scope reassessed before T004: the issue, the design approved at 26b262e and the diff after T003 agree; Copy id adds no read, no endpoint and no new data for the browser. No gate reopens
 - 2026-12-27 — T004 done: the keyboard journey failed first because the page had no Copy id. With it all 8 Conversations browser tests pass in both themes, the unit file passes (52), management quick passes (3539) and the whole ci.py check passes. Backend quick was not repeated because no backend file changed; ci.py test is left to CI. A screenshot of the refused copy shows the id to copy by hand
+- 2026-12-27 — scope reassessed after all four tasks: issue #143, the design approved at 26b262e and the full diff to main at 95d63a1 agree; only the checkboxes in tasks.md changed since the approval, and nothing lies outside the four tasks. CodeQL reports no alert
+- 2026-12-27 — implementation complete
+- 2026-12-27 — converge pass 1 started and not completed, so it is not counted: the state, service and timeline modules were read against the spec at 95d63a1 and showed no gap; the panel, the tests and the docs still have to be compared. The browser tests of Datasets and test_display.py and the backend quick part were started for this pass and stopped unfinished, so they are no evidence; the next pass runs them again
+- 2026-12-27 — paused in converge after pass 0: session time budget
