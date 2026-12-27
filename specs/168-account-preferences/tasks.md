@@ -19,7 +19,7 @@ block the storage.
 Independent test: open every v2 page with times in a Stockholm browser, then choose UTC
 and a zone that is half an hour off.
 
-- [ ] T002 [US1] Show every absolute v2 time through the shared component and name its zone (FR-003 to FR-007, SC-001). First add `code/management/tests/unit/test_time_source.py`, which searches the v2 pages, components, state and services for times formatted in another way and names each legacy exception; add summer and winter time and the half-hour zone to `code/management/tests/browser/test_preferences.py`, on Conversations and on the Overview chart with its marks, sentence, table and screen-reader text; and change the existing unit and browser tests that expect UTC texts. Then send moments ([data](data-model.md), `Moment.instant` and `Moment.text`) from `state/conversations.py`, `state/agent_history.py`, `services/overview_traffic.py`, `services/area_points.py` and `state/overview_traffic.py`; show them in `pages/conversations.py`, `pages/studio_inspector/history.py`, `components/charts.py` and `components/overview_traffic.py`, whose subtitles say that days are UTC; and name the zone in every other v2 card or table with times that the search finds, including those that `main` brought.
+- [ ] T002 [US1] Show every absolute v2 time through the shared component and name its zone (FR-003 to FR-007, SC-001). First add `code/management/tests/unit/test_time_source.py`, which searches the v2 pages, components, state and services for times formatted in another way or copied for the person, and names each legacy exception; add summer and winter time and the half-hour zone to `code/management/tests/browser/test_preferences.py`, on Conversations and on the Overview chart with its marks, sentence, table and screen-reader text; and change the existing unit and browser tests that expect UTC texts. Then send moments ([data](data-model.md), `Moment.instant` and `Moment.text`) from `state/conversations.py`, `state/agent_history.py`, `services/overview_traffic.py`, `services/area_points.py` and `state/overview_traffic.py`; show them in `pages/conversations.py`, `pages/studio_inspector/history.py`, `components/charts.py` and `components/overview_traffic.py`, whose subtitles say that days are UTC; and name the zone in every other v2 card or table with times that the search finds, including those that `main` brought.
   Check: the new and changed tests and `ci.py quick` pass; `services/overview_kpis.py` still computes the same periods.
 
 ## Phase 3: US2 — see more rows (P2)
@@ -32,7 +32,7 @@ Independent test: compare a long table and every v2 page in both densities, wide
 
 ## Phase 4: Documentation
 
-- [ ] T004 Describe the preferences, the one way to show a time, the UTC days of the Overview and the vertical tokens in `docs/management-frontend.md`, and correct its sentences that say v2 times are UTC.
+- [ ] T004 Describe the preferences, the one way to show a time, the UTC days of the Overview, the vertical tokens and that copied and exported values stay in UTC (FR-006) in `docs/management-frontend.md`, and correct its sentences that say v2 times are UTC.
   Check: `ci.py check` passes, including the documentation check.
 
 ## Dependencies and implementation strategy

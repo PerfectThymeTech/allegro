@@ -6,8 +6,8 @@ clarify: passed
 clarify_rounds: 1
 plan: done
 tasks: done
-analyze: pending
-analyze_passes: 0
+analyze: in-progress
+analyze_passes: 1
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -51,3 +51,10 @@ as a person's answer or approval.
 - 2026-12-27 — clarify passed after 1 round(s); fresh scan found no remaining questions
 - 2026-12-27 — plan created or updated
 - 2026-12-27 — tasks created or updated
+- 2026-12-27 — analyze pass 1 at 1b409d6: 3 findings (U1 MEDIUM, C1 LOW, I1 LOW), all settled as agent decisions
+- 2026-12-27 — agent decision Q4 (U1, MEDIUM): the stand-in for refused storage starts with the entries that can still be read — with full storage the saved choices then still apply
+- 2026-12-27 — agent decision Q5 (C1, LOW): the documentation states that copied and exported values stay in UTC, and the source search covers copy functions — none copies a time today, so there is no behavior to test
+- 2026-12-27 — agent decision Q6 (I1, LOW): on a page the zone's name comes before the times, as subtitle or column heading — a listener then knows the zone first, and the picture shows it there
+- 2026-12-27 — spec, plan and tasks change after analyze pass 1: clarify and later gates reopened
+- 2026-12-27 — clarify passed again: fresh scan of the changed spec found no remaining questions
+- 2026-12-27 — plan and tasks updated for Q4 to Q6

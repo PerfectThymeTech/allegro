@@ -50,8 +50,10 @@ They were posted from @marvinbuss's account and aren't his personal decisions.
 - Q: Should "24 h" and "7 days" on the Overview keep meaning UTC days? → A: Yes, and the page says so. The chart's clock times follow the chosen zone ([Q1](https://github.com/PerfectThymeTech/allegro/pull/436#issuecomment-8115612964)).
 - Q: Do the choices belong to the browser or to each signed-in person? → A: To the browser, like the theme today ([Q2](https://github.com/PerfectThymeTech/allegro/pull/436#issuecomment-8115612964)).
 - Q: How is the zone named where one name covers several times? → A: By its place name, such as "Europe/Stockholm", because a short name like CET is wrong for times on the other side of a clock change. A single time can keep its short name (agent decision Q3).
+- Q: Is the zone's name read before or after the times? → A: Before them, in the subtitle or column heading, as in the picture (agent decision Q6).
+- Q: What applies when the browser's storage is full but can still be read? → A: The saved choices; a new choice lasts until the reload (agent decision Q4).
 
-Visual decision: The existing account menu gets three groups above Profile and Sign out, in the order Theme, Time zone, Density, each with its current choice marked. Time zone offers Browser, UTC and a third entry that opens a searchable list in a dialog, so that it also fits narrow windows. Each card or table with absolute times names the zone once, as in the picture ("times in CET"). The same comment confirmed this structure. Reading order: menu group, current choice, other choices; on a page the times first, then the zone's name.
+Visual decision: The existing account menu gets three groups above Profile and Sign out, in the order Theme, Time zone, Density, each with its current choice marked. Time zone offers Browser, UTC and a third entry that opens a searchable list in a dialog, so that it also fits narrow windows. Each card or table with absolute times names the zone once, as in the picture ("times in CET"). The same comment confirmed this structure. Reading order: menu group, current choice, other choices; on a page the title, the zone's name, then the times (agent decision Q6).
 
 Diagram decision: not required
 
@@ -107,7 +109,8 @@ A person chooses light, dark or match system.
 ### Edge Cases
 
 - The browser refuses storage: choices apply until the page is reloaded, then the
-  defaults return. No error blocks the page.
+  defaults return, or the saved choices if they can still be read. No error blocks
+  the page.
 - A stored choice is damaged or names a zone the browser doesn't know: that choice
   falls back to its default, and the others stay.
 - Two zones share a short name, such as CST: the list shows the full place name.

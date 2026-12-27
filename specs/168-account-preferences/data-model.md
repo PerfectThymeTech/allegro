@@ -15,7 +15,7 @@ counts as absent, and the others stay. A value is never put into a page as code.
 
 Transition: Browsers without the entries get the defaults, so nothing is migrated. A
 change writes the entry, then changes the page. When storage is refused, the choice
-lasts until the reload. Older versions and the legacy console ignore the new entries.
+lasts until the reload; saved entries that can still be read keep applying. Older versions and the legacy console ignore the new entries.
 
 ## Moment
 

@@ -16,7 +16,8 @@ uv run --no-sync python -m pytest -q tests/browser
 `tests/browser/test_preferences.py` covers:
 
 - Storage: a reload keeps all three choices, a damaged entry falls back alone, and with
-  refused or full storage the page opens and a choice works until the reload.
+  refused or full storage the page opens and a choice works until the reload; with full
+  storage the saved choices still apply.
 - First paint: the choices are on the `html` element before the page's own code runs.
 - Theme: Match system follows a change of the system, and the top-bar button and the
   menu agree.

@@ -44,7 +44,8 @@ zone". Closing it returns the focus to the account button.
    `data-density` on the `html` element, the only place that other code reads.
    `management_app.py` adds it to the head for v2 only, beside the theme's style.
    If the browser refuses storage, the script puts a stand-in in memory in its place,
-   because Reflex's own theme code otherwise takes the whole page down.
+   filled with the entries that can still be read, because Reflex's own theme code
+   otherwise takes the whole page down.
 2. `components/profile.py`: the groups and the dialog in the v2 menu. Theme uses
    Reflex's existing mechanism, so the menu and the top-bar button always agree.
 3. `components/time_display.py`: uses the chosen zone, or the browser's without one, as
@@ -59,7 +60,8 @@ zone". Closing it returns the focus to the account button.
 5. `theme.py`: vertical spacing tokens with today's sizes, and smaller ones under
    Compact. Components of v2 pages use them for vertical padding, margins and gaps, also
    where a fixed number stands today.
-6. `docs/management-frontend.md`: preferences, the one way to show a time, density.
+6. `docs/management-frontend.md`: preferences, the one way to show a time, density, and
+   that copied and exported values stay in UTC.
 
 `main` is merged before the first code change and before the last push. Times that
 #419, #422, #428, #429 or #431 bring by then are included; the search in the source
