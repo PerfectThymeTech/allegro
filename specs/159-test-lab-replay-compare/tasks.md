@@ -38,7 +38,7 @@ then replay an ended voice test as text. Every caller turn appears once with bot
   Then add `mgmt/components/lab_replay_js.py` and `mgmt/state/test_replay.py`, and change
   `mgmt/components/lab_turns_js.py` and `mgmt/components/lab_audio_js.py`.
   Check: `ci.py check` and `ci.py test` pass.
-- [ ] T002 [US1] [US2] Show the buttons, the confirmation and the comparison (FR-001 to
+- [X] T002 [US1] [US2] Show the buttons, the confirmation and the comparison (FR-001 to
   FR-003, FR-006 to FR-011, FR-014, FR-015; plan.md, *Layout*, *Reading order* and
   *Accessible use*). Tests first in `tests/browser/test_test_lab_replay.py`, on the real
   page:

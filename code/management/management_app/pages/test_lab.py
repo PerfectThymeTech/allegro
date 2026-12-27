@@ -466,8 +466,7 @@ def lab_content() -> rx.Component:
                     Session.draft_running | Replays.draft_kept,
                     Interval.create(seconds=DRAFT_SECONDS, on_tick=Session.load),
                 ),
-                restart_dialog(),
-                replay_dialog(),
+                rx.fragment(restart_dialog(), replay_dialog()),
                 toast_region(Session.copies, Session.copy_message),
                 rx.el.div(
                     rx.el.div(

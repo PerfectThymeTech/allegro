@@ -10,6 +10,7 @@ from management_app.components.icons import icon
 from management_app.components.lab_revision import revision_option
 from management_app.components.lab_voice import TRIGGER_STYLE
 from management_app.components.states import inline_notice
+from management_app.components.time_display import zone_name
 from management_app.state.test_replay import TestReplayState as Replays
 from management_app.state.test_revision import MORE
 from management_app.theme import var
@@ -58,10 +59,10 @@ def replay_actions() -> rx.Component:
             rx.el.div(_action("text", "Replay as text"), id="test-replay-voice", hidden=True),
             id="test-replay",
             hidden=True,
-            margin_top=var("sp-14"),
-            padding_top=var("sp-14"),
+            margin_top=var("v-14"),
+            padding_top=var("v-14"),
             border_top=f"1px solid {var('line')}",
-            style={"&:not([hidden])": {"display": "grid", "gap": var("sp-10")}},
+            style={"&:not([hidden])": {"display": "grid", "gap": var("v-10")}},
         ),
     )
 
@@ -80,9 +81,12 @@ def _version_choice() -> rx.Component:
                 style=TRIGGER_STYLE,
             ),
             rx.select.content(
-                rx.foreach(
-                    Replays.offered,
-                    lambda row: revision_option(row, cast(rx.Var[str], Replays.version)),
+                rx.select.group(
+                    rx.select.label("Times in ", zone_name()),
+                    rx.foreach(
+                        Replays.offered,
+                        lambda row: revision_option(row, cast(rx.Var[str], Replays.version)),
+                    ),
                 ),
                 rx.cond(
                     Replays.more_offered,
@@ -151,8 +155,8 @@ def replay_dialog() -> rx.Component:
                     ),
                     display="grid",
                     justify_items="start",
-                    gap=var("sp-10"),
-                    margin_top=var("sp-14"),
+                    gap=f"{var('v-10')} {var('sp-10')}",
+                    margin_top=var("v-14"),
                 ),
                 rx.flex(
                     # A handler of its own would hide this button from Radix, which focuses it.
@@ -166,8 +170,8 @@ def replay_dialog() -> rx.Component:
                         | (Replays.version_problem != ""),
                     ),
                     justify="end",
-                    gap=var("sp-10"),
-                    margin_top=var("sp-20"),
+                    gap=f"{var('v-10')} {var('sp-10')}",
+                    margin_top=var("v-20"),
                 ),
                 on_close_auto_focus=rx.call_function(START_FOCUS),
             ),
@@ -188,10 +192,10 @@ def _side(name: str) -> rx.Component:
             _part("note", color=var("fg-muted")),
             custom_attrs={"data-part": name},
             min_width="0",
-            padding=f"{var('sp-10')} {var('sp-14')}",
+            padding=f"{var('v-10')} {var('sp-14')}",
             border=f"1px solid {var('line')}",
             border_radius=var("r-10"),
-            style={"&& > * + *": {"margin_top": var("sp-6")}},
+            style={"&& > * + *": {"margin_top": var("v-6")}},
         ),
     )
 
@@ -212,7 +216,7 @@ def _turn_sample() -> rx.Component:
                     display="flex",
                     flex_wrap="wrap",
                     align_items="center",
-                    gap=var("sp-8"),
+                    gap=f"{var('v-8')} {var('sp-8')}",
                 ),
                 rx.el.p(
                     rx.el.strong("Caller: "),
@@ -223,14 +227,14 @@ def _turn_sample() -> rx.Component:
                     _side("original"),
                     _side("replay"),
                     display="grid",
-                    gap=var("sp-10"),
+                    gap=f"{var('v-10')} {var('sp-10')}",
                     grid_template_columns="repeat(auto-fit, minmax(min(100%, 260px), 1fr))",
                 ),
                 _part("uncompared", color=var("fg-muted"), font_size=var("fs-13")),
                 role="group",
                 display="grid",
-                gap=var("sp-8"),
-                padding_block=var("sp-14"),
+                gap=f"{var('v-8')} {var('sp-8')}",
+                padding_block=var("v-14"),
                 border_top=f"1px solid {var('line')}",
                 style={"& [data-part][hidden]": {"display": "none"}},
             ),
@@ -271,8 +275,8 @@ def comparison_card() -> rx.Component:
                     display="flex",
                     flex_wrap="wrap",
                     align_items="center",
-                    gap=var("sp-10"),
-                    margin_block=var("sp-10"),
+                    gap=f"{var('v-10')} {var('sp-10')}",
+                    margin_block=var("v-10"),
                     style={"& > [hidden]": {"display": "none"}},
                 ),
                 rx.el.div(id="test-comparison-rows"),
@@ -303,7 +307,7 @@ def held_actions(*actions: rx.Component) -> rx.Component:
             display="flex",
             flex_wrap="wrap",
             align_items="center",
-            gap=var("sp-10"),
+            gap=f"{var('v-10')} {var('sp-10')}",
             min_width="0",
             margin="0",
             padding="0",
