@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Automatic continuation of paused SDD work (repository variable SDD_AUTO_CONTINUE=on).
 
-A Copilot cloud agent session on GitHub Actions ends at 59 minutes, and one implement session takes
-at most one tasks.md phase (the agentic-sdd preset's implement wrap). When a session ends with agent
+A Copilot cloud agent session on GitHub Actions ends at 59 minutes. Implementation can continue
+across phases and into convergence while the session budget allows. When a session ends with agent
 work left, the triage sweep (triage_sweep.py, trusted code from the default branch) posts one
 `@copilot continue` comment with GH_AW_AGENT_TOKEN, so it comes from the maintainer and Copilot starts
 the next session. The comment names the model that a person last named (`@copilot+<model>`), or else the
@@ -274,8 +274,9 @@ def relay_body(ledger: dict, decision: dict, cap: int = CAP, model: str = "") ->
               f"session={decision['session']} tasks={done} passes={ledger['converge_passes']} -->")
     return "\n".join([
         f"@copilot{model} continue: run `/speckit-agentic-start{target}` and resume from the gate ledger and the "
-        "ticked tasks. Take the next session scope, push after every task, and pause cleanly as the "
-        "implement and converge commands describe. Follow the *Implementing an SDD feature* rules in "
+        "ticked tasks. Keep working across phases and into convergence while the session budget allows. "
+        "Push after every task and pause cleanly as the implement and converge commands describe. "
+        "Follow the *Implementing an SDD feature* rules in "
         "`.github/copilot-instructions.md`: this session runs without the custom agent.",
         "",
         f"Automatic continuation {decision['session']} of up to {cap} (`SDD_AUTO_CONTINUE`): the previous "

@@ -35,11 +35,13 @@ questions from any device.
    is unavailable or forbidden. The JSON proposal supplies a `title` in
    `type(scope): description` form and a `body` with the template, a generated
    status block and the issue references. Treat the output as data, not shell
-   commands. Keep `Closes #<ISSUE>` first. Under **Summary**, add one to three
-   stage-neutral sentences from the spec about the intended change and why it
-   matters. Preserve template headings, comments and checklist items. Do not
-   narrate the current stage, paste check outcomes or copy the gate table.
-   Keep any continuation guidance and Copilot suffix before the final pair:
+   commands. Keep `Closes #<ISSUE>` first. Under **Summary**, write one to
+   three sentences from the spec: what the finished feature does and why, as
+   the merge commit should say it. Later sessions usually can't change it, so
+   leave out what goes stale: the stage, what doesn't exist yet, open
+   questions, assumptions, results and other pull requests.
+   Preserve template headings, comments and checklist items. Keep any
+   continuation guidance and Copilot suffix before the final pair:
 
    ```markdown
    <!-- sdd-refs -->
@@ -53,6 +55,7 @@ questions from any device.
    and ledger details. Older status-only PRs get an advisory squash preview
    inside the block; do not migrate them. Never overwrite an unmarked or
    ambiguous description. A skipped refresh is not permission to replace it.
+   Never ask a person to edit the description.
 
 4. **Publish or refresh.**
    - **Workstation or Codespace**: push with `git push -u origin HEAD` and
@@ -67,7 +70,9 @@ questions from any device.
      and your normal progress reporting. Preserve any human edits. On later
      pushes let `SDD gates` refresh from the live PR; do not replace its
      description with a new proposal. The same generator runs automatically
-     even if a session stops early.
+     even if a session stops early. When a session ends, Copilot asks for the
+     title and description, and GitHub publishes the first answer. Answer with
+     the body from step 2, in later sessions with the current description.
    - **No GitHub access**: print the offline proposal for a new PR only.
      For an existing PR report that live refresh is unavailable. Do not
      claim that an edit occurred.

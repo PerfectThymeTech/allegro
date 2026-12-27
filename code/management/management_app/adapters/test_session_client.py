@@ -86,7 +86,7 @@ class TestSessionClient:
         permits: TurnPermits | None = None,
         active_revision: Callable[[], Awaitable[ActiveRevision]] | None = None,
         http_transport: httpx.AsyncBaseTransport | None = None,
-        turn_timing: bool = False,
+        v2: bool = False,
     ) -> None:
         try:
             parts = urlsplit(endpoint)
@@ -112,7 +112,7 @@ class TestSessionClient:
         except Exception:
             raise ValueError("invalid_test_relay_binding") from None
         self._origin = parts.netloc
-        self._settings = {"turnTiming": True} if turn_timing else None
+        self._settings = {"turnTiming": True} if v2 else None
         self._text = (
             TextRelay(
                 origin=parts.netloc,
@@ -124,7 +124,7 @@ class TestSessionClient:
                 skew=max_clock_skew_seconds,
                 transport=http_transport,
                 telemetry=telemetry,
-                turn_timing=turn_timing,
+                v2=v2,
             )
             if permits is not None and active_revision is not None
             else None

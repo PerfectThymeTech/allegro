@@ -601,6 +601,7 @@ responses and page-view telemetry. Neither suite is evidence of a live rollout.
 | `test_shell.py` | Login page without a session |
 | `test_frame.py` | Legacy and [synthetic INT v2](management-frontend.md#console-v2-candidate): six bookmarks, exact sign-in returns, public HTML and URL privacy, role denials, Profile, sign-out, expiry, renewal, rollback and keyboard navigation in both themes across the sidebar, rail and 360 px Menu |
 | `test_configuration_editor.py` | Community and Agent graph, rules and refusals, settings panels, Tools section, loading and errors |
+| `test_command_palette.py` | The v2 [**Jump to** dialog](management-frontend.md#search-or-jump-to): permitted pages only, pages, agents and settings by keyboard in both themes, a failed read and a lost connection with **Retry**, an earlier opening's late answer, a second jump during the first, the shortcut beside fields and other dialogs, ⌘ K on a simulated Mac, private search text and the narrow icon. Also [**Help**](management-frontend.md#help): every shortcut it lists, in both themes |
 | `test_studio.py` | Agent Studio of the v2 console: item states and lines, editing and publishing beside the canvas, links, page fit with the standard system bar, the drawer, the leave warning of Test agent, the actions of the warnings, the navigation count after publishing, and keyboard-only editing, adding, fixing a warning and reading its count in both themes |
 | `test_studio_inspector.py` | Inspector of the Agent Studio: header, tabs and history, input kept across tabs, how often typing sends an edit, and one keyboard journey in both themes and at 1440 and 360 px through the prompt stack, its preview and the standard system bar to Channels and back |
 | `test_test_page.py` | Text and voice console on `/test`, leaving during a test, role checks |
@@ -612,7 +613,7 @@ responses and page-view telemetry. Neither suite is evidence of a live rollout.
 | `test_overview_kpis.py` | Overview time range and its two cards by keyboard in both themes: figures and announcements, a range change, return to the page, refresh while visible, failure and Retry, 320 px |
 | `test_display.py` | Fixture-only `/gallery`: layout, KPIs, collections, icons, tables and selection, meters, charts and audio visuals, events, area states, time and sample compositions in both themes |
 | `test_settings_page.py` | Voice drop-down, ranges, separate drafts, read-only when the runtime is down |
-| `test_channels_page.py` | The v2 Channels page: sections, voice cards and filter, voice samples (one at a time, stopping, failed and missing clips), change marks, confirmation, keyboard publishing, and Service health with one service down, a failed check and Retry |
+| `test_channels_page.py` | The v2 Channels page: sections, voice cards and filter, voice samples (one at a time, stopping, failed and missing clips), change marks, confirmation, keyboard publishing, and Service health with one service down, a failed check and Retry, and a jump to Service during an outage |
 | `test_controls.py` | Fixture-only gallery, shared controls and sample compositions in both themes |
 | `test_theme.py` | Light and dark theme: OS default, the theme button, persistence in this browser, first paint (including the painted background of every view while the session answer is held), graph redraw (each edge and its arrowhead), graph node text and badges at 4.5:1 on their painted fill, dialogs, focus ring, forced colours, reduced motion, the `--btn` and `--control-line` styles, and each view's content and look in both themes |
 
@@ -642,7 +643,7 @@ Use synthetic identities, fake media and the local runtime double. Do not
 target a deployed console or collect caller content as evidence.
 
 Exercise the keyboard journey at 320, 767, 768, 1180 and 1181 px in both
-themes with and without reduced motion. Check focus return, the empty tabs,
+themes with and without reduced motion. Check focus return, the empty Trace tab,
 announcement mutations and both replacement directions. Verify that a
 missing receipt blocks restart, that the private marker stays out of shell
 traffic, storage and diagnostics, and that teardown stops the owned host.

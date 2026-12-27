@@ -162,6 +162,15 @@ def test_links_follow_the_same_rules_as_the_legacy_canvas(studio: Page):
     expect(node(studio, "c-community-beta")).not_to_contain_text("Unreachable")
 
 
+def test_an_agent_in_the_address_is_selected_and_then_leaves_it(studio: Page):
+    entries = studio.evaluate("history.length")
+    studio.goto(studio.url.split("?")[0] + "?agent=agent-peer&other=1")
+    expect(node(studio, "a-agent-peer")).to_have_attribute("aria-label", re.compile("selected$"))
+    expect(inspector(studio).get_by_test_id("agent-settings")).to_be_visible()
+    studio.wait_for_url(re.compile(r"/studio/?\?other=1$"))
+    assert studio.evaluate("history.length") == entries + 1
+
+
 @pytest.mark.parametrize("size", [(1440, 900), (1024, 768)])
 def test_the_page_fills_the_window_without_scrolling(studio: Page, size: tuple[int, int]):
     studio.set_viewport_size({"width": size[0], "height": size[1]})

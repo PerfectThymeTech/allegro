@@ -83,7 +83,7 @@ def run(value, texts, **options):
 
 
 def test_a_valid_text_timing_reaches_the_browser_unchanged_before_the_completed_reply():
-    browser, events = run({"timing": timing()}, ["Question"], turn_timing=True)
+    browser, events = run({"timing": timing()}, ["Question"], v2=True)
 
     kinds = [message["type"] for message in browser.displayed]
     assert kinds[-4:] == ["text.delta", "turn.timing", "text.completed", "ended"]
@@ -93,10 +93,11 @@ def test_a_valid_text_timing_reaches_the_browser_unchanged_before_the_completed_
 
 @pytest.mark.parametrize("value", INVALID.values(), ids=INVALID)
 def test_an_invalid_text_timing_is_dropped_and_logged_and_the_conversation_goes_on(value):
-    browser, events = run({"timing": value}, ["First", "Second"], turn_timing=True)
+    browser, events = run({"timing": value}, ["First", "Second"], v2=True)
 
     kinds = [message["type"] for message in browser.displayed]
-    assert kinds == ["ready"] + ["text.delta", "text.completed"] * 3 + ["ended"]
+    replies = ["text.delta", "text.completed"] * 3
+    assert kinds == ["ready", "conversation.started", *replies, "ended"]
     assert browser.closed == (1000, "stopped")
     dropped = [event for event in events if event["event"] == "test.turn_timing.dropped"]
     assert [event["mode"] for event in dropped] == ["text", "text"]
@@ -116,7 +117,7 @@ def run_voice(*messages, asked=True):
 
     telemetry = Telemetry("management", "local")
     client, browser, runtime, permit, _credentials, _sent, shown, _clock, _ticks, envelope = (
-        build_active_relay_case(turn_timing=asked, telemetry=telemetry)
+        build_active_relay_case(v2=asked, telemetry=telemetry)
     )
     recv, waiting, count = runtime.recv, list(messages), 0
 

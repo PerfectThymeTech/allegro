@@ -14,7 +14,9 @@
 # It also sets the repository variables SDD_INTAKE_ASSIGN (how the intakes start
 # Copilot; default `auto`) and SDD_AUTO_CONTINUE (whether paused implementation
 # continues by itself; default `off`): each from the environment variable of the
-# same name when set, else it keeps the current value, else the default.
+# same name when set, else it keeps the current value, else the default. It sets
+# GH_AW_DEFAULT_MAX_DAILY_AI_CREDITS (the daily AI limit of each agentic
+# workflow) to 15000 when it doesn't exist.
 # Requires: gh (authenticated as a repository admin).
 set -euo pipefail
 
@@ -244,6 +246,48 @@ echo "== Automatic continuation (repository variable SDD_AUTO_CONTINUE)"
 # (docs/setup.md#automatic-continuation).
 configure_choice_variable SDD_AUTO_CONTINUE off on || \
     manual+=("Settings > Secrets and variables > Actions > Variables: set SDD_AUTO_CONTINUE to 'off' or 'on' (docs/setup.md#automatic-continuation).")
+
+echo "== Daily AI limit (repository variable GH_AW_DEFAULT_MAX_DAILY_AI_CREDITS)"
+# gh-aw's own default, 5,000 credits per workflow in 24 hours, stops review
+# triage on a busy day (docs/setup.md#daily-ai-credit-budget).
+limit=GH_AW_DEFAULT_MAX_DAILY_AI_CREDITS
+read_limit() {
+    gh api --paginate "repos/$repo/actions/$1?per_page=100" \
+        --jq ".variables[] | select(.name == \"$limit\") | \"  \(.value) (unchanged)\"" 2>/dev/null
+}
+configure_daily_ai_limit() {
+    local current owner_type
+    if ! current="$(read_limit variables)"; then
+        warn "couldn't read the $limit variable; left unchanged"
+        return 1
+    fi
+    if [ -z "$current" ]; then
+        owner_type="$(gh api "repos/$repo" --jq '.owner.type' 2>/dev/null)" || owner_type=""
+        case "$owner_type" in
+            User) ;; # A personal repository cannot inherit organization variables.
+            Organization)
+                if ! current="$(read_limit organization-variables)"; then
+                    warn "couldn't read the organization $limit variable; left unchanged"
+                    return 1
+                fi
+                ;;
+            *)
+                warn "couldn't verify the repository owner type; left unchanged"
+                return 1
+                ;;
+        esac
+    fi
+    if [ -n "$current" ]; then
+        printf '%s\n' "$current"
+    elif gh api -X POST "repos/$repo/actions/variables" -f name="$limit" -f value=15000 >/dev/null; then
+        echo "  15000"
+    else
+        warn "couldn't create the $limit variable"
+        return 1
+    fi
+}
+configure_daily_ai_limit || \
+    manual+=("Settings > Secrets and variables > Actions > Variables: check for a repository or inherited $limit before setting a repository default (docs/setup.md#daily-ai-credit-budget).")
 
 echo "== Template history: the template's own features and assessments"
 # A repository created from the template inherits the template's specs/NNN-*
