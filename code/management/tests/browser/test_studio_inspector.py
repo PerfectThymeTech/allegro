@@ -23,6 +23,8 @@ pytestmark = pytest.mark.browser
 EDITOR = "inspector-one"
 MINUTE = r"\d{4}-\d\d-\d\d \d\d:\d\d"
 
+ADD_TARGET = "Add a handover target"
+
 
 def inspector_graph() -> dict:
     """The Studio graph with one more agent that alpha and Peer can hand over to."""
@@ -80,9 +82,12 @@ def test_header_and_tabs_offer_every_control_of_todays_agent_form(studio: Page):
         "Description (used to choose handover destinations)",
     ]
     handovers = open_tab(studio, "Handovers")
-    expect(handovers.get_by_role("button", name="Remove relationship")).to_have_count(1)
-    expect(handovers.get_by_label("Handover target", exact=True)).to_be_visible()
-    expect(handovers.get_by_role("button", name="Add handover", exact=True)).to_be_visible()
+    rows = handovers.get_by_role("list", name="Handovers", exact=True).get_by_role("listitem")
+    expect(rows.locator("strong")).to_have_text(["Peer", "gamma", "Routing", "Goodbye"])
+    expect(rows.first).to_contain_text("Not offered to callers: this agent is disabled")
+    expect(rows.last).to_contain_text("can't be removed")
+    expect(rows.get_by_text("Locked", exact=True)).to_have_count(2)
+    expect(handovers.get_by_role("button", name=ADD_TARGET, exact=True)).to_be_visible()
     tools = open_tab(studio, "Tools")
     expect(tools.get_by_role("checkbox").first).to_be_visible()
     expect(tools.get_by_role("button", name="Apply constraints", exact=True)).to_be_visible()
@@ -93,6 +98,43 @@ def test_header_and_tabs_offer_every_control_of_todays_agent_form(studio: Page):
     expect(panel.get_by_role("button", name="Delete agent", exact=True)).to_have_count(0)
     restore = open_tab(studio, "Instructions").get_by_role("button", name="Restore default")
     expect(restore).to_be_visible()
+    open_tab(studio, "Handovers")
+    expect(rows).to_have_count(1)
+    expect(rows).to_contain_text("Happens automatically after the greeting")
+    expect(rows.get_by_role("button")).to_have_count(0)
+    node(studio, "a-agent-goodbye").click()
+    expect(handovers).to_have_text("Goodbye hands over to no one.")
+
+
+def test_handovers_are_added_and_removed_and_the_focus_follows(studio: Page):
+    node(studio, "a-agent-alpha").click()
+    handovers = open_tab(studio, "Handovers")
+    rows = handovers.get_by_role("list", name="Handovers", exact=True).get_by_role("listitem")
+    handovers.get_by_role("button", name=ADD_TARGET, exact=True).click()
+    targets = studio.get_by_role("dialog", name=ADD_TARGET, exact=True)
+    colleagues = targets.get_by_role("group", name="Same community", exact=True)
+    third = colleagues.get_by_role("button", name=re.compile("^Third"))
+    expect(third).to_contain_text("Disabled, not offered to callers")
+    targets.get_by_role("searchbox", name="Filter handover targets", exact=True).fill("nobody")
+    expect(targets).to_contain_text("No target matches this filter.")
+    targets.get_by_role("searchbox").fill("thi")
+    third.click()
+    expect(targets).to_have_count(0)
+    expect(rows.nth(1)).to_be_focused()
+    expect(rows.nth(1)).to_contain_text("Third")
+    expect(inspector(studio).get_by_text("3 handovers", exact=True)).to_be_visible()
+
+    rows.first.get_by_role("button", name="Remove handover to Peer", exact=True).click()
+    expect(rows).to_have_count(4)
+    expect(rows.first).to_contain_text("Third")
+    expect(rows.first).to_be_focused()
+
+    handovers.get_by_role("button", name=ADD_TARGET, exact=True).click()
+    others = targets.get_by_role("group", name="Other communities", exact=True)
+    expect(others).to_contain_text("applies to every agent")
+    others.get_by_role("button", name="beta", exact=True).click()
+    expect(rows.nth(1)).to_contain_text("beta")
+    expect(rows.nth(1)).to_be_focused()
 
 
 def test_delete_asks_first_and_then_closes_the_inspector(studio: Page):
@@ -120,14 +162,12 @@ def test_delete_asks_first_and_then_closes_the_inspector(studio: Page):
 def test_unapplied_input_survives_a_tab_change_but_not_another_agent(studio: Page):
     node(studio, "a-agent-alpha").click()
     prompt = inspector(studio).get_by_label("Prompt", exact=True)
-    target = inspector(studio).get_by_label("Handover target", exact=True)
     constraints = inspector(studio).get_by_label("Input constraints", exact=True)
     prompt.click()
     studio.keyboard.press("ControlOrMeta+A")
     studio.keyboard.type("Typed just before the change")
     open_tab(studio, "Handovers")
     expect(prompt).to_be_hidden()
-    target.select_option(label="Third")
     open_tab(studio, "Tools")
     applied = constraints.input_value()
     constraints.fill('{"unapplied": true}')
@@ -136,13 +176,10 @@ def test_unapplied_input_survives_a_tab_change_but_not_another_agent(studio: Pag
     open_tab(studio, "Tools")
     expect(constraints).to_have_value('{"unapplied": true}')
     open_tab(studio, "Handovers")
-    expect(target.locator("option:checked")).to_have_text("Third")
 
     node(studio, "a-agent-peer").click()
     expect(inspector(studio).get_by_role("heading", name="Peer", exact=True)).to_be_visible()
     expect(tab(studio, "Handovers")).to_have_attribute("aria-selected", "true")
-    expect(target.locator("option", has_text="Third")).to_have_count(1)
-    expect(target).to_have_value("")
     open_tab(studio, "Instructions")
     expect(prompt).not_to_have_value("Typed just before the change")
     node(studio, "a-agent-alpha").click()
@@ -327,7 +364,7 @@ def test_a_failed_history_stays_in_its_tab_and_can_be_retried(studio: Page, insp
     try:
         node(studio, "a-agent-peer").click()
         expect(last_published(studio)).to_have_text("Last published: unavailable")
-        expect(open_tab(studio, "Handovers").get_by_label("Handover target")).to_be_visible()
+        expect(open_tab(studio, "Handovers").get_by_role("listitem")).to_have_count(3)
         history = open_tab(studio, "History")
         expect(history.get_by_role("alert")).to_contain_text("History unavailable")
     finally:
@@ -355,6 +392,87 @@ def test_a_slow_history_holds_nothing_up_and_never_replaces_a_later_one(
         expect(last_published(studio)).to_contain_text(shown[0].split()[0])
     finally:
         set_history_fault(inspector_host, "agent-peer")
+
+
+def _keyboard_handovers(page: Page, handovers: Locator) -> None:
+    """Add and remove handovers of Peer with the keyboard; the draft ends as it began."""
+    keys, rows = page.keyboard, handovers.get_by_role("listitem")
+    opener = handovers.get_by_role("button", name=ADD_TARGET, exact=True)
+    targets = page.get_by_role("dialog", name=ADD_TARGET, exact=True)
+    dialog = page.get_by_role("alertdialog")
+
+    def add_target(text: str, name: str) -> None:
+        keyboard_reach(page, opener)
+        keys.press("Enter")
+        expect(targets.get_by_role("searchbox")).to_be_focused()
+        keys.type(text)
+        choices = targets.get_by_role("group").get_by_role("button")
+        expect(choices).to_have_count(1)
+        _check_visual_contrast(targets)
+        check_axe(page)
+        keyboard_reach(page, choices)
+        keys.press("Enter")
+        expect(targets).to_have_count(0)
+        expect(rows.filter(has_text=name).first).to_be_focused()
+
+    expect(rows).to_have_count(3)
+    add_target("alpha", "Alpha entry")
+    keyboard_reach(page, handovers.get_by_role("button", name="Remove handover to Alpha entry"))
+    keys.press("Enter")
+    expect(rows).to_have_count(3)
+    expect(rows.first).to_be_focused()
+
+    keyboard_reach(page, opener)
+    keys.press("Enter")
+    expect(targets.get_by_role("searchbox")).to_be_focused()
+    keys.press("Escape")
+    expect(targets).to_have_count(0)
+    expect(opener).to_be_focused()
+
+    remove = handovers.get_by_role("button", name="Remove handover to gamma", exact=True)
+    keyboard_reach(page, remove)
+    keys.press("Enter")
+    expect(dialog).to_contain_text("Every agent of alpha loses this handover")
+    keys.press("Escape")
+    expect(dialog).to_have_count(0)
+    expect(remove).to_be_focused()
+    keys.press("Enter")
+    check_axe(page)
+    keyboard_reach(page, dialog.get_by_role("button", name="Remove handover", exact=True))
+    keys.press("Enter")
+    expect(rows).to_have_count(2)
+    expect(rows.first).to_be_focused()
+    add_target("gamma", "gamma")
+
+
+def _keyboard_routing(page: Page) -> None:
+    """Cancel and then confirm that Routing no longer leads to alpha. Its card counts only
+    enabled communities, so without gamma."""
+    keys, card = page.keyboard, node(page, "c-default-routing")
+    rows = inspector(page).get_by_role("tabpanel", name="Handovers").get_by_role("listitem")
+    dialog = page.get_by_role("alertdialog")
+    remove = rows.get_by_role("button", name="Remove handover to alpha", exact=True)
+    keyboard_reach(page, node(page, "a-agent-routing"))
+    keys.press("Enter")
+    keyboard_reach(page, tab(page, "Instructions"))
+    keys.press("ArrowRight")
+    expect(tab(page, "Handovers")).to_be_focused()
+    expect(rows.locator("strong")).to_have_text(["alpha", "gamma", "Goodbye"])
+    keyboard_reach(page, remove)
+    keys.press("Enter")
+    expect(dialog).to_contain_text("Routing no longer leads callers of any agent to alpha.")
+    keyboard_reach(page, dialog.get_by_role("button", name="Cancel", exact=True))
+    keys.press("Enter")
+    expect(dialog).to_have_count(0)
+    expect(remove).to_be_focused()
+    expect(rows).to_have_count(3)
+    expect(card).to_have_attribute("aria-label", re.compile("routes to 1 community"))
+    keys.press("Enter")
+    keyboard_reach(page, dialog.get_by_role("button", name="Remove handover", exact=True))
+    keys.press("Enter")
+    expect(rows.locator("strong")).to_have_text(["gamma", "Goodbye"])
+    expect(rows.first).to_be_focused()
+    expect(card).to_have_attribute("aria-label", re.compile("routes to 0 communities"))
 
 
 @pytest.mark.parametrize("width", [1440, 360])
@@ -401,8 +519,11 @@ def test_keyboard_journey_through_header_tabs_and_history(
         keys.type("Typed by keyboard. ")
         check()
         keyboard_reach(page, tab(page, "Instructions"))
-        next_tab("Handovers")
+        handovers = next_tab("Handovers")
         check()
+        _keyboard_handovers(page, handovers)
+        check()
+        keyboard_reach(page, tab(page, "Handovers"))
         next_tab("Tools")
         check()
         history = next_tab("History")
@@ -428,5 +549,9 @@ def test_keyboard_journey_through_header_tabs_and_history(
         next_tab("Connections")
         check()
         keyboard_reach(page, panel.get_by_role("button", name="Delete connection alpha to gamma"))
+        if width < 960:
+            keys.press("Escape")
+            expect(panel).to_be_hidden()
+        _keyboard_routing(page)
     finally:
         context.close()
