@@ -1557,6 +1557,49 @@ color and the word “Selected”. The focus stays on the button. New turns don'
 selection. **Show last turn** returns to the last ended turn and moves the focus to the
 tab's heading. Clearing the conversation also clears the selection.
 
+**Compare with…** and **Replay as text** below the trace are `components/lab_replay.py`. A
+replay is one more text test: it needs no endpoint, setting or data type of its own.
+`TestReplayState` in `state/test_replay.py` offers the versions, checks the chosen one when it
+is picked and again on **Start replay**, and gives the script its id and the names that the
+role may see. It knows the number of turns, never their words. The live revision is sent by its
+id, so a publication in between can't change what is compared. A replay on the own draft asks
+only for “my draft”, like any other test.
+
+```mermaid
+sequenceDiagram
+    actor Tester
+    participant Page as Test Lab page
+    participant State as TestReplayState
+    participant Runtime as Management relay and runtime
+    Tester->>Page: Compare with… or Replay as text
+    Page->>State: Kind and number of caller turns
+    State-->>Tester: Turns, version and its notices
+    Tester->>State: Start replay
+    State->>State: Read and check the version again
+    State-->>Page: Version id and visible names
+    Page->>Runtime: Start a text test on that version
+    loop First 20 caller turns, one after the other
+        Page->>Runtime: Words of the turn
+        Runtime-->>Page: Answer or error, and the steps
+        Page-->>Tester: The turn with both answers
+    end
+    Page->>Runtime: End the text test
+    Tester->>Page: Back to session
+```
+
+`components/lab_replay_js.py` runs the replay in an engine of its own, without elements on the
+page, beside the engine of the session. `labPairs` matches the turns by their number and marks
+another set of agents or tools. It compares them only if the steps of both turns are complete.
+The comparison takes the place of the conversation, which stays in the page unchanged. Until
+**Back to session**, the header's choices and **New session** are off, because they would end
+the session behind it. If that session ends meanwhile, it stays readable with its reason.
+**Stop** drops the waiting answer at once, but the runtime finishes that turn. The page can
+write or start again only when the end of the replay is confirmed. Leaving or hiding the page
+and losing access end the replay and clear both conversations.
+
+A voice session on a draft can be replayed as text only while the draft is the same, so the
+page goes on checking the draft every 15 seconds after such a session.
+
 Normal service endings keep the goodbye and reason. Departure, hidden pages,
 loss of authorization and replacement purge even ended views, announcements
 and unfinished words. A cached return reloads rather than resuming. A failed
