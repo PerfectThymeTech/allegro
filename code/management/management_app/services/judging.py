@@ -245,7 +245,7 @@ class Judging:
 
     async def try_on(self, judge: Content, subject: Subject, conversation_id: str) -> Finding:
         """What this judge says about something that no run has. The caller counts the try."""
-        ask = partial(self._call, actor_id=PERSON, conversation_id=conversation_id, trying=True)
+        ask = partial(self._send, actor_id=PERSON, conversation_id=conversation_id, trying=True)
         return await self._find(judge, subject, ask)
 
     @asynccontextmanager
@@ -352,11 +352,11 @@ class Judging:
     ) -> Finding:
         if item.caller is None or item.conversation_id is None:
             raise JudgeFailed("refused")
-        return await self._call(
+        return await self._send(
             request, actor_id=item.caller, conversation_id=item.conversation_id, trying=trying
         )
 
-    async def _call(
+    async def _send(
         self, request: dict[str, Any], *, actor_id: str, conversation_id: str, trying: bool
     ) -> Finding:
         async with self.places.taken(trying=trying):
