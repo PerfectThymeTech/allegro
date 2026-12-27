@@ -1,13 +1,13 @@
 ---
 feature: 139-judge-scoring
 issue: 139
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 1
 plan: done
 tasks: done
-analyze: in-progress
-analyze_passes: 2
+analyze: passed
+analyze_passes: 3
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -62,3 +62,6 @@ as a person's answer or approval.
 - 2026-12-27 — plan changed by Q9-Q14: tasks, analyze and approval reopened, tasks rewritten to match
 - 2026-12-27 — analyze pass 2 (F9): 0 CRITICAL, 0 HIGH, 0 MEDIUM, 1 LOW; all files, requirements, tasks and planned pushes checked again
 - 2026-12-27 — agent decision Q15 (F9, LOW): the coverage table names only T006 for FR-011 — only the background task recovers missing results
+- 2026-12-27 — analyze pass 3 (scan of 477474d): 0 findings; every artifact read again in full
+- 2026-12-27 — analyze passed after 3 pass(es); waiting for approval
+- 2026-12-27 — approval question Q16 posted for the design at 477474d
