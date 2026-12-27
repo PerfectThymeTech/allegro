@@ -38,6 +38,7 @@ from caller_runtime.domain.conversation import (
     TestSlot,
     WorkBudget,
 )
+from caller_runtime.domain.latency import Kind
 from caller_runtime.domain.shared_history import (
     HISTORY_LIMIT,
     Handover,
@@ -257,7 +258,10 @@ class ConversationExecutor:
         # Where the time of each turn goes; the endpoint says whether the client asked for it.
         work_seconds = speech_work_seconds if policy.slot.mode == "speech" else TEXT_WORK_SECONDS
         self.timing = TurnTiming(
-            policy.slot.mode, log=self._turn_event, allowed=(work_seconds, MAX_WORK_STEPS)
+            policy.slot.mode,
+            log=self._turn_event,
+            allowed=(work_seconds, MAX_WORK_STEPS),
+            timed=self._turn_timed,
         )
         self._reported_cleanup: bool | None = None
         self._closing = asyncio.Lock()
@@ -519,6 +523,11 @@ class ConversationExecutor:
             value=values.pop("turn_seconds"),
             fields=values,
         )
+
+    def _turn_timed(self, wait_ms: int, estimated: bool) -> None:
+        if observer := self.policy.observer:
+            kind: Kind = "audible" if self.policy.slot.mode == "speech" else "reply"
+            observer.timed(kind, wait_ms, estimated=estimated)
 
     async def send_timing(self, emit: Callable[[dict[str, Any]], Awaitable[None]]) -> None:
         """Send the timing of the turns that just ended, if the client asked for it."""

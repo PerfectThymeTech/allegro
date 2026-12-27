@@ -22,10 +22,12 @@ def clock():
     return Clock()
 
 
-def collector(clock, mode="speech"):
+def collector(clock, mode="speech", timed=None):
     logged = []
     timing = TurnTiming(
-        mode, log=lambda outcome, reason, **values: logged.append((outcome, reason, values))
+        mode,
+        log=lambda outcome, reason, **values: logged.append((outcome, reason, values)),
+        timed=timed,
     )
     timing.clock, timing.asked = clock, True
     return timing, logged
@@ -539,3 +541,41 @@ def test_a_client_that_did_not_ask_gets_only_the_log_entry(clock):
     timing.accepted("text-1")
     timing.completed("text-1")
     assert timing.take() == [] and [entry[1] for entry in logged] == ["completed"]
+
+
+@pytest.mark.parametrize("asked", [True, False])
+def test_only_completed_turns_are_counted_whether_or_not_the_client_asked(clock, asked):
+    counted = []
+    timing, logged = collector(clock, timed=lambda *turn: counted.append(turn))
+    timing.asked = asked
+    delegate(timing, clock, 1.0, offset_ms=1000)  # Without known words: estimated.
+    answer(timing, clock, 2.0)
+    audio(timing, clock, 2.5)
+    words(timing, clock, 3000, 4000, arrives=4.0)
+    delegate(timing, clock, 4.5, offset_ms=4500, task="two")
+    words(timing, clock, 4600, 4800, arrives=4.8)  # Interrupts the delegated turn.
+    audio(timing, clock, 5.5)  # Answers the new words.
+    delegate(timing, clock, 9.0, offset_ms=9000, task="three")
+    timing.failed("three")
+    timing.finish()
+    reasons = [reason for _, reason, _ in logged]
+    assert "interrupted" in reasons and reasons[-1] == "failed"
+    assert counted == [
+        (round(values["turn_seconds"] * 1000), values["estimated"])
+        for _, reason, values in logged
+        if reason == "completed"
+    ]
+    assert counted[0] == (1500, True)
+
+
+def test_a_completed_text_turn_is_counted_and_a_failed_one_is_not(clock):
+    counted = []
+    for outcome in ("completed", "failed"):
+        clock.at(0)
+        timing, _ = collector(clock, "text", timed=lambda *turn: counted.append(turn))
+        timing.text_received(clock())
+        timing.accepted("text-1")
+        clock.at(1.2)
+        getattr(timing, outcome)("text-1")
+        timing.finish()
+    assert counted == [(1200, False)]

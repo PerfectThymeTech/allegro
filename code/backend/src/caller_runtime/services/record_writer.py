@@ -24,6 +24,7 @@ from caller_runtime.adapters.record_repository import (
     StaleRecordRead,
 )
 from caller_runtime.adapters.text_history_repository import HistoryOrder
+from caller_runtime.domain import latency
 from caller_runtime.domain.conversation import TextOrder
 from caller_runtime.domain.records import (
     EndReason,
@@ -196,6 +197,10 @@ class Observer:
         self.delta = self.delta.add_interrupt(self.offset())
 
     @_isolated
+    def timed(self, kind: latency.Kind, wait_ms: int, *, estimated: bool) -> None:
+        self.delta = self.delta.add_latency(latency.Latency.of(kind, wait_ms, estimated=estimated))
+
+    @_isolated
     def handover(self, row: Decision, *, application_forced: bool = False) -> None:
         self.delta = self.delta.add_handover(
             Handover(
@@ -302,6 +307,8 @@ def _append(record: Record, delta: Record, before: Record, order: str | None) ->
             )
         else:
             record = record.add_tool(row.model_copy(update={"offset_ms": shift + row.offset_ms}))
+    if delta.latency and (turns := delta.latency.minus(before.latency)):
+        record = record.add_latency(turns)
     if delta.first_community_id is not None and delta.first_community_offset_ms is not None:
         record = record.visit_community(
             delta.first_community_id, shift + delta.first_community_offset_ms, order=order

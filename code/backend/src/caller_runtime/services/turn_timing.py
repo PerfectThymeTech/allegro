@@ -104,9 +104,16 @@ class Turn:
 
 class TurnTiming:
     def __init__(
-        self, mode: Literal["text", "speech"], *, log: TurnLog, allowed: tuple[float, int] = (0, 0)
+        self,
+        mode: Literal["text", "speech"],
+        *,
+        log: TurnLog,
+        allowed: tuple[float, int] = (0, 0),
+        timed: Callable[[int, bool], None] | None = None,
     ) -> None:
         self.mode, self._log = mode, log
+        # Receives the wait and whether it's estimated, for each completed turn.
+        self._timed = timed
         self.clock: Callable[[], float] = loop_time
         # Whether the client asked for `turn.timing` events.
         self.asked = False
@@ -462,6 +469,8 @@ class TurnTiming:
             agents_seconds=seconds(agents_ms),
             answer_seconds=seconds(answer_ms),
         )
+        if self._timed and reason == "completed":
+            self._timed(total, turn.estimated)
         if not self.asked or reason == "failed":
             return
         self._events.append(
