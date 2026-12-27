@@ -8,7 +8,7 @@ is an `EvaluationDamaged` with the same code.
 
 import asyncio
 from collections.abc import AsyncIterable, Awaitable, Callable
-from contextlib import suppress
+from contextlib import AbstractContextManager, nullcontext, suppress
 from datetime import UTC, datetime
 from typing import Any, Final, Literal
 
@@ -224,11 +224,17 @@ class EvaluationRunStore:
 
         return await self._guarded(read)
 
-    async def runs(self) -> list[RunInfo]:
-        """The newest runs, newest first."""
+    async def runs(
+        self, parsing: Callable[[], AbstractContextManager[None]] = nullcontext
+    ) -> list[RunInfo]:
+        """The newest runs, newest first. `parsing` surrounds each and can skip a damaged one."""
 
         async def read() -> list[RunInfo]:
-            return [_parse(RunInfo, row) async for row in self._query(RUNS, limit=LISTED_RUNS)]
+            found = []
+            async for row in self._query(RUNS, limit=LISTED_RUNS):
+                with parsing():
+                    found.append(_parse(RunInfo, row))
+            return found
 
         return await self._guarded(read)
 
