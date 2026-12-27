@@ -2,10 +2,10 @@
 feature: 143-conversation-timeline
 gate: analyze
 round: 4
-status: open
+status: answered
 ---
 
-# Open question: implementation approval
+# Answered question: implementation approval
 
 The fourth analysis of the [spec](https://github.com/PerfectThymeTech/allegro/blob/26b262e/specs/143-conversation-timeline/spec.md), [plan](https://github.com/PerfectThymeTech/allegro/blob/26b262e/specs/143-conversation-timeline/plan.md) and
 [tasks](https://github.com/PerfectThymeTech/allegro/blob/26b262e/specs/143-conversation-timeline/tasks.md) at 26b262e found nothing left to fix. Answer in one comment on
@@ -21,6 +21,11 @@ Why it matters: implementation starts automatically once you approve. Good to kn
 | --- | --- |
 | A | Approve: start implementation |
 | B | Request changes (describe them, or name an agent decision to overturn) |
+
+**Answer:** A, with the agent decisions Q5 to Q12 and the deferral of the security review to
+#297. The [answer](https://github.com/PerfectThymeTech/allegro/pull/428#issuecomment-8113329231) came from @marvinbuss's account. Copilot decided it under his
+[standing instruction](https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685), as principle XI allows since version 8.1.0; it isn't his
+personal decision. It doesn't cover merging or switching v2 on.
 
 ## Earlier decisions
 

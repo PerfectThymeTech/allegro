@@ -1,7 +1,7 @@
 ---
 feature: 143-conversation-timeline
 issue: 143
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 2
 plan: done
@@ -9,8 +9,8 @@ tasks: done
 analyze: passed
 analyze_passes: 4
 accepted_risks: 0
-approval: pending
-approved_by:
+approval: approved
+approved_by: marvinbuss
 implement: pending
 converge: pending
 converge_passes: 0
@@ -67,3 +67,6 @@ as a person's answer or approval.
 - 2026-12-27 — plan and tasks updated for Q13; spec unchanged
 - 2026-12-27 — analyze pass 4 at 26b262e: the fix for F8 holds, no new findings; all 17 requirements have a task
 - 2026-12-27 — analyze passed after 4 passes at 26b262e; waiting for approval (Q14)
+- 2026-12-27 — approved at 26b262e with agent decisions Q5 to Q12 (Q14: A): https://github.com/PerfectThymeTech/allegro/pull/428#issuecomment-8113329231. Decided by Copilot under the standing instruction (https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685) and posted from the account of marvinbuss, as constitution principle XI allows since version 8.1.0; not a personal decision by him. Merging and switching v2 on are not covered
+- 2026-12-27 — deferral confirmed with the approval, also decided by Copilot under the standing instruction: the independent security review of what testers newly see waits until #297 and must be done before v2 is first switched on or used live; marvinbuss adds the entry there
+- 2026-12-27 — scope reassessed before T001: issue #143 unchanged, main has nothing new, the diff holds only this directory and the design is unchanged since 26b262e; the high-risk evidence stays. As the approval asks, each task runs ci.py quick, its test files and the browser tests of the pages involved; CI runs the whole ci.py test
