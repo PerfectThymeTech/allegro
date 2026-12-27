@@ -81,3 +81,4 @@ as a person's answer or approval.
 - 2026-12-27 — implementation complete
 - 2026-12-27 — converge pass 1 started and not completed, so it is not counted: the state, service and timeline modules were read against the spec at 95d63a1 and showed no gap; the panel, the tests and the docs still have to be compared. The browser tests of Datasets and test_display.py and the backend quick part were started for this pass and stopped unfinished, so they are no evidence; the next pass runs them again
 - 2026-12-27 — paused in converge after pass 0: session time budget
+- 2026-12-27 — resumed: converge pass 1. Merged main at 17c2a99 (harness 2.3.0, notifications, traffic cards, browser tests in their own job). Two table rows in docs/security.md and docs/testing.md conflicted; both sides are kept. Scope reassessed: issue #143, the design approved at 26b262e and the diff to main agree, only checkboxes in tasks.md changed, no gate reopens
