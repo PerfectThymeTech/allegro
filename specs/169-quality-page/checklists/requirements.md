@@ -12,8 +12,8 @@
 
 ## Requirement Completeness
 
-- [x] No open decisions remain (Q1 to Q4 are open)
-- [x] Requirements are testable and unambiguous apart from the open decisions
+- [x] No open decisions remain (Q1 to Q4 are answered in [Clarifications](../spec.md#clarifications))
+- [x] Requirements are testable and unambiguous
 - [x] Success criteria are measurable and technology-agnostic
 - [x] Acceptance scenarios and edge cases are defined
 - [x] Scope is bounded, with dependencies and assumptions identified
