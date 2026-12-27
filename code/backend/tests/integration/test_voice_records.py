@@ -10,6 +10,7 @@ import pytest
 from caller_runtime.adapters.record_repository import RecordRepository
 from caller_runtime.domain.records import Record
 from caller_runtime.services.record_writer import RecordWriter
+from tests.contract.test_record_reads import read_latency
 from tests.contract.test_voice_endpoint import (
     admission_case as admission_case,
 )
@@ -39,7 +40,7 @@ from tests.contract.test_voice_endpoint import (
     text_execution_case as text_execution_case,
 )
 from tests.integration.test_turn_timing import clock as clock
-from tests.integration.test_turn_timing import reply
+from tests.integration.test_turn_timing import reply, sound, words
 from tests.integration.test_voice_session_end import (
     GOODBYE,
     caller_says,
@@ -410,6 +411,27 @@ def test_the_last_answered_turn_counts_however_the_call_ends(endpoint, clock, en
     assert final["status"] == "ended" and waits(final) == {"audible": (1, 0)}
     assert (final["endReason"] == "stopped") is (ending == "stop")
     assert (final["endReason"] == "lost_client") is (ending == "lost_client")
+
+
+@pytest.mark.parametrize("endpoint", [RecordStore()], indirect=True)
+def test_a_known_voice_wait_is_read_back(endpoint, clock):
+    endpoint.controls["clarity"] = True
+    with endpoint.connect() as socket:
+        browser, provider = start(endpoint, socket)
+        settle(endpoint)
+        browser.capture()
+        wait_for(lambda: forwarded(provider) == 1)
+        # From "caller stops" to the first audio.
+        clock.recorded("caller_words", words, endpoint, 0, 1000)
+        clock.advance(1.7)
+        clock.recorded("audio_sent", sound, endpoint)
+        browser.command({"type": "stop"})
+        assert browser.until_ended()[-1]["code"] == "stopped"
+    wait = pytest.approx(1700, rel=0.1)
+    assert read_latency(endpoint, browser.ready["sessionId"]) == {
+        "audible": {"turns": 1, "estimated": 0, "p50Ms": wait, "p95Ms": wait},
+        "reply": None,
+    }
 
 
 @pytest.mark.parametrize(

@@ -776,10 +776,10 @@ def create_router(
                 session.fence()
 
         def end_record(reason: EndReason) -> None:
-            if session is not None:
-                # An answered turn counts however the call ends.
+            if observer and session is not None:
+                # An answered turn counts however the call ends. Without a record, the timing
+                # ends when the session closes.
                 session.timing.finish()
-            if observer:
                 observer.end(reason)
 
         async def refuse(error: Exception) -> None:

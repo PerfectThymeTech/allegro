@@ -1,6 +1,7 @@
 """Management reads through the composed runtime, without starting a conversation."""
 
 import asyncio
+from datetime import timedelta
 from unittest.mock import AsyncMock, Mock
 
 import httpx
@@ -17,6 +18,7 @@ from tests.contract.test_record_schema import BASE, START, response_validator
 from tests.contract.test_record_schema import contract as contract
 from tests.contract.test_route_inventory import runtime
 from tests.contract.test_status_endpoint import AUTH, Workload
+from tests.contract.test_text_endpoint import WORKLOAD
 from tests.integration.test_conversation import reviewed_runtime_options as reviewed_runtime_options
 from tests.integration.test_record_queries import seed, start
 from tests.record_doubles import RecordStore
@@ -25,6 +27,22 @@ from tests.unit.test_admission import authority_store as authority_store
 from tests.unit.test_admission import signed_test_permit as signed_test_permit
 
 RANGE = {"from": START, "to": "2027-01-01T00:00:00Z"}
+
+
+def read_latency(endpoint, key):
+    """The waits of the only conversation, the same in its record and in the list."""
+    client, headers = endpoint.client, WORKLOAD | {"Prefer": "turn-latency"}
+    client.portal.call(endpoint.runtime.records.flush)
+    url = "https://runtime.fixture.example" + BASE
+    record = client.get(f"{url}/{key}", headers=headers)
+    day = endpoint.clock.utc_now().replace(hour=0, minute=0, second=0, microsecond=0)
+    times = {"from": day, "to": day + timedelta(days=1)}
+    params = {k: v.isoformat().replace("+00:00", "Z") for k, v in times.items()}
+    listed = client.get(url, params=params, headers=headers)
+    assert (record.status_code, listed.status_code) == (200, 200)
+    [row] = listed.json()["items"]
+    assert (row["id"], row["latency"]) == (key, record.json()["latency"])
+    return row["latency"]
 
 
 @pytest.fixture
@@ -98,9 +116,10 @@ def test_disabled_reads_preserve_auth_without_store_or_record_telemetry(
                 (BASE + "/live", {}),
                 (BASE + "/c1", {}),
             ):
-                check_error(
-                    client.get(path, params=params, headers=AUTH), 503, "records_unavailable"
-                )
+                for headers in (AUTH, AUTH | {"Prefer": "turn-latency"}):
+                    check_error(
+                        client.get(path, params=params, headers=headers), 503, "records_unavailable"
+                    )
         composed._container_factory.assert_not_awaited()
         assert not telemetry.events and not telemetry.spans
         metrics.record_duration.assert_not_called()
