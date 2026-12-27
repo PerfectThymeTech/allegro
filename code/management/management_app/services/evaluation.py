@@ -22,7 +22,6 @@ from management_app.models.evaluation import (
     EvaluationDamaged,
     EvaluationRefused,
     Kind,
-    ModelJudge,
     case_count,
     dump,
     judge_fits,
@@ -279,8 +278,6 @@ class EvaluationService:
         """The content, if it can be saved."""
         parsed = parse(kind, content)
         # Only new versions are refused, so a stored one always stays readable.
-        if isinstance(parsed, ModelJudge) and parsed.gate:
-            raise EvaluationRefused("invalid", (("gate", "unchecked"),))
         if isinstance(parsed, Caller) and parsed.channel == "both":
             raise EvaluationRefused("invalid", (("channel", "not_allowed"),))
         document = dump(parsed)
