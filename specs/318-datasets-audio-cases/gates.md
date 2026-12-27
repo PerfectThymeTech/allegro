@@ -12,9 +12,9 @@ accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
 implement: in-progress
-converge: pending
-converge_passes: 0
-converge_gap_passes: 0
+converge: in-progress
+converge_passes: 1
+converge_gap_passes: 1
 updated: 2026-12-27
 ---
 
@@ -76,3 +76,6 @@ as a person's answer or approval.
 - 2026-12-27 — T002 and T003 note: the WAV header is read with struct instead of the wave module that the plan names; both are in the standard library, the accepted format, limits and refusals are as approved, so no gate is reopened
 - 2026-12-27 — T004 scope compared with issue 318, the answers in P318C1, the design approved at 46fb9c5 and the full diff: unchanged, no gate reopened
 - 2026-12-27 — T004 done: tests first, 4 failed for the expected reasons before the change (no count of audio cases, audio cases still in the run, no note in the details); on the finished code the 584 tests of the quickstart and of the stays-off list passed and the management half of ci.py quick passed with exit code 0; the backend is unchanged since its passed run for T002
+- 2026-12-27 — implementation complete
+- 2026-12-27 — converge pass 1, full, on a732014: three gaps. FR-008 (HIGH): the clean-up did not notice a stored version whose cases are missing, so a used clip could look unused. FR-002 (MEDIUM): a valid file with two note parts of the same name was refused. Plan, page (LOW): a failed upload without an answer said that nothing was stored. Reopened T002 and T003 for these outcomes, without a change of their wording
+- 2026-12-27 — converge pass 1, checked and no gap: the limit of 200 dataset versions counts before datasets with only audio cases are left out, as the approved T004 says; a line of the import with more than 50 turns is refused for its length, because checking a list without a limit turn by turn would be unbounded
