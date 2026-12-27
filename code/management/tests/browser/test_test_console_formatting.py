@@ -155,6 +155,7 @@ def lab_thread(page: Page):
         '<span id="test-agent-label">Agent</span></div>'
         '<div id="test-messages" style="height:90px;overflow:auto" tabindex="0"></div>'
         '<div id="test-completion"></div>'
+        '<div id="test-turn-samples" hidden><button></button></div>'
     )
     page.add_script_tag(content=BUDGET_CODE + ENGINE_CODE + LAB_CODE)
     page.evaluate("""() => {

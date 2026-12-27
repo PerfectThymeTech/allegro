@@ -602,15 +602,16 @@ responses and page-view telemetry. Neither suite is evidence of a live rollout.
 | `test_frame.py` | Legacy and [synthetic INT v2](management-frontend.md#console-v2-candidate): seven bookmarks, exact sign-in returns, public HTML and URL privacy, role denials, Profile, sign-out, expiry, renewal, rollback and keyboard navigation in both themes across the sidebar, rail and 360 px Menu |
 | `test_configuration_editor.py` | Community and Agent graph, rules and refusals, settings panels, Tools section, loading and errors |
 | `test_command_palette.py` | The v2 [**Jump to** dialog](management-frontend.md#search-or-jump-to): permitted pages only, pages, agents and settings by keyboard in both themes, a failed read and a lost connection with **Retry**, an earlier opening's late answer, a second jump during the first, the shortcut beside fields and other dialogs, ⌘ K on a simulated Mac, private search text and the narrow icon. Also [**Help**](management-frontend.md#help): every shortcut it lists, in both themes |
-| `test_studio.py` | Agent Studio of the v2 console: item states and lines, editing and publishing beside the canvas, links, page fit, the drawer, the leave warning of Test agent, the actions of the warnings, the navigation count after publishing, and keyboard-only editing, adding, fixing a warning and reading its count in both themes |
+| `test_studio.py` | Agent Studio of the v2 console: item states and lines, editing and publishing beside the canvas, links, page fit, the drawer, the leave warning of Test agent, the actions of the warnings, the navigation count after publishing, the Voice and Text views, zoom limits and keys, the minimap and what covers what, response times with 50 communities and 200 agents, the remembered view for each user, and keyboard-only editing, adding, fixing a warning, reading its count and finding the way in both themes |
 | `test_studio_inspector.py` | Inspector of the Agent Studio: header, tabs and history of agents and communities, adding and removing handovers with their list, dialog and focus, and one keyboard journey in both themes and in the narrow drawer |
 | `test_test_page.py` | Text and voice console on `/test`, leaving during a test, role checks |
 | `test_test_lab.py`, `test_test_console_formatting.py` | [Test Lab page of Console v2](#test-lab-verification), published console controls, safe formatting, announcements and cleanup |
 | `test_datasets.py` | Datasets page of the v2 console: a linked dataset after sign-in, a read-only tester, and an editor's keyboard journey through adding a case, a conflict, removing a case, the Coverage card and an older version, in both themes and at 320 px |
 | `test_status_page.py` | Browser-local Status timestamps, changed and missing history, runtime down, loading and Retry |
 | `test_overview.py` | Console v2 Overview: both roles and no role, live revision states, Service health states, independent loading, and Refresh, failure and Retry by keyboard in both themes |
-| `test_live_now.py` | Live now on the Console v2 Overview: counts and rows with a running clock, nothing running, failed refreshes before and after 30 seconds, a hidden tab, what the browser receives, the sidebar badge on other pages, the legacy shell, and Retry by keyboard in both themes |
+| `test_live_now.py` | Live now on the Console v2 Overview: counts and rows with a running clock, nothing running, failed refreshes before and after 30 seconds, a hidden tab, what the browser receives, the sidebar badge on other pages, the legacy shell, **Open conversations** by keyboard, and Retry by keyboard in both themes |
 | `test_overview_kpis.py` | Overview time range and its two cards by keyboard in both themes: figures and announcements, a range change, return to the page, refresh while visible, failure and Retry, 320 px |
+| `test_conversations.py` | Console v2 Conversations: a tester and no role, rows, all agents in a tooltip and for a screen reader, **Show 50 more** and its failure, **Retry** for the rows and the number, and search and filters with the keyboard in both themes |
 | `test_display.py` | Fixture-only `/gallery`: layout, KPIs, collections, icons, tables and selection, meters, charts and audio visuals, events, area states, time and sample compositions in both themes |
 | `test_judges.py` | The v2 Judges page: a link opened by a tester, the states without storage, with a failure and Retry, and an editor who saves, meets a conflict and leaves with unsaved changes. Where the focus goes when a dialog closes. With the keyboard only, in the light theme and in the dark theme at 320 px: the starter set, a new judge, a change, archiving, and the release gate of a rule-based judge with its pass rate |
 | `test_settings_page.py` | Voice drop-down, ranges, separate drafts, read-only when the runtime is down |
@@ -644,8 +645,8 @@ Use synthetic identities, fake media and the local runtime double. Do not
 target a deployed console or collect caller content as evidence.
 
 Exercise the keyboard journey at 320, 767, 768, 1180 and 1181 px in both
-themes with and without reduced motion. Check focus return, the empty Trace tab,
-announcement mutations and both replacement directions. Verify that a
+themes with and without reduced motion. Check focus return, the Trace tab before
+and after a turn, announcement mutations and both replacement directions. Verify that a
 missing receipt blocks restart, that the private marker stays out of shell
 traffic, storage and diagnostics, and that teardown stops the owned host.
 

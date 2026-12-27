@@ -62,7 +62,7 @@ def test_keyboard_review_update_and_publish(browser: Browser, review_host, theme
         expect(peer.locator("#draft-pill")).to_have_count(0)
         save(peer, value + 10)
         page.goto(review_host["ui"] + "/studio")
-        page.get_by_role("button", name="Outline", exact=True).click()
+        page.get_by_role("button", name="Show outline", exact=True).click()
         page.get_by_test_id("graph-outline").get_by_role(
             "button", name="agent-alpha (Custom, Entry)"
         ).click()

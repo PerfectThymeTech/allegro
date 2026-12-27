@@ -44,13 +44,15 @@ class Facts(NamedTuple):
     agent: str = ""
     voice: str = ""
     idle: str = ""
-    # The id and name of every agent, for an editor only.
+    # The id and name of every agent and tool, for an editor only.
     agents: tuple[tuple[str, str], ...] = ()
+    tools: tuple[tuple[str, str], ...] = ()
 
 
 class AgentNames(TypedDict):
     revisionId: str
     agents: dict[str, str]
+    tools: dict[str, str]
 
 
 class SessionFacts(TypedDict):
@@ -110,6 +112,7 @@ def revision_facts(
         voice=names.get(voice, voice),
         idle=seconds(idle) if idle else "",
         agents=tuple((agent["agentId"], agent["name"]) for agent in document["agents"]),
+        tools=tuple((tool["toolId"], tool["name"]) for tool in document["tools"]),
     )
 
 
@@ -292,9 +295,11 @@ class TestSessionState(TestConsoleState):
 
     @rx.var
     def names(self) -> AgentNames:
-        """Agent names for the conversation, which uses them only in a test of that revision."""
+        """Agent and tool names for the conversation, only for a test of that revision."""
         own = self._run or self._next
-        return AgentNames(revisionId=own.revision_id, agents=dict(own.agents))
+        return AgentNames(
+            revisionId=own.revision_id, agents=dict(own.agents), tools=dict(own.tools)
+        )
 
     def _apply(self, view: LabView) -> None:
         if self._editor != view.editor:
