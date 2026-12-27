@@ -193,7 +193,7 @@ earlier five dependencies including **Candidate package history**. Compare
 journey timings separately before and after [#284](https://github.com/PerfectThymeTech/allegro/pull/284):
 the required jobs stayed the same, but the setup steps changed. Keep the
 all-ref report and separate `--windows` replays out of candidate evidence.
-`Project checks` requires six successes today; named checkout receipts are
+`Project checks` requires seven successes today; named checkout receipts are
 future work. Never infer a smaller suite from missing records.
 
 Replay uses half-open UTC windows. A quota stop or missing page leaves a
@@ -227,7 +227,7 @@ triggers on `ready_for_review`, even when the PR head is unchanged. A PR
 tests the merge commit, not just the source head. A merge group tests its
 group commit; a push to `main` tests the pushed commit. For a validated
 manual dispatch, application jobs use the selected head while candidate
-history checks its resolved PR test merge. The current six-result guard
+history checks its resolved PR test merge. The current seven-result guard
 does not verify individual checkout receipts. Concurrency is still grouped
 by ref with cancellation enabled.
 
@@ -497,8 +497,9 @@ candidate passes. The report is not a `Project checks` dependency; `Harness chec
 Mandatory Windows execution is suspended indefinitely, with no automatic expiry.
 [Foundation CI](../.github/workflows/ci.yml) keeps all Ubuntu checks on draft and ready PRs,
 merge groups, `main` pushes and its normal dispatch (target exactly one open PR head).
-The console tests (`native`) and the runtime tests, documentation and audit (`runtime`) run side by side.
-`Project checks` requires success from both, images, Terraform, E2E and candidate history;
+The console tests without the browser tests (`native`), the browser tests of the console (`browser`) and
+the runtime tests, documentation and audit (`runtime`) run side by side.
+`Project checks` requires success from all three, images, Terraform, E2E and candidate history;
 skips, cancellations and failures do not pass. `Harness checks`, `Dependency review` and
 `SDD gates` remain independently required. No tests, platform-specific feature acceptance
 or release evidence requirements change. Ubuntu success is not Windows evidence.
@@ -507,7 +508,7 @@ or release evidence requirements change. Ubuntu success is not Windows evidence.
 on the default branch (`main`). For a particular change, use **Actions → Windows validation
 → Run workflow** and select the branch, or run `gh workflow run windows-validation.yml --ref main`
 with the desired ref. Confirm the run's actual SHA before using its result. The separate
-`windows-2022` job runs the same locked steps of both jobs in one, from preparation through the dependency
+`windows-2022` job runs the same locked steps of all three jobs in one, from preparation through the dependency
 audit, with its own status and concurrency group. A failure turns that run red without
 cancelling, satisfying or blocking required checks.
 
@@ -610,7 +611,7 @@ responses and page-view telemetry. Neither suite is evidence of a live rollout.
 | `test_status_page.py` | Browser-local Status timestamps, changed and missing history, runtime down, loading and Retry |
 | `test_overview.py` | Console v2 Overview: both roles and no role, live revision states, Service health states, independent loading, and Refresh, failure and Retry by keyboard in both themes |
 | `test_live_now.py` | Live now on the Console v2 Overview: counts and rows with a running clock, nothing running, failed refreshes before and after 30 seconds, a hidden tab, what the browser receives, the sidebar badge on other pages, the legacy shell, **Open conversations** by keyboard, and Retry by keyboard in both themes |
-| `test_overview_kpis.py` | Overview time range and its cards by keyboard in both themes: figures, waiting times and announcements, a range change, return to the page, refresh while visible, missing waiting times, failure and Retry, 320 px |
+| `test_overview_kpis.py` | Overview time range and its cards by keyboard in both themes: figures, chart, shares, waiting times and announcements, a range change, return to the page, refresh while visible or hidden, missing community names or waiting times, failure and Retry, 320 px |
 | `test_conversations.py` | Console v2 Conversations: a tester and no role, rows, **Audible p95** above the target and without a value, all agents in a tooltip and for a screen reader, **Show 50 more** and its failure, **Retry** for the rows and the number, and search and filters with the keyboard in both themes |
 | `test_display.py` | Fixture-only `/gallery`: layout, KPIs, collections, icons, tables and selection, meters, charts and audio visuals, events, area states, time and sample compositions in both themes |
 | `test_judges.py` | The v2 Judges page: a link opened by a tester, the states without storage, with a failure and Retry, and an editor who saves, meets a conflict and leaves with unsaved changes. Where the focus goes when a dialog closes. With the keyboard only, in the light theme and in the dark theme at 320 px: the starter set, a new judge, a change, archiving, and the release gate of a rule-based judge with its pass rate |

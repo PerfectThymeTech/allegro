@@ -1,7 +1,8 @@
 """Overview figures: conversations, the resolved share and the waits, from the record counts.
 
 `OverviewKpis` checks the role on every call, reads a range at most once per 60 seconds for all
-users and returns finished texts and a line, never the counts per community, channel or outcome.
+users and returns finished texts and a line. The answer behind them goes to the server's own
+`OverviewTraffic` only, never to a browser.
 """
 
 import asyncio
@@ -108,6 +109,11 @@ def _accepted(body: Mapping[str, Any], starts: list[datetime]) -> tuple[_Counts,
     return totals, rows
 
 
+def duration(seconds: float) -> str:
+    """The band that the log holds in place of the exact time."""
+    return "under_1s" if seconds < 1 else "1s_to_5s" if seconds <= 5 else "over_5s"
+
+
 def _percent(part: int, whole: int) -> int:
     """Whole percent from exact counts, halves away from zero."""
     size = (200 * abs(part) + whole) // (2 * whole)
@@ -203,6 +209,13 @@ def figures(
     return Figures(conversations=conversations, resolved=resolved, latency=latency)
 
 
+@dataclass(frozen=True, slots=True)
+class _Kept:
+    figures: Figures
+    answer: dict[str, Any]
+    started: float
+
+
 class OverviewKpis:
     """The one reader of the figures. It keeps only successes, and reads one range at a time."""
 
@@ -217,20 +230,20 @@ class OverviewKpis:
     ) -> None:
         self._authorize, self._aggregates, self._telemetry = authorize, aggregates, telemetry
         self._utc_now, self._monotonic = utc_now, monotonic
-        self._kept: dict[str, tuple[Figures, float]] = {}
-        self._reads: dict[str, asyncio.Task[tuple[Figures, float]]] = {}
+        self._kept: dict[str, _Kept] = {}
+        self._reads: dict[str, asyncio.Task[_Kept]] = {}
         # The runtime serves few record reads at once for everyone, so ranges take turns.
         self._turn = asyncio.Lock()
 
-    async def read(self, sid: str, token: str, key: str) -> tuple[Figures, int]:
-        """The figures of a range and for how many seconds they stay valid."""
+    async def read(self, sid: str, token: str, key: str) -> tuple[Figures, dict[str, Any], int]:
+        """The figures of a range, the answer behind them and how many seconds both stay valid."""
         self._authorize(sid, token)
         if key not in RANGES:
             raise ValueError("invalid_range")
         if self._aggregates is None:
             raise KpisUnavailable
         kept = self._kept.get(key)
-        if kept is None or self._monotonic() - kept[1] >= KEEP_SECONDS:
+        if kept is None or self._monotonic() - kept.started >= KEEP_SECONDS:
             task = self._reads.get(key)
             if task is None:
                 task = self._reads[key] = asyncio.create_task(self._read(key, self._aggregates))
@@ -238,17 +251,17 @@ class OverviewKpis:
             # Others may wait for the same read, so it goes on when this caller leaves.
             kept = await asyncio.shield(task)
             self._authorize(sid, token)
-        left = math.ceil(KEEP_SECONDS - (self._monotonic() - kept[1]))
-        return kept[0], min(KEEP_SECONDS, max(1, left))
+        left = math.ceil(KEEP_SECONDS - (self._monotonic() - kept.started))
+        return kept.figures, kept.answer, min(KEEP_SECONDS, max(1, left))
 
-    def _finished(self, key: str, task: asyncio.Task[tuple[Figures, float]]) -> None:
+    def _finished(self, key: str, task: asyncio.Task[_Kept]) -> None:
         del self._reads[key]
         if not task.cancelled() and task.exception() is None:
             self._kept[key] = task.result()
 
     async def _read(
         self, key: str, aggregates: Callable[[dict[str, str]], Awaitable[dict[str, Any]]]
-    ) -> tuple[Figures, float]:
+    ) -> _Kept:
         async with self._turn:
             started, now = self._monotonic(), self._utc_now()
             try:
@@ -258,7 +271,7 @@ class OverviewKpis:
                 self._record(key, "failure", started)
                 raise KpisUnavailable from None
             self._record(key, "success", started)
-            return found, started
+            return _Kept(found, answers[0], started)
 
     @staticmethod
     async def _both(
@@ -274,6 +287,5 @@ class OverviewKpis:
         return [task.result() for task in tasks]
 
     def _record(self, key: str, outcome: str, started: float) -> None:
-        seconds = self._monotonic() - started
-        duration = "under_1s" if seconds < 1 else "1s_to_5s" if seconds <= 5 else "over_5s"
-        self._telemetry.record("overview.kpis", range=key, outcome=outcome, duration=duration)
+        band = duration(self._monotonic() - started)
+        self._telemetry.record("overview.kpis", range=key, outcome=outcome, duration=band)

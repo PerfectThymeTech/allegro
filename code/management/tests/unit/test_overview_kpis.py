@@ -245,11 +245,13 @@ def test_many_callers_share_one_read_for_sixty_seconds_from_its_start():
         runtime.gate.set()
         results = await asyncio.gather(*callers)
         assert runtime.reads == 2 and all(result == results[0] for result in results)
-        assert results[0][1] == 59
+        assert results[0][2] == 59
+        # The answer behind the figures is the one of the current period, also from a kept result.
+        assert results[0][1] == answer(periods("24h", NOON)[0].params, (5, 2, 1))
         runtime.clock = 159.9
-        assert await runtime.read() == (results[0][0], 1) and runtime.reads == 2
+        assert await runtime.read() == (*results[0][:2], 1) and runtime.reads == 2
         runtime.clock = 160
-        assert (await runtime.read())[1] == 60 and runtime.reads == 4
+        assert (await runtime.read())[2] == 60 and runtime.reads == 4
         assert runtime.events == [
             ("overview.kpis", "24h", "success", "1s_to_5s"),
             ("overview.kpis", "24h", "success", "under_1s"),

@@ -7,6 +7,7 @@
 # behalf of the person who requested the review (or the author or an assignee
 # with write access). Add `sdd:re-triage` to a pull request to start triage by
 # hand; a person's inline `triage:` reply starts it through its own event.
+# With SDD_TRIAGE=on-request, only the label starts it; the rest stays.
 #
 # It starts when:
 # - A Copilot review is requested, by a person or by the ruleset when a pull
@@ -146,6 +147,7 @@ jobs:
           SDD_AUTO_CONTINUE: ${{ vars.SDD_AUTO_CONTINUE }}
           RELAY_TOKEN: ${{ secrets.GH_AW_AGENT_TOKEN }}
           SDD_MAINTAINERS: ${{ vars.SDD_MAINTAINERS }}
+          SDD_TRIAGE: ${{ vars.SDD_TRIAGE }}
         run: python3 tooling/ci/triage_sweep.py
 
       - name: Start the next review if one is due

@@ -8,6 +8,7 @@ from management_app.components.audible_latency import audible_latency
 from management_app.components.display import card_grid, page_header
 from management_app.components.live_now import live_now
 from management_app.components.overview_kpis import overview_kpis, time_range
+from management_app.components.overview_traffic import overview_traffic
 from management_app.components.service_health import service_health
 from management_app.state.overview import OverviewState
 from management_app.state.overview_kpis import OverviewKpiState
@@ -28,7 +29,14 @@ def overview_content() -> rx.Component:
                 subtitle=cast(rx.Var[str], OverviewState.headline),
                 actions=[time_range()],
             ),
-            card_grid(live_now(), *overview_kpis(), audible_latency(), service_health(), columns=4),
+            card_grid(
+                live_now(),
+                *overview_kpis(),
+                *overview_traffic(),
+                audible_latency(),
+                service_health(),
+                columns=4,
+            ),
             on_mount=[OverviewState.load, StatusState.load, OverviewKpiState.load],
         ),
     )

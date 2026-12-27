@@ -126,6 +126,9 @@ Both need editor access. See the [contract](../specs/138-releases-history/contra
 The first line of a release note is the row's title. Only `changes` returns the whole note, as
 `revision.note`.
 `services/revision_changes.py` compares, `state/releases.py` holds the rows and the selection.
+`/releases?revision=13` opens the page with R13 selected and then removes the parameter from the
+address. If needed, the page reads up to ten pages of the list to find it. If the revision isn't
+there, the page says so and selects the live one.
 
 Datasets reads the [Evaluation Module](architecture.md#evaluation-module) directly, without an
 endpoint. `state/datasets.py` holds the rows and the selection, saves changes and opens versions, and
@@ -148,8 +151,8 @@ route returns 503, but Channels still opens with the cards showing "Sample unava
 After sign-in, check the environment in the sidebar and sticky header, and the tenant and
 current page in the breadcrumb. Titles read `Page · Code · Allegro Console`. Sign-out and expiry
 clear the context. The existing theme, session warning and test-ended notice still apply.
-Header slots for search, draft and publish precede the theme switch; Help and notifications
-follow it. Empty slots add no controls.
+Header slots for search, draft and publish precede the theme switch; Help and the bell for
+notifications follow it. Empty slots add no controls.
 
 ### Search or jump to
 
@@ -187,6 +190,77 @@ shortcut also works while Help is open and replaces it.
 
 The list is `HELP_CODE` in `components/command_palette.py`. When you add, change or remove a
 shortcut, update the list in the same change.
+
+### Notifications
+
+When a signed-in person publishes, every editor and tester gets one notification, "R13 published",
+with the name of that person. A publish with an access token says "Published by a colleague".
+Publishing a draft sends it too; the default prompts script doesn't.
+
+The event is sent only after the revision is live, and the publish never waits for it. If it can't
+be stored, the publish still counts, the log says only that a notification failed, and nobody tries
+again. The [configuration guide](configuration-guide.md#notification-storage) says how to switch
+notifications on and how another feature sends an event.
+
+```mermaid
+sequenceDiagram
+    actor Editor
+    participant Console as Console API
+    participant Revisions as Configuration storage
+    participant Store as Notification storage
+
+    Editor->>Console: Publish
+    Console->>Revisions: Write the revision
+    alt Published
+        Revisions-->>Console: R13 is live
+        Console-)Store: Add "R13 published" once
+        Console-->>Editor: Published
+        opt Storing fails or takes more than two seconds
+            Store--xConsole: Not stored
+            Console->>Console: Log the failure without content
+        end
+    else Refused or unknown result
+        Revisions-->>Console: No confirmed revision
+        Console-->>Editor: The problem, and no notification
+    end
+```
+
+The bell follows Help. Its name says how many notifications are new, and a red dot shows the same.
+The panel lists the newest 100 from the last 30 days, and only those sent to a role the person has
+now. Opening a row marks it as read and opens its page; **Mark all read** marks the rows shown.
+Both change only the person's own list.
+
+The browser never calls these routes. `state/notifications.py` reads the list for it when a page
+opens and about once a minute, but not while the browser tab is hidden. The timer in
+`components/notifications.py` asks every 15 seconds, and the state reads only if the last read is
+a minute old. After a failed read the bell keeps its last number, and the panel offers **Retry**.
+
+```mermaid
+sequenceDiagram
+    actor Person
+    participant Bell
+    participant State as NotificationsState
+    participant Console as Console API
+    participant Store as Notification storage
+
+    loop Page opened, or timer while the tab is visible
+        Bell->>State: Ask
+        opt Last read is at least a minute old
+            State->>Console: List
+            Console->>Store: Events for the person's current roles, and what they read
+            Store-->>Console: At most 100 events
+            Console-->>State: Rows and number of unread
+            State-->>Bell: Dot and number, not announced
+        end
+    end
+    Person->>Bell: Open a row or Mark all read
+    Bell->>State: IDs of the rows
+    State->>Console: Mark as read
+    Console->>Store: Update the person's own record
+    Console-->>State: The new list
+```
+
+A new kind of notification that needs another icon adds its name to `ROW_ICONS` in the component.
 
 ### Header, sidebar and account menu
 
@@ -313,6 +387,29 @@ cards read it there. All times are UTC:
 - A failed or incomplete read shows **Metrics unavailable** with **Retry**, never zero.
 - The 7-day comparison needs conversation records that are kept for at least 14 days. A shorter
   retention understates the earlier figures without a warning.
+
+**Voice and text** and **Where calls go** (`components/overview_traffic.py`) show the same period
+and refresh together with the two cards above:
+
+- **Voice and text** stacks text on top of voice, one point per interval of the table above, and
+  marks the first highest one. A conversation counts once, when it started. **Show data** lists
+  every point. With one interval only, for example shortly after midnight, the card gives the
+  numbers in words.
+- **Where calls go** lists the four communities with the most conversations, then **Other
+  communities** and **Ended at routing**. A conversation counts for the first community it was
+  handed to, also while it is running. **Ended at routing** counts the conversations in which the
+  Routing agent said goodbye itself. A conversation that was handed back and then ended at routing
+  counts in both rows. The shares are rounded so that they add up to 100%.
+- A community that the published revision no longer has counts under **Other communities**. A
+  renamed one shows its current name.
+- `services/overview_traffic.py` uses the totals that `OverviewKpis` has read, so the cards add no
+  read of conversations. It looks up the published names on the server and checks the role before
+  and after the lookup. `state/overview_traffic.py` checks it once more before it shows a result.
+  Only counts, shares and community names reach the browser.
+- When loads overlap, only the newest one may write, in all these cards. If a refresh takes the
+  chart away while **Show data** has the focus, the focus moves to the card.
+- If the totals can't be read, the cards show **Traffic data unavailable** and **Routing data
+  unavailable** with **Retry**. If only the names can't be read, the chart stays.
 
 **Audible latency, p95** (`components/audible_latency.py`) shows how long callers wait from the end
 of their sentence to the first audio of the answer. It uses the same range and the same read:
@@ -572,7 +669,8 @@ as invalid data: show a safe error, not the input, a clamped value or fabricated
 | --- | --- |
 | `sparkline` | Nonempty values, `tone` and a trend `summary`. Use `decorative=True` only when nearby text already gives the value and change. A constant trend is flat; one observation is a point. A state variable instead of values holds points that the server scaled to 0–100, and that line fills the width of its container. |
 | `stacked_area`, `legend` | At least two time labels and two `(name, tone, counts)` series with one nonnegative integer per time. Supply `title`, `subtitle` and an image `summary` including the combined peak. The header legend takes the two `(name, tone)` pairs in lower/total line order (solid/dashed). The marker shows the first maximum sum unless `peak_index` selects another tied maximum. |
-| `percentage_bars` | A group `name` and independent `Share(label, percent, tone, warning)` rows in 0–100. Give `warn` rows visible warning text. Shares are not renormalised. |
+| `area_plot` | The same chart and table without the card, for values in page state. The server prepares them with `area` in `services/area_points.py`, which `stacked_area` uses too. Supply the `(name, tone)` pairs, `title` and the image `summary`, and place `legend` in the card. |
+| `percentage_bars` | A group `name` and independent `Share(label, percent, tone, warning)` rows in 0–100. Give `warn` rows visible warning text. Shares are not renormalised. A state variable instead of rows holds `label`, `percent` and `muted`, which draws a row in the neutral tone. |
 | `percentile_meters` | A group `name`, `(label, value)` pairs, a positive `target` and shared `unit`. The meter and marker use the same scale. Only values strictly above target say “above target”. A state variable instead of pairs holds rows with the finished `text`, the `percent` of the bar and `above`, and `marker` gives the position of the target; the server then judges and scales the values, and a row without one has `percent` 0. |
 | `heatmap` | A table `name`, row labels, `(label, tone)` columns and a rectangular grid of nonnegative integer counts. Zero has a dashed outline and “No cases yet” as tooltip and accessible text. Rows and counts can both be state variables instead; that state then keeps the grid rectangular. |
 | `confusion_matrix` | A table `name`, two judge rows and two people columns in matching outcome order, plus 2×2 counts. Diagonal cells say “agree”; other cells say “disagree”. |

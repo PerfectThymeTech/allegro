@@ -3,12 +3,14 @@ import importlib.util
 import io
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
 import unittest
 from datetime import datetime, timedelta
 from pathlib import Path
+from textwrap import dedent
 from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -290,6 +292,62 @@ class FakeGitHub:
         return json.dumps([{"issues/7/timeline": self.timeline, "pulls/7/reviews": self.reviews}[path]])
 
 
+class FollowUpScopeTest(Repository):
+    """What the spec-conformance review's own step prepares for its agent."""
+
+    def prepare(self, since="", action=""):
+        """Run the step on the checked-out branch; return the scope and the changes of a follow-up."""
+        bash = shutil.which("bash")
+        if not bash:
+            self.skipTest("bash isn't installed")
+        source = (ROOT / ".github/workflows/sdd-spec-review.md").read_text(encoding="utf-8")
+        step = source.split("  - name: Write the pull request's changes for the agent\n", 1)[1]
+        script = dedent(step.split("    run: |\n", 1)[1].split("\nsafe-outputs:\n", 1)[0])
+        self.git("update-ref", "refs/remotes/origin/main", "main")
+        with tempfile.TemporaryDirectory() as out:
+            script = script.replace("/tmp/gh-aw/pr", Path(out).as_posix())
+            script = f"gh() {{ echo main {self.git('rev-parse', 'HEAD')}; }}\n{script}"
+            env = dict(os.environ, PR="7", GITHUB_REPOSITORY="o/r", SINCE=since, ACTION=action)
+            result = subprocess.run([bash, "-c", script], env=env, capture_output=True, text=True, encoding="utf-8",
+                                    timeout=30)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            changes = Path(out, "since.patch")
+            return (Path(out, "scope.txt").read_text(encoding="utf-8").strip(),
+                    changes.read_text(encoding="utf-8") if changes.exists() else None)
+
+    def test_a_follow_up_gets_only_what_the_pull_request_changed(self):
+        self.main_changes("other.py", "from main\n")
+        self.git("merge", "-q", "--no-edit", "main")
+        self.write("fix.py", "fixed\n")
+        self.commit("fix")
+        scope, changes = self.prepare(self.reviewed)
+        self.assertEqual(scope, f"Follow-up review of the changes since {self.reviewed}")
+        self.assertIn("+fixed", changes)
+        for already_reviewed_or_from_main in ("reviewed 30", "other.py"):
+            self.assertNotIn(already_reviewed_or_from_main, changes)
+
+    def test_a_resolved_conflict_stays_a_follow_up_and_shows_the_resolution(self):
+        self.main_changes("app.py", CODE.replace("line 30\n", "main 30\n"))
+        self.main_changes("other.py", "from main\n")
+        self.git("merge", "-q", "main", check=False)
+        self.write("app.py", CODE.replace("line 30\n", "both 30\n"))
+        self.commit("resolve")
+        scope, changes = self.prepare(self.reviewed)
+        self.assertIn("Follow-up", scope)
+        self.assertIn("+both 30", changes)
+        self.assertNotIn("other.py", changes)
+
+    def test_every_other_review_is_complete_and_says_why(self):
+        self.assertEqual(self.prepare(), ("Complete review", None))
+        self.assertEqual(self.prepare(action="labeled"), ("Complete review, requested by a person", None))
+        self.git("reset", "-q", "--soft", "main")
+        self.commit("force-pushed")
+        for since in (self.reviewed, "a" * 40, "--help"):
+            with self.subTest(since):
+                self.assertEqual(self.prepare(since), (
+                    f"Complete review, because the last reviewed commit {since} can't be compared", None))
+
+
 class LivePullRequest(Repository):
     def setUp(self):
         super().setUp()
@@ -495,7 +553,7 @@ class NextReviewTest(LivePullRequest):
             return data
         self.calls.append(args)
         if args[2] == code_review.SPEC_WORKFLOW:
-            self.assertIn('"actor":"marvinbuss"', args[-1])
+            self.assertIn('"actor":"marvinbuss"', " ".join(args))
             self.started("in_progress")
         if "--remove-label" in args:
             self.hub.pr["labels"] = []
@@ -524,6 +582,10 @@ class NextReviewTest(LivePullRequest):
     def close_threads(self):
         for thread in self.threads:
             thread.update(isResolved=True, resolvedBy={"login": "github-actions"})
+
+    def since(self):
+        """The commit that a follow-up review starts from, or [] for a complete one."""
+        return [arg.removeprefix("since=") for args in self.calls for arg in args if arg.startswith("since=")]
 
     def steps(self):
         return code_review.due(code_review.GitHub("o/r", self.gh), 7)[:2]
@@ -559,6 +621,7 @@ class NextReviewTest(LivePullRequest):
         self.close_threads()
         self.assertEqual(self.steps(), (["spec", "label", "copilot"], ""))
         self.assertEqual(self.next(), [code_review.SPEC_WORKFLOW, "sdd-triage-sweep.yml"])
+        self.assertEqual(self.since(), [self.reviewed])
         self.assertEqual((self.hub.pr["labels"], len(self.hub.mutations)), ([], 1))
         self.assertEqual(self.steps(), ([], ""), "at most one review per head")
         self.runs[-1]["status"] = "completed"
@@ -590,6 +653,19 @@ class NextReviewTest(LivePullRequest):
 
             self.runs[-1].update(status="completed", created_at=self.hub.now())
             self.assertEqual(self.steps(), (["label"], code_review.SPEC_FAILED), "an unproductive run is reported")
+
+    def test_a_manual_spec_request_after_due_takes_precedence_over_the_sweep(self):
+        self.ready_and_reviewed()
+        self.close_threads()
+        self.push()
+
+        def after_due(*args):
+            self.manual_spec_request()
+            return []
+
+        with mock.patch.object(code_review.auto_continue, "branch_runs", side_effect=after_due):
+            self.assertEqual(self.next(), [])
+        self.assertEqual(self.calls, [], "leave the label-triggered review to run first")
 
     def test_unchanged_code_gets_no_new_review(self):
         self.ready_and_reviewed()
@@ -641,7 +717,18 @@ class NextReviewTest(LivePullRequest):
             clock.now.return_value = asked + timedelta(minutes=5)
             self.assertEqual(self.steps(), (["spec"], ""), "a stale label doesn't block the first spec review")
             self.assertEqual(self.next(), [code_review.SPEC_WORKFLOW])
+            self.assertEqual(self.since(), [], "a first review is complete")
             self.assertEqual(self.steps(), ([], ""))
+
+    def test_a_review_that_a_person_asked_for_stays_complete_when_the_sweep_starts_it(self):
+        self.ready_and_reviewed()
+        self.close_threads()
+        self.push()
+        asked = self.manual_spec_request()
+        with mock.patch.object(code_review, "datetime") as clock:
+            clock.now.return_value = asked + timedelta(minutes=5)
+            self.assertIn(code_review.SPEC_WORKFLOW, self.next(), "the label started no run")
+        self.assertEqual(self.since(), [])
 
     def test_a_completed_first_spec_run_without_a_review_notifies_instead_of_retrying(self):
         self.hub.ready()

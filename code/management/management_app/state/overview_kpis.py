@@ -1,4 +1,4 @@
-"""State of the Overview's time range and the cards that share its reads."""
+"""State of the Overview's time range and its reads, with the cards that share them."""
 
 from collections.abc import AsyncIterator, Mapping
 from typing import Any, Final
@@ -9,6 +9,12 @@ from reflex_base.registry import RegistrationContext
 
 from management_app.services.audible_latency import Latency
 from management_app.services.overview_kpis import KEEP_SECONDS, RANGES, Figure, OverviewKpis
+from management_app.state.overview_traffic import (
+    OverviewTrafficState,
+    hand_over,
+    is_current,
+    keep_focus,
+)
 
 # The label of the Conversations card, and what both changes are compared with.
 TEXTS: Final[dict[str, tuple[str, str]]] = {
@@ -22,9 +28,6 @@ EMPTY: Final[dict[str, str]] = dict.fromkeys((*Figure.__annotations__, "note"), 
 LATENCY: Final = "Audible latency, p95"
 LATENCY_UNAVAILABLE: Final = "Latency data unavailable"
 NO_LATENCY: Final[dict[str, Any]] = EMPTY | {"percentiles": [], "marker": 0}
-
-# Retry disappears with the failure, so its card takes the focus first.
-KEEP_FOCUS: Final = "document.activeElement?.closest('{}')?.focus({{preventScroll: true}})"
 
 
 def _note(figure: Figure | Latency, comparison: str) -> dict[str, str]:
@@ -57,20 +60,24 @@ async def _read(page: Any, *, announce: bool) -> AsyncIterator[Any]:
         key, session = page.range, page.router.session
         if announce:
             page._clear()
+        cards = await page.get_state(OverviewTrafficState)
+        number = cards._begin(clear=announce)
+        # A refresh that overtakes a load announces the result in its place.
+        announce = announce or cards.shown_for != key
+    who = (session.session_id, session.client_token)
     try:
-        found, seconds = await _reader().read(session.session_id, session.client_token, key)
+        found, answer, seconds = await _reader().read(*who, key)
     except Exception:
-        found, seconds = None, KEEP_SECONDS
+        found, answer, seconds = None, None, KEEP_SECONDS
     async with page:
-        current = found is not None and page.range == key
-        recovered = ["#kpi-conversations", "#kpi-resolved"] if current and page.error else []
+        current = found is not None and await is_current(page, number, key)
+        recovered = ["kpi-conversations", "kpi-resolved"] if current and page.error else []
         if current and page.latency_error and found and found["latency"]:
-            recovered.append("#kpi-latency")
+            recovered.append("kpi-latency")
     if recovered:
-        yield rx.call_script(KEEP_FOCUS.format(", ".join(recovered)))
+        yield rx.call_script(keep_focus(*recovered))
     async with page:
-        # The user chose another range in the meantime, and its own read is on the way.
-        if page.range != key:
+        if not await is_current(page, number, key):
             return
         if found is None:
             page._clear()
@@ -90,6 +97,8 @@ async def _read(page: Any, *, announce: bool) -> AsyncIterator[Any]:
             # A silent refresh drops the text, which would name outdated figures.
             page.announcement = " ".join(said) if announce else ""
         page.seconds, page.loading = seconds, False
+    async for sent in hand_over(page, number, key, who, answer, announce=announce):
+        yield sent
 
 
 class OverviewKpiState(rx.State):

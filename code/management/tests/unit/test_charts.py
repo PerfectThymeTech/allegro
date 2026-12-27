@@ -6,6 +6,7 @@ import reflex as rx
 from management_app.components import (
     Share,
     WaterfallStep,
+    area_plot,
     confusion_matrix,
     heatmap,
     legend,
@@ -16,7 +17,8 @@ from management_app.components import (
     stacked_area,
     waterfall,
 )
-from management_app.components.charts import _scale
+from management_app.services.area_points import Area, area
+from management_app.services.area_points import scale as _scale
 
 
 def _area(lower, upper, peak_index=None, *, names=("<em>Inbound</em>", "Outbound")):
@@ -185,6 +187,50 @@ def test_a_line_from_the_server_needs_text_unless_it_is_decorative():
     assert "aria-label" not in str(
         sparkline(rx.Var("state.line"), tone="agent", decorative=True).render()
     )
+
+
+@pytest.mark.parametrize(
+    ("lower", "upper", "peak", "at", "height"),
+    [
+        ([3, 1, 0], [1, 1, 1], "peak 4 at 00:00", "0%", "80%"),
+        ([0, 1, 0], [0, 1, 1500], "peak 1,500 at 02:00", "100%", "75%"),
+    ],
+)
+def test_area_points_mark_a_peak_at_either_end(lower, upper, peak, at, height):
+    drawn = area(["00:00", "01:00", "02:00"], lower, upper)
+    assert (drawn["peak"], drawn["peak_at"], drawn["peak_height"]) == (peak, at, height)
+    assert [mark["at"] for mark in drawn["times"]] == ["0%", "50%", "100%"]
+
+
+def test_a_series_at_zero_throughout_leaves_its_line_on_the_axis_or_on_the_other():
+    voice_only = area(["a", "b"], [3, 1], [0, 0])
+    assert voice_only["lower"] == voice_only["upper"]
+    text_only = area(["a", "b"], [0, 0], [3, 1])
+    assert text_only["lower"] == "0,100 100,100" != text_only["upper"]
+    assert [(row["lower"], row["total"]) for row in text_only["rows"]] == [("0", "3"), ("0", "1")]
+
+
+def test_the_area_from_page_state_draws_the_same_chart_and_table():
+    plot = area_plot(
+        rx.Var("state.area").to(dict),
+        [("Voice", "voice"), ("Text", "text")],
+        title="Voice and text",
+        summary=rx.Var("state.summary"),
+    )
+    rendered = str(plot.render())
+    assert '"aria-label":state.summary' in rendered and 'role:"img"' in rendered
+    for name in Area.__annotations__:
+        assert f'state.area?.["{name}"]' in rendered
+    for text in ("Show data", "Voice and text data", "Time", "Total"):
+        assert text in rendered
+
+
+def test_shares_from_page_state_name_every_row():
+    rendered = str(percentage_bars(rx.Var("state.rows").to(list), name="Routing").render())
+    assert "state.rows" in rendered and '"aria-label":"Routing"' in rendered
+    assert "var(--agent)" in rendered and "var(--fg-muted)" in rendered
+    with pytest.raises(ValueError):
+        percentage_bars(rx.Var("state.rows").to(list), name=" ")
 
 
 @pytest.mark.parametrize("values", [[], [True], ["1"], [float("nan")], [1, float("-inf")]])

@@ -193,10 +193,17 @@ When every finding is closed, `SDD gates` removes
 
 | Since the last review | Next |
 | --- | --- |
-| Code changed after the spec-conformance review requested changes | One new spec-conformance review |
+| Code changed after the spec-conformance review requested changes | One follow-up spec-conformance review |
 | Code changed and no Copilot review covers it | One new Copilot review |
 | No code changed | No new review |
 | The pull request became ready during a conflict | Its first review, once the conflict is resolved |
+
+**The follow-up review is smaller than the first one.** It checks whether the
+earlier findings are fixed, what the pull request changed since the last
+spec-conformance review, and what those changes break. Merging the default branch
+doesn't count as a change. Anything else it notices is a note in the review's
+text: read the notes before you merge, because they block nothing. For a complete
+review, add `sdd:re-review`.
 
 A new review waits until Copilot's session has ended. A session on your own
 computer can't be seen, so finish pushing there before you close the last
@@ -213,6 +220,11 @@ re-request Copilot under **Reviewers**, whenever you want another review.
 > after fixes starts by itself, and an approved spec-conformance review isn't
 > repeated. If a change that no review saw is material, request another review
 > before you merge.
+>
+> XIV also asks for a full review when the impact of a change is uncertain. The
+> spec-conformance review after fixes is only a follow-up, so add
+> `sdd:re-review` in that case. If its notes name a problem that XIV says must
+> block the merge, such as a security issue, don't merge until it's settled.
 
 ### Automated review triage
 
@@ -231,7 +243,8 @@ After two rounds of fixes in a row, triage makes no more on its own until you
 decide a finding or someone else pushes. It still carries out your decisions.
 It never submits reviews and never rejects a person's comment by itself. A
 round answers at most 30 threads. If more are left, the next one starts by
-itself.
+itself. A repository can also start triage
+[only on request](setup.md#review-triage-on-request).
 
 You can reply and push while a round runs. A thread that changed is left out
 until the next round. If that thread's answer was a fix, no fix of the round is

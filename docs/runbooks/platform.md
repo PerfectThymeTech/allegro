@@ -52,6 +52,27 @@ Every text model use (the working agents, greetings, goodbyes, condensing and th
    `CALLER_TEXT_DEPLOYMENT`, which starts a new runtime revision.
 3. Check the Status page: the text model is reachable. Run a short text and voice conversation.
 
+## Notifications of the console
+
+One value, `app_environment.data_store.notifications_enabled`, adds the `notifications` container,
+the management identity's data access to it and the console's setting
+`CALLER_NOTIFICATION_STORAGE`. It is `false` by default, and no environment sets it.
+
+**Before switching on**, record these in
+[#297](https://github.com/PerfectThymeTech/allegro/issues/297): the independent privacy review, the
+independent security review, and one check of the list and of marking as read against a real
+Cosmos DB account with synthetic data. The environment also needs the v2 console.
+
+1. Set the value to `true` in the environment file and calculate the new reviewed fingerprint
+   (see [Notification storage](../configuration-guide.md#notification-storage)).
+2. Review the plan. It must add one container and one role assignment, and change the
+   management app's settings. Stop if it changes other data.
+3. After the deployment, publish a revision and check that the bell shows it.
+
+**To switch off**, remove the value and restore the earlier fingerprint. The plan removes the
+container with its notifications, the access and the setting. Published revisions aren't affected.
+Backups can keep the deleted items for up to the account's backup period.
+
 ## What is not built here
 
 The sign-in registration, its roles and the runtime identity are not created by Terraform. The identity script
