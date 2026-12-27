@@ -30,6 +30,8 @@ REASON_CODES = (
     "identity_unavailable",
     "store_unavailable",
     "key_invalid",
+    "approval_needs_role",
+    "approval_needs_drafts",
 )
 GUID = re.compile(r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}")
 ORIGIN = re.compile(r"https://[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?(:[0-9]{1,5})?/?")
@@ -99,6 +101,8 @@ class LiveSettings:
     recording_environment: str | None = None
     evaluation_storage: str | None = None
     notification_storage: str | None = None
+    approver_role: str | None = None
+    draft_approval: str | None = None
     display: Display | None = field(default=None, repr=False)
 
     @property
@@ -182,6 +186,8 @@ class Settings(BaseSettings):
     recording_environment: str | None = None
     evaluation_storage: str | None = Field(default=None, repr=False)
     notification_storage: str | None = Field(default=None, repr=False)
+    approver_role: str | None = Field(default=None, repr=False)
+    draft_approval: str | None = Field(default=None, repr=False)
     management_shell: str = Field(default="legacy", repr=False)
     environment_code: str | None = Field(default=None, repr=False)
     environment_name: str | None = Field(default=None, repr=False)
@@ -207,6 +213,17 @@ class Settings(BaseSettings):
     def _check_optional_storage(self) -> None:
         if {self.evaluation_storage, self.notification_storage} - {None, "enabled"}:
             raise StartupError("settings_invalid")
+
+    def _check_approval(self) -> None:
+        role = self.approver_role
+        others = {self.manager_role, self.test_role, self.runtime_role}
+        if (role is not None and (ROLE.fullmatch(role) is None or role in others)) or (
+            self.draft_approval not in (None, "required")
+        ):
+            raise StartupError("settings_invalid")
+        if self.draft_approval is not None:
+            # Only the disposable test host serves drafts, so no console could publish.
+            raise StartupError("approval_needs_drafts" if role else "approval_needs_role")
 
     def _display(self) -> Display:
         return Display(
@@ -251,6 +268,7 @@ class Settings(BaseSettings):
             ):
                 raise StartupError("settings_invalid")
         self._check_optional_storage()
+        self._check_approval()
         selected = registry if registry is not None else self.release_registry()
         return LiveSettings(
             azure_client_id=client,
@@ -281,6 +299,8 @@ class Settings(BaseSettings):
             evaluation_storage=self.evaluation_storage,
             # The older console has no notifications, so there the setting changes nothing.
             notification_storage=self.notification_storage if selected.v2 else None,
+            approver_role=self.approver_role if selected.v2 else None,
+            draft_approval=self.draft_approval,
             display=self._display() if selected.v2 else None,
         )
 
@@ -295,6 +315,7 @@ class Settings(BaseSettings):
             self.live()
         else:
             self._check_optional_storage()
+            self._check_approval()
             self.release_registry()
 
     def composition_fingerprint(self, manifest: Mapping[str, Any]) -> str:

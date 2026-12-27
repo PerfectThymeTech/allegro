@@ -10,7 +10,7 @@ from collections.abc import Callable, Mapping
 from contextlib import suppress
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
-from typing import Any, Final, Protocol
+from typing import Any, Final, Literal, Protocol
 
 from management_app.adapters.notification_store import NotificationStore, NotificationsUnavailable
 from management_app.models.notifications import Event, NewEvent, Role, row
@@ -42,6 +42,44 @@ def send_published(sender: Sender | None, revision: Mapping[str, Any], person: s
                 "person": person,
             }
         )
+
+
+def send_requested(
+    sender: Sender | None, request: str, draft_id: str, person: str, owner: str
+) -> None:
+    """Tell every approver except the draft's owner; one request is one event."""
+    if sender is not None:
+        sender.send(
+            {
+                "type": "review-requested",
+                "subject": request,
+                "audience": ["approver"],
+                "draft": draft_id,
+                "person": person,
+                "exceptFor": owner,
+            }
+        )
+
+
+def send_decided(
+    sender: Sender,
+    outcome: Literal["draft-approved", "draft-rejected"],
+    request: str,
+    draft_id: str,
+    person: str,
+    owner: str,
+) -> None:
+    """Tell the draft's owner; one decision is one event, however often it is sent."""
+    sender.send(
+        {
+            "type": outcome,
+            "subject": request,
+            "audience": ["editor"],
+            "draft": draft_id,
+            "person": person,
+            "onlyFor": owner,
+        }
+    )
 
 
 @dataclass(frozen=True, slots=True)
@@ -112,7 +150,8 @@ class Notifications:
             raise
 
     async def _events(self, reader: Reader, started: float) -> list[Event]:
-        events, damaged = await self._store.events(reader.roles, self._clock() - KEPT)
+        since = self._clock() - KEPT
+        events, damaged = await self._store.events(reader.person, reader.roles, since)
         if damaged:
             self._failed(started)
         return events

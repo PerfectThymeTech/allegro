@@ -16,6 +16,7 @@ from management_app.api.configuration import CONFIRMATION_HEADER
 from management_app.models.configuration import NOTE_LIMIT
 from management_app.services.configuration_publication import plain_note
 from management_app.services.issue_wording import item_names, sentences
+from management_app.services.release_approval import described
 from management_app.services.revision_changes import _label
 from management_app.state.draft_review import ENDED, STATUS, DraftReviewState
 from management_app.state.drafts import DraftState
@@ -128,9 +129,12 @@ class ReleaseCardState(rx.State):
     _versions: Document = {}
     _graph: Document = {}
 
+    # The state of the approval as the check read it.
+    approval: str = ""
+
     @rx.var
-    def reason(self) -> str:
-        """The first reason why the draft can't be published now."""
+    def unready(self) -> str:
+        """The first reason why the draft can't be published and no review requested."""
         if self.checking:
             return "Your draft is being checked."
         if self.unsaved:
@@ -141,6 +145,24 @@ class ReleaseCardState(rx.State):
             return "Your draft isn't checked yet. Check it first."
         if self.problems:
             return "Fix the problems first."
+        return ""
+
+    @rx.var
+    def request_reason(self) -> str:
+        """The first reason why no review can be requested now."""
+        if self.unready:
+            return self.unready
+        if self.approval == "requested":
+            return "A review is already requested."
+        return "This draft is already approved." if self.approval == "approved" else ""
+
+    @rx.var
+    def reason(self) -> str:
+        """The first reason why the draft can't be published now."""
+        if self.unready:
+            return self.unready
+        if self.approval not in ("", "free", "approved"):
+            return "An approval is needed first."
         if self.confirmations and not self.confirmed:
             return "Confirm the changed instructions or rules first."
         if self.note_long:
@@ -164,7 +186,7 @@ class ReleaseCardState(rx.State):
         return ""
 
     def _reset(self) -> None:
-        self.result = self.confirmations = self.error = ""
+        self.result = self.confirmations = self.error = self.approval = ""
         self.problems, self.warnings, self.passed, self.conflicts = [], [], [], []
         self.confirmed = self.outdated = self.unsaved = False
         self._versions, self._graph = {}, {}
@@ -196,6 +218,8 @@ class ReleaseCardState(rx.State):
             (await self.get_state(DraftState))._summary(body)
             if body["changes"]:
                 self._show(body)
+                review.approval = described(body.get("approval"))
+                self.approval = review.approval["state"]
             else:
                 self.error = "This draft has no saved changes"
         except Exception:

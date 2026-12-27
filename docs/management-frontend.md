@@ -226,6 +226,10 @@ When a signed-in person publishes, every editor and tester gets one notification
 with the name of that person. A publish with an access token says "Published by a colleague".
 Publishing a draft sends it too; the default prompts script doesn't.
 
+With [approval](#approval), a request notifies every approver except the draft's owner, and a
+decision notifies only the owner. Both link to the draft. A lost approval sends nothing; the card
+and the audit log show it.
+
 The event is sent only after the revision is live, and the publish never waits for it. If it can't
 be stored, the publish still counts, the log says only that a notification failed, and nobody tries
 again. The [configuration guide](configuration-guide.md#notification-storage) says how to switch
@@ -607,6 +611,8 @@ confirmation. From top to bottom it shows:
 - **Update draft** when live moved on. Changes to other items merge by themselves; choose
   **Use mine** or **Use live** for each conflict.
 - A checkbox to confirm changed voice instructions or platform rules.
+- **Approval:** whether this environment needs one and, if it does, the state with name, time and
+  reason, and **Request review**. See [Approval](#approval).
 - **Release note** (optional, up to 1,000 characters) with its count. It stays while the page
   is open, also after a refusal, a conflict or an unknown result. It isn't saved in the draft.
   The revision's details show the whole note as plain text.
@@ -619,6 +625,28 @@ revision is live already. If the draft or live changed in between, nothing is pu
 the card checks again. If the result isn't known, the page reads how the draft ended and what
 is live, names both revisions and never sends the publish again by itself.
 The events are in `state/release_card.py`, the card in `components/release_card.py`.
+
+### Approval
+
+Where [approval is required](configuration-guide.md#approval-before-publishing), **Publish** stays
+disabled until another person has approved exactly this draft. The
+[diagram](configuration-guide.md#personal-drafts-in-the-disposable-host) shows the whole flow.
+
+- **Owner:** **Request review** works for a draft without errors that is based on live. Otherwise
+  the reason is below the button. Any change, also **Update draft**, ends an open request or an
+  approval, and the section says why. A rejection stays visible until the owner asks again.
+- **Approver:** a colleague's draft with an open request has an **Approval** card with **Approve**
+  and **Reject**. The dialog takes an optional reason of up to 500 characters and keeps it if the
+  server refuses it. An own draft never has these buttons, and the server refuses them too.
+- **Other editors** see the state and the reason, but no buttons.
+
+If two approvers act at once, the first counts and the other one sees that result. After an unclear
+answer the page reads the draft again and never sends the decision a second time. Another person's
+open page shows a new state after **Refresh**.
+
+The rules are in `services/release_approval.py`, the events in `state/release_approval.py`, the
+owner's section in `components/approval_section.py` and the approver's card in
+`components/approval_card.py`.
 
 ### Draft review
 
@@ -1057,7 +1085,8 @@ in collapsed communities.
 The toolbar at the bottom left of the canvas offers Show outline, Zoom out, the zoom level, Zoom in
 and Fit to screen. Each step changes the level by 10 percentage points between 20 and 200 percent. A
 button at its limit is marked as disabled but keeps the focus. Fit to screen never goes above 100
-percent. Esc in the outline closes it and returns the focus to its button.
+percent and keeps every card clear of the toolbar and the minimap, measured where they are on the
+page. A configuration that is too large for that even at 20 percent stays partly out of view. Esc in the outline closes it and returns the focus to its button.
 
 These keys work while the focus is on the canvas, one of its cards or the toolbar. They do nothing in
 a text field, elsewhere on the page, or together with Ctrl, Alt or Cmd:
@@ -1085,8 +1114,9 @@ keep the zoom. It is hidden from assistive technology and takes no focus, becaus
 the cards do the same with the keyboard. On a canvas below 600 × 420 px it is hidden. The legend
 scrolls in the height that the toolbar and the minimap leave, so none of the three covers another.
 
-When a card behind the toolbar or the minimap gets the keyboard focus, the canvas moves the card to
-the middle and keeps the zoom. A card that shows at least a part of itself stays where it is.
+Whatever gets the keyboard focus on the canvas is visible. A card that shows nothing of itself, or a
+button that isn't fully visible, moves to the middle, and the zoom stays. A card that shows at least
+a part of itself stays where it is. If an opened legend leaves too little room, it closes.
 
 #### Layout and focus
 

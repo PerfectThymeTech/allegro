@@ -1,19 +1,22 @@
 """What an editor sees of a draft: its row, its changes against live now, and its history.
 
-Any editor of the host may read any draft, so nothing returned here lets a reader act on one: no
-version, account ID or owner value. The caller must not log the result.
+Any editor of the host may read any draft, so nothing returned here lets a reader change one: no
+version, account ID or owner value. Only an approver who may decide on a colleague's request also
+gets that request and an operation. The caller must not log the result.
 """
 
 import asyncio
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Final
+from uuid import uuid4
 
 from management_app.adapters.configuration_repository import Document
 from management_app.adapters.draft_reader import DraftReader, OpenDraft, saved_at
 from management_app.adapters.draft_repository import StoredDraft, owner_key
 from management_app.security import DraftAccess, DraftScope
 from management_app.services.draft_changes import reconcile
+from management_app.services.release_approval import NO_APPROVAL, ApprovalPolicy, status
 from management_app.services.revision_changes import compare_items
 
 HISTORY_SIZE: Final = 20
@@ -24,6 +27,10 @@ ACTIONS: Final = {
     "draft.update": "Updated",
     "draft.load": "Loaded",
     "draft.publish": "Published",
+    "draft.request": "Review requested",
+    "draft.approve": "Approved",
+    "draft.reject": "Rejected",
+    "draft.approval_ended": "Review ended",
 }
 
 
@@ -84,10 +91,33 @@ class DraftReview:
 
     access: DraftAccess
     reader: DraftReader
+    approval: ApprovalPolicy = NO_APPROVAL
+
+    def _approval(self, scope: DraftScope, stored: StoredDraft) -> Document:
+        if not self.approval.required:
+            return {}
+        may_decide = (
+            stored.approval is not None
+            and stored.approval.state == "requested"
+            and stored.owner != owner_key(scope)
+            and self.access.is_approver(scope, self.approval.role)
+        )
+        today = datetime.fromtimestamp(self.reader.now(), UTC).date()
+        operation = f"{today}-{uuid4().hex}" if may_decide else None
+        return {"approval": status(stored.approval, operation=operation)}
+
+    def _state(self, stored: StoredDraft) -> Document:
+        if not self.approval.required:
+            return {}
+        return {"state": stored.approval.state if stored.approval else "none"}
 
     def list(self, scope: DraftScope) -> Document:
         found = self.reader.drafts(scope)
-        rows = [_row(scope, stored) for stored in found if not self.reader.expired(stored)]
+        rows = [
+            _row(scope, stored) | self._state(stored)
+            for stored in found
+            if not self.reader.expired(stored)
+        ]
         self.access.recheck(scope)
         return {"drafts": rows}
 
@@ -119,4 +149,4 @@ class DraftReview:
                 for receipt in history[:limit]
             ],
             "more": len(history) > limit,
-        }
+        } | self._approval(scope, draft.stored)

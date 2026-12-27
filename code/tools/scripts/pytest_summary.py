@@ -3,7 +3,6 @@
 import inspect
 import json
 import traceback
-from pathlib import Path
 
 import pytest
 
@@ -15,7 +14,8 @@ def pytest_runtest_makereport(item, call):
     report = yield
     failures = item.config.stash.setdefault(FAILURES, [])
     if report.failed and isinstance(item, pytest.Function) and len(failures) < 8:
-        root = Path.cwd()
+        # Not the current directory, which the failed test may have changed.
+        root = item.config.invocation_params.dir
         if item.path.is_relative_to(root) and item.originalname:
             failure: dict[str, str | int] = {
                 "path": "code/management/" + item.path.relative_to(root).as_posix(),

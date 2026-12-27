@@ -90,7 +90,9 @@ async def _main(policy: Document) -> str:
             reviewed=ApprovedCapabilities(),
         )
         repository = CosmosConfigurationRepository(
-            container=clients.container("configuration"), validator=validator
+            container=clients.container("configuration"),
+            validator=validator,
+            approval_required=live.draft_approval is not None,
         )
         audit = AuditService(
             repository=CosmosAuditRepository(

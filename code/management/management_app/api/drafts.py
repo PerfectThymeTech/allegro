@@ -1,4 +1,4 @@
-"""Private owner-only commands for the disposable editor host."""
+"""Private commands for the disposable editor host: the owner's, and an approver's decision."""
 
 import asyncio
 
@@ -25,14 +25,20 @@ def create_router(service: DraftService) -> APIRouter:
     @router.get("/draft/v1")
     @router.get("/draft/v1/review")
     @router.put("/draft/v1")
+    @router.put("/draft/v1/drafts/{draft_id}/decision")
     async def draft(request: Request) -> JSONResponse:
         correlation = sanitize_correlation_id(request.headers.get("X-Correlation-ID"))
         try:
             async with asyncio.timeout(10):
                 scope = service.access.require(request)
                 command = await read_graph(request) if request.method == "PUT" else None
-                if request.url.path.endswith("/review"):
+                draft_id = request.path_params.get("draft_id")
+                if draft_id is not None:
+                    body, pending = await service.decide(scope, draft_id, command or {})
+                elif request.url.path.endswith("/review"):
                     body, pending = await service.review(scope), False
+                elif command is not None and command.get("action") == "request-review":
+                    body, pending = await service.request_review(scope, command)
                 elif command is not None and command.get("action") == "publish":
                     if command.keys() - {"note"} != COMMON:
                         raise ValueError("invalid_command")

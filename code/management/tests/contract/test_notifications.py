@@ -18,6 +18,7 @@ from tests.unit.test_security import (  # noqa: F401 - shared fixtures
 from tests.unit.test_session_profile import TESTER, complete, sign_in_app
 
 EDITOR = "Configuration.Manager"
+APPROVER = "Configuration.Approver"
 LIST, READ = "/v2/notifications", "/v2/notifications/read"
 FIRST = "revision-published:revision-1"
 
@@ -44,6 +45,7 @@ def sign_in(security, signing_key, container):
                 notifications=Notifications(NotificationStore(container), Log(), lambda: NOW),
                 identity=identity,
                 test_role=TESTER,
+                approver_role=APPROVER,
                 audit=AuditDouble(),
             )
         )
@@ -126,3 +128,14 @@ def test_a_storage_fault_has_no_detail(sign_in, container):
     client = sign_in(EDITOR)
     problem(client.get(LIST), 503)
     problem(client.put(READ, json={"ids": [FIRST]}), 503)
+
+
+def test_a_request_is_listed_only_for_an_approver_who_is_an_editor(sign_in, container):
+    container.documents.clear()
+    sent = event(1, audience=("approver",), type="review-requested", exceptFor="made-up-owner")
+    del sent["revision"]
+    container.add(sent | {"id": "review-requested:1", "draft": "0" * 32})
+    assert sign_in(EDITOR, APPROVER).get(LIST).json()["unread"] == 1
+    assert sign_in(EDITOR).get(LIST).json()["unread"] == 0
+    assert sign_in(TESTER, APPROVER).get(LIST).json()["unread"] == 0
+    problem(sign_in(APPROVER).get(LIST), 403)

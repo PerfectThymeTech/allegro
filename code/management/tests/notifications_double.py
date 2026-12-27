@@ -115,6 +115,8 @@ class NotificationsDouble(_Double):
             if owner == partition_key
             and row["at"] >= values["@since"]
             and set(row["audience"]) & set(values["@roles"])
+            and row.get("exceptFor") != values["@person"]
+            and row.get("onlyFor", values["@person"]) == values["@person"]
         ]
         for row in sorted(rows, key=lambda row: row["at"], reverse=True)[: values["@limit"]]:
             yield json.loads(json.dumps(row))

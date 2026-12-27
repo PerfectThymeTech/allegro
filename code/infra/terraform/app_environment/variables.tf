@@ -104,6 +104,8 @@ variable "app_environment" {
         tester     = string
         runtime    = string
         management = string
+        # Set it only where the approver role exists; the identity script creates it.
+        approver = optional(string)
       })
       user_group_id = string
     })
