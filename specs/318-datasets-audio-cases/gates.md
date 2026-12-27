@@ -4,8 +4,8 @@ issue: 318
 awaiting: agent
 clarify: passed
 clarify_rounds: 1
-plan: pending
-tasks: pending
+plan: done
+tasks: done
 analyze: pending
 analyze_passes: 0
 accepted_risks: 0
@@ -49,3 +49,5 @@ as a person's answer or approval.
 - 2026-12-27 — plan input from the same comment, decided the same way: case plus reference to a clip; reuse playback, container and stores; no new container, setting, role, dependency or permission; upload through the app in parts; clip first, then version; clean-up asks the versions right before it deletes; import message first; four tasks; one approval question that also defers the reviews to #273
 - 2026-12-27 — agent decision Q4: CALLER_EVALUATION_STORAGE may name the storage account in place of enabled; enabled keeps datasets without audio; no new setting. Reason: nothing in the app knows the account address today. Shown in the approval question
 - 2026-12-27 — clarify passed after 1 round(s); fresh scan found no remaining questions
+- 2026-12-27 — plan created or updated
+- 2026-12-27 — tasks created or updated
