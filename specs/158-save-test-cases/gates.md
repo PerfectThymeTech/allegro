@@ -44,3 +44,4 @@ as a person's answer or approval.
 
 - 2026-12-27 — agent decision (visual): the issue's images and one dialog read from source, turns, expectations and dataset to confirmation — it follows the order in which an editor checks a case
 - 2026-12-27 — clarify round 1: 4 question(s) posted
+- 2026-12-27 — correction: clarify round 1 has 3 questions (P158-C1), not 4; the question about renaming or archiving a dataset was dropped before it was published, because #130 left both out
