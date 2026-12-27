@@ -1,7 +1,7 @@
 ---
 feature: 318-datasets-audio-cases
 issue: 318
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 1
 plan: done
@@ -9,9 +9,9 @@ tasks: done
 analyze: passed
 analyze_passes: 2
 accepted_risks: 0
-approval: pending
-approved_by:
-implement: pending
+approval: approved
+approved_by: marvinbuss
+implement: in-progress
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -62,3 +62,7 @@ as a person's answer or approval.
 - 2026-12-27 — plan and tasks checked again against the changed spec; both already contain the fixes of pass 1
 - 2026-12-27 — analyze pass 2 at 46fb9c5, complete, with the same independent review: A1 to A6 are fixed, no new finding; 12 of 12 requirements have a task, 4 tasks in 4 phases, no size limit exceeded
 - 2026-12-27 — analyze passed after 2 pass(es); waiting for approval (Q9), which also asks to defer the independent security and privacy reviews to #273
+- 2026-12-27 — approved for implementation at design revision 46fb9c5 (Q9: A, https://github.com/PerfectThymeTech/allegro/pull/441#issuecomment-8117127199), including agent decisions Q4 to Q8, the points on layout, upload, time limits and playback, and the rollback limit; decided by Copilot under the standing instruction in #176 (https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685) and posted from the account of marvinbuss, as principle XI allows since version 8.1.0; not a personal decision of marvinbuss
+- 2026-12-27 — review deferral approved in the same comment: the independent security and privacy reviews move to #273 and must be finished there before the evaluation setting is first switched on; marvinbuss adds both to its list; it covers neither merging nor switching anything on
+- 2026-12-27 — guidance with the approval: each task is checked with ci.py quick and the changed test files, for T003 also the browser tests of Datasets and of the recording playback; CI runs the full ci.py test on the finished work; simple tests; a push after every task and the converge pass at the end
+- 2026-12-27 — resumed: scope compared with issue #318, #176, the answers on the pull request and the full diff; unchanged, spec, plan and tasks still match 46fb9c5; main has not moved; next T001

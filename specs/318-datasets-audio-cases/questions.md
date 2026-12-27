@@ -2,13 +2,13 @@
 feature: 318-datasets-audio-cases
 gate: analyze
 round: 2
-status: open
+status: answered
 ---
 
 # Open questions: approval
 
-The analysis found nothing open. Only the approval is missing. Answer in one pull request
-comment, for example `@copilot Q9: A`, or `@copilot Q9: B` followed by the changes you want.
+Answered: [Q9: A](https://github.com/PerfectThymeTech/allegro/pull/441#issuecomment-8117127199).
+The [gate ledger](gates.md) has the details.
 
 The answers to clarify round 1 are in the [specification](spec.md#clarifications) and in
 [the earlier version of this file](https://github.com/PerfectThymeTech/allegro/blob/46fb9c5fbbe425a4cfa2feb598b029d200233b79/specs/318-datasets-audio-cases/questions.md).
