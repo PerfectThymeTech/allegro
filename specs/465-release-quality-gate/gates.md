@@ -2,9 +2,9 @@
 feature: 465-release-quality-gate
 issue: 465
 awaiting: agent
-clarify: in-progress
+clarify: passed
 clarify_rounds: 1
-plan: pending
+plan: done
 tasks: pending
 analyze: pending
 analyze_passes: 0
@@ -47,3 +47,5 @@ as a person's answer or approval.
 - 2026-12-27 — clarify round 1: 2 answered, 0 deferred. Q1 A (every publish needs a passed result except the first configuration; no start without drafts or the evaluation setting) and Q2 A (a run that stops on its own sends Quality run stopped with the reason), presentation P465-C1. Decided by Copilot under the standing instruction (https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685), posted from the account of marvinbuss in https://github.com/PerfectThymeTech/allegro/pull/470#issuecomment-8132405594; not personal decisions of his
 - 2026-12-27 — scope compared with issue 465, the answers and the full diff: unchanged, feature artifacts only. FR-005 is left out as the answers direct: a draft that uses a newer field for the first time gets a higher schema version when it is published, so the fingerprints differ (measured on the branch of 466, two of three cases)
 - 2026-12-27 — agent decision Q3 (FR-015, US4): Needs attention has one line that names the live version, the draft or both — a rule there gives one line, and the issue asks for a line
+- 2026-12-27 — clarify passed after 1 round(s); fresh scan found no remaining questions
+- 2026-12-27 — plan created or updated
