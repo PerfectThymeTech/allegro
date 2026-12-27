@@ -17,7 +17,7 @@ Independent test: the Overview with known waiting times shows the right p95, cha
   `tests/browser/test_display.py`, and the component table in `docs/management-frontend.md`.
   Check: `uv run --project code/tools --no-sync python code/tools/scripts/ci.py test`
   passes, because `quick` leaves out browser tests; the new cases fail before the change.
-- [ ] T002 [US1] [US2] Add the card. `management_app/services/audible_latency.py` calculates it
+- [X] T002 [US1] [US2] Add the card. `management_app/services/audible_latency.py` calculates it
   per [data-model.md](data-model.md#card), with the target from `management_app/targets.py`
   (FR-001 to FR-006); `management_app/services/overview_kpis.py` adds it to `Figures`;
   `management_app/state/overview_kpis.py` shows it per
