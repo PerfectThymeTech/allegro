@@ -48,7 +48,7 @@ def _strip() -> rx.Component:
                     padding="0",
                     list_style="none",
                     display="grid",
-                    gap=var("sp-14"),
+                    gap=f"{var('v-14')} {var('sp-14')}",
                     grid_template_columns="repeat(auto-fit, minmax(min(100%, 150px), 1fr))",
                 ),
             ),
@@ -68,7 +68,7 @@ def _row(caller: Any) -> rx.Component:
             display="inline-flex",
             flex_wrap="wrap",
             align_items="center",
-            gap=var("sp-8"),
+            gap=f"{var('v-8')} {var('sp-8')}",
         ),
         key=caller["id"].to(str),
         selected=CallersState.selected,
@@ -95,7 +95,7 @@ def _library() -> rx.Component:
                     caller_try(),
                     display="grid",
                     align_items="start",
-                    gap=var("sp-14"),
+                    gap=f"{var('v-14')} {var('sp-14')}",
                     grid_template_columns="minmax(0, 1fr)",
                     style={
                         "@media (min-width: 1440px)": {
@@ -110,7 +110,7 @@ def _library() -> rx.Component:
             ),
             display="grid",
             align_items="start",
-            gap=var("sp-14"),
+            gap=f"{var('v-14')} {var('sp-14')}",
             grid_template_columns="minmax(260px, 340px) minmax(0, 1fr)",
             style={"@media (max-width: 1180px)": {"grid_template_columns": "minmax(0, 1fr)"}},
         ),
@@ -135,7 +135,7 @@ def _empty() -> rx.Component:
                 ),
             ),
             display="grid",
-            gap=var("sp-14"),
+            gap=f"{var('v-14')} {var('sp-14')}",
         ),
     )
 
@@ -159,7 +159,7 @@ def _content() -> rx.Component:
                 ),
                 display="grid",
                 grid_template_columns="minmax(0, 1fr)",
-                gap=var("sp-14"),
+                gap=f"{var('v-14')} {var('sp-14')}",
             ),
         ),
     )

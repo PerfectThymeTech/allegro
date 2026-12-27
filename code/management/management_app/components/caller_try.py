@@ -16,7 +16,7 @@ NOTE = {"margin": "0", "font_size": var("fs-12"), "color": var("fg-muted")}
 STACK = {
     "display": "grid",
     "grid_template_columns": "minmax(0, 1fr)",
-    "gap": var("sp-10"),
+    "gap": f"{var('v-10')} {var('sp-10')}",
     "font_size": var("fs-13"),
 }
 SECONDS_BETWEEN_READS = 2

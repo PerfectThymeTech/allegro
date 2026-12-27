@@ -7,7 +7,8 @@ from tests.conversation_records import handover, record, tool_call
 from tests.unit.test_conversations_state import PUBLISHED
 
 NAMES = Names.of(PUBLISHED)
-START = Entry("11:55", "Started", "Voice · R13")
+AT = "2026-12-26T11:55:00Z"
+START = Entry("", "Started", "Voice · R13", instant=AT)
 END = Entry("+3:12", "Ended", "Resolved")
 
 
@@ -39,7 +40,7 @@ def test_a_conversation_shows_its_events_in_the_order_they_happened():
         Entry("+1:00", "lookup_billing", "Timed out · 5.0 s", "error"),
         END,
     ]
-    assert (shown.start, shown.channel) == ("11:55 · 3 min 12 s", "Voice")
+    assert (shown.start, shown.duration, shown.channel) == (AT, "3 min 12 s", "Voice")
     assert (shown.p50, shown.p95, shown.interrupts, shown.tools) == ("840 ms", "1,520 ms", 1, 2)
 
 
@@ -97,8 +98,11 @@ def test_a_running_conversation_has_no_end_and_no_length():
     for ended in ("endedAt", "lengthSeconds", "outcome"):
         del running[ended]
     shown = timeline(running, NAMES)
-    assert shown.start == "11:55" and (shown.p50, shown.p95) == ("—", "—")
-    assert shown.entries == [Entry("11:55", "Started", "Text · R13"), Entry("", "Still running")]
+    assert (shown.start, shown.duration) == (AT, "") and (shown.p50, shown.p95) == ("—", "—")
+    assert shown.entries == [
+        Entry("", "Started", "Text · R13", instant=AT),
+        Entry("", "Still running"),
+    ]
 
 
 def test_missing_events_are_named_before_the_end_and_still_counted():
@@ -124,7 +128,7 @@ def test_a_continued_conversation_explains_the_jump_in_time():
         ),
         NAMES,
     )
-    assert shown.start == "11:55 · 4 min 11 s"
+    assert (shown.start, shown.duration) == (AT, "4 min 11 s")
     assert shown.entries[1:] == [
         Entry("+1:00:00", "Conversation continued"),
         Entry("+1:02:11", "Ended", "Resolved"),

@@ -95,7 +95,7 @@ def _header(row: Any) -> rx.Component:
             display="grid",
             grid_template_columns="30px minmax(0, 1fr) auto auto",
             align_items="center",
-            gap=var("sp-10"),
+            gap=f"{var('v-10')} {var('sp-10')}",
             width="100%",
             padding="0",
             border="0",
@@ -125,7 +125,7 @@ def _action(row: Any, action: Any) -> rx.Component:
             rx.cond(action["blocked"].to(bool), chip("Blocked", variant="danger", size="sm")),
             rx.cond(~action["reviewed"].to(bool), chip("Not reviewed", variant="warn", size="sm")),
             display="flex",
-            gap=var("sp-8"),
+            gap=f"{var('v-8')} {var('sp-8')}",
             align_items="center",
         ),
     )
@@ -162,7 +162,7 @@ def _constraints(row: Any) -> rx.Component:
             on_submit=Tools.apply_constraints,
             display="grid",
             justify_items="start",
-            gap=var("sp-8"),
+            gap=f"{var('v-8')} {var('sp-8')}",
         ),
     )
 
@@ -213,8 +213,8 @@ def _editor(row: Any) -> rx.Component:
             display="grid",
             grid_template_columns="minmax(0, 1fr)",
             justify_items="start",
-            gap=var("sp-12"),
-            margin_top=var("sp-12"),
+            gap=f"{var('v-12')} {var('sp-12')}",
+            margin_top=var("v-12"),
             font_size=var("fs-13"),
         ),
     )
@@ -279,7 +279,7 @@ def _pending() -> rx.Component:
                     ),
                     rx.el.span(action, overflow_wrap="anywhere"),
                     display="flex",
-                    gap=var("sp-8"),
+                    gap=f"{var('v-8')} {var('sp-8')}",
                 ),
             ),
             button("Cancel", on_click=cast(Any, Tools.toggle_adding), size="sm"),
@@ -288,12 +288,12 @@ def _pending() -> rx.Component:
             custom_attrs={"tabIndex": -1},
             min_width="0",
             margin="0",
-            padding=var("sp-12"),
+            padding=f"{var('v-12')} {var('sp-12')}",
             border=f"1px solid {var('line')}",
             border_radius=var("r-legacy-4"),
             display="grid",
             justify_items="start",
-            gap=var("sp-8"),
+            gap=f"{var('v-8')} {var('sp-8')}",
         ),
     )
 
@@ -318,7 +318,7 @@ def _add() -> tuple[rx.Component, ...]:
                 ),
                 display="grid",
                 grid_template_columns="minmax(0, 1fr)",
-                gap=var("sp-8"),
+                gap=f"{var('v-8')} {var('sp-8')}",
             ),
         ),
         rx.el.div(
@@ -340,7 +340,7 @@ def _add() -> tuple[rx.Component, ...]:
             aria_describedby=rx.cond(refusal != "", "agent-tools-refusal", ""),
             display="grid",
             justify_items="start",
-            gap=var("sp-8"),
+            gap=f"{var('v-8')} {var('sp-8')}",
         ),
     )
 
@@ -386,7 +386,7 @@ def tools_tab() -> rx.Component:
                 manage_tools(),
                 display="grid",
                 grid_template_columns="minmax(0, 1fr)",
-                gap=var("sp-12"),
+                gap=f"{var('v-12')} {var('sp-12')}",
             ),
         ),
     )

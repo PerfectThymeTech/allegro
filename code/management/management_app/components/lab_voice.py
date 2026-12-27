@@ -63,7 +63,7 @@ TRIGGER_STYLE = {
     "& .rt-SelectTriggerInner > span": {
         "display": "flex",
         "align_items": "center",
-        "gap": var("sp-8"),
+        "gap": f"{var('v-8')} {var('sp-8')}",
     }
 }
 
@@ -111,7 +111,7 @@ def voice_picker() -> rx.Component:
             display="flex",
             flex_wrap="wrap",
             align_items="center",
-            gap=var("sp-8"),
+            gap=f"{var('v-8')} {var('sp-8')}",
             min_width="0",
         ),
     )
@@ -141,8 +141,8 @@ def restart_dialog() -> rx.Component:
                         rx.button("Restart", on_click=Session.confirm_restart),
                     ),
                     justify="end",
-                    gap=var("sp-10"),
-                    margin_top=var("sp-20"),
+                    gap=f"{var('v-10')} {var('sp-10')}",
+                    margin_top=var("v-20"),
                 ),
                 on_close_auto_focus=rx.call_function(RETURN_FOCUS),
             ),

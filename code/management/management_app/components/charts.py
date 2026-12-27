@@ -10,6 +10,7 @@ import reflex as rx
 from reflex_base.utils.imports import ImportDict, ImportVar
 
 from management_app.components.display import MeterSegment, card, meter
+from management_app.components.time_display import moment_text
 from management_app.services.area_points import Area, area
 from management_app.theme import var
 
@@ -20,7 +21,7 @@ type Tone = Literal["voice", "text", "agent", "tool", "muted", "warn"]
 def _each(rows: Any, render: Callable[[Any], rx.Component]) -> list[rx.Component]:
     """Render rows known now, or rows that page state delivers later."""
     if isinstance(rows, rx.Var):
-        return [cast(rx.Component, rx.foreach(rows.to(list[dict[str, str]]), render))]
+        return [cast(rx.Component, rx.foreach(rows.to(list[dict[str, Any]]), render))]
     return [render(row) for row in rows]
 
 
@@ -71,14 +72,14 @@ def legend(entries: Sequence[tuple[str, str]]) -> rx.Component:
                     name,
                     display="flex",
                     align_items="center",
-                    gap=var("sp-6"),
+                    gap=f"{var('v-6')} {var('sp-6')}",
                 )
                 for (name, tone), style in zip(entries, ("solid", "dashed"), strict=True)
             ),
             aria_label="Series",
             display="flex",
             flex_wrap="wrap",
-            gap=var("sp-10"),
+            gap=f"{var('v-10')} {var('sp-10')}",
             max_width="50%",
             margin="0",
             padding="0",
@@ -103,12 +104,11 @@ function AllegroPlotFrame({children}) {
     const ref = useRef(null);
     useLayoutEffect(() => {
         const plot = ref.current;
-        let timer, width;
+        const ticks = [...plot.querySelectorAll("[data-tick]")];
+        let timer;
         function layout() {
-            const next = plot.clientWidth;
-            if (!next || next === width) return;
-            width = next;
-            const ticks = [...plot.querySelectorAll("[data-tick]")];
+            const width = plot.clientWidth;
+            if (!width || !ticks.length) return;
             const space = Math.max(...ticks.map(t => t.offsetWidth)) + 12;
             const compact = width < space * ticks.length * 1.5;
             for (const tick of ticks.slice(1, -1)) {
@@ -121,6 +121,7 @@ function AllegroPlotFrame({children}) {
             timer = setTimeout(layout, 100);
         });
         observer.observe(plot);
+        for (const tick of ticks) observer.observe(tick);
         return () => { clearTimeout(timer); observer.disconnect(); };
     }, [children]);
     return createElement("div", {ref}, children);
@@ -304,7 +305,7 @@ def _bars(items: list[rx.Component], name: str) -> rx.Component:
             *items,
             aria_label=_label(name),
             display="grid",
-            gap=var("sp-10"),
+            gap=f"{var('v-10')} {var('sp-10')}",
             margin="0",
             padding="0",
             list_style="none",
@@ -326,7 +327,7 @@ def _duration(value: float, *, positive: bool = False) -> Decimal:
 
 _TIMINGS = {
     "display": "grid",
-    "gap": var("sp-10"),
+    "gap": f"{var('v-10')} {var('sp-10')}",
     "margin": "0",
     "padding": "0",
     "list_style": "none",
@@ -397,7 +398,7 @@ def percentile_meters(
             rx.el.ul(*rows, role="list", aria_label=_label(name), style=_TIMINGS),
             rx.el.p(
                 f"Marker shows the {target} {unit} target",
-                margin=f"{var('sp-10')} 0 0",
+                margin=f"{var('v-10')} 0 0",
                 color=var("fg-muted"),
                 font_size=var("fs-12"),
             ),
@@ -470,8 +471,8 @@ def waterfall(
             rx.el.div(
                 f"{total_label} {elapsed} {unit}",
                 border_top=f"1px dashed {var('line')}",
-                margin_top=var("sp-12"),
-                padding_top=var("sp-8"),
+                margin_top=var("v-12"),
+                padding_top=var("v-8"),
                 font_weight=var("fw-650"),
             ),
         ),
@@ -518,7 +519,7 @@ def sequence_bar(
                 display="flex",
                 height="10px",
                 gap=var("sp-2"),
-                margin_block=var("sp-8"),
+                margin_block=var("v-8"),
                 border_radius=var("r-legacy-4"),
                 overflow="hidden",
             ),
@@ -669,7 +670,10 @@ def _count_region(name: str, columns: Sequence[str], *body: rx.Component) -> rx.
                 style={
                     "& th": {"color": var("fg-muted"), "font_weight": var("fw-650")},
                     "& thead th": {"font_size": var("fs-10-5"), "text_transform": "uppercase"},
-                    "& tbody td": {"border_radius": var("r-6"), "padding": var("sp-4")},
+                    "& tbody td": {
+                        "border_radius": var("r-6"),
+                        "padding": f"{var('v-4')} {var('sp-4')}",
+                    },
                 },
             ),
             overflow_x="auto",
@@ -752,7 +756,7 @@ def _plot(drawn: Any, tones: tuple[str, str]) -> rx.Component:
                 border_left=f"1px dashed {var('fg-muted')}",
             ),
             rx.el.strong(
-                drawn["peak"],
+                moment_text(drawn["peak"]),
                 position="absolute",
                 left=peak_at,
                 transform=f"translateX(-{peak_at})",
@@ -766,7 +770,7 @@ def _plot(drawn: Any, tones: tuple[str, str]) -> rx.Component:
             *_each(
                 drawn["times"],
                 lambda time: rx.el.span(
-                    time["label"],
+                    moment_text(time["label"]),
                     data_tick="true",
                     position="absolute",
                     top="calc(100% + 6px)",
@@ -791,7 +795,7 @@ def _data_table(title: str, names: Sequence[str], rows: Any) -> rx.Component:
             rx.el.summary(
                 "Show data",
                 cursor="pointer",
-                padding="6px 0",
+                padding=f"{var('v-6')} 0",
                 color=var("voice-ink"),
                 font_weight=var("fw-650"),
             ),
@@ -806,7 +810,7 @@ def _data_table(title: str, names: Sequence[str], rows: Any) -> rx.Component:
                         *_each(
                             rows,
                             lambda row: rx.el.tr(
-                                rx.el.th(row["time"], scope="row"),
+                                rx.el.th(moment_text(row["time"]), scope="row"),
                                 rx.el.td(row["lower"]),
                                 rx.el.td(row["upper"]),
                                 rx.el.td(row["total"]),
@@ -817,7 +821,7 @@ def _data_table(title: str, names: Sequence[str], rows: Any) -> rx.Component:
                     width="100%",
                     font_variant_numeric="tabular-nums",
                     style={
-                        "& th, & td": {"text_align": "end", "padding": "4px 8px"},
+                        "& th, & td": {"text_align": "end", "padding": f"{var('v-4')} 8px"},
                         "& th:first-child": {"text_align": "start"},
                         "& tbody tr:nth-child(odd)": {"background": var("surface-2")},
                     },
@@ -837,9 +841,19 @@ def area_plot(
     series: Sequence[tuple[str, str]],
     *,
     title: str,
-    summary: str | rx.Var[str],
+    summary: str | rx.Var[dict[str, str]],
 ) -> rx.Component:
-    """Draw an `area_points.area` and its table without a card, also from page state."""
+    """Draw an `area_points.area` and its table without a card, also from page state.
+
+    A `Var` summary is a `Moment`. An attribute can't hold its time, so a hidden element names
+    the picture.
+    """
+    named = f"{_label(title).lower().replace(' ', '-')}-summary"
+    name = (
+        {"aria_labelledby": named}
+        if isinstance(summary, rx.Var)
+        else {"aria_label": _label(summary)}
+    )
     values = cast(Any, drawn)
     names, tones = zip(*series, strict=True)
     # A refresh can add a time: a new frame decides again which labels fit.
@@ -850,9 +864,12 @@ def area_plot(
             rx.el.div(
                 _PlotFrame.create(_plot(values, tones), **frame),
                 role="img",
-                aria_label=summary if isinstance(summary, rx.Var) else _label(summary),
+                **name,
                 padding=f"24px 8px 24px {values['gutter']}",
             ),
+            rx.el.span(moment_text(summary), id=named, hidden=True)
+            if isinstance(summary, rx.Var)
+            else None,
             _data_table(_label(title), names, values["rows"]),
         ),
     )

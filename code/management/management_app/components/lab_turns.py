@@ -14,10 +14,10 @@ TURN_ROW_STYLE = {
         "display": "flex",
         "flex_wrap": "wrap",
         "align_items": "center",
-        "gap": var("sp-6"),
+        "gap": f"{var('v-6')} {var('sp-6')}",
         # With its padding and border, the row starts where the reply starts after its avatar.
         "margin_inline_start": "35px",
-        "padding": f"{var('sp-4')} {var('sp-8')}",
+        "padding": f"{var('v-4')} {var('sp-8')}",
         "border": f"1px solid {var('surface')}",
         "border_radius": var("r-9"),
     },
@@ -30,7 +30,7 @@ TURN_ROW_STYLE = {
     "& [data-kind='turn'] ul": {
         "display": "flex",
         "flex_wrap": "wrap",
-        "gap": var("sp-6"),
+        "gap": f"{var('v-6')} {var('sp-6')}",
         "margin": "0",
         "padding": "0",
         "list_style": "none",
@@ -40,7 +40,7 @@ TURN_ROW_STYLE = {
     "& [data-kind='turn'] .allegro-chip": {
         "height": "auto",
         "min_height": "22px",
-        "padding_block": "3px",
+        "padding_block": var("v-3"),
         "line_height": "1.3",
         "white_space": "normal",
         "overflow_wrap": "anywhere",

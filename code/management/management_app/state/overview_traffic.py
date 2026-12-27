@@ -11,7 +11,7 @@ import reflex as rx
 from fastapi import FastAPI
 from reflex_base.registry import RegistrationContext
 
-from management_app.services.area_points import Area
+from management_app.services.area_points import Area, Moment, finished
 from management_app.services.overview_traffic import OverviewTraffic, TrafficCards
 
 # The ids of the cards, which take the focus from a control that disappears.
@@ -24,7 +24,7 @@ _NO_AREA: Final = Area(
     upper="",
     band="",
     gutter="",
-    peak="",
+    peak=finished(""),
     peak_at="",
     peak_height="",
     ticks=[],
@@ -39,17 +39,18 @@ def keep_focus(*cards: str) -> str:
     return f"document.activeElement?.closest('{selector}')?.focus({{preventScroll: true}})"
 
 
-def _said(cards: TrafficCards) -> str:
+def _said(cards: TrafficCards) -> Moment:
     """The peak and the largest share, or nothing when a card is unavailable."""
     if cards.traffic is None or cards.routes is None:
-        return ""
+        return finished("")
     drawn = cards.traffic["area"]
     chart = drawn["peak"] if drawn else cards.traffic["text"]
     share = NOT_ROUTED
     if cards.routes:
         most = max(cards.routes, key=lambda row: row["percent"])
         share = f"{'' if most['muted'] else 'most to '}{most['label']}, {most['percent']}%"
-    return f"Voice and text: {chart}. Where calls go: {share}."
+    text = f"Voice and text: {chart['text']}. Where calls go: {share}."
+    return Moment(instant=chart["instant"], text=text)
 
 
 def _service() -> OverviewTraffic:
@@ -63,27 +64,27 @@ def _service() -> OverviewTraffic:
 class OverviewTrafficState(rx.State):
     # The range the values belong to. The cards are loading while another one is selected.
     shown_for: str = ""
-    text: str = ""
-    summary: str = ""
+    text: dict[str, Any] = dict(finished(""))
+    summary: dict[str, Any] = dict(finished(""))
     area: dict[str, Any] = dict(_NO_AREA)
     routes: list[dict[str, Any]] = []
     traffic_error: str = ""
     routing_error: str = ""
-    announcement: str = ""
+    announcement: dict[str, Any] = dict(finished(""))
     _newest: int = 0
 
     def _begin(self, *, clear: bool) -> int:
         """Outdate every earlier load, and hide its values unless this is a silent refresh."""
         if clear:
-            self._show("", TrafficCards(), "")
+            self._show("", TrafficCards(), finished(""))
         self._newest += 1
         return self._newest
 
-    def _show(self, key: str, cards: TrafficCards, said: str) -> None:
+    def _show(self, key: str, cards: TrafficCards, said: Moment) -> None:
         traffic, routes = cards.traffic, cards.routes
-        self.shown_for, self.announcement = key, said
-        self.text = traffic["text"] if traffic else ""
-        self.summary = traffic["summary"] if traffic else ""
+        self.shown_for, self.announcement = key, dict(said)
+        self.text = dict(traffic["text"] if traffic else finished(""))
+        self.summary = dict(traffic["summary"] if traffic else finished(""))
         self.area = dict(traffic["area"] or _NO_AREA) if traffic else dict(_NO_AREA)
         self.routes = [dict(row) for row in routes or []]
         self.traffic_error = "" if traffic else TRAFFIC_UNAVAILABLE
@@ -97,7 +98,7 @@ class OverviewTrafficState(rx.State):
             card
             for card, gone in (
                 (TRAFFIC, self.traffic_error and traffic is not None),
-                (TRAFFIC, self.summary and not drawn),
+                (TRAFFIC, self.summary["text"] and not drawn),
                 (ROUTING, self.routing_error and cards.routes is not None),
             )
             if self.shown_for and gone
@@ -147,4 +148,4 @@ async def hand_over(
                 _service().authorize(*who)
             except Exception:
                 cards = TrafficCards()
-        state._show(key, cards, _said(cards) if announce else "")
+        state._show(key, cards, _said(cards) if announce else finished(""))

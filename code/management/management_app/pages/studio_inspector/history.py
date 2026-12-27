@@ -8,6 +8,7 @@ from reflex_base.utils.imports import ImportDict, ImportVar
 from management_app.components.controls import button, chip
 from management_app.components.display import list_row, row_group
 from management_app.components.states import empty_state, error_state, loading_state
+from management_app.components.time_display import time_display, zone_name
 from management_app.state.agent_history import AgentHistoryState as History
 from management_app.state.configuration_editor import ConfigurationEditorState as Editor
 from management_app.theme import var
@@ -58,7 +59,9 @@ def _row(entry: Any) -> rx.Component:
         entry["revision"].to(str),
         # Wraps, so that the narrow panel never cuts off the editor's name.
         rx.el.span(
-            entry["date"].to(str) + " · " + entry["author"].to(str),
+            time_display(entry["publishedAt"].to(str), mode="datetime"),
+            " · ",
+            entry["author"].to(str),
             white_space="normal",
             overflow_wrap="anywhere",
         ),
@@ -73,6 +76,13 @@ def _rows() -> rx.Component:
     return cast(
         rx.Component,
         rx.fragment(
+            rx.el.p(
+                "Times in ",
+                zone_name(),
+                margin=f"0 0 {var('v-8')}",
+                font_size=var("fs-12"),
+                color=var("fg-muted"),
+            ),
             row_group("Published revisions", rx.foreach(History.rows, _row), variant="divided"),
             rx.cond(
                 History.more_failed,
@@ -86,7 +96,7 @@ def _rows() -> rx.Component:
                             size="sm",
                             busy=cast(rx.Var[bool], History.more_loading),
                         ),
-                        margin_top=var("sp-12"),
+                        margin_top=var("v-12"),
                     ),
                 ),
             ),
@@ -126,6 +136,7 @@ def history_tab() -> rx.Component:
 def last_published() -> rx.Component:
     """One line under the tabs, from the newest history entry."""
     latest = History.rows[0]
+    published = latest["publishedAt"].to(str)
     return cast(
         rx.Component,
         rx.text(
@@ -139,7 +150,9 @@ def last_published() -> rx.Component:
                         cast(Any, History.rows).length() > 0,
                         rx.fragment(
                             "Last published ",
-                            latest["date"].to(str),
+                            time_display(published, mode="datetime"),
+                            " ",
+                            time_display(published, mode="zone"),
                             " · ",
                             latest["author"].to(str),
                             " · ",
