@@ -657,10 +657,10 @@ class Doctor:
                    "check Settings > Actions > General with an administrator")
         variables = get("/actions/variables", '.variables[] | select(.name == "AGENTIC_WORKFLOWS" or '
                         '.name == "SDD_INTAKE_ASSIGN" or .name == "SDD_AUTO_CONTINUE" or '
-                        '.name == "SDD_DASHBOARD") | [.name,.value] | @tsv')
+                        '.name == "SDD_TRIAGE" or .name == "SDD_DASHBOARD") | [.name,.value] | @tsv')
         values = dict(line.split("\t", 1) for line in (variables or "").splitlines() if "\t" in line)
-        for key in ("AGENTIC_WORKFLOWS", "SDD_INTAKE_ASSIGN", "SDD_AUTO_CONTINUE", "SDD_DASHBOARD"):
-            allowed = ("auto", "manual") if key == "SDD_INTAKE_ASSIGN" else ("on", "off")
+        for key in ("AGENTIC_WORKFLOWS", "SDD_INTAKE_ASSIGN", "SDD_AUTO_CONTINUE", "SDD_TRIAGE", "SDD_DASHBOARD"):
+            allowed = {"SDD_INTAKE_ASSIGN": ("auto", "manual"), "SDD_TRIAGE": ("auto", "on-request")}.get(key, ("on", "off"))
             value = values.get(key)
             # Actions expressions compare strings case-insensitively, and setup keeps the given case.
             valid = bool(value) and value.lower() in allowed

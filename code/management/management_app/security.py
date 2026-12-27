@@ -850,6 +850,7 @@ def create_auth_router(
     operation_budget: float = 5,
     test_role: str | None = None,
     telemetry: Telemetry | None = None,
+    notifications: bool = False,
 ) -> APIRouter:
     if registry.v2 != (display is not None):
         raise ValueError("shell_display_mismatch")
@@ -1002,6 +1003,8 @@ def create_auth_router(
             "expiresAt": _instant(stored.expires_at),
             "tokenExpiresAt": _instant(stored.principal.expires_at),
         }
+        if notifications and body["roles"]:
+            body["notifications"] = True
         if display is not None:
             if badges := registry.badges(stored.principal, body["pages"]):
                 body["badges"] = badges

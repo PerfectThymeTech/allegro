@@ -323,6 +323,7 @@ UI_SAMPLES = [
     ),
     ("status.check", {"outcome": "success", "text": "reachable", "voice": "unreachable"}),
     ("overview.kpis", {"range": "7d", "outcome": "failure", "duration": "over_5s"}),
+    ("overview.traffic", {"range": "1h", "outcome": "success", "duration": "under_1s"}),
     ("reflex_event_refused", {"outcome": "failure"}),
 ]
 ENVELOPE = {
@@ -372,6 +373,28 @@ def test_frontend_events_refuse_names_accounts_settings_and_tokens(name, fields)
         with pytest.raises(ValueError):
             telemetry.record(name, **fields)
         assert telemetry.events == ()
+    finally:
+        telemetry.close()
+
+
+@pytest.mark.parametrize(
+    "outcome,fields",
+    [
+        ("success", {"duration_ms": 4}),
+        ("failure", {}),
+        ("failure", {"duration_ms": -1}),
+        ("failure", {"duration_ms": 4, "revision": 13}),
+        ("failure", {"duration_ms": 4, "person": "Kim Lee"}),
+        ("failure", {"duration_ms": 4, "id": "revision-published:revision-13"}),
+    ],
+)
+def test_a_notification_event_holds_only_a_failure_and_its_duration(outcome, fields):
+    telemetry = Telemetry("management", "local")
+    try:
+        with pytest.raises(ValueError):
+            telemetry.event("notification", outcome, fields=fields)
+        telemetry.event("notification", "failure", fields={"duration_ms": 2000})
+        assert telemetry.events[-1]["duration_ms"] == "2000" and len(telemetry.events) == 1
     finally:
         telemetry.close()
 

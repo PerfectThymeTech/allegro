@@ -242,6 +242,26 @@ def test_v2_router_requires_display(security, signing_key):
         sign_in_app(security[0], signing_key, roles=[], shell={"registry": V2})
 
 
+@pytest.mark.parametrize(
+    "roles,enabled,shown",
+    [
+        (["Configuration.Manager"], True, True),
+        ([TESTER], True, True),
+        ([], True, False),
+        ([TESTER], False, False),
+    ],
+)
+def test_the_session_names_notifications_only_with_the_storage_and_a_role(
+    security, signing_key, roles, enabled, shown
+):
+    identity, _keys = security
+    app = sign_in_app(identity, signing_key, roles=roles, shell={"notifications": enabled})
+    with TestClient(app, base_url=ORIGIN) as client:
+        assert complete(client).status_code == 303
+        body = client.get("/auth/session").json()
+    assert (body.get("notifications") is True) == ("notifications" in body) == shown
+
+
 def test_badges_only_resolve_for_permitted_pages_and_never_go_stale(security, signing_key):
     from dataclasses import replace
     from unittest.mock import Mock

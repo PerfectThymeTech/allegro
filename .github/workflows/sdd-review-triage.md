@@ -80,12 +80,16 @@ on:
         fi
 # Kill switch and cutover gate: nothing runs until the repository variable
 # AGENTIC_WORKFLOWS is `on` (tooling/repo/enable-agentic-workflows.sh).
-# The pre-check steps above are gated on it too.
-if: vars.AGENTIC_WORKFLOWS == 'on' && needs.pre_activation.outputs.needs_triage == 'true'
+# With SDD_TRIAGE=on-request, reviews and replies start nothing either
+# (docs/setup.md#review-triage-on-request). gh-aw also puts this condition on
+# the pre-check job, so a round that doesn't start uses no runner, but only
+# while it doesn't read that job's outputs: the lock job checks those.
+if: vars.AGENTIC_WORKFLOWS == 'on' && (github.event_name != 'pull_request_review' || vars.SDD_TRIAGE != 'on-request')
 # One round at a time per pull request; later triggers queue instead of
-# cancelling a round that may be pushing commits.
+# cancelling a round that may be pushing commits. Only one can wait, so an
+# event that starts nothing gets its own group and can't replace a request.
 concurrency:
-  group: sdd-review-triage-${{ github.event.pull_request.number || inputs.item_number }}
+  group: sdd-review-triage-${{ github.event.pull_request.number || inputs.item_number }}${{ github.event_name == 'pull_request_review' && vars.SDD_TRIAGE == 'on-request' && format('-{0}', github.run_id) || '' }}
   cancel-in-progress: false
   job-discriminator: ${{ github.event.pull_request.number || inputs.item_number }}
 permissions:

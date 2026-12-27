@@ -113,6 +113,7 @@ RECORDING_FAILURES = {
 }
 EVENTS = (
     frozenset({"startup", "shutdown", "request", "probe", "failure", "configuration", "live.read"})
+    | {"notification"}
     | TEST_OPERATIONS
     | frozenset(RECORDING_ACTIONS)
 )
@@ -150,6 +151,11 @@ UI_EVENTS: dict[str, dict[str, frozenset[str]]] = {
         "voice": REACHABILITY,
     },
     "overview.kpis": {
+        "range": frozenset({"1h", "24h", "7d"}),
+        "outcome": frozenset({"success", "failure"}),
+        "duration": frozenset({"under_1s", "1s_to_5s", "over_5s"}),
+    },
+    "overview.traffic": {
         "range": frozenset({"1h", "24h", "7d"}),
         "outcome": frozenset({"success", "failure"}),
         "duration": frozenset({"under_1s", "1s_to_5s", "over_5s"}),
@@ -430,6 +436,8 @@ class Telemetry:
                 raise ValueError("unsafe_recording_metadata")
             safe_fields = _recording_fields(name, outcome, fields or {})
         elif name == "live.read" and mode is None and reason is None:
+            safe_fields = _live_fields(outcome, fields or {})
+        elif (name, outcome, mode, reason) == ("notification", "failure", None, None):
             safe_fields = _live_fields(outcome, fields or {})
         elif fields is not None:
             raise ValueError("unsafe_recording_field")

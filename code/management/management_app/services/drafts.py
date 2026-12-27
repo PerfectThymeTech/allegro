@@ -23,6 +23,7 @@ from management_app.services.configuration_validation import (
 from management_app.services.draft_changes import COLLECTIONS, compare, reconcile
 from management_app.services.graph_view import unreachable
 from management_app.services.issue_wording import named
+from management_app.services.notifications import Sender, send_published
 
 COMMON = {"operation", "version", "liveEtag", "action"}
 RECOVERY_LIMIT = 8
@@ -94,6 +95,7 @@ class DraftService:
     access: DraftAccess
     repository: DraftRepository
     audit: DraftAuditRepository
+    notifications: Sender | None = None
 
     async def _deliver(self, scope: DraftScope, operation: str) -> bool:
         correlation = None
@@ -210,6 +212,7 @@ class DraftService:
             recheck=self.access.recheck,
             note=command.get("note", ""),
         )
+        send_published(self.notifications, revision, scope.author)
         pending = not await self._deliver(scope, command["operation"])
         self.access.recheck(scope)
         result = {"publishedRevision": revision["revisionNumber"]}

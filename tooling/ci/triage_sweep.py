@@ -549,6 +549,8 @@ def plan(pr: dict, timeline: list[dict], load_threads: Callable[[], list[dict]],
     reason = precheck(pr)
     if reason:
         return "skip", reason, ""
+    if auto_continue.triage_on_request():
+        return "skip", "review triage starts only on request (SDD_TRIAGE); add `sdd:re-triage`", ""
     since = latest_copilot_review(timeline)
     if not since:
         return "skip", "no Copilot code review", ""
