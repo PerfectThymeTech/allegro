@@ -64,7 +64,8 @@ Evidence: {"track": "standard", "reason": "intentChanged, interaction", "require
 - **`StatusState` reads in the background.** Today its events hold the lock of the page state during
   the read, up to 10 seconds, so a slow status would hold up every other card. The newest read wins.
   Its rows, texts and other uses (Status, Channels) stay the same.
-- **Two seconds count from the start of each read**, also of a refresh. Then the card shows what has answered and says
+- **Two seconds count once for each check, from its first request**, also on a refresh. The list of
+  drafts and the review are one check and share them. Then the card shows what has answered and says
   "Some checks are unavailable." A late answer replaces the note. The reads themselves end after
   10 seconds, as today. If no permitted check answered, the card shows an error with **Retry**.
 - **Refresh keeps the values** until the new ones arrive, as the cards of #148 do.

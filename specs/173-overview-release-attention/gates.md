@@ -7,7 +7,7 @@ clarify_rounds: 1
 plan: done
 tasks: done
 analyze: in-progress
-analyze_passes: 1
+analyze_passes: 2
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -60,3 +60,8 @@ as a person's answer or approval.
 - 2026-12-27 — agent decision Q9 (F4, MEDIUM): Retry of a failed voice check forces a new status check, as Service health does — a plain load can repeat the failed answer for 60 seconds
 - 2026-12-27 — plan and data model changed for F1-F4: tasks and analyze reopened
 - 2026-12-27 — tasks updated for F1-F4 in the same three tasks
+- 2026-12-27 — analyze pass 2 on c2d18c692207bdaf72d97e500859866d3b3211fe: F2-F4 resolved; F5 (MEDIUM) is the part of F1 about a hidden page, which the first fix left out; F6 (MEDIUM) is new, from the wording of the fix for F3. The independent reviewer rated F5 CRITICAL and F6 HIGH; rated MEDIUM here, because F5 is one missing test step for an existing timer and F6 one unclear sentence. Settled without a further question, because the reply https://github.com/PerfectThymeTech/allegro/pull/443#issuecomment-8117126419 asks to settle small points and to ask only for the approval; the approval question names both; size within limits
+- 2026-12-27 — agent decision Q10 (F5, MEDIUM): the journey also tests that a hidden page doesn't refresh and that it refreshes at once when visible again — FR-009 names the visible page
+- 2026-12-27 — agent decision Q11 (F6, MEDIUM): the two seconds count once per check, so the list of drafts and the review share them — two limits in a row would break FR-008
+- 2026-12-27 — plan and data model changed for F6: tasks and analyze reopened
+- 2026-12-27 — tasks updated for F5 and F6 in the same three tasks

@@ -31,7 +31,8 @@ keeps the live revision and **Open Releases**.
 
 ## Checks
 
-Each check is waiting, answered or failed.
+Each check is waiting, answered or failed. Its two seconds start with its first request and never
+start again within the check, so the list of drafts and the review share them.
 
 - The reachability check answers with the draft read, and for a person without a draft with the live
   read. The voice check answers with the status; it fails when the status can't be read, the
