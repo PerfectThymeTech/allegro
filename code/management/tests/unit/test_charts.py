@@ -1,5 +1,7 @@
 """Data boundaries for shared Console charts, independent of gallery examples."""
 
+import subprocess
+
 import pytest
 import reflex as rx
 
@@ -17,6 +19,7 @@ from management_app.components import (
     stacked_area,
     waterfall,
 )
+from management_app.components.charts import _PlotFrame
 from management_app.services.area_points import Area, area
 from management_app.services.area_points import scale as _scale
 
@@ -224,6 +227,41 @@ def test_the_area_from_page_state_draws_the_same_chart_and_table():
         assert f'state.area?.["{name}"]' in rendered
     for text in ("Show data", "Voice and text data", "Time", "Total"):
         assert text in rendered
+
+
+def test_plot_refits_ticks_when_labels_grow_and_shrink_at_the_same_plot_width():
+    check = """
+        import assert from "node:assert/strict";
+
+        const ticks = Array.from({length: 3}, () => ({offsetWidth: 24, style: {}}));
+        const plot = {clientWidth: 180, querySelectorAll: () => ticks};
+        const useRef = () => ({current: plot});
+        const useLayoutEffect = effect => effect();
+        const createElement = () => null;
+        let notify, scheduled;
+        const clearTimeout = () => { scheduled = undefined; };
+        const setTimeout = callback => { scheduled = callback; };
+        const observed = new Set();
+        class ResizeObserver {
+            constructor(callback) { notify = callback; }
+            observe(element) { observed.add(element); }
+        }
+
+        AllegroPlotFrame({children: []});
+        const middle = ticks[1];
+        assert.equal(middle.style.visibility, "visible");
+        for (const [width, visibility] of [[36, "hidden"], [24, "visible"]]) {
+            middle.offsetWidth = width;
+            if (observed.has(middle)) notify([{target: middle}]);
+            scheduled?.();
+            assert.equal(middle.style.visibility, visibility);
+        }
+    """
+    script = "\n".join([*_PlotFrame.create().add_custom_code(), check])
+    result = subprocess.run(
+        ["node", "--input-type=module", "-e", script], capture_output=True, text=True, timeout=10
+    )
+    assert result.returncode == 0, result.stderr
 
 
 def test_shares_from_page_state_name_every_row():

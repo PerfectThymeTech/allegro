@@ -767,7 +767,8 @@ as invalid data: show a safe error, not the input, a clamped value or fabricated
 whitespace. The legend and **Show data** table display valid names as supplied.
 
 Keep **Show data** outside the chart image. Enter or Space toggles the named table with
-every time, both counts and their sum. Resizing may hide intermediate ticks, never rows.
+every time, both counts and their sum. The chart refits intermediate ticks when the plot or
+the labels change width, including after a time zone change. It never hides table rows.
 Keep table headers and keyboard-scrollable regions intact. Page owners must verify their own
 layout, data, keyboard and screen-reader experience, reduced motion and contrast in both
 themes (4.5:1 text, 3:1 meaningful graphics against the painted background) before release.

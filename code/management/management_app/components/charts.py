@@ -104,12 +104,11 @@ function AllegroPlotFrame({children}) {
     const ref = useRef(null);
     useLayoutEffect(() => {
         const plot = ref.current;
-        let timer, width;
+        const ticks = [...plot.querySelectorAll("[data-tick]")];
+        let timer;
         function layout() {
-            const next = plot.clientWidth;
-            if (!next || next === width) return;
-            width = next;
-            const ticks = [...plot.querySelectorAll("[data-tick]")];
+            const width = plot.clientWidth;
+            if (!width || !ticks.length) return;
             const space = Math.max(...ticks.map(t => t.offsetWidth)) + 12;
             const compact = width < space * ticks.length * 1.5;
             for (const tick of ticks.slice(1, -1)) {
@@ -122,6 +121,7 @@ function AllegroPlotFrame({children}) {
             timer = setTimeout(layout, 100);
         });
         observer.observe(plot);
+        for (const tick of ticks) observer.observe(tick);
         return () => { clearTimeout(timer); observer.disconnect(); };
     }, [children]);
     return createElement("div", {ref}, children);
