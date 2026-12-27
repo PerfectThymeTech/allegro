@@ -71,7 +71,7 @@ class ChildOutput:
         self.oversized = False
         self.size = 0
         self.rows: deque[dict[str, str]] = deque(maxlen=64)
-        self.failures: list[dict[str, str]] = []
+        self.failures: list[dict[str, str | int]] = []
 
     def drain(self, stream: BinaryIO) -> None:
         with stream:
@@ -618,7 +618,7 @@ def pytest_summary(output: ChildOutput) -> str:
             definitions[path] = indexed_tests(path)
         if function not in definitions[path]:
             continue
-        safe = {"path": path, "function": function, "outcome": "failed"}
+        safe: dict[str, str | int] = {"path": path, "function": function, "outcome": "failed"}
         if failure.get("exception") in (
             "AssertionError",
             "ValueError",
@@ -632,6 +632,9 @@ def pytest_summary(output: ChildOutput) -> str:
             "Failed",
         ):
             safe["exception"] = failure["exception"]
+        line = failure.get("line")
+        if type(line) is int and 1 <= line <= 99999:
+            safe["line"] = line
         rows.append(safe)
     return json.dumps(rows, separators=(",", ":")) if rows else "unclassified"
 

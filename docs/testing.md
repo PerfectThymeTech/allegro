@@ -77,7 +77,8 @@ directory. A `frontend_lock_conflict` preserves the original edits: inspect them
 
 On failure, `management_pytest_failed` reports at most eight JSON records. Each
 identifies a repository-relative management test path and function verified against
-the Git index, the failed outcome and, when recognized, a fixed exception class.
+the Git index, the failed outcome and, when known, a fixed exception class and the
+number of the last line that ran inside the test function.
 Parameter IDs and values, assertion and exception text, captured output, local
 settings and tracebacks are never forwarded. The disposable pytest invocation
 disables the node-ID cache. An unverifiable location is omitted; if none can be
