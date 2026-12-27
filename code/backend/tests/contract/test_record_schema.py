@@ -8,7 +8,7 @@ from jsonschema import Draft202012Validator
 
 ROOT = Path(__file__).resolve().parents[4]
 NAME = "conversation-records.openapi.json"
-SOURCE = ROOT / "specs/118-conversation-records/contracts" / NAME
+SOURCE = ROOT / "specs/350-record-turn-latency/contracts" / NAME
 PUBLISHED = ROOT / "code/contracts" / NAME
 BASE = "/v1/conversation-records"
 
@@ -41,7 +41,7 @@ def test_published_contract_matches_approved_source():
 
 def test_versioned_workload_reads_are_not_an_audit_trail(contract):
     assert contract["openapi"] == "3.1.0"
-    assert contract["info"]["version"] == "1.0.0"
+    assert contract["info"]["version"] == "1.1.0"
     assert "never an audit trail" in contract["info"]["description"]
     assert contract["security"] == [{"managementWorkload": []}]
     assert contract["components"]["securitySchemes"]["managementWorkload"]["scheme"] == "bearer"
@@ -122,6 +122,20 @@ def test_record_rejects_content_identity_and_audit_fields(contract):
     assert not detail.is_valid({**VOICE, "runId": "run-1"})
     assert not detail.is_valid({**VOICE, "status": "active"})
     assert not detail.is_valid({**VOICE, "failedTurns": []})
+
+
+def test_latency_is_optional_and_a_kind_without_turns_is_null(contract):
+    turns = {"turns": 2, "estimated": 1, "p50Ms": 1314, "p95Ms": 2676}
+    detail = response_validator(contract, "/{id}")
+    detail.validate({**VOICE, "latency": {"audible": turns, "reply": None}})
+    for broken in (
+        {"audible": turns},
+        {"audible": {**turns, "turns": 0}, "reply": None},
+        {"audible": {**turns, "p99Ms": 5449}, "reply": None},
+        {"audible": {**turns, "p95Ms": 60001}, "reply": None},
+        {"audible": turns, "reply": None, "steps": 1},
+    ):
+        assert not detail.is_valid({**VOICE, "latency": broken})
 
 
 def test_text_and_live_projections_are_closed(contract):

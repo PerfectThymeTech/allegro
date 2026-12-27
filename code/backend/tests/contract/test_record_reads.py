@@ -1,6 +1,7 @@
 """Management reads through the composed runtime, without starting a conversation."""
 
 import asyncio
+from datetime import timedelta
 from unittest.mock import AsyncMock, Mock
 
 import httpx
@@ -10,19 +11,38 @@ from fastapi.testclient import TestClient
 
 from caller_runtime.adapters.record_repository import RecordRepository
 from caller_runtime.api import records
+from caller_runtime.domain.latency import Latency
 from caller_runtime.domain.records import Facts, Handover, Record, Revision, ToolCall
 from caller_runtime.observability import Telemetry
 from tests.contract.test_record_schema import BASE, START, response_validator
 from tests.contract.test_record_schema import contract as contract
 from tests.contract.test_route_inventory import runtime
 from tests.contract.test_status_endpoint import AUTH, Workload
+from tests.contract.test_text_endpoint import WORKLOAD
 from tests.integration.test_conversation import reviewed_runtime_options as reviewed_runtime_options
+from tests.integration.test_record_queries import seed, start
 from tests.record_doubles import RecordStore
 from tests.unit.test_admission import admission_case as admission_case
 from tests.unit.test_admission import authority_store as authority_store
 from tests.unit.test_admission import signed_test_permit as signed_test_permit
 
 RANGE = {"from": START, "to": "2027-01-01T00:00:00Z"}
+
+
+def read_latency(endpoint, key):
+    """The waits of the only conversation, the same in its record and in the list."""
+    client, headers = endpoint.client, WORKLOAD | {"Prefer": "turn-latency"}
+    client.portal.call(endpoint.runtime.records.flush)
+    url = "https://runtime.fixture.example" + BASE
+    record = client.get(f"{url}/{key}", headers=headers)
+    day = endpoint.clock.utc_now().replace(hour=0, minute=0, second=0, microsecond=0)
+    times = {"from": day, "to": day + timedelta(days=1)}
+    params = {k: v.isoformat().replace("+00:00", "Z") for k, v in times.items()}
+    listed = client.get(url, params=params, headers=headers)
+    assert (record.status_code, listed.status_code) == (200, 200)
+    [row] = listed.json()["items"]
+    assert (row["id"], row["latency"]) == (key, record.json()["latency"])
+    return row["latency"]
 
 
 @pytest.fixture
@@ -96,9 +116,10 @@ def test_disabled_reads_preserve_auth_without_store_or_record_telemetry(
                 (BASE + "/live", {}),
                 (BASE + "/c1", {}),
             ):
-                check_error(
-                    client.get(path, params=params, headers=AUTH), 503, "records_unavailable"
-                )
+                for headers in (AUTH, AUTH | {"Prefer": "turn-latency"}):
+                    check_error(
+                        client.get(path, params=params, headers=headers), 503, "records_unavailable"
+                    )
         composed._container_factory.assert_not_awaited()
         assert not telemetry.events and not telemetry.spans
         metrics.record_duration.assert_not_called()
@@ -183,6 +204,41 @@ def test_list_all_filters_and_detail_match_contract(endpoint, contract):
     store.clock.advance(2_592_000)
     check_error(client.get(BASE + "/c1", headers=AUTH), 404, "record_not_found")
     assert client.get(BASE, params=RANGE, headers=AUTH).json()["items"] == []
+
+
+@pytest.mark.parametrize(
+    "prefer", ["turn-latency", "Turn-Latency", "respond-async, turn-latency ,wait=5"]
+)
+def test_latency_is_returned_only_when_asked_for(endpoint, contract, prefer):
+    client, store, _ = endpoint
+    timed = start(store, "timed")
+    for wait_ms in (800, 900, 70_000):
+        timed = timed.add_latency(Latency.of("audible", wait_ms, estimated=wait_ms == 900))
+    asyncio.run(seed(store, timed))
+
+    def read(path, params, **headers):
+        response = client.get(path, params=params, headers=AUTH | headers)
+        assert response.status_code == 200
+        return response.json()
+
+    reads = [("", RANGE), ("/timed", {}), ("/c1", {}), ("/live", {})]
+    plain = [read(BASE + suffix, params) for suffix, params in reads]
+    assert "latency" not in str(plain)
+    others = [read(BASE + suffix, params, Prefer="respond-async") for suffix, params in reads]
+    assert others == plain
+    page, detail, older, live = [
+        read(BASE + suffix, params, Prefer=prefer) for suffix, params in reads
+    ]
+    for suffix, result in (("", page), ("/{id}", detail), ("/{id}", older)):
+        response_validator(contract, suffix).validate(result)
+    assert live == plain[-1]
+    assert {row["id"]: row for row in page["items"]} == {"timed": detail, "c1": older}
+    # A record without timed turns has no zeros.
+    assert older == plain[2] | {"latency": {"audible": None, "reply": None}}
+    waits = detail["latency"]["audible"]
+    assert detail == plain[1] | {"latency": {"audible": waits, "reply": None}}
+    assert (waits["turns"], waits["estimated"], waits["p95Ms"]) == (3, 1, 60_000)
+    assert waits["p50Ms"] == pytest.approx(900, rel=0.1)
 
 
 @pytest.mark.parametrize("path,params", [(BASE, RANGE), (BASE + "/c1", {})])

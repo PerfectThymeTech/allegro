@@ -2,8 +2,8 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Allegro runtime conversation records",
-    "version": "1.0.0",
-    "description": "HTTPS, management workload only. Content-free operational records can be dropped, truncated or expired; never an audit trail. All responses use Cache-Control: no-store. Unknown, malformed or repeated parameters return 400. No partial results. Times are UTC. Filters are exact and conjunctive, all origins by default. Timing and channel switching are future minor versions."
+    "version": "1.1.0",
+    "description": "HTTPS, management workload only. Content-free operational records can be dropped, truncated or expired; never an audit trail. All responses use Cache-Control: no-store. Unknown, malformed or repeated parameters return 400. No partial results. Times are UTC. Filters are exact and conjunctive, all origins by default. Latency of turns is returned only for `Prefer: turn-latency` (since 1.1.0). Channel switching is a future minor version."
   },
   "security": [{"managementWorkload": []}],
   "paths": {
@@ -18,7 +18,8 @@
           {"$ref": "#/components/parameters/Revision"}, {"$ref": "#/components/parameters/Agent"},
           {"$ref": "#/components/parameters/Tool"}, {"$ref": "#/components/parameters/RecordId"},
           {"name": "pageSize", "in": "query", "schema": {"type": "integer", "minimum": 1, "maximum": 100, "default": 100}},
-          {"name": "continuationToken", "in": "query", "schema": {"$ref": "#/components/schemas/Cursor"}}
+          {"name": "continuationToken", "in": "query", "schema": {"$ref": "#/components/schemas/Cursor"}},
+          {"$ref": "#/components/parameters/Prefer"}
         ],
         "responses": {
           "200": {"description": "One page", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Page"}}}},
@@ -39,7 +40,8 @@
           {"$ref": "#/components/parameters/Outcome"}, {"$ref": "#/components/parameters/Community"},
           {"$ref": "#/components/parameters/Revision"}, {"$ref": "#/components/parameters/Agent"},
           {"$ref": "#/components/parameters/Tool"}, {"$ref": "#/components/parameters/RecordId"},
-          {"name": "bucket", "in": "query", "required": true, "schema": {"$ref": "#/components/schemas/BucketSize"}}
+          {"name": "bucket", "in": "query", "required": true, "schema": {"$ref": "#/components/schemas/BucketSize"}},
+          {"$ref": "#/components/parameters/Prefer"}
         ],
         "responses": {
           "200": {"description": "Buckets and range", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Aggregates"}}}},
@@ -66,7 +68,10 @@
     "/v1/conversation-records/{id}": {
       "get": {
         "operationId": "getConversationRecord",
-        "parameters": [{"name": "id", "in": "path", "required": true, "schema": {"$ref": "#/components/schemas/Id"}}],
+        "parameters": [
+          {"name": "id", "in": "path", "required": true, "schema": {"$ref": "#/components/schemas/Id"}},
+          {"$ref": "#/components/parameters/Prefer"}
+        ],
         "responses": {
           "200": {"description": "Full retained record", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Record"}}}},
           "400": {"$ref": "#/components/responses/Invalid"},
@@ -83,6 +88,11 @@
       "managementWorkload": {"type": "http", "scheme": "bearer", "description": "Same verified management workload and role as GET /v1/status. No user token, cookie or conversation permit."}
     },
     "parameters": {
+      "Prefer": {
+        "name": "Prefer", "in": "header", "required": false, "example": "turn-latency",
+        "description": "Send `turn-latency` to get `latency`. Without it, the response has the same fields as in 1.0.0. Other preferences are ignored. Runtimes before 1.1.0 ignore this one too, so a missing `latency` means that the runtime can't report it.",
+        "schema": {"type": "string"}
+      },
       "From": {"name": "from", "in": "query", "required": true, "schema": {"$ref": "#/components/schemas/Time"}},
       "To": {"name": "to", "in": "query", "required": true, "schema": {"$ref": "#/components/schemas/Time"}},
       "Origin": {"name": "origin", "in": "query", "schema": {"$ref": "#/components/schemas/Origin"}},
@@ -157,6 +167,51 @@
         "$ref": "#/components/schemas/Position", "unevaluatedProperties": false,
         "required": ["elapsedSeconds"], "properties": {"elapsedSeconds": {"type": "number", "minimum": 0}}
       },
+      "TurnMilliseconds": {
+        "type": "integer", "minimum": 0, "maximum": 60000,
+        "description": "Nearest-rank percentile over completed turns, from a histogram with fixed steps. At most 10 percent off when the exact value is from 100 to 60000. Longer waits count as 60000. Waits under 100 are reported as 50."
+      },
+      "TurnLatency": {
+        "type": "object", "additionalProperties": false,
+        "description": "Turns of one kind in one conversation.",
+        "required": ["turns", "estimated", "p50Ms", "p95Ms"],
+        "properties": {
+          "turns": {"type": "integer", "minimum": 1, "description": "Completed turns. Interrupted and failed turns do not count."},
+          "estimated": {"type": "integer", "minimum": 0, "description": "How many of `turns` have an estimated start."},
+          "p50Ms": {"$ref": "#/components/schemas/TurnMilliseconds"},
+          "p95Ms": {"$ref": "#/components/schemas/TurnMilliseconds"}
+        }
+      },
+      "TotalTurnLatency": {
+        "type": "object", "additionalProperties": false,
+        "description": "Turns of one kind in all matching conversations. Computed over turns, never averaged.",
+        "required": ["turns", "estimated", "p50Ms", "p95Ms", "p99Ms"],
+        "properties": {
+          "turns": {"type": "integer", "minimum": 1, "description": "Completed turns. Interrupted and failed turns do not count."},
+          "estimated": {"type": "integer", "minimum": 0, "description": "How many of `turns` have an estimated start."},
+          "p50Ms": {"$ref": "#/components/schemas/TurnMilliseconds"},
+          "p95Ms": {"$ref": "#/components/schemas/TurnMilliseconds"},
+          "p99Ms": {"$ref": "#/components/schemas/TurnMilliseconds"}
+        }
+      },
+      "Latency": {
+        "type": "object", "additionalProperties": false,
+        "description": "Only for `Prefer: turn-latency`. `audible`: voice, caller stops to first audio. `reply`: text, reply time. Null, never zero, without timed turns and in records from before 1.1.0.",
+        "required": ["audible", "reply"],
+        "properties": {
+          "audible": {"anyOf": [{"$ref": "#/components/schemas/TurnLatency"}, {"type": "null"}]},
+          "reply": {"anyOf": [{"$ref": "#/components/schemas/TurnLatency"}, {"type": "null"}]}
+        }
+      },
+      "TotalLatency": {
+        "type": "object", "additionalProperties": false,
+        "description": "Only for `Prefer: turn-latency`. Same kinds as in a record. Null without timed turns. Records without timing add nothing and are not counted separately.",
+        "required": ["audible", "reply"],
+        "properties": {
+          "audible": {"anyOf": [{"$ref": "#/components/schemas/TotalTurnLatency"}, {"type": "null"}]},
+          "reply": {"anyOf": [{"$ref": "#/components/schemas/TotalTurnLatency"}, {"type": "null"}]}
+        }
+      },
       "Record": {
         "$ref": "#/components/schemas/Position", "unevaluatedProperties": false,
         "description": "At most 256 detail rows across all arrays and 32768 bytes including storage metadata. Counters survive truncation. End fields absent while active. Operational metadata only, not an audit trail.",
@@ -182,6 +237,7 @@
           "handoverCount": {"$ref": "#/components/schemas/Count"},
           "toolCallCount": {"$ref": "#/components/schemas/Count"},
           "interruptCount": {"$ref": "#/components/schemas/Count"},
+          "latency": {"$ref": "#/components/schemas/Latency"},
           "switchCount": {"const": 0},
           "failedTurnCount": {"$ref": "#/components/schemas/Count"},
           "reopenCount": {"$ref": "#/components/schemas/Count"},
@@ -231,7 +287,8 @@
           "switches": {"$ref": "#/components/schemas/Count"},
           "byOutcome": {"type": "object", "propertyNames": {"$ref": "#/components/schemas/Outcome"}, "additionalProperties": {"$ref": "#/components/schemas/Count"}},
           "byFirstCommunity": {"type": "object", "propertyNames": {"$ref": "#/components/schemas/Id"}, "additionalProperties": {"$ref": "#/components/schemas/Count"}},
-          "interrupts": {"$ref": "#/components/schemas/Count"}
+          "interrupts": {"$ref": "#/components/schemas/Count"},
+          "latency": {"$ref": "#/components/schemas/TotalLatency"}
         }
       },
       "Bucket": {
