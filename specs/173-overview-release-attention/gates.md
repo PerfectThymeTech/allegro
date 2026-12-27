@@ -11,7 +11,7 @@ analyze_passes: 3
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: in-progress
+implement: done
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -82,3 +82,5 @@ as a person's answer or approval.
 - 2026-12-27 — scope compared before T003: issue 173, the approved design at eb5dc24 and the diff with T001 and T002 are unchanged in scope. T003 adds only the planned journey, plus the longer connection timeout of the test server in code/tools/scripts/smoke.py, copied from #442 as asked in that comment; it changes the test host only
 - 2026-12-27 — T003 done: the journey passes in both themes. Without the product code of T001 and T002 the 4 extended cases fail because the Release card is missing. All 9 browser tests of the Overview and its figures pass, ci.py check passes and the management half of ci.py quick passes with 1957 passed and 9 skipped. The backend half runs only in CI, as asked in the resume comment. tests/editor_app.py needed no change: its synthetic drafts and its status answers already give the draft reads and the missing or recent voice call. The tester's view is checked on the host without synthetic drafts, because the other one admits only editors
 - 2026-12-27 — compared the cards with the issue images in both themes: same order, badges, rows and buttons. Known differences: wording and button names follow the acceptance criteria, the lines of approval and the quality gate belong to other issues, both items share the warning icon, and the warning text of the checks keeps the normal text color
+- 2026-12-27 — scope compared after T003: issue 173, the approved design at eb5dc24 and the full diff against main are unchanged in scope. The diff holds the two cards, their state and item module, their tests and documents, and the two lines of the test server taken over from #442 on request; no new endpoint, storage, setting or permission
+- 2026-12-27 — implementation complete
