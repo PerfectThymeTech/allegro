@@ -7,7 +7,7 @@ clarify_rounds: 0
 plan: done
 tasks: done
 analyze: in-progress
-analyze_passes: 3
+analyze_passes: 4
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -54,3 +54,5 @@ as a person's answer or approval.
 - 2026-12-27 — plan and tasks corrected: the check takes the ID and version together or neither, so the request of the Overview stays valid and its code unedited; publish still requires the ID. Rejected: both required for every caller, which would give the Overview one more read and a false error when the draft changes in between. A search of the code found two callers of the check, Releases and the Overview, and one of publish, Releases.
 - 2026-12-27 — analyze pass 3, complete: 1 finding. F3 (MEDIUM), tasks.md T001: today the access check refuses the two query fields with 403, so the stated failure of 200 for draft B can't be observed that way.
 - 2026-12-27 — agent decision Q4 (F3, MEDIUM): T001 states the failure that the code really gives, 403 instead of 409; otherwise the reproducer would fail for another reason than the approved one.
+- 2026-12-27 — analyze pass 4, complete: 1 finding. F4 (LOW), spec.md, security fact: it said that no new request is allowed, but the check accepts two fields that it refuses today.
+- 2026-12-27 — agent decision Q5 (F4, LOW): the security fact now says that the two fields only narrow what the check answers. Wording only: no requirement, scope value or answer changes, so clarify and plan stay valid.

@@ -28,7 +28,7 @@ update names the item that was refused.
     "interface": {"value": "yes", "fact": "The private check request can name the shown draft and its version, the publish request must name the draft, and a refused update also returns item names."},
     "data": {"value": "no", "fact": "No stored field or format changes."},
     "access": {"value": "no", "fact": "Sign-in, roles and ownership checks stay the same; an editor still reaches only their own draft here."},
-    "security": {"value": "no", "fact": "No trust boundary changes; the server refuses more requests than before and allows no new ones."},
+    "security": {"value": "no", "fact": "No trust boundary changes. The two new fields of the check only narrow what it answers, and publish refuses more than before."},
     "privacy": {"value": "no", "fact": "The names come from the editor's own update and from live, which editors can already read; none is logged."},
     "breaking": {"value": "no", "fact": "Only the console's own pages use these private requests, and they are deployed together. Releases checks and publishes; the Overview only reads the check, and its request stays valid as it is. Drafts exist only in the test host."},
     "destructive": {"value": "no", "fact": "Nothing is deleted or overwritten."},
