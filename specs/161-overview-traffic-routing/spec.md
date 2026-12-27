@@ -36,6 +36,19 @@ Visual decision: both cards form the second row of the Overview, the chart two c
 
 Diagram decision: not required
 
+## Clarifications
+
+### Session 2026-12-27
+
+Decided by Copilot under the [standing instruction](https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685),
+not a personal decision of @marvinbuss, in
+[this reply](https://github.com/PerfectThymeTech/allegro/pull/417#issuecomment-8109597164).
+
+- Q: Q1: In "Where calls go", how should we count a conversation that a community handed back to routing without answering, and that the Routing agent then ended with a goodbye? → A: Use the totals as they are, without a second read. It counts in both rows, and the guide says so in one sentence.
+
+The same reply asks for incomplete reads (FR-009), renamed communities (FR-004) and a role
+lost during a read (FR-011) to be handled and tested.
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - See when conversations take place (Priority: P2)
@@ -111,7 +124,8 @@ Acceptance scenarios: new cases for loading, failure and access
   and text still shows.
 - A failed or partial read is never shown as "No conversations in this period".
 - A conversation is handed to a community, returns to routing without an answer and
-  the Routing agent says goodbye: open, see Q1 in [questions.md](questions.md).
+  the Routing agent says goodbye: it counts for that community and as "Ended at
+  routing". The rows still add up to 100 %.
 
 ## Requirements *(mandatory)*
 
@@ -128,24 +142,27 @@ Acceptance scenarios: new cases for loading, failure and access
 - **FR-004**: **Where calls go** MUST list the four published communities that
   received the most conversations, then "Other communities" when others received any,
   then "Ended at routing". Communities that the published revision no longer has MUST
-  count under "Other communities" and never by name or identifier.
+  count under "Other communities" and never by name or identifier. A renamed community
+  keeps its conversations and shows its published name.
 - **FR-005**: A conversation MUST count for the first community it was handed to after
   routing, as soon as it gets there. One that ended before that MUST NOT count, unless
   the Routing agent said goodbye itself; then it counts as "Ended at routing". A short
-  note under the list MUST say this.
-- **FR-006**: Each row MUST show its share of all rows in whole percent, rounded so
-  that the rows add up to 100 %.
+  note under the list MUST say this. A conversation that a community handed back
+  unanswered and that then ended at routing counts in both rows; the documentation MUST
+  say so in one sentence.
+- **FR-006**: Each row MUST show its share of the sum of all rows in whole percent,
+  rounded so that the rows add up to 100 %.
 - **FR-007**: Without data the cards MUST say "No conversations in this period" and
   "No routed conversations in this period".
 - **FR-008**: While a new range loads, the cards MUST NOT show values of another
   range. A late result for a range that is no longer selected MUST be dropped.
-- **FR-009**: When the values can't be read, the cards MUST say "Traffic data
-  unavailable" and "Routing data unavailable" with **Retry**. A failure MUST NOT affect
+- **FR-009**: When the values can't be read or are incomplete, the cards MUST say "Traffic
+  data unavailable" and "Routing data unavailable" with **Retry**, never zero. A failure MUST NOT affect
   the rest of the Overview.
 - **FR-010**: While the page is open and visible, both cards MUST refresh together with
   the cards of #148, from the same result, without moving focus or announcing it.
 - **FR-011**: Every read MUST check the editor or tester role on the server. Any other
-  user MUST get no data. Only counts, shares and community names may reach the browser.
+  user, also one who loses the role during a read, MUST get no data. Only counts, shares and community names may reach the browser.
   Logs MUST hold only range, outcome and duration.
 - **FR-012**: To a screen reader the chart MUST have a summary with the peak and a
   table with every point, and each row of the list MUST read as name and percent. Both

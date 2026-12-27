@@ -2,7 +2,7 @@
 feature: 161-overview-traffic-routing
 gate: clarify
 round: 1
-status: open
+status: answered
 presentation_id: P161-1
 ---
 
@@ -38,6 +38,10 @@ Billing 55 %, Support 27 %, Ended at routing 18 % instead of 60 %, 30 % and 10 %
 | A | Use the totals as they are. The conversation counts in both rows, and the documentation says so |
 | B | Count it only for its first community. Exact, but needs one more read of the totals for each range, at most once a minute |
 | Short | Provide a different short answer (up to 5 words) |
+
+**Answer:** A, in [this reply](https://github.com/PerfectThymeTech/allegro/pull/417#issuecomment-8109597164).
+Decided by Copilot under the [standing instruction](https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685),
+not a personal decision of @marvinbuss.
 
 Depends on: none. Covers: [FR-005](spec.md#functional-requirements) and FR-006.
 Scope, premises and consequences: only **Where calls go**. Both options leave the runtime

@@ -12,7 +12,7 @@
 ## Requirement Completeness
 
 - [x] No [NEEDS CLARIFICATION] markers remain
-- [ ] Requirements are testable and unambiguous (open: Q1)
+- [x] Requirements are testable and unambiguous
 - [x] Success criteria are measurable
 - [x] Success criteria are technology-agnostic (no implementation details)
 - [x] All acceptance scenarios are defined
@@ -29,4 +29,4 @@
 
 ## Notes
 
-- One edge case waits for Q1 in [questions.md](../questions.md); it decides how FR-005 counts it.
+- Q1 is answered: such a conversation counts in both rows (FR-005).

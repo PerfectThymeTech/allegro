@@ -1,9 +1,9 @@
 ---
 feature: 161-overview-traffic-routing
 issue: 161
-awaiting: human
-clarify: pending
-clarify_rounds: 0
+awaiting: agent
+clarify: passed
+clarify_rounds: 1
 plan: pending
 tasks: pending
 analyze: pending
@@ -45,3 +45,6 @@ as a person's answer or approval.
 - 2026-12-27 — scope: compared issue 161 with the spec and the current Overview; interaction and access apply, nothing dropped
 - 2026-12-27 — agent decision (visual): second row, chart two columns and list one, as in the issue images; the issue text wins where they differ
 - 2026-12-27 — clarify round 1: 1 question(s) posted
+- 2026-12-27 — resumed for the reply to P161-1: issue 161, its linked authority and the diff are unchanged in scope; main brings 401 (Releases), which does not touch the Overview
+- 2026-12-27 — clarify round 1: 1 answered, 0 deferred; Q1 option A (use the totals, count in both rows, no second read), given in https://github.com/PerfectThymeTech/allegro/pull/417#issuecomment-8109597164; decided by Copilot under the standing instruction (https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685), not a personal decision of the maintainer
+- 2026-12-27 — clarify passed after 1 round(s); fresh scan found no remaining questions. Incomplete reads, renamed communities and a role lost during a read, all named in the same reply, are now explicit in FR-009, FR-004 and FR-011
