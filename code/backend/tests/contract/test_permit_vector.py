@@ -79,6 +79,12 @@ def test_a_permit_may_name_the_revision_of_its_test(mode):
     assert legacy.revision is None and "revision" not in legacy.model_dump(by_alias=True)
 
 
+@pytest.mark.parametrize("change", CONTRACT["RUN_REVISIONS"])
+def test_a_text_permit_of_a_run_may_name_its_frozen_copy(change):
+    permit = verified(change).model_dump(by_alias=True)
+    assert {name: permit[name] for name in change} == change
+
+
 @pytest.mark.parametrize("change", CONTRACT["REFUSED_REVISIONS"])
 def test_any_other_revision_claim_is_refused(change):
     with pytest.raises(PermissionError, match="invalid_test_permit"):
