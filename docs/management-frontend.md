@@ -863,7 +863,8 @@ the middle and keeps the zoom. A card that shows at least a part of itself stays
 #### Layout and focus
 
 The page fills the window without scrolling. From 960 px the inspector stays beside the canvas;
-below that it is a drawer that opens for a selection or with **Tools**. The drawer takes
+below that it is a drawer that opens for a selection, and **Tools** in the studio bar opens the
+dialog for tools and connections. The drawer takes
 the focus and pauses interaction with the canvas and outline, while the studio bar remains
 available. Esc or **Close inspector** returns focus to the control that opened the drawer. Every
 group and card is focusable, and Enter or Space opens its settings.
@@ -919,8 +920,11 @@ Only the v2 shell uses `pages/studio_inspector/`; the legacy page keeps its form
 | `__init__.py` | Header, tabs and bottom line for agents and communities |
 | `instructions.py`, `handovers.py`, `tools.py`, `history.py` | One agent tab each, so that a tab can be replaced on its own |
 | `community.py` | The community tabs |
+| `manage_tools.py` | The dialog with the unchanged Tools section of `pages/tools.py` |
 | `state/inspector.py` | Open tabs, header text and labels |
 | `state/agent_history.py` | The history rows of the selected agent |
+| `state/agent_tools.py` | The tool rows of the selected agent and their edits |
+| `services/agent_tools.py` | The state of a tool, by the rules that `CapabilityPolicy` applies to a call |
 
 The controls call the actions of the configuration editor, and the rules stay in
 `services/graph_view.py`. `services/handover_rows.py` decides which handovers an agent has, why, and
@@ -951,6 +955,16 @@ handovers. Each call checks editor access and returns up to ten revision numbers
 names, never prompt text or account IDs; pass its `next` as `before` for older ones. If a revision
 is missing, it answers 503 instead of a partial history. See the
 [contract](../specs/150-studio-inspector-tabs/contracts/agent-history.md).
+
+`GET /v2/agents/{id}/blocked-tools` (`api/agent_tools.py`) is read-only too, and only the v2 shell
+mounts it. It returns what the permission record blocks: the identifiers of tools and connections,
+which are blocked for every agent, and the blocked actions of this agent. Each call checks editor
+access. If the record can't be read, it answers 503 and the tab shows **State unknown**. See the
+[contract](../specs/165-studio-tools-tab/contracts/blocked-tools.md).
+
+The composition sets `EditorServices.v2` for the v2 shell. Only then must input
+constraints be a valid JSON Schema, and only then does a tool that left the reviewed catalog still
+show. The legacy page runs without it and behaves as before.
 
 ## Settings Page
 

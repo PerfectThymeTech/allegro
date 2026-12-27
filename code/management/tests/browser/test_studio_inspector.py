@@ -93,7 +93,9 @@ def test_header_and_tabs_offer_every_control_of_todays_agent_form(studio: Page):
     expect(rows.get_by_text("Locked", exact=True)).to_have_count(2)
     expect(handovers.get_by_role("button", name=ADD_TARGET, exact=True)).to_be_visible()
     tools = open_tab(studio, "Tools")
-    expect(tools.get_by_role("checkbox").first).to_be_visible()
+    tool_button(studio).click()
+    expect(tools.get_by_role("checkbox", name="lookup", exact=True)).to_be_checked()
+    expect(tools.get_by_role("button", name="Remove from agent", exact=True)).to_be_visible()
     expect(tools.get_by_role("button", name="Apply constraints", exact=True)).to_be_visible()
 
     node(studio, "a-agent-welcome").click()
@@ -161,7 +163,7 @@ def test_delete_asks_first_and_then_closes_the_inspector(studio: Page):
     dialog.get_by_role("button", name="Delete agent", exact=True).click()
     expect(node(studio, "a-agent-peer")).to_have_count(0)
     expect(
-        inspector(studio).get_by_role("heading", name="MCP connections", exact=True)
+        inspector(studio).get_by_role("button", name="Manage tools and connections", exact=True)
     ).to_be_visible()
 
     node(studio, "a-agent-alpha").click()
@@ -188,6 +190,7 @@ def test_unapplied_input_survives_a_tab_change_but_not_another_agent(studio: Pag
     open_tab(studio, "Handovers")
     expect(prompt).to_be_hidden()
     open_tab(studio, "Tools")
+    tool_button(studio).click()
     applied = constraints.input_value()
     constraints.fill('{"unapplied": true}')
     open_tab(studio, "Instructions")
@@ -212,6 +215,7 @@ def test_unapplied_input_survives_a_tab_change_but_not_another_agent(studio: Pag
     edits = [frame for frame in sent if "edit_agent" in frame]
     assert 1 <= len(edits) < len("Typed just before the change")
     open_tab(studio, "Tools")
+    tool_button(studio).click()
     expect(constraints).to_have_value(applied)
 
 
@@ -298,7 +302,7 @@ def test_deleting_a_community_asks_first_and_closes_the_inspector(studio: Page):
     dialog.get_by_role("button", name="Delete community", exact=True).click()
     expect(node(studio, "c-community-alpha")).to_have_count(0)
     expect(
-        inspector(studio).get_by_role("heading", name="MCP connections", exact=True)
+        inspector(studio).get_by_role("button", name="Manage tools and connections", exact=True)
     ).to_be_visible()
 
 
@@ -313,9 +317,233 @@ def test_a_default_community_says_it_is_fixed_and_has_no_switch(studio: Page):
     expect(panel.get_by_role("button", name="Delete community", exact=True)).to_have_count(0)
 
 
-def set_history_fault(host: dict, agent_id: str, **fault) -> None:
+def tool_rows(page: Page) -> Locator:
+    return inspector(page).get_by_role("list", name="Tools of this agent").get_by_role("listitem")
+
+
+def tool_button(page: Page) -> Locator:
+    return tool_rows(page).get_by_role("button", name="Public lookup")
+
+
+def tool_agent(name: str, **assignment) -> dict:
+    """An agent of its own for a test whose publication blocks a tool for good."""
+    graph = inspector_graph()
+    alpha = next(agent for agent in graph["agents"] if agent["agentId"] == "agent-alpha")
+    identifier = f"agent-{name.lower()}"
+    given = [
+        {**item, "agentId": identifier} | assignment for item in alpha["capabilityAssignments"]
+    ]
+    agent = {**graph["agents"][-1], "agentId": identifier, "name": name}
+    graph["agents"].append(agent | {"capabilityAssignments": given})
+    return graph
+
+
+def limit_tool(page: Page, constraints: str) -> None:
+    inspector(page).get_by_label("Input constraints", exact=True).fill(constraints)
+    inspector(page).get_by_role("button", name="Apply constraints", exact=True).click()
+
+
+def test_the_tools_tab_says_which_tools_an_agent_has_and_whether_they_work(
+    studio: Page, inspector_host
+):
+    set_history_fault(inspector_host, "agent-alpha", "blocked-tools", delay=4)
+    try:
+        node(studio, "a-agent-alpha").click()
+        tools = open_tab(studio, "Tools")
+        reading = tools.get_by_role("status")
+        expect(reading).to_have_text("Reading the states of the tools…")
+        expect(tool_rows(studio)).to_have_count(1)
+        expect(tool_rows(studio)).to_contain_text(re.compile("Checking$"))
+        expect(tool_rows(studio)).to_contain_text(
+            re.compile("Public lookup.*read only · Reviewed connection.*Reviewed$"), timeout=10_000
+        )
+        expect(reading).to_have_text("")
+    finally:
+        set_history_fault(inspector_host, "agent-alpha", "blocked-tools")
+    node(studio, "a-agent-peer").click()
+    expect(tools.get_by_text("This agent has no tools yet.", exact=True)).to_be_visible()
+    node(studio, "a-agent-welcome").click()
+    expect(tools).to_have_text("Pre-defined agents can't use tools.")
+
+
+def test_unreadable_states_say_so_and_leave_editing_alone(studio: Page, inspector_host):
+    set_history_fault(inspector_host, "agent-alpha", "blocked-tools", fail=True)
+    try:
+        node(studio, "a-agent-alpha").click()
+        tools = open_tab(studio, "Tools")
+        expect(tools.get_by_role("alert")).to_contain_text("couldn't be read")
+        expect(tool_rows(studio)).to_contain_text("State unknown")
+        tool_button(studio).click()
+        limit_tool(studio, '{"type": "object"}')
+        expect(inspector(studio).get_by_text("Changed in draft", exact=True)).to_be_visible()
+        tool_button(studio).click()
+    finally:
+        set_history_fault(inspector_host, "agent-alpha", "blocked-tools")
+    tools.get_by_role("button", name="Retry", exact=True).click()
+    expect(tool_rows(studio)).to_contain_text(re.compile("Reviewed$"))
+    expect(tools.get_by_role("alert")).to_have_count(0)
+
+
+def test_a_publication_that_blocks_a_tool_shows_in_its_row(browser: Browser, inspector_host):
+    publish_graph(inspector_host, tool_agent("Spent"), EDITOR)
+    context, page = signed_in(browser, inspector_host, user=EDITOR, target="/studio")
+    try:
+        page.set_viewport_size({"width": 1440, "height": 900})
+        node(page, "a-agent-spent").click()
+        tools = open_tab(page, "Tools")
+        expect(tool_button(page)).to_contain_text(re.compile("Reviewed$"))
+        tool_button(page).click()
+        expect(tools.get_by_role("note", name="Warning")).to_contain_text("for good")
+        limit_tool(page, '{"type": "object", "maxProperties": 1}')
+        publish(page)
+        expect(tool_button(page)).to_contain_text(re.compile("Blocked$"))
+        expect(tools.get_by_text("blocked action: lookup")).to_be_visible()
+    finally:
+        context.close()
+
+
+def test_an_open_tool_refuses_the_last_action_and_invalid_constraints(studio: Page):
+    node(studio, "a-agent-alpha").click()
+    tools = open_tab(studio, "Tools")
+    tool_button(studio).click()
+    action = tools.get_by_role("checkbox", name="lookup", exact=True)
+    action.click()
+    expect(tools.get_by_role("status").filter(has_text="Remove the tool instead")).to_be_visible()
+    expect(action).to_be_checked()
+    expect(tools.get_by_text("Each call checks its input")).to_be_visible()
+    limits = tools.get_by_label("Input constraints", exact=True)
+    limit_tool(studio, '{"type": "no-such-type"}')
+    expect(tools.get_by_role("alert").filter(has_text="valid JSON Schema")).to_be_visible()
+    expect(limits).to_have_value('{"type": "no-such-type"}')
+    expect(inspector(studio).get_by_text("Changed in draft", exact=True)).to_have_count(0)
+    limit_tool(studio, '{"type":"object"}')
+    expect(limits).to_have_value('{"type": "object"}')
+    expect(inspector(studio).get_by_text("Changed in draft", exact=True)).to_be_visible()
+
+    # Another selection closes the row.
+    node(studio, "a-agent-third").click()
+    expect(tools.get_by_text("This agent has no tools yet.", exact=True)).to_be_visible()
+    node(studio, "a-agent-alpha").click()
+    expect(tool_button(studio)).to_have_attribute("aria-expanded", "false")
+    tool_button(studio).click()
+    tools.get_by_role("button", name="Remove from agent", exact=True).click()
+    expect(tool_rows(studio)).to_have_count(0)
+
+
+def test_adding_a_reviewed_tool_opens_its_row(studio: Page):
+    node(studio, "a-agent-alpha").click()
+    tools = open_tab(studio, "Tools")
+    add = tools.get_by_role("button", name="Add a reviewed tool", exact=True)
+    offered = tools.get_by_role("list", name="Reviewed tools").get_by_role("listitem")
+    tool_button(studio).click()
+    tools.get_by_role("button", name="Remove from agent", exact=True).click()
+    expect(tool_rows(studio)).to_have_count(0)
+    expect(add).to_be_focused()
+
+    add.click()
+    find = tools.get_by_label("Filter tools", exact=True)
+    expect(find).to_be_focused()
+    expect(offered).to_have_count(3)
+    find.fill("remote")
+    expect(offered).to_have_count(1)
+    remote = offered.get_by_role("button", name="Remote")
+    expect(remote).to_have_attribute("aria-disabled", "true")
+    expect(remote).to_contain_text("Add the connection Second connection first.")
+    remote.dispatch_event("click")
+    find.fill("lookup")
+    # A single action needs no question.
+    offered.get_by_role("button", name=re.compile("^Public lookup")).click()
+    expect(tool_button(studio)).to_be_focused()
+    expect(tool_button(studio)).to_have_attribute("aria-expanded", "true")
+    expect(tools.get_by_role("checkbox", name="lookup", exact=True)).to_be_checked()
+    expect(tool_rows(studio)).to_have_count(1)
+
+    # Several actions: the editor chooses, and another selection drops the question.
+    question = tools.get_by_role("group", name="Records", exact=True)
+    for agent in ("alpha", "third"):
+        node(studio, f"a-agent-{agent}").click()
+        expect(question).to_have_count(0)
+        add.click()
+        offered.get_by_role("button", name="Records").click()
+        expect(question).to_be_focused()
+    question.get_by_role("checkbox", name="record-1", exact=True).click()
+    expect(tool_rows(studio)).to_have_count(1)
+    expect(tools.get_by_role("checkbox", name="record-1", exact=True)).to_be_checked()
+    other = tools.get_by_role("checkbox", name="record-2", exact=True)
+    expect(other).not_to_be_checked()
+    expect(other).to_be_enabled()
+
+    # A tool that is off gets no other action.
+    tools.get_by_role("button", name="Manage tools and connections", exact=True).click()
+    dialog = studio.get_by_role("dialog", name="Manage tools and connections", exact=True)
+    records = dialog.get_by_role("group", name="Tool Records", exact=True)
+    records.get_by_label("Enabled", exact=True).click()
+    studio.keyboard.press("Escape")
+    expect(dialog).to_have_count(0)
+    expect(other).to_be_disabled()
+    expect(tools.get_by_role("checkbox", name="record-1", exact=True)).to_be_enabled()
+    expect(
+        tools.get_by_role("group", name="Permitted actions", exact=True)
+    ).to_have_accessible_description(re.compile("^The tool and its connection must be on"))
+
+
+def test_the_dialog_manages_the_tools_and_connections_of_all_agents(studio: Page):
+    manage = inspector(studio).get_by_role(
+        "button", name="Manage tools and connections", exact=True
+    )
+    dialog = studio.get_by_role("dialog", name="Manage tools and connections", exact=True)
+    expect(inspector(studio).get_by_text("Select an agent or a community")).to_be_visible()
+    expect(studio.get_by_test_id("tools-section")).to_have_count(0)
+    manage.click()
+    expect(dialog.get_by_role("note", name="Warning")).to_contain_text("for good")
+    dialog.get_by_role("button", name="Close", exact=True).click()
+    expect(manage).to_be_focused()
+
+    node(studio, "a-agent-alpha").click()
+    tools = open_tab(studio, "Tools")
+    expect(tool_button(studio)).to_contain_text(re.compile("Reviewed$"))
+    manage.click()
+    tool = dialog.get_by_role("group", name="Tool Public lookup", exact=True)
+    expect(tool.get_by_role("button", name="Remove tool", exact=True)).to_be_visible()
+    for name in ("Reviewed MCP connection", "Reviewed tool"):
+        expect(dialog.get_by_label(name, exact=True)).to_be_visible()
+    for name in ("Add MCP connection", "Add tool"):
+        expect(dialog.get_by_role("button", name=name, exact=True)).to_be_visible()
+    connection = dialog.get_by_role("group", name="MCP connection Reviewed connection")
+    connection.get_by_label("Enabled", exact=True).click()
+    expect(connection.get_by_label("Enabled", exact=True)).not_to_be_checked()
+    studio.keyboard.press("Escape")
+    expect(dialog).to_have_count(0)
+    expect(manage).to_be_focused()
+    expect(tools).to_be_visible()
+    expect(tool_button(studio)).to_contain_text(re.compile("Off$"))
+
+
+def test_a_full_agent_says_why_it_gets_no_other_tool(browser: Browser, inspector_host):
+    graph = tool_agent(
+        "Full",
+        toolId="tool-records",
+        permittedActionNames=[f"record-{number}" for number in range(128)],
+    )
+    records = {**graph["tools"][0], "toolId": "tool-records", "name": "Records"}
+    graph["tools"].append(records | {"mcpConnectionId": None})
+    publish_graph(inspector_host, graph, EDITOR)
+    context, page = signed_in(browser, inspector_host, user=EDITOR, target="/studio")
+    try:
+        page.set_viewport_size({"width": 1440, "height": 900})
+        node(page, "a-agent-full").click()
+        tools = open_tab(page, "Tools")
+        expect(tools.get_by_role("button", name="Add a reviewed tool")).to_be_disabled()
+        expect(tools.get_by_role("group", name="Add", exact=True)).to_have_accessible_description(
+            "This agent reached the limit of 128 tools and actions."
+        )
+    finally:
+        context.close()
+
+
+def set_history_fault(host: dict, agent_id: str, read: str = "revisions", **fault) -> None:
     with api_client(host, EDITOR) as client:
-        path = f"/v2/agents/{agent_id}/revisions"
+        path = f"/v2/agents/{agent_id}/{read}"
         assert client.get("/_test/fault", params={"path": path, **fault}).is_success
 
 
@@ -650,8 +878,56 @@ def test_keyboard_journey_through_header_tabs_and_history(
         _keyboard_handovers(page, handovers)
         check()
         keyboard_reach(page, tab(page, "Handovers"))
-        next_tab("Tools")
+        tools = next_tab("Tools")
         check()
+        add = tools.get_by_role("button", name="Add a reviewed tool", exact=True)
+        keyboard_reach(page, add)
+        keys.press("Enter")
+        expect(tools.get_by_label("Filter tools", exact=True)).to_be_focused()
+        keys.type("lookup")
+        offered = tools.get_by_role("list", name="Reviewed tools").get_by_role("button")
+        expect(offered).to_have_count(3)
+        check()
+        keyboard_reach(page, offered.first)
+        keys.press("Enter")
+        expect(tool_button(page)).to_be_focused()
+        limits = tools.get_by_label("Input constraints", exact=True)
+        keyboard_reach(page, limits)
+        keys.press("ControlOrMeta+a")
+        keys.type('{"type": "none"}')
+        keyboard_reach(page, tools.get_by_role("button", name="Apply constraints", exact=True))
+        keys.press("Enter")
+        expect(limits).to_have_attribute("aria-invalid", "true")
+        check()
+        keyboard_reach(page, limits)
+        keys.press("ControlOrMeta+a")
+        keys.type('{"type":"object"}')
+        keyboard_reach(page, tools.get_by_role("button", name="Apply constraints", exact=True))
+        keys.press("Enter")
+        # The draft's own spelling shows that the constraints were applied.
+        expect(limits).to_have_value('{"type": "object"}')
+        expect(limits).not_to_have_attribute("aria-invalid", "true")
+        manage = tools.get_by_role("button", name="Manage tools and connections", exact=True)
+        keyboard_reach(page, manage)
+        keys.press("Enter")
+        dialog = page.get_by_role("dialog", name="Manage tools and connections", exact=True)
+        expect(dialog.get_by_role("heading", name="MCP connections", exact=True)).to_be_visible()
+        _check_visual_contrast(dialog)
+        check_axe(page)
+        connection = dialog.get_by_role("group", name="MCP connection Reviewed connection")
+        enabled = connection.get_by_label("Enabled", exact=True)
+        keyboard_reach(page, enabled)
+        keys.press("Space")
+        expect(enabled).not_to_be_checked()
+        keys.press("Escape")
+        expect(manage).to_be_focused()
+        expect(dialog).to_have_count(0)
+        expect(tool_button(page)).to_contain_text(re.compile("Off$"))
+        keyboard_reach(page, tools.get_by_role("button", name="Remove from agent", exact=True))
+        keys.press("Enter")
+        expect(tool_rows(page)).to_have_count(0)
+        expect(add).to_be_focused()
+        keyboard_reach(page, tab(page, "Tools"))
         history = next_tab("History")
         rows = history.get_by_role("listitem")
         expect(rows).to_have_count(10)

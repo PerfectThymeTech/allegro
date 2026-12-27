@@ -32,7 +32,7 @@ from management_app.pages.community_agent import (
 )
 from management_app.pages.studio_inspector import INSPECTOR_CSS, selected_item
 from management_app.pages.studio_inspector.instructions import STACK_CSS
-from management_app.pages.tools import tools
+from management_app.pages.studio_inspector.manage_tools import manage_tools
 from management_app.services import graph_view
 from management_app.state.configuration_editor import ConfigurationEditorState as Editor
 from management_app.state.configuration_editor import node_id
@@ -73,12 +73,10 @@ PAGE_CSS = f"""
 
 
 class StudioState(Editor):
-    """The canvas data and the open side panels of the v2 page.
+    """The canvas data of the v2 page.
 
     The legacy console never imports this module, so a fault here can't reach its editor.
     """
-
-    drawer_open: bool = False
 
     @rx.var(cache=False)
     def studio_nodes(self) -> list[dict[str, Any]]:
@@ -115,17 +113,6 @@ class StudioState(Editor):
             )
         return rows
 
-    @rx.event
-    def open_drawer(self) -> None:
-        self.drawer_open = True
-
-    @rx.event
-    def close_drawer(self) -> None:
-        self.drawer_open = False
-
-
-CLOSE_INSPECTOR = [StudioState.close_drawer, Editor.close_community]
-
 
 def _bar(lens: Any, *, personal: bool = False) -> rx.Component:
     return cast(
@@ -134,12 +121,13 @@ def _bar(lens: Any, *, personal: bool = False) -> rx.Component:
             rx.heading("Agent Studio", size="5"),
             rx.cond(Editor.authorized, view_control(lens)),
             draft_status(),
-            rx.button(
-                rx.icon("wrench", size=16),
-                "Tools",
-                variant="outline",
-                class_name="studio-narrow",
-                on_click=StudioState.open_drawer,
+            manage_tools(
+                rx.button(
+                    rx.icon("wrench", size=16),
+                    "Tools",
+                    variant="outline",
+                    class_name="studio-narrow",
+                )
             ),
             rx.cond(Editor.authorized, rx.fragment(add_menu(), add_dialogs())),
             test_agent(),
@@ -156,24 +144,27 @@ def _inspector() -> rx.Component:
             rx.el.header(
                 rx.heading("Inspector", size="3"),
                 rx.cond(
-                    StudioState.drawer_open | (Editor.selection_kind != ""),
+                    Editor.selection_kind != "",
                     rx.icon_button(
                         rx.icon("x", size=16),
                         aria_label="Close inspector",
                         title="Close inspector",
                         variant="ghost",
-                        on_click=CLOSE_INSPECTOR,
+                        on_click=Editor.close_community,
                     ),
                 ),
             ),
             rx.cond(
                 Editor.selection_kind != "",
                 selected_item(),
-                tools(),
+                rx.vstack(
+                    rx.text("Select an agent or a community to edit it.", size="2"),
+                    manage_tools(),
+                ),
             ),
-            open=StudioState.drawer_open | (Editor.selection_kind != ""),
+            open=Editor.selection_kind != "",
             selection=rx.Var.create(f"{Editor.selected_community_id}/{Editor.selected_agent_id}"),
-            on_close=CLOSE_INSPECTOR,
+            on_close=Editor.close_community,
         ),
     )
 
