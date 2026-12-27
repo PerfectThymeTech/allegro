@@ -30,7 +30,7 @@ absolute time on the v2 pages follows the chosen zone, and the page names it.
     "data": {"value": "yes", "fact": "Two new choices (time zone and density) are stored in the browser. Nothing is stored on the server."},
     "access": {"value": "no", "fact": "Issue #168 rules out new permissions, and every signed-in user has the account menu."},
     "security": {"value": "no", "fact": "The choices only affect display. A stored value is checked against the known choices before use."},
-    "privacy": {"value": "unknown", "fact": "A time zone hints at where a person is. It stays in the browser unless the answer to Q1 (P168-C1) needs the server to know it."},
+    "privacy": {"value": "no", "fact": "A time zone hints at where a person is, but it never leaves the browser: Overview days stay UTC days (P168-C1 Q1 A)."},
     "breaking": {"value": "no", "fact": "The legacy console stays as it is, and the v2 shell is off by default."},
     "destructive": {"value": "no", "fact": "Nothing is deleted or overwritten except the person's own earlier choice."},
     "irreversible": {"value": "no", "fact": "Every choice can be changed back in the same menu."}
@@ -42,9 +42,16 @@ Acceptance scenarios: first visit; each theme, zone and density choice; searchin
 
 ## Clarifications
 
-No answers yet. The first round is in [questions.md](questions.md).
+### Session 2026-12-27
 
-Visual decision: The existing account menu gets three groups above Profile and Sign out, in the order Theme, Time zone, Density, each with its current choice marked. Time zone offers Browser, UTC and a third entry that opens a searchable list in a dialog, so that it also fits narrow windows. Each card or table with absolute times names the zone once, as in the picture ("times in CET"). Reading order: menu group, current choice, other choices; on a page the times first, then the zone's name.
+Copilot decided the answers to Q1 and Q2 (P168-C1) under the [standing instruction](https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685).
+They were posted from @marvinbuss's account and aren't his personal decisions.
+
+- Q: Should "24 h" and "7 days" on the Overview keep meaning UTC days? → A: Yes, and the page says so. The chart's clock times follow the chosen zone ([Q1](https://github.com/PerfectThymeTech/allegro/pull/436#issuecomment-8115612964)).
+- Q: Do the choices belong to the browser or to each signed-in person? → A: To the browser, like the theme today ([Q2](https://github.com/PerfectThymeTech/allegro/pull/436#issuecomment-8115612964)).
+- Q: How is the zone named where one name covers several times? → A: By its place name, such as "Europe/Stockholm", because a short name like CET is wrong for times on the other side of a clock change. A single time can keep its short name (agent decision Q3).
+
+Visual decision: The existing account menu gets three groups above Profile and Sign out, in the order Theme, Time zone, Density, each with its current choice marked. Time zone offers Browser, UTC and a third entry that opens a searchable list in a dialog, so that it also fits narrow windows. Each card or table with absolute times names the zone once, as in the picture ("times in CET"). The same comment confirmed this structure. Reading order: menu group, current choice, other choices; on a page the times first, then the zone's name.
 
 Diagram decision: not required
 
@@ -121,23 +128,23 @@ A person chooses light, dark or match system.
   Studio History tab and the Overview chart with its hover text, sentences and
   screen-reader text. Durations and relative times stay as they are.
 - **FR-004 Zone named**: Each card or table with absolute times names their zone
-  once, or each time carries it. The name is correct for every time it covers.
+  once, or each time carries it. The name is correct for every time it covers, so a
+  name for several times is the zone's place name (agent decision Q3).
 - **FR-005 One way**: All v2 pages format times in one shared way, which later
   pages use too.
 - **FR-006 UTC outside the page**: Values that the console copies or exports for the
   person stay in UTC.
-- **FR-007 Overview days**: The Overview says which days its "24 h" and "7 days"
-  figures mean. [NEEDS CLARIFICATION: do these days follow the chosen zone or stay
-  UTC days? (Q1)]
+- **FR-007 Overview days**: "24 h" and "7 days" keep meaning UTC days for everyone,
+  and the page says so. The "7 days" points stay labelled as UTC days; the clock
+  times of "1 h" and "24 h" follow the chosen zone (Q1).
 - **FR-008 Compact**: Compact reduces only vertical spacing on all v2 pages. Nothing
   is hidden or overlaps, and every target stays at least 24 by 24 px.
 - **FR-009 At once**: A choice applies to the open page at once and without losing
   unsaved work.
-- **FR-010 Kept**: The browser keeps the choices across reloads and for later pages.
-  [NEEDS CLARIFICATION: for everyone who uses the browser, or per signed-in person?
-  (Q2)]
-- **FR-011 Private**: The choices aren't stored on the server, and the time zone
-  never appears in logs, metrics or traces.
+- **FR-010 Kept**: The browser keeps one set of choices for everyone who uses it,
+  across reloads, pages and sign-outs, and applies them before the first paint (Q2).
+- **FR-011 Private**: The choices aren't stored on the server. The time zone is never
+  sent to it and never appears in logs, metrics or traces.
 - **FR-012 Accessibility**: The menu and the zone list work by keyboard and from the
   narrow layouts, return the focus when they close, and meet WCAG 2.2 AA in both
   themes and both densities.
@@ -161,7 +168,7 @@ A person chooses light, dark or match system.
   every v2 page still opens with the defaults.
 - **SC-004**: One keyboard-only journey through all three choices passes in both
   themes and from a narrow window, and the existing contrast tests pass.
-- **SC-005**: The server's logs and telemetry contain no chosen time zone.
+- **SC-005**: No request to the server contains the chosen time zone.
 
 ## Assumptions
 

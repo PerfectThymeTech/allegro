@@ -2,7 +2,7 @@
 feature: 168-account-preferences
 gate: clarify
 round: 1
-status: open
+status: answered
 presentation_id: P168-C1
 ---
 
@@ -50,6 +50,8 @@ Scope: The figures, chart, sentences and screen-reader text of the Overview's ra
 Premises: The metrics API groups by UTC hour or UTC day and takes no time zone; The issue rules out a new API and server-side data, and the time zone must never be logged.
 Consequences: A and C keep the time zone in the browser. B sends a day start that reveals the zone's offset, needs a privacy check, and splits the shared 60-second cache by zone.
 
+**Answer:** A ([comment](https://github.com/PerfectThymeTech/allegro/pull/436#issuecomment-8115612964)). Decided by Copilot under the [standing instruction](https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685), not a personal decision of @marvinbuss.
+
 ## Q2: Shared browsers
 
 **Question:** Should the choices belong to the browser, so that everyone who signs in there shares them, instead of to each signed-in person? (FR-010)
@@ -68,6 +70,8 @@ Depends on: none. Covers: [FR-010](https://github.com/PerfectThymeTech/allegro/b
 Scope: Where the browser keeps time zone and density, and when they apply.
 Premises: The theme is already kept per browser; The choices are never stored on the server.
 Consequences: A needs no user identifier in storage. B stores one next to the choices and must avoid showing another zone first.
+
+**Answer:** A ([comment](https://github.com/PerfectThymeTech/allegro/pull/436#issuecomment-8115612964)). Decided by Copilot under the [standing instruction](https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685), not a personal decision of @marvinbuss.
 
 ## Presentation record
 

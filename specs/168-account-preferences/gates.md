@@ -1,9 +1,9 @@
 ---
 feature: 168-account-preferences
 issue: 168
-awaiting: human
+awaiting: agent
 clarify: in-progress
-clarify_rounds: 0
+clarify_rounds: 1
 plan: pending
 tasks: pending
 analyze: pending
@@ -44,3 +44,7 @@ as a person's answer or approval.
 
 - 2026-12-27 — agent decision (visual): three groups in the existing account menu, a dialog for the searchable zone list, the zone named once per card or table — follows the issue's images and also fits narrow windows
 - 2026-12-27 — clarify round 1: 2 question(s) posted (P168-C1)
+- 2026-12-27 — resumed: scope comparison with issue #168, the spec at ea9b8426 and the full diff — unchanged; the answers settle the open privacy impact (the zone never leaves the browser), so nothing is escalated
+- 2026-12-27 — clarify round 1: 2 answered (Q1: A, Q2: A), 0 deferred (https://github.com/PerfectThymeTech/allegro/pull/436#issuecomment-8115612964). Decided by Copilot under the standing instruction (https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685), not personal decisions of @marvinbuss
+- 2026-12-27 — agent decision Q3 (clarify): one zone name for several times is the place name, such as Europe/Stockholm — a short name like CET is wrong across a clock change
+- 2026-12-27 — agent decision (visual) confirmed in the same comment
