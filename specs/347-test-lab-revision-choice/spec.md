@@ -144,8 +144,8 @@ without the page.
   shows what the next session uses, and a list with the live revision, earlier
   published revisions (newest first, 20 at a time) and, for an editor who has
   one, their own draft with its number of changes. It MUST start on the live
-  revision. What a tester without the editor role sees about earlier revisions is
-  open (Q1).
+  revision. A tester without the editor role MUST NOT receive a release note or a
+  title taken from it. What else they see about earlier revisions is open (Q1).
 - **FR-002 - Effect**: A choice MUST apply only to the tester's own text and
   voice sessions, until they change it, or leave or reload the page. It MUST NOT
   change the live revision, a draft, or any other session.
@@ -173,7 +173,8 @@ without the page.
 - **FR-009 - Reading**: The conversation service MUST read the tested revision or
   copy with its own identity, through an endpoint that serves nothing else and
   nobody else. The existing endpoint MUST keep returning only the live revision.
-  Reading MUST fit into the ten-second start limit.
+  Reading MUST fit into the ten-second start limit. A release note MUST NOT be
+  sent along, as [#166](../166-release-publish-card/spec.md) requires.
 - **FR-010 - Refusal**: When the content is missing, expired, unreadable or
   doesn't match the fingerprint, the session MUST be refused with a clear message
   and MUST NOT use another revision instead.
