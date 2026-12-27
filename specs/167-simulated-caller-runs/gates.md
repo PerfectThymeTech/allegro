@@ -1,7 +1,7 @@
 ---
 feature: 167-simulated-caller-runs
 issue: 167
-awaiting: agent
+awaiting: human
 clarify: in-progress
 clarify_rounds: 0
 plan: pending
@@ -43,3 +43,4 @@ as a person's answer or approval.
 ## History
 
 - 2026-12-27 — agent decision (visual): two cards as in the issue's images, without target choice, voice variation, cost, rating and the link to Quality — other issues own these
+- 2026-12-27 — clarify round 1: 3 question(s) posted (P167-C1, spec at 3cf8536)
