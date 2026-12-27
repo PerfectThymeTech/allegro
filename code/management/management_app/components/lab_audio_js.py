@@ -1,5 +1,6 @@
 """Browser-only bindings of the Console v2 Test Lab page around the shared audio engine."""
 
+from management_app.components.lab_replay_js import REPLAY_CODE
 from management_app.components.lab_trace_js import TRACE_CODE
 from management_app.components.lab_turns_js import TURNS_CODE
 
@@ -7,6 +8,7 @@ from management_app.components.lab_turns_js import TURNS_CODE
 LAB_CODE = (
     TURNS_CODE
     + TRACE_CODE
+    + REPLAY_CODE
     + r"""
 const createLabBudget = () => new class extends CallerAudioBudget {
     peaks = {user: [], assistant: []};
@@ -63,19 +65,24 @@ const createLabEngine = (events, authorized = null) =>
     attribution = labNames(authorized);
     turns = new LabTurns(this);
     trace = new LabTrace(this);
+    comparison = new LabComparison(this);
 
+    // The session behind a comparison stays as it is, so nothing starts or writes.
     canStart() {
-        return !this.detached && !this.departed && this.terminal && (!this.snapshot.status ||
-            (!this.snapshot.sessionId && this.snapshot.cleanupStatus === "complete"));
+        return !this.comparison.holds && !this.detached && !this.departed && this.terminal &&
+            (!this.snapshot.status ||
+                (!this.snapshot.sessionId && this.snapshot.cleanupStatus === "complete"));
     }
 
     canWrite() {
-        return (this.canStart() && !this.awaitingMic) || (!this.detached && !this.terminal &&
-            this.mode === "text" && this.snapshot.status === "ready");
+        return (this.canStart() && !this.awaitingMic) || (!this.comparison.holds &&
+            !this.detached && !this.terminal && this.mode === "text" &&
+            this.snapshot.status === "ready");
     }
 
     canChoose() {
-        return !this.detached && !this.departed && (this.snapshot.status === "ready" ||
+        return !this.comparison.holds && !this.detached && !this.departed && (
+            this.snapshot.status === "ready" ||
             this.canStart() || this.snapshot.cleanupStatus === "complete");
     }
 
@@ -99,6 +106,7 @@ const createLabEngine = (events, authorized = null) =>
     }
 
     updateComposer() {
+        this.comparison.offer();
         const input = this.element("text");
         const send = this.element("send-action")?.querySelector("button");
         if (!input || !send) return;
@@ -194,6 +202,7 @@ const createLabEngine = (events, authorized = null) =>
             'article[data-turn="assistant"]') || []) this.title(turn, this.label(turn.agent));
         this.write("agent-label", this.label());
         this.turns.rename();
+        this.comparison.render();
         if (!this.attribution.agents.size) this.element("completion")?.replaceChildren();
     }
 
@@ -262,6 +271,7 @@ const createLabEngine = (events, authorized = null) =>
         // The shared Stop clears the thread. Keep only its bounded DOM while
         // waiting for a normal End receipt; failure or departure always purges.
         if (this.keepThread) return;
+        this.behind = false;
         this.discardVoice();
         this.turns.clear();
         super.purge();
@@ -397,11 +407,11 @@ const createLabEngine = (events, authorized = null) =>
             if (voice) {
                 this.openVoice = {...this.openVoice, speaker, body, deadline: now + 1000};
                 if (speaker === "user") this.turns.heard(body.closest("article"));
-                else this.turns.spoken();
+                else this.turns.spoken(body.closest("article"));
             } else if (speaker === "user") {
                 this.announce(body);
                 this.turns.asked(body.closest("article"));
-            } else this.turns.answered(identifier);
+            } else this.turns.answered(identifier, body.closest("article"));
         });
     }
 
@@ -421,13 +431,23 @@ const createLabEngine = (events, authorized = null) =>
         // Only validated text.completed events enter the two-entry formatting cache.
         for (const body of this.completed.values()) this.announce(body);
         // The shared engine also counts the greeting as the answer to a waiting message.
-        if (this.mode !== "text" || this.terminal) return;
-        const {type, generation} = JSON.parse(raw);
-        if (["text.completed", "error"].includes(type) &&
-            generation === this.snapshot.generation) this.turns.ended();
+        if (this.mode === "text" && !this.terminal) {
+            const {type, generation} = JSON.parse(raw);
+            if (["text.completed", "error"].includes(type) &&
+                generation === this.snapshot.generation) this.turns.ended(type === "error");
+        }
+        this.comparison.offer();
+        this.comparison.render();
     }
 
     timing(timing) { this.turns.receive(timing); }
+
+    // A session that ends behind a comparison stays readable, unless the access is lost.
+    stays(code) {
+        if (code === "permission_denied") this.comparison.leave();
+        this.behind ||= this.comparison.shown;
+        return this.behind && code !== "permission_denied";
+    }
 
     format(body, tree) {
         this.renderThread(() => {
@@ -443,7 +463,9 @@ const createLabEngine = (events, authorized = null) =>
 
     stop(code = "stopped") {
         if (this.terminal) return;
-        this.keepThread = code === "stopped" && !!this.snapshot.sessionId && !this.departed;
+        const stays = this.stays(code);
+        this.keepThread = (stays || code === "stopped") && !!this.snapshot.sessionId &&
+            !this.departed;
         if (this.keepThread) this.closeVoice();
         super.stop(code);
         this.keepThread = false;
@@ -454,8 +476,8 @@ const createLabEngine = (events, authorized = null) =>
         // not success. Keep the initiating failure visible.
         if (this.snapshot.status === "stopping" && this.snapshot.code !== "stopped" &&
             code === "stopped") code = this.snapshot.code;
-        this.keepThread = !this.departed && cleanupStatus === "complete" &&
-            !!this.snapshot.sessionId && (code === "stopped" || !!SERVER_ENDS[code]);
+        this.keepThread = !this.departed && !!this.snapshot.sessionId && (this.stays(code) ||
+            (cleanupStatus === "complete" && (code === "stopped" || !!SERVER_ENDS[code])));
         if (this.keepThread) { this.closeVoice(); this.turns.close(); }
         else this.purge();
         const rowsBeforeEnd = this.rowCount;
@@ -498,6 +520,7 @@ const createLabEngine = (events, authorized = null) =>
 
     leave() {
         this.departed = true;
+        this.comparison.leave();
         this.replacement = null;
         this.awaitingMic = false;
         this.element("channel-dialog")?.close();
@@ -510,7 +533,9 @@ const createLabEngine = (events, authorized = null) =>
     }
 }(events);
 
-function CallerLabAudio({authorized, voice, revision, restarts, names, onBegin, onControl}) {
+function CallerLabAudio({
+    authorized, voice, revision, restarts, names, replays, replay, blocked, onBegin, onControl
+}) {
     const callbacks = useRef(), running = useRef(null);
     callbacks.current = {onBegin, onControl, voice, revision};
     useEffect(() => {
@@ -634,14 +659,23 @@ function CallerLabAudio({authorized, voice, revision, restarts, names, onBegin, 
         window.addEventListener("beforeunload", () => engine.leave(), options);
         return () => {
             listeners.abort();
-            if (!engine.terminal) window.__callerTestLeft = true;
+            if (!engine.terminal || engine.comparison.ending) window.__callerTestLeft = true;
             engine.leave();
             engine.dispose();
+            engine.comparison.engine?.dispose();
             running.current = null;
         };
     }, [authorized]);
     const known = JSON.stringify(names);
     useEffect(() => { running.current?.rename(JSON.parse(known)); }, [authorized, known]);
+    const refused = JSON.stringify(blocked);
+    useEffect(() => {
+        const comparison = running.current?.comparison;
+        if (!comparison) return;
+        comparison.blocked = JSON.parse(refused);
+        comparison.offer();
+    }, [authorized, refused]);
+    useEffect(() => { if (replays) running.current?.comparison.start(replay); }, [replays]);
     // Each confirmed change ends the running session once. Voice then waits for the microphone.
     useEffect(() => {
         const engine = running.current;

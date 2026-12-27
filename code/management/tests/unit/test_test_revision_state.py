@@ -311,7 +311,7 @@ def drafting(lab_page, store, monkeypatch):  # noqa: F811
         )
         return copies.draft
 
-    show.copies, show.draft = copies, draft
+    show.copies, show.draft, show.store = copies, draft, store
     return show
 
 

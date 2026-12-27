@@ -16,7 +16,7 @@ for what the page shows, never for a time. Keep v2 off everywhere.
 **Independent test**: hold a text test on the live revision, compare it with another one,
 then replay an ended voice test as text. Every caller turn appears once with both answers.
 
-- [ ] T001 [US1] [US2] Pair the turns, and replay them beside the session (FR-002,
+- [X] T001 [US1] [US2] Pair the turns, and replay them beside the session (FR-002,
   FR-004, FR-005, FR-008 to FR-010, FR-012, FR-013; data-model.md, all sections).
   Tests first in `tests/browser/test_test_lab_replay.py`, driving the page's code without
   a page as `test_test_lab.py` does:
