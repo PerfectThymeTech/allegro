@@ -1,13 +1,13 @@
 ---
 feature: 173-overview-release-attention
 issue: 173
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 1
 plan: done
 tasks: done
-analyze: in-progress
-analyze_passes: 2
+analyze: passed
+analyze_passes: 3
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -65,3 +65,6 @@ as a person's answer or approval.
 - 2026-12-27 — agent decision Q11 (F6, MEDIUM): the two seconds count once per check, so the list of drafts and the review share them — two limits in a row would break FR-008
 - 2026-12-27 — plan and data model changed for F6: tasks and analyze reopened
 - 2026-12-27 — tasks updated for F5 and F6 in the same three tasks
+- 2026-12-27 — analyze pass 3 on eb5dc24c621c1ead0c7ff9a5ddf3c12aec203735: 0 findings, also in the independent review; size within limits
+- 2026-12-27 — analyze passed after 3 pass(es); waiting for approval
+- 2026-12-27 — questions.md now holds the approval question Q12; the answered clarify round is at https://github.com/PerfectThymeTech/allegro/blob/c8a82d70327252ada1911d4cf4f915596fbae17e/specs/173-overview-release-attention/questions.md
