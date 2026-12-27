@@ -1,6 +1,10 @@
 import runpy
+from itertools import product
 from pathlib import Path
 
+import pytest
+
+from caller_runtime.domain.configuration import compose_instructions
 from caller_runtime.services import modality_defaults
 
 MANAGEMENT_DEFAULTS = (
@@ -43,3 +47,35 @@ def test_both_platform_rules_end_with_the_progress_and_handover_rules():
             "\n\n" + modality_defaults.PROGRESS_RULES + "\n\n" + modality_defaults.HANDOVER_RULES
         )
         assert "report_progress" in rules and "Handover rules:" in rules
+
+
+STORED = (
+    {},
+    {"announceAgentChanges": True},
+    {
+        "voicePlatformRules": "Voice rules für alle",
+        "voiceGlobalPrompt": " \n ",
+        "textPlatformRules": "",
+        "textGlobalPrompt": "Text prompt 你好",
+        "announceAgentChanges": True,
+    },
+)
+AGENTS = (
+    {"prompt": "Synthetic prompt"},
+    {"prompt": "Grüße 👋\n", "voiceAddition": "Spoken é", "textAddition": "Written 你好"},
+    {"prompt": " \n ", "voiceAddition": "", "textAddition": " "},
+)
+
+
+@pytest.mark.parametrize("mode", ["speech", "text"])
+def test_the_studio_shows_and_counts_exactly_what_the_runtime_composes(mode):
+    management = runpy.run_path(str(MANAGEMENT_DEFAULTS))
+    for stored, agent in product(STORED, AGENTS):
+        # Management sends the runtime every setting resolved.
+        graph = {"conversationSettings": management["resolve_settings"](stored)}
+        shown = management["compose"](stored, agent, mode)
+        received = compose_instructions(graph, agent, mode)
+        assert shown == received
+        assert len(shown.encode()) == len(received.encode())
+        layers = management["layers"](stored, agent, mode)
+        assert "\n\n".join(text for text in layers.values() if text.strip()) == received

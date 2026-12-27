@@ -188,6 +188,12 @@ def _judges_badge(principal: Principal) -> Badge | None:
     return judges_badge(principal)
 
 
+def _conversations(registry: Registry) -> Binding:
+    from management_app.pages.conversations import conversations_content
+
+    return conversations_content, None
+
+
 def _releases(registry: Registry) -> Binding:
     from management_app.pages.releases import releases_content
     from management_app.state.releases import ReleasesState
@@ -304,6 +310,16 @@ V2 = Registry(
             bind=_judges,
             description="See how test conversations are scored and what can block a release.",
             badge_provider=_judges_badge,
+        ),
+        Page(
+            "conversations",
+            "/conversations",
+            "Conversations",
+            "OPERATE",
+            "i-conv",
+            "either",
+            bind=_conversations,
+            description="Look back at conversations, their agents and outcomes.",
         ),
         Page(
             "releases",
