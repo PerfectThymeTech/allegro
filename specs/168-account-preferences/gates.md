@@ -2,9 +2,9 @@
 feature: 168-account-preferences
 issue: 168
 awaiting: agent
-clarify: in-progress
+clarify: passed
 clarify_rounds: 1
-plan: pending
+plan: done
 tasks: pending
 analyze: pending
 analyze_passes: 0
@@ -48,3 +48,5 @@ as a person's answer or approval.
 - 2026-12-27 — clarify round 1: 2 answered (Q1: A, Q2: A), 0 deferred (https://github.com/PerfectThymeTech/allegro/pull/436#issuecomment-8115612964). Decided by Copilot under the standing instruction (https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685), not personal decisions of @marvinbuss
 - 2026-12-27 — agent decision Q3 (clarify): one zone name for several times is the place name, such as Europe/Stockholm — a short name like CET is wrong across a clock change
 - 2026-12-27 — agent decision (visual) confirmed in the same comment
+- 2026-12-27 — clarify passed after 1 round(s); fresh scan found no remaining questions
+- 2026-12-27 — plan created or updated
