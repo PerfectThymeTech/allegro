@@ -54,6 +54,16 @@ def session_facts() -> rx.Component:
             rx.el.div(
                 values["revision"],
                 rx.cond(
+                    values["earlier"],
+                    rx.el.span(
+                        chip("Earlier revision", size="sm"), margin_inline_start=var("sp-8")
+                    ),
+                ),
+                rx.cond(
+                    values["changed"],
+                    rx.el.p("The draft has changed since this test started.", margin="0"),
+                ),
+                rx.cond(
                     values["revision_id"] != "",
                     _identifier("revision", "revision id", values["revision_id"].to(str)),
                 ),

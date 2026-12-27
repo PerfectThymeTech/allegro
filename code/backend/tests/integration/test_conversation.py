@@ -71,8 +71,10 @@ def run_owned_browser_runtime(fixture_path):
         initial = True
 
         async def handle_async_request(self, request):
-            assert str(request.url) == "https://management.fixture.example/v2/runtime/configuration"
-            if self.initial:
+            wanted = str(request.url).removeprefix("https://management.fixture.example")
+            named = wanted.startswith("/v2/runtime/test-revisions/")
+            assert named or wanted == "/v2/runtime/configuration"
+            if self.initial and not named:
                 self.initial = False
                 return httpx.Response(
                     200,
@@ -81,7 +83,7 @@ def run_owned_browser_runtime(fixture_path):
                 )
             async with httpx.AsyncClient(verify=trust, trust_env=False, timeout=1) as client:
                 response = await client.get(
-                    fixture["origin"] + "/v2/runtime/configuration", headers=dict(request.headers)
+                    fixture["origin"] + wanted, headers=dict(request.headers)
                 )
                 return httpx.Response(
                     response.status_code, content=response.content, headers=response.headers

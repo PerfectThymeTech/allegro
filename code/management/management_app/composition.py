@@ -56,6 +56,7 @@ from management_app.adapters.public_tools import (
 )
 from management_app.adapters.record_client import RecordClient
 from management_app.adapters.runtime_status_client import RuntimeStatusClient
+from management_app.adapters.test_copies import DraftCopies
 from management_app.adapters.test_session_client import TestSessionClient, WorkloadCredential
 from management_app.adapters.text_relay import ActiveRevision, send_turn
 from management_app.api.agent_history import create_router as agent_history_router
@@ -70,6 +71,7 @@ from management_app.api.recordings import RecordingAccess
 from management_app.api.recordings import create_router as recording_router
 from management_app.api.releases import create_router as releases_router
 from management_app.api.runtime_configuration import create_router as runtime_router
+from management_app.api.runtime_test_revision import create_router as named_revision_router
 from management_app.api.status import create_router as status_router
 from management_app.api.voice_samples import create_router as voice_samples_router
 from management_app.health import create_health_api
@@ -107,6 +109,7 @@ from management_app.services.overview_traffic import OverviewTraffic
 from management_app.services.ports import ReadinessPort
 from management_app.services.recording_expiry import Expiry
 from management_app.services.recordings import Recordings
+from management_app.services.test_revisions import NamedRevisions, RevisionChoices
 from management_app.settings import Display, Settings
 from management_app.state.conversations import ConversationsServices
 from management_app.state.editor_draft import EditorServices
@@ -129,6 +132,7 @@ class SyntheticDrafts:
 
     guard: DraftEventGuard
     recovery: DraftRecovery
+    copies: DraftCopies
 
 
 DRAFT_NAMESPACE = "/draft/v1"
@@ -212,7 +216,9 @@ def compose_synthetic_drafts(
     )
     api.include_router(draft_router(DraftService(access, repository, audit, notifications)))
     api.include_router(draft_review_router(DraftReview(access, DraftReader(repository))))
-    return SyntheticDrafts(DraftEventGuard(access=access), recovery)
+    return SyntheticDrafts(
+        DraftEventGuard(access=access), recovery, DraftCopies(access, repository)
+    )
 
 
 class ManagementTestRequest(BaseModel):
@@ -556,11 +562,14 @@ async def compose_management(
                     max_clock_skew_seconds=request.tests.max_clock_skew_seconds,
                 )
 
-                async def active_revision() -> ActiveRevision:
-                    publication = await repository.read_active()
-                    if publication is None:
+                async def active_revision(tested: str | None = None) -> ActiveRevision:
+                    if tested is None:
+                        publication = await repository.read_active()
+                        document = publication[0] if publication is not None else None
+                    else:
+                        document = await NamedRevisions(repository).published(tested)
+                    if document is None:
                         raise PermissionError("test_configuration_unavailable")
-                    document, _etag = publication
                     welcome = next(
                         agent["agentId"]
                         for agent in document["agents"]
@@ -650,6 +659,14 @@ async def compose_management(
                     repository=repository, identity=runtime_identity, telemetry=telemetry
                 )
             )
+            if registry.v2:
+                api.include_router(
+                    named_revision_router(
+                        revisions=NamedRevisions(repository),
+                        identity=runtime_identity,
+                        telemetry=telemetry,
+                    )
+                )
             api.include_router(
                 capability_router(
                     gateway=gateway,
@@ -709,6 +726,8 @@ async def compose_management(
                     test_role=request.tests.test_role if request.tests is not None else None,
                     read_active=repository.read_active,
                     read_revision=repository.read_revision,
+                    list_revisions=repository.list_revisions,
+                    validator=repository.validator,
                     fetch_status=status_client.fetch if status_client is not None else None,
                 )
                 api.state.overview_kpis = OverviewKpis(
@@ -767,6 +786,7 @@ async def compose_management(
                             if registry.v2 and status_client is not None
                             else None
                         ),
+                        choices=RevisionChoices(repository, audit) if registry.v2 else None,
                     )
                 )
             api.state.management_identity = identity

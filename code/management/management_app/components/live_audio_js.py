@@ -802,6 +802,8 @@ class CallerTestEngine {
             this.element("record")?.ariaChecked === "true";
         // Only Test Lab offers a voice; without one the published voice speaks.
         this.voice = mode === "speech" && this.events.voice?.() || null;
+        // It also offers an earlier revision; without one the live revision answers.
+        this.revision = this.events.revision?.() || null; this.revisionAsked = false;
         this.terminal = false; const epoch = ++this.epoch;
         // A kept conversation of a call the service ended goes with the next test.
         this.purge();
@@ -828,11 +830,15 @@ class CallerTestEngine {
             this.deadline = accepted + 10000;
             clearTimeout(this.startTimer);
             this.startTimer = setTimeout(() => this.stop("unavailable"), 10000);
+            this.revisionAsked = !!this.revision;
             let ticket = await this.readJSON(await fetch("/v1/console/tickets", {
                 method: "POST", credentials: "same-origin", cache: "no-store", redirect: "error",
                 headers: {"Content-Type": "application/json", "X-CSRF-Token": identity.csrf},
                 body: JSON.stringify({mode, requestId, ...(this.record ? {record: true} : {}),
-                    ...(this.voice ? {voice: this.voice} : {})}),
+                    ...(this.voice ? {voice: this.voice} : {}),
+                    ...(this.revision ?
+                        {revision: this.revision === ":draft" ? {kind: "draft"} :
+                            {kind: "published", revisionId: this.revision}} : {})}),
                 signal: this.abort.signal
             }));
             identity = null;

@@ -646,6 +646,13 @@ serves the [product page](management-frontend.md#test-lab-page) when it runs Con
 Use synthetic identities, fake media and the local runtime double. Do not
 target a deployed console or collect caller content as evidence.
 
+For the [revision choice](configuration-guide.md),
+`tests/integration/test_test_copies.py` covers the frozen copies of a draft.
+`tests/integration/test_test_revision_boundary.py` runs management's permits and
+endpoint against the runtime's own permit check, configuration client and
+reservation: a draft test beside a live test, two editors with drafts, a copy that
+is gone or changed, and an older runtime that refuses the permit.
+
 Exercise the keyboard journey at 320, 767, 768, 1180 and 1181 px in both
 themes with and without reduced motion. Check focus return, the Trace tab before
 and after a turn, announcement mutations and both replacement directions. Verify that a

@@ -43,6 +43,7 @@ ROUTES = (
             "capability_execute",
             "revocations",
             "runtime_configuration",
+            "runtime_test_revision",
             "auth",
             "unmatched",
         }
@@ -205,6 +206,8 @@ class ManagementMetrics:
             return "unmatched"
         if path.startswith("/v1/evaluation/clips/") and path.endswith("/audio"):
             return "clip_audio"
+        if path.removeprefix("/v2/runtime/test-revisions/") not in {path, ""}:
+            return "runtime_test_revision"
         routes = {
             "/v1/evaluation/clips": "clip_upload",
             "/healthz": "health",
