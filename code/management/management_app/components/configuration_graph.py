@@ -220,12 +220,18 @@ function callerVisibleInterval(wait, onTick) {
     };
 }
 function CallerInterval({seconds, onTick, visibleOnly}) {
+    // Reflex passes a new onTick on every render, which must not start the timer again.
+    const latest = useRef(onTick);
+    // Publish the committed callback before a pending tick can run.
+    useLayoutEffect(() => { latest.current = onTick; }, [onTick]);
+    const active = !!onTick;
     useEffect(() => {
-        if (!onTick || !(seconds > 0)) return;
-        if (visibleOnly) return callerVisibleInterval(seconds * 1000, onTick);
-        const timer = setInterval(() => onTick(), seconds * 1000);
+        if (!active || !(seconds > 0)) return;
+        const tick = () => latest.current?.();
+        if (visibleOnly) return callerVisibleInterval(seconds * 1000, tick);
+        const timer = setInterval(tick, seconds * 1000);
         return () => clearInterval(timer);
-    }, [seconds, onTick, visibleOnly]);
+    }, [seconds, active, visibleOnly]);
     return null;
 }
 """
@@ -296,7 +302,9 @@ class Interval(rx.Component):
     on_tick: rx.EventHandler
 
     def add_imports(self) -> ImportDict:
-        return {"react": [ImportVar(tag="useEffect")]}
+        return {
+            "react": [ImportVar(tag=name) for name in ("useEffect", "useLayoutEffect", "useRef")]
+        }
 
     def add_custom_code(self) -> list[str]:
         return [INTERVAL_CODE]
