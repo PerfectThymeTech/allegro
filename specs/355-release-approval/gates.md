@@ -11,8 +11,8 @@ analyze_passes: 2
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: in-progress
-converge: pending
+implement: done
+converge: in-progress
 converge_passes: 0
 converge_gap_passes: 0
 updated: 2026-12-27
@@ -111,3 +111,6 @@ decided by Copilot under the standing instruction.
 - 2026-12-27 — resumed: T005 quick checks, then converge. Scope compared with the issue, the approved design at e3be1dd and the full diff: unchanged, only ticks differ
 - 2026-12-27 — T002 completed after a CI failure: the image job on 5cfbf30 timed out because the repository double in the image probe did not take the new approval setting, so the console refused to start. Production code was not affected. The rollback test fails without the change and all 6 image tests pass with it, run here against a locally built image
 - 2026-12-27 — T004 completed: the comparison with the approved visual decision found parts missing on the page although T004 was ticked: the shield icon, the chip 1 required, an icon on each status and who asked on the approver card. All are added. The journey first failed on the missing name and then passed in both themes. 2 journey tests, 62 card and state tests, ruff and mypy pass
+- 2026-12-27 — T005 done: documentation check passed with 751 documents and 141 diagrams. Quick checks passed: 1760 backend tests and the management half with 3807 collected tests, the latter rerun on the final page code
+- 2026-12-27 — implementation complete. The ticks and the page fix were pushed before these entries because two steps ran at once
+- 2026-12-27 — note: the messages of two commits are swapped. 20801be, titled docs, holds the page fix; 7d3da50, titled fix, holds the tick of T005
