@@ -1,5 +1,6 @@
-"""Judge one stored test conversation. People keep their capacity: a model is asked only while a
-conversation slot is free, and at most two requests run at a time."""
+"""Judge one stored test conversation, or write the next message of a simulated caller. People keep
+their capacity: a model is asked only while a conversation slot is free, and at most two requests
+run at a time."""
 
 import asyncio
 from collections.abc import Callable, Sequence
@@ -8,6 +9,13 @@ from caller_runtime.adapters.foundry_judge import FoundryJudge
 from caller_runtime.adapters.text_history_repository import (
     StoredConversation,
     TextHistoryRepository,
+)
+from caller_runtime.domain.caller_turn import (
+    CallerTurn,
+    CallerTurnRequest,
+    check_turn,
+    turn_format,
+    turn_input,
 )
 from caller_runtime.domain.judging import (
     JudgePermit,
@@ -52,6 +60,19 @@ class JudgeService:
             await self._require_free_slot()
             answer = await self._model.answer(instructions, document, answer_format(request))
             return check_answer(request, answer), self._model.deployment
+
+    async def caller_turn(
+        self, permit: JudgePermit, request: CallerTurnRequest
+    ) -> tuple[CallerTurn, str]:
+        """The caller's next message, and the model that wrote it."""
+        if self._running.locked():
+            raise JudgeRefused("capacity_unavailable")
+        async with self._running:
+            # The conversation must exist for the technical caller in the permit.
+            await self._entries(permit)
+            await self._require_free_slot()
+            answer = await self._model.answer(*turn_input(request), turn_format())
+            return check_turn(answer), self._model.deployment
 
     async def _entries(self, permit: JudgePermit) -> Sequence[HistoryEntry]:
         history = self._history()

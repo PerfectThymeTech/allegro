@@ -1,4 +1,4 @@
-"""Asks the runtime for the result of one judge, with a permit for exactly this request.
+"""Asks the runtime's model for a judge or a simulated caller, with a permit for this request.
 
 A permit is bound to the conversation and the request body and is never used again, so every
 attempt signs a new one. A failure carries one fixed code, never what the runtime answered.
@@ -10,7 +10,7 @@ import json
 import secrets
 from collections.abc import Callable
 from datetime import datetime
-from typing import Any, Final, get_args
+from typing import Any, Final, Literal, get_args
 
 import httpx
 import jwt
@@ -18,14 +18,16 @@ from azure.core.exceptions import AzureError
 from cryptography.hazmat.primitives.asymmetric.rsa import RSAPrivateKey
 
 from management_app.adapters.test_session_client import WorkloadCredential
+from management_app.models.evaluation_runs import CallerTurn
 from management_app.models.judging import Cause, Finding
 
 PATH: Final = "/v1/evaluation/judge"
+CALLER_PATH: Final = "/v1/evaluation/caller-turn"
 MAX_BYTES: Final = 1024 * 1024
 # The runtime gives the model 30 seconds.
 CALL_SECONDS: Final = 40
 PERMIT_SECONDS: Final = 30
-# The runtime is full or out of reach, so nothing was judged.
+# The runtime is full or out of reach, so the model wasn't asked.
 WAITING: Final = frozenset({"capacity_unavailable", "upstream_unavailable"})
 
 
@@ -38,7 +40,7 @@ class JudgeFailed(Exception):
 
 
 class JudgePermits:
-    """Signs with the key of the start permits, for an audience that only judging accepts."""
+    """Signs with the key of the start permits, for an audience that only one path accepts."""
 
     def __init__(
         self,
@@ -50,14 +52,23 @@ class JudgePermits:
         signing_key: RSAPrivateKey,
         utc_now: Callable[[], datetime],
     ) -> None:
-        self._claims = {"iss": issuer, "aud": audience + "/judge", "tenantId": tenant_id}
+        self._claims = {"iss": issuer, "tenantId": tenant_id}
+        self._audience = audience
         self._key_id, self._key, self._utc_now = key_id, signing_key, utc_now
 
-    def sign(self, body: bytes, *, actor_id: str, conversation_id: str) -> str:
+    def sign(
+        self,
+        body: bytes,
+        *,
+        actor_id: str,
+        conversation_id: str,
+        purpose: Literal["judge", "caller"] = "judge",
+    ) -> str:
         now = int(self._utc_now().timestamp())
         return jwt.encode(
             self._claims
             | {
+                "aud": f"{self._audience}/{purpose}",
                 "iat": now,
                 "exp": now + PERMIT_SECONDS,
                 "jti": secrets.token_hex(32),
@@ -81,13 +92,45 @@ class JudgeClient:
         permits: JudgePermits,
         transport: httpx.AsyncBaseTransport | None = None,
     ) -> None:
-        self._url, self._scope = f"https://{origin}{PATH}", f"api://{audience}/.default"
+        self._origin, self._scope = f"https://{origin}", f"api://{audience}/.default"
         self._credential, self._permits, self._transport = credential, permits, transport
 
     async def judge(
         self, request: dict[str, Any], *, actor_id: str, conversation_id: str
     ) -> Finding:
         """The verdict, or `JudgeFailed`."""
+        content = await self._asked(
+            "judge", request, actor_id=actor_id, conversation_id=conversation_id
+        )
+        try:
+            return Finding.model_validate_json(content)
+        except ValueError:
+            raise JudgeFailed("unusable_answer") from None
+
+    async def caller_turn(
+        self, request: dict[str, Any], *, actor_id: str, conversation_id: str
+    ) -> CallerTurn:
+        """The next message of a simulated caller, or `JudgeFailed`."""
+        content = await self._asked(
+            "caller", request, actor_id=actor_id, conversation_id=conversation_id
+        )
+        try:
+            return CallerTurn.model_validate_json(content)
+        except ValueError:
+            raise JudgeFailed("unusable_answer") from None
+
+    async def _asked(
+        self,
+        purpose: Literal["judge", "caller"],
+        request: dict[str, Any],
+        *,
+        actor_id: str,
+        conversation_id: str,
+    ) -> bytes:
+        path, header = {
+            "judge": (PATH, "X-Judge-Permit"),
+            "caller": (CALLER_PATH, "X-Caller-Permit"),
+        }[purpose]
         body = json.dumps(request, ensure_ascii=False, separators=(",", ":")).encode()
         if len(body) > MAX_BYTES:
             raise JudgeFailed("too_long")
@@ -95,7 +138,7 @@ class JudgeClient:
             async with asyncio.timeout(CALL_SECONDS):
                 token = await self._credential.get_token(self._scope)
                 permit = self._permits.sign(
-                    body, actor_id=actor_id, conversation_id=conversation_id
+                    body, actor_id=actor_id, conversation_id=conversation_id, purpose=purpose
                 )
                 async with httpx.AsyncClient(
                     transport=self._transport,
@@ -104,11 +147,11 @@ class JudgeClient:
                     timeout=httpx.Timeout(CALL_SECONDS, connect=10),
                 ) as client:
                     response = await client.post(
-                        self._url,
+                        self._origin + path,
                         headers={
                             "Authorization": "Bearer " + token.token,
                             "Content-Type": "application/json",
-                            "X-Judge-Permit": permit,
+                            header: permit,
                         },
                         content=body,
                     )
@@ -116,10 +159,7 @@ class JudgeClient:
             raise JudgeFailed("upstream_unavailable") from None
         if response.status_code != 200:
             raise JudgeFailed(_code(response))
-        try:
-            return Finding.model_validate_json(response.content)
-        except ValueError:
-            raise JudgeFailed("unusable_answer") from None
+        return response.content
 
 
 def _code(response: httpx.Response) -> str:

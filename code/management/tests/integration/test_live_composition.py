@@ -561,6 +561,7 @@ def test_evaluation_storage_is_opened_only_when_enabled_and_survives_being_switc
         async with lifecycle(managed.api, settings):
             state = managed.api.state
             assert hasattr(state, "judging") == bool(changes)
+            assert hasattr(state, "caller_tries") == bool(changes)
             return await use(getattr(state, "evaluation", None))
 
     async def save(service):
@@ -657,7 +658,11 @@ def test_evaluation_runs_and_judging_start_and_stop_with_the_app(monkeypatch):
         state = managed.api.state
         async with lifecycle(managed.api, settings):
             tasks = evaluation_tasks()
-            assert {task.get_name() for task in tasks} == {"evaluation-runs", "evaluation-judging"}
+            assert {task.get_name() for task in tasks} == {
+                "evaluation-runs",
+                "evaluation-judging",
+                "evaluation-tries",
+            }
             await state.evaluation.save(editor, "dataset", dataset, DATASET, 0)
             await state.evaluation.save(editor, "judge", JUDGE_ID, JUDGE, 0)
             await state.evaluation_runs.start(editor, [(dataset, 1)])

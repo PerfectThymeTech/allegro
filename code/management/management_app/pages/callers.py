@@ -6,6 +6,7 @@ from typing import Any, cast
 import reflex as rx
 
 from management_app.components.caller_editor import caller_editor
+from management_app.components.caller_try import caller_try
 from management_app.components.configuration_graph import ConfigurationLeaveGuard
 from management_app.components.control_toast import toast_region
 from management_app.components.controls import button, chip
@@ -50,12 +51,6 @@ def _strip() -> rx.Component:
                     gap=f"{var('v-14')} {var('sp-14')}",
                     grid_template_columns="repeat(auto-fit, minmax(min(100%, 150px), 1fr))",
                 ),
-                rx.el.p(
-                    "You can't start a call here yet.",
-                    margin=f"{var('v-10')} 0 0",
-                    font_size=var("fs-12"),
-                    color=var("fg-muted"),
-                ),
             ),
             aria_label="How simulated callers work",
             on_mount=CallersState.read_live,
@@ -95,13 +90,18 @@ def _library() -> rx.Component:
             ),
             rx.cond(
                 CallersState.selected != "",
-                # A second child, such as "Try it", gets its own column on a wide screen.
                 rx.el.div(
                     caller_editor(),
+                    caller_try(),
                     display="grid",
                     align_items="start",
                     gap=f"{var('v-14')} {var('sp-14')}",
                     grid_template_columns="minmax(0, 1fr)",
+                    style={
+                        "@media (min-width: 1440px)": {
+                            "grid_template_columns": "minmax(0, 1fr) minmax(300px, 400px)"
+                        }
+                    },
                 ),
                 rx.cond(
                     CallersState.unknown_link,

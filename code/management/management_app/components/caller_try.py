@@ -1,0 +1,181 @@
+"""The Last conversation panel: try the caller once, watch the messages and read how it ended."""
+
+from typing import Any, cast
+
+import reflex as rx
+
+from management_app.components.configuration_graph import Interval
+from management_app.components.controls import button, chip
+from management_app.components.display import card, facts
+from management_app.components.states import inline_notice
+from management_app.components.time_display import time_display
+from management_app.state.caller_try import CallerTryState
+from management_app.theme import var
+
+NOTE = {"margin": "0", "font_size": var("fs-12"), "color": var("fg-muted")}
+STACK = {
+    "display": "grid",
+    "grid_template_columns": "minmax(0, 1fr)",
+    "gap": f"{var('v-10')} {var('sp-10')}",
+    "font_size": var("fs-13"),
+}
+SECONDS_BETWEEN_READS = 2
+
+
+def _message(message: Any) -> rx.Component:
+    caller = message["speaker"].to(str) == "caller"
+    return cast(
+        rx.Component,
+        rx.el.li(
+            rx.el.div(
+                rx.el.strong(message["name"].to(str), color=var("fg")),
+                " · ",
+                time_display(message["at"].to(str), mode="second"),
+                style=NOTE,
+            ),
+            rx.el.div(message["text"].to(str), white_space="pre-wrap", overflow_wrap="anywhere"),
+            key=message["position"].to(str),
+            max_width="88%",
+            justify_self=rx.cond(caller, "end", "start"),
+            padding="8px 12px",
+            border_radius=var("r-10"),
+            border=f"1px solid {var('line')}",
+            background=rx.cond(caller, var("surface-2"), var("surface")),
+        ),
+    )
+
+
+def _transcript() -> rx.Component:
+    return cast(
+        rx.Component,
+        rx.el.div(
+            rx.el.ol(
+                rx.foreach(CallerTryState.messages, _message),
+                style=STACK,
+                margin="0",
+                padding="0",
+                list_style="none",
+            ),
+            role="log",
+            aria_label="Messages",
+            aria_live=cast(Any, CallerTryState.panel)["announce"].to(str),
+            tab_index=0,
+            max_height="min(480px, 60vh)",
+            overflow_y="auto",
+            # Reversed, a browser keeps the newest message in view until the reader scrolls up.
+            display="flex",
+            flex_direction="column-reverse",
+        ),
+    )
+
+
+def _controls() -> rx.Component:
+    return cast(
+        rx.Component,
+        rx.el.div(
+            rx.cond(CallerTryState.off != "", rx.el.p(CallerTryState.off, style=NOTE)),
+            button(
+                cast(Any, CallerTryState.action_label),
+                on_click=cast(Any, CallerTryState.act)(CallerTryState.action),
+                disabled=cast(Any, CallerTryState.off != ""),
+                busy=cast(Any, CallerTryState.busy),
+                element_id="caller-try",
+            ),
+            style=STACK,
+            justify_items="start",
+        ),
+    )
+
+
+def caller_try() -> rx.Component:
+    panel = cast(Any, CallerTryState.panel)
+    state, result = panel["state"].to(str), panel["result"].to(str)
+    running = state == "running"
+    talked = running | (state == "ended")
+    refused, unread = panel["refused"].to(str), panel["unread"].to(str)
+    return cast(
+        rx.Component,
+        rx.el.section(
+            card(
+                rx.el.div(
+                    rx.cond(CallerTryState.can_edit, _controls()),
+                    rx.el.div(
+                        rx.cond(refused, inline_notice("danger", refused)),
+                        role="alert",
+                    ),
+                    rx.cond(
+                        unread,
+                        rx.el.div(
+                            inline_notice("danger", unread),
+                            button(
+                                "Read again",
+                                size="sm",
+                                on_click=cast(Any, CallerTryState.read_again),
+                            ),
+                            style=STACK,
+                            justify_items="start",
+                        ),
+                    ),
+                    rx.el.p(
+                        rx.match(
+                            state,
+                            ("starting", "Starting the conversation…"),
+                            ("none", "This caller has had no conversation yet."),
+                            ("loading", rx.cond(unread, "", "Loading…")),
+                            panel["sentence"].to(str),
+                        ),
+                        role="status",
+                        margin="0",
+                    ),
+                    rx.cond(
+                        talked,
+                        rx.fragment(
+                            rx.cond(
+                                running,
+                                rx.el.p(
+                                    panel["agent"].to(str),
+                                    " is answering · ",
+                                    panel["length"].to(str),
+                                    style=NOTE,
+                                ),
+                            ),
+                            facts(
+                                ("Caller", panel["version"].to(str)),
+                                ("Live version", panel["revision"].to(str)),
+                                ("Started", time_display(panel["started"].to(str), mode="stamp")),
+                                ("Started by", panel["by"].to(str)),
+                            ),
+                            _transcript(),
+                        ),
+                    ),
+                    rx.cond(
+                        running,
+                        Interval.create(
+                            seconds=SECONDS_BETWEEN_READS,
+                            visible_only=True,
+                            on_tick=cast(Any, CallerTryState.read_again),
+                        ),
+                    ),
+                    style=STACK,
+                ),
+                title="Last conversation",
+                right=cast(
+                    rx.Component,
+                    rx.cond(
+                        talked,
+                        rx.match(
+                            result,
+                            ("running", chip("Running", variant="agent", size="sm", dot=True)),
+                            ("goal_reached", chip("Goal reached", variant="ok", size="sm")),
+                            ("error", chip("Error", variant="danger", size="sm")),
+                            chip(panel["label"].to(str), size="sm"),
+                        ),
+                    ),
+                ),
+            ),
+            aria_label="Last conversation",
+            min_width="0",
+            key=CallerTryState.selected,
+            on_mount=cast(Any, CallerTryState.open_panel),
+        ),
+    )

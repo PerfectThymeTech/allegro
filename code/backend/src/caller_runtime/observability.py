@@ -39,6 +39,7 @@ RECORD_REASONS = {
         {"read", "invalid", "denied", "not_found", "unavailable"}
     ),
     "evaluation.judge": frozenset({"judged", *get_args(RefusalCode)}),
+    "evaluation.caller_turn": frozenset({"written", *get_args(RefusalCode)}),
 }
 
 TEST_OPERATIONS = frozenset(

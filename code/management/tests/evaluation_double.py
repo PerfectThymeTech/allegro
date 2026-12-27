@@ -12,11 +12,14 @@ from azure.cosmos.exceptions import CosmosBatchOperationError, CosmosHttpRespons
 
 from management_app.adapters.evaluation_run_store import (
     ANSWERS,
+    LAST_TRY,
+    MESSAGES,
     OPEN_NUMBERS,
     RESULTS,
     RUNS,
     UNJUDGED,
     UNSETTLED,
+    UNSETTLED_TRIES,
 )
 from management_app.adapters.evaluation_store import (
     CLIPS,
@@ -330,6 +333,27 @@ class RecordsDouble(_Double):
             found = sorted(
                 row["number"] for row in runs if "judges" in row and "judgedAt" not in row
             )
+        elif query == LAST_TRY:
+            tries = [
+                row["number"]
+                for row in rows
+                if row["recordType"] == "evaluation-try-v1"
+                and row["items"][0]["simulatedCaller"]["id"] == values["@caller"]
+                and (row["endedAt"] is None or row["items"][0]["messages"] > 0)
+            ]
+            found = sorted(tries)[-1:]
+        elif query == UNSETTLED_TRIES:
+            found = sorted(
+                row["number"]
+                for row in rows
+                if row["recordType"] == "evaluation-try-v1" and row["settled"] is False
+            )
+        elif query == MESSAGES:
+            found = [
+                row
+                for row in rows
+                if row["recordType"] == "evaluation-message-v1" and row["run"] == values["@run"]
+            ]
         else:
             kind = {ANSWERS: "evaluation-answer-v1", RESULTS: "evaluation-result-v1"}[query]
             found = [
