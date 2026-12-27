@@ -3,6 +3,7 @@
 import asyncio
 import json
 from types import SimpleNamespace
+from unittest.mock import Mock
 
 import httpx
 import pytest
@@ -177,9 +178,13 @@ class Page:
             router=SimpleNamespace(session=session),
             _services=lambda: SimpleNamespace(request=request),
             _request=lambda refresh: StatusState._request(self, refresh),
+            pages=["studio", "test"],
             written=asyncio.Event(),
         )
-        self.overview._pages = ["studio", "test"]
+        self.overview.__dict__["_services"] = lambda: SimpleNamespace(
+            pages=lambda *_: self.pages.copy()
+        )
+        self.overview._pages = self.pages.copy()
         self.overview._checks = {REACHABILITY: Check(True)}
 
     def __getattr__(self, name):
@@ -251,6 +256,37 @@ def test_the_newest_read_wins_and_hands_over_the_last_voice_call() -> None:
     page = asyncio.run(scenario())
     assert [item["title"] for item in page.overview.attention_items] == ["No voice call yet"]
     assert (page.health_error, page.loading) == ("", False)
+
+
+def test_losing_test_lab_access_during_status_read_skips_the_voice_item(monkeypatch) -> None:
+    find = Mock(wraps=attention.RULES[VOICE].find)
+    monkeypatch.setitem(attention.RULES, VOICE, attention.RULES[VOICE]._replace(find=find))
+
+    async def scenario() -> Page:
+        started, held = asyncio.Event(), asyncio.Event()
+
+        async def request(*_args: object, **_options: object) -> httpx.Response:
+            started.set()
+            await held.wait()
+            return answer(None)
+
+        page = Page(request)
+        reading = asyncio.create_task(page.run())
+        await asyncio.wait_for(started.wait(), 5)
+        assert page.overview.attention_loading
+        page.pages.remove("test")  # Still an editor, so Status and Service health may answer.
+        held.set()
+        await reading
+        return page
+
+    page = asyncio.run(scenario())
+    assert page.overview.attention_items == []
+    assert VOICE not in page.overview._checks
+    assert not page.overview.attention_loading and not page.overview.attention_incomplete
+    assert page.overview.attention_error == ""
+    find.assert_not_called()
+    assert len(page.cards) == len(page.health) == 3
+    assert (page.error, page.health_error, page.loading) == ("", "", False)
 
 
 def test_a_slow_or_failed_status_leaves_the_other_checks_on_the_card(monkeypatch) -> None:

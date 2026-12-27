@@ -548,6 +548,9 @@ The **Needs attention** card (same module) lists what the user can act on, in th
 
 - The server leaves out an item whose page the user may not open and doesn't count it. The Test Lab
   is open only to people who are both tester and editor, so only they see the voice call item.
+  When the status read returns, the server checks that the user can still open the Test Lab before
+  adding the voice item. Losing that access doesn't stop the Status page or Service health from
+  showing the status the user is still allowed to read.
 - The checks run apart from each other. If one fails or takes longer than two seconds, the others
   still show and the card says **Some checks are unavailable.** with **Retry**. A late answer still
   appears, and the note goes away. If every check fails, the card says **Checks unavailable**.

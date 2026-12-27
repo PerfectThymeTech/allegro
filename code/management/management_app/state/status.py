@@ -172,8 +172,11 @@ class StatusState(rx.State):
         async with self:
             self._newest += 1
             number = self._newest
+            session = self.router.session
+            who = (session.session_id, session.client_token)
             self.loading, self.error, self.health_error = True, "", ""
             overview = await self.get_state(OverviewState)
+            overview._refresh_attention_pages(*who)
             overview._look(VOICE, Check(), announce=True)
         yield
         reading = asyncio.create_task(self._request(refresh))
@@ -185,23 +188,30 @@ class StatusState(rx.State):
                     if self._newest != number:
                         return
                     overview = await self.get_state(OverviewState)
+                    overview._refresh_attention_pages(*who)
                     overview._look(VOICE, overview._late(VOICE), announce=True)
             body = await reading
         finally:
             reading.cancel()
             limit.cancel()
-        check = attention.checked(VOICE, body)
         async with self:
             if self._newest != number:
                 return
             overview = await self.get_state(OverviewState)
-            losing = overview._loses(VOICE, check)
-        if losing:
-            yield rx.call_script(keep_focus(ATTENTION_CARD))
+            overview._refresh_attention_pages(*who)
+            check = attention.checked(VOICE, body) if overview._permits_check(VOICE) else None
+            if not overview._loses(VOICE, check):
+                overview._look(VOICE, check, announce=True)
+                self._show(body)
+                return
+        yield rx.call_script(keep_focus(ATTENTION_CARD))
         async with self:
             if self._newest != number:
                 return
             overview = await self.get_state(OverviewState)
+            overview._refresh_attention_pages(*who)
+            if check is None and overview._permits_check(VOICE):
+                check = attention.checked(VOICE, body)
             overview._look(VOICE, check, announce=True)
             self._show(body)
 

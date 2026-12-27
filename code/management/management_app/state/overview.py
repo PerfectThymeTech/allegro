@@ -327,20 +327,34 @@ class OverviewState(rx.State):
             said.append(self.colleagues)
         return f"Release: {'. '.join(said)}."
 
-    def _look(self, key: str, check: Check, *, announce: bool) -> None:
+    def _refresh_attention_pages(self, sid: str, token: str) -> None:
+        try:
+            self._pages = self._services().pages(sid, token)
+        except HTTPException, RuntimeError:
+            self._pages = []
+        self._checks = {
+            key: check for key, check in self._checks.items() if self._permits_check(key)
+        }
+
+    def _permits_check(self, key: str) -> bool:
+        return attention.RULES[key].page in (self._pages or ())
+
+    def _look(self, key: str, check: Check | None, *, announce: bool) -> None:
         """Keep the state of one check and show what follows from all of them."""
-        self._checks = {**self._checks, key: check}
+        if check is not None and self._permits_check(key):
+            self._checks = {**self._checks, key: check}
         if self._pages is not None:
             self._draw(attention.card(self._pages, self._checks), announce=announce)
 
     def _late(self, key: str) -> Check:
         return self._checks.get(key, Check())._replace(problem=attention.LATE)
 
-    def _loses(self, key: str, check: Check) -> bool:
+    def _loses(self, key: str, check: Check | None) -> bool:
         """Whether a button of Needs attention disappears with this check."""
         if self._pages is None:
             return False
-        card = attention.card(self._pages, {**self._checks, key: check})
+        checks = self._checks if check is None else {**self._checks, key: check}
+        card = attention.card(self._pages, checks)
         retry = self.attention_incomplete or bool(self.attention_error)
         kept = {item["key"] for item in card.items}
         return (retry and not card.incomplete and not card.error) or any(
