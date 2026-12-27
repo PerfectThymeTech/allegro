@@ -11,8 +11,8 @@ analyze_passes: 5
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: in-progress
-converge: pending
+implement: done
+converge: in-progress
 converge_passes: 0
 converge_gap_passes: 0
 updated: 2026-12-27
@@ -69,3 +69,5 @@ as a person's answer or approval.
 - 2026-12-27 — T003 reproduces FR-003 of specs/166-release-publish-card before the fix: the errors of a refused update have no name, and the card names the agent at the same place in the older draft instead of the refused one, also when the server sends no name. The case of a refused name already passes and guards the fix.
 - 2026-12-27 — regression {"requirement":"specs/166-release-publish-card/spec.md#FR-009","test":"code/management/tests/contract/test_drafts.py::test_only_the_shown_draft_is_checked_and_published","revision":"snapshot:4bca0b3a61738d2c1778a8c39a5479e751f3cde1f7ee55734dabbf56edda8f63","expected":"The card checks and publishes only the draft that the page shows; otherwise nothing is published, the card says that the draft has changed and loads it again. A refused update names the refused item.","actual":"The card checks and publishes only the draft that the page shows; otherwise nothing is published, the card says that the draft has changed and loads it again. A refused update names the refused item.","result":"pass"}
 - 2026-12-27 — T004: the T003 command passes, all 4005 contract and unit tests pass, and ci.py check passes. The code of T004 is in the preceding commit, whose message is a generic push message without the issue reference, because the commit and the push ran at the same time; this commit adds the tick and the evidence.
+- 2026-12-27 — scope reassessed against the final diff: issue 416, specs 154, 166 and 173, the design approved at 21b9cfd and the full diff to main at 9d418da agree. Three source files, four test files and one documentation page changed, as planned; no new page, setting, endpoint or stored field, and the Overview is unedited. Same scope and evidence.
+- 2026-12-27 — implementation complete
