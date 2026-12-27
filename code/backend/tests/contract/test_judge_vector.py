@@ -43,7 +43,7 @@ def signer():
 
 
 def refused(verifier, token, body=BODY):
-    with pytest.raises(PermissionError, match="invalid_judge_permit"):
+    with pytest.raises(PermissionError, match="invalid_test_permit"):
         verifier.verify(token, body)
 
 

@@ -168,4 +168,4 @@ class JudgePermitVerifier(_PermitVerifier):
             self._used[permit.nonce] = permit.expires_epoch
             return permit
         except Exception:
-            raise PermissionError("invalid_judge_permit") from None
+            raise PermissionError("invalid_test_permit") from None
