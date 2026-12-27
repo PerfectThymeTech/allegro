@@ -69,6 +69,9 @@ jobs:
       handoff: ${{ steps.next.outputs.handoff }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    env:
+      # `on-request`: messages don't promise a round that nobody asked for.
+      SDD_TRIAGE: ${{ vars.SDD_TRIAGE }}
     steps:
       - name: Check out
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

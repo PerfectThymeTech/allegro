@@ -32,6 +32,7 @@ from management_app.observability import sanitize_correlation_id
 from management_app.services.audit import AuditRecord
 from management_app.services.configuration_validation import SNAPSHOT_LIMIT, encoded
 from management_app.services.graph_view import unreachable
+from management_app.services.notifications import Sender, send_published
 from management_app.services.secret_detection import Issue
 
 ETAG = re.compile(r'^"[A-Za-z0-9_-]{1,128}"$')
@@ -173,6 +174,7 @@ def create_router(
     validator: ValidationPort,
     audit: AuditPort,
     reader_role: str | None = None,
+    notifications: Sender | None = None,
 ) -> APIRouter:
     if any(port is None for port in (repository, identity, validator, audit)):
         raise ValueError("configuration_ports_required")
@@ -234,11 +236,9 @@ def create_router(
                     )
                     if unconfirmed:
                         raise ConfigurationRejected(unconfirmed)
+                name = getattr(identity, "display_name", lambda _request: "")(request)
                 published = await repository.publish(
-                    payload,
-                    if_match=if_match,
-                    actor_id=actor,
-                    actor_name=getattr(identity, "display_name", lambda _request: "")(request),
+                    payload, if_match=if_match, actor_id=actor, actor_name=name
                 )
                 if published is None:
                     raise HTTPException(409, "configuration_conflict")
@@ -263,6 +263,7 @@ def create_router(
             return problem(504, correlation)
         except Exception:
             return problem(503, correlation)
+        send_published(notifications, published[0], name)
         try:
             async with asyncio.timeout_at(min(deadline, asyncio.get_running_loop().time() + 2)):
                 await audit.recover_publication(published[0])

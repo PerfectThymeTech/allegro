@@ -307,6 +307,13 @@ def releases_content(*, personal: bool = False) -> rx.Component:
                 content=rx.cond(
                     cast(Any, ReleasesState.revisions).length() > 0,
                     rx.el.div(
+                        rx.cond(
+                            ReleasesState.missing != "",
+                            rx.el.div(
+                                inline_notice("info", cast(rx.Var[str], ReleasesState.missing)),
+                                grid_column="1 / -1",
+                            ),
+                        ),
                         _history(*drafts),
                         details,
                         display="grid",

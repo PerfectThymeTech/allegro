@@ -169,6 +169,7 @@ def test_expensive_foundation_steps_have_stable_names(delivery):
     jobs = yaml.load(workflow.read_text(encoding="utf-8"), Loader=yaml.BaseLoader)["jobs"]
     for key, expected in {
         "native": {"prepare", "check", "frontend", "test", "probe"},
+        "browser": {"prepare", "frontend", "test"},
         "runtime": {"prepare", "frontend", "test", "docs", "audit"},
         "images": {"prepare", "frontend", "images", "image-audit"},
         "terraform": {"prepare", "environment", "structure", "terraform", "pester"},

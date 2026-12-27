@@ -118,6 +118,8 @@ class DecisionTest(unittest.TestCase):
         self.assertIn("awaiting triage", text)
         self.assertEqual(text.count("No reply needed"), 2)
         self.assertNotRegex(text, r"triage:|E22")
+        with patch.dict(os.environ, {"SDD_TRIAGE": "on-request"}):
+            self.assertIn("add `sdd:re-triage` to start triage", self.guidance(["PRRT_33"]))
         self.threads[0]["isResolved"] = True
         resolved = self.guidance(["PRRT_11"])
         self.assertIn("decision recorded · **No reply needed**", resolved)

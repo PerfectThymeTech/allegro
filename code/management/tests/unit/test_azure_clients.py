@@ -83,6 +83,7 @@ def test_the_cosmos_client_uses_the_credential_and_never_a_key(clients: AzureCli
         "evaluation-control",
         "evaluation-audit",
         "evaluation-records",
+        "notifications",
     ],
 )
 def test_the_management_containers_are_served(clients: AzureClients, name: str) -> None:

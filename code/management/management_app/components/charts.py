@@ -1,6 +1,6 @@
 """Data-driven Console charts with native text and table equivalents."""
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from decimal import Decimal
 from sys import float_info
@@ -10,10 +10,18 @@ import reflex as rx
 from reflex_base.utils.imports import ImportDict, ImportVar
 
 from management_app.components.display import MeterSegment, card, meter
+from management_app.services.area_points import Area, area
 from management_app.theme import var
 
 type Series = tuple[str, str, Sequence[int]]
 type Tone = Literal["voice", "text", "agent", "tool", "muted", "warn"]
+
+
+def _each(rows: Any, render: Callable[[Any], rx.Component]) -> list[rx.Component]:
+    """Render rows known now, or rows that page state delivers later."""
+    if isinstance(rows, rx.Var):
+        return [cast(rx.Component, rx.foreach(rows.to(list[dict[str, str]]), render))]
+    return [render(row) for row in rows]
 
 
 def _is_sequence(value: object) -> bool:
@@ -121,16 +129,6 @@ function AllegroPlotFrame({children}) {
         ]
 
 
-def _scale(maximum: int) -> list[int]:
-    """Choose a rounded step with a full tick above even an exact maximum."""
-    magnitude = 10 ** (len(str(max(1, maximum // 4))) - 1)
-    steps = [n * magnitude for n in (1, 2, 5, 10)]
-    if magnitude >= 10:
-        steps.append(25 * (magnitude // 10))
-    step = min(steps, key=lambda n: abs(4 * n - maximum))
-    return list(range(0, maximum + step + 1, step))
-
-
 def _server_line(points: rx.Var[str], tone: str) -> rx.Component:
     # The last segment has no length: its round cap turns a single point into a dot.
     return cast(
@@ -149,7 +147,7 @@ def _server_line(points: rx.Var[str], tone: str) -> rx.Component:
     )
 
 
-def _line(points: str, tone: str, *, dashed: bool = False) -> rx.Component:
+def _line(points: str | rx.Var[str], tone: str, *, dashed: bool = False) -> rx.Component:
     return cast(
         rx.Component,
         rx.el.svg.path(
@@ -166,7 +164,7 @@ def _line(points: str, tone: str, *, dashed: bool = False) -> rx.Component:
     )
 
 
-def _band(points: str, tone: str) -> rx.Component:
+def _band(points: str | rx.Var[str], tone: str) -> rx.Component:
     fill = var("fg-muted" if tone == "muted" else tone)
     return cast(
         rx.Component,
@@ -251,8 +249,25 @@ class Share:
     warning: str | None = None
 
 
-def percentage_bars(rows: Sequence[Share], *, name: str) -> rx.Component:
-    """Show the owner's percentages without normalising or silently clamping them."""
+def _state_share(row: Any) -> rx.Component:
+    text = f"{row['label']} {row['percent']}%"
+
+    def bar(tone: Literal["agent", "muted"]) -> rx.Component:
+        return meter(text, [MeterSegment(row["percent"].to(float), tone)], height=7)
+
+    return cast(rx.Component, rx.el.li(rx.cond(row["muted"], bar("muted"), bar("agent"))))
+
+
+def percentage_bars(
+    rows: Sequence[Share] | rx.Var[list[dict[str, Any]]], *, name: str
+) -> rx.Component:
+    """Show the owner's percentages without normalising or silently clamping them.
+
+    A `Var` holds rows with a `label`, a `percent` and `muted` for a row that stands apart.
+    """
+    if isinstance(rows, rx.Var):
+        items = [cast(rx.Component, rx.foreach(rows.to(list[dict[str, Any]]), _state_share))]
+        return _bars(items, name)
     if not _is_sequence(rows) or not rows:
         raise ValueError("Expected at least one percentage")
     items = []
@@ -279,6 +294,10 @@ def percentage_bars(rows: Sequence[Share], *, name: str) -> rx.Component:
                 warning,
             )
         )
+    return _bars(items, name)
+
+
+def _bars(items: list[rx.Component], name: str) -> rx.Component:
     return cast(
         rx.Component,
         rx.el.ul(
@@ -656,72 +675,53 @@ def confusion_matrix(
     return _count_table(name, judge, people, counts)
 
 
-def _plot(
-    times: Sequence[str],
-    lower: Sequence[int],
-    totals: Sequence[int],
-    tones: tuple[str, str],
-    peak: int,
-    ticks: Sequence[int],
-) -> rx.Component:
-    last = len(times) - 1
-
-    def x(i: int) -> float:
-        return 100 * i / last
-
-    def points(values: Sequence[int]) -> list[str]:
-        return [f"{x(i):g},{100 - 100 * value / ticks[-1]:g}" for i, value in enumerate(values)]
-
-    base = points(lower)
-    boundary = " ".join(base)
-    top = " ".join(points(totals))
-    peak_x = f"{x(peak):g}%"
-    peak_height = f"{100 * totals[peak] / ticks[-1]:g}%"
-    drawing = rx.el.svg(
-        _band(f"0,100 {boundary} 100,100", tones[0]),
-        _band(f"{top} {' '.join(reversed(base))}", tones[1]),
-        _line(boundary, tones[0]),
-        _line(top, tones[1], dashed=True),
-        aria_hidden="true",
-        view_box="0 0 100 100",
-        preserve_aspect_ratio="none",
-        width="100%",
-        height="100%",
-        style={"position": "absolute", "overflow": "visible"},
-    )
+def _plot(drawn: Any, tones: tuple[str, str]) -> rx.Component:
+    peak_at, peak_height = drawn["peak_at"], drawn["peak_height"]
     return cast(
         rx.Component,
         rx.el.div(
-            *(
-                rx.el.div(
+            *_each(
+                drawn["ticks"],
+                lambda tick: rx.el.div(
                     rx.el.span(
-                        str(tick),
+                        tick["label"],
                         position="absolute",
                         right="calc(100% + 6px)",
                         transform="translateY(-50%)",
+                        white_space="nowrap",
                     ),
                     position="absolute",
-                    bottom=f"{100 * tick / ticks[-1]:g}%",
+                    bottom=tick["at"],
                     width="100%",
                     border_top=f"1px solid {var('line-soft')}",
-                )
-                for tick in ticks
+                ),
             ),
-            drawing,
+            rx.el.svg(
+                _band(f"0,100 {drawn['lower']} 100,100", tones[0]),
+                _band(drawn["band"], tones[1]),
+                _line(drawn["lower"], tones[0]),
+                _line(drawn["upper"], tones[1], dashed=True),
+                aria_hidden="true",
+                view_box="0 0 100 100",
+                preserve_aspect_ratio="none",
+                width="100%",
+                height="100%",
+                style={"position": "absolute", "overflow": "visible"},
+            ),
             rx.el.div(
                 data_peak="true",
                 position="absolute",
-                left=peak_x,
+                left=peak_at,
                 bottom="0",
                 height=peak_height,
                 min_height="6px",
                 border_left=f"1px dashed {var('fg-muted')}",
             ),
             rx.el.strong(
-                f"peak {totals[peak]} at {times[peak]}",
+                drawn["peak"],
                 position="absolute",
-                left=peak_x,
-                transform=f"translateX(-{peak_x})",
+                left=peak_at,
+                transform=f"translateX(-{peak_at})",
                 bottom=f"calc({peak_height} + 6px)",
                 color=var("fg"),
                 background=var("surface"),
@@ -729,18 +729,17 @@ def _plot(
                 width="max-content",
                 max_width="100%",
             ),
-            *(
-                rx.el.span(
-                    times[i],
+            *_each(
+                drawn["times"],
+                lambda time: rx.el.span(
+                    time["label"],
                     data_tick="true",
                     position="absolute",
                     top="calc(100% + 6px)",
-                    left=f"{x(i):g}%",
-                    transform="translateX(-100%)" if i == last else "translateX(-50%)" if i else "",
+                    left=time["at"],
+                    transform=time["shift"],
                     white_space="nowrap",
-                )
-                for i in sorted({0, last, *(round(len(times) * n / 4) for n in range(1, 4))})
-                if i <= last
+                ),
             ),
             position="relative",
             height="134px",
@@ -751,9 +750,7 @@ def _plot(
     )
 
 
-def _data_table(
-    title: str, times: Sequence[str], series: Sequence[Series], totals: Sequence[int]
-) -> rx.Component:
+def _data_table(title: str, names: Sequence[str], rows: Any) -> rx.Component:
     return cast(
         rx.Component,
         rx.el.details(
@@ -768,21 +765,18 @@ def _data_table(
                 rx.el.table(
                     rx.el.thead(
                         rx.el.tr(
-                            *(
-                                rx.el.th(name, scope="col")
-                                for name in ("Time", series[0][0], series[1][0], "Total")
-                            )
+                            *(rx.el.th(name, scope="col") for name in ("Time", *names, "Total"))
                         )
                     ),
                     rx.el.tbody(
-                        *(
-                            rx.el.tr(
-                                rx.el.th(time, scope="row"),
-                                rx.el.td(str(series[0][2][i])),
-                                rx.el.td(str(series[1][2][i])),
-                                rx.el.td(str(totals[i])),
-                            )
-                            for i, time in enumerate(times)
+                        *_each(
+                            rows,
+                            lambda row: rx.el.tr(
+                                rx.el.th(row["time"], scope="row"),
+                                rx.el.td(row["lower"]),
+                                rx.el.td(row["upper"]),
+                                rx.el.td(row["total"]),
+                            ),
                         )
                     ),
                     aria_label=title,
@@ -800,6 +794,32 @@ def _data_table(
                 aria_label=f"{title} data",
             ),
             font_size=var("fs-13"),
+        ),
+    )
+
+
+def area_plot(
+    drawn: Area | rx.Var[dict[str, Any]],
+    series: Sequence[tuple[str, str]],
+    *,
+    title: str,
+    summary: str | rx.Var[str],
+) -> rx.Component:
+    """Draw an `area_points.area` and its table without a card, also from page state."""
+    values = cast(Any, drawn)
+    names, tones = zip(*series, strict=True)
+    # A refresh can add a time: a new frame decides again which labels fit.
+    frame = {"key": values["times"].to(list).length()} if isinstance(drawn, rx.Var) else {}
+    return cast(
+        rx.Component,
+        rx.fragment(
+            rx.el.div(
+                _PlotFrame.create(_plot(values, tones), **frame),
+                role="img",
+                aria_label=summary if isinstance(summary, rx.Var) else _label(summary),
+                padding=f"24px 8px 24px {values['gutter']}",
+            ),
+            _data_table(_label(title), names, values["rows"]),
         ),
     )
 
@@ -825,29 +845,20 @@ def stacked_area(
             or any(type(v) is not int or v < 0 for v in counts)
         ):
             raise ValueError("Expected one nonnegative integer per observation")
-    first, second = series
-    totals = [a + b for a, b in zip(first[2], second[2], strict=True)]
-    maximum = max(totals)
-    if peak_index is None:
-        peak_index = totals.index(maximum)
-    elif (
+    lower, upper = series[0][2], series[1][2]
+    totals = [a + b for a, b in zip(lower, upper, strict=True)]
+    if peak_index is not None and (
         type(peak_index) is not int
         or not 0 <= peak_index < len(times)
-        or totals[peak_index] != maximum
+        or totals[peak_index] != max(totals)
     ):
         raise ValueError("Expected an index of a maximum combined count")
-    keys = legend([(name, tone) for name, tone, _ in series])
-    ticks = _scale(maximum)
+    pairs = [(name, tone) for name, tone, _ in series]
+    keys = legend(pairs)
     return card(
-        rx.el.div(
-            _PlotFrame.create(
-                _plot(times, first[2], totals, (first[1], second[1]), peak_index, ticks)
-            ),
-            role="img",
-            aria_label=_label(summary),
-            padding=f"24px 8px 24px {len(str(ticks[-1])) + 2}ch",
+        area_plot(
+            area(times, lower, upper, peak_index=peak_index), pairs, title=title, summary=summary
         ),
-        _data_table(title, times, series, totals),
         title=_label(title),
         subtext=_label(subtitle),
         right=keys,

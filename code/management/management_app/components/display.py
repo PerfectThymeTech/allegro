@@ -7,6 +7,7 @@ from sys import float_info
 from typing import Any, Final, Literal, cast
 
 import reflex as rx
+from reflex_components_core.react_router import ReactRouterLink  # type: ignore[import-untyped]
 
 from management_app.components.icons import IconName, TileTone, icon, icon_tile
 from management_app.components.time_display import time_display
@@ -463,7 +464,7 @@ _ROW_BUTTON: Final = {
 }
 
 
-def _row_text(title: Text, detail: Text | rx.Component) -> rx.Component:
+def _row_text(title: Text | rx.Component, detail: Text | rx.Component) -> rx.Component:
     return cast(
         rx.Component,
         rx.el.span(
@@ -493,6 +494,35 @@ def list_row(
         rx.Component,
         rx.el.li(icon_tile(symbol, tone=tone), _row_text(title, detail), right, style=_ROW),
     )
+
+
+def link_row(
+    symbol: IconName | rx.Component,
+    title: Text | rx.Component,
+    detail: Text | rx.Component,
+    *,
+    key: Text,
+    href: Text,
+    on_click: Any,
+    before: rx.Component | None = None,
+    right: rx.Component | None = None,
+) -> rx.Component:
+    """A list item that is one link of the router. `before` is read first and takes no space."""
+    link = ReactRouterLink.create(
+        before,
+        symbol if isinstance(symbol, rx.Component) else icon_tile(symbol),
+        _row_text(title, detail),
+        right,
+        to=href,
+        on_click=on_click,
+        style={
+            **_ROW_BUTTON,
+            "position": "relative",
+            "color": var("fg"),
+            "text_decoration": "none",
+        },
+    )
+    return cast(rx.Component, rx.el.li(link, key=key))
 
 
 def selectable_row(
