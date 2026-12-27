@@ -2,7 +2,7 @@
 feature: 158-save-test-cases
 gate: analyze
 round: 3
-status: open
+status: answered
 ---
 
 # Implementation approval

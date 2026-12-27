@@ -1,7 +1,7 @@
 ---
 feature: 158-save-test-cases
 issue: 158
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 1
 plan: done
@@ -9,9 +9,9 @@ tasks: done
 analyze: passed
 analyze_passes: 3
 accepted_risks: 0
-approval: pending
-approved_by:
-implement: pending
+approval: approved
+approved_by: marvinbuss
+implement: in-progress
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -72,3 +72,7 @@ as a person's answer or approval.
 - 2026-12-27 — tasks created or updated
 - 2026-12-27 — analyze passed after 3 pass(es); waiting for approval
 - 2026-12-27 — implementation approval posted as Q14 for the spec, plan and tasks at d5e523cf
+- 2026-12-27 — approved for implementation: Q14 answered with A for the spec, plan and tasks at d5e523cf, including the look and the agent decisions Q4 to Q13. Decided by Copilot under the standing instruction (https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685), posted from the account of marvinbuss as principle XI allows, not his personal decision: https://github.com/PerfectThymeTech/allegro/pull/451#issuecomment-8122929055
+- 2026-12-27 — the approval covers the planned disabled increment: the independent privacy and security review moves to #273 and stays due before the evaluation setting is switched on. It covers neither merging nor switching anything on
+- 2026-12-27 — direction for the checks of the tasks, same comment: ci.py check, the changed test files and the browser tests of the changed pages after each task, ci.py quick once at the end; CI runs the whole ci.py test on the finished work
+- 2026-12-27 — resumed: T001; main has nothing new; scope compared with issue #158, its links and the approved design at d5e523cf: unchanged
