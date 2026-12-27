@@ -62,7 +62,8 @@ timing, a running one and one that was cut off show the timeline of their record
   selection that a filter removes and one that stays, **Retry**, reading a selected row
   again, a key that isn't in the table or belongs to a replaced row, a role lost between
   two selections, which leaves no id in the browser state, and that this state otherwise
-  holds only what the panel shows and the selected id. Update `tests/browser/test_conversations.py` and the synthetic records in
+  holds only what the panel shows and the selected id. Update
+  `tests/browser/test_conversations.py` and the synthetic records in
   `tests/editor_app.py`. Describe the panel in `docs/management-frontend.md`, and what
   testers newly see with its control in `docs/security.md`.
   Check: `uv run --no-sync python -m pytest -q tests/unit/test_conversations_state.py
