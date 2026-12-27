@@ -2,7 +2,6 @@
 
 import json
 import re
-from contextlib import contextmanager
 
 import pytest
 from playwright.sync_api import Error, expect
@@ -489,7 +488,6 @@ def install_synthetic_microphone(page):
                 media.socket = this;
                 if (value instanceof ArrayBuffer) media.frames++;
                 else media.commands.push(JSON.parse(value).type);
-                if (media.held) return media.held.push(() => send.call(this, value));
             }
             return send.call(this, value);
         };
@@ -508,23 +506,6 @@ def install_synthetic_microphone(page):
             track.stop = () => { stop(); oscillator.stop(); void source.close(); media.stopped++; };
             return destination.stream;
         };
-    }""")
-
-
-@contextmanager
-def empty_socket(page):
-    """Hold outgoing messages, in order, so a real key press meets an empty console socket.
-
-    The page ends a voice test whose microphone is switched with data still queued there: it
-    cannot recall it. A frame leaves every 20 ms, so waiting for an empty queue is not enough.
-    """
-    page.evaluate("media.held = []")
-    page.wait_for_function("media.socket.bufferedAmount === 0")
-    yield
-    page.evaluate("""() => {
-        const held = media.held;
-        media.held = null;
-        for (const deliver of held) deliver();
     }""")
 
 
@@ -1278,9 +1259,8 @@ def test_lab_window_focus_reloads_only_for_another_user(voice_page, lab_host, vo
         page.wait_for_function("media.frames > 0")
         mute = page.locator("#test-mute")
         tab_to(page, mute)
-        with empty_socket(page):
-            page.keyboard.press("Space")
-            expect(mute).to_have_attribute("aria-pressed", "true")
+        page.keyboard.press("Space")
+        expect(mute).to_have_attribute("aria-pressed", "true")
     else:
         expect(thread).to_contain_text("Synthetic shared reply")
     refocus()
@@ -1338,20 +1318,15 @@ def test_lab_voice_controls_are_local_and_playback_stays_paced(voice_page):
     expect(output).to_have_attribute("aria-pressed", "true")
     page.wait_for_function("media.frames > 0 && media.commands.includes('audio.played')")
     assert page.evaluate("media.gain.gain.value === 0 && media.track.enabled")
-    page.wait_for_function("""() => {
-        if (media.socket.bufferedAmount) return false;
-        document.getElementById('test-mute').click();
-        return true;
-    }""")
+    mute.click()
     expect(mute).to_have_attribute("aria-pressed", "true")
     expect(mic).to_have_attribute("aria-pressed", "false")
     assert page.evaluate("!media.track.enabled")
     thread = page.get_by_role("region", name="Conversation")
     thread.dispatch_event("keydown", {"key": " ", "repeat": True})
     expect(mic).to_have_attribute("aria-pressed", "false")
-    with empty_socket(page):
-        thread.press("Space")
-        expect(mic).to_have_attribute("aria-pressed", "true")
+    thread.press("Space")
+    expect(mic).to_have_attribute("aria-pressed", "true")
     expect(mute).to_have_attribute("aria-pressed", "false")
     assert page.evaluate("media.track.enabled && media.gain.gain.value === 0")
     output.press("Space")
@@ -1420,6 +1395,154 @@ def text_clock(voice_clock):
         fail(); // The opening failed, so these conversations start without a greeting.
     }""")
     return voice_clock
+
+
+@pytest.fixture
+def voice_wire(voice_clock):
+    """A voice test on a slow connection: `wire` keeps what the page sends until `leave`."""
+    voice_clock.evaluate("""async () => {
+        const size = value => value.byteLength ?? new TextEncoder().encode(value).length;
+        window.wire = {
+            readyState: WebSocket.OPEN, bufferedAmount: 0, waiting: [], sent: [], close() {},
+            send(value) {
+                this.bufferedAmount += size(value); this.waiting.push(size(value));
+                this.sent.push(typeof value === 'string' ? JSON.parse(value).type :
+                    new DataView(value).getUint32(5));
+            },
+        };
+        const port = {postMessage() {}, close() {}};
+        const part = () => ({connect() {}, disconnect() {}, gain: {value: 1}});
+        const track = window.track = {enabled: true, stop() {}};
+        const stream = {getTracks: () => [track]};
+        window.AudioWorkletNode = function() { return {...part(), port}; };
+        window.AudioContext = class {
+            sampleRate = 24000; state = 'running'; audioWorklet = {addModule: async () => {}};
+            resume = async () => {}; close = async () => {};
+            createGain = part; createMediaStreamSource = part;
+        };
+        Object.defineProperty(window, 'isSecureContext', {value: true});
+        Object.defineProperty(navigator, 'mediaDevices',
+            {value: {getUserMedia: async () => stream}});
+        window.CALLER_WORKLET_SOURCE = '';
+        lab.socket = wire;
+        await lab.media(lab.epoch, '', '');
+        const tell = data => port.onmessage?.({data: {generation: lab.budget.generation, ...data}});
+        window.step = {
+            speak(frames, captureEpoch = lab.budget.captureEpoch) {
+                while (frames--) {
+                    lab.budget.credit(6000, lab.budget.inputSequence);
+                    lab.grant();
+                    tell({type: 'capture', captureEpoch, pcm: new ArrayBuffer(960)});
+                }
+            },
+            mute() {
+                step.before = lab.budget.captureEpoch;
+                lab.mute();
+                tell({type: 'capture.flushed', captureEpoch: lab.budget.captureEpoch});
+            },
+            unmute() { step.mute(); },
+            late(frames) { step.speak(frames, step.before); },
+            discard() { receive('generation.changed', {generation: 2, reason: 'interrupted'}); },
+            async again() {
+                lab.stop();
+                lab.terminal = false; lab.budget.reset(1); lab.socket = wire;
+                lab.snapshot = {status: 'ready', mode: 'speech', sessionId: 'next', generation: 1};
+                await lab.media(lab.epoch, '', '');
+            },
+            reply(messages) { while (messages--) lab.command('audio.played', {}); },
+            leave(messages) {
+                for (const bytes of wire.waiting.splice(0, messages)) wire.bufferedAmount -= bytes;
+            },
+        };
+    }""")
+    return voice_clock
+
+
+# Thirteen pieces of audio fill the connection, so the page itself keeps the next ones. A step is
+# an action on `step`, or how long the clock runs. The last column is what the page sent, by
+# audio sequence number, and whether the test goes on.
+@pytest.mark.parametrize(
+    ("steps", "sent", "goes_on"),
+    [
+        pytest.param([("mute", 1), ("wait", 5000)], [], True, id="nothing-waits"),
+        pytest.param(
+            [("speak", 3), ("mute", 1), ("wait", 1999), ("leave", 3), ("wait", 5000)],
+            [1, 2, 3],
+            True,
+            id="leaves-in-time",
+        ),
+        pytest.param(
+            [
+                *[("speak", 15), ("mute", 1), ("wait", 1900), ("leave", 13), ("wait", 20)],
+                *[("leave", 2), ("reply", 1), ("wait", 5000)],
+            ],
+            [*range(1, 16), "audio.played"],
+            True,
+            id="leaves-from-the-page-before-a-later-message",
+        ),
+        pytest.param(
+            [("speak", 3), ("mute", 1), ("leave", 2), ("wait", 1999)],
+            [1, 2, 3],
+            True,
+            id="still-waits-before-the-limit",
+        ),
+        pytest.param(
+            [("speak", 3), ("mute", 1), ("leave", 2), ("wait", 2000)],
+            [1, 2, 3, "stop"],
+            False,
+            id="does-not-leave",
+        ),
+        pytest.param(
+            [("speak", 2), ("mute", 1), ("late", 2), ("speak", 2), ("leave", 2), ("wait", 5000)],
+            [1, 2],
+            True,
+            id="recorded-after-the-press",
+        ),
+        pytest.param(
+            [
+                *[("speak", 15), ("mute", 1), ("wait", 1000), ("unmute", 1), ("speak", 2)],
+                *[("wait", 960), ("leave", 13), ("wait", 20), ("leave", 4), ("wait", 5000)],
+            ],
+            [*range(1, 18)],
+            True,
+            id="unmuted-within-the-limit",
+        ),
+        pytest.param(
+            [("speak", 3), ("mute", 1), ("wait", 1000), ("unmute", 1), ("mute", 1), ("wait", 1000)],
+            [1, 2, 3, "stop"],
+            False,
+            id="pressed-again-within-the-limit",
+        ),
+        pytest.param(
+            [
+                *[("speak", 15), ("mute", 1), ("discard", 1), ("wait", 1900), ("leave", 13)],
+                *[("reply", 1), ("wait", 5000)],
+            ],
+            [*range(1, 14), "audio.played"],
+            True,
+            id="dropped-by-a-new-generation",
+        ),
+        pytest.param(
+            [("speak", 3), ("mute", 1), ("wait", 1000), ("again", 1), ("speak", 1), ("wait", 5000)],
+            [1, 2, 3, "stop", 1],
+            True,
+            id="next-test-within-the-limit",
+        ),
+    ],
+)
+def test_mute_lets_waiting_audio_leave(voice_wire, steps, sent, goes_on):
+    page = voice_wire
+    for action, amount in steps:
+        if action == "wait":
+            page.clock.run_for(amount)
+            continue
+        page.evaluate("([action, amount]) => step[action](amount)", [action, amount])
+        if action in {"mute", "unmute"}:
+            assert page.evaluate("[!lab.terminal, track.enabled]") == [True, action == "unmute"]
+    assert page.evaluate("wire.sent") == sent
+    assert page.evaluate("[!lab.terminal, lab.snapshot.code ?? null]") == (
+        [True, None] if goes_on else [False, "unavailable"]
+    )
 
 
 def turn_timing(mode="text", **changes):

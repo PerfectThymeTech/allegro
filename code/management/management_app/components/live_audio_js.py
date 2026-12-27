@@ -274,7 +274,11 @@ CONTROL_CODE = r"""
             const muted = this.budget.muted;
             this.budget.reset(value.generation); this.budget.mute(muted);
             this.snapshot.generation = value.generation;
-            this.queue = this.queue.filter(entry => typeof entry.value === "string");
+            // Dropped audio counts as gone, so it cannot exceed the limit of an earlier mute.
+            this.queue = this.queue.filter(entry => {
+                if (typeof entry.value === "string") return true;
+                this.sentBytes += entry.size; return false;
+            });
             if (this.node) {
                 this.gain.gain.value = 0;
                 this.clearWorklet();
@@ -529,10 +533,10 @@ CONTROL_CODE = r"""
     mute() {
         // Mute input stops capture in the browser only; it sends no message (feature 007).
         if (this.terminal || this.mode !== "speech" || !this.node) return;
-        if (this.socket?.bufferedAmount) { this.stop("unavailable"); return; }
+        // Audio recorded before the press still leaves: a gap in its sequence ends the session.
         const muted = !this.budget.muted;
         this.budget.mute(muted);
-        this.queue = this.queue.filter(entry => typeof entry.value === "string");
+        if (muted) this.limitWaiting();
         for (const track of this.stream.getTracks()) track.enabled = !muted;
         this.node.port.postMessage({type: "mute", generation: this.budget.generation,
             captureEpoch: this.budget.captureEpoch, muted});
@@ -540,6 +544,17 @@ CONTROL_CODE = r"""
         const button = this.element("mute");
         if (button) button.setAttribute("aria-pressed", String(muted));
         this.grant();
+    }
+    limitWaiting() {
+        // What waits now must reach the network within 2 s (feature 400). Everything leaves in
+        // order, so messages sent after the press cannot change the result.
+        const waiting = this.queue.reduce((total, entry) => total + entry.size, this.sentBytes);
+        this.muteLimit = performance.now() + 2000;
+        for (const entry of this.queue) entry.deadline = this.muteLimit + 1000;
+        this.muteTimers.push(setTimeout(() => {
+            this.muteTimers.shift();
+            if (this.sentBytes - this.socket?.bufferedAmount < waiting) this.stop("unavailable");
+        }, 2000));
     }
     muteOutput() {
         // Mute output silences playback on this device only: the audio keeps playing at zero
@@ -629,6 +644,7 @@ class CallerTestEngine {
         this.terminal = true; this.mode = "text"; this.snapshot = {};
         this.context = this.stream = this.node = this.source = this.gain = this.socket = null;
         this.queue = []; this.pending = new Map(); this.reply = new Map(); this.contentBytes = 0;
+        this.sentBytes = this.muteLimit = 0; this.muteTimers = [];
         this.flushSequence = 0; this.completed = new Map();
         this.replySizes = new Map(); this.transcriptBytes = this.rowCount = 0;
         this.fragmentRow = this.fragmentSpeaker = null;
@@ -811,6 +827,7 @@ class CallerTestEngine {
         this.snapshot = this.voice ? {voice: this.voice} : {};
         this.playbackUnavailable = false; this.outputMuted = false;
         this.clientSequence = this.serverSequence = 0;
+        this.sentBytes = this.muteLimit = 0; this.muteTimers = [];
         this.events.begin(mode); this.report(mode === "speech" ? "permission" : "starting");
         this.abort = new AbortController();
         this.startTimer = setTimeout(() => this.stop("permission_denied"), 10000);
@@ -915,7 +932,9 @@ class CallerTestEngine {
     }
     enqueue(value) {
         if (this.terminal || this.queue.length >= 64) throw Error("control_queue_limit");
-        this.queue.push({value, deadline: performance.now() + 1000}); this.drain();
+        const size = value.byteLength ?? new TextEncoder().encode(value).length;
+        const deadline = Math.max(performance.now(), this.muteLimit) + 1000;
+        this.queue.push({value, size, deadline}); this.drain();
     }
     drain() {
         clearTimeout(this.writerTimer);
@@ -928,7 +947,7 @@ class CallerTestEngine {
             if (this.socket.bufferedAmount > 12000) {
                 this.writerTimer = setTimeout(() => this.drain(), 20); return;
             }
-            this.queue.shift(); this.socket.send(entry.value);
+            this.queue.shift(); this.sentBytes += entry.size; this.socket.send(entry.value);
         }
     }
     command(type, values = {}, urgent = false) {
@@ -1009,8 +1028,8 @@ class CallerTestEngine {
         }
         this.terminal = true; this.epoch++;
         this.abort?.abort();
-        for (const timer of [this.startTimer, this.writerTimer, this.watchTimer, this.idleTimer])
-            clearTimeout(timer);
+        for (const timer of [this.startTimer, this.writerTimer, this.watchTimer, this.idleTimer,
+            ...this.muteTimers]) clearTimeout(timer);
         this.disposeMedia(); this.purge();
         if (!this.authenticated || !this.snapshot.sessionId ||
             this.socket?.readyState !== WebSocket.OPEN) {
@@ -1022,7 +1041,7 @@ class CallerTestEngine {
     finish(code, cleanupStatus) {
         this.terminal = true; this.abort?.abort();
         for (const timer of [this.startTimer, this.writerTimer, this.watchTimer,
-            this.cleanupTimer]) clearTimeout(timer);
+            this.cleanupTimer, ...this.muteTimers]) clearTimeout(timer);
         this.disposeMedia();
         // A call the service ended keeps its conversation, goodbye included, and says why it
         // ended (FR-022). The next start or a mode change clears it.
