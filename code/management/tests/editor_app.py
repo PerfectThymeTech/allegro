@@ -709,7 +709,8 @@ if registry.v2:
         aggregates=overview_counts,
         telemetry=test_telemetry,
         utc_now=lambda: NOON,
-        monotonic=lambda: time.monotonic() + kpi_clock["passed"],
+        # Only the tests move this clock. Real time would add reads when a runner is slow.
+        monotonic=lambda: kpi_clock["passed"],
     )
     api.state.overview_traffic = OverviewTraffic(
         authorize=api.state.overview_services.authorize,
