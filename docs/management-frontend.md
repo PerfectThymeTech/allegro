@@ -856,6 +856,17 @@ name, an agent reads “Agent” and a tool “Tool”. The chips are ordinary t
 they don't interrupt a reply being read. See the
 [measured moments](conversation-endpoints.md#turn-timing) for what the numbers mean.
 
+The **Trace** tab is `components/lab_trace.py`, filled by `components/lab_trace_js.py` in
+the browser. It shows the last ended turn: text or voice, the agents it passed through,
+each step with its duration, start and bar, and the total. A turn that went to the agents
+also shows the time and model steps used with the limits from the event. A voice turn
+splits the time to first audio into “End of turn”, “Agents” and “Speech starts”. An
+interrupted turn has no total and no split. The tab keeps the turn before until the
+newest one has ended, and says when a turn has no timing. The script copies the shared
+charts and changes only their text, order and widths, so no timing reaches Reflex state,
+storage or logs. The [sequence of a turn](conversation-endpoints.md#turn-timing) shows
+where the event comes from.
+
 Normal service endings keep the goodbye and reason. Departure, hidden pages,
 loss of authorization and replacement purge even ended views, announcements
 and unfinished words. A cached return reloads rather than resuming. A failed

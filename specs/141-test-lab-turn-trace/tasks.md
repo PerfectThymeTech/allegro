@@ -59,7 +59,7 @@ that role.
 **Independent test**: open the tab after a text turn, a voice turn with agents and one
 without.
 
-- [ ] T004 [US2] Fill the **Trace** tab for the last turn (FR-004, FR-005, FR-006,
+- [X] T004 [US2] Fill the **Trace** tab for the last turn (FR-004, FR-005, FR-006,
   FR-007, FR-008, FR-009, FR-012). Tests first in `tests/browser/test_test_lab.py`:
   every value equals the event for a text turn, a voice turn with agents, one without
   and an interrupted one; steps left out; a phase of 0 ms and a total of 0 ms; used

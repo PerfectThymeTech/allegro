@@ -22,7 +22,19 @@ class LabTurns {
 
     constructor(engine) { this.engine = engine; }
 
-    clear() { this.turns = []; }
+    clear() {
+        this.turns = [];
+        this.engine.trace.update();
+    }
+
+    // The last turn that has timing or can't get it anymore.
+    last() { return this.turns.findLast(turn => turn.reported || turn.ended); }
+
+    // Nothing waits for an answer anymore.
+    close() {
+        for (const turn of this.turns) turn.ended = true;
+        this.engine.trace.update();
+    }
 
     // A text message starts a turn. The runtime answers one message after the other.
     asked(message) { this.turns.push({number: this.turns.length + 1, message}); }
@@ -30,8 +42,12 @@ class LabTurns {
     // Voice: the caller's messages in a row are one turn until an answer or an event.
     heard(message) {
         const turn = this.turns.at(-1);
-        if (turn && !turn.replied && !turn.reported) turn.message = message;
-        else this.asked(message);
+        if (turn && !turn.replied && !turn.reported) {
+            turn.message = message;
+            return;
+        }
+        this.close();
+        this.asked(message);
     }
 
     spoken() {
@@ -50,6 +66,7 @@ class LabTurns {
     ended() {
         const turn = this.waiting();
         if (turn) turn.ended = true;
+        this.engine.trace.update();
     }
 
     // A text event names its reply and can come after it. A voice event is sent before
@@ -62,9 +79,11 @@ class LabTurns {
         turn.reported = true;
         // Words after the event belong to the next turn.
         if (this.engine.openVoice?.speaker === "user") this.engine.closeVoice();
-        if (!labTimingFits(timing)) return;
-        turn.timing = timing;
-        this.engine.renderThread(() => turn.message.after(this.row(turn)));
+        if (labTimingFits(timing)) {
+            turn.timing = timing;
+            this.engine.renderThread(() => turn.message.after(this.row(turn)));
+        }
+        this.engine.trace.update();
     }
 
     answer({mode, estimated, interrupted, totalMs}) {
@@ -112,6 +131,7 @@ class LabTurns {
     // Names can arrive after the chips, and leave with the editor role.
     rename() {
         for (const turn of this.turns) if (turn.list) this.fill(turn);
+        this.engine.trace.update();
     }
 }
 """

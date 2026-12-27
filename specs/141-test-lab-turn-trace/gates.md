@@ -72,3 +72,5 @@ as a person's answer or approval.
 - 2026-12-27 — resumed: T003. Main with 389 is merged; one import conflict, both sides kept
 - 2026-12-27 — scope unchanged: issue text, spec, plan, data model and tasks equal the design approved at 5f73cab7; the diff holds T001 and T002, and T003 adds only tool names next to the agent names of 389, for editors
 - 2026-12-27 — T003 done: both new tests failed first for the missing names. The four Test Lab files, the quick management tests, ruff and mypy pass on the staged files
+- 2026-12-27 — scope comparison before T004: issue, approved design at 5f73cab7 and the full diff agree; only ticks, answers and ledger lines differ. All approved obligations stay
+- 2026-12-27 — T004 done: on the old code the new tab tests failed because the tab had no content. The first run on the new code found the two limits read as one line; each is now its own block. The four Test Lab files, the quick management tests, ruff and mypy pass

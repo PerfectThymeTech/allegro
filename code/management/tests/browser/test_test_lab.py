@@ -552,6 +552,9 @@ def test_lab_session_facts_are_copied_and_stay_after_the_end(browser, lab_host):
         }""")
         page.get_by_role("button", name="Copy revision id").click()
         expect(toast).to_have_text("Couldn't copy. Select the id and copy it.")
+        # The Trace tab was filled while the other one was open.
+        page.get_by_role("tab", name="Trace").click()
+        expect(page.get_by_role("tabpanel", name="Trace")).to_contain_text(NO_TIMING)
 
 
 def pick_voice(page, name):
@@ -1031,7 +1034,7 @@ def test_lab_voice_controls_are_local_and_playback_stays_paced(voice_page):
 def clip_markup(browser, lab_host):
     context, page = signed_in(browser, lab_host, user="lab-clock", target="/test")
     try:
-        return page.locator("#test-clip, #test-turn-samples").evaluate_all(
+        return page.locator("#test-clip, #test-turn-samples, #test-trace").evaluate_all(
             "samples => samples.map(sample => sample.outerHTML).join('')"
         )
     finally:
@@ -1394,6 +1397,173 @@ def test_lab_interrupted_voice_turn_keeps_its_chips_apart_from_the_new_words(voi
         "Sure",
     ]
     assert page.evaluate("spoken") == ["You: Cancel it", "You: No, wait"]
+
+
+def trace(page):
+    """What the Trace tab says, line by line. Hidden parts don't count."""
+    return [line for line in page.locator("#test-trace").inner_text().splitlines() if line.strip()]
+
+
+def trace_bars(page):
+    """Start and width of each step in percent, rounded to one decimal."""
+    return page.locator("#test-trace-timing ol").first.evaluate("""list =>
+        [...list.children].map(row => row.lastElementChild.firstElementChild.style)
+            .map(bar => [bar.left, bar.width].map(side => Math.round(parseFloat(side) * 10) / 10))
+    """)
+
+
+NO_TRACE = ["No trace yet", "After a turn, its agents, steps, times and limits show here."]
+NO_TIMING = "Timing isn't available for this turn."
+TEXT_STEPS = [
+    "Received 40 ms · start 0 ms",
+    "Handed to the agents 60 ms · start 40 ms",
+    "Agent 200 ms · start 100 ms",
+    "Agent 550 ms · start 300 ms",
+    "Substep: Tool 260 ms · start 320 ms",
+    "Substep: Tool, failed 140 ms · start 600 ms",
+    "Reply 50 ms · start 850 ms",
+]
+LIMITS = ["Time used 0.9 s of 20 s", "Model steps used 2 of 8"]
+
+
+def test_lab_trace_shows_every_value_of_the_last_text_turn(text_clock):
+    page = text_clock
+    assert trace(page) == NO_TRACE
+    page.evaluate("lab.submit('First'); delta('reply-1', 'One')")
+    assert trace(page) == NO_TRACE
+    page.evaluate("timing => timed(timing)", turn_timing())
+    first = ["Turn 1", "Text", "Agents: Agent → Agent", *TEXT_STEPS, "Total 900 ms", *LIMITS]
+    assert trace(page) == first
+    assert trace_bars(page) == [
+        [0, 4.4],
+        [4.4, 6.7],
+        [11.1, 22.2],
+        [33.3, 61.1],
+        [35.6, 28.9],
+        [66.7, 15.6],
+        [94.4, 5.6],
+    ]
+    # The turn before stays until the newest one has ended.
+    page.evaluate("complete('reply-1'); lab.submit('Second'); delta('reply-2', 'Two')")
+    assert trace(page) == first
+    page.evaluate("complete('reply-2')")
+    assert trace(page) == ["Turn 2", NO_TIMING]
+    limits = {"usedMs": 21500, "allowedMs": 2500, "usedSteps": 9, "allowedSteps": 8}
+    page.evaluate(
+        "timing => timed(timing)",
+        turn_timing(messageId="reply-2", limits=limits, truncated=True, estimated=True),
+    )
+    assert trace(page) == [
+        "Turn 2",
+        "Text",
+        "Agents: Agent → Agent",
+        *TEXT_STEPS,
+        "Total about 900 ms",
+        "Some steps aren't shown.",
+        "Time used 21.5 s of 2.5 s",
+        "Model steps used 9 of 8",
+    ]
+    fills = page.locator("#test-trace-timing > div > span [aria-hidden] span span")
+    assert fills.evaluate_all("fills => fills.map(fill => fill.style.width)") == ["100%", "100%"]
+    names = {
+        "revisionId": "revision-1",
+        "agents": {"billing": "<b>Billing</b> Desk"},
+        "tools": {"invoice-lookup": "Invoice lookup"},
+    }
+    page.evaluate("names => { lab.snapshot.revisionId = 'revision-1'; lab.rename(names); }", names)
+    assert trace(page)[2] == "Agents: Agent → <b>Billing</b> Desk"
+    assert trace(page)[7] == "Substep: Invoice lookup 260 ms · start 320 ms"
+    page.evaluate("lab.purge()")
+    assert trace(page) == NO_TRACE
+    assert page.locator("#test-trace-timing > *").count() == 0
+
+
+@pytest.mark.parametrize(
+    ("timing", "lines", "bars"),
+    [
+        (
+            voice_timing(agents=0, speech_starts=0),
+            [
+                "End of turn 700 ms · start 0 ms",
+                "Agents 0 ms · start 700 ms",
+                "Speech starts 0 ms · start 700 ms",
+                "Total 700 ms",
+                *LIMITS,
+                "Time to first audio 700 ms",
+                "End of turn 700 ms",
+                "Agents 0 ms",
+                "Speech starts 0 ms",
+            ],
+            [[0, 100], [100, 0], [100, 0]],
+        ),
+        (
+            voice_timing(estimated=True),
+            [
+                "The voice model answered itself.",
+                "End of turn 700 ms · start 0 ms",
+                "Speech starts 900 ms · start 700 ms",
+                "Total about 1600 ms",
+                "Time to first audio about 1600 ms",
+                "End of turn 700 ms",
+                "Speech starts 900 ms",
+            ],
+            [[0, 43.8], [43.8, 56.3]],
+        ),
+        (
+            voice_timing(0, None, 0),
+            [
+                "The voice model answered itself.",
+                "End of turn 0 ms · start 0 ms",
+                "Speech starts 0 ms · start 0 ms",
+                "Total 0 ms",
+                "Time to first audio 0 ms",
+                "End of turn 0 ms",
+                "Speech starts 0 ms",
+            ],
+            [[0, 0], [0, 0]],
+        ),
+        (
+            voice_timing(200, 600, None, interrupted=True, totalMs=None),
+            [
+                "End of turn 200 ms · start 0 ms",
+                "Agents 600 ms · start 200 ms",
+                "Interrupted",
+                *LIMITS,
+            ],
+            [[0, 25], [25, 75]],
+        ),
+    ],
+    ids=["agents", "voice model", "no time at all", "interrupted"],
+)
+def test_lab_trace_splits_a_voice_turn_and_shows_no_total_if_interrupted(
+    voice_clock, timing, lines, bars
+):
+    page = voice_clock
+    page.evaluate(
+        "timing => { words('user', 'Hello', 0, 400); receive('turn.timing', {timing}); }", timing
+    )
+    assert trace(page) == ["Turn 1", "Voice", *lines]
+    assert trace_bars(page) == bars
+
+
+def test_lab_trace_says_when_a_voice_turn_ended_without_timing(voice_clock):
+    page = voice_clock
+    page.evaluate("words('user', 'One', 0, 400); words('assistant', 'First', 900, 1200)")
+    assert trace(page) == NO_TRACE
+    # The next turn starts, so nothing can arrive for the first one anymore.
+    page.evaluate("words('user', 'Two', 2000, 2400)")
+    assert trace(page) == ["Turn 1", NO_TIMING]
+    page.evaluate(
+        """timing => {
+        receive('turn.timing', {timing});
+        words('assistant', 'Second', 4100, 4400); words('user', 'Three', 5000, 5400);
+    }""",
+        voice_timing(700, None, 900),
+    )
+    assert trace(page)[:2] == ["Turn 2", "Voice"]
+    page.evaluate("lab.snapshot.status = 'stopping'; lab.snapshot.code = 'stopped'")
+    page.evaluate("lab.finish('stopped', 'complete')")
+    assert trace(page) == ["Turn 3", NO_TIMING]
 
 
 def test_lab_voice_timing_that_does_not_add_up_shows_no_chips(voice_clock):

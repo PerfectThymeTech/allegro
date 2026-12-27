@@ -1,10 +1,12 @@
 """Browser-only bindings of the Console v2 Test Lab page around the shared audio engine."""
 
+from management_app.components.lab_trace_js import TRACE_CODE
 from management_app.components.lab_turns_js import TURNS_CODE
 
 # Reflex emits child component code before its parent's engine declaration.
 LAB_CODE = (
     TURNS_CODE
+    + TRACE_CODE
     + r"""
 const createLabBudget = () => new class extends CallerAudioBudget {
     peaks = {user: [], assistant: []};
@@ -57,6 +59,7 @@ const createLabEngine = (events, authorized = null) =>
     budget = createLabBudget();
     attribution = labNames(authorized);
     turns = new LabTurns(this);
+    trace = new LabTrace(this);
 
     canStart() {
         return !this.detached && !this.departed && this.terminal && (!this.snapshot.status ||
@@ -446,7 +449,7 @@ const createLabEngine = (events, authorized = null) =>
             code === "stopped") code = this.snapshot.code;
         this.keepThread = !this.departed && cleanupStatus === "complete" &&
             !!this.snapshot.sessionId && (code === "stopped" || !!SERVER_ENDS[code]);
-        if (this.keepThread) this.closeVoice();
+        if (this.keepThread) { this.closeVoice(); this.turns.close(); }
         else this.purge();
         const rowsBeforeEnd = this.rowCount;
         super.finish(code, cleanupStatus);

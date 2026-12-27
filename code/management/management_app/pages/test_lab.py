@@ -12,6 +12,7 @@ from management_app.components.display import card, page_header
 from management_app.components.icons import icon
 from management_app.components.lab_audio_js import LAB_CODE
 from management_app.components.lab_session import session_facts
+from management_app.components.lab_trace import turn_trace
 from management_app.components.lab_turns import TURN_ROW_STYLE, turn_samples
 from management_app.components.lab_voice import restart_dialog, voice_picker
 from management_app.components.live_audio import LiveAudio, recording_controls
@@ -390,10 +391,12 @@ def _side_panel() -> rx.Component:
             [Choice("trace", "Trace"), Choice("session", "Session")],
             panel.value,
             panels={
-                "trace": empty_state("i-branch", "No trace yet", "No turn details to show."),
+                "trace": turn_trace(),
                 "session": rx.el.div(session_facts(), padding_top=var("sp-14")),
             },
             on_change=panel.set,
+            # A turn fills the Trace tab also while the other one is open.
+            keep_mounted=True,
         ),
         title="Behind the scenes",
     )
