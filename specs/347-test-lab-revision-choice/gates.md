@@ -2,10 +2,10 @@
 feature: 347-test-lab-revision-choice
 issue: 347
 awaiting: agent
-clarify: in-progress
+clarify: passed
 clarify_rounds: 1
-plan: pending
-tasks: pending
+plan: done
+tasks: done
 analyze: pending
 analyze_passes: 0
 accepted_risks: 0
@@ -46,3 +46,6 @@ as a person's answer or approval.
 - 2026-12-27 — clarify round 1: 4 question(s) posted as P347-1
 - 2026-12-27 — scope compared on resume: issue 347 text unchanged; the four answers settle open points and add none. No product code exists. main has nothing new to merge
 - 2026-12-27 — clarify round 1: 4 answered, 0 deferred. P347-1 Q1-Q4: A, decided by Copilot under @marvinbuss's standing instruction (https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685) and posted from his account (https://github.com/PerfectThymeTech/allegro/pull/419#issuecomment-8109674654); not a personal decision by him
+- 2026-12-27 — clarify passed after 1 round(s); fresh scan found no remaining questions
+- 2026-12-27 — plan done: permit names id and fingerprint, server-made copies, one new runtime read endpoint; reviews proposed for deferral to #299 and #298
+- 2026-12-27 — tasks created or updated
