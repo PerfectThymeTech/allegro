@@ -1,7 +1,7 @@
 ---
 feature: 400-mute-waiting-audio
 issue: 400
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 0
 plan: done
@@ -9,9 +9,9 @@ tasks: done
 analyze: passed
 analyze_passes: 2
 accepted_risks: 0
-approval: pending
-approved_by:
-implement: pending
+approval: approved
+approved_by: marvinbuss
+implement: in-progress
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -50,3 +50,5 @@ as a person's answer or approval.
 - 2026-12-27 — clarify scan 2 after the added edge case: no open question
 - 2026-12-27 — analyze passed after 2 pass(es); waiting for approval
 - 2026-12-27 — approval requested as Q3 for the design at 514ac510
+- 2026-12-27 — approved for implementation at 514ac510 in https://github.com/PerfectThymeTech/allegro/pull/469#issuecomment-8131579609, with the agent decisions listed under Q3: decided by Copilot under the standing instruction https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685, posted from the account of marvinbuss as principle XI allows since version 8.1.0, not a personal decision of his. No merge.
+- 2026-12-27 — scope reassessed before T001: issue 400, its decisions, FR-004 of spec 132 and the design at 514ac510 are unchanged; main at 292992f is merged and does not touch the voice engine
