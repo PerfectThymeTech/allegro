@@ -11,8 +11,8 @@ analyze_passes: 2
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: in-progress
-converge: pending
+implement: done
+converge: in-progress
 converge_passes: 0
 converge_gap_passes: 0
 updated: 2026-12-27
@@ -71,3 +71,4 @@ as a person's answer or approval.
 - 2026-12-27 — T002 placement: the draft is also read every 15 seconds after a voice session on a draft, so the reason beside Replay as text stays true. Both buttons are off while a comparison is shown. After 436 the version choice uses the shared time display with the zone, and spacing uses the density tokens; the comparison shows no times. Nothing is reopened
 - 2026-12-27 — scope before T003: the issue, the approved design and the pushed diff of T001 and T002 were compared. Nothing changed in scope
 - 2026-12-27 — T003 done: the guide, the design with its flow and the testing page describe the replay, its limits and what is stored. ci.py check passes. The validation steps were followed once through the automated tests, not by hand in a deployed console: steps 2 to 5 and 7 with the 92 browser tests, step 6 also with the server tests of frozen drafts and permits, step 9 with the settings and page registry tests (115 tests passed). For step 8 the page was looked at in both themes at 1280 px and in light at 320 px; not at 1440 px. The whole ci.py test was left to CI as the approval says
+- 2026-12-27 — implementation complete: the final diff was compared with the issue and the approved design. All three tasks are done and nothing changed in scope
