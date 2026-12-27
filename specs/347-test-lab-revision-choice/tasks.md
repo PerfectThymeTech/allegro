@@ -64,20 +64,23 @@ differently and test the earlier one, while a session beside it uses the live on
   `docs/conversation-endpoints.md`.
   Check: `ci.py test` passes, with the restore tests unchanged.
 - [ ] T004 [US2] Add the **Revision** picker for live and earlier revisions (FR-001 to
-  FR-003, FR-006, FR-010, FR-014). Tests first: in a new
+  FR-003, FR-006, FR-010, FR-014, FR-016). Tests first: in a new
   `tests/unit/test_test_revision_state.py`, what each role receives (number and date
   only without the editor role), 20 at a time, a failed read, a new live revision while
-  the page is open, and reasons for editors only; in `tests/browser/test_test_lab.py`,
-  the ticket carries the choice and none for live, the restart question for text and
+  the page is open, reasons for editors only, and the tools for the sentence of plan.md,
+  *Tools*: exactly those that the server's unchanged rule refuses because of live (not
+  allowed for that agent, switched off, another destination), and none otherwise; in
+  `tests/browser/test_test_lab.py`, the ticket carries the choice and none for live, the restart question for text and
   voice with cancel and confirm, the disabled reason, a clear message when a test is
-  refused or its content can't be read, a note on which tools a test can use (plan.md,
-  *Tools*) while another revision than live is chosen, and the Session tab, names and
-  turn trace of the tested revision. Then add `mgmt/components/lab_revision.py` and
-  `mgmt/state/test_revision.py`, and change `mgmt/components/live_audio_js.py`,
-  `mgmt/components/lab_audio_js.py`, `mgmt/components/lab_session.py`,
+  refused or its content can't be read, that one sentence before the start when a tool
+  can't run and no sentence when all can, and the Session tab, names and turn trace of
+  the tested revision. Then add `mgmt/components/lab_revision.py` and
+  `mgmt/state/test_revision.py`, and change `mgmt/services/test_revisions.py`,
+  `mgmt/components/live_audio_js.py`, `mgmt/components/lab_audio_js.py`,
+  `mgmt/components/lab_session.py`,
   `mgmt/state/test_session.py`, `mgmt/state/test_console.py`, `mgmt/pages/test_lab.py`
-  and `mgmt/page_registry.py`. Update `docs/configuration-guide.md` and
-  `docs/management-frontend.md`.
+  and `mgmt/page_registry.py`. Update `docs/configuration-guide.md`, also with the rule
+  on tools, and `docs/management-frontend.md`.
   Check: `ci.py test` passes, with `tests/browser/test_test_page.py` unchanged.
 
 ## Phase 2: US1 - Test my own draft (P1)
@@ -85,7 +88,8 @@ differently and test the earlier one, while a session beside it uses the live on
 **Independent test**: change an agent in a draft and test it. The change shows, the
 live revision is unchanged, and the copy is gone after the session.
 
-- [ ] T005 [US1] Freeze a draft for one test (FR-004, FR-005, FR-007 to FR-010, FR-012;
+- [ ] T005 [US1] Freeze a draft for one test (FR-004, FR-005, FR-007 to FR-010, FR-012,
+  FR-016;
   data-model.md `FrozenCopy.id`, `FrozenCopy.kind`, `FrozenCopy.owner`,
   `FrozenCopy.namespace`, `FrozenCopy.source`, `FrozenCopy.revision`,
   `FrozenCopy.expiresAt`, `TicketRequest.revision`, `AuditRecord.reason_code`). Tests
@@ -106,9 +110,9 @@ live revision is unchanged, and the copy is gone after the session.
   threats to `docs/security.md`.
   Check: `ci.py test` passes, with the draft tests unchanged.
 - [ ] T006 [US1] Show the own draft on the page (FR-001, FR-004, FR-005, FR-007,
-  FR-014). Tests first in `tests/unit/test_test_revision_state.py`: only an editor with
+  FR-014, FR-016). Tests first in `tests/unit/test_test_revision_state.py`: only an editor with
   a draft gets it, with its number of changes; notices for behind live, platform rules,
-  problems, and a draft that was published or discarded; "changed since" after a later
+  problems, tools that live doesn't allow, and a draft that was published or discarded; "changed since" after a later
   edit; a lost editor role removes all of it. In `tests/browser/test_test_lab.py`: pick
   the draft, start, and see the notices and the Session tab. Then change
   `mgmt/state/test_revision.py`, `mgmt/components/lab_revision.py`,

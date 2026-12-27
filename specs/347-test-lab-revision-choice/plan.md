@@ -44,8 +44,8 @@ running session asks first.
 
 Layout: **Revision** sits left of **Voice** in the page header and looks like it.
 Its list has the own draft first, then live, then earlier revisions with **Show
-more**. Notices (behind live, platform rules, problems, "no longer available")
-stand below the header. The Session tab names the revision and says when the draft
+more**. Notices (behind live, platform rules, problems, "no longer available", and
+the sentence on tools) stand below the header. The Session tab names the revision and says when the draft
 has changed since.
 
 Reading order: header with **Revision**, **Voice** and **New session**, notice,
@@ -120,13 +120,20 @@ for what the page shows. See [validation](quickstart.md).
 
 - A tool call on a copy looks up the copy as the pinned content. The existing rule
   stays: the tool must be allowed in the tested content **and** in the live
-  revision, and must not be blocked. So a tool that only the draft grants can't run
-  in a test. The page and the guide say so.
+  revision, and must not be blocked (Q10). So a tool that live doesn't allow can't
+  run in a test on a draft or an earlier revision.
+- When the tester picks such a revision, `mgmt/services/test_revisions.py` compares
+  each tool that it grants to an agent with live, by the same conditions as the rule.
+  If some would be refused, the page shows one sentence that names those tools: "Some
+  agents can't use *Refund lookup* in this test, because the live revision doesn't
+  allow it for them." Otherwise it shows nothing. There is no table and no dialog, and
+  the sentence names no agent. The guide explains the rule.
 
 ### Page
 
 - New modules hold the picker, the restart dialog and the list. The server decides
-  what each role receives: a tester without the editor role gets number and date.
+  what each role receives: in the list, a tester without the editor role gets number
+  and date.
 - Names, idle time and tools in the Session tab and the turn trace (#409) come from
   the tested content, through the same `Facts` that #409 extends.
 - While a session on a draft runs, the page's server-side state compares the

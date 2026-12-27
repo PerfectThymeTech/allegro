@@ -19,7 +19,8 @@ means `uv run --project code/tools --no-sync python code/tools/scripts/ci.py`.
    server. The first two delete the copy; after the third it can't be read once 15
    minutes have passed (test clock).
 6. **Access**: read what the server sends to a tester without the editor role: number
-   and date of each revision, no draft, name, title or note.
+   and date of each revision, no draft, author, title or note. The only tool name is the
+   one in the sentence of FR-016. Without such a tool there is no sentence.
 7. **Look**: open `/test` in the v2 test host in dark and light, at 1440 px and
    320 px, and compare it with the image in #347. Save one screenshot per theme for
    the pull request.

@@ -68,15 +68,16 @@ record, the test doesn't start. Q4 asks whether it was allowed, not whether it r
 
 **Rejected**: writing it afterwards (a test could run without a record).
 
-## Tools that only the draft grants
+## Tools that live doesn't allow
 
-**Decision**: they stay refused in a test.
+**Decision**: they stay refused in a test on a draft or an earlier revision (Q10).
 
 **Why**: today a tool must be allowed in the pinned and in the live content. Lifting
 that would let an unpublished draft call real services, which weakens a security
 rule.
 
-**Rejected**: allowing them for copies.
+**Rejected**: allowing them for earlier revisions, or letting the tested revision alone
+decide.
 
 ## Reasons for a refusal
 

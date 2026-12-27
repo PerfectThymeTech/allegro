@@ -60,3 +60,4 @@ record, because it comes without a known tester or without a valid choice.
 | Earlier revisions | Number, date, title, author | Number, date |
 | Reasons for a refused test | Yes | Short message |
 | Names, tools, idle time of the tested content | As in #142 and #409 | As in #142 and #409 |
+| Tools that can't run in the test, because live doesn't allow them | Name | Name |

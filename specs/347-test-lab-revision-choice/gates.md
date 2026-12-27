@@ -2,11 +2,11 @@
 feature: 347-test-lab-revision-choice
 issue: 347
 awaiting: agent
-clarify: in-progress
+clarify: passed
 clarify_rounds: 1
-plan: pending
-tasks: pending
-analyze: pending
+plan: done
+tasks: done
+analyze: in-progress
 analyze_passes: 2
 accepted_risks: 0
 approval: pending
@@ -62,3 +62,5 @@ as a person's answer or approval.
 - 2026-12-27 — spec changes for Q10 (FR-006, SC-001, one new scenario): clarify, plan, tasks, analyze and approval reopened
 - 2026-12-27 — agent decision Q11 (clarify, FR-016): only editors see the name of a tool that can't run in the test; other testers read the sentence without the name — Q1 gives them number and date only, and #141 FR-009 keeps tool names from them
 - 2026-12-27 — Q11 withdrawn before any use: it contradicted the Q10 answer ('It names that tool'), so the agent may not settle it. The spec follows the answer: the sentence names the tool to every tester. #141 FR-009 keeps tool names in the trace from testers without the editor role; the approval question names this difference for a person to decide
+- 2026-12-27 — clarify passed again after 1 round; a fresh scan of the spec with the Q10 answer found no remaining questions
+- 2026-12-27 — plan and tasks updated for Q10: T004 and T006 show one sentence that names the tools live doesn't allow, only when there are some; this replaces the page note of agent decision Q8. The server's tool rule stays unchanged
