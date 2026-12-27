@@ -39,7 +39,13 @@ Diagram decision: required
 
 ## Clarifications
 
-Round 1 is open: see [questions.md](questions.md). FR-010, FR-012 and FR-015 depend on it.
+### Session 2026-12-27
+
+Decided by Copilot under the [standing instruction](https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685) to apply the recommended option, in [this comment](https://github.com/PerfectThymeTech/allegro/pull/457#issuecomment-8125723076). They aren't personal decisions of the maintainer.
+
+- Q: What should a conversation count as when none of its caller's judges can block a release? → A: It has no verdict and is counted separately. If this is true for all of them, the run says "No verdict" (Q1, FR-010, FR-013).
+- Q: Should errors lower a judge's pass rate, and with it the verdict? → A: Yes, an error counts as not passed in the pass rate. The number of errors stands beside it (Q2, FR-012, FR-013).
+- Q: What should "Latest run" and the callers list show after a run was cancelled or stopped early? → A: That run, marked as cancelled or stopped, with its finished results and without "Passed" or "Failed" (Q3, FR-015, FR-016).
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -70,10 +76,10 @@ An editor or tester sees whether the callers passed, which didn't, and why.
 **Acceptance Scenarios**:
 
 1. **Given** a finished run, **When** someone opens the page, **Then** **Latest run** shows its number, the version it tested, the time and how many conversations passed.
-2. **Given** a conversation, **When** every judge of its caller that can block a release passed it, **Then** it counts as passed. When one of them failed it or was unsure, it counts as failed.
+2. **Given** a conversation, **When** every judge of its caller that can block a release passed it, **Then** it counts as passed. When one of them failed it or was unsure, it counts as failed. Without such a judge it has no verdict and is counted separately.
 3. **Given** a conversation with an error, **When** the result is shown, **Then** it is counted separately and never as passed.
-4. **Given** the judges of the run, **When** someone reads the card, **Then** each judge has a row with its pass rate, and with its threshold when it can block a release.
-5. **Given** a judge that can block a release is below its threshold, **When** the run has finished, **Then** it says "Failed", otherwise "Passed", with the note that this is only about the callers and the release gate is on the Quality page.
+4. **Given** the judges of the run, **When** someone reads the card, **Then** each judge has a row with its pass rate and its number of errors, and with its threshold when it can block a release.
+5. **Given** a judge that can block a release is below its threshold, **When** the run has finished, **Then** it says "Failed", otherwise "Passed", or "No verdict" when no conversation has such a judge, with the note that this is only about the callers and the release gate is on the Quality page.
 6. **Given** failed conversations, **When** someone reads the card, **Then** up to three are shown with the judge's reason, and each opens the transcript with all results.
 7. **Given** the callers list, **When** a run has finished, **Then** each caller shows its result in that run, for example "3 of 4".
 
@@ -87,7 +93,7 @@ An editor stops a run that isn't needed any more.
 
 **Acceptance Scenarios**:
 
-1. **Given** a run is going on, **When** the editor chooses **Cancel run** and confirms, **Then** no further conversation starts, and what has finished stays with its results.
+1. **Given** a run is going on, **When** the editor chooses **Cancel run** and confirms, **Then** no further conversation starts, and what has finished stays with its results. The run says "Cancelled", without "Passed" or "Failed".
 2. **Given** the confirmation, **When** the editor closes it, **Then** the run goes on.
 
 ### Edge Cases
@@ -95,7 +101,7 @@ An editor stops a run that isn't needed any more.
 - No text caller exists: the run can't be started, and the page offers to add one.
 - No run yet, a slow request or an error: the page says so and offers the next step.
 - Another run or a try uses the places: the run waits, and the card says so. When five runs already wait, the start is refused.
-- Another version goes live during the run: the run stops, and the page says why.
+- Another version goes live during the run: the run says "Stopped" and why, with its finished results and without a verdict.
 - The app restarts during the run: conversations that never started continue, and started ones are errors. Nothing is repeated.
 - A caller or judge is changed or archived during the run: the run keeps the versions it started with.
 - A caller is added after the run: the list says that it has no result yet.
@@ -120,13 +126,13 @@ An editor stops a run that isn't needed any more.
 
 - **FR-008 Scoring**: Each finished conversation is scored by its caller's own judges that fit its channel. In place of a case, a judge gets the caller's summary and success criteria. Failed and cancelled conversations aren't scored.
 - **FR-009 Passed judge**: A judge has passed a conversation with **Pass** or a score of 4 or more. **Fail**, a lower score and **Unsure** aren't passed.
-- **FR-010 Passed conversation**: A conversation passes when every judge of its caller that can block a release passed it. A judge that doesn't apply to the conversation isn't counted. What counts when no such judge is left is open (Q1).
+- **FR-010 Passed conversation**: A conversation passes when every judge of its caller that can block a release passed it. A judge that doesn't apply to the conversation isn't counted. When no such judge is left, the conversation has no verdict and is counted separately, never as passed.
 - **FR-011 Errors**: A conversation that broke, or for which a judge that can block has no usable result, is an error, unless another judge that can block failed it. Errors are shown separately and never count as passed.
-- **FR-012 Judges**: Each judge has a row with its pass rate, and its threshold if it can block a release. Other judges are marked as advisory. How errors change the pass rate is open (Q2).
-- **FR-013 Verdict**: When all scores are there, the run says "Failed" if a judge that can block is below its threshold, otherwise "Passed". A note says that this is only about the callers and the release gate is on the Quality page.
+- **FR-012 Judges**: Each judge has a row with its pass rate, and its threshold if it can block a release. Other judges are marked as advisory. The rate is the share of passed conversations among those the judge applies to. An error counts as not passed in it, and the number of errors stands beside it.
+- **FR-013 Verdict**: When all scores are there, the run says "Failed" if a judge that can block is below its threshold, otherwise "Passed". When no conversation has a judge that can block, it says "No verdict". A note says that this is only about the callers and the release gate is on the Quality page.
 - **FR-014 Failed conversations**: Up to three are shown with caller, judge and reason, from different callers first, and the number of the others. Each opens the full transcript with the results of all judges.
-- **FR-015 Latest run**: Shows the newest run with callers: its number, the tested version, the time and how many conversations passed. What a cancelled or stopped run shows is open (Q3).
-- **FR-016 Callers list**: Each caller shows how many of its conversations passed in the latest run, or that it wasn't part of it.
+- **FR-015 Latest run**: Shows the newest run with callers: its number, the tested version, the time and how many conversations passed. A cancelled or stopped run is marked as such, with its finished results and without "Passed" or "Failed".
+- **FR-016 Callers list**: Each caller shows how many of its conversations passed in the latest run, also when that was cancelled or stopped, or that it wasn't part of it.
 - **FR-017 States**: No run yet, loading, slow and failed requests each have a message and a next step.
 
 **Operation**
@@ -159,8 +165,8 @@ An editor stops a run that isn't needed any more.
 ## Assumptions
 
 - Callers have no switch to turn them off. "All enabled callers" are all text callers that aren't archived.
-- Today only the judges **Correct handover** and **Tool use** can block a release (#131). Judges that ask a model are advisory until #157. **Correct handover** doesn't apply, because a caller has no expected agent.
-- 4 or more counts as passed (#139). An unsure result counts as failed until #157 lets people decide (#157).
+- Whether a judge can block a release is a setting of the judge (#131). The run asks the judge and assumes nothing about its kind. **Correct handover** doesn't apply to callers, because they have no expected agent.
+- 4 or more counts as passed (#139). An unsure result counts as failed until #157 lets people decide.
 - A run has the engine's number, which dataset runs also use, so numbers of runs with callers can have gaps.
 - **Last conversation** of a caller stays its latest try (#156).
 - All times use the console's shared time display.

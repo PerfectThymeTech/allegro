@@ -2,11 +2,13 @@
 feature: 167-simulated-caller-runs
 gate: clarify
 round: 1
-status: open
+status: answered
 presentation_id: P167-C1
 ---
 
 # Open questions: clarify round 1
+
+**Answered on 2026-12-27:** Q1: A, Q2: A, Q3: A, in [this comment](https://github.com/PerfectThymeTech/allegro/pull/457#issuecomment-8125723076). Decided by Copilot under the maintainer's [standing instruction](https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685), not as his personal decisions. The answers are in the [spec](spec.md#clarifications).
 
 Three decisions about how a result is counted need a person. Answer in one pull request comment that
 starts with `@copilot`, for example:

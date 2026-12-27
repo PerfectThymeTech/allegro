@@ -1,9 +1,9 @@
 ---
 feature: 167-simulated-caller-runs
 issue: 167
-awaiting: human
+awaiting: agent
 clarify: in-progress
-clarify_rounds: 0
+clarify_rounds: 1
 plan: pending
 tasks: pending
 analyze: pending
@@ -44,3 +44,5 @@ as a person's answer or approval.
 
 - 2026-12-27 — agent decision (visual): two cards as in the issue's images, without target choice, voice variation, cost, rating and the link to Quality — other issues own these
 - 2026-12-27 — clarify round 1: 3 question(s) posted (P167-C1, spec at 3cf8536)
+- 2026-12-27 — resumed: clarify round 1 answers arrived. Scope compared with issue #167, its linked authority and the diff: unchanged, only feature artifacts, no approved design yet
+- 2026-12-27 — clarify round 1: 3 answered (Q1 A, Q2 A, Q3 A), 0 deferred. Decided by Copilot under the standing instruction (https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685), posted in https://github.com/PerfectThymeTech/allegro/pull/457#issuecomment-8125723076; not personal decisions of @marvinbuss
