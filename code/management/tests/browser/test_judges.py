@@ -120,9 +120,8 @@ def test_an_editor_saves_and_never_loses_typed_text_without_a_question(
         save = page.get_by_role("button", name="Save", exact=True)
         expect(text).to_have_value("Was the goal of the caller met?")
         expect(save).to_be_disabled()
-        gate = page.get_by_role("switch", name="Can block a release")
-        expect(gate).to_be_disabled()
-        expect(editor(page)).to_contain_text("Not checked against people yet")
+        expect(page.get_by_role("switch", name="Can block a release")).not_to_be_checked()
+        expect(editor(page)).to_contain_text("Nobody has compared this judge with people yet.")
         text.fill("Pass when the caller got a new card.")
         page.get_by_role("group", name="Scale").get_by_role("button", name="1 to 5").click()
         expect(editor(page)).to_contain_text("a score of 4 or more counts as passed")
@@ -333,6 +332,81 @@ def test_an_editor_builds_a_library_with_the_keyboard_only(
         expect(rate).to_have_value("94")
         expect(handovers).to_contain_text("3")
         expect(rows(page).filter(has_text="Correct handover")).to_contain_text("Gate")
+        expect(page.get_by_text("Not checked against people")).to_have_count(0)
         check()
+    finally:
+        context.close()
+
+
+@pytest.mark.parametrize(("theme", "width"), [("light", 1280), ("dark", 320)])
+def test_an_editor_lets_a_judge_that_asks_a_model_block_a_release(
+    browser: Browser, judges_host, theme, width
+):
+    judges(judges_host, "some")
+    options = {"color_scheme": theme, "viewport": {"width": width, "height": 800}}
+    context, page = open_judges(browser, judges_host, **options)
+    note = "Not checked against people"
+    gate = page.get_by_role("switch", name="Can block a release")
+    rate = page.get_by_role("slider", name="Pass rate")
+    question = page.get_by_role("alertdialog", name="Let this judge block a release?")
+
+    def check_noted(shown: Page) -> None:
+        for place in (rows(shown).filter(has_text="Task success"), editor(shown)):
+            expect(place.locator(".allegro-chip").filter(has_text="Gate")).to_be_visible()
+            expect(place.locator(".allegro-chip").filter(has_text=note)).to_be_visible()
+        # The chips leave the name its room: it stays on one line.
+        name = editor(shown).get_by_role("heading", level=2)
+        assert name.evaluate("element => element.offsetHeight") < 30
+        check_accessible(shown)
+        _check_visual_contrast(shown.locator("#caller-content"))
+        assert shown.evaluate("document.documentElement.scrollWidth <= innerWidth")
+
+    try:
+        page.goto(judges_host["ui"] + "/judges?judge=" + TASK_SUCCESS)
+        expect(editor(page).get_by_role("heading", level=2)).to_have_text("Task success")
+        expect(page.get_by_text(note, exact=True)).to_have_count(0)
+        reach(page, gate).press("Space")
+        expect(question).to_contain_text(
+            "Nobody has compared this judge with people, so it can be wrong and stop a good "
+            "version."
+        )
+        # The dialog fades in, and the contrast only counts once it is fully shown.
+        expect(question).to_have_css("opacity", "1")
+        check_accessible(page, "[role=alertdialog]")
+        page.keyboard.press("Escape")
+        expect(question).to_be_hidden()
+        expect(gate).to_be_focused()
+        expect(gate).not_to_be_checked()
+        expect(rate).to_have_count(0)
+
+        page.keyboard.press("Space")
+        reach(page, question.get_by_role("button", name="Let it block")).press("Enter")
+        expect(question).to_be_hidden()
+        expect(gate).to_be_focused()
+        expect(gate).to_be_checked()
+        reach(page, rate).press("ArrowLeft")
+        expect(rate).to_have_value("89")
+        reach(page, page.get_by_role("button", name="Save", exact=True)).press("Enter")
+        expect(editor(page)).to_contain_text("Version 2")
+        page.reload()
+        expect(gate).to_be_checked()
+        expect(rate).to_have_value("89")
+        check_noted(page)
+
+        reader, shown = open_judges(browser, judges_host, roles="tester", **options)
+        try:
+            shown.goto(judges_host["ui"] + "/judges?judge=" + TASK_SUCCESS)
+            expect(editor(shown)).to_contain_text("fewer than 89% of conversations pass")
+            check_noted(shown)
+            expect(shown.get_by_role("switch")).to_have_count(0)
+        finally:
+            reader.close()
+
+        reach(page, gate).press("Space")
+        expect(gate).not_to_be_checked()
+        expect(question).to_have_count(0)
+        reach(page, page.get_by_role("button", name="Save", exact=True)).press("Enter")
+        expect(editor(page)).to_contain_text("Version 3")
+        expect(page.get_by_text(note, exact=True)).to_have_count(0)
     finally:
         context.close()
