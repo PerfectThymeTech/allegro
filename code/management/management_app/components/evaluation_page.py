@@ -115,8 +115,10 @@ def ask(
     is_open: rx.Var[bool],
     on_keep: Any,
     on_closed: Any,
+    loses: bool = True,
 ) -> rx.Component:
-    """A question before something is lost. The state opens and closes it."""
+    """A question before something is lost, or else risked. The state opens and closes it."""
+    color = {"color_scheme": "red"} if loses else {}
     return cast(
         rx.Component,
         rx.alert_dialog.root(
@@ -125,7 +127,7 @@ def ask(
                 rx.alert_dialog.description(detail),
                 rx.flex(
                     rx.alert_dialog.cancel(rx.button(stay, variant="soft")),
-                    rx.alert_dialog.action(rx.button(go, color_scheme="red", on_click=on_go)),
+                    rx.alert_dialog.action(rx.button(go, on_click=on_go, **color)),
                     justify="end",
                     wrap="wrap",
                     gap=f"{var('v-10')} {var('sp-10')}",

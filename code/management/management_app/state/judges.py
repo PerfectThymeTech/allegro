@@ -41,7 +41,9 @@ FIELDS = {
     "gate": "Release gate",
 }
 TOOL_USE_RULE = "Passes when only assigned tools that read data were called"
-UNCHECKED = "Not checked against people yet, so this judge can't block a release."
+UNCHECKED = (
+    "Nobody has compared this judge with people yet. It can be wrong and stop a good version."
+)
 NO_MODEL = (
     "Not added. The name of the text model can't be read right now. A judge that asks a model "
     "needs it. Try again."
@@ -166,6 +168,7 @@ def _refusal(error: Exception, done: str = "saved") -> str:
 # Where the focus goes when a dialog closes.
 NEW_BUTTON, CURRENT_BUTTON = "judges-new", "judges-current"
 MENU_LABEL = "More for this judge"
+GATE_LABEL = "Can block a release"
 
 
 class JudgesState(rx.State):
@@ -186,7 +189,7 @@ class JudgesState(rx.State):
     message: str = ""
     message_id: int = 0
     # What waits for an answer. The first three ask "discard my changes?" first.
-    question: Literal["", "select", "current", "discard_new", "new", "archive"] = ""
+    question: Literal["", "select", "current", "discard_new", "new", "archive", "gate"] = ""
     new_type: str = "model"
     new_name: str = ""
     # Why nothing was added. It has its own place, because no judge has to be open for it.
@@ -550,7 +553,15 @@ class JudgesState(rx.State):
 
     @rx.event
     def set_gate(self, on: bool) -> None:
-        self.draft["gate"] = on
+        if on and self.draft["type"] == "model":
+            self.question, self._opener = "gate", f"[aria-label='{GATE_LABEL}']"
+        else:
+            self.draft["gate"] = on
+
+    @rx.event
+    def allow_gate(self) -> None:
+        if self.question == "gate":
+            self.draft["gate"], self.question = True, ""
 
     @rx.event
     def set_threshold(self, value: int, _edit: int, reset: int) -> None:
