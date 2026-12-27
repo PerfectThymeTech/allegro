@@ -151,6 +151,10 @@ class HandoverJudge(_Judge):
 
 class ToolUseJudge(_Judge):
     type: Literal["tool_use"]
+    # Written only when it is off, so that judges stored without it keep their form.
+    failed_calls_fail: bool = Field(
+        default=True, alias="failedCallsFail", exclude_if=lambda value: value
+    )
 
 
 Judge = Annotated[ModelJudge | HandoverJudge | ToolUseJudge, Field(discriminator="type")]

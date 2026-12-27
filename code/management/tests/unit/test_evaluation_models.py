@@ -4,7 +4,7 @@ import copy
 
 import pytest
 
-from management_app.models.evaluation import EvaluationRefused, parse, summary
+from management_app.models.evaluation import EvaluationRefused, dump, parse, summary
 from tests.evaluation_double import CALLER, DATASET, HANDOVER_JUDGE, JUDGE, TOOL_USE_JUDGE
 
 
@@ -88,3 +88,11 @@ def test_a_refusal_never_repeats_what_was_sent():
 def test_a_threshold_is_always_stored():
     document = {key: value for key, value in JUDGE.items() if key != "gateThreshold"}
     assert parse("judge", document).gate_threshold == 95
+
+
+def test_only_a_judge_that_ignores_failed_calls_says_so():
+    # Judges stored before the switch existed count failed calls, and stay as they are.
+    assert parse("judge", TOOL_USE_JUDGE).failed_calls_fail is True
+    assert dump(parse("judge", TOOL_USE_JUDGE | {"failedCallsFail": True})) == TOOL_USE_JUDGE
+    ignoring = TOOL_USE_JUDGE | {"failedCallsFail": False}
+    assert dump(parse("judge", ignoring)) == ignoring

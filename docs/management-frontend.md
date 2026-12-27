@@ -229,6 +229,10 @@ is described by that explanation, and the evaluation module refuses the save. Th
 threshold are part of the judge, so changing them also stores a version. Judges only store this
 rule; nothing computes it yet.
 
+A **Tool use** judge passes when only assigned tools that read data were called and no call failed.
+With **Failed calls count as a fail** off, failed calls don't matter. The switch is on for new and
+existing judges.
+
 **New judge** asks for a type and a name and opens an advisory judge. While there are no judges,
 **Add starter set** adds Task success, Correct handover, Tool use, Grounded answer, and Privacy and
 policy, one after the other. If it stops halfway, the added ones stay, and the page names the rest

@@ -590,3 +590,16 @@ def test_the_limit_of_50_judges_is_named(library, monkeypatch):
     page = library.page(EDITOR)
     add(library, page, "tool_use")
     assert len(library.judges()) == 3 and "Archive one first" in page.trouble
+
+
+def test_an_editor_decides_whether_failed_calls_count(library):
+    page = library.page(EDITOR, link=TOOL_USE_ID)
+    page.count_failed_calls(False)
+    assert page.dirty
+    library.follow(page, page.save())
+    assert library.control.documents[f"{TOOL_USE_ID}-v2"]["content"]["failedCallsFail"] is False
+    assert "no call failed" not in page.texts["rule"]
+    page.count_failed_calls(True)
+    library.follow(page, page.save())
+    assert library.control.documents[f"{TOOL_USE_ID}-v3"]["content"] == TOOL_USE_JUDGE
+    assert "no call failed" in page.texts["rule"]

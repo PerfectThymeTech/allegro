@@ -31,6 +31,7 @@ from management_app.state.judges import (
     NEW_TYPES,
     READS,
     SCALES,
+    TOOL_USE_RULE,
     UNCHECKED,
     JudgesState,
 )
@@ -227,7 +228,16 @@ def _rule() -> rx.Component:
                     align_items="center",
                     gap=var("sp-10"),
                 ),
-                rx.el.p(cast(Any, JudgesState.texts)["rule"].to(str), margin="0"),
+                rx.el.div(
+                    rx.el.p(f"{TOOL_USE_RULE}.", margin="0"),
+                    switch(
+                        "Failed calls count as a fail",
+                        draft["failedCallsFail"] != False,  # noqa: E712
+                        on_change=cast(Any, JudgesState.count_failed_calls),
+                        show_state=True,
+                    ),
+                    style=GROUP,
+                ),
             ),
         ),
     )
