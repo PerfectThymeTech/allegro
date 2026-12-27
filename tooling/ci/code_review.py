@@ -1,23 +1,26 @@
 #!/usr/bin/env python3
-"""Whether a pull request's head still needs a Copilot code review, and one request when it does.
+"""Which review a pull request needs next: the one place that decides and starts it.
 
-    code_review.py request --number <PR> [--before <SHA> --after <SHA>]
+    code_review.py next --number <PR>
 
-A review covers the head when nothing reviewable changed since: the head's tree
-equals the clean merge of the reviewed commit and the merge base, except for
-bookkeeping in the pull request's own feature ledger. Anything that can't be
-read or compared means that a review is required.
+SDD gates asks `due` on every run and starts the triage sweep when something is
+due, or a wait while a Copilot session still runs. The sweep then runs `next`,
+which starts a spec-conformance review, requests a Copilot code review, and
+removes a stale `sdd:spec-changes-requested`. At most LIMIT automatic reviews of
+each kind follow each time the pull request becomes ready; then a person decides.
 
-The requirement ends once LIMIT reviews completed since the pull request last
-became ready: later changes are then for the person who merges, who can always
-request another review.
+A Copilot review covers the head when nothing reviewable changed since: the
+head's tree equals the clean merge of the reviewed commit and the merge base,
+except for bookkeeping in the pull request's own feature ledger. Anything that
+can't be read or compared means that a review is required. The requirement ends
+once LIMIT reviews completed since the pull request last became ready, whoever
+requested them: GitHub attributes the ruleset's request to a person too.
 
-`request` asks Copilot for at most one review with the workflow token, and for
-none once the requirement ended. While Copilot's change request is outstanding,
-it requests only after the head provably repaired something since the reviewed
-commit. An automatic review that failed with an error isn't requested again for
-the same head. It needs GH_TOKEN, GITHUB_REPOSITORY and the full Git history
-with file contents.
+While Copilot's change request is outstanding, a request follows only after the
+head provably repaired something since the reviewed commit. An automatic review
+that failed with an error isn't requested again for the same head. It needs
+GH_TOKEN, GITHUB_REPOSITORY, DEFAULT_BRANCH and the full Git history with file
+contents.
 """
 
 from __future__ import annotations
@@ -31,11 +34,12 @@ import sys
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import notify  # noqa: E402  (tooling/ci, next to this script)
+import auto_continue  # noqa: E402  (tooling/ci, next to this script)
+import notify  # noqa: E402
 import triage_sweep as sweep  # noqa: E402
 
 SHA = re.compile(r"[0-9a-f]{40}|[0-9a-f]{64}")
@@ -53,6 +57,18 @@ CHANGES_REQUESTED = ("a Copilot review requests changes; it blocks until Copilot
                      "it")
 SHOWN_PATHS = 10
 LIMIT = 2
+SPEC_WORKFLOW = "sdd-spec-review.lock.yml"
+SPEC_LABEL = "sdd:spec-changes-requested"
+SPEC_REQUEST = "sdd:re-review"
+SPEC_FOOTER = re.compile(r"workflow_id:\s*sdd-spec-review[\s,]")
+SPEC_CHANGES = re.compile(r"(?:^|\n)\W*Verdict\W+Changes requested", re.I)
+SPEC_ENDED = ("Both automatic spec-conformance reviews are used, and code changed since the last one requested changes. "
+              f"Add `{SPEC_REQUEST}` for another review, or check these changes yourself before merging")
+SPEC_FAILED = f"The automatic spec-conformance review ended without a result. Add `{SPEC_REQUEST}` to start it again"
+SPEC_NOBODY = ("A spec-conformance review is due, but nobody it could start for has write access. "
+               f"Add `{SPEC_REQUEST}` to start it")
+COPILOT_ENDED = ("`SDD gates` still needs a Copilot review, and no automatic one follows. Re-request one from Copilot under "
+                 "**Reviewers**, or dismiss Copilot's change request if there is one")
 REVIEWER = "users/copilot-pull-request-reviewer%5Bbot%5D"
 # The REST API can't request a review from a bot.
 REQUEST = """mutation($pullRequest: ID!, $bots: [ID!]!) {
@@ -62,6 +78,10 @@ REQUEST = """mutation($pullRequest: ID!, $bots: [ID!]!) {
 
 class Ineligible(ValueError):
     """A request that must not be made, or evidence that can't be read."""
+
+
+# What reading or acting on a pull request can raise.
+UNREADABLE = (subprocess.SubprocessError, sweep.PermissionUnavailable, KeyError, ValueError)
 
 
 def _rows(items: object) -> list[dict]:
@@ -237,11 +257,10 @@ def pending(pr: dict, timeline: list[dict]) -> bool:
                                                        for r in pr["requested_reviewers"])
 
 
-def round_material(before: str, base: str, after: str) -> bool:
-    """Whether a triage round that started at `before` and pushed `after` changed anything reviewable. A
-    comparison that fails counts as material."""
+def changed_since(reviewed: str, base: str, head: str) -> bool:
+    """Whether `head` changed anything reviewable since `reviewed`. A comparison that fails counts as a change."""
     try:
-        return bool(_material_changes(before, base, after))
+        return bool(_material_changes(reviewed, base, head))
     except (subprocess.CalledProcessError, OSError, ValueError):
         return True
 
@@ -268,22 +287,15 @@ def attempted(reviews: list[dict], timeline: list[dict], head: str) -> bool:
     return any([by for asked, by in requests if asked <= at][-1:] == [notify.NOTIFIER] for at in failed)
 
 
-def evaluate(api: GitHub, number: int, before: str | None = None, after: str | None = None) -> tuple[str, dict]:
+def evaluate(api: GitHub, number: int) -> tuple[str, dict]:
     """The outcome for the live pull request, or "request" when a request may follow."""
     pr = api.request([f"repos/{api.repo}/pulls/{number}"])
     timeline = api.pages(f"issues/{number}/timeline")
     head, base = pr["head"]["sha"], base_ref(pr["base"]["ref"])
-    if after is not None:
-        if head != after:
-            return "moved", pr
-        if not SHA.fullmatch(before or ""):
-            return "unproven", pr
     if pr["state"] != "open":
         raise Ineligible("the pull request isn't open")
     if pr["draft"]:
         return "draft", pr
-    if after is not None and not round_material(before, base, head):
-        return "bookkeeping", pr
     if pending(pr, timeline):
         return "pending", pr
     reviews = api.pages(f"pulls/{number}/reviews")
@@ -299,16 +311,15 @@ def evaluate(api: GitHub, number: int, before: str | None = None, after: str | N
     return "request", pr
 
 
-def request(api: GitHub, number: int, before: str | None = None, after: str | None = None) -> str:
-    """Request one review if the live head needs it. With `after`, only for the triage round that started at
-    `before` and pushed `after`. Returns the outcome; raises Ineligible when no request was made or confirmed.
-    Never retry after that: the request may have arrived."""
-    outcome, pr = evaluate(api, number, before, after)
+def request(api: GitHub, number: int) -> str:
+    """Request one review if the live head needs it. Returns the outcome; raises Ineligible when no request was
+    made or confirmed. Never retry after that: the request may have arrived."""
+    outcome, pr = evaluate(api, number)
     if outcome != "request":
         return outcome
     # Read everything again right before writing: another requester or a review may have acted since.
-    fresh, live = evaluate(api, number, before, after)
-    if fresh != "moved" and live["head"]["sha"] != pr["head"]["sha"]:
+    fresh, live = evaluate(api, number)
+    if live["head"]["sha"] != pr["head"]["sha"]:
         raise Ineligible("the pull request changed while checking; SDD gates checks its new state")
     if fresh != "request":
         return fresh
@@ -318,21 +329,160 @@ def request(api: GitHub, number: int, before: str | None = None, after: str | No
     return "requested"
 
 
+# --- The next review ------------------------------------------------------------
+
+def spec_reviews(reviews: list[dict], since: str) -> list[dict]:
+    """The spec-conformance reviews since `since`, oldest first."""
+    def by_workflow(review: dict) -> bool:
+        footers = sweep.GH_AW_FOOTER.findall(review.get("body") or "")
+        return ((review.get("user") or {}).get("login") in sweep.TRIAGE_AUTHORS and bool(footers)
+                and bool(SPEC_FOOTER.search(footers[-1])) and (review.get("submitted_at") or "") >= since)
+    return sorted(filter(by_workflow, reviews), key=lambda r: r["submitted_at"])
+
+
+def manual_spec_request(event: dict) -> bool:
+    return (event.get("event") == "labeled" and (event.get("label") or {}).get("name") == SPEC_REQUEST
+            and (event.get("actor") or {}).get("type") == "User")
+
+
+def manual_spec_pending(events: list[dict], since: str, has_write: Callable[[str], bool]) -> bool:
+    # Actions can list runs after the label event. Don't hold the queue indefinitely:
+    # applying the label during a merge conflict can leave it with no run at all.
+    cutoff = (datetime.now(timezone.utc) - timedelta(seconds=sweep.DISPATCH_VISIBLE_SECONDS)
+              - sweep.DISPATCH_CLOCK_SKEW).strftime("%Y-%m-%dT%H:%M:%SZ")
+    for event in reversed(events):
+        if (event.get("event") in ("labeled", "unlabeled")
+                and (event.get("label") or {}).get("name") == SPEC_REQUEST):
+            at = event["created_at"]
+            return (at > since and at >= cutoff and manual_spec_request(event)
+                    and has_write(event["actor"]["login"]))
+    return False
+
+
+def spec_follow_up(reviews: list[dict], events: list[dict], base: str, head: str) -> str:
+    """What the latest spec-conformance review leads to once its findings are closed: "review" if it requested
+    changes and code changed since, "ended" if LIMIT automatic reviews ran by then, or ''. A review that a person
+    asked for with SPEC_REQUEST doesn't count."""
+    done = spec_reviews(reviews, ready_at(events))
+    if not done or not SPEC_CHANGES.search(done[-1]["body"]) or not changed_since(done[-1]["commit_id"], base, head):
+        return ""
+    asked = {next((r["submitted_at"] for r in done if r["submitted_at"] > e["created_at"]), "") for e in events
+             if manual_spec_request(e)}
+    return "ended" if sum(r["submitted_at"] not in asked for r in done) >= LIMIT else "review"
+
+
+def ready_at(events: list[dict]) -> str:
+    return notify.latest(events, lambda e: e.get("event") == "ready_for_review")
+
+
+def spec_runs(repo: str, pr: dict, since: str) -> list[dict]:
+    """The runs of the spec-conformance review for the pull request since `since`. A run for another label doesn't
+    name the pull request. A branch that lacks this version's workflow names none, so all of its runs count."""
+    pages = sweep.gh_pages(f"repos/{repo}/actions/workflows/{SPEC_WORKFLOW}/runs?created=%3E%3D{since}&per_page=100")
+    runs = [run for page in pages for run in page["workflow_runs"]]
+    return sweep._runs_for(runs, pr["number"]) + [
+        r for r in runs if r["display_title"] == "SDD spec-conformance review" and r["head_branch"] == pr["head"]["ref"]]
+
+
+def due(api: GitHub, number: int) -> tuple[list[str], str, dict, list[dict]]:
+    """What the review flow should do now for the pull request, what only a person can do, and the live pull
+    request with its timeline. The steps:
+
+    - `spec`: start a spec-conformance review. Its first one never started, because the pull request became ready
+      during a conflict, or every review thread is closed and code changed since a review requested changes.
+    - `label`: remove SPEC_LABEL, because the findings of the spec-conformance review are closed.
+    - `copilot`: request a Copilot review, because every thread is closed and no review covers the content.
+
+    SDD gates asks this to decide whether to start the sweep, and the sweep asks again before it acts."""
+    pr = api.request([f"repos/{api.repo}/pulls/{number}"])
+    labels, head, base = {label["name"] for label in pr["labels"]}, pr["head"], base_ref(pr["base"]["ref"])
+    if (pr["state"] != "open" or pr["draft"] or pr.get("mergeable") is False
+            or (head["repo"] or {}).get("full_name") != api.repo or auto_continue.triage_busy_reason(pr)):
+        return [], "", pr, []
+    timeline, reviews = api.pages(f"issues/{number}/timeline"), api.pages(f"pulls/{number}/reviews")
+    threads, decides = sweep.fetch_threads(api.repo, number), sweep.decision_checker(api.repo)
+
+    def started_by(authors: frozenset[str]) -> list[dict]:
+        return [t for t in threads if (t["comments"][0].get("author") or {}).get("login") in authors]
+
+    def still_open(found: list[dict]) -> int:
+        return sweep.review_thread_counts(found, decides)[0]
+
+    steps, person, ready = [], [], ready_at(timeline)
+    all_closed = not still_open(threads)
+    runs = spec_runs(api.repo, pr, ready or pr["created_at"])
+    if all(run["status"] == "completed" for run in runs):
+        done = spec_reviews(reviews, ready)
+        # The review skips a commit that it already reviewed, for example before a return to draft.
+        first = ready and not done and all(r["commit_id"] != head["sha"] for r in spec_reviews(reviews, ""))
+        last_review = done[-1]["submitted_at"] if done else ready
+        latest_run = max((run["created_at"] for run in runs), default="")
+        if not manual_spec_pending(timeline, max(last_review, latest_run), decides):
+            follow_up = spec_follow_up(reviews, timeline, base, head["sha"]) if all_closed else ""
+            if follow_up == "ended":
+                person.append(SPEC_ENDED)
+            elif follow_up == "review" or first:
+                if latest_run and latest_run >= last_review:
+                    person.append(SPEC_FAILED)
+                elif any(map(decides, sweep.candidates(pr, timeline))):
+                    steps.append("spec")
+                else:
+                    person.append(SPEC_NOBODY)
+            if SPEC_LABEL in labels and SPEC_NOBODY not in person and not still_open(started_by(sweep.TRIAGE_AUTHORS)):
+                steps.append("label")
+    if all_closed:
+        required = "sdd:exempt" not in labels and bool(auto_continue.ledger_dir(api.repo, number))
+        if required or started_by(sweep.COPILOT_REVIEWERS) or (ready and not completed_reviews(reviews)):
+            outcome = evaluate(api, number)[0]
+            if outcome == "request":
+                steps.append("copilot")
+            elif required and (outcome in ("attempted", "blocked") or outcome == "ended" and changes_requested(reviews)):
+                person.append(COPILOT_ENDED)
+    return steps, ". ".join(person), pr, timeline
+
+
+def next_review(repo: str, number: int) -> str:
+    """Carry out what is `due` in the sweep. It runs one at a time for a pull request."""
+    api = GitHub(repo, sweep.gh_text)
+    steps, _, pr, timeline = due(api, number)
+    if not steps:
+        return "no review is due"
+    if any(run["status"] != "completed" for run in
+           auto_continue.agent_sessions(auto_continue.branch_runs(repo, pr["head"]["ref"]))):
+        return "a Copilot session is still running"
+    done = []
+    if "spec" in steps:
+        actor = next(filter(sweep.decision_checker(repo), sweep.candidates(pr, timeline)))
+        since = (datetime.now(timezone.utc) - sweep.DISPATCH_CLOCK_SKEW).strftime("%Y-%m-%dT%H:%M:%SZ")
+        known = {run["id"] for run in spec_runs(repo, pr, since)}
+        sweep.gh_text(sweep.dispatch_command(repo, os.environ["DEFAULT_BRANCH"], number, pr["head"]["sha"], actor,
+                                             SPEC_WORKFLOW, SPEC_REQUEST))
+        # Until the run is listed, the next sweep would start another one.
+        sweep.wait_until_dispatched(lambda: spec_runs(repo, pr, since), number, since, known, time.sleep)
+        done.append(f"started a spec-conformance review for @{actor}")
+    if "label" in steps:
+        sweep.gh_text(["pr", "edit", str(number), "--repo", repo, "--remove-label", SPEC_LABEL])
+        done.append(f"removed `{SPEC_LABEL}`")
+    if "copilot" in steps:
+        outcome = request(api, number)
+        done.append(f"Copilot review: {outcome}")
+        if outcome == "requested":
+            # A request made with this token starts no run, so start the wait for its review.
+            sweep.gh_text(["workflow", "run", "sdd-triage-sweep.yml", "--repo", repo, "--ref",
+                           os.environ["DEFAULT_BRANCH"], "-f", f"pr={number}", "-f", "wait=true"])
+    return "; ".join(done)
+
+
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Request a Copilot code review if the head needs one.")
-    parser.add_argument("command", choices=["request"])
+    parser = argparse.ArgumentParser(description="Start the reviews that a pull request needs next.")
+    parser.add_argument("command", choices=["next"])
     parser.add_argument("--number", type=int, required=True)
-    parser.add_argument("--before", help="a triage round's starting head (with --after)")
-    parser.add_argument("--after", help="the commit that triage round pushed")
     args = parser.parse_args(argv)
-    if args.before is not None and args.after is None:
-        parser.error("--before needs --after")
     try:
-        outcome = request(GitHub(os.environ["GITHUB_REPOSITORY"], sweep.gh_text), args.number, args.before, args.after)
-    except (Ineligible, KeyError, TypeError) as error:
-        print(f"failed: {notify.one_line(error)}")
+        print(f"PR #{args.number}: {next_review(os.environ['GITHUB_REPOSITORY'], args.number)}.")
+    except (*UNREADABLE, TypeError) as error:
+        print(f"::error::PR #{args.number}: couldn't start the next review: {notify.one_line(error)}")
         return 1
-    print(outcome)
     return 0
 
 

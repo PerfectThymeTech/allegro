@@ -318,7 +318,8 @@ jobs:
 
       - name: Check whether the triage sweep has something to do
         # On Copilot's branches: a finished session with work left, or a Copilot
-        # thread without a triage reply (tooling/ci/continuation_wait.py). Not in
+        # thread without a triage reply (tooling/ci/continuation_wait.py). On
+        # every branch: a review that is due (tooling/ci/code_review.py). Not in
         # a cancelled run: the newer one checks again.
         id: next
         if: ${{ !cancelled() && vars.AGENTIC_WORKFLOWS == 'on' && steps.pr.outputs.same_repo == 'true' && github.event_name != 'merge_group' }}
@@ -335,7 +336,8 @@ jobs:
 
       - name: Notify the people this waits on
         # Mentions the requester and the maintainers when something new waits
-        # on them (a question round or an escalated thread), and requests
+        # on them (a question round, an escalated thread, or a review that no
+        # automation requests any more), and requests
         # reviews once the pull request is ready (tooling/ci/notify.py,
         # docs/setup.md#notifications). Both read the live state on every run,
         # so a run that a later event cancels loses nothing, and its state may
@@ -354,6 +356,7 @@ jobs:
           # The ready step reads PHASE and LEDGER_DIR from the environment
           # (not flags), so a branch that still has an older notify.py works.
           LEDGER_DIR: ${{ steps.eval.outputs.ledger_dir }}
+          REVIEW_STEP: ${{ steps.next.outputs.person }}
           SDD_MAINTAINERS: ${{ vars.SDD_MAINTAINERS }}
           HARNESS: ${{ steps.harness.outputs.dir }}
         run: |
@@ -371,13 +374,18 @@ jobs:
     name: Start the triage sweep
     # Also after failed gates. It runs none of the pull request's scripts, so
     # they never get its write token. The sweep and the wait run from the
-    # default branch and check the live state again.
+    # default branch and check the live state again. A passed review run may
+    # also have to rerun the pull request's own run (last step).
     needs: gates
-    if: ${{ !cancelled() && (needs.gates.outputs.sweep != '' || needs.gates.outputs.handoff != '') }}
+    if: >-
+      ${{ !cancelled() && (needs.gates.outputs.sweep != '' || needs.gates.outputs.handoff != '' ||
+      (github.event_name == 'pull_request_review' && needs.gates.result == 'success' &&
+      github.event.pull_request.head.repo.full_name == github.repository)) }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
       actions: write
+      pull-requests: read
     steps:
       - name: Start the sweep, or the wait for a paused session to end
         env:
@@ -397,3 +405,22 @@ jobs:
           }
           if [ -n "${HANDOFF}" ]; then start sdd-continuation-wait.yml -f handoff="${HANDOFF}"; fi
           if [ -n "${SWEEP}" ]; then start sdd-triage-sweep.yml; fi
+
+      - name: Rerun the pull request's own check if it's still red
+        # The merge box counts the newest run of each event, so this green run
+        # doesn't replace a `pull_request` run that failed on a thread that is
+        # resolved now. Keep this step last: the rerun is in the same
+        # concurrency group and cancels this run, whose check already passed.
+        if: github.event_name == 'pull_request_review' && needs.gates.result == 'success'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          red="$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/sdd-gates.yml/runs?event=pull_request&head_sha=${HEAD_SHA}&per_page=100" \
+            --jq '.workflow_runs | max_by(.id) | select(.conclusion == "failure" or .conclusion == "cancelled") | .id')"
+          if [ -z "${red}" ]; then exit 0; fi
+          # On an older head, the rerun would cancel the new head's run.
+          head="$(gh api "repos/${GITHUB_REPOSITORY}/pulls/${PR}" --jq .head.sha)"
+          if [ "${head}" = "${HEAD_SHA}" ]; then gh run rerun "${red}" --repo "${GITHUB_REPOSITORY}"; fi

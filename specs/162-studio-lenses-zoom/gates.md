@@ -15,7 +15,7 @@ implement: done
 converge: converged
 converge_passes: 1
 converge_gap_passes: 0
-updated: 2026-12-26
+updated: 2026-12-27
 review_rounds: 0
 ---
 
@@ -84,3 +84,4 @@ on the human's behalf.
 - 2026-12-26 — merged 512ef79, main with #399, #365 and #360 as they stand in the merge queue, as requested in the pull request. The only conflict was the test table in docs/testing.md, where both rows stay. The issue, the approved spec, plan and tasks are unchanged and no gate reopens
 - 2026-12-26 — fixed three findings of the spec review within the approved design: the reset compares the exact zoom, a card completely behind the toolbar or the minimap moves into view with the keyboard focus, and each action is measured on its own against 200 ms. The new tests for the first two failed before the fixes. All 56 Studio browser and view unit tests and the complete check passed. The full suite runs in CI
 - 2026-12-26 — browser tests only, as requested in the pull request: the palette tests are taken over unchanged from fd91b9c of 360, and the Studio tests of this feature wait for the result and no longer for a fixed time. The shared fixture now waits until the canvas fits the final window size, and the minimap test now proves that moving with the minimap alone counts as the own position of the editor. The 16 palette tests passed once and the 50 Studio tests three times in a row. The approved spec, plan and tasks are unchanged and no gate reopens
+- 2026-12-27 — merged 350d9f7, main with #411, #389 and #360 as they stand in the merge queue, as requested in the pull request. Two conflicts: the ledger of 134 is the merged version, and in the test table of docs/testing.md the text of this feature for the Studio tests stays. Compared with the merged commit, only this feature differs. The 50 Studio browser tests and 6 view unit tests passed on the merged code. The full suite runs in CI. The issue, the approved spec, plan and tasks are unchanged and no gate reopens

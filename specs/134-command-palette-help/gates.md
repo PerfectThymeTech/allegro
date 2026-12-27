@@ -137,3 +137,4 @@ on the human's behalf.
 - 2026-12-26 — review round 8: 0 applied, 0 rejected, 1 escalated
 - 2026-12-26 — Merged #351 and #392 at 4b7fe76 (merge queue) as 56cef65; both texts kept in the two conflicting docs files
 - 2026-12-26 — Merged #362, #367, #393 and #353 at 6508642 (merge queue) as 24aa38c; kept both sides in the three conflicting files; approved design unchanged
+- 2026-12-26 — Merged main at fee27db (#358, #399, #365) without conflicts; the palette tests take the expected pages from the page registry; approved design unchanged

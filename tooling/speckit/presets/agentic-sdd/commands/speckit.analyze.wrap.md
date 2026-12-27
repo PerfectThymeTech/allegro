@@ -273,8 +273,8 @@ take precedence:
        with its own spec, branch and PR, referencing that one versioned
        proposal for shared decisions. The maintainer closes this draft
        without merging or closing the parent issue as delivered.
-     - **Keep:** Record the checkpoint strategy (bounded sessions and
-       per-task pushes) as the human resolution. Verify on a fresh pass.
+     - **Keep:** Record the checkpoint strategy (per-task pushes and the
+       time budget) as the human resolution. Verify on a fresh pass.
        This is not an attempt to reduce size or a waiver of other findings.
      - **Trim:** Obtain the explicit scope to remove; never infer it from C.
        If unspecified, ask which outcomes and criteria to remove. Update the spec, reset the

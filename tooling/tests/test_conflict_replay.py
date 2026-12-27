@@ -276,7 +276,7 @@ class Repository:
             self.bodies.append(input_text)
             posted = len(self.bodies)
             self.comments[number].append(comment(input_text, posted))
-            marker = re.search(r"<!-- sdd-notify:(?:conflict head|harness sha)=([0-9a-f]{40}) -->", input_text)
+            marker = re.search(r"<!-- sdd-notify:conflict head=([0-9a-f]{40}) -->", input_text)
             self.notices.append((number, marker[1]))
             return "" if outcome == "ambiguous" else f'HTTP/2.0 201 Created\n\n{{"id":{posted}}}'
         if args[:3] == ("api", "--method", "DELETE"):
@@ -652,10 +652,9 @@ class ScopedReplayTest(unittest.TestCase):
                 for _ in range(2):
                     for job in JOB_SECONDS:
                         repo.run(job, recovery)
-                self.assertEqual(repo.notices, [FIRST, (12, CHANGE)])
+                self.assertEqual(repo.notices, [FIRST], "an outdated branch alone needs no notice")
                 self.assertIn("@carol @bob:", repo.bodies[0])
                 self.assertIn("merge stable into this branch", repo.bodies[0])
-                self.assertIn("**Update branch**", repo.bodies[1])
                 self.assertEqual(repo.reads["comments"], 12)
 
     def test_partial_pages_refused_and_ambiguous_posts_require_recovery(self):
