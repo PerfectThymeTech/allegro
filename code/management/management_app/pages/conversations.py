@@ -4,6 +4,7 @@ from typing import Any, cast
 
 import reflex as rx
 
+from management_app.components.audible_column import AUDIBLE, audible
 from management_app.components.controls import button, chip
 from management_app.components.display import card, page_header
 from management_app.components.frame import Delayed
@@ -31,6 +32,7 @@ COLUMNS = (
     TableColumn("Started (UTC)"),
     TableColumn("Channel"),
     TableColumn("Length", numeric=True),
+    AUDIBLE,
     TableColumn("Path"),
     TableColumn("Outcome"),
 )
@@ -91,7 +93,15 @@ def _path(row: Any) -> Any:
 
 def _row(row: Any) -> TableRow:
     return TableRow(
-        row.key, (row.start, _whole(_channel(row)), row.duration, _path(row), _whole(_outcome(row)))
+        row.key,
+        (
+            row.start,
+            _whole(_channel(row)),
+            row.duration,
+            audible(row),
+            _path(row),
+            _whole(_outcome(row)),
+        ),
     )
 
 

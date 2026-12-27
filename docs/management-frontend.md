@@ -448,10 +448,28 @@ and refresh together with the two cards above:
   read of conversations. It looks up the published names on the server and checks the role before
   and after the lookup. `state/overview_traffic.py` checks it once more before it shows a result.
   Only counts, shares and community names reach the browser.
-- When loads overlap, only the newest one may write, in all four cards. If a refresh takes the
+- When loads overlap, only the newest one may write, in all these cards. If a refresh takes the
   chart away while **Show data** has the focus, the focus moves to the card.
 - If the totals can't be read, the cards show **Traffic data unavailable** and **Routing data
   unavailable** with **Retry**. If only the names can't be read, the chart stays.
+
+**Audible latency, p95** (`components/audible_latency.py`) shows how long callers wait from the end
+of their sentence to the first audio of the answer. It uses the same range and the same read:
+
+- It covers all timed voice turns of the conversations that started in the period. The runtime
+  calculates the percentiles for the whole period; the console never averages them.
+- p50, p95 and p99 are compared with the target of 2.0 seconds, `VOICE_ANSWER_TARGET_SECONDS` in
+  `targets.py`. Only a longer wait is marked, by color and with "above target". The same target
+  marks **Audible p95** on [Conversations](#conversations).
+- The card needs at least 20 voice turns, and p99 at least 100. With fewer turns, a percentile is
+  little more than the slowest single answer. The change needs 20 voice turns in the earlier period
+  too; otherwise the card says **No earlier data**.
+- The values are at most 10 percent off between 0.1 and 60 seconds. They describe the measured
+  calls and don't prove any capacity.
+- `services/audible_latency.py` judges and rounds the values on the server. The number of voice
+  turns stays there.
+- If the read fails, or the runtime sends no waiting times, the card shows **Latency data
+  unavailable** with **Retry**. In the second case the other cards keep their figures.
 
 Overview leaves out the service hosts, the check time of a model that answers and the last success
 of an unreachable conversation service. Editors find these details in the Service section of
@@ -472,6 +490,12 @@ arguments or results, or who called. Times are in UTC.
 - **Path** shows the last two agents. Welcome and Goodbye appear only when nobody else took part.
   All agents are in the tooltip and for a screen reader. Names come from the revision that the
   conversation started with; a name that can't be found shows as "Unknown agent".
+- **Audible p95** is how long the caller waited at most in 95 percent of the timed voice turns of
+  this conversation, from the end of the caller's speech to the first audio of the answer. It
+  needs no minimum number of turns, and a running conversation shows its value so far. A value
+  above the target of 2.0 seconds (`targets.py`) is colored and says "above target". The target is
+  compared with the unrounded value, so 2.001 seconds shows as "2.0 s above target". Text
+  conversations and those without a timed turn show "—".
 - **The number** counts every match, not only the rows shown. "At least" and a notice appear when
   the runtime reports that a result may be incomplete. The notice also appears when no rows were
   found; the page then says "No matching conversations found".
@@ -480,7 +504,9 @@ arguments or results, or who called. Times are in UTC.
 - "No conversations yet" appears only when the last 30 days hold none.
 
 `state/conversations.py` reads the conversation records and the agents' names on the server and
-checks the role on every read; `pages/conversations.py` shows them. The page adds no HTTP endpoint.
+checks the role on every read, for the rows again right before they are shown;
+`pages/conversations.py` shows them, with **Audible p95** from `components/audible_column.py` and
+`services/audible_latency.py`. The page adds no HTTP endpoint.
 See also [who may see what](security.md).
 
 ### Activation
@@ -687,7 +713,7 @@ as invalid data: show a safe error, not the input, a clamped value or fabricated
 | `stacked_area`, `legend` | At least two time labels and two `(name, tone, counts)` series with one nonnegative integer per time. Supply `title`, `subtitle` and an image `summary` including the combined peak. The header legend takes the two `(name, tone)` pairs in lower/total line order (solid/dashed). The marker shows the first maximum sum unless `peak_index` selects another tied maximum. |
 | `area_plot` | The same chart and table without the card, for values in page state. The server prepares them with `area` in `services/area_points.py`, which `stacked_area` uses too. Supply the `(name, tone)` pairs, `title` and the image `summary`, and place `legend` in the card. |
 | `percentage_bars` | A group `name` and independent `Share(label, percent, tone, warning)` rows in 0–100. Give `warn` rows visible warning text. Shares are not renormalised. A state variable instead of rows holds `label`, `percent` and `muted`, which draws a row in the neutral tone. |
-| `percentile_meters` | A group `name`, `(label, value)` pairs, a positive `target` and shared `unit`. The meter and marker use the same scale. Only values strictly above target say “over target”. |
+| `percentile_meters` | A group `name`, `(label, value)` pairs, a positive `target` and shared `unit`. The meter and marker use the same scale. Only values strictly above target say “above target”. A state variable instead of pairs holds rows with the finished `text`, the `percent` of the bar and `above`, and `marker` gives the position of the target; the server then judges and scales the values, and a row without one has `percent` 0. |
 | `heatmap` | A table `name`, row labels, `(label, tone)` columns and a rectangular grid of nonnegative integer counts. Zero has a dashed outline and “No cases yet” as tooltip and accessible text. Rows and counts can both be state variables instead; that state then keeps the grid rectangular. |
 | `confusion_matrix` | A table `name`, two judge rows and two people columns in matching outcome order, plus 2×2 counts. Diagonal cells say “agree”; other cells say “disagree”. |
 | `waterfall` | Ordered `WaterfallStep(label, start, duration, tone, nested)` intervals, `total_label`, positive `elapsed` and `unit`. Intervals must fit within elapsed time. Overlaps and zero durations are valid; nested work is labelled and indented, not added to elapsed time. |
