@@ -10,6 +10,8 @@ a judge can block.
 
 Rationale: The refusal sits in one place on the server and one on the page. Lifting both and reusing the page's own question dialog and chips needs no new element, field or setting.
 
+Evidence: {"track":"standard","reason":"intentChanged, interaction","required":["spec","ledger","scope","expected outcome","visual decision","acceptance scenarios","plan","rationale","checks","research","data model","quickstart","flow","layout","reading order","accessible use","tasks","current scope"]}
+
 Checks: `ci.py check` and the changed test files pass locally; Project checks run the complete suite in CI.
 
 ## Technical Context

@@ -1,13 +1,13 @@
 ---
 feature: 460-model-judge-gate
 issue: 460
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 0
 plan: done
 tasks: done
-analyze: pending
-analyze_passes: 0
+analyze: passed
+analyze_passes: 1
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -47,3 +47,5 @@ as a person's answer or approval.
 - 2026-12-27 — clarify passed after 0 round(s): issue #460 settles every choice. Two consequences are stated as assumptions instead of questions: the console has no action to copy a judge, so nothing is built for that criterion, and a new simulated caller starts with these judges too, as spec 140 Q4 decided.
 - 2026-12-27 — plan created: lift the refusal on the server, reuse the page's question dialog and chips
 - 2026-12-27 — tasks created: T001 server, T002 page
+- 2026-12-27 — analyze pass 1: no findings in the design at 0fe4b5ec. FR-001 to FR-005 map to T001 and T002, the constitution check holds, and every other place that states the old rule is in a task.
+- 2026-12-27 — awaiting implementation approval: Q1 in questions.md for the design at 0fe4b5ec
