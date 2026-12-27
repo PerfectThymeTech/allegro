@@ -5,6 +5,7 @@ import re
 import pytest
 from playwright.sync_api import Browser, Locator, Page, expect
 
+from management_app.services.default_prompts import compose
 from tests.browser.test_configuration_editor import (
     api_client,
     keyboard_reach,
@@ -373,6 +374,50 @@ def test_a_slow_history_holds_nothing_up_and_never_replaces_a_later_one(
         expect(last_published(studio)).to_contain_text(shown[0].split()[0])
     finally:
         set_history_fault(inspector_host, "agent-peer")
+
+
+def test_try_in_test_lab_opens_it_or_names_the_missing_role(
+    browser: Browser, studio: Page, inspector_host
+):
+    node(studio, "a-agent-peer").click()
+    open_tab(studio, "Instructions").get_by_role("link", name="Try in Test Lab", exact=True).click()
+    expect(studio.get_by_role("heading", name="Test Lab", exact=True)).to_be_visible()
+
+    context, page = signed_in(
+        browser, inspector_host, user=EDITOR, roles="editor", target="/studio"
+    )
+    try:
+        node(page, "a-agent-peer").click()
+        instructions = open_tab(page, "Instructions")
+        action = instructions.get_by_role("button", name="Try in Test Lab", exact=True)
+        keyboard_reach(page, action)
+        expect(action).to_have_attribute("aria-disabled", "true")
+        expect(action).to_have_accessible_description("Needs the tester role.")
+        expect(instructions.get_by_role("link", name="Try in Test Lab")).to_have_count(0)
+    finally:
+        context.close()
+
+
+def test_copy_keeps_the_exact_line_endings_of_the_full_prompt(browser: Browser, inspector_host):
+    graph = inspector_graph()
+    alpha = next(agent for agent in graph["agents"] if agent["agentId"] == "agent-alpha")
+    alpha["prompt"] = "First line\r\nSecond line\r\n\r\nLast line"
+    publish_graph(inspector_host, graph, EDITOR)
+    context, page = signed_in(browser, inspector_host, user=EDITOR, target="/studio")
+    try:
+        context.grant_permissions(
+            ["clipboard-read", "clipboard-write"], origin=inspector_host["ui"]
+        )
+        node(page, "a-agent-alpha").click()
+        inspector(page).get_by_role("button", name="Preview full prompt", exact=True).click()
+        dialog = page.get_by_role("dialog", name="Full prompt for voice", exact=True)
+        dialog.get_by_role("button", name="Copy", exact=True).click()
+        expect(dialog.get_by_role("status")).to_have_text("Copied.")
+        full_prompt = compose(graph.get("conversationSettings"), alpha, "speech")
+        assert alpha["prompt"] in full_prompt
+        assert page.evaluate("navigator.clipboard.readText()") == full_prompt
+    finally:
+        context.close()
 
 
 @pytest.mark.parametrize("width", [1440, 360])
