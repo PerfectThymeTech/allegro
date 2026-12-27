@@ -81,7 +81,10 @@ class LabTurns {
         turn.reply ??= reply;
         if (!turn.answers.includes(answer)) turn.answers.push(answer);
         const timing = this.early.find(other => other.messageId === turn.reply);
-        if (timing) this.report(turn, timing);
+        if (timing) {
+            this.early = this.early.filter(other => other.messageId !== turn.reply);
+            this.report(turn, timing);
+        }
     }
 
     // The greeting, then the oldest message, got its whole reply or failed.

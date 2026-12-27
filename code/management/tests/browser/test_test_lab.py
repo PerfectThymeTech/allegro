@@ -1665,6 +1665,11 @@ def test_lab_timing_after_stop_still_counts_and_clearing_removes_it(text_clock):
         ("timed(timing); complete('reply-1')", True),
         ("lab.stop(); timed(timing); stopped()", True),
         (
+            """timed(timing); timed(timing); delta('reply-1', 'One');
+            lab.submit('Next'); lab.stop(); stopped()""",
+            True,
+        ),
+        (
             """timed({...timing, messageId: 'greeting-1'});
             delta('greeting-1', 'Welcome'); complete('greeting-1');
             delta('reply-1', 'One'); complete('reply-1')""",
@@ -1677,7 +1682,14 @@ def test_lab_timing_after_stop_still_counts_and_clearing_removes_it(text_clock):
             False,
         ),
     ],
-    ids=["before the text", "no text", "stop before the first word", "greeting", "unknown reply"],
+    ids=[
+        "before the text",
+        "no text",
+        "stop before the first word",
+        "stop after matching",
+        "greeting",
+        "unknown reply",
+    ],
 )
 def test_lab_timing_before_the_id_of_its_reply(text_clock, events, shown):
     page = text_clock
