@@ -1,89 +1,32 @@
 ---
 feature: 146-in-app-notifications
-gate: clarify
+gate: analyze
 round: 1
-status: answered
-presentation_id: P146-C1
+status: open
 ---
 
-# Open questions: clarify round 1
+# Open question: approval
 
-Presentation ID: **P146-C1**. Answer in one pull request comment, for example:
-`@copilot P146-C1 Q1: A, Q2: A, Q3: A`. `Q1: yes` accepts the recommendation.
-Questions you leave out stay open. The questions are about the
-[specification at 631c382](https://github.com/PerfectThymeTech/allegro/blob/631c382f14ef39f744af6147ac358d3e7f7f78c6/specs/146-in-app-notifications/spec.md).
+Reply in a pull request comment: `@copilot Q12: A` or `@copilot approve`.
+To change something, answer `Q12: B` and describe it, or name the decision
+to overturn. The clarify answers are in the [specification](https://github.com/PerfectThymeTech/allegro/blob/2d70017/specs/146-in-app-notifications/spec.md#clarifications).
 
-## Answers
+The second scan of this [design](https://github.com/PerfectThymeTech/allegro/blob/2d70017/specs/146-in-app-notifications/plan.md) had no findings: every requirement
+has a task, and 6 tasks in 3 phases are within the review limits. The first scan
+had six, all fixed. One was a mistake in the specification: it said that links in
+the console ask about unsaved work before they leave a page. They don't.
 
-[Q1: A, Q2: A, Q3: A](https://github.com/PerfectThymeTech/allegro/pull/420#issuecomment-8109597664), posted from @marvinbuss's account and decided by
-Copilot under his [standing instruction](https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685).
+## Q12: Implementation approval
 
-## Ready
+**Question:** Do you approve the spec, plan and tasks at commit 2d70017 for implementation? Approving also defers the independent security and privacy reviews to #297, where they must be finished before any environment turns this on (P146-C1 Q3; Constitution X). It also confirms these agent decisions: the bell follows Help and uses the existing popover, list row and icon tile; Q4: someone with both roles lands on Releases; Q5: a notification stays after its revision was replaced; Q6: opening a row with unsaved work does what the sidebar links do, without a question; Q7: a publish with an access token, or by someone without a display name, says "Published by a colleague"; Q8: "Mark all read" covers the rows on the screen, so one that arrives unseen stays new; Q9: Releases loads at most ten pages to find a linked revision, otherwise it says so and shows live; Q10: one Terraform value adds container, access and setting together; Q11: a notification that can't be stored isn't retried, so a store failure or a restart can lose one.
 
-## Q1: Where testers land
+Why it matters: implementation starts automatically once you approve. Two effects to know: a page change updates the number only if the last read is a minute old, which narrows the issue's text as you asked. And backups can keep names for up to seven days (the default) after the 30 days.
 
-**Question:** What should happen when a tester opens "R13 published"? (FR-005, FR-006)
-
-Why it matters: the issue sends it to editors and testers and opens Releases, but only editors may open Releases. A tester would land on "Role required".
-
-**Recommended:** Option A: testers already see the live revision on the Overview, so nobody gets access to another page.
+**Recommended:** Option A: the design follows your answers, adds no dependency or service, and stays switched off everywhere until #297.
 
 | Option | Description |
 | --- | --- |
-| A | Testers go to the Overview; editors go to Releases with the revision selected |
-| B | Testers may read Releases too, including past prompts and all publishers' names (new access) |
-| C | Only editors get this notification |
-| Short | Another page (up to 5 words) |
+| A | Approve: start implementation |
+| B | Request changes (describe them, or name an agent decision to overturn) |
 
-Depends on: none. Covers: [FR-005, FR-006](https://github.com/PerfectThymeTech/allegro/blob/631c382f14ef39f744af6147ac358d3e7f7f78c6/specs/146-in-app-notifications/spec.md#functional-requirements).
-Scope, premises and consequences: applies only to this event. B widens access to the Releases page and its requests, and needs its own review.
-
-## Q2: Which publishes count
-
-**Question:** Which publishes should send the notification? (FR-005)
-
-Why it matters: a revision can go live in three ways: the publish that the console uses today, publishing a personal draft (only in the test host until #298), and an administrator's script that applies the default prompts without a person's name.
-
-**Recommended:** Option A: colleagues hear about every change a person makes, also once drafts are switched on.
-
-| Option | Description |
-| --- | --- |
-| A | Every publish by a signed-in person, drafts included; not the script |
-| B | As A, and the script too, shown as "System" |
-| C | Only the publish used today; #298 adds drafts later |
-| Short | Another rule (up to 5 words) |
-
-Depends on: none. Covers: [FR-005, FR-007](https://github.com/PerfectThymeTech/allegro/blob/631c382f14ef39f744af6147ac358d3e7f7f78c6/specs/146-in-app-notifications/spec.md#functional-requirements).
-Scope, premises and consequences: revisions published from a draft record no author name today. With A or B, the notification takes the name from the sign-in and keeps it for 30 days. The revision itself stays without a name.
-
-## Q3: Reviews before switching on
-
-**Question:** May this merge switched off in every environment, with the independent security and privacy reviews deferred to #297? (FR-008, FR-012, FR-014)
-
-Why it matters: the feature stores colleagues' names and what each person has read, and shows testers who published. The constitution asks for these reviews before the design is approved, unless a person defers them.
-
-**Recommended:** Option A: until someone sets it up, there is no container, no access, no bell and no stored data, and reverting the pull request undoes it.
-
-| Option | Description |
-| --- | --- |
-| A | Merge switched off; both reviews must be finished in #297 before any environment turns it on |
-| B | Both reviews first; the work waits for independent reviewers |
-
-Depends on: none. Covers: [FR-008, FR-012, FR-014](https://github.com/PerfectThymeTech/allegro/blob/631c382f14ef39f744af6147ac358d3e7f7f78c6/specs/146-in-app-notifications/spec.md#functional-requirements).
-Scope, premises and consequences: with A, the infrastructure code for the container and its access is included but creates nothing by default. Please name the owner of the reviews if it isn't @marvinbuss. The approval before implementation asks you to confirm the deferral.
-
-## Blocked
-
-None.
-
-## Settled
-
-None. You can correct the [assumptions](https://github.com/PerfectThymeTech/allegro/blob/631c382f14ef39f744af6147ac358d3e7f7f78c6/specs/146-in-app-notifications/spec.md#assumptions)
-in the same comment, for example that the person who published gets the
-notification too.
-
-## Presentation record
-
-```json
-{"gate": "clarify", "revision": "commit:631c382f14ef39f744af6147ac358d3e7f7f78c6", "presentation_id": "P146-C1", "ready_ids": ["Q1", "Q2", "Q3"], "prior_ids": []}
-```
+**Answer:** _pending_

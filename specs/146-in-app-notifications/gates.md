@@ -1,13 +1,13 @@
 ---
 feature: 146-in-app-notifications
 issue: 146
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 1
 plan: done
 tasks: done
-analyze: in-progress
-analyze_passes: 1
+analyze: passed
+analyze_passes: 2
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -36,6 +36,28 @@ as a person's answer or approval.
 | `converge` | `/speckit-converge` reported `Converged` |
 | `converge_gap_passes` | Nonconverging passes since the last explicit answer to the converge gate, across sessions |
 
+## Enhanced review decision — proposed
+
+**Constitution X:** proposed, and granted only with the approval to implement.
+It follows [P146-C1 Q3 A](https://github.com/PerfectThymeTech/allegro/pull/420#issuecomment-8109597664).
+
+- **Rationale:** the change is a reversible increment that no environment uses.
+- **Why it is inactive everywhere:** it needs the Console v2 and the setting
+  `CALLER_NOTIFICATION_STORAGE`. No environment sets it, and the Terraform value
+  `data_store.notifications_enabled` is `false` by default. So there is no
+  container, access, request, bell or stored event.
+- **How to undo it:** revert the change. No data exists before #297.
+- **Deferred reviews:** security (roles, reading state for each person, the
+  changing request, access to the container) and data and privacy (colleagues'
+  names for 30 days plus the backup period, and what a person has read).
+- **Owner and activation issue:** @marvinbuss, who names other people as
+  reviewers, in [#297](https://github.com/PerfectThymeTech/allegro/issues/297),
+  before v2 or notifications are switched on in any environment. #297 has no
+  entry for this yet; the owner is asked to add one.
+- **Planned proof before merge (not deferred):** tests with the setting absent and
+  invalid, in the older console and after switching off again, and Terraform tests
+  that show no change with the value absent. Pull request reviews are not deferred.
+
 ## Accepted risks
 
 <!-- One bullet per accepted finding: `- <ID> (<SEVERITY>) <summary> — accepted by @user on YYYY-MM-DD: <reason>` -->
@@ -58,3 +80,9 @@ as a person's answer or approval.
 - 2026-12-27 — clarify rescan after the correction: no remaining questions
 - 2026-12-27 — plan created or updated
 - 2026-12-27 — tasks created or updated
+- 2026-12-27 — agent decision Q8 (plan): Mark all read covers the unread rows on the screen — one that arrives unseen in that moment stays new
+- 2026-12-27 — agent decision Q9 (plan): Releases loads at most ten pages to find a linked revision, otherwise it says so and shows live — an old link can't load the whole history
+- 2026-12-27 — agent decision Q10 (plan): one Terraform value adds container, access and setting together — they can't differ
+- 2026-12-27 — agent decision Q11 (plan): a notification that can't be stored isn't retried — publishing comes first, and Releases still shows the revision
+- 2026-12-27 — analyze passed after 2 pass(es) on 2d70017: no findings; 15 of 15 requirements and 4 of 4 success criteria have tasks, 6 tasks in 3 phases; waiting for approval
+- 2026-12-27 — approval question Q12 posted, with the proposed Constitution X deferral to #297
