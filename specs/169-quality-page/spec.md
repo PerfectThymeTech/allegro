@@ -51,6 +51,7 @@ Decided by Copilot under the [standing instruction](https://github.com/PerfectTh
 Settled after round 1:
 
 - Q: What does another editor learn while a run on someone's draft goes on? → A: Only that another Quality run is going on, so theirs can't start. Not whose it is, what it tests or how far it is, and no **Cancel run** (FR-008, FR-017) (agent decision Q5).
+- Q: What does the page do without the evaluation setting? → A: It says that it isn't set up here, like the three other evaluation pages. It has no button and reads nothing (FR-021) (agent decision Q6).
 
 The same comment moves the label of the publish button (formerly FR-023) to #465.
 
@@ -163,7 +164,7 @@ An editor stops a run that isn't needed any more.
 
 - **FR-019 Roles**: Editors start runs, and cancel runs on the live version. Editors and testers read results of the live version. For runs on a draft FR-017 applies too. Everyone else is refused on the server.
 - **FR-020 No content in logs**: Logs, traces and audit records hold no configuration text, conversation text or reasons.
-- **FR-021 Availability**: The page exists only in v2 and only with the evaluation setting. Without it nothing starts.
+- **FR-021 Availability**: The page exists only in v2 and works only with the evaluation setting. Without it the page says that it isn't set up here, like the Datasets, Judges and Simulated callers pages, and nothing starts or is read.
 - **FR-022 Accessibility**: Everything works with the keyboard, in both themes and at 320 px. Results never rely on color alone.
 - **FR-024 Documentation**: The maintained documentation describes the page, a run on a draft and what counts as passed, with a diagram.
 

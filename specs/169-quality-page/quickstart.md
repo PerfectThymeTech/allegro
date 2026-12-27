@@ -43,5 +43,5 @@ test host:
 
 ## Undo
 
-Revert the commits, or leave the evaluation setting unset: then there is no page and nothing starts. Copies
+Revert the commits, or leave the evaluation setting unset: then the page says that it isn't set up here, and nothing starts. Copies
 of runs expire within 24 hours.

@@ -20,7 +20,7 @@ Impact: on merge nothing changes for anyone, because no environment has the eval
 
 Rollout: deploy the runtime first, then the management app. An older runtime refuses a permit with a run and a copy, so those conversations would be errors, never conversations with the live version. #273 switches the setting on after the reviews below.
 
-Success and failure checks: tests prove that without the setting there is no page and nothing starts, that stored runs and permits of today keep their exact form, that a copy is gone after the run ends in every way it can end, that nobody but the owner reads or cancels a run on a draft, and that an unreadable copy is an error and never the live version.
+Success and failure checks: tests prove that without the setting the page says that it isn't set up and nothing starts, that stored runs and permits of today keep their exact form, that a copy is gone after the run ends in every way it can end, that nobody but the owner reads or cancels a run on a draft, and that an unreadable copy is an error and never the live version.
 
 Recovery: remove the setting and restore the reviewed fingerprint from before, then deploy the older app. It can't read Quality runs: its engine skips and logs them, but its list of runs fails. So the setting stays off until this version is back. Copies left behind expire by themselves within 24 hours. Nothing stored has to be changed.
 
@@ -181,10 +181,12 @@ Diagram: The flow above, from the button over the copy, the queue and the runtim
 
 Diagram index: The flow goes under "Evaluation Module" in `docs/architecture.md`, after the flow of runs with callers, and `docs/management-frontend.md` links to it. The repository has no separate index for product diagrams.
 
-**Navigation**: an entry **Quality** in the group TEST for editors and testers, only with the evaluation
-setting. **Messages**: loading, slow, failed with **Try again**, nothing to run, more than 200, another run
-is going on (a run of simulated callers or another Quality run), a full queue, no live version, and problems
-of the draft with their names.
+**Navigation**: an entry **Quality** in the group TEST for editors and testers, only in v2.
+
+**Messages**: not set up here (without the evaluation setting, as on the three other evaluation pages),
+loading, slow, failed with **Try again**, nothing to run, more than 200, another run is going on (a run of
+simulated callers or another Quality run), a full queue, no live version, and problems of the draft with
+their names.
 
 ## Risks and deferred reviews
 
@@ -207,8 +209,8 @@ reviewers; owning the issue isn't reviewing it. Until both are recorded there, n
 pull request aren't deferred.
 
 **Why it is inactive everywhere**: without the setting there is no evaluation container, no engine, no
-service for the page and no page. The permit rule alone starts nothing, because only the engine asks for
-such a permit.
+service for the page, which then only says that it isn't set up here. The permit rule alone starts nothing,
+because only the engine asks for such a permit.
 
 ## Project Structure
 

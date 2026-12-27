@@ -5,7 +5,7 @@ awaiting: agent
 clarify: passed
 clarify_rounds: 1
 plan: done
-tasks: pending
+tasks: done
 analyze: pending
 analyze_passes: 0
 accepted_risks: 0
@@ -49,3 +49,7 @@ as a person's answer or approval.
 - 2026-12-27 — agent decision Q5 (FR-008, FR-017): while a run on someone's draft goes on, another editor learns only that another Quality run is going on — Q2 needs a reason for the refusal, and Q1 keeps everything else with the owner
 - 2026-12-27 — clarify passed after 1 round(s); fresh scan found no remaining questions
 - 2026-12-27 — plan created or updated
+- 2026-12-27 — FR-021 named what the page shows without the evaluation setting, so clarify and the plan were opened again and checked: no approval existed yet
+- 2026-12-27 — agent decision Q6 (FR-021, MEDIUM): without the evaluation setting the page says that it isn't set up here — the Datasets, Judges and Simulated callers pages do the same, and a navigation entry that depends on a setting would need a new mechanism
+- 2026-12-27 — clarify passed again; fresh scan of the changed spec found no remaining questions, and the plan matches it
+- 2026-12-27 — tasks created or updated
