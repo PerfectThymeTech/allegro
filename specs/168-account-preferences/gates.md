@@ -1,13 +1,13 @@
 ---
 feature: 168-account-preferences
 issue: 168
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 1
 plan: done
 tasks: done
-analyze: in-progress
-analyze_passes: 1
+analyze: passed
+analyze_passes: 2
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -58,3 +58,7 @@ as a person's answer or approval.
 - 2026-12-27 — spec, plan and tasks change after analyze pass 1: clarify and later gates reopened
 - 2026-12-27 — clarify passed again: fresh scan of the changed spec found no remaining questions
 - 2026-12-27 — plan and tasks updated for Q4 to Q6
+- 2026-12-27 — analyze pass 2 at 44795cbb: no findings; 4 tasks, no size limit exceeded
+- 2026-12-27 — Q7, proposed departure from the plan comment (https://github.com/PerfectThymeTech/allegro/pull/436#issuecomment-8115612964): add vertical spacing tokens instead of shrinking the existing ones, which also set horizontal gaps and the 24 px minimum of targets; named in the approval question
+- 2026-12-27 — analyze passed after 2 pass(es); waiting for approval
+- 2026-12-27 — implementation approval requested (Q8) for the design at 44795cbb
