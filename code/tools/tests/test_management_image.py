@@ -281,7 +281,9 @@ live.AzureClients = Mock()
 live.AzureClients.return_value.ready = AsyncMock(return_value=True)
 live.AzureClients.return_value.close = AsyncMock()
 composition.CosmosConfigurationRepository = (
-    lambda container, validator: LocalConfigurationRepository(validator=validator)
+    lambda container, validator, approval_required: LocalConfigurationRepository(
+        validator=validator
+    )
 )
 if fault == "review":
     async def refused():

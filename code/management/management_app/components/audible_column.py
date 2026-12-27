@@ -15,10 +15,10 @@ def audible(row: Any) -> Any:
     return rx.cond(
         row.slow,
         rx.el.span(
-            row.audible,
-            rx.el.span(" above target", font_size=var("fs-12")),
+            rx.el.span(row.audible, white_space="nowrap"),
+            " ",
+            rx.el.span("above target", font_size=var("fs-12"), white_space="nowrap"),
             color=var("warn-ink"),
-            white_space="nowrap",
         ),
         row.audible,
     )

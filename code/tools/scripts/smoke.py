@@ -267,6 +267,7 @@ def _running_configuration_editor(
     mode: str,
     shell_v2: dict[str, str] | None = None,
     synthetic_drafts: bool = False,
+    approval: bool = False,
     privacy_marker: str = "",
     phase: Phase | None = None,
 ) -> Iterator[dict]:
@@ -302,6 +303,7 @@ def _running_configuration_editor(
                 {
                     "mode": mode,
                     "synthetic_drafts": synthetic_drafts,
+                    "approval": approval,
                     "shell_v2": shell_v2,
                     "graph": graph,
                     "identities": identities,
@@ -329,6 +331,8 @@ def _running_configuration_editor(
             __REFLEX_SKIP_COMPILE="true",
             __REFLEX_MOUNT_FRONTEND_COMPILED_APP="true",
             REFLEX_ENV_MODE="prod",
+            # Tests jump ahead in the browser's time. That must not look like a lost connection.
+            REFLEX_SOCKET_TIMEOUT="1h",
             UV_OFFLINE="1",
         )
         deadline = time.monotonic() + 120

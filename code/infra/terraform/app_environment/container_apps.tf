@@ -133,6 +133,8 @@ module "management_app" {
     CALLER_MANAGEMENT_SHELL = "v2"
     } : {}, var.app_environment.data_store.notifications_enabled ? {
     CALLER_NOTIFICATION_STORAGE = "enabled"
+    } : {}, var.app_environment.identity.roles.approver != null ? {
+    CALLER_APPROVER_ROLE = var.app_environment.identity.roles.approver
   } : {})
 
   # Secrets reach the container only as Key Vault references.

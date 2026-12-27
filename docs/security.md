@@ -438,7 +438,7 @@ approvals behind them.
 | A tester's browser learns more than the live revision | The Console v2 Overview shows testers which revision is live, but `GET /v2/configuration` stays closed to their browsers. The server reads the configuration in process, checks the session and its role on every read, and returns only the revision number and whether a community is enabled. The reader exists only in the v2 shell, which is off by default; tests in `code/management/tests/unit/test_overview_state.py` |
 | A browser learns who is talking to the service from **Live now** | The server checks the editor or tester role on every read and returns only counts, the time of the last update and at most three rows with channel, agent name, community name and start time. Testers therefore see the published names of agents and communities in use, and nothing else from the configuration. Identifiers never leave `state/live_now.py`. All browsers share one runtime read per five seconds. The reader exists only in the v2 shell; the independent security review of this access is due before v2 is first switched on ([#297](https://github.com/PerfectThymeTech/allegro/issues/297)); tests in `code/management/tests/unit/test_live_now.py` |
 | A user learns how much the service is used | The Console v2 Overview shows editors and testers how many conversations took place, when and by which channel, what share was resolved, what share each published community received, and how long callers waited for an answer (p50, p95, p99 and the change of p95). The server checks the session and its role on every read, also when it answers from a result it kept for 60 seconds, and accepts only three fixed ranges. Finished texts, lines, the numbers for each channel and the shares of communities leave it, never content, identifiers, the counts for each community and outcome, the number of voice turns or the name of a removed community, and the log holds no count or name. For the shares the server looks up the published names and checks the role again before it shows them. Both services exist only in the v2 shell; tests in `code/management/tests/unit/test_overview_kpis.py`, `test_overview_traffic.py` and `test_audible_latency.py` |
-| A tester learns more than intended from past conversations | The Console v2 Conversations page newly shows testers when conversations took place, their channel, length and outcome, how long callers waited for an answer in each, and the names of agents, communities and published tools with the revision numbers. Prompts, settings, conversation content and callers stay closed to them. The server checks the session and its role on every read, for the rows again right before they are sent, and sends no ids, content, tool arguments or caller data. The page exists only in the v2 shell, which is off by default. An independent security review must finish before v2 is first switched on or used live ([#297](https://github.com/PerfectThymeTech/allegro/issues/297)); tests in `code/management/tests/unit/test_conversations_state.py` |
+| A tester learns more than intended from past conversations | The Console v2 Conversations page newly shows testers when conversations took place, their channel, length and outcome, how long callers waited for an answer in each, and the names of agents, communities and published tools with the revision numbers. For the selected conversation they also see its id, its p50 and p95, and each handover, tool call, interruption and failed turn with its time, name and result. Prompts, settings, conversation content and callers stay closed to them. The server checks the session and its role on every read, for the rows and the selected conversation again right before they are sent, and sends no content, tool arguments or results, or caller data. The only id it sends is that of the selected conversation, after the role checks of that read. The page exists only in the v2 shell, which is off by default. An independent security review must finish before v2 is first switched on or used live ([#297](https://github.com/PerfectThymeTech/allegro/issues/297)); tests in `code/management/tests/unit/test_conversations_state.py` |
 | Configuration drift or a manual change | `expect_no_changes` plans fail on any difference, and the environment check compares services and settings with the configuration |
 
 ### The two approved secret exceptions
@@ -544,9 +544,32 @@ targets, never who else changed them.
 The main threat is that reading turns into changing. The
 [read endpoints](management-frontend.md#draft-review) accept only `GET`, use a
 reader without a write method, and return no version, account ID or owner
-value. Every change still derives the draft from the caller's own session, so a
-colleague's draft ID gives no way to change it. After reading the store, the
+value. Every change to a draft's content still derives the draft from the
+caller's own session, so a colleague's draft ID gives no way to change what is
+in it. The one write by ID is an approver's decision, and it can change only
+the approval, never the content, owner or lifetime. After reading the store, the
 server checks the session and the draft's expiry again before it answers.
+
+An environment can [require approval by a second person](configuration-guide.md#approval-before-publishing);
+the [diagram](configuration-guide.md#personal-drafts-in-the-disposable-host) shows the flow.
+
+- **Who decides:** a person with the editor and approver roles at that moment, never the
+  draft's owner. The server checks both, and again right before it stores the decision, so a
+  role lost during an open session counts too. A role lost afterwards doesn't undo an approval.
+- **What it covers:** exactly the draft version that the request named. Every change ends it.
+  The store's version check decides which of two approvers was first.
+- **Where it is enforced:** at the one place in the repository that every publish passes, so
+  a publish by access token or without a draft is refused too.
+- **What is stored:** state, times, the approver's name and the rejection reason, in the draft
+  document and deleted with it. Every editor can read them. A notification keeps the person's
+  name for 30 days, also after the draft is gone.
+- **What is logged:** one audit record for each request, approval, rejection, lost request or
+  approval, and publish, with person, action, draft or revision, and outcome. Reasons never
+  enter audit records, notifications or logs.
+
+The independent security and privacy reviews are part of
+[#298](https://github.com/PerfectThymeTech/allegro/issues/298) and must be finished before
+drafts are switched on.
 
 A release note is content. It is checked for secrets and stored only in the
 published revision, which only editors can read. It never enters drafts,

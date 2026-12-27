@@ -124,6 +124,8 @@ def management_request(live: LiveSettings) -> ManagementRequest:
             runtime_audience=live.api_audience,
             runtime_role=live.runtime_role,
             runtime_clients=(live.runtime_client_id,),
+            approval_required=live.draft_approval is not None,
+            approver_role=live.approver_role,
             tests=ManagementTestRequest(
                 runtime_endpoint=live.runtime_endpoint.rstrip("/"),
                 runtime_audience=live.runtime_audience,

@@ -1168,6 +1168,28 @@ def test_logs_and_audit_records_hold_no_content(caplog):
     play(scenario)
 
 
+def test_a_damaged_run_doesnt_stop_the_others_after_a_restart(caplog):
+    async def scenario():
+        queue = Queue()
+        await queue.started(runs=3)
+        queue.run(1)["state"] = PRIVATE
+        damaged = copy.deepcopy(queue.run(1))
+        async with queue.working():
+            assert await queue.ended(2) == await queue.ended(3) == ("finished", None)
+        assert queue.run(1) == damaged
+        errors = [
+            json.loads(record.message) for record in caplog.records if record.levelname == "ERROR"
+        ]
+        assert {(line["event"], line["error"]) for line in errors} == {
+            ("evaluation.task", "EvaluationDamaged")
+        }
+        assert all("run" not in line for line in errors)
+        assert PRIVATE not in caplog.text
+
+    caplog.set_level("INFO", "management.evaluation")
+    play(scenario)
+
+
 def test_an_unexpected_error_fails_the_started_items_and_the_queue_goes_on(caplog):
     async def scenario():
         queue = Queue()

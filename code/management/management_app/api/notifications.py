@@ -52,6 +52,7 @@ def create_router(
     notifications: Notifications,
     identity: IdentityService,
     test_role: str | None,
+    approver_role: str | None = None,
     audit: DenialAudit,
 ) -> APIRouter:
     router = APIRouter()
@@ -64,9 +65,12 @@ def create_router(
             ("editor", identity.policy.manager_role),
             ("tester", test_role),
         )
-        roles = tuple(name for name, role in held if role in principal.roles)
+        roles: tuple[Role, ...] = tuple(name for name, role in held if role in principal.roles)
         if not roles:
             raise HTTPException(403)
+        # Only editors may read drafts, so the approver role has no effect without theirs.
+        if "editor" in roles and approver_role in principal.roles:
+            roles += ("approver",)
         if request.query_params:
             raise HTTPException(422)
         return Reader(principal.actor_id, roles)

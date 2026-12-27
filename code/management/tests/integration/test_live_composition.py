@@ -26,7 +26,15 @@ from tests.conftest import configuration_graph_document
 from tests.contract.test_entrypoint import PROFILES
 from tests.integration.test_configuration_persistence import ContainerDouble
 from tests.unit.test_backend_connection import reply, run_text_session
-from tests.unit.test_live_settings import DISPLAY, EVALUATION, INT_SHELL, NOTIFICATIONS, complete
+from tests.unit.test_live_settings import (
+    APPROVER,
+    DISPLAY,
+    EVALUATION,
+    INT_SHELL,
+    NOTIFICATIONS,
+    REQUIRED,
+    complete,
+)
 from tests.unit.test_test_console import build_active_relay_case, run_relay
 
 IDENTITY_KEY = rsa.generate_private_key(public_exponent=65537, key_size=2048)
@@ -50,7 +58,7 @@ def settings_for(
     monkeypatch: pytest.MonkeyPatch, changes: dict[str, str] | None = None
 ) -> Settings:
     entries = {**values(), **(changes or {})}
-    for name in values() | INT_SHELL | EVALUATION | NOTIFICATIONS:
+    for name in values() | INT_SHELL | EVALUATION | NOTIFICATIONS | APPROVER | REQUIRED:
         monkeypatch.delenv(name, raising=False)
     for name, value in entries.items():
         monkeypatch.setenv(name, value)
@@ -1161,3 +1169,20 @@ def test_notifications_exist_only_in_v2_with_the_storage_enabled(monkeypatch, re
     paths = asyncio.run(scenario())
     assert ("/v2/notifications" in paths) == ("notifications" in opened) == enabled
     assert ("/v2/notifications/read" in paths) == enabled and container.calls == []
+
+
+def test_a_deployed_console_knows_the_approver_role_but_serves_no_approval(monkeypatch):
+    Cosmos.shared = {"configuration": ContainerDouble(), "configuration-audit": Audit()}
+    settings = settings_for(monkeypatch, INT_SHELL | APPROVER)
+    paths = asyncio.run(compose(settings, registry=V2)).api.openapi()["paths"]
+    assert paths and not [path for path in paths if path.startswith("/draft")]
+    for change in (REQUIRED, APPROVER | REQUIRED):
+        code = (
+            "approval_needs_drafts" if "CALLER_APPROVER_ROLE" in change else "approval_needs_role"
+        )
+        for name, value in change.items():
+            monkeypatch.setenv(name, value)
+        if "CALLER_APPROVER_ROLE" not in change:
+            monkeypatch.delenv("CALLER_APPROVER_ROLE")
+        with pytest.raises(StartupError, match=f"^{code}$"):
+            asyncio.run(compose(Settings(), registry=V2))

@@ -6,6 +6,7 @@ import reflex as rx
 
 from management_app.components.audible_column import AUDIBLE, audible
 from management_app.components.controls import button, chip
+from management_app.components.conversation_panel import conversation_panel
 from management_app.components.display import card, page_header
 from management_app.components.frame import Delayed
 from management_app.components.icons import icon
@@ -65,7 +66,7 @@ def _outcome(row: Any) -> Any:
 
 
 def _path(row: Any) -> Any:
-    """The last two agents; a row that hides others is focusable and names them all."""
+    """The last two agents; a tooltip and the text for screen readers name them all."""
     shown = rx.fragment(
         rx.cond(
             row.previous != "",
@@ -80,7 +81,6 @@ def _path(row: Any) -> Any:
             rx.el.span(
                 rx.el.span(shown, aria_hidden="true"),
                 rx.el.span(everyone, class_name="allegro-sr-only"),
-                tab_index=0,
                 position="relative",
                 border_radius=var("r-6"),
             ),
@@ -342,6 +342,8 @@ def _results() -> Any:
                     cast(rx.Var[list[Row]], ConversationsState.rows),
                     empty="",
                     render_row=_row,
+                    selected=cast(rx.Var[str], ConversationsState.selected),
+                    on_select=cast(Any, ConversationsState.select),
                 ),
                 _more(),
             ),
@@ -409,7 +411,7 @@ def conversations_content() -> rx.Component:
                 gap=var("sp-8"),
                 margin_bottom=var("sp-12"),
             ),
-            _table(),
+            conversation_panel(_table(), channel=_channel(ConversationsState.timeline)),
             on_mount=[ConversationsState.load, ConversationsState.load_options],
         ),
     )

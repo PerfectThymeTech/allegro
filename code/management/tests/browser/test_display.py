@@ -850,6 +850,11 @@ def _check_table_styles(page, grid: Locator):
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
 
 
+def _press(page, key: str, times: int):
+    for _ in range(times):
+        page.keyboard.press(key)
+
+
 def _check_grid_navigation(page, grid: Locator, other: Locator):
     first, middle, last = grid.locator("tbody tr").all()
     expect(grid.get_by_role("row", selected=True)).to_have_count(1)
@@ -872,6 +877,7 @@ def _check_grid_navigation(page, grid: Locator, other: Locator):
     before = page.get_by_role("button", name="Remove selected queue")
     before.focus()
     for key, target in (
+        ("Tab", page.get_by_role("region", name="Queues data", exact=True)),
         ("Tab", middle),
         ("ArrowUp", first),
         ("ArrowUp", first),
@@ -888,12 +894,12 @@ def _check_grid_navigation(page, grid: Locator, other: Locator):
         expect(target).to_have_css("outline-style", "solid")
         expect(target).to_be_in_viewport()
         expect(middle).to_have_attribute("aria-selected", "true")
-    page.keyboard.press("Tab")
+    _press(page, "Tab", 2)
     expect(other.locator("tbody tr").first).to_be_focused()
     expect(other.get_by_role("row", selected=True)).to_have_count(0)
-    page.keyboard.press("Shift+Tab")
+    _press(page, "Shift+Tab", 2)
     expect(middle).to_be_focused()
-    page.keyboard.press("Shift+Tab")
+    _press(page, "Shift+Tab", 2)
     expect(before).to_be_focused()
     expect(page.get_by_text("Queue activations: 0", exact=True)).to_be_visible()
 
@@ -905,7 +911,8 @@ def _check_grid_activation(page, grid: Locator, other: Locator):
     returns = grid.get_by_role("row").filter(has_text="Returns")
     remove = page.get_by_role("button", name="Remove selected queue")
     remove.focus()
-    page.keyboard.press("Tab")
+    # The scroll area is a stop before the rows.
+    _press(page, "Tab", 2)
     for count, (move, key, target) in enumerate(
         [("Home", "Enter", billing), ("End", "Space", returns)], start=1
     ):
@@ -923,7 +930,7 @@ def _check_grid_activation(page, grid: Locator, other: Locator):
     expect(announcement).to_have_text("Row 1 selected")
     expect(other.locator("..").locator('[aria-live="polite"]')).to_have_text("")
     expect(page.get_by_text("Queue activations: 3", exact=True)).to_be_visible()
-    page.keyboard.press("Tab")
+    _press(page, "Tab", 2)
     page.keyboard.press("End")
     page.keyboard.press("Space")
     expect(other.locator("tbody tr").last).to_have_attribute("aria-selected", "true")
@@ -943,13 +950,15 @@ def _check_grid_activation(page, grid: Locator, other: Locator):
     expect(grid.locator("tbody tr")).to_have_count(2)
     expect(billing).to_have_count(0)
     expect(grid.get_by_role("row", selected=True)).to_have_count(0)
-    page.keyboard.press("Tab")
+    _press(page, "Tab", 2)
     expect(returns).to_be_focused()
     expect(page.get_by_text("Queue activations: 3", exact=True)).to_be_visible()
     for _ in range(2):
         page.keyboard.press("Enter")
         remove.click()
-        page.keyboard.press("Tab")
+        _press(page, "Tab", 2)
+    # An empty grid has no row to stop at.
+    page.keyboard.press("Tab")
     expect(other.locator("tbody tr").last).to_be_focused()
     expect(grid.locator("[aria-selected], [tabindex]")).to_have_count(0)
     expect(grid.get_by_text("No queues left")).to_be_visible()

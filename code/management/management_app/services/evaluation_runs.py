@@ -13,7 +13,7 @@ import logging
 import math
 import secrets
 from collections.abc import AsyncGenerator, Awaitable, Callable, Iterator, Sequence
-from contextlib import aclosing, suppress
+from contextlib import aclosing, contextmanager, suppress
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from functools import partial
@@ -30,7 +30,13 @@ from management_app.adapters.evaluation_run_store import EvaluationRunStore
 from management_app.adapters.evaluation_store import EvaluationStore
 from management_app.adapters.text_relay import TURN_SECONDS as TURN_LIMIT
 from management_app.adapters.text_relay import TurnFailure
-from management_app.models.evaluation import Case, Dataset, EvaluationRefused, Problem
+from management_app.models.evaluation import (
+    Case,
+    Dataset,
+    EvaluationDamaged,
+    EvaluationRefused,
+    Problem,
+)
 from management_app.models.evaluation_runs import (
     ITEM_TIME,
     NO_START_TIME,
@@ -127,6 +133,15 @@ class EvaluationRuns:
             "span_id": format(context.span_id, "016x") if context.is_valid else "",
         }
         LOG.log(level, json.dumps(line | fields))
+
+    @contextmanager
+    def logged(self, event: str, kind: type[Exception] = Exception) -> Iterator[None]:
+        """Log an error of this kind and go on after the block."""
+        try:
+            yield
+        except kind as error:
+            # The text of an error can hold content, so only its type is logged.
+            self.log(event, logging.ERROR, error=type(error).__name__)
 
     async def estimate(self, actor: Actor, datasets: Datasets) -> Estimate:
         """The number of conversations and roughly how long they take."""
@@ -449,13 +464,18 @@ class EvaluationTask:
             )
 
         for number in await self._runs.store.unsettled():
-            async with self._runs.changes:
-                await self._runs.store.change(number, interrupted)
+            # A damaged run is skipped here and in `_work`, so the others go on.
+            with self._runs.logged("evaluation.task", EvaluationDamaged):
+                async with self._runs.changes:
+                    await self._runs.store.change(number, interrupted)
 
     async def _work(self) -> bool:
         """Work off the oldest run that hasn't ended; False when there is nothing to do now."""
         for number in await self._runs.store.unsettled():
-            if await self._end(number):
+            over = True
+            with self._runs.logged("evaluation.task", EvaluationDamaged):
+                over = await self._end(number)
+            if over:
                 continue
             self._turns.clear()
             async with asyncio.TaskGroup() as workers:

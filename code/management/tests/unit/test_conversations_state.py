@@ -1,6 +1,7 @@
 """The Conversations page's reads: who may read, what the browser gets and what the logs hold."""
 
 import asyncio
+import dataclasses
 import json
 import logging
 from datetime import timedelta
@@ -48,6 +49,9 @@ class Telemetry:
     def conversations_read(self, **fields):
         self.events.append(fields)
 
+    def conversation_detail(self, **fields):
+        self.events.append(fields)
+
 
 class Tab:
     """One browser tab of an editor, over synthetic records and revisions."""
@@ -55,6 +59,7 @@ class Tab:
     def __init__(self, app):
         self.app, self.records, self.telemetry = app, Records(), Telemetry()
         self.revisions, self.read = {"r13": REVISION}, []
+        self.reading = asyncio.Event()
         self.published = PUBLISHED
         self.numbers = [("r13", 13), ("r12", 12)]
         self.serve(self.records)
@@ -76,8 +81,13 @@ class Tab:
     def sign_in(self, *roles):
         self.session = connect(self.app, *roles)
 
+    async def lose_role(self, kind):
+        self.app.overview_services.guard.disconnect(self.session[0])
+        self.sign_in()
+
     async def read_revision(self, revision_id):
         self.read.append(revision_id)
+        self.reading.set()
         await asyncio.sleep(0)
         return self.revisions.get(revision_id)
 
@@ -258,6 +268,23 @@ def test_each_revision_is_read_once_and_names_its_own_conversations(tab):
     assert [row.last for row in tab.state.rows] == ["Billing Desk", "Invoices", "Invoices"]
 
 
+@pytest.mark.parametrize("leaves", [False, True])
+def test_two_readers_of_a_new_revision_share_one_read(tab, leaves):
+    tab.records.items = [record(1)]
+    query = conversations.Query.of("Last hour", {})
+
+    async def both():
+        first, second = [
+            asyncio.create_task(tab.services.page(*tab.session, query)) for _ in range(2)
+        ]
+        await tab.reading.wait()
+        if leaves:
+            assert first.cancel()
+        return await second
+
+    assert asyncio.run(both()).rows[0].last == "Billing Desk" and tab.read == ["r13"]
+
+
 def test_a_failed_lookup_shows_unknown_agents_and_is_tried_again(tab):
     revision = tab.revisions.pop("r13")
     tab.records.items = [record(1)]
@@ -385,12 +412,7 @@ def test_every_read_needs_the_editor_or_tester_role(tab):
 
 def test_a_role_lost_during_the_read_shows_no_row_and_stops_the_number(tab):
     tab.records.items = [record(1)]
-
-    async def lose(kind):
-        tab.app.overview_services.guard.disconnect(tab.session[0])
-        tab.sign_in()
-
-    tab.records.during = lose
+    tab.records.during = tab.lose_role
     tab.go(LOAD)
     assert tab.records.of("number") == []
     assert tab.state.rows == [] and tab.state.failed
@@ -580,6 +602,21 @@ def test_matches_follow_options_that_arrive_after_the_text(tab):
     assert tab.state.matches == []
 
 
+def test_a_click_on_a_refreshed_list_picks_the_suggestion_that_was_shown(tab):
+    tab.records.items = [record(1, currentAgentId="a-orders")]
+    tab.go(OPTIONS, (SEARCH, "order"))
+    (shown,) = tab.state.matches
+    newer = {"agentId": "a-new", "name": "Reorder", "role": "ordinary"}
+    tab.published = PUBLISHED | {"agents": [newer, *REVISION["agents"][:3]]}
+    tab.go(OPTIONS)
+    assert [match.label for match in tab.state.matches] == ["Reorder"]
+    tab.go((ConversationsState.pick, shown.key))
+    assert tab.last_filters() == {"agentId": "a-orders"} and tab.state.search == "Order Status"
+    # Only an older revision has it, so it stays the filter but isn't suggested.
+    tab.go(OPTIONS, (SEARCH, "order"))
+    assert [match.label for match in tab.state.matches] == ["Reorder"]
+
+
 def test_options_need_the_role_and_stay_out_when_they_cannot_be_read(tab):
     tab.sign_in()
     tab.go(OPTIONS)
@@ -602,6 +639,57 @@ def test_clear_filters_removes_every_choice(tab):
     tab.go((SEARCH, f"{9:032x}"), CLEAR)
     assert tab.last_filters() == {} and tab.state.search == "" and not tab.state.by_id
     assert tab.state.period == "Last 30 days"
+
+
+@pytest.mark.parametrize("role", [EDITOR, TESTER])
+def test_a_detail_holds_only_what_the_panel_shows(tab, caplog, role):
+    caplog.set_level(logging.DEBUG)
+    tab.sign_in(role)
+    tab.revisions["r13"] = PUBLISHED
+    tab.records.items = [record(1)]
+    detail = asyncio.run(tab.services.detail(*tab.session, f"{1:032x}"))
+    assert dataclasses.asdict(detail) == {
+        "record_id": f"{1:032x}",
+        "state": "shown",
+        "timeline": {
+            "start": "11:55 · 3 min 12 s",
+            "channel": "Voice",
+            "p50": "—",
+            "p95": "—",
+            "interrupts": 0,
+            "tools": 1,
+            "entries": [
+                {"time": time, "title": title, "detail": said, "tone": "normal"}
+                for time, title, said in [
+                    ("11:55", "Started", "Voice · R13"),
+                    ("+0:00", "Handover to Routing", "From Reception to Routing"),
+                    ("+0:00", "Handover to Billing Desk", "From Reception to Billing Desk"),
+                    ("+0:00", "lookup_billing", "Succeeded · 840 ms"),
+                    ("+3:12", "Ended", "Resolved"),
+                ]
+            ],
+        },
+    }
+    (event,) = tab.telemetry.events
+    assert event.pop("seconds") >= 0 and event == {"outcome": "success"}
+    assert f"{1:032x}" not in caplog.text and f"{1:032x}" not in repr(detail)
+
+
+@pytest.mark.parametrize(
+    "failing,state,outcome", [(set(), "gone", "success"), ({"detail"}, "failed", "failure")]
+)
+def test_a_record_that_is_gone_is_no_failed_read(tab, failing, state, outcome):
+    tab.records.failing = failing
+    detail = asyncio.run(tab.services.detail(*tab.session, f"{1:032x}"))
+    assert (detail.state, detail.timeline) == (state, None)
+    assert tab.telemetry.events[0]["outcome"] == outcome
+
+
+def test_without_a_role_no_record_is_read(tab):
+    tab.sign_in()
+    with pytest.raises(HTTPException):
+        asyncio.run(tab.services.detail(*tab.session, f"{1:032x}"))
+    assert tab.records.calls == [] and tab.telemetry.events == []
 
 
 def test_no_search_text_or_filter_value_reaches_the_logs(tab, caplog):
@@ -628,3 +716,149 @@ def test_no_search_text_or_filter_value_reaches_the_logs(tab, caplog):
     browser = json.dumps(tab.state.dict(), default=str)
     for private in ("a-billing", "c-shop", "t-invoice", "r12", "SECRET"):
         assert private not in browser
+
+
+SELECT, READ_AGAIN = ConversationsState.select, ConversationsState.read_again
+
+
+def listed(tab, *items):
+    """Load these conversations, newest first, and return the keys of their rows."""
+    tab.records.items = list(items)
+    tab.go(LOAD)
+    return [row.key for row in tab.state.rows]
+
+
+def shown(tab):
+    return tab.state.panel, tab.state.selected, tab.state.conversation_id
+
+
+def test_only_the_last_of_several_quick_selections_is_read_and_shown(tab):
+    first, second, third = listed(tab, *(record(n, minutes=n) for n in (1, 2, 3)))
+
+    async def quickly(kind):
+        tab.records.during = None
+        await tab.run((SELECT, second), (SELECT, third))
+        assert shown(tab) == ("loading", third, "")
+
+    tab.records.during = quickly
+    tab.go((SELECT, first))
+    assert tab.records.of("detail") == [f"{1:032x}", f"{3:032x}"]
+    assert shown(tab) == ("shown", third, f"{3:032x}")
+
+
+def test_a_new_selection_is_never_published_with_the_previous_timeline(tab, monkeypatch):
+    first, second = listed(tab, record(1, minutes=1), record(2))
+    tab.go((SELECT, first))
+    published = []
+
+    async def publish(self, *error):
+        published.append((*shown(tab), len(self.timeline.entries)))
+
+    monkeypatch.setattr(ConversationsState, "__aexit__", publish, raising=False)
+    tab.go((SELECT, second))
+    assert published[0] == ("loading", second, "", 0)
+    assert published[-1][:3] == ("shown", second, f"{2:032x}")
+
+
+def test_an_answer_that_arrives_as_the_next_row_is_marked_is_dropped(tab, monkeypatch):
+    first, second = listed(tab, record(1, minutes=1), record(2))
+    published = []
+
+    async def journey():
+        asked, answer = asyncio.Event(), asyncio.Event()
+
+        async def wait(kind):
+            asked.set()
+            await answer.wait()
+
+        async def publish(self, *error):
+            published.append(shown(tab))
+            if len(published) == 1:
+                answer.set()
+                await earlier
+
+        tab.records.during = wait
+        earlier = asyncio.create_task(tab.run((SELECT, first)))
+        await asked.wait()
+        monkeypatch.setattr(ConversationsState, "__aexit__", publish, raising=False)
+        await tab.run((SELECT, second))
+
+    asyncio.run(journey())
+    assert ("shown", second, f"{1:032x}") not in published
+    assert published[-1] == ("shown", second, f"{2:032x}")
+
+
+def test_a_filter_keeps_a_listed_selection_and_clears_another(tab):
+    _, voice = listed(tab, record(1, minutes=1, channels=["text"]), record(2))
+    tab.go((SELECT, voice), tab.choice("channel", "Voice"))
+    assert [row.key for row in tab.state.rows] == [tab.state.selected] != [voice]
+    assert shown(tab)[0::2] == ("shown", f"{2:032x}") and tab.state.timeline.entries
+    tab.go(tab.choice("channel", "Text"))
+    assert shown(tab) == ("none", "", "") and tab.state.timeline.entries == []
+    assert len(tab.records.of("detail")) == 1
+
+
+def test_a_filter_that_removes_the_selection_drops_its_late_answer(tab):
+    (key,) = listed(tab, record(1))
+
+    async def remove(kind):
+        tab.records.during = None
+        await tab.run(tab.choice("channel", "Text"))
+
+    tab.records.during = remove
+    tab.go((SELECT, key))
+    assert shown(tab) == ("none", "", "")
+
+
+def test_a_failed_read_can_be_retried_and_a_selected_row_read_again(tab):
+    (key,) = listed(tab, record(1))
+    tab.go((SELECT, key))
+    tab.records.failing = {"detail"}
+    tab.go((SELECT, key))
+    assert shown(tab) == ("failed", key, f"{1:032x}") and tab.state.timeline.entries == []
+    tab.records.failing = set()
+    tab.go(READ_AGAIN)
+    assert shown(tab) == ("shown", key, f"{1:032x}") and tab.state.timeline.entries
+    tab.records.items = []
+    tab.go((SELECT, key))
+    assert shown(tab) == ("gone", key, f"{1:032x}")
+
+
+def test_a_key_outside_the_table_or_of_a_replaced_row_selects_nothing(tab):
+    (replaced,) = listed(tab, record(1))
+    listed(tab, record(2))
+    tab.go((SELECT, replaced), (SELECT, f"{2:032x}"), READ_AGAIN)
+    assert shown(tab) == ("none", "", "") and tab.records.of("detail") == []
+
+
+def test_a_role_lost_before_or_during_a_read_leaves_no_id_in_the_browser(tab):
+    first, second = listed(tab, record(1, minutes=1), record(2))
+    tab.go((SELECT, first))
+    browser = json.dumps(tab.state.dict(), default=str)
+    assert "Handover to" in browser and f"{1:032x}" in browser
+    for private in ("SECRET", "a-billing", "t-invoice", "r13", f"{2:032x}"):
+        assert private not in browser
+
+    def select_without_a_trace():
+        tab.go((SELECT, second))
+        browser = json.dumps(tab.state.dict(), default=str)
+        assert shown(tab) == ("failed", second, "") and "Handover to" not in browser
+        assert f"{1:032x}" not in browser and f"{2:032x}" not in browser
+
+    tab.sign_in()
+    select_without_a_trace()
+    tab.records.during = tab.lose_role
+    for items, failing in ((tab.records.items, set()), ([], set()), ([], {"detail"})):
+        tab.sign_in(EDITOR)
+        tab.records.items, tab.records.failing = items, failing
+        select_without_a_trace()
+    assert len(tab.records.of("detail")) == 4
+
+
+def test_a_late_copy_result_says_nothing_about_another_conversation(tab):
+    copied = ConversationsState.show_copy_result
+    first, second = listed(tab, record(1, minutes=1), record(2))
+    tab.go((SELECT, first), (copied, [f"{1:032x}", "copied"]))
+    assert tab.state.copy_result == "copied"
+    tab.go((SELECT, second), (copied, [f"{1:032x}", "copied"]))
+    assert tab.state.copy_result == ""

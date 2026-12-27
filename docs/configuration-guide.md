@@ -132,6 +132,37 @@ run also verifies isolated backend work directories and rejects frontend-install
 the tracked frontend lock and private-feed configuration are unchanged. These are local
 results, not new hosted CI, image publication or live-environment acceptance.
 
+## Approval before Publishing
+
+An environment can require that someone other than the draft's owner approves a draft before it
+goes live. It is off by default.
+
+| Setting | Value |
+| --- | --- |
+| `CALLER_APPROVER_ROLE` | Name of the app role that may approve. Optional, and different from every other role. Terraform passes it from `app_environment.identity.roles.approver`. |
+| `CALLER_DRAFT_APPROVAL` | Absent, or `required`. |
+
+An approver must also have the editor role, because only editors can read drafts. The start is
+refused with `approval_needs_role` if approval is required without a role, with
+`approval_needs_drafts` while drafts are off, and with `settings_invalid` for any other value.
+Every deployed console has drafts off, so it can't require approval yet. Until drafts are on
+there, the console and the default prompts command both refuse the setting with
+`approval_needs_drafts`. The reviews in
+[#298](https://github.com/PerfectThymeTech/allegro/issues/298) come first, then
+[#297](https://github.com/PerfectThymeTech/allegro/issues/297) assigns the role and switches
+approval on.
+
+Where drafts are on and approval is required, only an approved draft can be published:
+
+| Refused publish | What to do |
+| --- | --- |
+| A draft without an approval, or changed after it | Select **Request review** on **Releases** and wait for the approval |
+| Any publish without a draft, by session or access token (`approval_required`) | Save the change as a draft and ask for a review |
+| The default prompts command, once drafts are on (`configuration_rejected`, exit code 1) | Make the change in a draft; nothing was written |
+
+Only the first configuration of a new environment needs no approval. The
+[diagram](#personal-drafts-in-the-disposable-host) shows request, approval and publish.
+
 ## Notification Storage
 
 `CALLER_NOTIFICATION_STORAGE` turns on the [notifications](architecture.md#notifications) of the
@@ -1028,6 +1059,38 @@ flowchart TD
     Publish -->|Note too long or with a secret| Note
     Publish -->|Draft refused, or draft or live changed| Review
     Publish -->|Result unknown| Recover[Read what is live, never publish again automatically]
+```
+
+Where [approval is required](#approval-before-publishing), a second person approves the
+draft between the check and the publish:
+
+```mermaid
+sequenceDiagram
+    actor Owner
+    participant Console as Management app
+    participant Draft as Draft document
+    actor Approver
+    Owner->>Console: Request review
+    Console->>Draft: Store the request for this version
+    Console-->>Approver: Notification to every approver except the owner
+    Approver->>Console: Open the draft and decide
+    Console->>Console: Check both roles and that it isn't their own draft
+    alt Request still open and draft unchanged
+        Console->>Draft: Store approval or rejection, with an optional reason
+        Console-->>Owner: Notification with the result
+    else Someone else decided first, or the draft changed
+        Console-->>Approver: Nothing stored, the card shows the current state
+    end
+    opt Draft changes, also with Update draft
+        Console->>Draft: End the request or approval and keep why
+    end
+    Owner->>Console: Publish
+    Console->>Draft: Is exactly this content approved?
+    alt Approved
+        Console-->>Owner: New revision is live
+    else Not approved
+        Console-->>Owner: Refused, live stays as it is
+    end
 ```
 
 Only a committed publish consumes the reviewed draft and assigns a revision.

@@ -105,6 +105,7 @@ function Read-Inputs {
             Tester        = $identity.roles.tester
             Runtime       = $identity.roles.runtime
             Management    = $identity.roles.management
+            Approver      = $identity.roles.approver
             UserGroup     = $identity.user_group_id
             ManagementApp = $document.app_environment.container_apps.management.app_name
             AppsGroup     = $document.app_environment.resource_group_name
@@ -121,6 +122,15 @@ function Read-Inputs {
     }
     if (@($inputs.Editor, $inputs.Tester, $inputs.Runtime, $inputs.Management | Select-Object -Unique).Count -ne 4) {
         Stop-Script 2 'Invalid input: the four role names must differ.'
+    }
+    # The approver role is optional: null means that the environment names none.
+    if ($null -ne $inputs.Approver) {
+        if ($inputs.Approver -notmatch '^[A-Za-z][A-Za-z0-9_.]{0,127}$') {
+            Stop-Script 2 'Invalid input: Approver is malformed. Leave it out if the environment has no approver role.'
+        }
+        if ($inputs.Approver -in $inputs.Editor, $inputs.Tester, $inputs.Runtime, $inputs.Management) {
+            Stop-Script 2 'Invalid input: the approver role must have a name of its own.'
+        }
     }
     return $inputs
 }
@@ -373,6 +383,9 @@ function Invoke-Registration {
             @{ Value = $Inputs.Tester; Types = @('User', 'Application'); Text = 'Use the test console' },
             @{ Value = $Inputs.Runtime; Types = @('Application'); Text = 'Runtime calls to the management app' }
         )
+        if ($null -ne $Inputs.Approver) {
+            $definitions += @{ Value = $Inputs.Approver; Types = @('User'); Text = "Approve colleagues' drafts, together with the editor role" }
+        }
         $merged = @($current)
         $added = @()
         foreach ($definition in $definitions) {
@@ -454,6 +467,7 @@ function Invoke-Registration {
     Write-Host "  roles.tester             = $($Inputs.Tester)"
     Write-Host "  roles.runtime            = $($Inputs.Runtime)"
     Write-Host "  roles.management         = $($Inputs.Management)"
+    if ($null -ne $Inputs.Approver) { Write-Host "  roles.approver           = $($Inputs.Approver)" }
 }
 
 function Invoke-Redirect {
