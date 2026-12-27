@@ -15,7 +15,7 @@ from management_app.state.test_session import TestSessionState as Session
 from management_app.theme import var
 
 
-def _option(row: RevisionRow) -> rx.Component:
+def revision_option(row: RevisionRow, chosen: rx.Var[str]) -> rx.Component:
     return cast(
         rx.Component,
         rx.select.item(
@@ -44,7 +44,7 @@ def _option(row: RevisionRow) -> rx.Component:
                 row["live"],
                 rx.el.span(chip("Live", size="sm"), margin_inline_start=var("sp-8")),
             ),
-            rx.cond(Session.revision_value == row["id"], icon("i-check", size=14)),
+            rx.cond(chosen == row["id"], icon("i-check", size=14)),
             value=row["id"],
             text_value=row["name"],
             class_name="allegro-control allegro-option",
@@ -77,7 +77,10 @@ def revision_picker() -> rx.Component:
                 rx.select.content(
                     rx.select.group(
                         rx.select.label("Times in ", zone_name()),
-                        rx.foreach(Session.revisions, _option),
+                        rx.foreach(
+                            Session.revisions,
+                            lambda row: revision_option(row, Session.revision_value),
+                        ),
                     ),
                     rx.cond(
                         Session.more_revisions,

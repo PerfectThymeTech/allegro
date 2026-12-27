@@ -195,7 +195,7 @@ its 3 ms/turn and 0.1 ms/frame limits, exact losses and caller parity in all fiv
 
 | Platform | Backend suite | T065 |
 |---|---|---|
-| [Linux](https://github.com/PerfectThymeTech/allegro/actions/runs/51880289492/job/160398132706) | 1927 passed, none skipped | Passed |
+| [Linux](https://github.com/PerfectThymeTech/allegro/actions/runs/51880289489/job/160398132706) | 1927 passed, none skipped | Passed |
 | [Windows](https://github.com/PerfectThymeTech/allegro/actions/runs/51880977247/job/160400004739) | 1927 passed, none skipped | Passed |
 
 The hosted jobs don't print the 25 paired differences of a passing run, so no hosted medians or
