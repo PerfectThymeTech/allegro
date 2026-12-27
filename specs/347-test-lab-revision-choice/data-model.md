@@ -9,7 +9,7 @@
 | Own draft | "My draft" | As above, or the draft is published, discarded or expired: back to live, with a notice |
 | Waiting for the dialog | Nothing yet | Confirm applies the new pick; cancel keeps the old one |
 
-## Frozen copy
+## Frozen copy (`FrozenCopy`)
 
 | Field | Rule |
 | --- | --- |
@@ -45,6 +45,12 @@ revision or copy id, time, `success` or `denied`, and the reason code. If the co
 can't be read, the outcome is `error` with `dependency_unavailable`. A refused draft
 has no copy, so its record has no revision id. Repeating the same request returns the
 same ticket and writes no second record.
+
+Two refusals get a `denied` record too: another choice under a used request id
+(`request_rejected`, an existing value), and any choice from an application token
+(`test_not_permitted`, with the application as the actor). A request without a valid
+sign-in or test role, or with a malformed choice, is refused as today without a
+record, because it comes without a known tester or without a valid choice.
 
 ## What each role receives
 

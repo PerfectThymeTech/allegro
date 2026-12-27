@@ -179,8 +179,10 @@ again there. Pull request reviews aren't deferred.
   runtime's identity, and only ids of revisions and unexpired copies.
 - *The content was changed in the store.* The fingerprint in the signed permit no
   longer matches, and the session is refused.
-- *The editor role is removed during a draft test.* The session ends, as the console
-  already checks both roles while it runs.
+- *The editor role is removed during a draft test.* The session ends. Today's check
+  during a session asks for the editor role only while testing needs both roles
+  (`TESTER_ONLY_TESTS` off). So a draft session gets its own check of the editor role,
+  whatever that switch says.
 - *The records keep a trace.* The conversation record of a draft test holds the
   copy's id and the draft's next number, never the draft's text. The conversation
   itself is kept under today's rules.
@@ -212,13 +214,16 @@ Small shared edits:
 - `mgmt/models/test_session.py`, `mgmt/api/test_sessions.py`, `mgmt/composition.py`,
   `mgmt/adapters/text_relay.py`, `mgmt/adapters/backend_connection.py`: ticket,
   wiring, facts, `ready` comparison.
+- `run/observability.py`, `mgmt/observability.py`, `mgmt/metrics.py`: the new route's
+  template in the fixed lists, never the id in it.
 - `mgmt/services/audit.py`: one action and its reason codes.
 - `mgmt/services/capability_gateway.py`: pinned content of a copy.
 - `mgmt/services/drafts.py`: use the shared check for earlier revisions.
 - `mgmt/components/live_audio_js.py`, `mgmt/components/lab_audio_js.py`,
   `mgmt/components/lab_session.py`, `mgmt/state/test_session.py`,
-  `mgmt/state/test_console.py`, `mgmt/pages/test_lab.py`: choice, restart, Session tab.
+  `mgmt/state/test_console.py`, `mgmt/pages/test_lab.py`, `mgmt/page_registry.py`:
+  choice, restart, Session tab.
 
-Docs: `docs/architecture.md` with the diagram, `docs/security.md` (threat table),
+Docs: `code/contracts/README.md` (the new endpoint), `docs/architecture.md` with the diagram, `docs/security.md` (threat table),
 `docs/conversation-endpoints.md`, `docs/configuration-guide.md`, and lines in
 `docs/management-frontend.md` and `docs/testing.md` that the change makes wrong.

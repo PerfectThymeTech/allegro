@@ -7,7 +7,7 @@ clarify_rounds: 1
 plan: done
 tasks: done
 analyze: in-progress
-analyze_passes: 0
+analyze_passes: 1
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -49,3 +49,10 @@ as a person's answer or approval.
 - 2026-12-27 — clarify passed after 1 round(s); fresh scan found no remaining questions
 - 2026-12-27 — plan done: permit names id and fingerprint, server-made copies, one new runtime read endpoint; reviews proposed for deferral to #299 and #298
 - 2026-12-27 — tasks created or updated
+- 2026-12-27 — analyze pass 1 of 44ab79d: 6 findings (F1 HIGH, F2 and F3 MEDIUM, F4 to F6 LOW); F1 goes to a person after the next pass; tasks reopened for the plan corrections
+- 2026-12-27 — agent decision Q5 (F2, MEDIUM): T001 and T002 also add the new route to the fixed trace and metric lists, the exact OpenAPI path test and code/contracts/README.md — without them the new route shows as unmatched and the path test fails
+- 2026-12-27 — agent decision Q6 (F3, MEDIUM): a draft session checks the editor role itself while it runs — today's check skips that role when testers can test alone, and the spec requires the session to end
+- 2026-12-27 — agent decision Q7 (F4, LOW): a conflicting request and an application token that names a choice also get a denied record; malformed or not signed-in requests stay without one — keeps one record per request that names a valid choice
+- 2026-12-27 — agent decision Q8 (F5, LOW): T004 adds the page's note on which tools a test can use — the plan promised it but no task built it
+- 2026-12-27 — agent decision Q9 (F6, LOW): the plan's file list names mgmt/page_registry.py — T004 already changes it
+- 2026-12-27 — tasks redone for Q5 to Q9; also completed two references found on the way: T005 cites each field of the frozen copy, and T004 names FR-010's clear message

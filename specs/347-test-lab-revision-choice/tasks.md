@@ -30,46 +30,54 @@ differently and test the earlier one, while a session beside it uses the live on
   and a choice, and a public request with `revision`, are refused (N1). The permit
   vector without a choice stays as it is. Then change `run/domain/conversation.py`,
   `run/adapters/identity.py`, `run/adapters/configuration_client.py`,
-  `run/services/admission.py` and `run/composition.py`, and describe the claim in
+  `run/services/admission.py` and `run/composition.py`, add the new route's template to
+  the fixed list in `run/observability.py`, and describe the claim in
   `docs/conversation-endpoints.md`.
   Check: `ci.py test` passes.
 - [ ] T002 [US2] Serve published revisions to the runtime (FR-009;
   [contract](contracts/runtime-test-revision.md)). Tests first in
   `tests/contract/test_runtime_configuration.py`: each row of the contract table for
   revisions, no release note, title or author name in the answer, and the existing
-  endpoint unchanged. Then add `mgmt/api/runtime_test_revision.py` and
-  `mgmt/services/test_revisions.py`, wire them in `mgmt/composition.py`, and describe
-  the endpoint in `docs/conversation-endpoints.md`.
+  endpoint unchanged. Traces and metrics name the route's template, never the id
+  (FR-013). Add the path to the exact list in
+  `tests/integration/test_management_composition.py`. Then add
+  `mgmt/api/runtime_test_revision.py` and `mgmt/services/test_revisions.py`, wire them
+  in `mgmt/composition.py`, add the route to `mgmt/observability.py` and
+  `mgmt/metrics.py`, and describe the endpoint in `docs/conversation-endpoints.md` and
+  `code/contracts/README.md`.
   Check: `ci.py test` passes.
 - [ ] T003 [US2] Issue tickets for an earlier revision (FR-006, FR-008, FR-010, FR-012,
   FR-013; [contract](contracts/start-permit-revision.md); data-model.md
   `TicketRequest.revision`, `StartPermit.revision`, `AuditRecord.action` and
-  `AuditRecord.reason_code`). Tests first in `tests/contract/test_browser_tests.py`
-  and `tests/contract/test_permit_vector.py`: each management row for published
-  revisions, one record per request that is written before the permit, no permit when
-  that write fails (N8), no second record for a repeated request, unchanged bytes and
-  no record without a choice, no configuration text in logs or records, and a refused
-  session when the runtime reports another revision (N7). The welcome agent and idle
-  time in a text test come from the tested revision. Then change
-  `mgmt/models/test_session.py`, `mgmt/api/test_sessions.py`,
-  `mgmt/services/audit.py`, `mgmt/services/test_revisions.py`,
-  `mgmt/adapters/text_relay.py`, `mgmt/adapters/backend_connection.py` and
-  `mgmt/composition.py`, use the shared check in `mgmt/services/drafts.py`, and
-  describe the ticket field in `docs/conversation-endpoints.md`.
+  `AuditRecord.reason_code`). Tests first in `tests/contract/test_browser_tests.py` and
+  `tests/contract/test_permit_vector.py`: each management row for published revisions,
+  one record per request that is written before the permit, no permit when that write
+  fails (N8), no second record for a repeated request, a `denied` record for a
+  conflicting request and for an application token (data-model.md, *Test audit record*),
+  unchanged bytes and no record without a choice, no configuration text in logs or
+  records, and a refused session when the runtime reports another revision (N7). The
+  welcome agent and idle time in a text test come from the tested revision. Then change
+  `mgmt/models/test_session.py`, `mgmt/api/test_sessions.py`, `mgmt/services/audit.py`,
+  `mgmt/services/test_revisions.py`, `mgmt/adapters/text_relay.py`,
+  `mgmt/adapters/backend_connection.py` and `mgmt/composition.py`, use the shared check
+  in `mgmt/services/drafts.py`, and describe the ticket field in
+  `docs/conversation-endpoints.md`.
   Check: `ci.py test` passes, with the restore tests unchanged.
 - [ ] T004 [US2] Add the **Revision** picker for live and earlier revisions (FR-001 to
-  FR-003, FR-006, FR-014). Tests first: in a new
+  FR-003, FR-006, FR-010, FR-014). Tests first: in a new
   `tests/unit/test_test_revision_state.py`, what each role receives (number and date
   only without the editor role), 20 at a time, a failed read, a new live revision while
-  the page is open, and reasons for editors only; in
-  `tests/browser/test_test_lab.py`, the ticket carries the choice and none for live,
-  the restart question for text and voice with cancel and confirm, the disabled
-  reason, and the Session tab, names and turn trace of the tested revision. Then add
-  `mgmt/components/lab_revision.py` and `mgmt/state/test_revision.py`, and change
-  `mgmt/components/live_audio_js.py`, `mgmt/components/lab_audio_js.py`,
-  `mgmt/components/lab_session.py`, `mgmt/state/test_session.py`,
-  `mgmt/state/test_console.py`, `mgmt/pages/test_lab.py` and `mgmt/page_registry.py`.
-  Update `docs/configuration-guide.md` and `docs/management-frontend.md`.
+  the page is open, and reasons for editors only; in `tests/browser/test_test_lab.py`,
+  the ticket carries the choice and none for live, the restart question for text and
+  voice with cancel and confirm, the disabled reason, a clear message when a test is
+  refused or its content can't be read, a note on which tools a test can use (plan.md,
+  *Tools*) while another revision than live is chosen, and the Session tab, names and
+  turn trace of the tested revision. Then add `mgmt/components/lab_revision.py` and
+  `mgmt/state/test_revision.py`, and change `mgmt/components/live_audio_js.py`,
+  `mgmt/components/lab_audio_js.py`, `mgmt/components/lab_session.py`,
+  `mgmt/state/test_session.py`, `mgmt/state/test_console.py`, `mgmt/pages/test_lab.py`
+  and `mgmt/page_registry.py`. Update `docs/configuration-guide.md` and
+  `docs/management-frontend.md`.
   Check: `ci.py test` passes, with `tests/browser/test_test_page.py` unchanged.
 
 ## Phase 2: US1 - Test my own draft (P1)
@@ -78,16 +86,19 @@ differently and test the earlier one, while a session beside it uses the live on
 live revision is unchanged, and the copy is gone after the session.
 
 - [ ] T005 [US1] Freeze a draft for one test (FR-004, FR-005, FR-007 to FR-010, FR-012;
-  data-model.md Frozen copy, `TicketRequest.revision`, `AuditRecord.reason_code`).
-  Tests first in a new `tests/integration/test_test_copies.py`, with the synthetic draft
-  host: publish checks stop a draft with problems, being behind live or changing
-  platform rules doesn't, a tester without the editor role and a host without drafts
-  are refused, only the caller's own draft is used (N3), a copy's id in a ticket request
-  is refused and a used ticket can't start again (N2), a copy can't be published,
-  listed, restored or read as a draft (N5), a changed copy is refused, a failed audit
-  write leaves no copy (N8), and the copy is deleted when the session ends or breaks and
-  unreadable after 15 minutes on the test clock (N4). A blocked tool, and a tool that
-  only the draft allows, stay refused. Then add `mgmt/adapters/test_copies.py` and
+  data-model.md `FrozenCopy.id`, `FrozenCopy.kind`, `FrozenCopy.owner`,
+  `FrozenCopy.namespace`, `FrozenCopy.source`, `FrozenCopy.revision`,
+  `FrozenCopy.expiresAt`, `TicketRequest.revision`, `AuditRecord.reason_code`). Tests
+  first in a new `tests/integration/test_test_copies.py`, with the synthetic draft host:
+  publish checks stop a draft with problems, being behind live or changing platform
+  rules doesn't, a tester without the editor role and a host without drafts are refused,
+  only the caller's own draft is used (N3), a copy's id in a ticket request is refused
+  and a used ticket can't start again (N2), a copy can't be published, listed, restored
+  or read as a draft (N5), a changed copy is refused, a failed audit write leaves no
+  copy (N8), and the copy is deleted when the session ends or breaks and unreadable
+  after 15 minutes on the test clock (N4). A blocked tool, and a tool that only the
+  draft allows, stay refused. A draft session ends when the editor role is removed, also
+  while testers can test without that role. Then add `mgmt/adapters/test_copies.py` and
   change `mgmt/services/test_revisions.py`, `mgmt/api/runtime_test_revision.py`,
   `mgmt/api/test_sessions.py`, `mgmt/services/capability_gateway.py` and
   `mgmt/composition.py`. Add the sequence diagram to `docs/architecture.md`, link it
