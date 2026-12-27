@@ -2,8 +2,8 @@
 feature: 143-conversation-timeline
 issue: 143
 awaiting: agent
-clarify: in-progress
-clarify_rounds: 1
+clarify: passed
+clarify_rounds: 2
 plan: pending
 tasks: pending
 analyze: pending
@@ -46,3 +46,8 @@ as a person's answer or approval.
 - 2026-12-27 — clarify round 1: 4 question(s) posted (P143-C1)
 - 2026-12-27 — scope reassessed on resume: issue #143 unchanged, main has nothing new, the diff holds only this directory; the answers narrow FR-003, FR-006 and FR-007 and add no impact, so the high-risk evidence stays
 - 2026-12-27 — clarify round 1: 4 answered, 0 deferred (P143-C1 Q1-Q4: A): https://github.com/PerfectThymeTech/allegro/pull/428#issuecomment-8112682184. Posted from @marvinbuss's account; decided by Copilot under his standing instruction (https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685), not a personal decision by him
+- 2026-12-27 — agent decision Q5: a handover always names the agents it went from and to; without a known community the receiving agent takes its place — the editor can then check the route in every case
+- 2026-12-27 — agent decision Q6: a running conversation shows its start without a length — the record has none, and the timeline says 'Still running'
+- 2026-12-27 — agent decision Q7: rows lose their own tab stop for the list of all agents; it stays in the tooltip and for screen readers — up to 50 stops would lie between a row and the panel, which names every handover
+- 2026-12-27 — disabled increment exception (constitution X), requested with Q1 and to be confirmed with the approval. Rationale: v2 is off in every environment and the panel only reads and stores nothing. Undo: leave v2 unselected or revert. Planned proof: the existing tests that no selection or an invalid one gives the legacy shell, that no checked-in environment selects v2 and that the legacy composition has no conversations service. Deferred review: independent security review of the single events, names and conversation id that testers newly see, due before v2 is first switched on or any affected live operation, whichever comes first. Owner: @marvinbuss; activation issue: #297. Pull request reviews are not deferred. Decided by Copilot under the standing instruction, not by @marvinbuss personally
+- 2026-12-27 — clarify round 2: fresh scan after the answers and agent decisions Q5 to Q7 found nothing left to ask

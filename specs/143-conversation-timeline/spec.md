@@ -51,6 +51,9 @@ they aren't his personal decisions.
 - Q: Does the timeline of a finished, cut-off conversation still show how it ended? → A: Yes. "Later events weren't recorded" follows the last recorded event, then comes the end with its outcome (Q2 A).
 - Q: Does the timeline show that a text conversation continued after a break? → A: Yes, with an entry "Conversation continued" at that time (Q3 A).
 - Q: Does the panel of a running conversation update by itself? → A: No. It shows the state at the time of the selection. Selecting the row again reads it again (Q4 A).
+- Q: What does a handover say besides the community, and what if the community can't be found? → A: It always names the agents that it went from and to. Without a known community, the receiving agent takes its place (agent decision Q5).
+- Q: Which length does a running conversation show? → A: None, only its start. The timeline says "Still running" (agent decision Q6).
+- Q: Do rows keep their own tab stop for the list of all agents? → A: No. Up to 50 stops would lie between a row and the panel. The list stays in the tooltip and for screen readers, and the panel names every handover (agent decision Q7).
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -146,17 +149,17 @@ fail, and repeat with a record that no longer exists.
 
 - **FR-001**: The user MUST be able to select one row of the Conversations table by click
   or keyboard. The row MUST be marked as selected, not by color alone, and focus MUST
-  stay in the table.
-- **FR-002**: The panel MUST show the start and length, the channel, p50, p95, Interrupts
-  and Tools of the selected conversation. p50 and p95 MUST be the audible times of a
+  stay in the table. The table MUST be one stop for the Tab key, besides its scroll area.
+- **FR-002**: The panel MUST show the start, the length unless it is running, the
+  channel, p50, p95, Interrupts and Tools of the selected conversation. p50 and p95 MUST be the audible times of a
   voice conversation and "—" for text or without timing. Interrupts and Tools MUST count
   every event, also those that weren't recorded singly.
 - **FR-003**: The timeline MUST list the start, handovers, tool calls, interruptions,
   failed turns, each time a text conversation continued after a break, and the end,
   ordered by their time since the start. The start MUST show the time of day, channel and
   revision, and every other entry the time since the start.
-- **FR-004**: A handover MUST name the community if it led into one, otherwise the agent.
-  A tool call MUST name the tool and show duration and outcome. The end MUST show the
+- **FR-004**: A handover MUST name the community if it led into one that can be found,
+  otherwise the agent, and MUST show the agents that it went from and to. A tool call MUST name the tool and show duration and outcome. The end MUST show the
   outcome. A continued text conversation MUST say "Conversation continued".
 - **FR-005**: Refused handovers, failed or denied tool calls and failed turns MUST say so
   in words and have the warning or error color.
