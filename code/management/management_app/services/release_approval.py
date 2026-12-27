@@ -23,6 +23,15 @@ type Document = dict[str, Any]
 type Decision = Literal["approve", "reject"]
 
 REASON_LIMIT = 500
+BLANK = dict.fromkeys(("state", "title", "text", "who", "at", "reason"), "")
+NOT_NEEDED = "This environment needs no approval."
+WORDS = {
+    "none": ("Not requested", "Someone other than the author must approve this draft."),
+    "requested": ("Waiting for approval", "Any change to the draft ends the request."),
+    "approved": ("Approved", "Any change to the draft ends the approval."),
+    "rejected": ("Rejected", "Change the draft or ask again."),
+    "ended": ("Approval needed again", ""),
+}
 OPEN = frozenset({"requested", "approved"})
 
 
@@ -136,3 +145,23 @@ def status(approval: Approval | None, *, operation: str | None = None) -> Docume
     del answer["content"]
     request = answer.pop("request")
     return answer | ({"request": request, "operation": operation} if operation else {})
+
+
+def described(answer: Document | None) -> dict[str, str]:
+    """An answer in words for the page. Without one, this environment needs no approval."""
+    if answer is None:
+        return BLANK | {"state": "free", "title": "Not needed", "text": NOT_NEEDED}
+    state, ended = answer["state"], answer.get("ended") or {}
+    title, text = WORDS[state]
+    if ended:
+        change = "was updated to live" if ended["by"] == "update" else "changed"
+        text = f"The draft {change}, so the {ended['what']} ended. A new review is needed."
+    decided = state in {"approved", "rejected"}
+    return {
+        "state": state,
+        "title": title,
+        "text": text,
+        "who": (answer.get("decidedBy") or "Name not recorded") if decided else "",
+        "at": (answer.get("decidedAt") if decided else answer.get("requestedAt")) or "",
+        "reason": answer.get("reason") or "",
+    }

@@ -199,10 +199,11 @@ class FixtureOidc:
 
 
 test_role = "Conversation.Tester"
+approver_role = "Release.Approver"
 
 
 def fixture_roles(value: str) -> list[str]:
-    names = {"editor": policy.manager_role, "tester": test_role}
+    names = {"editor": policy.manager_role, "tester": test_role, "approver": approver_role}
     requested = [] if value in {"", "none"} else value.split("+")
     if any(name not in names for name in requested):
         raise HTTPException(400, "unknown_fixture_role")
@@ -247,6 +248,7 @@ if fixture.get("synthetic_drafts") is True:
     from management_app.composition import compose_synthetic_drafts
     from management_app.security import DraftAccess
     from management_app.services.draft_recovery import SystemClock
+    from management_app.services.release_approval import ApprovalPolicy
     from tests.unit.test_configuration_bootstrap_audit import AuditContainerDouble
 
     binding = SyntheticBinding(fixture_namespace.hex)
@@ -276,7 +278,12 @@ if fixture.get("synthetic_drafts") is True:
     partition = SyntheticPartition(binding=binding)
     sink = FixtureAudit()
     sink.binding = binding
-    repository = GuardedConfigurationRepository(partition, validator)
+    approval = ApprovalPolicy(required=fixture.get("approval") is True, role=approver_role)
+    if approval.required:
+        notifications = Notifications(NotificationStore(notification_storage), Log())
+    repository = GuardedConfigurationRepository(
+        partition, validator, approval_required=approval.required
+    )
     # The browser host never starts recovery; the system clock only satisfies the builder.
     guard = compose_synthetic_drafts(
         api,
@@ -284,6 +291,8 @@ if fixture.get("synthetic_drafts") is True:
         DraftRepository(repository, time.time, 3600, 86400),
         sink,
         SystemClock(),
+        notifications=notifications,
+        approval=approval,
     ).guard
 else:
     if registry.v2:
@@ -306,6 +315,7 @@ api.include_router(
         identity=identity,
         oidc=FixtureOidc(),
         test_role=test_role,
+        approver_role=approver_role,
         telemetry=test_telemetry,
         registry=registry,
         display=display,
@@ -318,6 +328,7 @@ if notifications is not None:
             notifications=notifications,
             identity=identity,
             test_role=test_role,
+            approver_role=approver_role,
             audit=AuditService(repository=LocalAuditRepository()),
         )
     )
