@@ -143,7 +143,16 @@ def compiled(root: Path, registry: Registry) -> Path:
     ]
     if registry.v2:
         routes.extend(
-            ("studio", "channels", "callers", "datasets", "judges", "conversations", "releases")
+            (
+                "studio",
+                "channels",
+                "quality",
+                "callers",
+                "datasets",
+                "judges",
+                "conversations",
+                "releases",
+            )
         )
     (root / "routes.json").write_text(json.dumps(routes))
     (root / "reflex.json").write_text("{}")

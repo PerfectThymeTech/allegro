@@ -3,6 +3,7 @@
 import asyncio
 import re
 from copy import deepcopy
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
@@ -664,7 +665,7 @@ def overview(callers=1) -> Overview:
         RunCaller(id=f"caller-{number:032x}", version=1, name="Made up", judges=[])
         for number in range(callers)
     ]
-    return Overview([TextCaller(entry, 60) for entry in entries], 0, None, None)
+    return Overview([TextCaller(entry, 60) for entry in entries], 0, None, False, None)
 
 
 def test_an_older_answer_never_replaces_a_newer_one(library):
@@ -738,6 +739,26 @@ def test_a_failed_read_keeps_the_cards_and_a_lost_role_clears_them(library):
         asyncio.run(CallerRunsState.read_runs.fn(cards))
         seen.append((cards.run_card["state"], cards.run_card["unread"]))
     assert seen == [("ready", ""), ("ready", FAILED_READ), ("loading", DENIED)]
+
+
+@pytest.mark.parametrize(("then", "cancelled"), [(7, [7]), (8, [])])
+def test_the_question_cancels_only_the_run_it_was_asked_for(library, then, cancelled):
+    def going_on(number):
+        return replace(overview(), going_on=SimpleNamespace(number=number))
+
+    service = SimpleNamespace(
+        overview=AsyncMock(side_effect=[going_on(7), going_on(then), overview()]),
+        cancel=AsyncMock(),
+    )
+    library.app.caller_runs = service
+    cards = Panel(library.page(EDITOR), CallerRunsState)
+    asyncio.run(CallerRunsState.read_runs.fn(cards))
+    asyncio.run(CallerRunsState.act_on_run.fn(cards, "cancel"))
+    asyncio.run(CallerRunsState.read_runs.fn(cards))
+    assert cards.asks_to_cancel
+    asyncio.run(CallerRunsState.cancel_run.fn(cards))
+    assert not cards.asks_to_cancel
+    assert [call.args[1] for call in service.cancel.await_args_list] == cancelled
 
 
 def test_failed_conversations_of_different_callers_come_first():

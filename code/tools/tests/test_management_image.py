@@ -151,7 +151,16 @@ def test_the_export_contains_the_editor_and_test_console_pages(image: str) -> No
         (
             "v2",
             legacy
-            | {"studio", "channels", "callers", "datasets", "judges", "conversations", "releases"},
+            | {
+                "studio",
+                "channels",
+                "quality",
+                "callers",
+                "datasets",
+                "judges",
+                "conversations",
+                "releases",
+            },
         ),
     ):
         root = f"/app/frontends/{name}"
@@ -194,6 +203,7 @@ print(json.dumps(inactive))
             for path in (
                 "studio",
                 "channels",
+                "quality",
                 "callers",
                 "datasets",
                 "judges",
@@ -330,8 +340,8 @@ baked = start.BAKED.read_text().strip()
 def check_export(client):
     paths = {"/" + p: p for p in files | other}
     paths["/"] = "index.html"
-    for route in ("login", "studio", "channels", "callers", "datasets", "judges",
-                  "conversations", "releases", "communities", "settings", "configuration",
+    for route in ("login", "studio", "channels", "quality", "callers", "datasets",
+                  "judges", "conversations", "releases", "communities", "settings", "configuration",
                   "configuration/test", "test", "status"):
         paths["/" + route] = route + "/index.html"
     paths["/configuration/communities/example"] = "404.html"
@@ -375,8 +385,8 @@ with TestClient(app, base_url=origin) as client:
     assert callback.status_code == 303 and callback.headers["location"] == target
     profile = client.get("/auth/session").json()
     if selection == "v2":
-        assert profile["pages"] == ["overview", "studio", "channels", "test", "callers", "datasets",
-                                    "judges", "conversations", "releases"]
+        assert profile["pages"] == ["overview", "studio", "channels", "test", "quality", "callers",
+                                    "datasets", "judges", "conversations", "releases"]
         assert profile["environmentCode"] == "INT"
         assert profile["tenantDisplayName"].encode() == labels[0]
     else:

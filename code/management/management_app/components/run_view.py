@@ -1,0 +1,206 @@
+"""What the pages that show a run share: its judges, its failed conversations and the dialogs."""
+
+from typing import Any, cast
+
+import reflex as rx
+
+from management_app.components.caller_try import NOTE, STACK, message_bubble
+from management_app.components.configuration_graph import Interval
+from management_app.components.controls import button, chip
+from management_app.components.display import MeterSegment, meter, section_label
+from management_app.components.evaluation_page import ask
+from management_app.components.states import inline_notice
+from management_app.theme import var
+
+SECONDS_BETWEEN_READS = 5
+LIST = {**STACK, "margin": "0", "padding": "0", "list_style": "none"}
+
+
+def unread_notice(state: Any, message: Any) -> rx.Component:
+    return cast(
+        rx.Component,
+        rx.cond(
+            message,
+            rx.el.div(
+                inline_notice("danger", message),
+                button("Try again", size="sm", on_click=state.read_runs),
+                style=STACK,
+                justify_items="start",
+            ),
+        ),
+    )
+
+
+def follow_run(state: Any) -> rx.Component:
+    """Reads again while something can change without the reader."""
+    return cast(
+        rx.Component,
+        rx.cond(
+            state.follows,
+            Interval.create(
+                seconds=SECONDS_BETWEEN_READS, visible_only=True, on_tick=state.read_runs
+            ),
+        ),
+    )
+
+
+def verdict_chip(verdict: Any, label: Any) -> rx.Component:
+    return cast(
+        rx.Component,
+        rx.match(
+            verdict,
+            ("passed", chip("Passed", variant="ok", size="sm")),
+            ("failed", chip("Failed", variant="danger", size="sm")),
+            chip(label, size="sm"),
+        ),
+    )
+
+
+def judge_list(state: Any) -> rx.Component:
+    return cast(
+        rx.Component,
+        rx.el.ul(rx.foreach(state.run_judges, _judge), aria_label="Judges", style=LIST),
+    )
+
+
+def _judge(row: Any) -> rx.Component:
+    text = row["text"].to(str)
+    percent = row["percent"].to(float)
+    missing = "Doesn't apply to these conversations"
+    return cast(
+        rx.Component,
+        rx.el.li(
+            rx.el.strong(row["name"].to(str), overflow_wrap="anywhere"),
+            rx.cond(
+                row["gate"].to(bool),
+                meter(
+                    text,
+                    [MeterSegment(percent)],
+                    target=row["threshold"].to(float),
+                    missing_label=missing,
+                ),
+                meter(text, [MeterSegment(percent)], missing_label=missing),
+            ),
+            key=row["id"].to(str),
+        ),
+    )
+
+
+def failure_list(state: Any) -> rx.Component:
+    return cast(
+        rx.Component,
+        rx.el.ul(
+            rx.foreach(state.failures, lambda row: _failure(state, row)),
+            aria_label="Failed conversations",
+            style=LIST,
+        ),
+    )
+
+
+def _failure(state: Any, row: Any) -> rx.Component:
+    position = row["position"].to(str)
+    return cast(
+        rx.Component,
+        rx.el.li(
+            rx.el.div(
+                rx.el.strong(row["caller"].to(str)), " · ", row["judge"].to(str), min_width="0"
+            ),
+            rx.el.div(row["reason"].to(str), overflow_wrap="anywhere"),
+            button(
+                "Open conversation",
+                size="sm",
+                accessible_name=f"Open conversation with {row['caller'].to(str)}",
+                on_click=state.open_conversation(position),
+                element_id=f"run-failure-{position}",
+            ),
+            key=position,
+            style=STACK,
+            justify_items="start",
+        ),
+    )
+
+
+def _score(row: Any) -> rx.Component:
+    outcome = row["outcome"].to(str)
+    return cast(
+        rx.Component,
+        rx.el.li(
+            rx.el.div(
+                rx.el.strong(row["name"].to(str)),
+                rx.match(
+                    row["tone"].to(str),
+                    ("ok", chip(outcome, variant="ok", size="sm")),
+                    ("danger", chip(outcome, variant="danger", size="sm")),
+                    chip(outcome, size="sm"),
+                ),
+                rx.el.span(row["gate"].to(str), style=NOTE),
+                display="flex",
+                flex_wrap="wrap",
+                align_items="center",
+                gap=f"{var('v-8')} {var('sp-8')}",
+            ),
+            rx.el.div(row["reason"].to(str), overflow_wrap="anywhere"),
+        ),
+    )
+
+
+def cancel_question(state: Any) -> rx.Component:
+    return ask(
+        "Cancel this run?",
+        "Conversations that wait never start, and those that go on end after their "
+        "current turn. What has finished stays.",
+        "Keep running",
+        "Cancel run",
+        on_go=state.cancel_run,
+        is_open=state.asks_to_cancel,
+        on_keep=state.keep_run,
+        on_closed=state.focus_run_button,
+    )
+
+
+def conversation_dialog(state: Any) -> rx.Component:
+    shown = state.dialog
+    step = shown["state"].to(str)
+    return cast(
+        rx.Component,
+        rx.dialog.root(
+            rx.dialog.content(
+                rx.dialog.title(rx.cond(step == "shown", shown["caller"].to(str), "Conversation")),
+                rx.dialog.description(
+                    rx.match(
+                        step,
+                        ("shown", shown["sentence"].to(str)),
+                        ("failed", shown["unread"].to(str)),
+                        "Reading the conversation…",
+                    )
+                ),
+                rx.el.div(
+                    rx.cond(
+                        step == "shown",
+                        rx.fragment(
+                            rx.el.ol(
+                                rx.foreach(state.transcript, message_bubble),
+                                aria_label="Messages",
+                                style=LIST,
+                            ),
+                            section_label("Results"),
+                            rx.el.ul(
+                                rx.foreach(state.scores, _score), aria_label="Results", style=LIST
+                            ),
+                        ),
+                    ),
+                    rx.el.div(
+                        button("Close", on_click=state.close_conversation(False)),
+                        display="flex",
+                        justify_content="flex-end",
+                    ),
+                    style=STACK,
+                    margin_top=var("v-14"),
+                ),
+                max_width="640px",
+                on_close_auto_focus=state.focus_opener,
+            ),
+            open=cast(rx.Var[bool], rx.cond(step, True, False)),
+            on_open_change=state.close_conversation,
+        ),
+    )

@@ -188,6 +188,13 @@ def _callers_badge(principal: Principal) -> Badge | None:
     return callers_badge(principal)
 
 
+def _quality(registry: Registry) -> Binding:
+    from management_app.pages.quality import quality_content
+    from management_app.state.quality import QualityState
+
+    return quality_content, QualityState.load
+
+
 def _judges(registry: Registry) -> Binding:
     from management_app.pages.judges import judges_content
     from management_app.state.judges import JudgesState
@@ -309,6 +316,16 @@ V2 = Registry(
             description="Test the live or an earlier configuration by text and voice.",
             aliases=("/configuration/test",),
             legacy=Legacy(2, "test", "/test", "Test", "messages-square"),
+        ),
+        Page(
+            "quality",
+            "/quality",
+            "Quality",
+            "TEST",
+            "i-quality",
+            "either",
+            bind=_quality,
+            description="Run all test cases and simulated callers and see if they pass the gate.",
         ),
         Page(
             "callers",

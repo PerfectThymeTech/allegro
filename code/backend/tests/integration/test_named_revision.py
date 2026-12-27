@@ -18,6 +18,8 @@ from tests.unit.test_configuration_cache import rehashed, schema_two_one
 from tests.unit.test_conversation import text_execution_case as text_execution_case
 
 ORIGIN = "https://management.fixture.example"
+# A test in Test Lab, by text or voice, and a conversation of a run on a draft.
+KINDS = ["text", "speech", "run"]
 
 
 @pytest.fixture
@@ -62,10 +64,11 @@ def case(
     runtime._configuration_transport = httpx.MockTransport(management)
     runtime._live_socket_factory = connect
 
-    def named(number, mode, **changes):
+    def named(number, kind, **changes):
+        mode, extra = ("text", {"origin": "quality_run"}) if kind == "run" else (kind, {})
         choice = {"id": tested["id"], "fingerprint": tested["policyHash"]} | changes
         assertion = permit(number, actor=f"manager-{number}", mode=mode)
-        document = assertion.model_dump(mode="json", by_alias=True) | {"revision": choice}
+        document = assertion.model_dump(mode="json", by_alias=True) | extra | {"revision": choice}
         return type(assertion).model_validate_json(
             httpx.Request("P", ORIGIN, json=document).content
         )
@@ -94,13 +97,15 @@ def case(
     return parts
 
 
-@pytest.mark.parametrize("mode", ["text", "speech"])
-def test_only_the_named_session_uses_the_tested_revision(case, mode):
+@pytest.mark.parametrize("kind", KINDS)
+def test_only_the_named_session_uses_the_tested_revision(case, kind):
+    mode = "speech" if kind == "speech" else "text"
+
     async def scenario():
         start = case.runtime.start
         beside = await start(case.permit(1, actor="manager-1", mode=mode), emit=case.emit)
         current = case.runtime.cache.current
-        tested = await start(case.named(2, mode), emit=case.emit)
+        tested = await start(case.named(2, kind), emit=case.emit)
         after = await start(case.permit(3, actor="manager-3", mode=mode), emit=case.emit)
         assert case.reads == [ORIGIN + "/v2/runtime/test-revisions/" + case.tested["id"]]
         assert tested.policy.slot.revision_id == case.tested["id"]
@@ -132,9 +137,9 @@ REFUSALS = (
 )
 
 
-@pytest.mark.parametrize("mode", ["text", "speech"])
+@pytest.mark.parametrize("kind", KINDS)
 @pytest.mark.parametrize("fault", REFUSALS)
-def test_content_that_does_not_match_the_permit_never_becomes_the_live_revision(case, mode, fault):
+def test_content_that_does_not_match_the_permit_never_becomes_the_live_revision(case, kind, fault):
     changes = {}
     if fault == "other_id":
         case.tested["id"], changes = "another-revision", {"id": case.tested["id"]}
@@ -161,7 +166,7 @@ def test_content_that_does_not_match_the_permit_never_becomes_the_live_revision(
     case.answer = answer
 
     async def scenario():
-        permit = case.named(1, mode, **changes)
+        permit = case.named(1, kind, **changes)
         if fault == "late":
             case.clock.advance(9.8)
         with pytest.raises(AdmissionError) as refused:

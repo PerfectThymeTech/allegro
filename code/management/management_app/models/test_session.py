@@ -131,7 +131,7 @@ class StartPermit(TestMetadata):
     )
     # Only a voice test carries it; without it: the voice of the published revision.
     voice: VoiceId | None = Field(default=None, exclude_if=lambda value: value is None)
-    # Only a test with a choice carries it; without it: the live revision.
+    # A test with a choice and a run on a draft carry it; without it: the live revision.
     revision: NamedRevision | None = Field(default=None, exclude_if=lambda value: value is None)
 
     @property
@@ -152,9 +152,7 @@ class StartPermit(TestMetadata):
             raise ValueError("invalid_permit_origin")
         if "voice" in self.model_fields_set and (self.mode != "speech" or self.voice is None):
             raise ValueError("invalid_permit_voice")
-        if "revision" in self.model_fields_set and (
-            self.revision is None or self.origin is not None
-        ):
+        if "revision" in self.model_fields_set and self.revision is None:
             raise ValueError("invalid_permit_revision")
         if (
             self.issued_epoch != int(self.issued_at.timestamp())

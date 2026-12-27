@@ -296,8 +296,16 @@ class Setup:
         self.datasets = EvaluationStore(self.control, AuditDouble())
         self.store = EvaluationRunStore(self.records, self.audit)
         self.service = EvaluationRuns(
-            self.datasets, self.store, self.read_active, environment="local", clock=self.clock
+            self.datasets,
+            self.store,
+            self.read_active,
+            environment="local",
+            clock=self.clock,
+            discard=self.discard,
         )
+
+    async def discard(self, identifier):
+        pytest.fail(f"only a run on a draft has a copy, not {identifier}")
 
     def clock(self):
         return NOW
@@ -394,7 +402,7 @@ def test_a_run_remembers_the_judges_of_datasets_in_their_current_version():
         run, _ = await setup.store.run(2)
         assert {(found.id, found.version) for found in run.judges} == {(judge, 3), (other, 1)}
         # A run without judges has the form of a run from before judges existed.
-        assert not {"judges", "judgedAt"} & {*setup.records.run(1)}
+        assert not {"judges", "judgedAt", "quality", "draft"} & {*setup.records.run(1)}
         assert (await setup.store.run(1))[0].judges is None
 
     asyncio.run(scenario())
@@ -655,6 +663,7 @@ class Runtime:
             caller=permit["actorId"],
             conversation=body.get("conversationId"),
             text=body.get("text"),
+            revision=permit.get("revision"),
             at=asyncio.get_running_loop().time(),
         )
         assert sent.caller not in self.busy, "the runtime allows one conversation per person"
@@ -1540,6 +1549,19 @@ def test_a_call_whose_message_is_refused_until_its_minutes_are_over_is_not_store
         assert queue.item() == ("failed", "not_stored")
         assert (found["ending"], found["messages"]) == (None, stored)
         assert len(messages(queue).get(0, [])) == stored
+
+    play(scenario)
+
+
+def test_a_call_whose_first_write_never_returns_is_not_stored():
+    async def scenario():
+        queue = calls()
+        await queue.add_caller(minutes=1)
+        queue.store.add_message = lambda _message: asyncio.Event().wait()
+        async with queue.working():
+            await queue.service.start(EDITOR, conversations=1)
+            assert await queue.ended() == ("finished", None)
+        assert queue.item() == ("failed", "not_stored")
 
     play(scenario)
 

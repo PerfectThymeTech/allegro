@@ -1,14 +1,14 @@
-"""An editor's own draft, frozen for one test session and stored beside the drafts.
+"""An editor's own draft, frozen for one test session or one run, and stored beside the drafts.
 
 A copy has its own kind and keeps the content nested, so no reader of drafts, revisions or their
-history accepts it. It is written once and never updated. The test session deletes it when it ends;
-a crash or an unused ticket leaves it to the expiry, which every read checks itself.
+history accepts it. It is written once and never updated. The session or the run deletes it when it
+ends; a crash or an unused ticket leaves it to the expiry, which every read checks itself.
 """
 
 import hashlib
 import re
 from datetime import UTC, datetime, timedelta
-from typing import Any, Literal
+from typing import Any, Final, Literal
 from uuid import uuid4
 
 from azure.cosmos.exceptions import CosmosBatchOperationError
@@ -32,7 +32,9 @@ from management_app.services.configuration_validation import encoded
 
 COPY = re.compile(r"test-copy-[0-9a-f]{32}")
 # The ten-minute limit of a session, its start and a reserve.
-COPY_SECONDS = 900
+COPY_SECONDS: Final = 900
+# A run can wait for others. It ends or stops before this.
+RUN_COPY_SECONDS: Final = 86400
 
 
 class StoredCopy(ConfigurationModel):
@@ -44,7 +46,7 @@ class StoredCopy(ConfigurationModel):
     source: str = Field(pattern=r'^"[^"]+"$')
     revision: dict[str, Any]
     expiresAt: datetime
-    ttl: Literal[900]
+    ttl: Literal[900, 86400]
     etag: str = Field(alias="_etag", pattern=r'^"[^"]+"$')
 
 
@@ -64,7 +66,7 @@ class DraftCopies:
         self._drafts.check_deadline(view)
         return view if view.created is not None else None
 
-    def frozen(self, view: DraftView) -> Document:
+    def frozen(self, view: DraftView, seconds: int = COPY_SECONDS) -> Document:
         now = datetime.fromtimestamp(self._drafts.clock(), UTC)
         identifier = "test-copy-" + uuid4().hex
         return {
@@ -83,8 +85,8 @@ class DraftCopies:
                 "createdBy": view.scope.actor_id,
                 "graphHash": hashlib.sha256(encoded(view.graph)).hexdigest(),
             },
-            "expiresAt": (now + timedelta(seconds=COPY_SECONDS)).isoformat(),
-            "ttl": COPY_SECONDS,
+            "expiresAt": (now + timedelta(seconds=seconds)).isoformat(),
+            "ttl": seconds,
         }
 
     async def write(self, copy: Document) -> None:
@@ -115,12 +117,14 @@ class DraftCopies:
         return verified_revision(stored.revision) if stored is not None else None
 
     async def mine(self, session: str, identifier: str) -> StoredCopy | None:
-        """A copy of the caller's own draft, because the browser reports which one a test uses."""
+        """A test's copy of the caller's own draft: the browser reports which one it uses."""
         scope = self.require(session)
         stored = await self._unexpired(identifier)
         self._access.recheck(scope)
         owners = owner_key(scope), namespace(scope)
-        return stored if stored and (stored.owner, stored.namespace) == owners else None
+        if stored is None or stored.ttl != COPY_SECONDS:
+            return None
+        return stored if (stored.owner, stored.namespace) == owners else None
 
     async def discard(self, identifier: str) -> None:
         stored = await self._stored(identifier)

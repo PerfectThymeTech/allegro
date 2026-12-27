@@ -133,7 +133,9 @@ def test_how_a_conversation_counts(judges, talk, scored, standing, judge):
     assert (shown.standing, shown.judge, shown.caller) == (standing, judge, CALLERS[0])
     assert shown.reason == (f"{judge} says so" if standing == "failed" else None)
     ended = 0 if talk == "cancelled" else 1
-    assert found.callers == {CALLERS[0]: (int(standing == "passed"), ended), CALLERS[1]: (0, 0)}
+    share = int(standing == "passed"), ended
+    assert found.callers == {CALLERS[0]: share, CALLERS[1]: (0, 0)}
+    assert (found.called, found.cases) == (share, (0, 0))
 
 
 PASS, FAIL, ERROR = {"gate": "pass"}, {"gate": "fail"}, {"gate": "error"}
@@ -185,6 +187,19 @@ def test_the_rate_of_a_judge_and_the_verdict_of_a_run(judges, talks, options, ve
     rows = [(row.passed, row.errors, row.counted, row.percentage) for row in found.judges]
     assert rows[:1] == ([rate] if rate else [])
     assert all((row.id, row.version) in VERSIONS for row in found.judges)
+
+
+@pytest.mark.parametrize(
+    ("talks", "cases", "called", "of_cases"),
+    [
+        ([PASS, FAIL], [PASS, PASS, FAIL], (1, 2), (2, 3)),
+        ([PASS, "cancelled"], ["failed", "cancelled", ERROR], (1, 1), (0, 2)),
+        ([], [PASS], (0, 0), (1, 1)),
+    ],
+)
+def test_how_many_cases_and_callers_passed(talks, cases, called, of_cases):
+    found = summary(["gate"], talks, cases=cases, case_judges=["gate"])
+    assert (found.called, found.cases) == (called, of_cases)
 
 
 def test_a_judge_that_cannot_be_read_gives_no_verdict(monkeypatch):

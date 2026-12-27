@@ -44,8 +44,10 @@ COUNTER: Final = "counter"
 ATTEMPTS: Final = 5
 _FIELDS = ", ".join(f"c.{field.alias}" for field in RunInfo.model_fields.values())
 _RUNS = f"SELECT TOP @limit {_FIELDS} FROM c WHERE c.recordType = 'evaluation-run-v1'"
-RUNS: Final = f"{_RUNS} ORDER BY c.number DESC"
-DATASET_RUNS: Final = f"{_RUNS} AND ARRAY_LENGTH(c.datasets) > 0 ORDER BY c.number DESC"
+# Nobody else sees that a run on someone's draft exists.
+_READABLE = f"{_RUNS} AND (NOT IS_DEFINED(c.draft) OR c.startedBy = @reader)"
+RUNS: Final = f"{_READABLE} ORDER BY c.number DESC"
+DATASET_RUNS: Final = f"{_READABLE} AND ARRAY_LENGTH(c.datasets) > 0 ORDER BY c.number DESC"
 OPEN_NUMBERS: Final = (
     "SELECT VALUE c.number FROM c WHERE c.recordType = 'evaluation-run-v1' "
     "AND IS_NULL(c.endedAt) ORDER BY c.number"
@@ -62,7 +64,21 @@ UNJUDGED: Final = (
 # At most one run with callers is open, so the newest one that ended is always among these.
 CALLER_RUNS: Final = (
     "SELECT TOP 2 VALUE c.number FROM c WHERE c.recordType = 'evaluation-run-v1' "
-    "AND IS_DEFINED(c.callers) ORDER BY c.number DESC"
+    "AND IS_DEFINED(c.callers) AND NOT IS_DEFINED(c.quality) ORDER BY c.number DESC"
+)
+_QUALITY_RUN = (
+    "SELECT TOP 1 VALUE c.number FROM c WHERE c.recordType = 'evaluation-run-v1' "
+    "AND IS_DEFINED(c.quality) "
+)
+DRAFT_RUN: Final = (
+    f"{_QUALITY_RUN}AND IS_DEFINED(c.draft) AND c.startedBy = @reader ORDER BY c.number DESC"
+)
+REVISION_RUN: Final = f"{_QUALITY_RUN}AND c.revisionId = @revision ORDER BY c.number DESC"
+# Only one of these is open at a time.
+OPEN_LONG_RUNS: Final = (
+    "SELECT VALUE c.number FROM c WHERE c.recordType = 'evaluation-run-v1' "
+    "AND IS_NULL(c.endedAt) AND (IS_DEFINED(c.callers) OR IS_DEFINED(c.quality)) "
+    "ORDER BY c.number"
 )
 ANSWERS: Final = "SELECT * FROM c WHERE c.recordType = 'evaluation-answer-v1' AND c.item = @item"
 # A try whose conversation never opened isn't the last one, so the one before stays.
@@ -210,14 +226,14 @@ class EvaluationRunStore:
 
         return await self._guarded(write)
 
-    async def start(self, build: Callable[[int], Run], *, callers: bool = False) -> Run:
+    async def start(self, build: Callable[[int], Run], *, long: bool = False) -> Run:
         """Store the run that `build` returns for the next number, unless too many are open.
 
-        Only one open run can have simulated callers.
+        Only one open run can be `long`: a Quality run or one with simulated callers.
         """
 
         async def check() -> None:
-            if callers and any(run.ended_at is None for run in await self.caller_runs()):
+            if long and await self.open_long_run() is not None:
                 raise EvaluationRefused("conflict")
             if len(await self.open_runs()) >= OPEN_RUNS:
                 raise EvaluationRefused("limit_reached")
@@ -291,12 +307,23 @@ class EvaluationRunStore:
         return await self._guarded(read)
 
     async def caller_runs(self) -> list[Run]:
-        """The newest two runs with simulated callers, newest first."""
+        """The newest two runs of the page of simulated callers, newest first."""
+        return await self._stored_runs(CALLER_RUNS)
 
-        async def read() -> list[int]:
-            return [_NUMBER.validate_python(row) async for row in self._query(CALLER_RUNS)]
+    async def open_long_run(self) -> Run | None:
+        """The open Quality run or run with simulated callers."""
+        return next(iter(await self._stored_runs(OPEN_LONG_RUNS)), None)
 
-        found = [await self.run(number) for number in await self._guarded(read)]
+    async def draft_run(self, reader: str) -> Run | None:
+        """The newest Quality run that this person started on a draft."""
+        return next(iter(await self._stored_runs(DRAFT_RUN, reader=reader)), None)
+
+    async def revision_run(self, revision: str) -> Run | None:
+        """The newest Quality run on this published version."""
+        return next(iter(await self._stored_runs(REVISION_RUN, revision=revision)), None)
+
+    async def _stored_runs(self, query: str, **parameters: str) -> list[Run]:
+        found = [await self.run(number) for number in await self._numbers(query, **parameters)]
         return [run for run, _ in filter(None, found)]
 
     async def last_try(self, caller_id: str) -> CallerTry | None:
@@ -319,9 +346,10 @@ class EvaluationRunStore:
         self,
         parsing: Callable[[], AbstractContextManager[None]] = nullcontext,
         *,
+        reader: str = "",
         with_datasets: bool = False,
     ) -> list[RunInfo]:
-        """The newest runs, newest first, or only those with datasets.
+        """The newest runs that this person may read, newest first, or only those with datasets.
 
         `parsing` surrounds each and can skip a damaged one.
         """
@@ -329,7 +357,7 @@ class EvaluationRunStore:
 
         async def read() -> list[RunInfo]:
             found = []
-            async for row in self._query(query, limit=LISTED_RUNS):
+            async for row in self._query(query, limit=LISTED_RUNS, reader=reader):
                 with parsing():
                     found.append(_parse(RunInfo, row))
             return found
@@ -348,9 +376,10 @@ class EvaluationRunStore:
         """The numbers of the runs with judges that miss results, oldest first."""
         return await self._numbers(UNJUDGED)
 
-    async def _numbers(self, query: str) -> list[int]:
+    async def _numbers(self, query: str, **parameters: str) -> list[int]:
         async def read() -> list[int]:
-            return [_NUMBER.validate_python(row) async for row in self._query(query)]
+            rows = self._query(query, **parameters)
+            return [_NUMBER.validate_python(row) async for row in rows]
 
         return await self._guarded(read)
 

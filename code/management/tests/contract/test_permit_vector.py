@@ -50,6 +50,7 @@ def test_the_management_permit_model_refuses_the_same_voices(voice: dict) -> Non
         CONTRACT["VOICE"],
         CONTRACT["VOICE"] | PERMITS["test_lab"],
         CONTRACT["REVISION"],
+        *CONTRACT["RUN_REVISIONS"],
     ],
 )
 def test_a_fresh_signature_has_the_vectors_header_and_claim_names(extension: dict) -> None:

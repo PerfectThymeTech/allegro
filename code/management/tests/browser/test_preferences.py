@@ -334,6 +334,7 @@ CONTENT = {
     "/studio": "agent-alpha",
     "/channels": "Voice global prompt",
     "/test": "No messages yet",
+    "/quality": "Quality isn't set up here",
     "/callers": "No simulated callers yet",
     "/datasets": "No datasets yet",
     "/judges": "No judges yet",

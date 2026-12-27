@@ -21,7 +21,7 @@ from management_app.adapters.backend_connection import correlation_for
 from management_app.adapters.text_relay import TURN_SECONDS as TURN_LIMIT
 from management_app.adapters.text_relay import TurnFailure
 from management_app.models.evaluation_runs import ITEM_TIME, RUNNING_ITEMS, TryReason
-from management_app.models.test_session import StartPermit
+from management_app.models.test_session import NamedRevision, StartPermit
 
 # One technical caller per conversation: the runtime allows each caller one at a time.
 CALLERS: Final = tuple(f"evaluation-{number}" for number in range(1, RUNNING_ITEMS + 1))
@@ -145,9 +145,16 @@ class Talks:
         self._issuer, self._audience, self._tenant_id = issuer, audience, tenant_id
 
     def permit(
-        self, caller: str, origin: Literal["quality_run", "simulated_caller"]
+        self,
+        caller: str,
+        origin: Literal["quality_run", "simulated_caller"],
+        revision: NamedRevision | None = None,
     ) -> StartPermit:
-        """The permit of one conversation; `TurnPermits` makes a fresh one for every turn."""
+        """The permit of one conversation; `TurnPermits` makes a fresh one for every turn.
+
+        Without a `revision` the conversation uses the live one.
+        """
+        named: dict[str, Any] = {} if revision is None else {"revision": revision}
         now = self._clock()
         return StartPermit(
             iss=self._issuer,
@@ -165,6 +172,7 @@ class Talks:
             nonce=secrets.token_hex(32),
             authExpiresAt=now + ABANDONED_TIME,
             origin=origin,
+            **named,
         )
 
     async def attempt(self, talk: Talk, text: str | None) -> list[Said] | None:

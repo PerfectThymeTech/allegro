@@ -108,6 +108,24 @@ def test_lab_guards_the_entire_workspace_and_keeps_the_composer_before_the_tabs(
     assert '["@media (max-width: 1180px)"] : ({ ["gridTemplateColumns"] : "minmax(0, 1fr)"' in css
 
 
+def test_quality_keeps_run_actions_and_empty_results_out_of_the_initial_read_states():
+    from management_app.pages.quality import quality_content
+    from management_app.state.quality import QualityState
+
+    _, content = quality_content().render()["children"]
+    loading, error, configured = content["children"]
+    assert str(QualityState.loading) in str(loading)
+    (error,) = error["children"]
+    assert str(QualityState.error) in error["cond_state"]
+    (configured,) = configured["children"]
+    (overview,) = configured["false_value"]["children"]
+    assert overview["cond_state"] == str(QualityState.has_overview)
+    for message in ("quality-run", "Nothing to run."):
+        assert message in str(overview["true_value"])
+        for branch in (loading, error, overview["false_value"]):
+            assert message not in str(branch)
+
+
 def test_v2_registry_has_only_delivered_pages_and_fixed_redirects():
     from management_app.page_registry import V2
 
@@ -116,6 +134,7 @@ def test_v2_registry_has_only_delivered_pages_and_fixed_redirects():
         ("studio", "/studio", "BUILD", "Agent Studio"),
         ("channels", "/channels", "BUILD", "Channels"),
         ("test", "/test", "TEST", "Test Lab"),
+        ("quality", "/quality", "TEST", "Quality"),
         ("callers", "/callers", "TEST", "Simulated callers"),
         ("datasets", "/datasets", "TEST", "Datasets"),
         ("judges", "/judges", "TEST", "Judges"),
@@ -194,6 +213,7 @@ def test_one_new_entry_extends_only_its_registry():
                 "studio",
                 "channels",
                 "test",
+                "quality",
                 "callers",
                 "datasets",
                 "judges",
@@ -210,6 +230,7 @@ def test_one_new_entry_extends_only_its_registry():
                 "studio",
                 "channels",
                 "test",
+                "quality",
                 "callers",
                 "datasets",
                 "judges",
@@ -225,6 +246,7 @@ def test_one_new_entry_extends_only_its_registry():
                 "overview",
                 "studio",
                 "channels",
+                "quality",
                 "callers",
                 "datasets",
                 "judges",
@@ -240,6 +262,7 @@ def test_one_new_entry_extends_only_its_registry():
                 "overview",
                 "studio",
                 "channels",
+                "quality",
                 "callers",
                 "datasets",
                 "judges",
@@ -247,8 +270,18 @@ def test_one_new_entry_extends_only_its_registry():
                 "releases",
             ],
         ),
-        (False, True, False, ["overview", "callers", "datasets", "judges", "conversations"]),
-        (False, True, True, ["overview", "test", "callers", "datasets", "judges", "conversations"]),
+        (
+            False,
+            True,
+            False,
+            ["overview", "quality", "callers", "datasets", "judges", "conversations"],
+        ),
+        (
+            False,
+            True,
+            True,
+            ["overview", "test", "quality", "callers", "datasets", "judges", "conversations"],
+        ),
         (False, False, False, []),
         (False, False, True, []),
     ],
@@ -529,7 +562,7 @@ def test_candidate_groups_and_overview_cards_follow_the_registry():
         < rendered.index("TEST")
         < rendered.index("OPERATE")
     )
-    assert rendered.count("CallerNavLink") == 9 and rendered.count("current:true") == 1
+    assert rendered.count("CallerNavLink") == 10 and rendered.count("current:true") == 1
     for page in V2.pages:
         assert f'page:"{page.id}"' in rendered and f'route:"{page.route}"' in rendered
         if page.route != "/":
@@ -546,6 +579,7 @@ def test_candidate_groups_and_overview_cards_follow_the_registry():
         "studio",
         "channels",
         "test",
+        "quality",
         "callers",
         "datasets",
         "judges",
