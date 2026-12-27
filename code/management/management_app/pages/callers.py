@@ -8,15 +8,16 @@ import reflex as rx
 from management_app.components.caller_editor import caller_editor
 from management_app.components.configuration_graph import ConfigurationLeaveGuard
 from management_app.components.control_toast import toast_region
-from management_app.components.controls import chip
+from management_app.components.controls import button, chip
 from management_app.components.display import card, page_header, row_group, selectable_row
 from management_app.components.evaluation_page import CountProbe, LeaveQuestion, ask
 from management_app.components.frame import page_content
 from management_app.components.states import empty_state, inline_notice
-from management_app.state.callers import CallersState
+from management_app.state.callers import NEW, NEW_BUTTON, CallersState
 from management_app.theme import var
 
 GONE = "This simulated caller doesn't exist or was archived."
+ARCHIVE_NOTE = "This can't be undone. Earlier versions stay stored for past results."
 
 
 def _step(number: int, title: str, detail: str | rx.Var[str]) -> rx.Component:
@@ -85,12 +86,15 @@ def _library() -> rx.Component:
         rx.Component,
         rx.el.div(
             card(
-                row_group("Simulated callers", rx.foreach(CallersState.rows, _row)),
+                rx.cond(
+                    cast(Any, CallersState.rows).length() > 0,
+                    row_group("Simulated callers", rx.foreach(CallersState.rows, _row)),
+                ),
                 title="All callers",
                 subtext=cast(rx.Var[str], CallersState.total),
             ),
             rx.cond(
-                cast(Any, CallersState.saved).length() > 0,
+                CallersState.selected != "",
                 # A second child, such as "Try it", gets its own column on a wide screen.
                 rx.el.div(
                     caller_editor(),
@@ -121,7 +125,14 @@ def _empty() -> rx.Component:
             empty_state(
                 "i-sim",
                 "No simulated callers yet",
-                "A simulated caller calls or writes to Allegro like a customer.",
+                cast(
+                    rx.Var[str],
+                    rx.cond(
+                        CallersState.can_edit,
+                        "Choose New caller to describe the first one.",
+                        "An editor can add the first one.",
+                    ),
+                ),
             ),
             display="grid",
             gap=var("sp-14"),
@@ -142,7 +153,7 @@ def _content() -> rx.Component:
             rx.el.div(
                 _strip(),
                 rx.cond(
-                    cast(Any, CallersState.rows).length() > 0,
+                    (cast(Any, CallersState.rows).length() > 0) | (CallersState.selected != ""),
                     _library(),
                     rx.cond(CallersState.status == "ready", _empty()),
                 ),
@@ -157,7 +168,8 @@ def _content() -> rx.Component:
 def _questions() -> rx.Component:
     dialog = partial(ask, on_keep=CallersState.keep, on_closed=CallersState.restore_focus)
     question = cast(rx.Var[str], CallersState.question)
-    return dialog(
+    name = cast(Any, CallersState.saved)["name"].to(str)
+    discard = dialog(
         "Discard your unsaved changes?",
         "What you typed for this simulated caller isn't stored yet.",
         "Keep editing",
@@ -165,6 +177,22 @@ def _questions() -> rx.Component:
         on_go=cast(Any, CallersState.discard),
         is_open=(question == "select") | (question == "current"),
     )
+    archive = dialog(
+        f"Archive {name}?",
+        cast(
+            rx.Var[str],
+            rx.cond(
+                CallersState.dirty,
+                f"{ARCHIVE_NOTE} Your unsaved changes are lost.",
+                ARCHIVE_NOTE,
+            ),
+        ),
+        "Keep caller",
+        "Archive caller",
+        on_go=cast(Any, CallersState.archive),
+        is_open=question == "archive",
+    )
+    return cast(rx.Component, rx.fragment(discard, archive))
 
 
 def callers_content() -> rx.Component:
@@ -174,6 +202,25 @@ def callers_content() -> rx.Component:
             page_header(
                 "Simulated callers",
                 subtitle="Agents that call or write to Allegro like a customer.",
+                actions=(
+                    cast(
+                        rx.Component,
+                        rx.cond(
+                            # It stays while the list loads, because it can have the focus.
+                            CallersState.can_edit
+                            & (
+                                (CallersState.status == "ready")
+                                | (CallersState.status == "loading")
+                            ),
+                            button(
+                                "New caller",
+                                icon="i-plus",
+                                on_click=cast(Any, CallersState.select)(NEW),
+                                element_id=NEW_BUTTON,
+                            ),
+                        ),
+                    ),
+                ),
             ),
             page_content(
                 loading=cast(rx.Var[bool], CallersState.status == "loading"),

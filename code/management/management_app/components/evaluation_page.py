@@ -8,6 +8,7 @@ from reflex_base.utils.imports import ImportDict, ImportVar
 
 from management_app.components.controls import button
 from management_app.components.frame import SessionProbe
+from management_app.components.icons import icon
 from management_app.components.states import inline_notice
 from management_app.theme import var
 
@@ -83,6 +84,23 @@ def refused(
                 ),
             ),
             role="alert",
+        ),
+    )
+
+
+def archive_menu(label: str, on_archive: Any) -> rx.Component:
+    return cast(
+        rx.Component,
+        rx.dropdown_menu.root(
+            rx.dropdown_menu.trigger(
+                rx.icon_button(
+                    icon("i-more", size=14),
+                    aria_label=label,
+                    variant="ghost",
+                    color_scheme="gray",
+                )
+            ),
+            rx.dropdown_menu.content(rx.dropdown_menu.item("Archive", on_select=on_archive)),
         ),
     )
 

@@ -11,7 +11,7 @@ from typing import Any, Literal
 import reflex as rx
 from fastapi import HTTPException
 
-from management_app.models.evaluation import EvaluationRefused, dump, judge_fits, parse
+from management_app.models.evaluation import EvaluationRefused, dump, judge_fits, new_item_id, parse
 from management_app.page_registry import Badge
 from management_app.services.evaluation import Actor, EvaluationService
 from management_app.state.evaluation_page import (
@@ -48,8 +48,25 @@ TEXTS = ("name", "summary", "instructions")
 TRAITS = ("languageAccent", "background", "mood", "interruptions")
 LIMITS = ("minutes", "turns")
 MOST_CRITERIA = 10
+# The address of a caller that isn't stored yet, and what it starts with.
+NEW = "new"
+NEW_CALLER: dict[str, Any] = {
+    "name": "",
+    "summary": "",
+    "channel": "text",
+    "instructions": "",
+    "persona": {
+        "languageAccent": "English, neutral",
+        "background": "Quiet",
+        "mood": "Neutral",
+        "interruptions": "None",
+    },
+    "limits": {"minutes": 5, "turns": 20},
+    "successCriteria": [""],
+}
 # Where the focus goes when a dialog closes.
 NEW_BUTTON, CURRENT_BUTTON = "callers-new", "callers-current"
+MENU_LABEL = "More for this caller"
 
 # The number of callers at the last read in this process. The navigation shows it.
 _last_read: int | None = None
@@ -112,7 +129,7 @@ class CallersState(rx.State):
     message: str = ""
     message_id: int = 0
     # What waits for an answer. The first two ask "discard my changes?" first.
-    question: Literal["", "select", "current"] = ""
+    question: Literal["", "select", "current", "archive"] = ""
     live: str = READING_LIVE
     unknown_link: bool = False
     # A new value makes the page read the session again, so the navigation shows the new number.
@@ -179,6 +196,9 @@ class CallersState(rx.State):
 
     def _link(self) -> str:
         return str(self.router.url.query_parameters.get("caller", ""))
+
+    def _address(self) -> str:
+        return NEW if self.selected and not self.version else self.selected
 
     def _show(self, content: dict[str, Any]) -> None:
         """Take the stored caller into the controls and forget what was typed."""
@@ -255,7 +275,13 @@ class CallersState(rx.State):
         self.gone = names
 
     async def _open(self, service: EvaluationService, actor: Actor, wanted: str) -> None:
-        """Show one caller, or the first one without a wish."""
+        """Show one caller, a new one, or the first one without a wish."""
+        if wanted == NEW and actor.editor:
+            self._clear()
+            gates = [j["id"] for j in self.judges if j["gate"] and judge_fits(j, "text")]
+            self.selected = new_item_id("caller")
+            self._show(deepcopy(NEW_CALLER) | {"judges": gates})
+            return
         known = [row["id"] for row in self.rows]
         item_id = wanted or (known[0] if known else "")
         if item_id not in known:
@@ -293,7 +319,7 @@ class CallersState(rx.State):
                     await self._open(service, actor, wanted)
                 else:
                     await self._name_gone(service, actor, list(self.draft["judges"]))
-                    if wanted not in ("", self.selected):
+                    if wanted not in ("", self._address()):
                         self._ask_to_discard(wanted)
             self.status = "ready"
         except Exception as error:
@@ -330,16 +356,20 @@ class CallersState(rx.State):
 
     @rx.event
     def select(self, item_id: str) -> Any:
-        if self.dirty and item_id != self.selected:
+        if self.dirty and item_id != self._address():
             self._ask_to_discard(item_id)
             return None
         return rx.redirect(f"/callers?caller={item_id}", replace=True)
 
     @rx.event
-    async def load_current(self) -> AsyncIterator[None]:
+    async def load_current(self) -> AsyncIterator[Any]:
         """Take what is stored now. It replaces the typed text, so ask first."""
         if self.dirty:
             self.question, self._opener = "current", f"#{CURRENT_BUTTON}"
+            return
+        if not self.version:
+            # The first save may have been stored under this ID.
+            yield self._go(self.selected)
             return
         async for _ in self._read(self.selected):
             yield
@@ -350,8 +380,8 @@ class CallersState(rx.State):
         if not self.question:
             return None
         self.question = ""
-        if self._link() not in ("", self.selected):
-            return rx.redirect(f"/callers?caller={self.selected}", replace=True)
+        if self._link() not in ("", self._address()):
+            return rx.redirect(f"/callers?caller={self._address()}", replace=True)
         return None
 
     @rx.event
@@ -368,9 +398,40 @@ class CallersState(rx.State):
         if question == "select":
             yield self._go(self._target)
         elif question == "current":
-            async for _ in self._read(self.selected):
-                yield
+            async for event in self.load_current():
+                yield event
             self._opener = self._row(self.selected)
+
+    @rx.event
+    def ask_archive(self) -> None:
+        self.question, self._opener = "archive", f"[aria-label='{MENU_LABEL}']"
+
+    @rx.event
+    async def archive(self) -> AsyncIterator[Any]:
+        """Remove the open caller from the list for good. Its versions stay stored."""
+        if self.saving or not self.version:
+            return
+        self.saving, self.question, self.refusal, self.outdated = True, "", "", False
+        yield
+        try:
+            actor, service = editing(_app_state(), self.router.session)
+            item_id = self.selected
+
+            async def stored() -> bool:
+                return (await service.read(actor, "caller", item_id)).item.archived
+
+            change = service.archive(actor, "caller", item_id, self.version)
+            pending = await send(change, stored, SECONDS)
+            self._say(f"{self.saved['name']} is archived.", pending)
+            self._list([row for row in self.rows if row["id"] != item_id])
+            self._clear()
+            self._opener = f"#{NEW_BUTTON}"
+            yield self._go("")
+        except Exception as error:
+            self.refusal = _refusal(error, "archived")
+            self.outdated = is_outdated(error)
+        finally:
+            self.saving = False
 
     @rx.event
     def leave(self) -> None:
@@ -424,7 +485,7 @@ class CallersState(rx.State):
         self.draft["judges"] = [judge for judge in order if judge in chosen]
 
     @rx.event
-    async def save(self) -> AsyncIterator[None]:
+    async def save(self) -> AsyncIterator[Any]:
         """Store the next version, or keep the typed text and say why not."""
         if self.saving or not self.dirty or self.problems:
             return
@@ -447,6 +508,9 @@ class CallersState(rx.State):
                 "summary": content["summary"],
                 "channel": _channel(content["channel"]),
             }
+            if number == 1:
+                self._list([*self.rows, {"id": item_id} | changed])
+                yield self._go(item_id)
             self.rows = [row | changed if row["id"] == item_id else row for row in self.rows]
             self._say(f"Version {number} of {content['name']} is stored.", pending)
         except Exception as error:

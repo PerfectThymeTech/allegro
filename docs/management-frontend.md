@@ -369,6 +369,14 @@ is stored now. A lost answer is looked up once before the page calls it unclear.
 caller or page, loading the current version, and closing or reloading the tab ask first when there
 are unsaved changes.
 
+**New caller** (`/callers?caller=new`, editors only) opens an empty caller: Text, neutral English, a
+quiet background, a neutral mood, no interruptions, 5 minutes and 20 turns. The judges that can
+block a release and fit are already chosen; if there is none, the editor picks one. Only the first
+save stores the caller. Repeating a save after a lost answer doesn't add a second one.
+
+**Archive** in the caller's menu asks first, and says so if unsaved changes would be lost. The
+caller then leaves the list and the count. This can't be undone, but its versions stay stored.
+
 ### Overview
 
 The header names the live revision, says **Nothing is live yet** when no community is enabled,

@@ -45,7 +45,7 @@ data. Paths below are under `code/management/`, except those that start with `co
 
 ## Phase 4: US3 — add and archive callers
 
-- [ ] T004 [US3] Add and archive callers (FR-003, FR-010, FR-012, FR-015, SC-001, SC-004).
+- [X] T004 [US3] Add and archive callers (FR-003, FR-010, FR-012, FR-015, SC-001, SC-004).
   - Tests first, in `tests/unit/test_callers_state.py`: a new caller starts with only the fitting judges whose gate is on, or with none; it is stored only by its first save, and a retry after a lost answer doesn't add a second one; **New caller** asks first when there is unsaved text; a tester can't open a new caller; an archived caller leaves the list and the count, and its question says that unsaved changes are lost.
   - Add **New caller** with the values in [data-model.md](data-model.md#values-of-a-caller), and **Archive** with its question, to `management_app/state/callers.py` and `management_app/pages/callers.py`.
   - Docs (FR-019): adding and archiving in `docs/management-frontend.md`.

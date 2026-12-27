@@ -8,9 +8,15 @@ from management_app.components.control_fields import field, text_input, textarea
 from management_app.components.control_selection import Choice, segmented, stepper
 from management_app.components.controls import button, chip
 from management_app.components.display import card, facts, section_label
-from management_app.components.evaluation_page import refused
+from management_app.components.evaluation_page import archive_menu, refused
 from management_app.components.icons import icon
-from management_app.state.callers import CHANNELS, CURRENT_BUTTON, MOST_CRITERIA, CallersState
+from management_app.state.callers import (
+    CHANNELS,
+    CURRENT_BUTTON,
+    MENU_LABEL,
+    MOST_CRITERIA,
+    CallersState,
+)
 from management_app.theme import var
 
 STACK = {"display": "grid", "grid_template_columns": "minmax(0, 1fr)", "gap": var("sp-14")}
@@ -94,8 +100,10 @@ def _reading() -> rx.Component:
 
 
 def _problem(key: str | rx.Var[str]) -> rx.Var[str]:
+    """What is wrong with a field. A new caller doesn't start with complaints."""
     problems = cast(Any, CallersState.problems)
-    return cast(rx.Var[str], rx.cond(problems.contains(key), problems[key], "").to(str))
+    shown = CallersState.dirty & problems.contains(key)
+    return cast(rx.Var[str], rx.cond(shown, problems[key], "").to(str))
 
 
 def _text(name: str, label: str) -> rx.Component:
@@ -248,6 +256,7 @@ def _scoring() -> rx.Component:
                             judge["id"].to(str), ~judge["chosen"].to(bool)
                         ),
                         class_name="allegro-control allegro-segment",
+                        flex_wrap="wrap",
                     ),
                 ),
                 role="group",
@@ -335,13 +344,26 @@ def _editing() -> rx.Component:
 
 
 def caller_editor() -> rx.Component:
+    stored = cast(rx.Var[bool], CallersState.version > 0)
+    name = cast(Any, CallersState.saved)["name"].to(str)
     return cast(
         rx.Component,
         rx.el.section(
             card(
                 rx.cond(CallersState.can_edit, _editing(), _reading()),
-                title=cast(Any, CallersState.saved)["name"].to(str),
-                subtext=f"{CallersState.channel} · Version {CallersState.version}",
+                title=cast(rx.Var[str], rx.cond(stored, name, "New simulated caller")),
+                subtext=cast(
+                    rx.Var[str],
+                    rx.cond(
+                        stored,
+                        f"{CallersState.channel} · Version {CallersState.version}",
+                        "Not stored yet",
+                    ),
+                ),
+                right=rx.cond(
+                    CallersState.can_edit & stored,
+                    archive_menu(MENU_LABEL, cast(Any, CallersState.ask_archive)),
+                ),
             ),
             aria_label="Simulated caller",
             min_width="0",

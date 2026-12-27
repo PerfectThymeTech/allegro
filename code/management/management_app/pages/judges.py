@@ -18,9 +18,14 @@ from management_app.components.display import (
     section_label,
     selectable_row,
 )
-from management_app.components.evaluation_page import CountProbe, LeaveQuestion, ask, refused
+from management_app.components.evaluation_page import (
+    CountProbe,
+    LeaveQuestion,
+    archive_menu,
+    ask,
+    refused,
+)
 from management_app.components.frame import page_content
-from management_app.components.icons import icon
 from management_app.components.judge_try import judge_try
 from management_app.components.states import empty_state, inline_notice
 from management_app.state.judges import (
@@ -421,25 +426,6 @@ def _new_judge() -> rx.Component:
     )
 
 
-def _menu() -> rx.Component:
-    return cast(
-        rx.Component,
-        rx.dropdown_menu.root(
-            rx.dropdown_menu.trigger(
-                rx.icon_button(
-                    icon("i-more", size=14),
-                    aria_label=MENU_LABEL,
-                    variant="ghost",
-                    color_scheme="gray",
-                )
-            ),
-            rx.dropdown_menu.content(
-                rx.dropdown_menu.item("Archive", on_select=cast(Any, JudgesState.ask_archive))
-            ),
-        ),
-    )
-
-
 def _starting(label: str) -> rx.Component:
     return button(
         label,
@@ -488,7 +474,10 @@ def _detail() -> rx.Component:
                 subtext=f"{texts['type'].to(str)} · Version {JudgesState.version}",
                 right=rx.el.div(
                     _effect(judge["gate"].to(bool)),
-                    rx.cond(JudgesState.can_edit, _menu()),
+                    rx.cond(
+                        JudgesState.can_edit,
+                        archive_menu(MENU_LABEL, cast(Any, JudgesState.ask_archive)),
+                    ),
                     display="flex",
                     align_items="center",
                     gap=var("sp-14"),

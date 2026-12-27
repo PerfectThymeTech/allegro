@@ -373,3 +373,63 @@ def test_someone_else_in_the_same_tab_does_not_get_the_typed_text(library):
     page._owner = "someone-else"
     library.visit(page, CARD_ID)
     assert not page.dirty and page.draft == CALLER
+
+
+def new_caller(page) -> None:
+    for name in ("name", "summary", "instructions"):
+        page.write(name, f"Made-up {name}", 1, page.reset_id)
+    page.write_criterion(0, page.criteria_id, "It works.")
+
+
+def test_a_new_caller_starts_with_the_fitting_gates_and_is_stored_by_its_first_save(library):
+    voice_gate = f"judge-{9:032x}"
+    library.store(voice_gate, HANDOVER_JUDGE | {"gate": True, "channels": "voice"})
+    page = library.page(EDITOR, link="new")
+    assert page.draft["judges"] == [GATE_ID] and page.version == 0 and not page.dirty
+    new_caller(page)
+    assert page.problems == {} and page.selected not in library.control.documents
+    library.follow(page, run(page.save()))
+    assert page.message == "Version 1 of Made-up name is stored."
+    assert (page.version, page.dirty, page.count) == (1, False, "3")
+    assert library.stored(page.selected, 1)["limits"] == {"minutes": 5, "turns": 20}
+
+
+def test_a_new_caller_has_no_judge_when_none_can_block_a_release(library):
+    library.archive(GATE_ID)
+    page = library.page(EDITOR, link="new")
+    assert page.draft["judges"] == [] and "judges" in page.problems
+
+
+def test_a_second_try_after_a_lost_answer_adds_no_second_caller(library, monkeypatch):
+    page = library.page(EDITOR, link="new")
+    new_caller(page)
+    with monkeypatch.context() as patch:
+        lose_the_answer(library, patch, stored=False)
+        run(page.save())
+    item_id = page.selected
+    assert page.outdated and page.dirty and len(page.rows) == 2
+    library.follow(page, run(page.save()))
+    assert page.selected == item_id and len(page.rows) == 3
+
+
+def test_a_new_caller_only_replaces_unsaved_text_after_a_question(library):
+    page = library.page(EDITOR, link=CARD_ID)
+    typed(page)
+    assert page.select("new") is None and page.question == "select"
+    library.follow(page, run(page.discard()))
+    assert page.version == 0 and page.selected not in (CARD_ID, "")
+
+
+def test_a_tester_cannot_open_a_new_caller(library):
+    page = library.page(TESTER, link="new")
+    assert page.unknown_link and not page.selected
+
+
+def test_an_archived_caller_leaves_the_list_and_the_count(library):
+    page = library.page(EDITOR, link=CARD_ID)
+    typed(page)
+    page.ask_archive()
+    library.follow(page, run(page.archive()))
+    assert page.message == "Made-up lost card is archived." and page.count == "1"
+    assert [row["id"] for row in page.rows] == [HOTEL_ID] and not page.dirty
+    assert library.control.documents[CARD_ID]["archived"] and library.stored(CARD_ID, 1) == CALLER
