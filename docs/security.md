@@ -647,7 +647,8 @@ authorization is required; this change grants no live access or rollout.
 ### Tests of a draft or an earlier revision
 
 Test Lab can run one test session on the editor's own draft or on an earlier revision (see
-[Test of a draft](architecture.md#test-of-a-draft)). Both stay off with Console v2, and drafts also
+[Test of a draft](architecture.md#test-of-a-draft)). Both stay off with Console v2, together with the
+endpoint that gives the runtime their content, and drafts also
 until [#298](https://github.com/PerfectThymeTech/allegro/issues/298). The independent reviews are due
 in [#299](https://github.com/PerfectThymeTech/allegro/issues/299) and #298 before either is switched
 on.

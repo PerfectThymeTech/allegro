@@ -1000,10 +1000,13 @@ or tester alone when `TESTER_ONLY_TESTS` permits it.
   applies to your own text and voice tests until you change it or leave or reload the
   page. Callers keep the live revision. An earlier revision must pass today's checks. If it
   doesn't, or can't be read, no test starts and the page says so; the live revision never
-  takes its place. A test uses only tools that both the tested and the live revision allow
-  and that aren't blocked. The page names a tool that live no longer allows before you
-  start. During a session, **Restart** ends it and starts the next one on the new revision;
-  a voice session needs a press of the mic. **Cancel** keeps both.
+  takes its place. A text test that is refused after its start ends; use **New session**
+  to try again. While the list can't be read, the button is disabled and says why. Your
+  choice stays, and **Retry** reads the list again. A test uses only tools that both the
+  tested and the live revision allow and that aren't blocked. The page names a tool that
+  live no longer allows before you start. During a session, **Restart** ends it and starts
+  the next one on the new revision; a voice session needs a press of the mic. **Cancel**
+  keeps both.
 - **My draft:** In a host with drafts, editors who have one also see **My draft** with its
   number of changes; nobody sees another person's. A test uses the draft as last saved. It
   must pass the same checks as a publish. The page says when the draft is behind the live

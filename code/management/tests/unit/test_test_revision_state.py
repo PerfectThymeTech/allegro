@@ -180,10 +180,28 @@ def test_a_failed_read_never_falls_back_to_live(shown, store):
     for broken in ("list", "content", "active"):
         store.broken = {broken}
         assert (shown().tested, state.revision_name) == (first, "R1")
-        assert state.revision_disabled == "" and len(state.revisions) == 2
+        # The known rows stay, but without a list that can be read nobody picks from them.
+        unlisted = "" if broken == "content" else "Revisions can't be read. Tests use R1."
+        assert state.revision_disabled == unlisted and len(state.revisions) == 2
         assert ("live revision isn't used instead" in state.revision_problem) is (broken != "list")
+        store.broken = set()
+        assert shown().revision_problem == state.revision_disabled == ""
+    assert state.tested == first
+
+
+def test_show_more_that_fails_keeps_the_choice_until_the_list_is_read_again(shown, store):
+    for _ in range(23):
+        store.publish()
+    state = shown()
+    picked = state.revisions[1]["id"]
+    state.pick_revision(picked)
+    state.pick_revision(":more")
+    store.broken = {"list"}
+    assert shown().revision_disabled == "Revisions can't be read. Tests use R22."
+    assert (state.tested, len(state.revisions)) == (picked, 21)
     store.broken = set()
-    assert shown().revision_problem == ""
+    assert shown().revision_disabled == ""
+    assert (state.tested, len(state.revisions)) == (picked, 23)
 
 
 def test_only_an_editor_reads_why_a_revision_fails_todays_checks(shown, store, monkeypatch):

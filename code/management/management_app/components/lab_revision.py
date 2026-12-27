@@ -1,15 +1,16 @@
 """Revision choice of the Test Lab header, and what the page says before a test on it."""
 
-from typing import cast
+from typing import Any, cast
 
 import reflex as rx
 
-from management_app.components.controls import chip
+from management_app.components.controls import button, chip
 from management_app.components.icons import icon
 from management_app.components.lab_voice import TRIGGER_STYLE
 from management_app.components.states import inline_notice
 from management_app.components.time_display import time_display
 from management_app.state.test_revision import MORE, RevisionRow
+from management_app.state.test_session import CHOICE
 from management_app.state.test_session import TestSessionState as Session
 from management_app.theme import var
 
@@ -97,6 +98,17 @@ def revision_picker() -> rx.Component:
                 color=var("fg-muted"),
                 font_size=var("fs-12"),
             ),
+            rx.cond(
+                Session.unlisted,
+                button(
+                    "Retry", size="sm", on_click=cast(Any, [rx.set_focus(CHOICE), Session.load])
+                ),
+            ),
+            id=CHOICE,
+            role="group",
+            aria_label="Revision choice",
+            aria_describedby="test-revision-reason",
+            tab_index=-1,
             display="flex",
             flex_wrap="wrap",
             align_items="center",

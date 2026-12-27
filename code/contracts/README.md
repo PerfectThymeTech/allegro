@@ -52,8 +52,8 @@ The independent health contract above stays at its existing version.
 
 Authenticated managers use `GET/PUT /v2/configuration`. Workloads use the separate bearer-only
 `GET /v2/runtime/configuration`; manager cookies do not grant runtime access. The runtime also
-reads the content that a signed test permit names, from `GET /v2/runtime/test-revisions/{id}`,
-with the same identity and the same document shape. Removed v1
+reads the content that a signed test permit names, from `GET /v2/runtime/test-revisions/{id}`
+(only with Console v2), with the same identity and the same document shape. Removed v1
 configuration paths are not aliases. Existing capability/revocation APIs remain v1. A bootstrap
 contains protected roles only, not a fabricated business community or permission to converse.
 

@@ -8,7 +8,7 @@ page's state alone, so they never reach the configuration, another session or a 
 import asyncio
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
-from typing import Any, NamedTuple, TypedDict, cast
+from typing import Any, Final, NamedTuple, TypedDict, cast
 
 import reflex as rx
 from fastapi import FastAPI
@@ -168,6 +168,9 @@ def voice_groups(cards: list[dict[str, Any]]) -> list[VoiceGroup]:
         )
     return [VoiceGroup(language=language, voices=voices) for language, voices in groups.items()]
 
+
+# The place around the revision button, for the focus while the button or Retry can't have it.
+CHOICE: Final = "test-revision"
 
 # Radix opens a list on this key; a click opens it only after a pointer press.
 REOPEN = """(() => {
@@ -344,6 +347,8 @@ class TestSessionState(TestConsoleState):
     copy_message: str = ""
     revisions: list[RevisionRow] = []
     more_revisions: bool = False
+    # The last read of the list failed. Rows from an earlier one stay, but none can be picked.
+    unlisted: bool = False
     # The revision the person picked, or nothing for whichever is live when a test starts.
     tested: str = ""
     tested_name: str = ""
@@ -358,7 +363,6 @@ class TestSessionState(TestConsoleState):
     restart_revision: str = ""
     _live: str = ""
     _count: int = PAGE_SIZE
-    _unlisted: bool = False
     # The list closes on "Show more", so the page opens it again with the longer list.
     _reopen: bool = False
     _pending: str = ""
@@ -456,8 +460,8 @@ class TestSessionState(TestConsoleState):
             return "The session is starting. Change the revision when it is live."
         if self.status in {"stopping", "cleanup_pending"}:
             return "The session is stopping. Change the revision when it has ended."
-        if self._unlisted and not self.revisions:
-            return "Revisions can't be read. Tests use the live revision."
+        if self.unlisted:
+            return f"Revisions can't be read. Tests use {self.tested_name or 'the live revision'}."
         return "" if self.revisions else "Reading the revisions…"
 
     @rx.var
@@ -504,7 +508,7 @@ class TestSessionState(TestConsoleState):
             if not view.editor:
                 self.revisions = [row | {"title": ""} for row in self.revisions]
         # A failed read keeps the list and the choice, because a test never falls back to live.
-        self._unlisted = view.revisions is None
+        self.unlisted = view.revisions is None
         drafts = [view.draft] if view.draft is not None else []
         if view.draft_unread:
             drafts = [row for row in self.revisions if row["id"] == DRAFT]
@@ -595,7 +599,11 @@ class TestSessionState(TestConsoleState):
             else:
                 self._apply(view)
             reopen, self._reopen = self._reopen, False
-        return rx.call_script(REOPEN) if reopen else None
+            unlisted = self.unlisted
+        if not reopen:
+            return None
+        # The disabled button can't keep the focus.
+        return rx.set_focus(CHOICE) if unlisted else rx.call_script(REOPEN)
 
     @rx.event
     def follow(self) -> EventSpec | None:

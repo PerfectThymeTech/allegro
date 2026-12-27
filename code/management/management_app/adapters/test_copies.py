@@ -103,17 +103,21 @@ class DraftCopies:
             raise ValueError("invalid_test_copy")
         return stored
 
-    async def read(self, identifier: str) -> Document | None:
-        """The verified content, or None once it is gone or expired; a changed copy raises."""
+    async def _unexpired(self, identifier: str) -> StoredCopy | None:
         stored = await self._stored(identifier)
         if stored is None or stored.expiresAt.timestamp() <= self._drafts.clock():
             return None
-        return verified_revision(stored.revision)
+        return stored
+
+    async def read(self, identifier: str) -> Document | None:
+        """The verified content, or None once it is gone or expired; a changed copy raises."""
+        stored = await self._unexpired(identifier)
+        return verified_revision(stored.revision) if stored is not None else None
 
     async def mine(self, session: str, identifier: str) -> StoredCopy | None:
         """A copy of the caller's own draft, because the browser reports which one a test uses."""
         scope = self.require(session)
-        stored = await self._stored(identifier)
+        stored = await self._unexpired(identifier)
         self._access.recheck(scope)
         owners = owner_key(scope), namespace(scope)
         return stored if stored and (stored.owner, stored.namespace) == owners else None

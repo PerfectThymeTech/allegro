@@ -1159,7 +1159,12 @@ made, so the page can say early what is wrong; the ticket request checks it agai
 decides. `limited_tools` in `services/test_revisions.py` names the tools that the tested
 revision allows an agent and the live one doesn't. The browser sends the chosen id with
 each ticket. Without a choice it sends none, and the test uses the live revision. A start
-that fails with a choice says that the live revision wasn't used instead.
+that fails with a choice says that the live revision wasn't used instead. A text test
+is ready before the runtime reads the revision for its greeting. If that first request
+fails, the relay ends the session, and the person starts a new one.
+
+If the last read of the list failed, also after **Show more**, the button is disabled and
+says why, even if older rows are known. The choice stays, and **Retry** reads the list again.
 
 In a host with drafts, `LabServices.copies` adds the editor's own draft as the first
 entry, with `:draft` as its value. The ticket request then only says that it wants the
@@ -1205,7 +1210,8 @@ text outside the announcements, so they don't interrupt a reply being read. See 
 Console v2 asks for the timing in every test, so it needs a runtime that knows the
 `turnTiming` setting (#125). An older runtime refuses the test with
 `settings_not_supported`. Deploy the runtime before switching v2 on, and switch v2 off
-before going back to an older runtime.
+before going back to an older runtime. The endpoint that gives the runtime the content of
+a tested revision exists only with v2; with v2 off it answers 404.
 
 The **Trace** tab is `components/lab_trace.py`, filled by `components/lab_trace_js.py` in
 the browser. It shows the last ended turn: text or voice, the agents it passed through,

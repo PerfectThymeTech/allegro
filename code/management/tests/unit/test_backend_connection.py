@@ -310,6 +310,23 @@ def test_a_text_test_shows_the_welcome_agent_and_idle_time_of_the_tested_revisio
     assert idle - started == timedelta(seconds=45)
 
 
+@pytest.mark.parametrize("named", [None, "revision-3"])
+def test_only_a_test_of_a_named_revision_ends_when_its_opening_fails(named):
+    async def refused(request):
+        raise httpx.ConnectError("synthetic")
+
+    async def handler(request):
+        return greeting_reply(text="Synthetic answer")
+
+    browser, requests, _ = run_text_session(handler, ["Hello"], opening=refused, named=named)
+    error = next(message for message in browser.displayed if message["type"] == "error")
+    assert error["code"] == "upstream_unavailable"
+    assert error["cleanupStatus"] == ("active" if named is None else "complete")
+    assert len(requests) == (1 if named is None else 0)
+    assert browser.displayed[-1]["type"] == ("ended" if named is None else "error")
+    assert browser.closed == (1000, "stopped")
+
+
 @pytest.mark.parametrize("steps", range(8))
 def test_text_session_teardown_keeps_a_server_cancel_that_lands_during_it(steps):
     import anyio

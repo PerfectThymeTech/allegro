@@ -981,8 +981,23 @@ def test_lab_lists_more_revisions_and_says_when_one_cannot_be_tested(
     message = page.get_by_label("Message", exact=True)
     notes = page.locator("#test-revision-notes")
     expect(notes).to_have_text("")
+    # A longer list that can't be read closes the choice until Retry has read it.
+    unread = {"path": "revision-list", "fail": True}
+    with api_client(lab_host, "frame-one") as client:
+        client.get("/_test/fault", params=unread).raise_for_status()
     pick_revision(page, "Show more")
-    page.get_by_role("option", name=re.compile(rf"^{old}\b")).press("Enter")
+    reason = page.locator("#test-revision-reason")
+    expect(reason).to_have_text("Revisions can't be read. Tests use the live revision.")
+    expect(choice).to_be_disabled()
+    group = page.get_by_role("group", name="Revision choice")
+    expect(group).to_be_focused()
+    with api_client(lab_host, "frame-one") as client:
+        client.get("/_test/fault", params=unread | {"fail": False}).raise_for_status()
+    group.get_by_role("button", name="Retry").press("Enter")
+    expect(choice).to_be_enabled()
+    expect(reason).to_be_empty()
+    expect(group).to_be_focused()
+    pick_revision(page, old)
     expect(choice).to_have_accessible_name(f"Revision: {old}")
     expect(notes).to_have_text(
         "Public lookup can't run in this test for agents that may not use it live."
@@ -996,9 +1011,18 @@ def test_lab_lists_more_revisions_and_says_when_one_cannot_be_tested(
     expect(page.locator("#test-error-hint")).to_contain_text("live revision wasn't used instead")
     expect(choice).to_have_accessible_name(f"Revision: {old}")
     expect(page.locator("#test-messages")).not_to_contain_text("Synthetic shared reply")
-    # Nothing but the failed read was in the way.
+    expect(page.locator("#test-status")).to_have_text("Failed")
+    expect(message).not_to_be_editable()
+    # Nothing but the failed read was in the way, and a new start reads the revision again.
     with api_client(lab_host, "frame-one") as client:
         client.get("/_test/fault", params=fault | {"fail": False}).raise_for_status()
+    page.get_by_role("button", name="New session").press("Enter")
+    dialog = page.get_by_role("dialog")
+    dialog.get_by_role("radio", name="Text").check()
+    with page.expect_request("**/v1/console/tickets") as ticket:
+        dialog.get_by_role("button", name="Start").click()
+    assert ticket.value.post_data_json["revision"]["revisionId"] == earlier["id"]
+    expect(page.locator("#test-status")).to_have_text("Live")
     say(page, "Readable")
     expect(page.locator("#test-error-hint")).to_be_empty()
 

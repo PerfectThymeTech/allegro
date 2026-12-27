@@ -394,6 +394,7 @@ async def fixture_fault(
         "overview-names",
         "conversations",
         "conversations-number",
+        "revision-list",
     }
     # Past the ten seconds after which the pages give up.
     if not (path in known or path.startswith(FAULTY_PREFIXES)) or not 0 <= delay <= 12:
@@ -517,6 +518,12 @@ async def overview_revision():
     return publication[0] | {"communities": disabled}, publication[1]
 
 
+async def lab_revision_list(**page):
+    if faults.get("revision-list", {}).get("fail"):
+        raise RuntimeError("fixture_failure")
+    return await repository.list_revisions(**page)
+
+
 def made_up_evaluation():
     return EvaluationService(EvaluationStore(ControlDouble(), AuditDouble()), validator.detector)
 
@@ -578,7 +585,7 @@ if registry.v2:
         test_role=test_role,
         read_active=repository.read_active,
         read_revision=repository.read_revision,
-        list_revisions=repository.list_revisions,
+        list_revisions=lab_revision_list,
         validator=repository.validator,
         fetch_status=lambda: fixture_status(),
         copies=copies,

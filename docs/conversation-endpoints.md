@@ -74,11 +74,12 @@ sequenceDiagram
   `upstream_unavailable`; the live revision never takes its place. The session's content isn't
   cached, so other sessions keep the live revision. `null`, another shape or `revision` together
   with `origin` makes the permit invalid, and a request that carries `revision` itself is refused.
-  The management endpoint accepts only the runtime's identity, takes no parameters or body, and
-  answers like `GET /v2/runtime/configuration` but with `Cache-Control: no-store`. The id names a
-  published revision or the [frozen copy of a draft](architecture.md#test-of-a-draft). Any other id
-  and an expired copy are `404 test_revision_not_found`; an unreadable or invalid revision is 503
-  and a slow store 504. Traces name the route, never the id.
+  The management endpoint exists only with Console v2. It accepts only the runtime's identity,
+  takes no parameters or body, and answers like `GET /v2/runtime/configuration` but with
+  `Cache-Control: no-store`. The id names a published revision or the
+  [frozen copy of a draft](architecture.md#test-of-a-draft). Any other id and an expired copy are
+  `404 test_revision_not_found`; an unreadable or invalid revision is 503 and a slow store 504.
+  Traces name the route, never the id.
 - **Slots.** Each text request and each voice session takes one admission slot, and a manager has
   at most one in flight. The slot is released only after cleanup has been verified, so a refused
   or failed request never leaves capacity occupied. When all slots are in use the next request

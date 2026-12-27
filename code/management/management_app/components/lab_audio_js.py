@@ -422,12 +422,9 @@ const createLabEngine = (events, authorized = null) =>
         for (const body of this.completed.values()) this.announce(body);
         // The shared engine also counts the greeting as the answer to a waiting message.
         if (this.mode !== "text" || this.terminal) return;
-        const {type, code, generation} = JSON.parse(raw);
+        const {type, generation} = JSON.parse(raw);
         if (["text.completed", "error"].includes(type) &&
             generation === this.snapshot.generation) this.turns.ended();
-        // A text session reads the chosen revision with its first message.
-        if (type === "error" && code !== "capacity_unavailable" && this.revisionAsked &&
-            !this.snapshot.conversationId) this.write("error-hint", UNTESTED);
     }
 
     timing(timing) { this.turns.receive(timing); }
@@ -466,7 +463,8 @@ const createLabEngine = (events, authorized = null) =>
         // The shared renderer skips the reason when the thread has no room for it.
         if (this.keepThread && SERVER_ENDS[code] && this.rowCount === rowsBeforeEnd)
             this.write("error-hint", SERVER_ENDS[code]);
-        if (this.revisionAsked && !this.snapshot.sessionId &&
+        // A text session is ready before the runtime has read the revision for its greeting.
+        if (this.revisionAsked && !this.snapshot.conversationId &&
             code !== "stopped" && code !== "manager_busy")
             this.write("error-hint", UNTESTED + (cleanupStatus === "complete" ? "" :
                 " Cleanup not confirmed. Reload before trying again."));

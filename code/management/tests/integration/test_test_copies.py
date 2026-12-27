@@ -261,8 +261,13 @@ def test_a_changed_or_expired_copy_is_not_read(lab):
     lab.env.container.items[identifier] = intact
     assert asyncio.run(lab.content.content(identifier))
     # No session came. Reads stop at the deadline, also before the storage has cleaned up.
-    lab.env.advance(timedelta(minutes=15).total_seconds())
+    lab.env.advance(timedelta(minutes=14).total_seconds())
+    editor = lab.signed_in()
+    assert asyncio.run(lab.copies.mine(lab.digest(editor), identifier))
+    lab.env.advance(timedelta(minutes=1).total_seconds())
     assert asyncio.run(lab.content.content(identifier)) is None
+    assert asyncio.run(lab.copies.mine(lab.digest(editor), identifier)) is None
+    assert lab.stored() == [identifier]
 
 
 def test_a_missing_audit_record_leaves_no_copy(lab):

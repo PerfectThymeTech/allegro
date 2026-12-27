@@ -640,13 +640,14 @@ async def compose_management(
                     repository=repository, identity=runtime_identity, telemetry=telemetry
                 )
             )
-            api.include_router(
-                named_revision_router(
-                    revisions=NamedRevisions(repository),
-                    identity=runtime_identity,
-                    telemetry=telemetry,
+            if registry.v2:
+                api.include_router(
+                    named_revision_router(
+                        revisions=NamedRevisions(repository),
+                        identity=runtime_identity,
+                        telemetry=telemetry,
+                    )
                 )
-            )
             api.include_router(
                 capability_router(
                     gateway=gateway,
