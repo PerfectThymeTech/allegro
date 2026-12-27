@@ -1,107 +1,42 @@
 ---
 feature: 169-quality-page
-gate: clarify
-round: 1
-status: answered
-presentation_id: P169-C1
+gate: analyze
+round: 2
+status: open
 ---
 
-# Open questions: clarify round 1
+# Implementation approval
 
-Four decisions about runs on a draft need a person. Answer in one pull request comment that starts with `@copilot`, for example:
+The analysis took two passes, and the last one found nothing left to fix. Answer in one pull request
+comment, for example `@copilot Q12: A`. The answered first round is in
+[`ac305dc`](https://github.com/PerfectThymeTech/allegro/blob/ac305dc/specs/169-quality-page/questions.md).
 
-`@copilot P169-C1 Q1: A, Q2: yes, Q3: A, Q4: B`
+## Q12: Implementation approval
 
-`Q2: yes` or `Q2: recommended` accepts the recommendation. You can also write a different answer of at most five words. Questions you leave out stay open. In a live agent session, answer in chat.
+**Question:** Do you approve the spec, plan and tasks at `d3e10d9` for implementation, and defer two independent reviews to #273: the security review of the frozen copy, the permit and the owner rule, and the privacy review of the stored conversations with drafts? Approving also confirms these agent decisions: Q5: during a run on someone's draft, other editors learn only that another Quality run is going on (Q2 needs a reason, Q1 keeps the rest private); Q6: without the evaluation setting the page says that it isn't set up here (as the other evaluation pages do); Q7: the Conversations page leaves out conversations of runs on drafts for everyone, the owner too, and only its total still counts them (the record doesn't say who started the run); Q8: the live app offers only the live version until it has drafts (#347 gives it none); Q9: Test Lab's draft check also returns the named problems and takes the life of the copy (one check for both pages); Q10: the copy is deleted only after the run ended, and a failed deletion is tried again (a run never loses its copy); Q11: with an unreadable copy a new conversation waits, a running one is an error, and the run stops if none can start (these are the engine's rules); Look: one page with the banner, two cards and the failed conversations, and the transcript opens in a dialog.
 
-Presentation **P169-C1**, for the spec at [`bd348ff`](https://github.com/PerfectThymeTech/allegro/blob/bd348ff6f2d20876d2b95c0fb035a5d2664543bc/specs/169-quality-page/spec.md):
+Why it matters:
 
-```json
-{"gate": "clarify", "revision": "commit:bd348ff6f2d20876d2b95c0fb035a5d2664543bc", "presentation_id": "P169-C1", "ready_ids": ["Q1", "Q2", "Q3", "Q4"], "prior_ids": []}
-```
+- **Drafts work only in the test host for now.** The live app has no drafts yet, so after this change
+  its Quality page can only run the live version. Runs on drafts are built and tested, and start to work
+  there when the live app gets drafts.
+- **After publishing Draft R14, R14 is "Not run"** until someone runs it again. Showing the draft's
+  result on Releases is #465.
+- **One run at a time:** while a Quality run goes on, the Simulated callers page can't start one, and the
+  other way around. With 200 conversations, three at once, that can take a while.
+- **Three findings rated HIGH were settled without asking you.** Your answers already directed them: the
+  Conversations page and one read of the Simulated callers page would have shown others a run on a draft
+  (Q1), and the check for a second run would have missed Quality runs (Q2). Only Q7 had a choice in it.
+  The [ledger](gates.md) lists all ten findings.
+- **Order:** code starts only once #457 is on `main`. Later the runtime is deployed before the console,
+  because an older runtime refuses the new permit. An older console can't list Quality runs.
+- **Until both reviews are recorded in #273,** nobody may switch the evaluation setting on or grant
+  access to its containers in an environment. No environment has it today.
 
-## Ready
-
-## Q1: Who sees a draft's result
-
-**Question:** Who can see the result and the conversations of a run on a draft, and cancel that run? (FR-013, FR-017, FR-019)
-
-Why it matters: The issue lets testers read results. But in the Test Lab a draft is only for its owner, and testers don't even learn that one exists (#347). The transcripts show what an unpublished draft says.
-
-**Recommended:** Option A: a draft stays with its owner everywhere, as in the Test Lab. The downside: a colleague who should approve the draft (#355) can't look at its result here.
-
-| Option | Description |
-| --- | --- |
-| A | Only the owner of the draft. Everyone else, testers included, sees the result of the live version |
-| B | All editors can see it and cancel. Testers see only the live version |
-| C | All editors and testers can see it, and all editors can cancel |
-| Short | Provide a different short answer (at most 5 words) |
-
-Depends on: none. Covers: [FR-013, FR-017, FR-019](spec.md#functional-requirements).
-Scope, premises and consequences: Runs on a draft. The server enforces it, also in the Judges page's list of stored conversations. Results of the live version stay readable for editors and testers, and every editor can cancel those runs.
-
-## Q2: Runs at the same time
-
-**Question:** May a Quality run wait or go on while there is another run with callers, for example from the Simulated callers page or on a colleague's draft? (FR-008)
-
-Why it matters: The issue refuses a second run only for the same draft or version. But #167 allows just one run with callers at a time for everyone, and its page shows the newest one as Latest run. With that rule, one long run blocks every colleague.
-
-**Recommended:** Option A: this is what the issue asks for, and the existing queue already puts runs one after the other. The Simulated callers page then has to tell its own runs from Quality runs.
+**Recommended:** Option A: the design is checked against the code of #457, and nothing runs in any environment before #273.
 
 | Option | Description |
 | --- | --- |
-| A | Yes. Only a second Quality run for the same draft or version is refused; others wait in the queue. The Simulated callers page keeps showing only its own runs |
-| B | No. Only one run with callers at a time for everyone, and the page says that another one is going on. Quality runs on the live version also show as Latest run there |
-| Short | Provide a different short answer (at most 5 words) |
-
-Depends on: none. Covers: [FR-008](spec.md#functional-requirements).
-Scope, premises and consequences: All runs with callers. The queue stays at one active and five waiting runs, and three conversations at a time. With A more runs can be started, which can cost more.
-
-## Q3: New live version during a draft run
-
-**Question:** What should a run on a draft do when another version goes live before it ends? (FR-009)
-
-Why it matters: A run on the live version stops then, because its result would be about an old version. A draft's frozen copy doesn't change, but the live version decides which tools a draft may use in a test.
-
-**Recommended:** Option A: the result is about the draft's content, which is still the same, and a colleague's publish doesn't waste a long run. If the new version allows other tools, the last conversations can differ from the first ones.
-
-| Option | Description |
-| --- | --- |
-| A | It goes on with its frozen copy, and the result counts |
-| B | It stops, like a run on the live version, and the draft is "Not run" |
-| C | It goes on, but the result is "Out of date" |
-| Short | Provide a different short answer (at most 5 words) |
-
-Depends on: none. Covers: [FR-009](spec.md#functional-requirements).
-Scope, premises and consequences: Runs on a draft. Changing the draft itself, for example to bring it up to the new version, still makes the result out of date.
-
-## Q4: How long a run's copy is kept
-
-**Question:** How long may the frozen copy of a run exist? (FR-005)
-
-Why it matters: Copies for the Test Lab expire after 15 minutes at the latest (#347). A run of 200 conversations, three at a time, can take hours, and it may wait behind other runs first. So the short limit can't stay for runs.
-
-**Recommended:** Option A: the run can finish, the copy is gone right after it, and the fixed limit also holds after a crash. The downside: an unpublished draft is stored for longer than today.
-
-| Option | Description |
-| --- | --- |
-| A | Until the run ends, and never longer than 24 hours. A run that isn't through by then stops |
-| B | Until the run ends, and never longer than 4 hours. Large runs or a long queue can then stop early |
-| C | 15 minutes, as today. Longer runs stop, so only small ones can finish |
-| Short | Provide a different short answer (at most 5 words) |
-
-Depends on: none. Covers: [FR-005](spec.md#functional-requirements).
-Scope, premises and consequences: Copies made for a run. Only the conversations of this run can use the copy, and it can't be published. Copies for the Test Lab keep their 15 minutes. Part of the security review that goes with this change.
-
-## Blocked
-
-None.
-
-## Settled
-
-Answered in [this comment](https://github.com/PerfectThymeTech/allegro/pull/466#issuecomment-8128383535). Decided by Copilot under the [standing instruction](https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685); not personal decisions of @marvinbuss.
-
-- **Q1**: A. The one place that reads a run checks the owner.
-- **Q2**: B with one change: the Simulated callers page still shows only its own runs, so its **Latest run** never becomes a Quality run.
-- **Q3**: A.
-- **Q4**: A, with one fixed expiry in the storage.
+| A | Approve: start implementation once #457 is on `main`, and defer both reviews to #273 |
+| B | Request changes: describe them, or name an agent decision to overturn |
+| C | Do both reviews first, then start implementation |

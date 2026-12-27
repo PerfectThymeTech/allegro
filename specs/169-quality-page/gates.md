@@ -1,13 +1,13 @@
 ---
 feature: 169-quality-page
 issue: 169
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 1
 plan: done
 tasks: done
-analyze: in-progress
-analyze_passes: 1
+analyze: passed
+analyze_passes: 2
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -63,3 +63,6 @@ as a person's answer or approval.
 - 2026-12-27 — clarify passed again after the findings of analyze pass 1; fresh scan of the changed spec found no remaining questions
 - 2026-12-27 — plan updated with F1 to F10
 - 2026-12-27 — tasks updated: T003 also covers the Conversations page, the shared draft check and the host with drafts; still five tasks
+- 2026-12-27 — analyze pass 2 at d3e10d9, merged with main at eb91d9f: no findings; 30 of 30 requirements have tasks, all fields with rules are cited, no size limit exceeded
+- 2026-12-27 — analyze passed after 2 pass(es); waiting for approval
+- 2026-12-27 — approval question Q12 posted: spec, plan and tasks at d3e10d9, and deferring the security and privacy reviews to #273
