@@ -30,7 +30,7 @@ seen, after checking what is saved.
     "data": {"value": "no", "fact": "Cases and datasets keep the format, limits and versions of #119; the first save creates one ordinary dataset"},
     "access": {"value": "no", "fact": "Editors can already add cases and testers can't; the same role check on the server applies"},
     "security": {"value": "no", "fact": "No new endpoint, role or credential; the turns use the page's existing connection and the checks of the existing save"},
-    "privacy": {"value": "yes", "fact": "What a person said or typed in a test session exists only in their browser today; saving makes it lasting and readable by everyone who can read datasets"},
+    "privacy": {"value": "yes", "fact": "What a person said or typed in a test session is copied into a dataset, where it lasts and everyone who can read datasets can read it"},
     "breaking": {"value": "no", "fact": "Test Lab, conversations and datasets keep working as before, and the default console is unchanged"},
     "destructive": {"value": "no", "fact": "A save adds a version and keeps all earlier ones"},
     "irreversible": {"value": "no", "fact": "A case can be removed in a later version and the change can be reverted; earlier versions keep the text, as for every dataset"}
@@ -152,7 +152,6 @@ As an editor, I know where the case goes and who will read it, and I lose nothin
 - **FR-006**: Both dialogs MUST let the editor pick a dataset and start with "Test Lab saves",
   which the first save creates as a dataset from chats for exploratory use. Simultaneous first
   saves MUST end in one dataset with all cases.
-  [NEEDS CLARIFICATION: what happens after it was renamed or archived]
 - **FR-007**: Both dialogs MUST say that everyone who can read datasets will see the case. They
   MUST NOT save until the editor confirms that it contains no real personal data.
 - **FR-008**: A save MUST add the case to the latest version of the dataset and keep changes that
@@ -187,6 +186,8 @@ As an editor, I know where the case goes and who will read it, and I lose nothin
 - A session can be saved while it runs or after it ended, until a new session replaces it.
 - The expected outcome starts empty. The recorded outcome says what happened, not what should
   have happened.
+- Datasets can't be renamed or archived on the Datasets page (#130 left that out), so "Test Lab
+  saves" keeps its name and stays available.
 - Another dataset that someone named "Test Lab saves" by hand is an ordinary choice in the list.
 - The heading of the conversation detail is "Conversation"; its channel stays next to it.
 - Merging activates nothing. #297 covers the v2 shell and #273 the evaluation setting.
