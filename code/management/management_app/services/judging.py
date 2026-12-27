@@ -8,7 +8,7 @@ conversation text nor a reason is ever logged.
 import asyncio
 import hashlib
 from collections.abc import AsyncIterator, Awaitable, Callable, Iterator
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, contextmanager
 from dataclasses import dataclass
 from datetime import datetime
 from functools import partial
@@ -228,18 +228,19 @@ class Judging:
         judge = self._checked("judge", content)
         began = asyncio.get_running_loop().time()
         self.count_try(actor)
-        async with self.one_try():
-            found = await self.runs.store.run(number)
-            items = found[0].items if found else []
-            if (
-                found is None
-                or not 0 <= position < len(items)
-                or items[position].state != "finished"
-            ):
-                raise EvaluationRefused("not_found")
-            item = items[position]
-            talk = await self.conversation(found[0], item)
-            finding = await self._find(judge, talk, partial(self._ask, item, trying=True))
+        with self._explained():
+            async with asyncio.timeout(TRY_SECONDS):
+                found = await self.runs.store.run(number)
+                items = found[0].items if found else []
+                if (
+                    found is None
+                    or not 0 <= position < len(items)
+                    or items[position].state != "finished"
+                ):
+                    raise EvaluationRefused("not_found")
+                item = items[position]
+                talk = await self.conversation(found[0], item)
+                finding = await self._find(judge, talk, partial(self._ask, item, trying=True))
         return finding, asyncio.get_running_loop().time() - began
 
     async def try_on(self, judge: Content, subject: Subject, conversation_id: str) -> Finding:
@@ -250,9 +251,16 @@ class Judging:
     @asynccontextmanager
     async def one_try(self) -> AsyncIterator[None]:
         """The time that a try has, and why it ended without an answer."""
-        try:
+        with self._explained():
             async with asyncio.timeout(TRY_SECONDS):
                 yield
+
+    @staticmethod
+    @contextmanager
+    def _explained() -> Iterator[None]:
+        """Turns a failed or late answer into the refusal that the page explains."""
+        try:
+            yield
         except TimeoutError:
             raise EvaluationRefused("time_limit") from None
         except JudgeFailed as failure:
