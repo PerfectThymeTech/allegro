@@ -436,7 +436,8 @@ and the typed text on the server, and without the
 [setting](configuration-guide.md#evaluation-storage) the page says that simulated callers aren't set
 up here. What both pages share is in `state/evaluation_page.py` and `components/evaluation_page.py`.
 `components/caller_editor.py` shows and edits one caller, and `components/caller_try.py` lets an
-editor [try it once](#try-one-call).
+editor [try it once](#try-one-call). `components/caller_runs.py` adds the cards that
+[run all of them](#run-all-callers).
 
 A strip above the list explains the steps and names the live revision. That revision is read in the
 background, so a slow or failed answer changes only this step. Without the setting it isn't read.
@@ -487,6 +488,32 @@ conversation, with its limits, model calls and storage.
   the start and who started it. Without an earlier conversation it says so.
 - When all test slots are in use or something fails, the page says so and offers to try again.
   Nothing is repeated by itself. An answer for a caller that is no longer open is dropped.
+
+#### Run all callers
+
+Two cards above the list run every text caller against the live version and show the latest result.
+`components/caller_runs.py` draws them and `state/caller_runs.py` holds them; the evaluation module
+runs and scores the conversations.
+
+- **Run** takes 1 to 10 conversations for each caller. Before the start it shows how many callers and
+  conversations that is, the longest time it should take and how many voice callers are left out.
+  The button is off with a reason when there is no text caller or more than 200 conversations.
+- While a run goes on, the card shows how many conversations are done and the button says **Cancel
+  run**, which asks first. What has finished stays. The run goes on without the page.
+- **Latest run** shows the last run that ended, also while a new one goes on: its number, the tested
+  version, the time, how many conversations passed, and each judge with its pass rate and threshold.
+  Errors, cancelled conversations and those without a verdict are counted beside it.
+- The run says **Passed** or **Failed**, or **No verdict** when no conversation has a judge that can
+  block a release. A cancelled or stopped run has neither. The card notes that the release gate is
+  on the Quality page.
+- Up to three failed conversations are shown with the judge's reason, of different callers first.
+  Each opens its transcript with the result of every judge.
+- Each caller in the list shows how many of its conversations passed in that run.
+- The page reads the cards when it opens and after a caller is saved or archived. It asks again every
+  5 seconds only while it knows of a run that goes on or is still scored, so a run that someone else
+  starts shows after a reload.
+- Testers read everything and see no controls. The server checks the role on each read, start and
+  cancel. When something is refused or fails, the card says so and names the next step.
 
 ### Overview
 
