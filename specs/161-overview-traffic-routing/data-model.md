@@ -63,7 +63,8 @@ ended before that counts only if the Routing agent said goodbye itself."
 | Names can't be read | Ready | "Routing data unavailable", **Retry** |
 
 A result or failure for a range that is no longer selected changes nothing. **Retry** loads all
-four cards. After a range change or **Retry** the announcement is, for example, "Voice and text:
+four cards and first moves focus to its card. If an automatic refresh removes a focused **Retry**,
+its card takes the focus. After a range change or **Retry** the announcement is, for example, "Voice and text:
 peak 101 at 16:00. Where calls go: most to Billing, 41%." It uses the text of the card when there
 is no chart or no row, and is empty after a failure or a refresh.
 
