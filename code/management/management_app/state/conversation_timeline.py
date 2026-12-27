@@ -75,6 +75,11 @@ class Timeline:
     interrupts: int
     tools: int
     entries: list[Entry]
+    # What the conversation did, for the test case that an editor makes of it.
+    agents: str = ""
+    last_agent: str = ""
+    called: str = ""
+    outcome: str = ""
 
 
 def channel_label(record: Mapping[str, Any]) -> str:
@@ -124,6 +129,13 @@ def _event(kind: str, row: Any, names: Names) -> Entry:
     return Entry(time, "Conversation continued" if kind == "reopenOffsetsMs" else "Interrupted")
 
 
+def _path(record: Mapping[str, Any]) -> list[str]:
+    path = [record["entryAgentId"]]
+    path += [row["toAgentId"] for row in record["handovers"] if row["result"] == "applied"]
+    # An incomplete record can lack the last handovers.
+    return path if path[-1] == record["currentAgentId"] else [*path, record["currentAgentId"]]
+
+
 def timeline(record: Mapping[str, Any], names: Names) -> Timeline:
     start = record["startedAt"]
     channel = channel_label(record)
@@ -136,9 +148,9 @@ def timeline(record: Mapping[str, Any], names: Names) -> Timeline:
     ]
     if any((record.get(count) or 0) > len(record.get(k) or []) for k, count in _EVENTS.items()):
         entries.append(Entry("", "Later events weren't recorded", tone="warning"))
-    duration = ""
+    duration, outcome = "", "Still running"
     if record["status"] == "active":
-        entries.append(Entry("", "Still running"))
+        entries.append(Entry("", outcome))
     else:
         duration = _in_words(record["lengthSeconds"])
         started, ended = (datetime.fromisoformat(at) for at in (start, record["endedAt"]))
@@ -149,6 +161,7 @@ def timeline(record: Mapping[str, Any], names: Names) -> Timeline:
         )
         outcome = OUTCOMES.get(record["outcome"], "Other")
         entries.append(Entry(_since(offset), "Ended", outcome))
+    calls = [row for kind, row in rows if kind == "toolCalls"]
     audible = (record.get("latency") or {}).get("audible")
     return Timeline(
         start=start,
@@ -159,4 +172,11 @@ def timeline(record: Mapping[str, Any], names: Names) -> Timeline:
         interrupts=record["interruptCount"],
         tools=record["toolCallCount"],
         entries=entries,
+        agents=" → ".join(names.agent(key) for key in _path(record)),
+        last_agent=names.agent(record["currentAgentId"]),
+        called=", ".join(
+            dict.fromkeys(names.tools.get(row["toolId"], UNKNOWN_TOOL) for row in calls)
+        )
+        or "None",
+        outcome=outcome,
     )

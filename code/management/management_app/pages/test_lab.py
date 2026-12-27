@@ -24,8 +24,10 @@ from management_app.components.lab_trace import turn_trace
 from management_app.components.lab_turns import TURN_ROW_STYLE, turn_samples
 from management_app.components.lab_voice import restart_dialog, voice_picker
 from management_app.components.live_audio import LiveAudio, recording_controls
+from management_app.components.save_case import save_case_dialog, save_case_result
 from management_app.components.states import empty_state, inline_notice
 from management_app.pages.test_console import TEXT_RETENTION_NOTICE, device_control, icon_control
+from management_app.state.save_case import SaveCaseState
 from management_app.state.test_console import TestConsoleState as Console
 from management_app.state.test_replay import Replay
 from management_app.state.test_replay import TestReplayState as Replays
@@ -35,6 +37,12 @@ from management_app.theme import var
 
 # How often a test on a draft looks whether the draft has changed.
 DRAFT_SECONDS = 15
+
+
+def save_case_args(
+    turns: rx.Var[list[str]], agent: rx.Var[str]
+) -> tuple[rx.Var[list[str]], rx.Var[str]]:
+    return (turns, agent)
 
 
 def _replay_args(kind: rx.Var[str], turns: rx.Var[int]) -> tuple[rx.Var[str], rx.Var[int]]:
@@ -47,16 +55,21 @@ class LabAudio(LiveAudio):
     revision: rx.Var[str]
     restarts: rx.Var[int]
     names: rx.Var[AgentNames]
+    savable: rx.Var[bool]
+    on_save_case: rx.EventHandler
     replays: rx.Var[int]
     replay: rx.Var[Replay]
     blocked: rx.Var[dict[str, str]]
 
-    @classmethod
-    def get_event_triggers(cls) -> dict[str, Any]:
-        return super().get_event_triggers() | {"on_replay": _replay_args}
-
     def add_custom_code(self) -> list[str]:
         return [LAB_CODE]
+
+    @classmethod
+    def get_event_triggers(cls) -> dict[str, Any]:
+        return super().get_event_triggers() | {
+            "on_replay": _replay_args,
+            "on_save_case": save_case_args,
+        }
 
 
 def _session_bar() -> rx.Component:
@@ -408,6 +421,8 @@ def _conversation() -> rx.Component:
             revision=Session.tested,
             restarts=Session.restarts,
             names=Session.names,
+            savable=SaveCaseState.offered,
+            on_save_case=SaveCaseState.open_session,
             replays=Replays.replays,
             replay=Replays.replay,
             blocked=Replays.blocked,
@@ -435,6 +450,35 @@ def _side_panel() -> rx.Component:
     )
 
 
+def _save_case_action() -> rx.Component:
+    """The engine turns it on with the first caller turn; its reason is text, as it has no focus."""
+    return cast(
+        rx.Component,
+        rx.cond(
+            SaveCaseState.offered,
+            rx.el.div(
+                rx.el.span(
+                    "No caller turn to save yet.",
+                    id="test-save-case-reason",
+                    color=var("fg-muted"),
+                    font_size=var("fs-12"),
+                ),
+                button(
+                    "Save to dataset",
+                    icon="i-dataset",
+                    element_id="test-save-case",
+                    on_click=rx.noop(),
+                    disabled=True,
+                ),
+                display="flex",
+                flex_wrap="wrap",
+                align_items="center",
+                gap=f"{var('v-8')} {var('sp-8')}",
+            ),
+        ),
+    )
+
+
 def lab_content() -> rx.Component:
     return cast(
         rx.Component,
@@ -448,6 +492,7 @@ def lab_content() -> rx.Component:
                         held_actions(
                             revision_picker(),
                             voice_picker(),
+                            _save_case_action(),
                             rx.el.span(
                                 button(
                                     "New session",
@@ -461,12 +506,14 @@ def lab_content() -> rx.Component:
                         ),
                     ],
                 ),
+                save_case_result(),
                 revision_notes(),
                 rx.cond(
                     Session.draft_running | Replays.draft_kept,
                     Interval.create(seconds=DRAFT_SECONDS, on_tick=Session.load),
                 ),
                 rx.fragment(restart_dialog(), replay_dialog()),
+                save_case_dialog("test-save-case"),
                 toast_region(Session.copies, Session.copy_message),
                 rx.el.div(
                     rx.el.div(
