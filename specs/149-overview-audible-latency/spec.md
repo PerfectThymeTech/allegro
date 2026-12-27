@@ -2,7 +2,7 @@
 
 **Feature Branch**: `copilot/add-audible-latency-card`
 
-**Issue**: #149 · Parent #176 · Depends on #350, #148 and #133
+**Issue**: #149 · Parent #176 · Depends on #350, #148, #133 and #161
 
 **Created**: 2026-12-27
 
@@ -34,9 +34,19 @@
 
 Acceptance scenarios: every numbered case in US1 to US3 below is new.
 
-Visual decision: the card takes one column, first in the second row, before Service health, until the cards of #161 stand to its left. From top to bottom it shows the label, the large p95, the change with its comparison (such as "vs. yesterday", as on the neighboring cards), "Caller stops → first audio", the meters for p50, p95 and p99 with a marker at the target, and "Marker shows the 2.0 s target". At a glance: is p95 below the marker, and did it get better? The column follows Length and puts "above target" in words next to a marked value. Both read in that order.
+Visual decision: the card takes the fourth column of the second row, to the right of the two cards of #161 and before Service health. From top to bottom it shows the label, the large p95, the change with its comparison (such as "vs. yesterday", as on the neighboring cards), "Caller stops → first audio", the meters for p50, p95 and p99 with a marker at the target, and "Marker shows the 2.0 s target". At a glance: is p95 below the marker, and did it get better? The column follows Length and puts "above target" in words next to a marked value. Both read in that order.
 
 Diagram decision: not required
+
+## Clarifications
+
+### Session 2026-12-27
+
+Decided by Copilot under the [standing instruction](https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685), not personal decisions of
+@marvinbuss, in [this reply](https://github.com/PerfectThymeTech/allegro/pull/429#issuecomment-8112682614) to `P149-C1`.
+
+- Q: Is it enough to say in the docs that stored waiting times can be up to 10% off, or should the console say it too? → A: In the docs only (Q1, FR-002, FR-004, FR-011)
+- Q: May the independent security review of this new access wait until just before Console v2 is first switched on (#297)? → A: Yes, wait for #297 (Q2, FR-008)
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -124,7 +134,7 @@ conversation and one without a value.
 - **FR-003**: The target MUST be 2.0 seconds, held once and used by the card and
   the column. It MUST NOT be a setting.
 - **FR-004**: The change MUST compare p95 with the same earlier period as the cards
-  of #148, in seconds with one decimal, green for faster and red for slower. It
+  of #148, from the values as stored, in seconds with one decimal, green for faster and red for slower. It
   MUST say "No earlier data" with fewer than 20 earlier voice turns, and "No
   change" when it rounds to zero.
 - **FR-005**: With fewer than 20 voice turns the card MUST show "—" and "Needs at
@@ -143,8 +153,11 @@ conversation and one without a value.
   keyboard. Card and column MUST work in both themes and on narrow screens.
 - **FR-010**: The card and the column MUST appear only in Console v2.
 - **FR-011**: The console documentation MUST explain the card, the column, the
-  target, the minimum numbers of turns and the accuracy. `docs/capacity.md` MUST
-  NOT quote the card.
+  target, the minimum numbers of turns and the accuracy; the console itself doesn't
+  mention the accuracy. `docs/capacity.md` MUST NOT quote the card. The entry about
+  service use in `docs/security.md` MUST name the waiting times and say without
+  contradiction what users see: numbers for each channel and the shares of communities,
+  while the counts for each community and outcome stay on the server.
 
 ## Success Criteria *(mandatory)*
 
@@ -163,10 +176,14 @@ conversation and one without a value.
 
 - "Voice turns" are the timed voice turns of #350: completed ones, including
   estimated ones, but not interrupted or failed ones.
-- Values have the accuracy of #350: at most 10 percent off up to 60 seconds.
+- Values have the accuracy of #350: at most 10 percent off up to 60 seconds. They are
+  compared and marked as stored, so a real 2.04 seconds can show as "1.9 s", unmarked.
 - All conversations count, as in #148. All are console tests today.
 - The card shows measured values and doesn't prove capacity.
 - Console v2 stays off by default; nothing here activates or deploys it.
+- The independent security review of this access is due in #297, before Console v2 is
+  first switched on or used live. The deferral takes effect with the implementation approval.
+- #161 (#417) lands first. Its two cards stand to the left of this one.
 
 ## Out of Scope
 

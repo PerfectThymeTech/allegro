@@ -2,19 +2,15 @@
 feature: 149-overview-audible-latency
 gate: clarify
 round: 1
-status: open
+status: answered
 presentation_id: P149-C1
 ---
 
 # Open questions: clarify round 1
 
-Two decisions need a person before planning can start. Answer with one pull request
-comment, for example:
-
-`@copilot P149-C1 Q1: A, Q2: yes`
-
-`yes` accepts the recommendation. Omitted questions stay open. A short answer has at most
-five words. `defer Q1: <reason>` defers a question.
+Both questions are answered in [this reply](https://github.com/PerfectThymeTech/allegro/pull/429#issuecomment-8112682614): Q1 A, Q2 A. Decided by Copilot
+under the [standing instruction](https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685), not personal decisions of @marvinbuss.
+Below is the list as it was presented.
 
 ## Ready
 
@@ -62,7 +58,8 @@ None.
 
 ## Settled
 
-None.
+- Q1: A, docs only. [Answer](https://github.com/PerfectThymeTech/allegro/pull/429#issuecomment-8112682614), for the presented revision. Covers: [FR-002, FR-004, FR-011](spec.md#functional-requirements).
+- Q2: A, wait for #297. [Answer](https://github.com/PerfectThymeTech/allegro/pull/429#issuecomment-8112682614), for the presented revision. Covers: [FR-008](spec.md#functional-requirements). It takes effect with the implementation approval.
 
 ## Presentation
 

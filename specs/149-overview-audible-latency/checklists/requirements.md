@@ -29,5 +29,5 @@
 
 ## Notes
 
-- Clarify round 1 asks about the accuracy near the target (FR-002, FR-011) and the timing
-  of the security review (FR-008). Both have a default, so no marker is needed.
+- Clarify round 1 settled the accuracy near the target (FR-002, FR-011) and the timing
+  of the security review (FR-008). Checked again after the answers: every item holds.
