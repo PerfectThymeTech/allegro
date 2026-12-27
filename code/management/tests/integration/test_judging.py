@@ -6,6 +6,7 @@ import dataclasses
 import hashlib
 import json
 from contextlib import asynccontextmanager
+from datetime import timedelta
 from functools import partial
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
@@ -478,9 +479,12 @@ def test_the_50_newest_finished_conversations_can_be_tried():
         )
         async with bench.working():
             await bench.ended(2)
-        found = await bench.judging.conversations(EDITOR)
         failed = {item["position"] for item in bench.run()["items"] if item["state"] == "failed"}
-        assert failed and [choice.run for choice in found] == [2] * 30 + [1] * 20
+        late = next(item for item in bench.run()["items"] if item["state"] == "finished")
+        late["endedAt"] = (NOW + timedelta(days=1)).isoformat()
+        found = await bench.judging.conversations(EDITOR)
+        assert (found[0].run, found[0].item) == (1, late["position"])
+        assert failed and [choice.run for choice in found] == [1] + [2] * 30 + [1] * 19
         assert not failed & {choice.item for choice in found if choice.run == 1}
         assert len({(choice.run, choice.item) for choice in found}) == 50
         assert found[0].name == DATASET["cases"][0]["name"]

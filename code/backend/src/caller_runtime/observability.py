@@ -31,7 +31,7 @@ from opentelemetry.trace.propagation.tracecontext import TraceContextTextMapProp
 from opentelemetry.trace.status import Status, StatusCode
 
 from caller_runtime.domain.judging import RefusalCode
-from caller_runtime.metrics import RuntimeMetrics
+from caller_runtime.metrics import ROUTE_PATHS, RuntimeMetrics
 
 RECORD_REASONS = {
     "conversation_record.write": frozenset({"written", "failed", "dropped"}),
@@ -262,21 +262,7 @@ EVENTS = (
 )
 VALUES = {
     "http.method": frozenset({"GET", "HEAD", "POST", "PUT", "WEBSOCKET"}),
-    "http.route": frozenset(
-        {
-            "/healthz",
-            "/readyz",
-            "/v1/conversations/text",
-            "/v1/conversations/voice",
-            "/v1/status",
-            "/v1/conversation-records",
-            "/v1/conversation-records/aggregates",
-            "/v1/conversation-records/live",
-            "/v1/conversation-records/{id}",
-            "/v2/runtime/configuration",
-            "unmatched",
-        }
-    ),
+    "http.route": frozenset({*ROUTE_PATHS, "/v2/runtime/configuration", "unmatched"}),
     "outcome": frozenset({"success", "failure"}),
     "test.kind": frozenset({"text", "voice"}),
     "test.phase": TEST_PHASES,

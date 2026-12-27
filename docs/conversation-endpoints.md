@@ -1026,7 +1026,7 @@ permit.
 | 400 | `invalid_request` | The request isn't in the format |
 | 401 | `unauthorized` | No valid workload credential, or no HTTPS |
 | 403 | `invalid_permit` | The permit is missing, expired, used or for something else |
-| 409 | `trace_gone`, `trace_shortened` | The conversation has expired, or older parts were condensed |
+| 409 | `trace_gone`, `trace_shortened` | The conversation has expired, or it isn't complete: older parts were condensed, or a turn is missing |
 | 413 | `too_long` | Over 1 MiB, or over the model's input limit |
 | 502 | `unusable_answer` | The model's answer isn't in the format, or it took over 30 seconds |
 | 503 | `capacity_unavailable` | Two requests run already, no slot is free, or the model is busy |

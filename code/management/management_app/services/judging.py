@@ -11,6 +11,7 @@ import logging
 from collections.abc import AsyncIterator, Awaitable, Callable, Iterator
 from contextlib import asynccontextmanager, contextmanager
 from dataclasses import dataclass
+from datetime import datetime
 from functools import partial
 from typing import Any, Final
 
@@ -184,26 +185,28 @@ class Judging:
         return await self.runs.store.results(number, item)
 
     async def conversations(self, actor: Actor) -> list[Choice]:
-        """The newest finished conversations of all runs, newest first."""
+        """The newest finished conversations, the one that ended last first."""
         self._require_editor(actor)
         names: dict[tuple[str, int], list[str]] = {}
-        found: list[Choice] = []
+        found: list[tuple[datetime, Choice]] = []
+        # Runs are worked off one after the other, so a run that isn't read has only older ones.
         for info in await self.runs.store.runs():
             stored = await self.runs.store.run(info.number) if info.counts.finished else None
-            finished = [item for item in stored[0].items if item.ended_at] if stored else []
-            finished = [item for item in finished if item.state == "finished"]
-            finished.sort(key=lambda item: (item.ended_at, item.position), reverse=True)
-            for item in finished[: CHOICES - len(found)]:
+            for item in stored[0].items if stored else []:
+                if item.state != "finished" or item.ended_at is None:
+                    continue
                 key = item.dataset_id, item.dataset_version
                 if key not in names:
                     content = await self._version(*key)
                     cases = content.cases if isinstance(content, Dataset) else []
                     names[key] = [case.name for case in cases]
                 if item.case < len(names[key]):
-                    found.append(Choice(info.number, item.position, names[key][item.case]))
-            if len(found) == CHOICES:
+                    choice = Choice(info.number, item.position, names[key][item.case])
+                    found.append((item.ended_at, choice))
+            if len(found) >= CHOICES:
                 break
-        return found
+        found.sort(key=lambda pair: (pair[0], pair[1].run, pair[1].item), reverse=True)
+        return [choice for _, choice in found[:CHOICES]]
 
     async def attempt(
         self, actor: Actor, number: int, position: int, content: object

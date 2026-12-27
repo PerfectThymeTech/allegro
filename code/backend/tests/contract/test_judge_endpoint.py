@@ -4,6 +4,7 @@ import asyncio
 import hashlib
 import json
 import secrets
+from contextlib import asynccontextmanager
 from types import SimpleNamespace
 
 import httpx
@@ -12,12 +13,11 @@ import jwt
 import pytest
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
-from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from caller_runtime.adapters.text_history_repository import TextHistoryRepository
 from caller_runtime.domain.conversation import owner_key
-from caller_runtime.observability import Telemetry
+from caller_runtime.main import create_app
 from tests.contract.test_route_inventory import runtime
 from tests.contract.test_status_endpoint import AUTH, Credential, Workload
 from tests.doubles import ContainerDouble
@@ -118,9 +118,14 @@ def judge(reviewed_runtime_options, signed_test_permit):
     composed._credential = Credential()
     composed.history = TextHistoryRepository(container=store, ttl_seconds=60, utc_now=clock.utc_now)
     composed.admission = SimpleNamespace(repository=SimpleNamespace(read=read))
-    app = FastAPI()
-    app.include_router(composed.router())
-    app.state.telemetry = Telemetry("caller-runtime", "local")
+
+    @asynccontextmanager
+    async def running(telemetry):
+        yield composed
+
+    # The real one would replace the store and the credential above.
+    composed.running = running
+    app = create_app(runtime=composed)
 
     def headers(body, conversation="conversation-1"):
         claims = {
@@ -152,7 +157,6 @@ def judge(reviewed_runtime_options, signed_test_permit):
             start_permit=sign(start.model_dump(mode="json", by_alias=True)),
             telemetry=app.state.telemetry,
         )
-    app.state.telemetry.close()
 
 
 def refused(response, status, code):

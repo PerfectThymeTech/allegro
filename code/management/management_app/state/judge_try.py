@@ -26,7 +26,7 @@ CAUSES = {
     "no_usable_answer": "The model gave no usable answer, also when it was asked again.",
     "unavailable": "The runtime didn't answer.",
     "trace_gone": "The handovers and tool calls of this conversation aren't stored any more.",
-    "trace_shortened": "The runtime has shortened this conversation, so turns can't be counted.",
+    "trace_shortened": "The stored conversation isn't complete, so its turns can't be counted.",
     "too_long": "This conversation is too long to be judged.",
     "refused": "The runtime can't judge this conversation.",
 }

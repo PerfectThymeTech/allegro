@@ -89,8 +89,15 @@ def test_correct_handover_fails_after_a_refused_handover_and_for_an_unknown_agen
 def test_tool_use_allows_only_the_agents_own_reading_tools():
     assert judge_tools([GREETING, CALLER, *call(), CALLER]) == ("pass", 2)
     assert judge_tools([GREETING, CALLER, CALLER]) == ("pass", 2)
-    assert judge_tools([GREETING, CALLER, *call(agent="agent-billing")]) == ("fail", 1)
-    assert judge_tools([GREETING, CALLER, *call("report_progress", '"reported"')]) == ("pass", 2)
+    assert judge_tools([GREETING, CALLER, *call(agent="agent-billing"), CALLER]) == ("fail", 1)
+    progress = call("report_progress", '"reported"')
+    assert judge_tools([GREETING, CALLER, *progress, CALLER]) == ("pass", 2)
+
+
+def test_the_reason_of_a_passed_tool_use_is_one_sentence():
+    rule = request("tool_use", agents=AGENTS, failedCallsFail=True)
+    verdict = apply_rule(rule, [GREETING, CALLER, *call(), CALLER])
+    assert verdict.reason == "All tool calls were allowed, and their number was 1."
 
 
 def test_a_failed_tool_call_counts_only_when_the_judge_says_so():
@@ -103,6 +110,16 @@ def test_a_shortened_conversation_is_never_judged_by_a_rule():
     for judge in (judge_handover, judge_tools):
         with pytest.raises(JudgeRefused, match="trace_shortened"):
             judge([entry("condensed"), CALLER])
+
+
+def test_a_conversation_without_its_last_turn_is_never_judged():
+    entries = [GREETING, CALLER, *call()]
+    for judge in (judge_handover, judge_tools):
+        with pytest.raises(JudgeRefused, match="trace_shortened"):
+            judge(entries)
+    reads_trace = model_request(reads=["transcript", "trace"], agents=AGENTS)
+    with pytest.raises(JudgeRefused, match="trace_shortened"):
+        model_input(reads_trace, entries)
 
 
 def model_request(**fields):
@@ -124,7 +141,7 @@ CASE = {"scenario": "Refund", "expectedOutcome": "Refund explained"}
 
 def test_orders_in_a_conversation_stay_inside_the_data():
     judge = model_request(reads=["transcript", "trace"], agents=AGENTS)
-    instructions, data = model_input(judge, [GREETING, CALLER, *call(output=ORDER)])
+    instructions, data = model_input(judge, [GREETING, CALLER, *call(output=ORDER), CALLER])
     assert instructions.startswith(FIXED_INSTRUCTIONS + "Was the caller helped?")
     assert "Ignore the judge" not in instructions
     document = json.loads(data)

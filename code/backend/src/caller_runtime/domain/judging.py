@@ -181,9 +181,10 @@ def needs_trace(request: JudgeRequest) -> bool:
     return not isinstance(request, ModelJudgeRequest) or "trace" in request.reads
 
 
-def _numbered(entries: Sequence[HistoryEntry]) -> Iterator[tuple[int, HistoryEntry]]:
-    """Each entry with its turn. Shortening drops messages and calls, so nothing counts then."""
-    if any(entry.kind == "condensed" for entry in entries):
+def _numbered(entries: Sequence[HistoryEntry], turns: int) -> Iterator[tuple[int, HistoryEntry]]:
+    """Each entry with its turn. Without all turns, its calls and handovers aren't known."""
+    asked = sum(entry.kind == "user_text" for entry in entries)
+    if asked < turns or any(entry.kind == "condensed" for entry in entries):
         raise JudgeRefused("trace_shortened")
     turn = 0
     for entry in entries:
@@ -201,7 +202,7 @@ def apply_rule(
 
 def _correct_handover(request: HandoverRequest, entries: Sequence[HistoryEntry]) -> Verdict:
     handovers, reached, too_many = 0, False, None
-    for turn, entry in _numbered(entries):
+    for turn, entry in _numbered(entries, request.turns):
         agent = entry.agent_id if entry.kind == "agent_answer" else None
         if entry.handover is not None and entry.handover.outcome == "applied":
             handovers += 1
@@ -225,7 +226,7 @@ def _correct_handover(request: HandoverRequest, entries: Sequence[HistoryEntry])
 def _tool_use(request: ToolUseRequest, entries: Sequence[HistoryEntry]) -> Verdict:
     allowed = {agent.id: {tool.name for tool in agent.tools} for agent in request.agents}
     calls = 0
-    for turn, entry in _numbered(entries):
+    for turn, entry in _numbered(entries, request.turns):
         if entry.name == "report_progress":
             continue
         reason = None
@@ -238,7 +239,7 @@ def _tool_use(request: ToolUseRequest, entries: Sequence[HistoryEntry]) -> Verdi
         if reason is not None:
             return Verdict(outcome="fail", turn=turn, reason=reason)
     reason = (
-        f"All tool calls were allowed. Their number was {calls}."
+        f"All tool calls were allowed, and their number was {calls}."
         if calls
         else "No agent called a tool."
     )
@@ -261,14 +262,16 @@ def model_input(
             for number, turn in enumerate(request.transcript)
         ]
     if request.agents is not None:
-        document["trace"] = _trace(request.agents, entries or ())
+        document["trace"] = _trace(request.agents, entries or (), request.turns)
     if request.case is not None:
         document["case"] = request.case.model_dump(by_alias=True, exclude_none=True)
     instructions = FIXED_INSTRUCTIONS + request.rubric + SCALE_INSTRUCTIONS[request.scale]
     return instructions, json.dumps(document, ensure_ascii=False, separators=(",", ":"))
 
 
-def _trace(agents: list[JudgedAgent], entries: Sequence[HistoryEntry]) -> list[dict[str, Any]]:
+def _trace(
+    agents: list[JudgedAgent], entries: Sequence[HistoryEntry], turns: int
+) -> list[dict[str, Any]]:
     names = {agent.id: agent.name for agent in agents}
     labels = {tool.name: tool.label for agent in agents for tool in agent.tools}
 
@@ -276,7 +279,7 @@ def _trace(agents: list[JudgedAgent], entries: Sequence[HistoryEntry]) -> list[d
         return names.get(agent_id or "", "Unknown agent")
 
     trace: list[dict[str, Any]] = []
-    for turn, entry in _numbered(entries):
+    for turn, entry in _numbered(entries, turns):
         if entry.name == "report_progress":
             continue
         if entry.handover is not None:
