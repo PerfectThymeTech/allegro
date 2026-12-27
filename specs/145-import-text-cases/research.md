@@ -20,17 +20,19 @@
 ## Refuse events that Reflex would log
 
 - **Decision**: The guard refuses an event if its name isn't in Reflex's registry, or if its
-  arguments don't fit the handler. It uses Reflex's own conversion for that. It logs a fixed code.
+  arguments don't fit the handler. It uses Reflex's own conversion and type comparison for that.
+  It logs a fixed code.
 - **Rationale**: Reflex logs both kinds of event with their values. Tried with a throwaway copy
   of the app: all 189 registered events pass with fitting values, and changed names, extra
-  arguments and text for a number are refused without a trace of the text. A page from before
-  an update connects and is told to reload. The 88 browser tests of the frame, the Test Lab and
-  the Datasets page pass, and a page whose connection drops reconnects. In those 88 tests the
-  guard checked 1,156 events of 28 kinds and refused none.
-- **Limits**: The conversion is a private function of Reflex. The version is pinned, and the
-  test over all events fails if an update changes it. Text and yes/no values have no conversion
-  that fails, so the import still checks its own values before it uses them. Reports of browser
-  errors have their own message, which Reflex shortens and limits. They hold error messages, not
+  arguments and JSON values of every other type are refused without a trace of the text. The
+  conversion alone isn't enough: it lets a list pass as text, and Reflex logs such a value when a
+  handler stores it. A page from before an update connects and is told to
+  reload. The 88 browser tests of the frame, the Test Lab and the Datasets page pass, and a page
+  whose connection drops reconnects. In this browser run the guard checked 1,476 events of 28
+  kinds and refused none.
+- **Limits**: Conversion and comparison are private functions of Reflex. The version is pinned,
+  and the test over all events fails if an update changes them. Reports of browser errors
+  have their own message, which Reflex shortens and limits. They hold error messages, not
   pieces of the file.
 - **Alternatives considered**: A list of allowed events needs care with every new one. A filter
   on Reflex's loggers depends on its wording. A check only in the import comes too late.

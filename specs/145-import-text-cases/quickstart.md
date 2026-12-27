@@ -7,7 +7,7 @@ and made-up data only. Browser tests need Chromium; see [testing](../../docs/tes
 uv run --project code/tools --no-sync python code/tools/scripts/ci.py quick
 uv run --project code/tools --no-sync python code/tools/scripts/ci.py check
 cd code/management
-uv run --no-sync python -m pytest -q tests/unit/test_datasets_import.py tests/unit/test_datasets_state.py tests/unit/test_security.py
+uv run --no-sync python -m pytest -q tests/unit/test_datasets_import.py tests/unit/test_datasets_state.py tests/unit/test_security.py tests/integration/test_evaluation.py
 uv run --no-sync python -m pytest -q tests/browser/test_datasets.py
 uv run --no-sync python -m pytest -q tests/browser/test_frame.py tests/browser/test_test_lab.py
 ```
@@ -23,7 +23,7 @@ uv run --no-sync python -m pytest -q tests/browser/test_frame.py tests/browser/t
   refused, pieces before they are decoded.
 - Private: no log record contains text from the file.
 - Guard: every registered event passes, and a page whose connection drops connects again. An
-  unknown name or a value that doesn't fit is refused and logs only `reflex_event_refused`. A
+  unknown name or a value of a wrong type is refused and logs only `reflex_event_refused`. A
   page from before an update is told to reload.
 - Page: one keyboard journey imports a file of nearly 1 MB with one bad line, in both themes and
   at 320 px. It waits for what the page shows, never for a fixed time.

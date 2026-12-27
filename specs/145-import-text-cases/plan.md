@@ -63,10 +63,11 @@ are announced as a status, and a refused file is an alert. Problems and warnings
 a heading each, so they don't depend on color. Focus returns to **Import** when the dialog closes.
 
 The guard: `reflex_security.py` gets one check that refuses an event before Reflex sees it. It
-looks the name up in Reflex's own registry and tries the arguments as Reflex would, so there is
-no list to maintain. A refusal logs only the code `reflex_event_refused`. If the first event of a
-new connection is unknown, the guard drops only that event and still lets the page connect,
-because Reflex then tells a page from before an update to reload.
+looks the name up in Reflex's own registry, converts the arguments as Reflex would and compares
+them with the types of the handler, so there is no list to maintain. A refusal logs only the
+code `reflex_event_refused`. If the first event of a new connection is refused, the guard drops
+only that event and still lets the page connect, because Reflex then tells a page from before
+an update to reload.
 
 1. `services/evaluation.py`: `check()` applies what `save()` applies before it reads or writes:
    editor, format, secrets and size. The size is that of the whole stored version, not only
@@ -77,13 +78,14 @@ because Reflex then tells a page from before an update to reload.
 3. `state/datasets_import.py` (new): a mixin, like the one for coverage, that takes the pieces,
    runs the check in a thread and keeps the result.
 4. `components/datasets_import.py` (new): the button, the dialog and the few lines of browser
-   code that read the file.
+   code that read the file. That code catches its own errors and reports only that reading
+   failed, so no report of a browser error can hold a piece.
 5. `state/datasets.py` and `pages/datasets.py`: a few lines each. Import is one more `dialog`
    value, so saving, conflicts, unclear saves and the message stay in one place. #318 changes
    these files next.
 6. `reflex_security.py`: the guard's check, for every event of the app.
-7. Docs: `configuration-guide.md`, `management-frontend.md`, `security.md` and `testing.md`. No
-   diagram.
+7. Docs: `configuration-guide.md`, `management-frontend.md`, `security.md` and `testing.md`. A
+   Mermaid diagram in `management-frontend.md` shows the file's way and its checks.
 
 The import saves exactly the content that was checked. After an unclear save, the same content
 is sent again and compared with the stored version as in #130, so it never adds two versions.
@@ -121,12 +123,13 @@ Success and failure checks: The journey imports a file of nearly 1 MB over the r
 as one version. The refusals in [quickstart](quickstart.md) leave the dataset unchanged and log
 no text.
 
-Recovery: Revert the pull request. Nothing needs a migration, because imported cases are
-ordinary cases in ordinary versions. A wrong import is undone by removing its cases, and the
-earlier version stays readable.
-After going back to a version without the import, a page that is still sending a file sends
-events that version doesn't know, and Reflex logs them with their text. So revert only while the
-evaluation setting is off, or switch it off first.
+Recovery: Revert the pull request, but keep the guard's check in `reflex_security.py`. Nothing
+needs a migration, because imported cases are ordinary cases in ordinary versions. A wrong
+import is undone by removing its cases, and the earlier version stays readable.
+A page that is still open and sends a file then sends events that the app no longer knows. The
+kept check refuses them without a trace. An earlier image doesn't have the check, and Reflex
+would log these events with their text. So switch the evaluation setting off before going back
+to one, because that ends every import.
 
 ## Review deferral
 
