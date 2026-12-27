@@ -455,8 +455,17 @@ def next_review(repo: str, number: int) -> str:
         actor = next(filter(sweep.decision_checker(repo), sweep.candidates(pr, timeline)))
         since = (datetime.now(timezone.utc) - sweep.DISPATCH_CLOCK_SKEW).strftime("%Y-%m-%dT%H:%M:%SZ")
         known = {run["id"] for run in spec_runs(repo, pr, since)}
-        sweep.gh_text(sweep.dispatch_command(repo, os.environ["DEFAULT_BRANCH"], number, pr["head"]["sha"], actor,
-                                             SPEC_WORKFLOW, SPEC_REQUEST))
+        command = sweep.dispatch_command(repo, os.environ["DEFAULT_BRANCH"], number, pr["head"]["sha"], actor,
+                                         SPEC_WORKFLOW, SPEC_REQUEST)
+        earlier = spec_reviews(api.pages(f"pulls/{number}/reviews"), ready_at(timeline))
+        requested = SPEC_REQUEST in {label["name"] for label in pr["labels"]}
+        live = api.request([f"repos/{repo}/pulls/{number}"])
+        if requested != (SPEC_REQUEST in {label["name"] for label in live["labels"]}):
+            return "the manual spec-conformance review request changed while checking"
+        # The first review, and one that a person asked for, check everything.
+        if earlier and not requested:
+            command += ["-f", f"since={earlier[-1]['commit_id']}"]
+        sweep.gh_text(command)
         # Until the run is listed, the next sweep would start another one.
         sweep.wait_until_dispatched(lambda: spec_runs(repo, pr, since), number, since, known, time.sleep)
         done.append(f"started a spec-conformance review for @{actor}")

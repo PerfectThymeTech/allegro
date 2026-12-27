@@ -351,6 +351,8 @@ class HandoffTest(unittest.TestCase):
                 self.gates()
             with patch.dict(self.pr["head"], {"ref": "feature/x"}):
                 self.gates()
+            with patch.dict(os.environ, {"SDD_TRIAGE": "on-request"}):
+                self.gates()
             self.assertEqual(self.rechecks, [])
             self.gates()
         self.assertEqual((len(self.rechecks), self.waits), (1, []))

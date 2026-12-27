@@ -12,8 +12,9 @@
 # repository (or a paid plan); when GitHub refuses one, the script says why and
 # lists the matching web UI step at the end instead of failing.
 # It also sets the repository variables SDD_INTAKE_ASSIGN (how the intakes start
-# Copilot; default `auto`) and SDD_AUTO_CONTINUE (whether paused implementation
-# continues by itself; default `off`): each from the environment variable of the
+# Copilot; default `auto`), SDD_AUTO_CONTINUE (whether paused implementation
+# continues by itself; default `off`) and SDD_TRIAGE (whether review triage
+# starts by itself; default `auto`): each from the environment variable of the
 # same name when set, else it keeps the current value, else the default. It sets
 # GH_AW_DEFAULT_MAX_DAILY_AI_CREDITS (the daily AI limit of each agentic
 # workflow) to 15000 when it doesn't exist.
@@ -246,6 +247,12 @@ echo "== Automatic continuation (repository variable SDD_AUTO_CONTINUE)"
 # (docs/setup.md#automatic-continuation).
 configure_choice_variable SDD_AUTO_CONTINUE off on || \
     manual+=("Settings > Secrets and variables > Actions > Variables: set SDD_AUTO_CONTINUE to 'off' or 'on' (docs/setup.md#automatic-continuation).")
+
+echo "== Review triage (repository variable SDD_TRIAGE)"
+# auto: triage starts after each review. on-request: only `sdd:re-triage`
+# starts it (docs/setup.md#review-triage-on-request).
+configure_choice_variable SDD_TRIAGE auto on-request || \
+    manual+=("Settings > Secrets and variables > Actions > Variables: set SDD_TRIAGE to 'auto' or 'on-request' (docs/setup.md#review-triage-on-request).")
 
 echo "== Daily AI limit (repository variable GH_AW_DEFAULT_MAX_DAILY_AI_CREDITS)"
 # gh-aw's own default, 5,000 credits per workflow in 24 hours, stops review

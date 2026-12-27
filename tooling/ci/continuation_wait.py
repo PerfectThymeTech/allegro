@@ -64,7 +64,7 @@ def from_gates(repo: str, number: int) -> str:
     sweep = reason = ""
     sessions, waiting = [], False
     if (copilot and os.environ.get("UNTRIAGED", "") not in ("", "0") and not pr["draft"]
-            and not continuation.triage_busy_reason(pr)):
+            and not continuation.triage_on_request() and not continuation.triage_busy_reason(pr)):
         sweep = "a Copilot review thread waits for triage"
     if copilot and continuation.enabled(os.environ.get("SDD_AUTO_CONTINUE")):
         trusted = continuation.comment_trust(continuation.write_checker(repo, os.environ.get("BLOCKED_USERS", ""),
