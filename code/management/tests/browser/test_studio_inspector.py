@@ -445,6 +445,36 @@ def _keyboard_handovers(page: Page, handovers: Locator) -> None:
     add_target("gamma", "gamma")
 
 
+def _keyboard_routing(page: Page) -> None:
+    """Cancel and then confirm that Routing no longer leads to alpha. Its card counts only
+    enabled communities, so without gamma."""
+    keys, card = page.keyboard, node(page, "c-default-routing")
+    rows = inspector(page).get_by_role("tabpanel", name="Handovers").get_by_role("listitem")
+    dialog = page.get_by_role("alertdialog")
+    remove = rows.get_by_role("button", name="Remove handover to alpha", exact=True)
+    keyboard_reach(page, node(page, "a-agent-routing"))
+    keys.press("Enter")
+    keyboard_reach(page, tab(page, "Instructions"))
+    keys.press("ArrowRight")
+    expect(tab(page, "Handovers")).to_be_focused()
+    expect(rows.locator("strong")).to_have_text(["alpha", "gamma", "Goodbye"])
+    keyboard_reach(page, remove)
+    keys.press("Enter")
+    expect(dialog).to_contain_text("Routing no longer leads callers of any agent to alpha.")
+    keyboard_reach(page, dialog.get_by_role("button", name="Cancel", exact=True))
+    keys.press("Enter")
+    expect(dialog).to_have_count(0)
+    expect(remove).to_be_focused()
+    expect(rows).to_have_count(3)
+    expect(card).to_have_attribute("aria-label", re.compile("routes to 1 community"))
+    keys.press("Enter")
+    keyboard_reach(page, dialog.get_by_role("button", name="Remove handover", exact=True))
+    keys.press("Enter")
+    expect(rows.locator("strong")).to_have_text(["gamma", "Goodbye"])
+    expect(rows.first).to_be_focused()
+    expect(card).to_have_attribute("aria-label", re.compile("routes to 0 communities"))
+
+
 @pytest.mark.parametrize("width", [1440, 360])
 @pytest.mark.parametrize("theme", ["light", "dark"])
 def test_keyboard_journey_through_header_tabs_and_history(
@@ -519,5 +549,9 @@ def test_keyboard_journey_through_header_tabs_and_history(
         next_tab("Connections")
         check()
         keyboard_reach(page, panel.get_by_role("button", name="Delete connection alpha to gamma"))
+        if width < 960:
+            keys.press("Escape")
+            expect(panel).to_be_hidden()
+        _keyboard_routing(page)
     finally:
         context.close()

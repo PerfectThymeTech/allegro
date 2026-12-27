@@ -407,7 +407,8 @@ The open tab stays open when you select another agent, and text you typed surviv
 entry agent, Routing with the communities it can reach from here, and Goodbye. Each row says why it
 is there.
 
-- **Locked** rows can't be removed: every agent hands over to Routing and Goodbye.
+- **Locked** rows are fixed and can't be removed, but they aren't always offered. For example,
+  Routing stays in the list when it can reach no other community from here.
 - **Not offered to callers** marks a row that callers don't get now, for example because the target
   is disabled. If the agent or its community is disabled, a notice says that none is offered.
 - The number at the top counts the handovers you can remove, offered or not. Handovers *to* the

@@ -73,8 +73,8 @@ def _graph(**changes):
             )
         ],
     }
-    for community in graph["communities"]:
-        community.update(changes.get(community["communityId"], {}))
+    for item in graph["agents"] + graph["communities"]:
+        item.update(changes.get(item.get("agentId", item["communityId"]), {}))
     return graph
 
 
@@ -130,6 +130,7 @@ EXAMPLES = {
             _GOODBYE,
         },
     ),
+    "disabled routing": (_graph(routing={"enabled": False}), "routing", set()),
     "welcome": (_graph(), "welcome", set()),
     "goodbye": (_graph(), "goodbye", set()),
 }

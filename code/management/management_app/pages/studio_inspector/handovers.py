@@ -291,6 +291,11 @@ class HandoversState(Editor):
             kind, source = "direct", agent.get("communityId") or ""
             if agent.get("role") == "routing":
                 kind, source = "routing", "default-routing"
+                self._editing()
+                # The editor writes this setting again, but refuses a second edge itself.
+                if any(row["communityId"] == identifier for row in self._rows()):
+                    self._refuse_change("This handover is already in the draft.")
+                    return
             accepted = self._attempt(Editor.link, "c-" + source, "c-" + identifier)
         if not accepted:
             return

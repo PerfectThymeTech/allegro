@@ -64,6 +64,22 @@ def _community_row(
     )
 
 
+def _closed(
+    rows: list[Document], source: Mapping[str, Any], communities: Mapping[str, Document]
+) -> list[Document]:
+    """The rows; none is offered when the selected agent or its community is disabled."""
+    community = communities.get(source["communityId"])
+    closed = ""
+    if source["enabled"] is not True:
+        closed = "The selected agent is disabled"
+    elif source["role"] == "ordinary" and (community is None or community["enabled"] is not True):
+        closed = "The community of the selected agent is disabled"
+    if closed:
+        for row in rows:
+            row.update(blocked=closed, offered=False)
+    return rows
+
+
 def handover_rows(graph: Mapping[str, Any], agent_id: str) -> list[Document]:
     agents = _agents(graph)
     communities = _communities(graph)
@@ -72,7 +88,8 @@ def handover_rows(graph: Mapping[str, Any], agent_id: str) -> list[Document]:
     if source is None or source["role"] == "goodbye":
         return []
     if source["role"] == "welcome":
-        return [_row("routing", "Routing", AUTOMATIC, agentId=fixed["routing"]["agentId"])]
+        automatic = _row("routing", "Routing", AUTOMATIC, agentId=fixed["routing"]["agentId"])
+        return _closed([automatic], source, communities)
     goodbye = _row(
         "lifecycle", "Goodbye", "Default for every agent", agentId=fixed["goodbye"]["agentId"]
     )
@@ -84,7 +101,7 @@ def handover_rows(graph: Mapping[str, Any], agent_id: str) -> list[Document]:
             )
             for item in routable
         )
-        return [*_by_name(routed), goodbye]
+        return _closed([*_by_name(routed), goodbye], source, communities)
 
     own = source["communityId"]
     peers = []
@@ -139,13 +156,4 @@ def handover_rows(graph: Mapping[str, Any], agent_id: str) -> list[Document]:
         reaches=[item["communityId"] for item in reached],
     )
     rows = [*_by_name(peers), *_by_name(connected), routing, goodbye]
-    community = communities.get(own)
-    closed = ""
-    if source["enabled"] is not True:
-        closed = "The selected agent is disabled"
-    elif community is None or community["enabled"] is not True:
-        closed = "The community of the selected agent is disabled"
-    if closed:
-        for row in rows:
-            row.update(blocked=closed, offered=False)
-    return rows
+    return _closed(rows, source, communities)

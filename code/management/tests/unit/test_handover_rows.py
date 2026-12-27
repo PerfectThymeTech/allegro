@@ -75,16 +75,29 @@ def test_predefined_agents_list_their_fixed_handovers_and_the_routed_communities
 
 
 @pytest.mark.parametrize(
-    ("agent", "blocked"),
+    ("agent", "names", "blocked"),
     [
-        ("cleo", "The selected agent is disabled"),
-        ("cam", "The community of the selected agent is disabled"),
+        ("cleo", ["Orders", "Sales", "Routing", "Goodbye"], "The selected agent is disabled"),
+        (
+            "cam",
+            ["Sales", "Routing", "Goodbye"],
+            "The community of the selected agent is disabled",
+        ),
+        (
+            "routing",
+            ["Billing", "Closed", "Orders", "Sales", "Travel", "Goodbye"],
+            "The selected agent is disabled",
+        ),
+        ("welcome", ["Routing"], "The selected agent is disabled"),
     ],
 )
-def test_a_disabled_agent_or_community_keeps_its_rows_and_says_why(agent, blocked):
-    rows = handover_rows(example()[0], agent)
-    assert {"Routing", "Goodbye"} <= {row["name"] for row in rows}
-    assert {row["blocked"] for row in rows} == {blocked}
+def test_a_disabled_agent_or_community_keeps_its_rows_and_says_why(agent, names, blocked):
+    graph, _agent = example()
+    if agent != "cam":
+        next(row for row in graph["agents"] if row["agentId"] == agent)["enabled"] = False
+    rows = handover_rows(graph, agent)
+    assert [row["name"] for row in rows] == names
+    assert {(row["blocked"], row["offered"]) for row in rows} == {(blocked, False)}
 
 
 @pytest.mark.parametrize(
@@ -143,6 +156,12 @@ def test_the_tab_says_what_each_row_is_and_returns_nothing_without_the_editor_ro
     assert state.closed == (
         "None of these handovers is offered to callers. The selected agent is disabled."
     )
+    agents = state.parent_state._draft.graph["agents"]
+    routing = next(agent for agent in agents if agent["role"] == "routing")
+    state.parent_state.selected_agent_id = routing["agentId"]
+    assert not state.closed
+    routing["enabled"] = False
+    assert state.closed.endswith("The selected agent is disabled.")
     state.parent_state.authorized = False
     assert not state.handovers and not state.closed
 
@@ -257,6 +276,13 @@ def test_routing_changes_only_the_setting_of_that_community_also_at_the_limit(ta
     add(state, "direct", "community-beta")
     assert (state.moves, state.said) == (1, "Added a handover to beta.")
     assert state.handovers[state.place]["name"] == "beta"
+    # A list opened before beta became routable still offers it.
+    state.parent_state.status = "Saved"
+    generation, shown, added = state.generation, state.handovers, draft(state)
+    add(state, "direct", "community-beta")
+    assert state.refusal == "This handover is already in the draft."
+    assert (state.moves, state.generation, state.status) == (1, generation, "Saved")
+    assert (state.handovers, draft(state)) == (shown, added)
     remove(state, "beta")
     assert (state.moves, state.said) == (2, "Removed the handover to beta.")
     assert draft(state) == before
