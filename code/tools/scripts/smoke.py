@@ -329,6 +329,8 @@ def _running_configuration_editor(
             __REFLEX_SKIP_COMPILE="true",
             __REFLEX_MOUNT_FRONTEND_COMPILED_APP="true",
             REFLEX_ENV_MODE="prod",
+            # Tests jump ahead in the browser's time. That must not look like a lost connection.
+            REFLEX_SOCKET_TIMEOUT="1h",
             UV_OFFLINE="1",
         )
         deadline = time.monotonic() + 120

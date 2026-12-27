@@ -60,7 +60,7 @@ check.
 
 Independent test: the whole Overview by keyboard in both themes.
 
-- [ ] T003 [US1] [US2] [US3] Extend the keyboard journey in `tests/browser/test_overview.py` in both
+- [X] T003 [US1] [US2] [US3] Extend the keyboard journey in `tests/browser/test_overview.py` in both
   themes: both cards for an editor with a draft; **Review release** opens Releases with this draft,
   **Fix** opens Agent Studio and **Test** opens the Test Lab; a slow status leaves the other results
   on the page and its late answer removes the note; failure and **Retry** with its focus; a refresh
