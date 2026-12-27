@@ -15,6 +15,85 @@ from tests.unit.test_security import security as security
 from tests.unit.test_security import signing_key as signing_key
 
 
+@pytest.fixture
+def notified(configuration_graph):
+    """The publish request on doubles; returns its status after every event has settled."""
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+
+    from management_app.adapters.notification_store import NotificationStore
+    from management_app.api.configuration import create_router
+    from management_app.services.notifications import Notifications
+    from tests.contract import test_configuration_api as doubles
+    from tests.notifications_double import Log, NotificationsDouble
+
+    container, log = NotificationsDouble(), Log()
+    service = Notifications(NotificationStore(container), log)
+    validator = doubles.ValidatorDouble()
+
+    def run(*, enabled=True, etag=doubles.ETAG, **ports):
+        repository = ports.get("repository") or doubles.RepositoryDouble(
+            doubles.revision(configuration_graph, 12, "bootstrap-fixture")
+        )
+        app = FastAPI()
+        app.include_router(
+            create_router(
+                repository=repository,
+                identity=doubles.IdentityDouble(),
+                validator=validator,
+                audit=doubles.AuditDouble(),
+                notifications=service if enabled else None,
+            )
+        )
+        with TestClient(app) as client:
+            answer = client.put(
+                "/v2/configuration", json=configuration_graph, headers={"If-Match": etag}
+            )
+            open_sends = len(service._sending)
+            client.portal.call(service.settle)
+        return answer, open_sends
+
+    run.container, run.log, run.validator, run.doubles = container, log, validator, doubles
+    return run
+
+
+@pytest.mark.parametrize("fault", [None, "failing", "hanging"])
+def test_a_notification_never_changes_or_delays_a_publish(notified, fault):
+    from tests.notifications_double import FAILED
+
+    expected, _ = notified(enabled=False)
+    assert expected.status_code == 200 and notified.container.calls == []
+    if fault:
+        setattr(notified.container, fault, True)
+    answer, open_sends = notified()
+    assert (answer.status_code, answer.json()) == (200, expected.json())
+    assert answer.headers["X-Audit-Status"] == expected.headers["X-Audit-Status"]
+    # A hanging store is still being asked after the answer has arrived.
+    assert open_sends == (1 if fault == "hanging" else 0)
+    stored = [item["revision"] for item in notified.container.documents.values()]
+    assert stored == ([] if fault else [13]) and notified.log.events == ([FAILED] if fault else [])
+
+
+@pytest.mark.parametrize("reason,status", [("stale", 409), ("invalid", 422), ("unknown", 503)])
+def test_a_refused_or_unknown_publish_sends_nothing(notified, configuration_graph, reason, status):
+    doubles = notified.doubles
+
+    class Unknown(doubles.RepositoryDouble):
+        async def publish(self, *_args, **_fields):
+            raise RuntimeError("synthetic-private-storage-details")
+
+    if reason == "invalid":
+        notified.validator.errors = [
+            {"path": "agents", "rule_id": "schema", "code": "schema", "policy_version": 1}
+        ]
+    unknown = Unknown(doubles.revision(configuration_graph, 12, "bootstrap-fixture"))
+    answer, _ = notified(
+        etag='"stale"' if reason == "stale" else doubles.ETAG,
+        repository=unknown if reason == "unknown" else None,
+    )
+    assert answer.status_code == status and notified.container.calls == []
+
+
 @pytest.mark.teardown_pending
 def test_two_reviewers_update_and_publish_once_even_with_pending_audit(draft_api):
     client, access, sink = draft_api

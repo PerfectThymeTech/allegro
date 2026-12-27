@@ -173,6 +173,15 @@ def test_evaluation_storage_has_no_workload_grants_or_expiry():
     assert len(grants) == 3 and not any("evaluation" in grant for grant in grants)
 
 
+def test_only_the_console_gets_the_notifications_container():
+    app = Path(__file__).resolve().parents[2] / "infra/terraform/app_environment"
+    roles = (app / "data_store.tf").read_text(encoding="utf-8").partition("data_roles")[2]
+    runtime, _, management = roles.partition("management = {")
+    assert '"call-sessions"' in runtime and '"notifications"' not in runtime
+    assert management.count('data_store.notifications_enabled ? ["notifications"] : []') == 1
+    assert management.count('"notifications"') == 1
+
+
 def test_the_monitoring_module_alerts_on_handover_failures():
     # Feature 007, FR-019: the query of the observability contract, alerting when Count > 0.
     import re

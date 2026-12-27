@@ -126,6 +126,9 @@ Both need editor access. See the [contract](../specs/138-releases-history/contra
 The first line of a release note is the row's title. Only `changes` returns the whole note, as
 `revision.note`.
 `services/revision_changes.py` compares, `state/releases.py` holds the rows and the selection.
+`/releases?revision=13` opens the page with R13 selected and then removes the parameter from the
+address. If needed, the page reads up to ten pages of the list to find it. If the revision isn't
+there, the page says so and selects the live one.
 
 Datasets reads the [Evaluation Module](architecture.md#evaluation-module) directly, without an
 endpoint. `state/datasets.py` holds the rows and the selection, saves changes and opens versions, and
@@ -148,8 +151,8 @@ route returns 503, but Channels still opens with the cards showing "Sample unava
 After sign-in, check the environment in the sidebar and sticky header, and the tenant and
 current page in the breadcrumb. Titles read `Page · Code · Allegro Console`. Sign-out and expiry
 clear the context. The existing theme, session warning and test-ended notice still apply.
-Header slots for search, draft and publish precede the theme switch; Help and notifications
-follow it. Empty slots add no controls.
+Header slots for search, draft and publish precede the theme switch; Help and the bell for
+notifications follow it. Empty slots add no controls.
 
 ### Search or jump to
 
@@ -187,6 +190,77 @@ shortcut also works while Help is open and replaces it.
 
 The list is `HELP_CODE` in `components/command_palette.py`. When you add, change or remove a
 shortcut, update the list in the same change.
+
+### Notifications
+
+When a signed-in person publishes, every editor and tester gets one notification, "R13 published",
+with the name of that person. A publish with an access token says "Published by a colleague".
+Publishing a draft sends it too; the default prompts script doesn't.
+
+The event is sent only after the revision is live, and the publish never waits for it. If it can't
+be stored, the publish still counts, the log says only that a notification failed, and nobody tries
+again. The [configuration guide](configuration-guide.md#notification-storage) says how to switch
+notifications on and how another feature sends an event.
+
+```mermaid
+sequenceDiagram
+    actor Editor
+    participant Console as Console API
+    participant Revisions as Configuration storage
+    participant Store as Notification storage
+
+    Editor->>Console: Publish
+    Console->>Revisions: Write the revision
+    alt Published
+        Revisions-->>Console: R13 is live
+        Console-)Store: Add "R13 published" once
+        Console-->>Editor: Published
+        opt Storing fails or takes more than two seconds
+            Store--xConsole: Not stored
+            Console->>Console: Log the failure without content
+        end
+    else Refused or unknown result
+        Revisions-->>Console: No confirmed revision
+        Console-->>Editor: The problem, and no notification
+    end
+```
+
+The bell follows Help. Its name says how many notifications are new, and a red dot shows the same.
+The panel lists the newest 100 from the last 30 days, and only those sent to a role the person has
+now. Opening a row marks it as read and opens its page; **Mark all read** marks the rows shown.
+Both change only the person's own list.
+
+The browser never calls these routes. `state/notifications.py` reads the list for it when a page
+opens and about once a minute, but not while the browser tab is hidden. The timer in
+`components/notifications.py` asks every 15 seconds, and the state reads only if the last read is
+a minute old. After a failed read the bell keeps its last number, and the panel offers **Retry**.
+
+```mermaid
+sequenceDiagram
+    actor Person
+    participant Bell
+    participant State as NotificationsState
+    participant Console as Console API
+    participant Store as Notification storage
+
+    loop Page opened, or timer while the tab is visible
+        Bell->>State: Ask
+        opt Last read is at least a minute old
+            State->>Console: List
+            Console->>Store: Events for the person's current roles, and what they read
+            Store-->>Console: At most 100 events
+            Console-->>State: Rows and number of unread
+            State-->>Bell: Dot and number, not announced
+        end
+    end
+    Person->>Bell: Open a row or Mark all read
+    Bell->>State: IDs of the rows
+    State->>Console: Mark as read
+    Console->>Store: Update the person's own record
+    Console-->>State: The new list
+```
+
+A new kind of notification that needs another icon adds its name to `ROW_ICONS` in the component.
 
 ### Header, sidebar and account menu
 
