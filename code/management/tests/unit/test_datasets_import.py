@@ -105,7 +105,7 @@ def test_each_bad_line_is_named_and_the_others_stay_ready(checked, end):
 
 
 def test_every_bad_turn_of_a_line_is_named_once(checked):
-    secret = "AccountKey=" + "a1B2" * 21 + "ab=="
+    secret = "AccountKey=" + "a1B2" * 21 + "ab=="  # pragma: allowlist secret
     result = checked(
         lines(
             line(turns=["Fine.", MARK * 1_000, "Fine.", " "]),

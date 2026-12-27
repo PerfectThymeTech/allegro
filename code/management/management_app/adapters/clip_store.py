@@ -69,7 +69,7 @@ class ClipStore:
             found = await self._container.get_blob_client(PREFIX + clip_id).get_blob_properties()
             clip = Clip(
                 id=clip_id,
-                duration_ms=int(found.metadata["durationms"]),
+                durationMs=int(found.metadata["durationms"]),
                 digest=found.metadata["digest"],
             )
             return StoredClip(clip, found.creation_time, found.size)

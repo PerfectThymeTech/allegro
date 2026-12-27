@@ -11,7 +11,8 @@ import tempfile
 from collections.abc import AsyncGenerator, AsyncIterable, Callable
 from contextlib import suppress
 from datetime import UTC, datetime, timedelta
-from typing import IO, Literal
+from io import BufferedIOBase
+from typing import IO, Literal, cast
 from uuid import uuid4
 
 from management_app.adapters.clip_store import ClipStore, StoredClip
@@ -82,7 +83,7 @@ def _duration_ms(file: IO[bytes], size: int) -> int:
     if (byte_rate, frame) != (2 * rate, 2) or not length or length % 2:
         raise ClipRefused("damaged")
     # Rounded up, so that the shortest clip has a duration and one sample too much is seen.
-    duration = -(-length // 2 * 1000 // rate)
+    duration: int = -(-length // 2 * 1000 // rate)
     if duration > CLIP_MS:
         raise ClipRefused("too_long")
     return duration
@@ -91,8 +92,8 @@ def _duration_ms(file: IO[bytes], size: int) -> int:
 def _checked(file: IO[bytes], size: int) -> Clip:
     duration = _duration_ms(file, size)
     file.seek(0)
-    digest = hashlib.file_digest(file, "sha256").hexdigest()
-    return Clip(id=f"clip-{uuid4().hex}", duration_ms=duration, digest=digest)
+    digest = hashlib.file_digest(cast(BufferedIOBase, file), "sha256").hexdigest()
+    return Clip(id=f"clip-{uuid4().hex}", durationMs=duration, digest=digest)
 
 
 def _content(file: IO[bytes]) -> bytes:

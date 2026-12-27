@@ -147,7 +147,7 @@ class EvaluationService:
         """What a case stores about this clip; None if it isn't there."""
         self._require_editor(actor)
         found = await self._clips.find(clip_id) if self._clips else None
-        return found and found.clip.model_dump(mode="json", by_alias=True)
+        return found.clip.model_dump(mode="json", by_alias=True) if found is not None else None
 
     def check(
         self, actor: Actor, kind: Kind, item_id: str, content: object, expected_version: int
