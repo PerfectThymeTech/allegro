@@ -1,13 +1,13 @@
 ---
 feature: 145-import-text-cases
 issue: 145
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 1
 plan: done
 tasks: done
 analyze: in-progress
-analyze_passes: 2
+analyze_passes: 3
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -61,3 +61,5 @@ as a person's answer or approval.
 - 2026-12-27 — agent decision Q7 (U2, LOW): the file can be chosen again while it is checked — a piece that never arrives must not block the dialog
 - 2026-12-27 — analyze pass 2, with an independent read-only review, on 9ee55fd plus the pass 1 fixes, which that commit's message names but doesn't contain: C1, C2 and U2 are fixed; S1 (MEDIUM, the check measured the cases, but saving measures the whole stored version); U1 comes back as HIGH, because Q6 rested on a wrong claim: the app's guard checks only the shape of an event, and Reflex logs values of a wrong type and whole events with an unknown name
 - 2026-12-27 — agent decision Q9 (S1, MEDIUM): the check measures the whole stored version — otherwise it could call cases ready that saving refuses (999,900 bytes of cases were 1,000,206 bytes stored)
+- 2026-12-27 — analyze pass 3 at a69a4a0: S1 is fixed; U1 (HIGH, reappeared) is the only finding; 13 of 13 requirements have a task, 4 tasks in 2 phases, no size limit exceeded
+- 2026-12-27 — analyze pass 3: 1 finding(s) posted as questions (Q8, presentation P145A3); it supersedes agent decision Q6
