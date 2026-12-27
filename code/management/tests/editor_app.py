@@ -665,7 +665,7 @@ api.include_router(
         fetch_voices=(lambda: fixture_status()) if registry.v2 else None,
     )
 )
-# The runtime status double: "up", "voice-down" or "down"; switching it expires the cache.
+# The runtime status double: "up", "voice-down" or "down"; a switch expires the cache by default.
 status_double = {"mode": "up", "offset": 0.0}
 STATUS_VOICES = [
     {"id": "marin", "name": "Marin", "language": "English", "accent": None, "presentation": None},
@@ -745,11 +745,12 @@ api.include_router(
 
 
 @api.get("/_test/status/{mode}")
-async def fixture_status_mode(mode: str):
+async def fixture_status_mode(mode: str, expire: bool = True):
     if mode not in {"up", "voice-down", "down"}:
         raise HTTPException(400, "unknown_fixture_status")
     status_double["mode"] = mode
-    status_double["offset"] = float(status_double["offset"]) + 120
+    if expire:
+        status_double["offset"] = float(status_double["offset"]) + 120
     return {"mode": mode}
 
 

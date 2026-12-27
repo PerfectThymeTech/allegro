@@ -13,14 +13,20 @@ from typing import Any, cast
 
 import reflex as rx
 from fastapi import FastAPI
-from reflex.event import EventHandler
+from reflex.event import EventHandler, EventSpec
 from reflex_base.registry import RegistrationContext
 
 from management_app.api.configuration import CONFIRMATION_HEADER
 from management_app.api.voice_samples import clips
 from management_app.services import default_prompts
 from management_app.services.configuration_validation import GRAPH_FIELDS
-from management_app.state.editor_draft import DRAFT_UNAVAILABLE, EditorServices, personal_drafts
+from management_app.state.editor_draft import (
+    DRAFT_UNAVAILABLE,
+    EditorServices,
+    forget_parameter,
+    personal_drafts,
+)
+from management_app.state.status import StatusState
 
 Document = dict[str, Any]
 IDLE_RANGE = (30, 120)
@@ -187,6 +193,25 @@ SECTION_FIELDS: dict[str, tuple[str, ...]] = {
     "text": ("maxOutputTokens", "textPlatformRules", "textGlobalPrompt"),
     "handovers": ("announceAgentChanges",),
     "service": (),
+}
+# The names the Channels page and the "Jump to" dialog show for them.
+SECTION_LABELS = {
+    "voice": "Voice",
+    "text": "Text",
+    "handovers": "Handovers",
+    "service": "Service",
+}
+SETTING_LABELS = {
+    "voice": "Voice",
+    "idleTimeoutSeconds": "Idle timeout",
+    "quietHandover": "Quiet update on delegation",
+    "voiceInstructions": "Frontend model instructions",
+    "voicePlatformRules": "Voice platform rules",
+    "voiceGlobalPrompt": "Voice global prompt",
+    "maxOutputTokens": "Reply length limit",
+    "textPlatformRules": "Text platform rules",
+    "textGlobalPrompt": "Text global prompt",
+    "announceAgentChanges": "Announce agent changes",
 }
 ALL_LANGUAGES = "All"
 
@@ -361,10 +386,20 @@ class SettingsState(rx.State):
         self.quiet_default = self._quiet is None
 
     @rx.event
-    async def enter_channels(self) -> AsyncIterator[None]:
-        self.section, self._find_samples = "voice", True
+    async def enter_channels(self) -> AsyncIterator[EventHandler | EventSpec | None]:
+        """Load the v2 page at the `section` of its address, or else at Voice.
+
+        Service also needs its health, which its menu button loads when a user opens it there.
+        """
+        section = self.router.url.query_parameters.get("section", "")
+        self.section = section if section in SECTION_FIELDS else "voice"
+        self._find_samples = True
         async for _update in cast(EventHandler, SettingsState.load).fn(self):
-            yield
+            yield None
+        if section == "service":
+            yield cast(EventHandler, StatusState.load)
+        if section:
+            yield forget_parameter("/channels", "section", section)
 
     @rx.event
     async def load(self) -> AsyncIterator[None]:
