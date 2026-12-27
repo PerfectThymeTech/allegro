@@ -1,7 +1,7 @@
 ---
 feature: 173-overview-release-attention
 issue: 173
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 1
 plan: done
@@ -9,9 +9,9 @@ tasks: done
 analyze: passed
 analyze_passes: 3
 accepted_risks: 0
-approval: pending
-approved_by:
-implement: pending
+approval: approved
+approved_by: marvinbuss
+implement: in-progress
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -68,3 +68,6 @@ as a person's answer or approval.
 - 2026-12-27 — analyze pass 3 on eb5dc24c621c1ead0c7ff9a5ddf3c12aec203735: 0 findings, also in the independent review; size within limits
 - 2026-12-27 — analyze passed after 3 pass(es); waiting for approval
 - 2026-12-27 — questions.md now holds the approval question Q12; the answered clarify round is at https://github.com/PerfectThymeTech/allegro/blob/c8a82d70327252ada1911d4cf4f915596fbae17e/specs/173-overview-release-attention/questions.md
+- 2026-12-27 — approved for implementation: Q12 option A at eb5dc24, given in https://github.com/PerfectThymeTech/allegro/pull/443#issuecomment-8117596819; spec, plan and T001-T003, including the visual decision and agent decisions Q2-Q11; decided by Copilot under the standing instruction (https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685) and posted from the account of the maintainer, as principle XI allows since version 8.1.0; not a personal decision of the maintainer; no merge and no activation
+- 2026-12-27 — checks agreed in the approval: ci.py quick, the changed test files and the browser tests of the Overview after each task, for T002 also those of Status and Channels; the whole ci.py test runs only in CI on the finished work and counts as the check of the tasks
+- 2026-12-27 — scope compared before T001: issue 173, the approved design at eb5dc24 and the diff are unchanged; main has no new commits; 431, 435, 436 and 442 are not in main yet

@@ -2,7 +2,7 @@
 feature: 173-overview-release-attention
 gate: analyze
 round: 3
-status: open
+status: answered
 ---
 
 # Implementation approval: #173
@@ -37,3 +37,8 @@ passes are in the [ledger](gates.md#history).
 | --- | --- |
 | A | Approve: start implementation |
 | B | Request changes (describe them, or name an agent decision to overturn) |
+
+**Answer:** A, for the design at `eb5dc24`, in
+[this reply](https://github.com/PerfectThymeTech/allegro/pull/443#issuecomment-8117596819). Decided by Copilot under the
+[standing instruction](https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685),
+not a personal decision of @marvinbuss. It covers neither merging nor switching v2 on.
