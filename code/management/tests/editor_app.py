@@ -37,6 +37,7 @@ from management_app.adapters.notification_store import NotificationStore
 from management_app.adapters.test_session_client import TestSessionClient, direct_socket
 from management_app.adapters.text_relay import ActiveRevision
 from management_app.api.agent_history import create_router as agent_history_router
+from management_app.api.agent_tools import create_router as agent_tools_router
 from management_app.api.configuration import create_router
 from management_app.api.notifications import create_router as notifications_router
 from management_app.api.releases import create_router as releases_router
@@ -209,7 +210,18 @@ def fixture_roles(value: str) -> list[str]:
 
 
 sessions = SessionStore(policy=policy)
-reviewed = ApprovedCapabilities.from_reviewed(capability_graph_document())
+catalog = capability_graph_document()
+catalog["tools"] += [
+    {**catalog["tools"][0], "toolId": "tool-remote", "name": "Remote"}
+    | {"mcpConnectionId": "connection-two"},
+    {**catalog["tools"][0], "toolId": "tool-records", "name": "Records", "mcpConnectionId": None},
+]
+catalog["mcpConnections"].append(
+    {**catalog["mcpConnections"][0], "connectionId": "connection-two", "name": "Second connection"}
+)
+reviewed = ApprovedCapabilities.from_reviewed(
+    catalog, direct_actions={"tool-records": [f"record-{number}" for number in range(128)]}
+)
 identity = IdentityService(
     policy=policy, verifier=TokenVerifier(policy=policy, keys=FixtureKeys()), sessions=sessions
 )
@@ -318,6 +330,13 @@ if registry.v2:
     )
     api.include_router(
         agent_history_router(
+            repository=repository,
+            identity=identity,
+            audit=AuditService(repository=LocalAuditRepository()),
+        )
+    )
+    api.include_router(
+        agent_tools_router(
             repository=repository,
             identity=identity,
             audit=AuditService(repository=LocalAuditRepository()),
@@ -937,7 +956,15 @@ async def fixture_login(
 
 
 app = create_app(
-    settings, editor=EditorServices(api=api, guard=guard, reviewed=reviewed), registry=registry
+    settings,
+    editor=EditorServices(
+        api=api,
+        guard=guard,
+        reviewed=reviewed,
+        v2=registry.v2,
+        destinations=frozenset({"fixture-public-endpoint"}),
+    ),
+    registry=registry,
 )
 app.add_page(gallery, route="/gallery", title="Component gallery | Allegro")
 
