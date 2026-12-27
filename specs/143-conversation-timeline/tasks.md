@@ -49,7 +49,7 @@ timing, a running one and one that was cut off show the timeline of their record
   Check: `uv run --no-sync python -m pytest -q tests/unit/test_conversation_timeline.py
   tests/unit/test_conversations_state.py tests/unit/test_observability.py` passes; the new
   cases fail before the change.
-- [ ] T003 [US1] Add the selection and its read in
+- [X] T003 [US1] Add the selection and its read in
   `management_app/state/conversation_panel.py` and the drawing in
   `management_app/components/conversation_panel.py`, per [Layout and Accessible
   use](plan.md#technical-context), [Reads](plan.md#reads) and `data-model.md` *Panel state*

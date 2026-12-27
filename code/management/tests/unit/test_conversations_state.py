@@ -691,3 +691,88 @@ def test_no_search_text_or_filter_value_reaches_the_logs(tab, caplog):
     browser = json.dumps(tab.state.dict(), default=str)
     for private in ("a-billing", "c-shop", "t-invoice", "r12", "SECRET"):
         assert private not in browser
+
+
+SELECT, READ_AGAIN = ConversationsState.select, ConversationsState.read_again
+
+
+def listed(tab, *items):
+    """Load these conversations, newest first, and return the keys of their rows."""
+    tab.records.items = list(items)
+    tab.go(LOAD)
+    return [row.key for row in tab.state.rows]
+
+
+def shown(tab):
+    return tab.state.panel, tab.state.selected, tab.state.conversation_id
+
+
+def test_only_the_last_of_several_quick_selections_is_read_and_shown(tab):
+    first, second, third = listed(tab, *(record(n, minutes=n) for n in (1, 2, 3)))
+
+    async def quickly(kind):
+        tab.records.during = None
+        await tab.run((SELECT, second), (SELECT, third))
+        assert shown(tab) == ("loading", third, "")
+
+    tab.records.during = quickly
+    tab.go((SELECT, first))
+    assert tab.records.of("detail") == [f"{1:032x}", f"{3:032x}"]
+    assert shown(tab) == ("shown", third, f"{3:032x}")
+
+
+def test_a_filter_keeps_a_listed_selection_and_clears_another(tab):
+    _, voice = listed(tab, record(1, minutes=1, channels=["text"]), record(2))
+    tab.go((SELECT, voice), tab.choice("channel", "Voice"))
+    assert [row.key for row in tab.state.rows] == [tab.state.selected] != [voice]
+    assert shown(tab)[0::2] == ("shown", f"{2:032x}") and tab.state.timeline.entries
+    tab.go(tab.choice("channel", "Text"))
+    assert shown(tab) == ("none", "", "") and tab.state.timeline.entries == []
+    assert len(tab.records.of("detail")) == 1
+
+
+def test_a_filter_that_removes_the_selection_drops_its_late_answer(tab):
+    (key,) = listed(tab, record(1))
+
+    async def remove(kind):
+        tab.records.during = None
+        await tab.run(tab.choice("channel", "Text"))
+
+    tab.records.during = remove
+    tab.go((SELECT, key))
+    assert shown(tab) == ("none", "", "")
+
+
+def test_a_failed_read_can_be_retried_and_a_selected_row_read_again(tab):
+    (key,) = listed(tab, record(1))
+    tab.go((SELECT, key))
+    tab.records.failing = {"detail"}
+    tab.go((SELECT, key))
+    assert shown(tab) == ("failed", key, f"{1:032x}") and tab.state.timeline.entries == []
+    tab.records.failing = set()
+    tab.go(READ_AGAIN)
+    assert shown(tab) == ("shown", key, f"{1:032x}") and tab.state.timeline.entries
+    tab.records.items = []
+    tab.go((SELECT, key))
+    assert shown(tab) == ("gone", key, f"{1:032x}")
+
+
+def test_a_key_outside_the_table_or_of_a_replaced_row_selects_nothing(tab):
+    (replaced,) = listed(tab, record(1))
+    listed(tab, record(2))
+    tab.go((SELECT, replaced), (SELECT, f"{2:032x}"), READ_AGAIN)
+    assert shown(tab) == ("none", "", "") and tab.records.of("detail") == []
+
+
+def test_a_role_lost_between_two_selections_leaves_no_id_in_the_browser(tab):
+    first, second = listed(tab, record(1, minutes=1), record(2))
+    tab.go((SELECT, first))
+    browser = json.dumps(tab.state.dict(), default=str)
+    assert "Handover to" in browser and f"{1:032x}" in browser
+    for private in ("SECRET", "a-billing", "t-invoice", "r13", f"{2:032x}"):
+        assert private not in browser
+    tab.sign_in()
+    tab.go((SELECT, second))
+    browser = json.dumps(tab.state.dict(), default=str)
+    assert shown(tab) == ("failed", second, "") and "Handover to" not in browser
+    assert f"{1:032x}" not in browser and f"{2:032x}" not in browser

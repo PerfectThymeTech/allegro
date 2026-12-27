@@ -15,6 +15,7 @@ from reflex_base.registry import RegistrationContext
 
 from management_app.adapters.record_client import RecordClient, RecordReadError
 from management_app.observability import Telemetry
+from management_app.state.conversation_panel import ConversationPanel
 from management_app.state.conversation_timeline import (
     CHANNELS,
     OUTCOMES,
@@ -127,6 +128,7 @@ class Row:
 @dataclass(frozen=True, slots=True)
 class Page:
     rows: list[Row]
+    ids: list[str] = field(repr=False)
     cursor: str | None = field(repr=False)
     incomplete: bool
 
@@ -267,7 +269,12 @@ class ConversationsServices:
                 _row(item, names[item["revision"]["id"]], str(first + index))
                 for index, item in enumerate(items)
             ]
-            return Page(rows, answer["continuationToken"], answer["potentiallyIncomplete"])
+            return Page(
+                rows,
+                [item["id"] for item in items],
+                answer["continuationToken"],
+                answer["potentiallyIncomplete"],
+            )
 
         return await self._measured(query, read, lambda page: len(page.rows))
 
@@ -330,7 +337,7 @@ class ConversationsServices:
         return Offer(published, [(row["id"], f"R{row['revisionNumber']}") for row in listed])
 
 
-class ConversationsState(rx.State):
+class ConversationsState(ConversationPanel, rx.State):
     period: str = DEFAULT_PERIOD
     options: dict[str, list[Option]] = {
         "channel": _numbered(CHANNELS.values()),
@@ -416,6 +423,7 @@ class ConversationsState(rx.State):
 
     def _add(self, page: Page) -> None:
         self.rows = [*self.rows, *page.rows]
+        self._list(page.ids)
         self._cursor = page.cursor
         self.limited = page.cursor is not None and len(self.rows) >= MAX_ROWS
         self.more = page.cursor is not None and not self.limited
@@ -423,7 +431,7 @@ class ConversationsState(rx.State):
         self._show_count()
 
     def _reset(self) -> None:
-        self.rows, self.empty = [], ""
+        self.rows, self.empty, self._ids = [], "", {}
         self.loading, self.failed, self.count_failed, self.incomplete = True, False, False, False
         self.more = self.more_loading = self.more_failed = self.limited = False
         self._cursor = self._total = None
@@ -557,11 +565,12 @@ class ConversationsState(rx.State):
             wanted = self._loaded = self._wanted
             query = self._query = self._current_query()
             everything = not query.filters and self.period == LONGEST_PERIOD
+            first = self._next_key
         page, empty = None, ""
         try:
             async with self:
                 services, sid, token = self._connection()
-            page = await services.page(sid, token, query)
+            page = await services.page(sid, token, query, first=first)
             if not page.rows:
                 recent = page
                 if not everything:
@@ -577,6 +586,7 @@ class ConversationsState(rx.State):
                 self.failed = True
                 return
             self._add(page)
+            self._keep_selection()
             self.empty = empty
         try:
             async with self:
@@ -597,7 +607,7 @@ class ConversationsState(rx.State):
     async def _load_next(self) -> Any:
         async with self:
             query, cursor, wanted = self._query, self._cursor, self._wanted
-            first = len(self.rows)
+            first = self._next_key
         try:
             async with self:
                 services, sid, token = self._connection()

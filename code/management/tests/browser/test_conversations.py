@@ -31,12 +31,16 @@ def conversations_host(editor_host_factory):
 @pytest.fixture
 def host(conversations_host):
     yield conversations_host
-    for path in ("conversations", "conversations-number"):
+    for path in ("conversations", "conversations-number", "conversations-detail"):
         fixture_call(conversations_host, "/_test/fault", path=path)
 
 
 def rows(page: Page):
-    return page.get_by_role("table", name="Conversations").locator("tbody tr")
+    return page.get_by_role("grid", name="Conversations").locator("tbody tr")
+
+
+def panel(page: Page):
+    return page.get_by_role("region", name="Selected conversation", exact=True)
 
 
 def test_a_tester_looks_back_and_recovers_from_failed_reads(browser: Browser, host):
@@ -50,16 +54,16 @@ def test_a_tester_looks_back_and_recovers_from_failed_reads(browser: Browser, ho
         )
         expect(privacy).to_be_visible()
         above = privacy.bounding_box()
-        table = page.get_by_role("table", name="Conversations").bounding_box()
+        table = page.get_by_role("grid", name="Conversations").bounding_box()
         assert above["y"] + above["height"] <= table["y"]
         expect(rows(page).nth(0)).to_contain_text(re.compile("Text.*—.*Running"))
         expect(rows(page).nth(1)).to_contain_text("Tool timeout")
         expect(rows(page).nth(2)).to_contain_text(re.compile("Voice.*3:12.*Resolved"))
-        path = rows(page).nth(2).locator("[tabindex='0']")
+        path = rows(page).nth(2).locator("span:has(> .allegro-sr-only)")
         everyone = "agent-welcome › agent-routing › agent-alpha"
         expect(path.locator("[aria-hidden]")).to_have_text("agent-routing › agent-alpha")
         expect(path.locator(".allegro-sr-only")).to_have_text(everyone)
-        path.focus()
+        path.hover()
         expect(page.locator(".allegro-tooltip").first).to_contain_text(everyone)
 
         fixture_call(host, "/_test/fault", path="conversations", fail=True)
@@ -101,6 +105,35 @@ def test_the_keyboard_reaches_the_last_column_on_a_narrow_screen(browser: Browse
         for _ in range(20):
             page.keyboard.press("ArrowRight")
         expect(last).to_be_in_viewport(ratio=1)
+    finally:
+        context.close()
+
+
+def test_a_click_shows_the_order_of_events_beside_the_table(browser: Browser, host):
+    context, page = signed_in(browser, host, roles="tester", target=PATH)
+    try:
+        page.set_viewport_size({"width": 1440, "height": 700})
+        expect(panel(page)).to_contain_text("Select a conversation to see its timeline.")
+        rows(page).nth(1).click()
+        expect(rows(page).nth(1)).to_have_attribute("aria-selected", "true")
+        expect(
+            panel(page).get_by_role("list", name="Timeline").get_by_role("listitem")
+        ).to_have_text(
+            [
+                re.compile(r"^\d\d:\d\dStartedVoice · R1$"),
+                "+0:04Handover to agent-routingFrom agent-welcome to agent-routing",
+                "+0:06Interrupted",
+                "+0:09Handover to agent-alpha refusedFrom agent-routing to agent-alpha",
+                "+0:11Unknown toolTimed out · 8.0 s",
+                "+3:12EndedTool timeout",
+            ]
+        )
+        expect(panel(page).get_by_role("heading")).to_have_text(re.compile("· 3 min 12 s$"))
+        table = page.get_by_role("grid", name="Conversations").bounding_box()
+        assert panel(page).bounding_box()["x"] >= table["x"] + table["width"]
+        rows(page).nth(40).click()
+        expect(rows(page).nth(40)).to_have_attribute("aria-selected", "true")
+        expect(panel(page).get_by_role("heading")).to_be_in_viewport()
     finally:
         context.close()
 

@@ -367,6 +367,7 @@ async def fixture_fault(
         "overview-kpis",
         "conversations",
         "conversations-number",
+        "conversations-detail",
     }
     # Past the ten seconds after which the pages give up.
     if (
@@ -518,7 +519,7 @@ async def conversation_reads(kind):
     if publication and not conversations.items:
         now, revision = datetime.now(UTC), publication[0]["id"]
         conversations.items = fixture_conversations(now, revision)
-    fault = faults.get({"list": "conversations", "number": "conversations-number"}[kind], {})
+    fault = faults.get("conversations" if kind == "list" else f"conversations-{kind}", {})
     await asyncio.sleep(fault.get("delay", 0))
     conversations.failing = {kind} if fault.get("fail") else set()
     conversations.incomplete = {kind} if fault.get("incomplete") else set()

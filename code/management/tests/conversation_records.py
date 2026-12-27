@@ -141,7 +141,13 @@ def fixture_conversations(now, revision):
     rows[1] |= {
         "outcome": "tool_timeout",
         "currentAgentId": "agent-routing",
-        "handovers": [handover("agent-routing")],
+        "handovers": [
+            handover("agent-routing", at=4000, fromAgentId="agent-welcome"),
+            handover("agent-alpha", "refused", at=9000, fromAgentId="agent-routing"),
+        ],
         "firstCommunityId": "community-beta",
+        "toolCalls": [tool_call("timeout", at=11000, took=8000)],
+        "interruptOffsetsMs": [6000],
     }
+    rows[1] |= {"handoverCount": 2, "toolCallCount": 1, "interruptCount": 1}
     return rows

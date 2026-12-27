@@ -333,6 +333,12 @@ arguments or results, or who called. Times are in UTC.
 - **Path** shows the last two agents. Welcome and Goodbye appear only when nobody else took part.
   All agents are in the tooltip and for a screen reader. Names come from the revision that the
   conversation started with; a name that can't be found shows as "Unknown agent".
+- **A selected row** shows its timeline in the panel beside the table, or below it when the
+  content is narrow. Select by click, or with the arrow keys and Enter; the focus stays in the
+  table. The panel shows start, length, channel, p50, p95, interruptions and tool calls, then every
+  handover, tool call, interruption and failed turn in order. A refused handover and a failed or
+  denied tool call say so in words. It doesn't update by itself; select the row again to read it
+  again. A selection survives new rows while its conversation is still listed.
 - **The number** counts every match, not only the rows shown. "At least" and a notice appear when
   the runtime reports that a result may be incomplete. The notice also appears when no rows were
   found; the page then says "No matching conversations found".
@@ -341,7 +347,10 @@ arguments or results, or who called. Times are in UTC.
 - "No conversations yet" appears only when the last 30 days hold none.
 
 `state/conversations.py` reads the conversation records and the agents' names on the server and
-checks the role on every read; `pages/conversations.py` shows them. The page adds no HTTP endpoint.
+checks the role on every read; `pages/conversations.py` shows them. `state/conversation_panel.py`
+reads the last selected row and drops a late answer, `state/conversation_timeline.py` turns its
+record into entries, and `components/conversation_panel.py` draws them. The browser gets only what
+the panel shows. The page adds no HTTP endpoint.
 See also [who may see what](security.md).
 
 ### Activation
