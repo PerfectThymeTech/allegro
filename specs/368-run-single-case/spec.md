@@ -35,11 +35,25 @@ Today a case runs only together with all others from the Quality page. The page 
 
 Acceptance scenarios: new cases for one case on a draft and on the live version, passed and failed results, an error with a retry, closing the dialog, an unchanged gate, a second run, another person's draft and the tester role, listed under the user stories below.
 
-Visual decision: a small button with the test icon in each text case of a dataset opens the existing conversation dialog with the case name as its title. From top to bottom: the choice between "Draft R14" and "Live R13" (without a draft just the name of the live version), the button that starts the run, then the state. After the run, "Passed" or "Failed" comes first, then the conversation, then each judge with its result and reason. On a narrow screen everything is below each other.
+Visual decision: a small button with the test icon in each text case of a dataset opens the existing conversation dialog with the case name as its title. From top to bottom: the choice between "Draft R14" and "Live R13" (without a draft just the name of the live version), the button that starts the run and names its target, then the state. After the run, "Passed", "Failed" or "No verdict" comes first with the tested target and the time, then the conversation, then each judge with its result and reason. Opened again, it shows the run that is going on or the last single result of this case in the same place. The case row shows no result. On a narrow screen everything is below each other.
 
 Diagram decision: not required
 
 The existing diagrams of the run engine and of Quality runs already show this path. Only their text changes.
+
+## Clarifications
+
+### Session 2026-12-27
+
+Decided by Copilot under the [standing instruction](https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685), in [this comment](https://github.com/PerfectThymeTech/allegro/pull/471#issuecomment-8133569577). They aren't personal decisions of the maintainer.
+
+- Q: Where does an editor find the result of a single run after closing the dialog? → A: **Run this case** on the same case shows the run that is going on or the editor's last single result, with its target and time, and offers to run it again. The case row shows nothing, so nobody takes it for the result of the Quality page (Q1, FR-006)
+- Q: What does the dialog say when no judge that can block a release applies? → A: "No verdict", with the reason, the conversation and the results of the other judges. The dialog and the Quality page give the same answer about the same conversation (Q2, FR-009)
+
+Settled after round 1:
+
+- Q: Can single runs of others keep a run from being started? → A: Only through the limit for open runs that all runs share today. Single runs get no limit of their own beside "one per person" (FR-005, FR-012) (agent decision Q3)
+- Q: On which target does **Retry** run when the dialog was closed after the error? → A: On the chosen one, which the button names. The choice stays while the dialog is open and starts with the draft each time it opens, as the issue asks (FR-002, FR-011) (agent decision Q4)
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -58,7 +72,8 @@ An editor runs one case against their draft and sees if it passes now.
 3. **Given** the conversation ended and is scored, **When** the dialog updates, **Then** it shows "Passed" or "Failed", the conversation, and each judge with its result and reason.
 4. **Given** an error, **When** the dialog updates, **Then** it says so without "Passed" or "Failed" and offers **Retry**.
 5. **Given** a draft with problems, **When** the editor starts the run, **Then** it doesn't start, and the dialog lists what is wrong.
-6. **Given** the case runs, **When** the editor closes the dialog, **Then** the run goes on and its result is kept.
+6. **Given** the case runs, **When** the editor closes the dialog, **Then** the run goes on, and **Run this case** on the same case shows it or its result, with target and time.
+7. **Given** the conversation ended and no judge that can block a release applies, **When** the dialog updates, **Then** it shows "No verdict" with the reason, the conversation and the results of the other judges.
 
 ### User Story 2 - Compare with the live version (Priority: P2)
 
@@ -96,9 +111,11 @@ A single run changes nothing for anyone else.
 - The draft or the live version changed between opening the dialog and starting: the run doesn't start, and the dialog shows the target of now.
 - Another version goes live during a run on the live version: the run stops, as today, and the dialog says why and offers **Retry**.
 - A long run goes on: the single run waits for its turn, and the dialog says so.
+- The draft has changed since the last single result: the dialog still shows the result and says that the draft has changed.
+- The dataset has a new version: results of the version before aren't shown any more.
 - The queue is full: the run is refused with the reason.
 - The conversation ended, but scores are missing: the dialog says that scoring goes on and gives no answer yet.
-- One judge can't give a result: it is shown as an error, and the case never counts as passed because of it.
+- A judge that can block a release can't give a result: the answer is an error, unless another such judge failed the case. An advisory judge without a result is shown as an error and changes nothing.
 
 ## Requirements *(mandatory)*
 
@@ -107,20 +124,20 @@ A single run changes nothing for anyone else.
 **Run**
 
 - **FR-001 Button**: Editors have **Run this case** on every text case in the latest version of a dataset that isn't archived.
-- **FR-002 Target**: With a draft, the dialog offers the editor's own draft and the live version, and starts with the draft. Without one it names the live version. The server offers and accepts no other target.
+- **FR-002 Target**: With a draft, the dialog offers the editor's own draft and the live version, and starts with the draft each time it opens. Without one it names the live version. The server offers and accepts no other target.
 - **FR-003 One case**: The run holds exactly this case of this dataset version, once, and goes through the same queue and scoring as every other run.
 - **FR-004 Draft**: A run on a draft is checked, frozen, limited in its tools and recorded like a Quality run on a draft ([#169](https://github.com/PerfectThymeTech/allegro/issues/169), FR-005 to FR-007). The copy is deleted when the run ends, and after 24 hours at the latest.
-- **FR-005 Second run**: While a person's single run waits or is going on, the server refuses another single run of the same person. Runs of others and the Quality page aren't refused because of it.
-- **FR-006 Closing**: Closing the dialog doesn't end the run, and its result is kept. [NEEDS CLARIFICATION: where does the editor find the result again? (Q1)]
+- **FR-005 Second run**: While a person's single run waits or is going on, the server refuses another single run of the same person. Runs of others and the Quality page aren't refused because of it. The limit for all open runs stays as it is.
+- **FR-006 Closing**: Closing the dialog doesn't end the run, and its result is kept. **Run this case** on the same case shows the editor's run that is going on, or else their last single result for this version of the dataset, with its target and time, and offers to run it again. If the draft has changed since, the dialog says so. The case row shows no result.
 - **FR-007 Cancel**: While the run waits or is going on, the editor can cancel it, with the existing question.
 
 **Result**
 
-- **FR-008 States**: The dialog says whether the run waits, is going on, is being scored, passed, failed, was cancelled or had an error.
-- **FR-009 Answer**: "Passed" and "Failed" follow the shared rules of the Quality page for one conversation: a judge that can block a release decides, and others are only shown. [NEEDS CLARIFICATION: what does the dialog say when no such judge applies? (Q2)]
+- **FR-008 States**: The dialog says whether the run waits, is going on, is being scored, passed, failed, has no verdict, was cancelled, stopped or had an error.
+- **FR-009 Answer**: "Passed" and "Failed" follow the shared rules of the Quality page for one conversation: a judge that can block a release decides, and others are only shown. If none applies, the dialog says "No verdict" with the reason.
 - **FR-010 Details**: The result shows the target, the conversation, and each judge with its result and reason.
-- **FR-011 Errors**: An error is never shown as passed or failed. **Retry** starts a new run of the case on the same kind of target, with its content of now.
-- **FR-012 Quality stays**: A single run never counts for the gate, the pass rate, the last result of a dataset or the Simulated callers page, and never keeps a Quality run from being started.
+- **FR-011 Errors**: An error is never shown as passed or failed. **Retry** starts a new run of the case on the chosen target, with its content of now, and names that target. While the dialog is open, this stays the target of the run that had the error.
+- **FR-012 Quality stays**: A single run never counts for the gate, the pass rate, the last result of a dataset or the Simulated callers page, and never counts as the one long run that can be open at a time.
 
 **Operation**
 

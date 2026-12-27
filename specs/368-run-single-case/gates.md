@@ -1,9 +1,9 @@
 ---
 feature: 368-run-single-case
 issue: 368
-awaiting: human
+awaiting: agent
 clarify: in-progress
-clarify_rounds: 0
+clarify_rounds: 1
 plan: pending
 tasks: pending
 analyze: pending
@@ -45,3 +45,7 @@ as a person's answer or approval.
 - 2026-12-27 — scope: spec records the issue; full scan of the issue, the spec and the code of #169 found two open decisions
 - 2026-12-27 — agent decision (visual): a small test-icon button in each text case opens the existing conversation dialog, with target, state, answer, conversation and judges from top to bottom — the issue asks for it and gives no image
 - 2026-12-27 — clarify round 1: 2 question(s) posted (P368-C1)
+- 2026-12-27 — resumed: clarify round 1 answers arrived. Scope compared with issue #368, its linked authority and the diff: only feature artifacts and no approved design yet; the answers fill the two open points and change nothing else in scope
+- 2026-12-27 — clarify round 1: 2 answered (Q1 A, Q2 A), 0 deferred. Decided by Copilot under the standing instruction (https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685), posted in https://github.com/PerfectThymeTech/allegro/pull/471#issuecomment-8133569577; not personal decisions of @marvinbuss
+- 2026-12-27 — agent decision Q3 (FR-005, FR-012): single runs count for the limit of open runs that all runs share, and get no limit of their own beside one per person — the engine has this one limit today, and a second one would need its own rule
+- 2026-12-27 — agent decision Q4 (FR-002, FR-011): Retry runs on the chosen target, which the button names; the choice stays while the dialog is open and starts with the draft each time it opens — the issue asks for the draft at the start, and right after an error it is still the same target
