@@ -15,6 +15,11 @@ locals {
     "evaluation-audit"   = { partition_key = "/dayBucket", ttl = null }
   }
 
+  # Names of colleagues stay for 30 days, then the store deletes the item.
+  notification_containers = {
+    "notifications" = { partition_key = "/owner", ttl = 2592000 }
+  }
+
   role_assignments = merge([
     for role_name, role in var.data_roles : {
       for container in role.containers : "${role_name}/${container}" => {
@@ -65,8 +70,11 @@ resource "azurerm_cosmosdb_sql_database" "this" {
 
 resource "azurerm_cosmosdb_sql_container" "this" {
   for_each = {
-    for name, settings in merge(local.containers, var.evaluation_storage ? local.evaluation_containers : {}) :
-    name => settings if name != "conversation-records"
+    for name, settings in merge(
+      local.containers,
+      var.evaluation_storage ? local.evaluation_containers : {},
+      var.notifications_enabled ? local.notification_containers : {},
+    ) : name => settings if name != "conversation-records"
   }
 
   name                  = each.key

@@ -53,6 +53,8 @@ STEPS = {
     "Prepare frontend and browser tools": "frontend",
     "Test both applications and responsive shell": "test",
     "Test the management console and responsive shell": "test",
+    "Test the management console without the browser tests": "test",
+    "Test the management console in the browser": "test",
     "Test the conversation runtime": "test",
     "Prove starter assertion failure and restoration": "probe",
     "Validate documentation and render Mermaid": "docs",

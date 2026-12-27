@@ -1004,7 +1004,7 @@ def _tests(*, quick: bool, snapshot: dict | None = None, only: str | None = None
     clear_editor_diagnostic()
     options = ("-m", "quick") if quick else ("--tb=short",)
     tests = ("pytest", "-q", *options)
-    if only != "management":
+    if only in (None, "backend"):
         run("uv", "run", "--directory", "code/backend", "--locked", "python", "-m", *tests)
     if only == "backend":
         return
@@ -1018,7 +1018,11 @@ def _tests(*, quick: bool, snapshot: dict | None = None, only: str | None = None
         if quick
         else ("-m", "reflex", "init", "--no-agents")
     )
-    management(init, ("-m", *tests), snapshot=snapshot)
+    half = {
+        "management-core": ("-m", "not browser"),
+        "management-browser": ("-m", "browser"),
+    }.get(only, ())
+    management(init, ("-m", *tests, *half), snapshot=snapshot)
 
 
 def _local_profile() -> None:
@@ -1081,7 +1085,10 @@ def main() -> None:
         choices=("prepare", "check", "frontend", "test", "profile", "e2e", "quick", "diagnostics"),
     )
     parser.add_argument(
-        "--only", choices=("backend", "management"), help="run one suite of the test command"
+        "--only",
+        choices=("backend", "management", "management-core", "management-browser"),
+        help="run one suite of the test command, or the management suite without or with only "
+        "its browser tests",
     )
     arguments = parser.parse_args()
     if arguments.only and arguments.command != "test":

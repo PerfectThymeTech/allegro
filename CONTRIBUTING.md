@@ -79,6 +79,8 @@ uv run --project code/tools --locked python code/tools/scripts/ci.py test
 ```
 
 `ci.py test` runs both applications; `--only backend` or `--only management` runs one.
+`--only management-core` and `--only management-browser` run the console tests without
+the browser tests and the browser tests alone.
 
 ## Security
 

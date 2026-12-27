@@ -135,6 +135,8 @@ variable "app_environment" {
       configuration_audit_ttl = number
       call_session_ttl        = number
       call_audit_ttl          = number
+      # Adds the notifications container, the console's access to it and its setting together.
+      notifications_enabled = optional(bool, false)
     })
 
     secret_store = object({

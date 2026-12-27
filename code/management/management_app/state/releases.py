@@ -1,5 +1,9 @@
-"""Releases page state: the published revisions, read through the revision history API."""
+"""Releases page state: the published revisions, read through the revision history API.
 
+`/releases?revision=<number>` selects that revision.
+"""
+
+import re
 from collections.abc import AsyncIterator
 from typing import Any
 
@@ -7,10 +11,11 @@ import reflex as rx
 from fastapi import FastAPI
 from reflex_base.registry import RegistrationContext
 
-from management_app.state.editor_draft import EditorServices
+from management_app.state.editor_draft import EditorServices, forget_parameter
 
 Document = dict[str, Any]
 COMPARE_BUTTON = "releases-compare"
+LINKED_PAGES = 10
 
 
 class ReleasesState(rx.State):
@@ -21,6 +26,8 @@ class ReleasesState(rx.State):
     more_loading: bool = False
     more_error: str = ""
     selected: str = ""
+    # Why the revision of the address isn't selected.
+    missing: str = ""
     first_loaded: str = ""
     revision: Document = {}
     # The whole release note of the selected revision.
@@ -60,16 +67,38 @@ class ReleasesState(rx.State):
         self._next = page["next"] or 0
         self.more = self._next > 0
 
+    async def _linked(self, link: str) -> Document:
+        """The revision with this number, from further pages if needed. Else empty."""
+        number = int(link) if re.fullmatch(r"[1-9][0-9]{0,8}", link) else None
+        for page in range(LINKED_PAGES):
+            for row in self.revisions:
+                if row["number"] == number:
+                    return row
+            # Further pages have only lower numbers.
+            if number is None or number >= self._next or page == LINKED_PAGES - 1:
+                break
+            self._add(await self._get(f"/v2/revisions?before={self._next}"))
+        self.missing = (
+            f"{f'R{number}' if number else 'The linked revision'} isn't in the list. "
+            "The live revision is selected."
+        )
+        return {}
+
     @rx.event
     async def load(self) -> AsyncIterator[Any]:
-        self.loading, self.error, self.more_error = True, "", ""
+        self.loading, self.error, self.more_error, self.missing = True, "", "", ""
         self.revisions, self.more, self.selected = [], False, ""
         self.comparing = False
         yield
         try:
             self._add(await self._get("/v2/revisions"))
+            link = self.router.url.query_parameters.get("revision", "")
+            row = (await self._linked(link) if link else {}) or self.revisions[0]
+            self.first_loaded = ""
             # Not as its own event: that could run after a draft was opened and replace it.
-            yield self.select(self.revisions[0]["id"])
+            yield self.select(row["id"])
+            if link:
+                yield forget_parameter("/releases", "revision", link)
         except Exception:
             self.error = "Releases unavailable"
         finally:

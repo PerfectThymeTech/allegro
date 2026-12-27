@@ -3,6 +3,7 @@
 import asyncio
 import copy
 import json
+import time
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -810,6 +811,70 @@ def test_only_the_v2_shell_serves_the_revision_history(composition_case, name, m
     }
     assert served & paths == (served if mounted else set())
     assert application.api.state.editor_services.v2 is mounted
+
+
+def test_a_publish_names_only_a_browser_user_and_the_script_sends_nothing(
+    composition_case, composition_key
+):
+    from management_app.adapters.configuration_repository import graph_document
+    from management_app.adapters.notification_store import NotificationStore
+    from management_app.health import lifecycle
+    from management_app.management_app import create_managed_app
+    from management_app.page_registry import V2
+    from management_app.security import Principal
+    from management_app.services.apply_default_prompts import apply_default_prompts
+    from management_app.settings import Display
+    from tests.contract.test_configuration_api import AuditDouble
+    from tests.notifications_double import NotificationsDouble
+    from tests.unit.test_security import TENANT, signed
+
+    settings, request, authority, resources, *_ = composition_case
+    container = NotificationsDouble()
+    display = Display(code="INT", name="Test", description="Isolated", tenant="Fixture")
+
+    async def notified(value, *, fingerprint, deadline):
+        resolved = await resources(value, fingerprint=fingerprint, deadline=deadline)
+        return replace(resolved, display=display, notifications=NotificationStore(container))
+
+    async def exercise():
+        application = await create_managed_app(
+            settings, request=request, resources=notified, authority=authority, registry=V2
+        )
+        api, origin = application.api, request.policy.origin
+        identity = api.state.management_identity
+
+        def person(name):
+            expires = int(time.time()) + 300
+            ticket = identity.sessions.issue(
+                Principal(str(uuid4()), TENANT, expires, (request.policy.manager_role,), name)
+            )
+            return {
+                "Cookie": f"{identity.cookie_name}={ticket.cookie}",
+                "Origin": origin,
+                "X-CSRF-Token": ticket.csrf,
+            }
+
+        token = {"Authorization": "Bearer " + signed(composition_key)}
+        async with lifecycle(api, settings):
+            async with httpx.AsyncClient(
+                transport=httpx.ASGITransport(app=application), base_url=origin
+            ) as client:
+                for number, headers in enumerate((person("Kim Lee"), person(""), token)):
+                    current = await client.get("/v2/configuration", headers=headers)
+                    graph = graph_document(current.json())
+                    welcome = next(row for row in graph["agents"] if row["role"] == "welcome")
+                    welcome["prompt"] = f"Made-up prompt {number}"
+                    condition = {"If-Match": current.headers["etag"]}
+                    saved = await client.put(
+                        "/v2/configuration", headers=headers | condition, json=graph
+                    )
+                    assert saved.status_code == 200
+                script = await apply_default_prompts(api.state.management_repository, AuditDouble())
+                assert script == saved.json()["revisionNumber"] + 1
+
+    asyncio.run(exercise())
+    # Stopping the app waited for the events.
+    assert [item["person"] for item in container.documents.values()] == ["Kim Lee", "", ""]
 
 
 def test_composition_rechecks_authority_at_startup(composition_case):
