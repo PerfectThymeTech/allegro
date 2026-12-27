@@ -26,6 +26,7 @@ from management_app.models.evaluation import (
 from management_app.observability import Telemetry
 from management_app.services.evaluation import Actor, EvaluationService, FullVersion, actor_for
 from management_app.state.datasets_coverage import DatasetsCoverage
+from management_app.state.datasets_import import DatasetsImport
 from management_app.state.overview import OverviewServices
 
 Document = dict[str, Any]
@@ -75,7 +76,9 @@ def _counted(number: int, noun: str) -> str:
     return f"{number} {noun}{'' if number == 1 else 's'}"
 
 
-def _reason(field: str, code: str) -> str:
+def _reason(field: str, code: str, turn: str = "") -> str:
+    if turn:
+        return f"Turn {int(turn) + 1}: {_reason(field, code)}"
     if code in ("missing", "too_short"):
         return "Fill this in."
     if code == "too_long" and field in LIMITS:
@@ -85,7 +88,7 @@ def _reason(field: str, code: str) -> str:
     return "This value isn't allowed."
 
 
-class DatasetsState(DatasetsCoverage, rx.State):
+class DatasetsState(DatasetsCoverage, DatasetsImport, rx.State):
     available: bool = True
     loading: bool = True
     error: str = ""
@@ -106,7 +109,7 @@ class DatasetsState(DatasetsCoverage, rx.State):
     versions: list[Document] = []
     versions_loading: bool = False
     versions_error: str = ""
-    # The open dialog: "dataset", "case", "remove" or "versions".
+    # The open dialog: "dataset", "case", "import", "remove" or "versions".
     dialog: str = ""
     form: dict[str, str] = {}
     edits: dict[str, int] = {}
@@ -182,6 +185,8 @@ class DatasetsState(DatasetsCoverage, rx.State):
         self.dialog, self.form, self.edits, self.problems = "", {}, {}, {}
         self._dataset_id, self._starts_from, self._base = "", 0, {}
         self._sent, self.unclear = None, False
+        self.import_dataset = ""
+        self._drop_import()
 
     def _want_latest(self) -> None:
         self.older, self._version = 0, None
@@ -308,7 +313,7 @@ class DatasetsState(DatasetsCoverage, rx.State):
                     for case in found.content["cases"]
                     if case["expectedAgent"]
                 }
-                missing = await self._read_agents(expected)
+                missing = await self._read_agents(expected) or set()
                 self._show(actor, found, missing)
         except Exception as error:
             if not self._refused(error):
@@ -316,7 +321,8 @@ class DatasetsState(DatasetsCoverage, rx.State):
         finally:
             self.detail_loading = False
 
-    async def _read_agents(self, expected: set[str]) -> set[str]:
+    async def _read_agents(self, expected: set[str]) -> set[str] | None:
+        """The expected agents that aren't in the live revision; None if it can't be read."""
         session = self.router.session
         try:
             choices, missing = await self._services().dataset_agents(
@@ -326,7 +332,7 @@ class DatasetsState(DatasetsCoverage, rx.State):
             telemetry = getattr(self._app(), "telemetry", None)
             if isinstance(telemetry, Telemetry):
                 telemetry.event("configuration", "failure")
-            return set()
+            return None
         self.agents = choices
         return missing
 
@@ -464,6 +470,8 @@ class DatasetsState(DatasetsCoverage, rx.State):
 
     def _draft(self) -> Document:
         """The content that the open dialog would save."""
+        if self.dialog == "import":
+            return copy.deepcopy(self._import_content)
         form = self.form
         if self.dialog == "dataset":
             chosen: Document = {key: form[field] for key, field in DATASET_FIELDS.items()}
@@ -483,6 +491,8 @@ class DatasetsState(DatasetsCoverage, rx.State):
     @rx.event
     async def save(self) -> AsyncIterator[Any]:
         if self.dialog in ("", "versions"):
+            return
+        if self.dialog == "import" and not self._import_content:
             return
         self.saving, self.notice, self.problems = True, "", {}
         yield
@@ -555,6 +565,9 @@ class DatasetsState(DatasetsCoverage, rx.State):
                 "Nothing was removed, because someone else changed this dataset in the meantime. "
                 "Check the latest version and try again."
             )
+        elif self.dialog == "import":
+            self.notice = "Nothing was saved, because someone else changed this dataset."
+            await self._check_import()
         elif self.dialog:
             latest, target = "", "the latest version"
             if self.details and self.selected == dataset_id:
@@ -590,11 +603,18 @@ class DatasetsState(DatasetsCoverage, rx.State):
             fields, prefix = CASE_FIELDS, f"cases.{len(self._base['cases'])}."
         for path, code in problems:
             key, _, rest = path.removeprefix(prefix).partition(".")
-            if self.dialog != "remove" and path.startswith(prefix) and key in fields:
+            if self.dialog in ("dataset", "case") and path.startswith(prefix) and key in fields:
                 field = fields[key]
-                where = f"Turn {int(rest) + 1}: " if key == "turns" and rest else ""
-                self.problems = {field: where + _reason(field, code)} | self.problems
+                self.problems = {field: _reason(field, code, rest)} | self.problems
             elif (path, code) == ("cases", "too_long"):
                 self.notice = "Nothing was saved. A dataset holds at most 200 cases and 1 MB."
             else:
                 self.notice = "Nothing was saved. Another case has a value that isn't allowed."
+
+    def _case_reason(self, path: str, code: str) -> str:
+        """What the case form says about this path of a case."""
+        key, _, turn = path.partition(".")
+        return _reason(CASE_FIELDS[key], code, turn)
+
+    def _refusal(self, code: RefusalCode) -> str:
+        return REFUSALS[code]
