@@ -1,0 +1,375 @@
+"""The Simulated callers page state: who may read and change callers, and what a refusal keeps."""
+
+import asyncio
+import re
+from copy import deepcopy
+
+import pytest
+import reflex as rx
+from reflex.istate.data import ReflexURL, RouterData, SessionData
+
+from management_app.adapters.evaluation_store import EvaluationStore
+from management_app.models.evaluation import EvaluationRefused
+from management_app.page_registry import V2
+from management_app.services.evaluation import Actor, EvaluationService
+from management_app.state import callers
+from management_app.state.callers import CallersState, callers_badge
+from tests.evaluation_double import (
+    CALLER,
+    HANDOVER_JUDGE,
+    JUDGE,
+    JUDGE_ID,
+    PRIVATE,
+    TOOL_USE_JUDGE,
+    AuditDouble,
+    ControlDouble,
+)
+from tests.integration.test_live_composition import reflex_environment  # noqa: F401  (fixture)
+from tests.unit.test_overview_state import EDITOR, TESTER, composed, connect
+
+CARD_ID, HOTEL_ID = f"caller-{1:032x}", f"caller-{2:032x}"
+GATE_ID, DATASET_JUDGE_ID = f"judge-{2:032x}", f"judge-{3:032x}"
+HOTEL = CALLER | {"name": "Booked hotel", "channel": "text", "judges": [GATE_ID]}
+SOMEONE = Actor("made-up-key", "Made-up Editor", editor=True, tester=False)
+
+
+class Library:
+    """The page's state, connected to a signed-in session and made-up storage."""
+
+    def __init__(self, monkeypatch, validator) -> None:
+        self.app = composed(monkeypatch, V2)
+        self.control, self.audit = ControlDouble(), AuditDouble()
+        self.service = EvaluationService(
+            EvaluationStore(self.control, self.audit), validator.detector
+        )
+        self.app.evaluation = self.service
+        monkeypatch.setattr(callers, "_app_state", lambda: self.app)
+        monkeypatch.setattr(callers, "_last_read", None)
+        self.store(JUDGE_ID, JUDGE)
+        self.store(GATE_ID, HANDOVER_JUDGE | {"gate": True})
+        self.store(DATASET_JUDGE_ID, TOOL_USE_JUDGE)
+        self.store(CARD_ID, CALLER)
+        self.store(HOTEL_ID, HOTEL)
+
+    def store(self, item_id, content, version=0) -> None:
+        kind = item_id.partition("-")[0]
+        asyncio.run(self.service.save(SOMEONE, kind, item_id, deepcopy(content), version))
+
+    def archive(self, item_id, version=1) -> None:
+        kind = item_id.partition("-")[0]
+        asyncio.run(self.service.archive(SOMEONE, kind, item_id, version))
+
+    def page(self, *roles, link="") -> CallersState:
+        root = rx.State(_reflex_internal_init=True)
+        state = root.get_substate(CallersState.get_full_name().split("."))
+        self.sid, self.token = connect(self.app, *roles)
+        self.visit(state, link)
+        return state
+
+    def visit(self, state, link="") -> None:
+        query = f"?caller={link}" if link else ""
+        state.parent_state.router = RouterData(
+            session=SessionData(session_id=self.sid, client_token=self.token),
+            url=ReflexURL(f"https://console.example.invalid/callers{query}"),
+        )
+        run(state.load())
+
+    def follow(self, state, events) -> None:
+        """Open the address that a handler asks for, as the browser does."""
+        for event in events:
+            wanted = re.search(r"callers(?:\?caller=([\w-]+))?", str(event))
+            if wanted:
+                self.visit(state, wanted[1] or "")
+
+    def version(self, item_id) -> int:
+        return self.control.documents[item_id]["latestVersion"]
+
+    def stored(self, item_id, version) -> dict:
+        return self.control.documents[f"{item_id}-v{version}"]["content"]
+
+
+def run(handler) -> list:
+    async def collect():
+        return [event async for event in handler if event is not None]
+
+    return asyncio.run(collect())
+
+
+@pytest.fixture
+def library(monkeypatch, validator):
+    return Library(monkeypatch, validator)
+
+
+@pytest.mark.parametrize("role", [EDITOR, TESTER])
+def test_editors_and_testers_read_the_callers_and_the_first_one_is_selected(library, role):
+    page = library.page(role)
+    assert page.status == "ready" and page.can_edit is (role == EDITOR)
+    assert [(row["name"], row["channel"]) for row in page.rows] == [
+        ("Booked hotel", "Text"),
+        ("Made-up lost card", "Voice"),
+    ]
+    assert (page.selected, page.version) == (HOTEL_ID, 1) and page.saved == HOTEL
+    assert [(j["name"], j["gate"]) for j in page.scoring if j["chosen"]] == [
+        ("Correct handover", True)
+    ]
+
+
+@pytest.mark.parametrize("roles", [(), ("Caller.Runtime",)])
+def test_someone_with_neither_role_gets_no_data(library, roles):
+    library.control.calls.clear()
+    page = library.page(*roles)
+    assert page.status == "failed" and page.error
+    assert (page.rows, page.judges, page.saved, page.selected) == ([], [], {}, "")
+    assert library.control.calls == [] and callers_badge(None) is None
+
+
+def test_without_the_evaluation_setting_nothing_is_read(library):
+    del library.app.evaluation
+    library.control.calls.clear()
+    assert library.page(TESTER).status == "missing"
+    assert library.control.calls == [] and callers_badge(None) is None
+
+
+def test_the_last_selection_wins_and_an_archived_caller_is_named_as_such(library):
+    page = library.page(TESTER, link=CARD_ID)
+    assert page.selected == CARD_ID and page.saved == CALLER
+    library.follow(page, [page.select(CARD_ID), page.select(HOTEL_ID)])
+    assert page.selected == HOTEL_ID and page.saved == HOTEL
+    library.archive(CARD_ID)
+    for link in (CARD_ID, "<script>"):
+        library.visit(page, link)
+        assert page.status == "ready" and [row["id"] for row in page.rows] == [HOTEL_ID]
+        assert page.selected == "" and page.saved == {} and page.unknown_link
+
+
+def test_a_failed_read_can_be_retried_and_names_no_details(library):
+    library.control.failing = True
+    page = library.page(TESTER)
+    assert page.status == "failed" and page.error and PRIVATE not in page.error
+    library.control.failing = False
+    run(page.load())
+    assert page.status == "ready" and page.error == "" and page.selected == HOTEL_ID
+
+
+def test_the_count_is_empty_until_the_first_read_and_then_follows_the_list(library):
+    assert callers_badge(None) is None
+    page = library.page(TESTER)
+    assert callers_badge(None).accessible_text == "2 simulated callers"
+    library.archive(CARD_ID)
+    run(page.load())
+    assert (callers_badge(None).text, page.count) == ("1", "1")
+
+
+def test_an_archived_judge_keeps_its_name(library):
+    library.archive(GATE_ID)
+    judge = library.page(TESTER, link=HOTEL_ID).scoring[0]
+    assert (judge["name"], judge["problem"]) == ("Correct handover", "Archived")
+
+
+class Background:
+    """What a background event sees of the page: values that change only under its lock."""
+
+    def __init__(self, page) -> None:
+        self.router, self.live, self.locked = page.router, page.live, False
+
+    async def __aenter__(self):
+        self.locked = True
+
+    async def __aexit__(self, *_):
+        self.locked = False
+
+
+def test_the_live_revision_is_read_outside_the_lock_and_its_failure_is_only_a_text(
+    library, monkeypatch
+):
+    page = Background(library.page(TESTER))
+    services = library.app.overview_services
+    read = CallersState.read_live.fn
+    asyncio.run(read(page))
+    assert re.fullmatch(r"Live on revision R\d+|Nothing is live yet", page.live)
+
+    async def failing(*_):
+        assert not page.locked and page.live == callers.READING_LIVE
+        raise TimeoutError
+
+    monkeypatch.setattr(type(services), "live_revision", failing)
+    asyncio.run(read(page))
+    assert page.live == "Live revision can't be read"
+
+
+TEXT = f"Ask for a new card twice. {PRIVATE}"
+
+
+def typed(page, text=TEXT) -> None:
+    page.write("instructions", text, 1, page.reset_id)
+
+
+def test_a_save_stores_the_next_version_and_names_it(library):
+    page = library.page(EDITOR, link=CARD_ID)
+    typed(page)
+    page.write("name", "Lost card abroad ", 2, page.reset_id)
+    page.limit("minutes", 3, 1, page.reset_id)
+    assert page.dirty and page.problems == {}
+    run(page.save())
+    assert page.message == "Version 2 of Lost card abroad is stored." and not page.dirty
+    changes = {"name": "Lost card abroad", "instructions": TEXT}
+    limits = CALLER["limits"] | {"minutes": 3}
+    assert library.version(CARD_ID) == 2 and library.stored(CARD_ID, 1) == CALLER
+    assert library.stored(CARD_ID, 2) == CALLER | changes | {"limits": limits}
+    assert "Lost card abroad" in [row["name"] for row in page.rows]
+
+
+def test_a_value_that_is_missing_or_too_long_is_named_and_not_saved(library):
+    page = library.page(EDITOR, link=CARD_ID)
+    typed(page, "é" * 2049)
+    page.describe("mood", page.reset_id, " ")
+    page.add_criterion()
+    page.score_with(JUDGE_ID, False)
+    assert set(page.problems) == {
+        "instructions",
+        "mood",
+        f"successCriteria.{len(CALLER['successCriteria'])}",
+        "judges",
+    }
+    run(page.save())
+    assert page.dirty and library.version(CARD_ID) == 1
+
+
+def test_criteria_and_judges_can_be_added_and_taken_back(library):
+    page = library.page(EDITOR, link=CARD_ID)
+    number = len(CALLER["successCriteria"])
+    page.add_criterion()
+    page.write_criterion(number, page.criteria_id, "It says goodbye.")
+    before = page.criteria_id
+    page.remove_criterion(0)
+    page.write_criterion(0, before, "Typed for the removed one")
+    assert page.draft["successCriteria"][-1] == "It says goodbye."
+    assert "Typed for the removed one" not in page.draft["successCriteria"]
+    page.score_with(GATE_ID, True)
+    page.score_with(JUDGE_ID, False)
+    page.score_with(JUDGE_ID, True)
+    page.score_with(GATE_ID, False)
+    assert page.draft["judges"] == CALLER["judges"]
+
+
+def test_a_testers_save_is_refused_on_the_server(library):
+    page = library.page(TESTER, link=CARD_ID)
+    typed(page)
+    run(page.save())
+    assert page.refusal == "Not saved. Only editors can change simulated callers."
+    assert library.version(CARD_ID) == 1
+
+
+def test_a_conflict_stores_nothing_and_keeps_the_text(library):
+    page = library.page(EDITOR, link=CARD_ID)
+    typed(page)
+    library.store(CARD_ID, CALLER | {"summary": "Someone else's words"}, 1)
+    run(page.save())
+    assert "changed in the meantime" in page.refusal and page.outdated
+    assert library.version(CARD_ID) == 2 and page.draft["instructions"] == TEXT
+    run(page.load_current())
+    assert page.question == "current" and page.draft["instructions"] == TEXT
+    run(page.discard())
+    assert (page.version, page.dirty) == (2, False)
+    assert page.draft["summary"] == "Someone else's words"
+
+
+def test_saving_an_archived_caller_is_refused_and_keeps_the_text(library):
+    page = library.page(EDITOR, link=CARD_ID)
+    typed(page)
+    library.archive(CARD_ID)
+    run(page.save())
+    assert "archived" in page.refusal and page.outdated and page.draft["instructions"] == TEXT
+
+
+def lose_the_answer(library, monkeypatch, *, stored: bool) -> list:
+    """End the next change without an answer. Returns the changes that were sent."""
+    commit, sent = library.service._store.commit, []
+
+    async def send(*arguments):
+        sent.append(arguments)
+        if stored:
+            await commit(*arguments)
+        raise EvaluationRefused("unavailable")
+
+    monkeypatch.setattr(library.service._store, "commit", send)
+    return sent
+
+
+@pytest.mark.parametrize("stored", [True, False])
+def test_a_lost_answer_is_looked_up_and_the_change_is_sent_once(library, monkeypatch, stored):
+    page = library.page(EDITOR, link=CARD_ID)
+    typed(page)
+    page.write("summary", "  Spaces around it ", 2, page.reset_id)
+    sent = lose_the_answer(library, monkeypatch, stored=stored)
+    run(page.save())
+    assert len(sent) == 1 and page.dirty is not stored
+    assert page.draft["instructions"] == TEXT
+    if stored:
+        assert page.message.endswith("is stored. The record of this change is still pending.")
+        assert (page.version, page.refusal) == (2, "")
+    else:
+        assert "couldn't be confirmed" in page.refusal and page.outdated and not page.message
+
+
+def test_a_suspected_secret_is_refused_without_repeating_or_logging_it(library, caplog):
+    page = library.page(EDITOR, link=CARD_ID)
+    suspicious = "password" + "=" + "made-up-value-1234567890"
+    typed(page, f"Say {suspicious}")
+    with caplog.at_level("DEBUG"):
+        run(page.save())
+    assert library.version(CARD_ID) == 1 and page.draft["instructions"].endswith(suspicious)
+    assert "Instructions" in page.refusal and "secret" in page.refusal
+    assert suspicious not in page.refusal + page.message + caplog.text
+
+
+def problem(page, item_id) -> tuple[str, str]:
+    return next((j["name"], j["problem"]) for j in page.scoring if j["id"] == item_id)
+
+
+def test_a_judge_that_stops_fitting_is_marked_and_has_to_be_removed(library):
+    library.store(JUDGE_ID, JUDGE | {"channels": "voice"}, 1)
+    page = library.page(EDITOR, link=CARD_ID)
+    assert DATASET_JUDGE_ID not in [judge["id"] for judge in page.scoring]
+    page.score_with(GATE_ID, True)
+    page.pick_channel("text")
+    assert problem(page, JUDGE_ID) == ("Task success", "Doesn't fit")
+    run(page.save())
+    assert "judges" in page.problems and library.version(CARD_ID) == 1
+    page.score_with(JUDGE_ID, False)
+    run(page.save())
+    assert library.stored(CARD_ID, 2)["judges"] == [GATE_ID]
+
+
+def test_a_judge_archived_while_the_page_is_open_is_marked_by_name(library):
+    page = library.page(EDITOR, link=CARD_ID)
+    typed(page)
+    page.score_with(GATE_ID, True)
+    library.archive(JUDGE_ID)
+    run(page.save())
+    assert page.refusal == "Not saved. A chosen judge was archived. Remove it under Scored by."
+    assert problem(page, JUDGE_ID) == ("Task success", "Archived")
+    page.score_with(JUDGE_ID, False)
+    run(page.save())
+    assert library.version(CARD_ID) == 2
+
+
+def test_unsaved_text_is_only_discarded_after_a_question(library):
+    page = library.page(EDITOR, link=CARD_ID)
+    typed(page)
+    assert page.select(HOTEL_ID) is None
+    assert page.question == "select" and page.selected == CARD_ID
+    page.keep()
+    library.visit(page, HOTEL_ID)
+    assert page.question == "select" and page.draft["instructions"] == TEXT
+    library.follow(page, run(page.discard()))
+    library.visit(page, HOTEL_ID)
+    assert page.selected == HOTEL_ID and not page.dirty
+
+
+def test_someone_else_in_the_same_tab_does_not_get_the_typed_text(library):
+    page = library.page(EDITOR, link=CARD_ID)
+    typed(page)
+    page._owner = "someone-else"
+    library.visit(page, CARD_ID)
+    assert not page.dirty and page.draft == CALLER

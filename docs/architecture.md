@@ -51,13 +51,15 @@ flowchart LR
 The management app contains one module that stores callers, datasets and judges for testing
 agents, runs the text cases of datasets from a queue and lets judges score the finished
 conversations. It has no public API or service of its
-own. The Datasets and [Judges](management-frontend.md#judges) pages call it directly, and later
+own. The Datasets, [Judges](management-frontend.md#judges) and
+[Simulated callers](management-frontend.md#simulated-callers) pages call it directly, and later
 pages will too.
 
 ```mermaid
 flowchart LR
     DP[Datasets page] --> S[Evaluation service<br/>roles, checks, versions]
     J[Judges page] --> S
+    SC[Simulated callers page] --> S
     P[Later evaluation pages] -.-> S
     S --> E[Evaluation store]
     E -->|item and version in one batch| C[(evaluation-control)]

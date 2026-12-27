@@ -22,7 +22,7 @@ data. Paths below are under `code/management/`, except those that start with `co
 
 ## Phase 2: US1 — read what a caller does
 
-- [ ] T002 [US1] Show the callers (FR-001 to FR-006 for reading, FR-016, FR-017, SC-003).
+- [X] T002 [US1] Show the callers (FR-001 to FR-006 for reading, FR-016, FR-017, SC-003).
   - Tests first, in `tests/unit/test_callers_state.py` with the containers from `tests/evaluation_double.py`: an editor and a tester read; someone with neither role gets no data; without the setting nothing is read; a link selects its caller, and one to an archived caller says so; a failed read offers **Retry**; the count is empty until the first read; a live revision that is slow or can't be read changes only its step and blocks no selection; the last selection wins.
   - Add `management_app/state/callers.py` with `Page.status`, `Page.can_edit`, `Page.rows`, `Page.judges`, `Page.selected`, `Page.saved`, `Page.live` and `Count.last_read` as [data-model.md](data-model.md) defines them, `management_app/pages/callers.py` with the strip, the list and every state of FR-017, and `management_app/components/caller_editor.py` with the caller as text.
   - Register `/callers` after `test` in `V2` in `management_app/page_registry.py`, with the count as its `badge_provider`.

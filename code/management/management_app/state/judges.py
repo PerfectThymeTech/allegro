@@ -11,15 +11,15 @@ from typing import Any, Literal
 import reflex as rx
 from fastapi import HTTPException
 
-from management_app.models.evaluation import ITEM_LIMITS, EvaluationRefused, new_item_id
+from management_app.models.evaluation import EvaluationRefused, new_item_id
 from management_app.page_registry import Badge
 from management_app.services.evaluation import Actor, EvaluationService
 from management_app.state.evaluation_page import (
-    Unconfirmed,
     actor_of,
     app_state,
     editing,
     is_outdated,
+    refusal,
     send,
     service_of,
 )
@@ -102,13 +102,6 @@ STARTER_SET: list[dict[str, Any]] = [
         ),
     },
 ]
-PROBLEMS = {
-    "too_short": "can't be empty.",
-    "missing": "can't be empty.",
-    "too_long": "is too long.",
-    "out_of_range": "is out of range.",
-}
-
 # The number of judges at the last read in this process. The navigation shows it.
 _last_read: int | None = None
 
@@ -167,34 +160,7 @@ def _effect(judge: dict[str, Any]) -> str:
 
 
 def _refusal(error: Exception, done: str = "saved") -> str:
-    """Why a change wasn't stored. Names a field and its problem, never the typed text."""
-    prefix, kept = f"Not {done}.", " Your text is still here." if done == "saved" else ""
-    if isinstance(error, Unconfirmed):
-        return (
-            f"It couldn't be confirmed that this judge was {done}.{kept} "
-            "Load the current version to see what is stored."
-        )
-    if isinstance(error, HTTPException) and error.status_code == 401:
-        return f"{prefix} Your session has ended. Sign in again.{kept}"
-    if isinstance(error, EvaluationRefused):
-        if error.code == "invalid" and error.problems:
-            path, problem = error.problems[0]
-            if problem == "unchecked":
-                return f"{prefix} {UNCHECKED}"
-            field = next((FIELDS[part] for part in path.split(".") if part in FIELDS), "A value")
-            if problem == "secret":
-                return f"{prefix} {field}: this looks like a secret. Remove it."
-            return f"{prefix} {field} {PROBLEMS.get(problem, 'is not valid.')}"
-        known = {
-            "forbidden": "Only editors can change judges.",
-            "conflict": f"This judge changed in the meantime.{kept}",
-            "archived": f"This judge was archived.{kept}",
-            "not_found": f"This judge doesn't exist any more.{kept}",
-            "limit_reached": f"There can be {ITEM_LIMITS['judge']} judges. Archive one first.",
-        }
-        if error.code in known:
-            return f"{prefix} {known[error.code]}"
-    return f"{prefix} The judges can't be reached right now. Try again."
+    return refusal(error, done, "judge", FIELDS, {"unchecked": UNCHECKED})
 
 
 # Where the focus goes when a dialog closes.

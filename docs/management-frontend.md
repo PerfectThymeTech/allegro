@@ -98,6 +98,7 @@ composes another registry.
 | BUILD | Agent Studio `/studio` | Community and Agent | `/communities`, `/configuration`, `/configuration/communities/[community_id]` |
 | BUILD | [Channels `/channels`](#channels-page) | Settings, laid out by section | `/settings` |
 | TEST | [Test Lab `/test`](#test-lab-page) | Test access, own content | `/configuration/test` |
+| TEST | [Simulated callers `/callers`](#simulated-callers) | None; editors and testers | — |
 | TEST | Datasets `/datasets` | None; editors and testers | — |
 | TEST | [Judges `/judges`](#judges) | None; editors and testers | — |
 | OPERATE | Conversations `/conversations` | None; editors and testers, [own content](#conversations) | — |
@@ -331,6 +332,24 @@ undone, and simulated callers may still use the judge. Its versions stay stored.
 
 The number in the navigation is the last one this app process read. It is empty after a restart
 until someone opens Judges, and can differ between replicas.
+
+### Simulated callers
+
+A simulated caller is an agent that calls or writes to Allegro like a customer. Editors and testers
+see every caller; only editors can change one. The server checks the role on each read and change.
+`/callers?caller=<id>` opens one caller; without a link the first one opens. An archived or unknown
+caller is named as such.
+
+The page works like [Judges](#judges): it calls the [evaluation
+module](architecture.md#evaluation-module) directly, `state/callers.py` holds the list, the selection
+and the typed text on the server, and without the
+[setting](configuration-guide.md#evaluation-storage) the page says that simulated callers aren't set
+up here. What both pages share is in `state/evaluation_page.py` and `components/evaluation_page.py`.
+`components/caller_editor.py` shows one caller. No caller can be started yet.
+
+A strip above the list explains the steps and names the live revision. That revision is read in the
+background, so a slow or failed answer changes only this step. The number in the navigation follows
+the same rules as the one of Judges.
 
 ### Overview
 
@@ -1250,6 +1269,7 @@ the Status page (`test_status_page.py`), the v2 Overview (`test_overview.py`), i
 badge (`test_live_now.py`) and its time range and KPI cards (`test_overview_kpis.py`), the Settings
 page (`test_settings_page.py`), the v2 Channels page (`test_channels_page.py`), the v2 Datasets
 page (`test_datasets.py`), the v2 Judges page (`test_judges.py`),
+the v2 Simulated callers page (`test_callers.py`),
 the v2 Conversations page (`test_conversations.py`), the component gallery
 (`test_display.py` and `test_controls.py`) and the two themes (`test_theme.py`). They run
 against the owned fixture host in `tests/editor_app.py`, which provides role-switchable sessions,

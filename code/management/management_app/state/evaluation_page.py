@@ -1,14 +1,21 @@
 """What the pages on the evaluation service share: who asks, and sending a change once."""
 
 import asyncio
-from collections.abc import Awaitable, Callable
-from typing import Any
+from collections.abc import Awaitable, Callable, Mapping
+from typing import Any, Literal
 
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, HTTPException, Request
 from reflex_base.registry import RegistrationContext
 
-from management_app.models.evaluation import EvaluationRefused
+from management_app.models.evaluation import ITEM_LIMITS, EvaluationRefused
 from management_app.services.evaluation import Actor, Change, EvaluationService, actor_for
+
+PROBLEMS = {
+    "too_short": "can't be empty.",
+    "missing": "can't be empty.",
+    "too_long": "is too long.",
+    "out_of_range": "is out of range.",
+}
 
 
 def app_state() -> Any:
@@ -85,3 +92,44 @@ def is_outdated(error: Exception) -> bool:
     return isinstance(error, Unconfirmed) or (
         isinstance(error, EvaluationRefused) and error.code in {"conflict", "archived", "not_found"}
     )
+
+
+def refusal(
+    error: Exception,
+    done: str,
+    kind: Literal["caller", "judge"],
+    fields: Mapping[str, str],
+    special: Mapping[str, str],
+) -> str:
+    """Why a change wasn't stored. Names a field and its problem, never the typed text.
+
+    `special` has the whole sentence for a problem that needs more than its field.
+    """
+    noun = {"caller": "simulated caller", "judge": "judge"}[kind]
+    prefix, kept = f"Not {done}.", " Your text is still here." if done == "saved" else ""
+    if isinstance(error, Unconfirmed):
+        return (
+            f"It couldn't be confirmed that this {noun} was {done}.{kept} "
+            "Load the current version to see what is stored."
+        )
+    if isinstance(error, HTTPException) and error.status_code == 401:
+        return f"{prefix} Your session has ended. Sign in again.{kept}"
+    if isinstance(error, EvaluationRefused):
+        if error.code == "invalid" and error.problems:
+            path, problem = error.problems[0]
+            if problem in special:
+                return f"{prefix} {special[problem]}"
+            field = next((fields[part] for part in path.split(".") if part in fields), "A value")
+            if problem == "secret":
+                return f"{prefix} {field}: this looks like a secret. Remove it."
+            return f"{prefix} {field} {PROBLEMS.get(problem, 'is not valid.')}"
+        known = {
+            "forbidden": f"Only editors can change {noun}s.",
+            "conflict": f"This {noun} changed in the meantime.{kept}",
+            "archived": f"This {noun} was archived.{kept}",
+            "not_found": f"This {noun} doesn't exist any more.{kept}",
+            "limit_reached": f"There can be {ITEM_LIMITS[kind]} {noun}s. Archive one first.",
+        }
+        if error.code in known:
+            return f"{prefix} {known[error.code]}"
+    return f"{prefix} The {noun}s can't be reached right now. Try again."
