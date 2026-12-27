@@ -59,6 +59,9 @@ they were posted from @marvinbuss's account in
 - Q: How do the 10 tries a minute and the 20 turns count? → A: One click on **Judge this
   turn** or **Retry** is one try, shared with **Try it**. Retry doesn't count toward the
   20 turns. (P372-1 Q3)
+- Q: What happens with judges that read the trace when the turn has no complete timing? →
+  A: They end with an error that says so, and the other judges are asked. (agent decision
+  Q4)
 
 ## User Scenarios & Testing *(mandatory)*
 
