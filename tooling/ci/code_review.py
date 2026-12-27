@@ -431,7 +431,7 @@ def due(api: GitHub, number: int) -> tuple[list[str], str, dict, list[dict]]:
             if SPEC_LABEL in labels and SPEC_NOBODY not in person and not still_open(started_by(sweep.TRIAGE_AUTHORS)):
                 steps.append("label")
     if all_closed:
-        required = "sdd:exempt" not in labels and bool(auto_continue.ledger_dir(api.repo, number))
+        required = "sdd:exempt" not in labels and bool(auto_continue.ledger_dir(api.repo, pr))
         if required or started_by(sweep.COPILOT_REVIEWERS) or (ready and not completed_reviews(reviews)):
             outcome = evaluate(api, number)[0]
             if outcome == "request":

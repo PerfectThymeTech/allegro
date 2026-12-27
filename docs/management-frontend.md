@@ -810,6 +810,54 @@ The Routing badge counts enabled, routable communities with a usable entry agent
 community with an unusable entry agent shows both **Invalid** and **Disabled** in the canvas;
 this does not change publishing validation.
 
+#### Views, zoom and position
+
+`components/studio_view.py` holds how an editor looks at the canvas. It runs in the browser only: no
+view setting reaches the server, a draft or a log.
+
+The **View** control next to the title offers Structure (the default), Voice and Text. Voice and Text
+fade the agents without that addition: the card loses its background and the name its weight, but the
+name keeps a contrast of at least 4.5:1. Communities, lines and warnings don't change, and a selected
+agent keeps its full marking. Every agent works in both channels, so a faded agent is not a
+restriction. A polite live region announces each change once with the number of agents, including those
+in collapsed communities.
+
+The toolbar at the bottom left of the canvas offers Show outline, Zoom out, the zoom level, Zoom in
+and Fit to screen. Each step changes the level by 10 percentage points between 20 and 200 percent. A
+button at its limit is marked as disabled but keeps the focus. Fit to screen never goes above 100
+percent. Esc in the outline closes it and returns the focus to its button.
+
+These keys work while the focus is on the canvas, one of its cards or the toolbar. They do nothing in
+a text field, elsewhere on the page, or together with Ctrl, Alt or Cmd:
+
+| Key | Action |
+|------|------|
+| `+` | Zoom in by 10 percentage points |
+| `-` | Zoom out by 10 percentage points |
+| `0` | Go to 100 percent |
+| `F` | Fit everything to the screen |
+
+Until the editor zooms or moves the canvas, everything fits again whenever the canvas changes its
+size, for example when the outline opens. After that the zoom and the position stay.
+
+View, zoom and position come back on the next visit in the same browser. They are one record in
+`localStorage` for each address and user, with the key prefix `caller-studio-view:`, apart from the
+card positions and their limit of 400 entries. Only the editor's own changes are saved. Damaged
+values, or a position that shows no item any more, are ignored and everything fits; without storage
+the page works like a first visit. A restored view is not announced.
+
+The minimap at the bottom right shows the communities and the visible part. A dashed outline marks
+an unreachable community, a dotted one an invalid community and a thick one the selected community
+or the community of the selected agent. A click centers the canvas there and a drag moves it; both
+keep the zoom. It is hidden from assistive technology and takes no focus, because the outline and
+the cards do the same with the keyboard. On a canvas below 600 × 420 px it is hidden. The legend
+scrolls in the height that the toolbar and the minimap leave, so none of the three covers another.
+
+When a card behind the toolbar or the minimap gets the keyboard focus, the canvas moves the card to
+the middle and keeps the zoom. A card that shows at least a part of itself stays where it is.
+
+#### Layout and focus
+
 The page fills the window without scrolling. From 960 px the inspector stays beside the canvas;
 below that it is a drawer that opens for a selection or with **Tools**. The drawer takes
 the focus and pauses interaction with the canvas and outline, while the studio bar remains

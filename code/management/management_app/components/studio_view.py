@@ -1,0 +1,254 @@
+"""How an editor looks at the Agent Studio canvas of the v2 console.
+
+The Structure, Voice and Text view fades the agents without that addition. The toolbar and the keys
+change the zoom and open the outline, and the minimap moves the canvas. Everything here runs in the
+browser: no view setting reaches the server, a draft or a log. `studio.py` holds the canvas and
+`pages/studio.py` places the view control in the studio bar.
+"""
+
+from typing import Any
+
+import reflex as rx
+
+from management_app.components.control_selection import Choice, segmented
+from management_app.theme import var
+
+LENSES = {"voice": "Voice", "text": "Text"}
+
+VIEW_CODE = """
+const studioLensText = (lens, nodes) => {
+    if (lens !== "voice" && lens !== "text") return "Structure view";
+    const agents = nodes.filter(node => node.data.kind === "agent");
+    const count = agents.filter(node => node.data.card[lens]).length;
+    return (lens === "voice" ? "Voice" : "Text") + " view: " + count + " of " +
+        studioCount(agents.length, "agent", "agents") + (count === 1 ? " has" : " have") +
+        " a " + lens + " addition.";
+};
+// `known` is the last view that was restored or announced; only an editor's change differs from it.
+function StudioLensAnnouncer({lens, nodes, actor, known}) {
+    const [text, setText] = useState("");
+    useEffect(() => {
+        if (known.current === lens) return;
+        known.current = lens;
+        setText(studioLensText(lens, nodes || []));
+        studioSaveView(actor, {lens});
+    }, [lens]);
+    return createElement("span", {
+        className: "allegro-sr-only", "aria-live": "polite", "data-testid": "studio-view-announcer"
+    }, text);
+}
+const studioLevel = zoom => Math.round(zoom * 100);
+const studioZoom = (level, step) => Math.min(200, Math.max(20, level + step));
+const studioKeys = {"+": "in", "-": "out", "0": "full", f: "fit", F: "fit"};
+const studioKey = event => {
+    if (event.defaultPrevented || event.nativeEvent?.isComposing ||
+        event.ctrlKey || event.altKey || event.metaKey ||
+        event.target.closest("input, textarea, select, [contenteditable]")) return null;
+    return studioKeys[event.key] || null;
+};
+const studioTools = {
+    outline: "M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01",
+    out: "M5 12h14", in: "M12 5v14M5 12h14",
+    fit: "M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"
+};
+function StudioToolbar({onAct, outlineOpen, onOutline, outlineButton}) {
+    const level = useStore(state => studioLevel(state.transform[2]));
+    const tool = (name, label, props) => createElement("button", {
+        type: "button", "aria-label": label, title: label, onClick: () => onAct(name), ...props
+    }, createElement("svg", {
+        viewBox: "0 0 24 24", width: 16, height: 16, "aria-hidden": true, fill: "none",
+        stroke: "currentColor", strokeWidth: 2, strokeLinecap: "round", strokeLinejoin: "round"
+    }, createElement("path", {d: studioTools[name]})));
+    // A button at its limit keeps the focus, so it is marked and not removed from use.
+    const zoom = (name, label, key, limit) => tool(name, label, {
+        "aria-disabled": level === limit, "aria-keyshortcuts": key,
+        "aria-describedby": "studio-zoom-level"
+    });
+    return createElement("div", {
+        role: "group", "aria-label": "Canvas", className: "studio-toolbar"
+    },
+        tool("outline", "Show outline", {
+            ref: outlineButton, "aria-expanded": !!outlineOpen,
+            onClick: () => onOutline(!outlineOpen)
+        }),
+        zoom("out", "Zoom out", "-", 20),
+        createElement("span", {
+            id: "studio-zoom-level", "data-testid": "studio-zoom-level"
+        }, level + "%"),
+        zoom("in", "Zoom in", "+", 200),
+        tool("fit", "Fit to screen", {"aria-keyshortcuts": "F"}));
+}
+function useStudioOutline(open, onOutline) {
+    const button = useRef(null);
+    useEffect(() => {
+        if (!open) return;
+        const close = event => {
+            if (event.key !== "Escape" || event.defaultPrevented ||
+                !event.target.closest(".studio-outline")) return;
+            button.current?.focus();
+            onOutline(false);
+        };
+        document.addEventListener("keydown", close);
+        return () => document.removeEventListener("keydown", close);
+    }, [open]);
+    return button;
+}
+const studioViewKey = actor => "caller-studio-view:" + window.location.origin + ":" + actor;
+const studioReadView = actor => {
+    let value = null;
+    try {
+        if (actor) value = JSON.parse(window.localStorage.getItem(studioViewKey(actor)));
+    } catch (error) {}
+    const {lens, x, y, zoom} = value || {};
+    const kept = {lens: ["voice", "text"].includes(lens) ? lens : "structure"};
+    const usable = [x, y, zoom].every(Number.isFinite) && zoom >= 0.2 && zoom <= 2;
+    return usable ? {...kept, x, y, zoom} : kept;
+};
+const studioSaveView = (actor, change) => {
+    if (!actor) return;
+    try {
+        window.localStorage.setItem(
+            studioViewKey(actor), JSON.stringify({...studioReadView(actor), ...change}));
+    } catch (error) {}
+};
+// `saved` holds the card positions and collapsed communities of `callerReadView`.
+const studioShows = ({x, y, zoom}, width, height, nodes, saved) => {
+    const own = node => {
+        const card = saved[node.id] || {};
+        return Number.isFinite(card.x) && Number.isFinite(card.y) ? card : node.position;
+    };
+    const byId = new Map(nodes.map(node => [node.id, node]));
+    return nodes.some(node => {
+        const parent = byId.get(node.parentId);
+        if (parent && saved[parent.id]?.collapsed) return false;
+        const from = parent ? own(parent) : {x: 0, y: 0};
+        const left = (own(node).x + from.x) * zoom + x, top = (own(node).y + from.y) * zoom + y;
+        const tall = saved[node.id]?.collapsed ? 96 : node.style.height;
+        return left < width && top < height &&
+            left + node.style.width * zoom > 0 && top + tall * zoom > 0;
+    });
+};
+// Restores the view of this user once the items are known. Without a usable position, everything
+// fits, and fits again after a change of the size until the editor zooms or moves.
+function useStudioMemory({actor, nodes, area, flow, onLens}) {
+    const known = useRef("structure"), moved = useRef(false);
+    const ready = !!(area && flow && nodes?.length);
+    useEffect(() => {
+        if (!ready) return;
+        const {lens, ...place} = studioReadView(actor);
+        known.current = lens;
+        onLens(lens);
+        moved.current = "zoom" in place && studioShows(
+            place, area.clientWidth, area.clientHeight, nodes, callerReadView(actor));
+        if (moved.current) flow.setViewport(place);
+        const observer = new ResizeObserver(() => {
+            if (!moved.current) flow.fitView(studioFit);
+        });
+        observer.observe(area);
+        return () => observer.disconnect();
+    }, [ready, area, flow, actor]);
+    return [known, moved];
+}
+const studioMapSize = {width: 180, height: 120};
+const studioMapClass = node => {
+    if (node.data.kind !== "community") return "studio-map-agent";
+    const {states} = node.data.card;
+    return states.includes("invalid") ? "studio-map-invalid"
+        : states.includes("unreachable") ? "studio-map-unreachable" : "";
+};
+// The outline and the cards are the accessible way, so the minimap is hidden from screen readers.
+function StudioMinimap({flow, nodes, onMoved}) {
+    // A selected agent marks its community, because the minimap shows no agents.
+    const around = nodes.find(node => node.selected && node.parentId)?.parentId;
+    return createElement("div", {
+        className: "studio-minimap", "aria-hidden": true, onPointerDownCapture: onMoved
+    }, createElement(MiniMap, {
+        pannable: true, style: studioMapSize,
+        nodeClassName: node => studioMapClass(node) + (node.id === around ? " selected" : ""),
+        onClick: (_event, {x, y}) => flow?.setCenter(x, y, {zoom: flow.getZoom()})
+    }));
+}
+// The keyboard can reach a card behind the toolbar or the minimap; it then moves to the middle.
+const studioUncover = (card, flow) => {
+    if (!flow || !card.matches(".react-flow__node:focus-visible")) return;
+    const box = card.getBoundingClientRect();
+    const covers = card.closest(".studio-canvas").querySelectorAll(
+        ".studio-toolbar, .studio-minimap .react-flow__minimap");
+    if (![...covers].map(cover => cover.getBoundingClientRect()).some(cover =>
+        cover.left <= box.left && cover.right >= box.right &&
+        cover.top <= box.top && cover.bottom >= box.bottom)) return;
+    const {x, y} = flow.screenToFlowPosition(
+        {x: box.left + box.width / 2, y: box.top + box.height / 2});
+    flow.setCenter(x, y, {zoom: flow.getZoom()});
+};
+"""
+
+
+def _faded(part: str = "") -> str:
+    return ", ".join(
+        f'.studio-canvas[data-lens="{lens}"] .studio-card[data-{lens}="false"]{part}'
+        for lens in LENSES
+    )
+
+
+VIEW_CSS = f"""
+{_faded()} {{ background: none; box-shadow: none; border-color: {var("line-strong")}; }}
+{_faded(" strong")} {{ color: {var("fg-muted")}; font-weight: {var("fw-400")}; }}
+{_faded(" .studio-chip:not([data-tone='warn'], [data-tone='danger'])")} {{
+  background: none; color: {var("fg-muted")}; border-color: {var("line-strong")}; }}
+.studio-canvas[data-lens] .studio-card[data-selected="true"] {{
+  border-color: {var("voice")}; box-shadow: 0 0 0 2px {var("voice")}; }}
+.studio-toolbar {{ position: absolute; bottom: 12px; left: 12px; z-index: 5; display: flex;
+  flex-wrap: wrap; align-items: center; max-width: calc(100% - 24px); box-sizing: border-box;
+  padding: 4px; border: 1px solid {var("line-strong")}; border-radius: {var("r-10")};
+  background: {var("surface")}; color: {var("fg-2")}; font-size: {var("fs-12-5")}; }}
+.studio-toolbar button {{ display: grid; place-items: center; width: 32px; height: 32px; padding: 0;
+  border: 0; border-radius: {var("r-6")}; background: none; color: inherit; cursor: pointer; }}
+.studio-toolbar button:hover {{ background: {var("hover")}; }}
+.studio-toolbar button[aria-expanded="true"] {{ background: {var("voice-soft")};
+  color: {var("voice-ink")}; }}
+.studio-toolbar button[aria-disabled="true"] {{ color: {var("fg-muted")}; opacity: .5;
+  background: none; cursor: default; }}
+.studio-toolbar span {{ min-width: 44px; text-align: center; font-variant-numeric: tabular-nums; }}
+.studio-canvas {{ container: studio-canvas / size; }}
+.studio-minimap {{ display: none; }}
+.studio-minimap .react-flow__minimap {{ margin-bottom: 22px; overflow: hidden;
+  border: 1px solid {var("line-strong")}; border-radius: {var("r-10")};
+  background: {var("surface")};
+  --xy-minimap-mask-background-color: color-mix(in srgb, {var("fg-muted")} 25%, transparent); }}
+.studio-minimap svg {{ display: block; cursor: pointer; }}
+.studio-minimap .react-flow__minimap-node {{ vector-effect: non-scaling-stroke; stroke-width: 1px;
+  fill: {var("grp-bg")}; stroke: {var("fg-muted")}; }}
+.studio-minimap .studio-map-agent {{ display: none; }}
+.studio-minimap .studio-map-unreachable {{ stroke: {var("warn")}; stroke-dasharray: 7px 4px; }}
+.studio-minimap .studio-map-invalid {{ stroke: {var("danger")}; stroke-dasharray: 2px 3px; }}
+.studio-minimap .react-flow__minimap-node.selected {{ stroke: {var("voice")}; stroke-width: 3px; }}
+/* The legend scrolls in the height that the toolbar and the minimap leave. */
+.studio-canvas > .studio-legend {{ box-sizing: border-box; max-height: calc(100% - 78px); }}
+@container studio-canvas (max-width: 230px) {{
+  .studio-canvas > .studio-legend {{ max-height: calc(100% - 142px); }}
+}}
+@container studio-canvas (min-width: 600px) and (min-height: 420px) {{
+  .studio-minimap {{ display: block; }}
+  .studio-canvas > .studio-legend {{ max-height: calc(100% - 171px); }}
+}}
+@media (forced-colors: active) {{ {_faded(" strong")} {{ color: GrayText; }} }}
+"""
+
+
+def view_control(lens: Any) -> rx.Component:
+    """The view switch of the studio bar; `lens` is the client state it shares with the canvas."""
+    group = segmented(
+        "View",
+        [Choice("structure", "Structure"), *(Choice(key, name) for key, name in LENSES.items())],
+        lens.value,
+        on_change=lens.set,
+    )
+    group.children = [
+        group.children[0],
+        *(
+            rx.tooltip(button, content=f"Highlights agents with a {key} addition")
+            for key, button in zip(LENSES, group.children[1:], strict=True)
+        ),
+    ]
+    return group

@@ -24,7 +24,7 @@ import triage_sweep  # noqa: E402
 
 class HandoffTest(unittest.TestCase):
     def setUp(self):
-        self.pr = {"number": 14, "draft": True, "state": "open",
+        self.pr = {"number": 14, "draft": True, "state": "open", "base": {"ref": "main"},
                    "head": {"ref": "copilot/x", "sha": "a" * 40, "repo": {"full_name": "o/r"}}}
         self.run_info = {"id": 88, "event": "dynamic", "path": auto_continue.AGENT_PATH,
                          "name": "Addressing comment on PR #14", "head_sha": "b" * 40,
@@ -103,6 +103,8 @@ class HandoffTest(unittest.TestCase):
             data = self.pr
         elif "/pulls/14/files" in path:
             data = [[{"filename": "specs/042-x/gates.md"}]]
+        elif path == f"repos/o/r/compare/main...{self.pr['head']['sha']}?per_page=1":
+            data = {"files": [{"filename": "specs/042-x/gates.md"}]}
         elif "/contents/" in path:
             self.assertTrue(path.endswith("?ref=" + self.pr["head"]["sha"]))
             data = self.ledger if "gates.md" in path else self.tasks if "tasks.md" in path else self.questions
