@@ -13,10 +13,10 @@
 ## Requirement Completeness
 
 - [x] No [NEEDS CLARIFICATION] markers remain
-- [ ] Requirements are testable and unambiguous
+- [x] Requirements are testable and unambiguous
 - [x] Success criteria are measurable and technology-agnostic
 - [x] Acceptance scenarios and edge cases are defined
-- [ ] Scope is bounded, with dependencies and assumptions identified
+- [x] Scope is bounded, with dependencies and assumptions identified
 
 ## Feature Readiness
 
@@ -25,5 +25,4 @@
 
 ## Notes
 
-The open items wait for clarify round 1: where the feature works, other ways to
-publish, a request whose draft changes, and notifications of a lost approval.
+Clarify round 1 and agent decisions Q5 to Q8 settled the open items.

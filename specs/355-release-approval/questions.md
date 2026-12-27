@@ -2,13 +2,15 @@
 feature: 355-release-approval
 gate: clarify
 round: 1
-status: open
+status: answered
 presentation_id: P355-C1
 ---
 
 # Open questions: clarify round 1
 
 Presentation ID: **P355-C1**, for the [specification at 314d6e6](https://github.com/PerfectThymeTech/allegro/blob/314d6e6/specs/355-release-approval/spec.md).
+
+Answered with option A for all four in [this comment](https://github.com/PerfectThymeTech/allegro/pull/435#issuecomment-8115612160).
 
 Reply in one pull request comment that starts with `@copilot`, for example
 `@copilot P355-C1 Q1: A, Q2: A, Q3: A, Q4: A`. `Q2: yes` accepts that

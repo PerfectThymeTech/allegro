@@ -35,10 +35,38 @@ owner approves exactly this content before the owner can publish it.
 }
 ```
 
-Acceptance scenarios: approval not required; request, approve and publish; reject with and without a reason; own draft; role missing or lost; draft changed or updated after approval; two approvers at once; publish without approval refused.
+Acceptance scenarios: approval not required; request, approve and publish; reject with and without a reason; own draft; role missing or lost; draft changed or updated after approval; two approvers at once; publish without approval or without a draft refused.
 
 Visual decision: The **Approval** section sits in the card **Ready to publish?** between the checks and the release note, as in the issue's image: shield icon, heading, chip "1 required", one sentence, then the status or **Request review**. For a colleague's draft with an open request, an approver sees a card **Approval** in the same place on the right: who asked and when, then **Approve** and **Reject**. Rejecting opens the existing dialog with the optional reason. On narrow windows both cards sit below the review.
 Diagram decision: required
+
+## Clarifications
+
+### Session 2026-12-27
+
+[Answers P355-C1](https://github.com/PerfectThymeTech/allegro/pull/435#issuecomment-8115612160), decided by Copilot under the
+[standing instruction](https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685). They were posted from @marvinbuss's account and are not
+his personal decisions.
+
+- Q1: Where does it work after the merge? → A: only in the test host. The
+  independent security and privacy reviews move to #298 and must be finished
+  before drafts are switched on.
+- Q2: Does the server refuse a publish that doesn't come from an approved draft?
+  → A: yes, every one, where approval is required. Only the very first
+  configuration of a new environment is exempt. The console refuses to start if
+  approval is required while drafts are off.
+- Q3: Does a change to the draft end an open request? → A: yes, and the card says why.
+- Q4: Is there a notification for a lost approval? → A: no. The card and the
+  audit log show it.
+- Q5: Does an open request that ends through a change get an audit record? → A:
+  yes, the same record as a lost approval (agent decision Q5).
+- Q6: Does a rejection disappear when the owner changes the draft? → A: no. It
+  stays until the owner asks again, because they need the reason while they work
+  on it (agent decision Q6).
+- Q7: Who sees the result and the reason on a colleague's draft? → A: every
+  editor, read-only. Only an approver gets the actions (agent decision Q7).
+- Q8: What happens to requests when the setting is switched off? → A: they have
+  no effect, and the server refuses new requests and decisions (agent decision Q8).
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -62,7 +90,11 @@ another and publish as the first.
    **Then** the owner sees the approver's name and the time, gets a notification
    and can publish.
 5. **Given** an approved draft, **When** it changes in any way, including
-   **Update draft**, **Then** the approval is gone and the card says why.
+   **Update draft**, **Then** the approval is gone and the card says why. The
+   same goes for a request that is still open.
+6. **Given** approval is required, **When** someone publishes without a draft,
+   for example from today's editing pages, with an access token or with the
+   default prompts command, **Then** the server refuses.
 
 ### User Story 2 - Send a draft back (Priority: P1)
 
@@ -112,7 +144,12 @@ approval and publish, and read one audit record for each step.
   doesn't send the decision again by itself.
 - A notification can't be delivered: the request or decision still counts.
 - Approval is required but no approver role is configured: the console refuses to
-  start and names the setting.
+  start and names the setting. The same goes for drafts that are switched off.
+- A new environment gets its first configuration without an approval.
+- The owner saves while an approver decides: the first one counts, and the other
+  has to load the draft again.
+- The setting is switched off while a request is open: no approval is needed, and
+  the request has no effect.
 - The setting is switched on while drafts are open: they need an approval from then on.
 
 ## Requirements *(mandatory)*
@@ -120,7 +157,8 @@ approval and publish, and read one audit record for each step.
 ### Functional Requirements
 
 - **FR-001 Setting**: Each environment has a setting that requires approval. It is
-  off by default. One approval is enough.
+  off by default. One approval is enough. The console refuses to start if approval
+  is required while drafts are off or no approver role is set.
 - **FR-002 Role**: A new app role allows approving. It counts only together with
   the editor role. The existing identity script creates it with preview, and
   assigns it to nobody. The user card lists it for people who have it.
@@ -135,22 +173,26 @@ approval and publish, and read one audit record for each step.
   or contains a secret, and never repeats the refused text.
 - **FR-006 First decision counts**: Of several decisions on one request, only the
   first has an effect. The others are answered with its result.
-- **FR-007 Lost approval**: Any change to an approved draft, including **Update
-  draft**, ends the approval. The card says why.
-- **FR-008 Publish**: Where approval is required, the server publishes a draft
-  only for its owner and only if exactly this version is approved. All checks and
+- **FR-007 Lost approval**: Any change to the draft, including **Update draft**,
+  ends its approval or its open request. The card says why. A rejection stays
+  until the owner asks again.
+- **FR-008 Publish**: Where approval is required, the server publishes only a
+  draft, only for its owner and only if exactly this version is approved. It
+  refuses every other way to publish and says that an approval is needed. Only
+  the first configuration of a new environment is exempt. All checks and
   confirmations of #166 stay. The release note isn't part of the approval.
 - **FR-009 Approval section**: Show in **Ready to publish?** whether approval is
   needed, requested, given, rejected or lost, with name and time where there is
   one. Where it isn't required, say that no approval is needed.
-- **FR-010 Approver's view**: Show the approver's card only to an approver other
-  than the owner, on a draft with an open request. The list of drafts shows which
+- **FR-010 Approver's view**: On a colleague's draft with a request or a result,
+  every editor sees its status. Only an approver other than the owner gets
+  **Approve** and **Reject**, and only while the request is open. The list of drafts shows which
   drafts wait for approval, so that a missed notification hides none.
 - **FR-011 Notifications**: A request notifies every approver except the owner. An
-  approval or rejection notifies the owner. Each leads to the draft on Releases,
+  approval or rejection notifies the owner. A lost approval notifies nobody. Each leads to the draft on Releases,
   names the person and holds no content or reason.
 - **FR-012 Audit**: Write one record for each request, approval, rejection, lost
-  approval and publish. The publish record also names the draft, so that an
+  approval, request ended by a change, and publish. The publish record also names the draft, so that an
   auditor finds the approval behind a revision.
 - **FR-013 Privacy**: The reason and the draft's content never appear in logs,
   audit records or notifications. Names and reason are deleted with the draft.
@@ -173,9 +215,9 @@ approval and publish, and read one audit record for each step.
 
 ### Measurable Outcomes
 
-- **SC-001**: With approval required, no publish succeeds without an approval of
+- **SC-001**: With approval required, no publish by any path succeeds without an approval of
   exactly this version by someone other than the owner.
-- **SC-002**: Every change to an approved draft ends its approval.
+- **SC-002**: Every change to a draft ends its approval or open request.
 - **SC-003**: Of two decisions sent at the same time, exactly one has an effect.
 - **SC-004**: With the setting off, the existing publish tests pass unchanged.
 - **SC-005**: Each step writes exactly one audit record, and no log, audit record
@@ -185,6 +227,8 @@ approval and publish, and read one audit record for each step.
 
 ## Assumptions
 
+- Works only in the test host after the merge. #298 switches drafts on, after the
+  independent security and privacy reviews are finished.
 - #166 (publish card) and #146 (notifications) are merged and stay as they are
   except for the shared edits that the issue names.
 - After a rejection, the owner can ask again without a change, because the
