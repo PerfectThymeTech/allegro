@@ -352,6 +352,13 @@ class RevisionSnapshot:
         settings: dict[str, Any] = json.loads(self._content).get("conversationSettings") or {}
         return {key: value for key, value in settings.items() if value is not None}
 
+    @property
+    def available(self) -> bool:
+        """Whether a session can start on it: at least one community is enabled."""
+        return any(
+            community["enabled"] is True for community in json.loads(self._content)["communities"]
+        )
+
     def routable(self, community_id: str) -> bool:
         for community in json.loads(self._content)["communities"]:
             if community["communityId"] == community_id:
@@ -424,8 +431,6 @@ class RevisionCache:
             or not 0 <= now - self._validated_at < 30
         ):
             raise PermissionError("configuration_unavailable")
-        if not any(
-            community["enabled"] is True for community in self._current.for_runtime()["communities"]
-        ):
+        if not self._current.available:
             raise PermissionError("configuration_unavailable")
         return self._current
