@@ -838,14 +838,26 @@ only in the local test host with synthetic content.
 The server requires both editor and tester roles,
 or tester alone when `TESTER_ONLY_TESTS` permits it.
 
-- **Text:** Type in Message and press Enter. Shift+Enter adds a line; Space
-  inserts a space. The first nonblank message (up to 4 KiB in UTF-8) starts
+- **Composer:** The round mic button comes first, then the message field and the send
+  button. The keyboard hints are below. Voice and text messages have different
+  tints: yours are on the right (**You**), the agent's on the left (**A**).
+- **Text:** Type in the message field and press Enter. Shift+Enter adds a line; in the
+  field, Space inserts a space. The first nonblank message (up to 4 KiB in UTF-8) starts
   Text and sends once the session is live.
 - **Voice:** Check **Audio devices** and the recording disclosure, if offered,
   before pressing the mic. The recording choice starts off each time. Permission
   denial leaves Text available. Outside interactive controls, Space invokes
   the available mic action. During Voice, **Mute microphone** stops capture;
   **Mute replies** silences playback without hiding transcripts.
+- **Voice choice:** **Voice** in the header lists the voices of the catalog. A choice
+  applies only to your own voice sessions, until you change it or leave or reload
+  the page. It is never saved, and callers keep the published voice. Editors see
+  which voice is published; other testers see **Published voice**. To go back, pick
+  the published voice again. While the voices can't be read, the page says so and new
+  tests use the published voice; your choice applies again when they can. If your voice
+  is no longer in the list, the page drops the choice and says so. During a voice session, **Restart** ends the session;
+  press the mic to start the next one with the new voice. **Cancel** keeps both.
+  The button is disabled while a session starts or stops, and says why.
 - **New session:** Choose Text or Voice. During a live test, Cancel or Escape
   returns to the same conversation. **End and start new** waits for confirmed
   cleanup, then starts fresh. For Voice, review the choice and press the mic
@@ -855,9 +867,14 @@ or tester alone when `TESTER_ONLY_TESTS` permits it.
   failure notice. If cleanup is pending, reload before trying again; a timer
   or a closed socket does not prove the slot is free.
 
-The bar shows elapsed time since admission and the current agent, using
-**Agent** for everyone until [#142](https://github.com/PerfectThymeTech/allegro/issues/142)
-adds names. Trace and Session are empty tabs.
+The bar shows elapsed time since admission and the current agent. Editors see the
+agent's name there and above each reply; other testers see **Agent**. Trace is an
+empty tab. **Session** shows the revision, conversation, entry agent, voice,
+idle timeout and retention of the test. Before a test starts, it shows what the
+next one will use. Copy the revision and conversation ids for a bug report.
+If copying is refused, select the id and copy it. The facts stay after the test
+ends. A voice picked for the test is marked **test only**. Testers without the
+editor role see “Agent”, “Published voice” and no idle timeout.
 Starting fresh, leaving, hiding the page or losing access clears the local
 view. This does not change owner-only Text history (30 days after the last
 turn) or session-only Voice transcripts. Waveforms use temporary levels, not

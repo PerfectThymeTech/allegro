@@ -447,6 +447,26 @@ def test_a_failed_open_request_is_reported_and_later_turns_still_run():
     assert set(json.loads(requests[0].content)) == {"permit", "requestId", "text"}
 
 
+def test_only_test_lab_is_told_the_conversation_once():
+    async def handler(request):
+        return reply()
+
+    def shown(v2):
+        browser, requests, _tokens = run_text_session(handler, ["One", "Two"], v2=v2)
+        # Both turns continue the conversation of the greeting, announced or not.
+        bodies = [json.loads(request.content) for request in requests]
+        assert [body["conversationId"] for body in bodies] == ["conversation-1"] * 2
+        return browser.displayed
+
+    today, lab = shown(False), shown(True)
+    assert "conversation" not in json.dumps(today)
+    kinds = [value["type"] for value in lab]
+    assert kinds[:3] == ["ready", "conversation.started", "text.delta"]
+    assert lab[1]["conversationId"] == "conversation-1"
+    del kinds[1]
+    assert kinds == [value["type"] for value in today]
+
+
 def test_a_completed_markdown_reply_is_followed_by_one_formatted_tree():
     async def handler(request):
         return sse(
