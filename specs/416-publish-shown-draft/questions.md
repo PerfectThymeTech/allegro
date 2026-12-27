@@ -2,7 +2,7 @@
 feature: 416-publish-shown-draft
 gate: analyze
 round: 2
-status: open
+status: answered
 ---
 
 # Implementation approval
@@ -34,4 +34,10 @@ Approval doesn't authorize a merge.
 | A | Approve: comment `@copilot Q6: A` on the pull request. |
 | B | Request changes: comment `@copilot Q6: B` and describe them, or name the agent decision to overturn. |
 
-**Answer:**
+**Answer:** [A, approved](https://github.com/PerfectThymeTech/allegro/pull/452#issuecomment-8122614428)
+on 2026-12-27 for the corrected spec, plan and tasks at `21b9cfd`, including the
+visual decision and agent decisions Q1, Q2, Q4 and Q5. Copilot decided this under
+@marvinbuss's
+[standing instruction](https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685),
+and posted it from his account. It isn't a personal decision by him, and it
+doesn't authorize a merge or switching drafts on.

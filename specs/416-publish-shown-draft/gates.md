@@ -1,7 +1,7 @@
 ---
 feature: 416-publish-shown-draft
 issue: 416
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 0
 plan: done
@@ -9,8 +9,8 @@ tasks: done
 analyze: passed
 analyze_passes: 5
 accepted_risks: 0
-approval: pending
-approved_by:
+approval: approved
+approved_by: marvinbuss
 implement: pending
 converge: pending
 converge_passes: 0
@@ -58,3 +58,5 @@ as a person's answer or approval.
 - 2026-12-27 — agent decision Q5 (F4, LOW): the security fact now says that the two fields only narrow what the check answers. Wording only: no requirement, scope value or answer changes, so clarify and plan stay valid.
 - 2026-12-27 — analyze pass 5 at 21b9cfd, after merging main at 9d418da: every requirement FR-001 to FR-006, both stories and SC-001 and SC-002 are covered by T001 to T004; plan, contract and code agree; no constitution conflict; size within limits; no findings.
 - 2026-12-27 — analyze passed after 5 pass(es); waiting for approval (Q6) of the corrected spec, plan and tasks at 21b9cfd. The approval in Q3 no longer applies.
+- 2026-12-27 — Q6: A, the corrected spec, plan and tasks at 21b9cfd approved in https://github.com/PerfectThymeTech/allegro/pull/452#issuecomment-8122614428: decided by Copilot under the standing instruction https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685, posted from the account of marvinbuss as principle XI allows since version 8.1.0, not a personal decision of his. It includes the visual decision and the agent decisions Q1, Q2, Q4 and Q5, not merging or switching drafts on.
+- 2026-12-27 — scope reassessed before T001: main has no newer commit than the merged 9d418da; issue 416, specs 154, 166 and 173 and the design at 21b9cfd are unchanged, and no code differs from main. Same scope.
