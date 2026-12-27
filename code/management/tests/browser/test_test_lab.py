@@ -1658,6 +1658,46 @@ def test_lab_timing_after_stop_still_counts_and_clearing_removes_it(text_clock):
     assert thread_rows(page) == ["New"]
 
 
+@pytest.mark.parametrize(
+    ("events", "shown"),
+    [
+        ("timed(timing); delta('reply-1', 'One'); complete('reply-1')", True),
+        ("timed(timing); complete('reply-1')", True),
+        ("lab.stop(); timed(timing); stopped()", True),
+        (
+            """timed({...timing, messageId: 'greeting-1'});
+            delta('greeting-1', 'Welcome'); complete('greeting-1');
+            delta('reply-1', 'One'); complete('reply-1')""",
+            False,
+        ),
+        (
+            """timed({...timing, messageId: 'unknown'});
+            delta('reply-1', 'One'); complete('reply-1');
+            lab.submit('Next'); lab.stop(); stopped()""",
+            False,
+        ),
+    ],
+    ids=["before the text", "no text", "stop before the first word", "greeting", "unknown reply"],
+)
+def test_lab_timing_before_the_id_of_its_reply(text_clock, events, shown):
+    page = text_clock
+    page.evaluate(
+        """([timing, greets, events]) => {
+        window.WebSocket = {OPEN: 1};
+        lab.socket = {readyState: 1, close: () => {}}; lab.authenticated = true;
+        const stopped = () => receive('ended',
+            {code: 'stopped', cleanupStatus: 'complete', correlationId: 'end'});
+        if (greets) lab.purge(); // A new session, which opens with a greeting.
+        lab.submit('First');
+        eval(events);
+    }""",
+        [turn_timing(), "greeting" in events, events],
+    )
+    chips = [row for row in thread_rows(page) if isinstance(row, list)]
+    assert chips[0] == ([*HANDOVERS_AND_TOOLS, "Reply in 0.9 s"] if shown else [])
+    assert not any(chips[1:])
+
+
 def test_lab_chips_name_agents_and_tools_of_the_running_revision_only(text_clock):
     page = text_clock
     names = {

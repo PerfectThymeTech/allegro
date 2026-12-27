@@ -10,7 +10,7 @@ too. Merge `main` again before the last push.
 First, because judges need the timing. Independent test: a text turn whose timing comes before its
 text shows it.
 
-- [ ] T001 [US2] Match timing that arrives before the ID of its reply is known (FR-014, SC-006). In
+- [X] T001 [US2] Match timing that arrives before the ID of its reply is known (FR-014, SC-006). In
   `management/management_app/components/lab_turns_js.py` keep unmatched timing until the reply's ID
   is known, as [decided](research.md#timing-before-the-text), also for a reply without text and for a
   stop; for that, `management/management_app/components/lab_audio_js.py` passes on the ID of a reply

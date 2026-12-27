@@ -21,21 +21,30 @@ class LabTurns {
     turns = [];
     // The runtime greets first in a text session. Messages wait, and the greeting is no turn.
     opened = false;
+    // Timing for a turn that still waits for the ID of its reply.
+    early = [];
 
     constructor(engine) { this.engine = engine; }
 
     clear() {
         this.turns = [];
         this.opened = false;
+        this.early = [];
         this.engine.trace.select(null);
     }
 
     // The last turn that has timing or can't get it anymore.
     last() { return this.turns.findLast(turn => turn.reported || turn.ended); }
 
-    // Nothing waits for an answer anymore.
+    // Nothing waits for an answer anymore. A stop before the first word brings no ID, but the
+    // runtime answers in order.
     close() {
-        for (const turn of this.turns) this.end(turn);
+        for (const turn of this.turns) {
+            if (!turn.ended && !turn.reply && this.early.length)
+                this.report(turn, this.early.shift());
+            this.end(turn);
+        }
+        this.early = [];
         this.engine.trace.update();
     }
 
@@ -71,10 +80,13 @@ class LabTurns {
         if (!turn) return;
         turn.reply ??= reply;
         if (!turn.answers.includes(answer)) turn.answers.push(answer);
+        const timing = this.early.find(other => other.messageId === turn.reply);
+        if (timing) this.report(turn, timing);
     }
 
     // The greeting, then the oldest message, got its whole reply or failed.
     ended(failed = false) {
+        this.early = []; // What matched no reply until now never will.
         if (!this.opened) {
             this.opened = true;
             return;
@@ -98,7 +110,12 @@ class LabTurns {
         if (timing.mode !== this.engine.mode) return;
         const turn = timing.mode === "text" ?
             this.turns.find(other => other.reply === timing.messageId) : this.turns.at(-1);
-        if (!turn || turn.reported || (timing.mode === "speech" && turn.ended)) return;
+        if (turn) this.report(turn, timing);
+        else if (this.turns.some(other => !other.ended && !other.reply)) this.early.push(timing);
+    }
+
+    report(turn, timing) {
+        if (turn.reported || (timing.mode === "speech" && turn.ended)) return;
         turn.reported = true;
         // Words after the event belong to the next turn.
         if (this.engine.openVoice?.speaker === "user") this.engine.closeVoice();
