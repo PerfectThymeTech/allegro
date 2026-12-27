@@ -323,6 +323,7 @@ UI_SAMPLES = [
     ),
     ("status.check", {"outcome": "success", "text": "reachable", "voice": "unreachable"}),
     ("overview.kpis", {"range": "7d", "outcome": "failure", "duration": "over_5s"}),
+    ("overview.traffic", {"range": "1h", "outcome": "success", "duration": "under_1s"}),
 ]
 ENVELOPE = {
     "timestamp",
