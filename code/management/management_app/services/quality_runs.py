@@ -37,7 +37,7 @@ from management_app.services.run_reading import (
     conversation_of,
     latest_of,
 )
-from management_app.services.test_revisions import RevisionChoices, Verdict
+from management_app.services.test_revisions import RevisionChoices, Verdict, limited_tools
 
 _DRAFT: Final = RevisionChoice(kind="draft")
 
@@ -77,6 +77,13 @@ class QualityOverview:
     latest: Latest | None
     # The draft has other content than the one that `latest` tested.
     outdated: bool
+    # The tools of the draft that a run can't use, because the live version doesn't allow them.
+    limited: list[str]
+
+    @property
+    def open_run(self) -> bool:
+        """Whether a run of either page waits or goes on."""
+        return self.busy is not None
 
 
 async def _answered[T](call: Awaitable[T]) -> T:
@@ -113,7 +120,7 @@ class QualityRuns:
     async def overview(self, actor: Actor, known: Latest | None = None) -> QualityOverview:
         """All that the page shows. A `known` result with all its scores isn't counted again."""
         self._runs.require_reader(actor)
-        target, since = await self._target(actor)
+        target, since, limited = await self._target(actor)
         parts = await self._parts()
         store = self._runs.store
         going_on = await store.open_long_run()
@@ -132,13 +139,14 @@ class QualityRuns:
             outdated=bool(
                 newest and newest.draft and newest.draft.fingerprint != target.fingerprint
             ),
+            limited=limited,
         )
 
     async def start(self, actor: Actor, target: Target, total: int) -> RunDetails:
         """Queue all of it, unless the target or the total isn't the one that the editor saw."""
         self._runs.require_editor(actor)
         parts = await self._parts()
-        current, _ = await self._target(actor)
+        current, _, _ = await self._target(actor)
         if (current, parts.estimate.conversations) != (target, total):
             raise EvaluationRefused("conflict")
         if total > RUN_ITEMS:
@@ -175,15 +183,16 @@ class QualityRuns:
             raise EvaluationRefused("not_found")
         return run
 
-    async def _target(self, actor: Actor) -> tuple[Target, datetime | None]:
-        """The target and, for a draft, when it was created."""
+    async def _target(self, actor: Actor) -> tuple[Target, datetime | None, list[str]]:
+        """The target and, for a draft, when it was created and which of its tools can't run."""
         found = await _answered(self._choices.draft(self._session)) if actor.editor else None
         if found is not None:
             view, fingerprint = found
             number = view.live[0]["revisionNumber"] + 1
-            return Target("draft", view.draft_id or "", number, fingerprint), view.created
+            target = Target("draft", view.draft_id or "", number, fingerprint)
+            return target, view.created, limited_tools(view.graph, view.live[0])
         live = await self._runs.live_revision()
-        return Target("live", live.id, live.number), None
+        return Target("live", live.id, live.number), None, []
 
     async def _parts(self) -> Parts:
         gate = [

@@ -235,6 +235,36 @@ flowchart LR
 - Messages, reasons and results are kept without an expiry yet. Logs and audit records hold none of
   them.
 
+**Running everything on a draft or the live version**
+
+The [Quality page](management-frontend.md#quality) starts one run that holds the text cases of the
+datasets for the quality gate and every text caller once.
+
+```mermaid
+flowchart LR
+    E[Editor] -->|Run all, confirm| Q[Quality service<br/>role, own draft, total]
+    Q -->|draft: check, audit, copy| C[(Frozen copy<br/>24 h at most)]
+    Q -->|start with the mark| R[Queue of runs<br/>one with callers or Quality at a time]
+    R -->|permit names run and copy| T[Runtime]
+    T -->|reads the named content| C
+    T -->|answers| D[(evaluation-records)]
+    R -->|run ended: delete| C
+    D --> J[Judges] --> D
+    D --> S[run_summary<br/>what passed]
+    S --> O{Owner, or a run on<br/>the live version?}
+    O -->|yes| B[Banner, two cards,<br/>failed conversations]
+    O -->|no| N[Same answer as for<br/>a missing run]
+```
+
+- A run on a draft tests a frozen copy, which has passed the same check as a copy in Test Lab. The copy
+  is deleted when the run has ended and expires after 24 hours in any case.
+- The runtime reads the copy only with a permit that names the run and the copy together. The tools of
+  the draft follow the rule of Test Lab: only those that the live version allows are called.
+- One method decides who may read a run. A run on a draft exists only for the person who started it,
+  also for the other pages and the judging.
+- Only one run with callers or of the Quality page can wait or go on at a time.
+- A run on the live version stops when another version goes live. A run on a draft goes on.
+
 The module is off by default. Its
 [setting](configuration-guide.md#evaluation-storage) stays unset in every environment until both
 the privacy and security reviews in [#273](https://github.com/PerfectThymeTech/allegro/issues/273)

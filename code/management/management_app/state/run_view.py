@@ -34,6 +34,7 @@ VERDICTS = {
 STOPS = {
     "revision_changed": "It stopped because another version went live, so it has no verdict.",
     "no_item_started": "It stopped because no conversation could start, so it has no verdict.",
+    "copy_expired": "It stopped because its copy of the draft is a day old, so it has no verdict.",
 }
 REFUSED_CANCEL = {
     "forbidden": "Only editors can cancel a run.",
@@ -96,7 +97,9 @@ def judge_rows(summary: RunSummary) -> list[dict[str, Any]]:
     return rows
 
 
-def failure_rows(latest: Latest, summary: RunSummary) -> list[dict[str, str]]:
+def failure_rows(
+    latest: Latest, summary: RunSummary, limit: int | None = SHOWN_FAILURES
+) -> list[dict[str, str]]:
     """The failed conversations to show, first one of each caller, then their next ones."""
     names = {caller.id: caller.name for caller in latest.callers}
     seen: Counter[str | None] = Counter()
@@ -109,11 +112,13 @@ def failure_rows(latest: Latest, summary: RunSummary) -> list[dict[str, str]]:
     return [
         {
             "position": str(found.position),
-            "caller": names.get(found.caller or "", "Dataset case"),
+            "caller": names.get(found.caller, "Simulated caller")
+            if found.caller
+            else latest.cases.get(found.position, "Dataset case"),
             "judge": found.judge or "",
             "reason": found.reason or "",
         }
-        for _, found in ranked[:SHOWN_FAILURES]
+        for _, found in ranked[:limit]
     ]
 
 
@@ -136,6 +141,8 @@ def _score(score: Score) -> dict[str, str]:
 
 
 def _heading(shown: CallerConversation) -> dict[str, str]:
+    if shown.dataset and not shown.reason:
+        return {"caller": shown.caller, "sentence": f"A test case of {shown.dataset}."}
     ending = ENDINGS[shown.ending or ("error" if shown.reason else "cancelled")]
     return {"caller": shown.caller, "sentence": ending[1]}
 
@@ -147,11 +154,13 @@ class RunView(rx.State, mixin=True):
     RUN_BUTTON: ClassVar[str]
     RESULT_CARD: ClassVar[str]
     asks_to_cancel: bool = False
+    # Whether the list has every failed conversation, not only the first ones.
+    shows_all: bool = False
     # The conversation in the dialog: its caller and how it ended.
     dialog: dict[str, str] = {}
     transcript: list[dict[str, str]] = []
     scores: list[dict[str, str]] = []
-    # What the service of the page answered. It has `going_on` and `latest`.
+    # What the service of the page answered. It has `going_on`, `open_run` and `latest`.
     _seen: Any = None
     _runs_unread: str = ""
     _runs_refused: str = ""
@@ -182,7 +191,7 @@ class RunView(rx.State, mixin=True):
             return False
         latest = self._seen.latest
         scoring = bool(latest and latest.summary and not latest.summary.scored)
-        return scoring or self._seen.going_on is not None
+        return scoring or bool(self._seen.open_run)
 
     @rx.var
     def run_judges(self) -> list[dict[str, Any]]:
@@ -192,7 +201,9 @@ class RunView(rx.State, mixin=True):
     @rx.var
     def failures(self) -> list[dict[str, str]]:
         latest = self._seen.latest if self._seen else None
-        return failure_rows(latest, latest.summary) if latest and latest.summary else []
+        if latest is None or latest.summary is None:
+            return []
+        return failure_rows(latest, latest.summary, None if self.shows_all else SHOWN_FAILURES)
 
     @rx.event(background=True)
     async def read_runs(self) -> None:

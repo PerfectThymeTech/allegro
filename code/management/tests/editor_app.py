@@ -76,11 +76,12 @@ from management_app.services.configuration_publication import runtime_projection
 from management_app.services.configuration_validation import ConfigurationValidator
 from management_app.services.evaluation import Actor, EvaluationService
 from management_app.services.evaluation_clips import Clips
-from management_app.services.evaluation_runs import TextCaller, details
+from management_app.services.evaluation_runs import Estimate, TextCaller, details
 from management_app.services.judging import Choice
 from management_app.services.notifications import Notifications
 from management_app.services.overview_kpis import OverviewKpis
 from management_app.services.overview_traffic import OverviewTraffic
+from management_app.services.quality_runs import Parts, QualityOverview, Target
 from management_app.services.run_summary import summarize
 from management_app.services.test_revisions import NamedRevisions, RevisionChoices
 from management_app.settings import Display, Settings
@@ -700,6 +701,50 @@ async def fixture_runs(step: str):
         api.state.caller_runs.go_on("finished", 200, state="finished", ended_at=now, judged_at=now)
     else:
         raise HTTPException(400, "unknown_fixture_runs")
+    return {"step": step}
+
+
+class MadeUpQuality(MadeUpRuns):
+    """Runs on an editor's draft; a tester sees the same result as one of the live version."""
+
+    changed = failing = False
+
+    async def overview(self, actor, _known=None):
+        if self.failing:
+            raise EvaluationRefused("unavailable")
+        seen = await super().overview(actor)
+        return QualityOverview(
+            target=Target("draft", "", 14) if actor.editor else Target("live", "made-up", 13),
+            parts=Parts([], seen.callers, 0, 0, 1, Estimate(3, 180, 0)),
+            going_on=seen.going_on,
+            busy="quality" if seen.going_on else None,
+            latest=seen.latest,
+            outdated=self.changed,
+            limited=[],
+        )
+
+    async def start(self, actor, _target, total):
+        await super().start(actor, 3, total)
+
+
+@api.get("/_test/quality/{step}")
+async def fixture_quality(step: str):
+    """Set the page up, let its run go on or end, change the draft, or let reading fail or work."""
+    if step == "new":
+        double = MadeUpQuality()
+        api.state.quality_runs = lambda _digest: double
+        return {"step": step}
+    runs, now = api.state.quality_runs(""), datetime.now(UTC)
+    if step == "next":
+        runs.go_on("finished")
+    elif step == "end":
+        runs.go_on("finished", 200, state="finished", ended_at=now, judged_at=now)
+    elif step == "change":
+        runs.changed = True
+    elif step in {"fail", "work"}:
+        runs.failing = step == "fail"
+    else:
+        raise HTTPException(400, "unknown_fixture_quality")
     return {"step": step}
 
 

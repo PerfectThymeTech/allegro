@@ -75,7 +75,7 @@ def _run_card() -> rx.Component:
                         rx.match(
                             state,
                             ("loading", rx.cond(shown["unread"], "", "Reading the runs…")),
-                            ("ready", "No run is going on."),
+                            ("ready", "No run of callers is going on."),
                             shown["sentence"].to(str),
                         ),
                         role="status",

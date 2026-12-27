@@ -1,8 +1,10 @@
 """Read a run for a page: what came out, and one conversation with what the judges say."""
 
 from dataclasses import dataclass, field
+from typing import Literal
 
 from management_app.models.evaluation import (
+    Dataset,
     EvaluationDamaged,
     EvaluationRefused,
     HandoverJudge,
@@ -12,12 +14,13 @@ from management_app.models.evaluation import (
 )
 from management_app.models.evaluation_runs import (
     CallerEnding,
-    CallerItem,
+    DatasetRef,
     JudgeRef,
     Message,
     Run,
     RunCaller,
     RunDetails,
+    RunItem,
     TryReason,
 )
 from management_app.models.judging import Result
@@ -33,6 +36,8 @@ class Latest:
     callers: list[RunCaller]
     # None when a part of it can't be read, so that nothing looks like a verdict.
     summary: RunSummary | None
+    # The name of each dataset case by its position in the run.
+    cases: dict[int, str] = field(default_factory=dict)
 
 
 @dataclass(frozen=True, slots=True)
@@ -46,11 +51,14 @@ class Score:
 
 @dataclass(frozen=True, slots=True)
 class CallerConversation:
+    # The name of the simulated caller or of the dataset case.
     caller: str
     ending: CallerEnding | None
     reason: TryReason | None
     messages: list[Message] = field(repr=False)
     scores: list[Score] = field(repr=False)
+    # The dataset of a case. The conversation of a caller has none.
+    dataset: str | None = None
 
 
 async def latest_of(runs: EvaluationRuns, run: Run, known: Latest | None) -> Latest:
@@ -61,31 +69,74 @@ async def latest_of(runs: EvaluationRuns, run: Run, known: Latest | None) -> Lat
         refs = [ref for caller in run.callers or [] for ref in caller.judges]
         versions = await _judges(runs, refs + (run.judges or []))
         summary = summarize(run, await runs.store.results(run.number), versions)
+        datasets = {(ref.id, ref.version): await _dataset(runs, ref) for ref in run.datasets}
+        cases = {
+            item.position: datasets[item.dataset_id, item.dataset_version].cases[item.case].name
+            for item in run.items
+            if isinstance(item, RunItem)
+        }
     except EvaluationDamaged:
-        summary = None
-    return Latest(details(run), run.callers or [], summary)
+        summary, cases = None, {}
+    return Latest(details(run), run.callers or [], summary, cases)
 
 
 async def conversation_of(runs: EvaluationRuns, run: Run, position: int) -> CallerConversation:
-    """One conversation of a caller with what each of its judges says."""
+    """One conversation of a caller or a case with what each of its judges says."""
     item = run.items[position] if 0 <= position < len(run.items) else None
-    if not isinstance(item, CallerItem):
+    if item is None:
         raise EvaluationRefused("not_found")
     refs = run.judges_of(item)
     versions = await _judges(runs, refs)
     results = {result.judge.id: result for result in await runs.store.results(run.number, position)}
+    scores = [
+        Score(judge.name, judge.gate, results.get(ref.id))
+        for ref in refs
+        for judge in [versions[ref.id, ref.version]]
+    ]
+    if isinstance(item, RunItem):
+        dataset = await _dataset(runs, DatasetRef(id=item.dataset_id, version=item.dataset_version))
+        case = dataset.cases[item.case]
+        said = await _said(runs, run, position, [str(turn) for turn in case.turns])
+        return CallerConversation(case.name, None, item.reason, said, scores, dataset.name)
     callers = run.callers or []
     return CallerConversation(
         caller=next(entry.name for entry in callers if entry.id == item.simulated_caller.id),
         ending=item.ending,
         reason=item.reason,
         messages=await runs.store.messages(run.number, position),
-        scores=[
-            Score(judge.name, judge.gate, results.get(ref.id))
-            for ref in refs
-            for judge in [versions[ref.id, ref.version]]
-        ],
+        scores=scores,
     )
+
+
+async def _said(runs: EvaluationRuns, run: Run, position: int, turns: list[str]) -> list[Message]:
+    """The turns of a case, each before its answer. The first answer is the greeting."""
+    said: list[Message] = []
+    for answer in await runs.store.answers(run.number, position):
+        spoken: list[tuple[Literal["caller", "agent"], str]] = []
+        if 0 < answer.turn <= len(turns):
+            spoken.append(("caller", turns[answer.turn - 1]))
+        spoken.extend(("agent", text) for text in answer.texts)
+        for speaker, text in spoken:
+            said.append(
+                Message(
+                    run=run.number,
+                    item=position,
+                    position=len(said),
+                    turn=answer.turn,
+                    speaker=speaker,
+                    text=text,
+                    at=answer.at,
+                )
+            )
+    return said
+
+
+async def _dataset(runs: EvaluationRuns, ref: DatasetRef) -> Dataset:
+    version = await runs.datasets.version(ref.id, ref.version)
+    content = version and version.content
+    if not isinstance(content, Dataset):
+        raise EvaluationDamaged
+    return content
 
 
 async def _judges(runs: EvaluationRuns, refs: list[JudgeRef]) -> dict[tuple[str, int], Judge]:

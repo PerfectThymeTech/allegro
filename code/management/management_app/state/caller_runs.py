@@ -37,6 +37,7 @@ TOO_MANY = (
     f"A run has at most {RUN_ITEMS} conversations. Choose fewer for each caller, "
     "or archive callers that nobody needs."
 )
+QUALITY_GOES_ON = "A Quality run is going on. Run the callers when it has ended."
 # What the Run card says about the run that waits or goes on.
 PROGRESS = {
     "waiting": "It waits for its turn.",
@@ -106,7 +107,9 @@ class CallerRunsState(RunView, CallersState):
         estimate = seen.estimate(self.conversations)
         minutes = max(1, -(-estimate.seconds // 60))
         off = ""
-        if not seen.callers:
+        if seen.quality_goes_on:
+            off = QUALITY_GOES_ON
+        elif not seen.callers:
             off = NO_CALLERS
         elif estimate.conversations > RUN_ITEMS:
             off = TOO_MANY

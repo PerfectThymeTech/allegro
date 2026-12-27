@@ -109,6 +109,7 @@ def test_v2_registry_has_only_delivered_pages_and_fixed_redirects():
         ("studio", "/studio", "BUILD", "Agent Studio"),
         ("channels", "/channels", "BUILD", "Channels"),
         ("test", "/test", "TEST", "Test Lab"),
+        ("quality", "/quality", "TEST", "Quality"),
         ("callers", "/callers", "TEST", "Simulated callers"),
         ("datasets", "/datasets", "TEST", "Datasets"),
         ("judges", "/judges", "TEST", "Judges"),
@@ -187,6 +188,7 @@ def test_one_new_entry_extends_only_its_registry():
                 "studio",
                 "channels",
                 "test",
+                "quality",
                 "callers",
                 "datasets",
                 "judges",
@@ -203,6 +205,7 @@ def test_one_new_entry_extends_only_its_registry():
                 "studio",
                 "channels",
                 "test",
+                "quality",
                 "callers",
                 "datasets",
                 "judges",
@@ -218,6 +221,7 @@ def test_one_new_entry_extends_only_its_registry():
                 "overview",
                 "studio",
                 "channels",
+                "quality",
                 "callers",
                 "datasets",
                 "judges",
@@ -233,6 +237,7 @@ def test_one_new_entry_extends_only_its_registry():
                 "overview",
                 "studio",
                 "channels",
+                "quality",
                 "callers",
                 "datasets",
                 "judges",
@@ -240,8 +245,18 @@ def test_one_new_entry_extends_only_its_registry():
                 "releases",
             ],
         ),
-        (False, True, False, ["overview", "callers", "datasets", "judges", "conversations"]),
-        (False, True, True, ["overview", "test", "callers", "datasets", "judges", "conversations"]),
+        (
+            False,
+            True,
+            False,
+            ["overview", "quality", "callers", "datasets", "judges", "conversations"],
+        ),
+        (
+            False,
+            True,
+            True,
+            ["overview", "test", "quality", "callers", "datasets", "judges", "conversations"],
+        ),
         (False, False, False, []),
         (False, False, True, []),
     ],
@@ -522,7 +537,7 @@ def test_candidate_groups_and_overview_cards_follow_the_registry():
         < rendered.index("TEST")
         < rendered.index("OPERATE")
     )
-    assert rendered.count("CallerNavLink") == 9 and rendered.count("current:true") == 1
+    assert rendered.count("CallerNavLink") == 10 and rendered.count("current:true") == 1
     for page in V2.pages:
         assert f'page:"{page.id}"' in rendered and f'route:"{page.route}"' in rendered
         if page.route != "/":
@@ -539,6 +554,7 @@ def test_candidate_groups_and_overview_cards_follow_the_registry():
         "studio",
         "channels",
         "test",
+        "quality",
         "callers",
         "datasets",
         "judges",

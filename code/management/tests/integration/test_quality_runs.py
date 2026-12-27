@@ -10,6 +10,7 @@ from management_app.models.evaluation import EvaluationRefused
 from management_app.services.caller_runs import CallerRuns
 from management_app.services.evaluation import Actor
 from management_app.services.quality_runs import QualityRuns
+from management_app.state.quality import banner_of
 from tests.contract.test_drafts import command, draft_access
 from tests.evaluation_double import DATASET, JUDGE, TOOL_USE_JUDGE
 from tests.integration.test_evaluation_runs import (
@@ -333,6 +334,77 @@ def test_a_changed_draft_is_outdated_until_it_is_changed_back(lab):
             shown = await board.mine.overview(EDITOR)
             seen.append((shown.latest.run.number, shown.outdated))
         assert seen == [(1, False), (1, True), (1, False)]
+
+    play(scenario)
+
+
+def test_the_banner_of_each_situation(lab):
+    async def scenario():
+        board = Board(lab)
+        await board.filled()
+        before = await board.mine.overview(EDITOR)
+        await board.started()
+        async with board.working(), board.scoring():
+            await board.judged()
+        seen = await board.mine.overview(EDITOR)
+
+        def ends(verdict, reason=None, **changes):
+            run = seen.latest.run.model_copy(update={"reason": reason})
+            summary = replace(seen.latest.summary, verdict=verdict)
+            return replace(seen, latest=replace(seen.latest, run=run, summary=summary), **changes)
+
+        damaged = replace(seen, latest=replace(seen.latest, summary=None))
+        for shown, state, title, detail in (
+            (before, "none", "Draft R2 is not run", "Run all"),
+            (ends("cancelled"), "none", "Draft R2 is not run", "cancelled"),
+            (ends("stopped", "copy_expired"), "none", "Draft R2 is not run", "copy"),
+            (ends("scoring", outdated=True), "scoring", "Draft R2: Scor", ""),
+            (ends("passed", outdated=True), "outdated", "out of date", "passed the gate"),
+            (ends("no_verdict"), "no_verdict", "Draft R2 has no verdict", ""),
+            (ends("passed"), "passed", "Draft R2 passes the gate", ""),
+            (ends("failed"), "failed", "Draft R2 fails the gate", ""),
+            (damaged, "damaged", "can't be read", "Run all again"),
+        ):
+            banner = banner_of(shown)
+            assert banner["state"] == state, banner
+            assert title in banner["title"] and detail in banner["detail"], banner
+
+    play(scenario)
+
+
+def test_a_result_ends_with_its_draft(lab):
+    async def scenario():
+        board = Board(lab)
+        await board.filled()
+        await board.started()
+        await board.mine.cancel(EDITOR, 1)
+        assert (await board.mine.overview(EDITOR)).latest.run.number == 1
+        view = lab.client.get("/draft/v1", headers=board.cookies[0]).json()
+        discard = command(view, action="discard", target="all", confirm="all")
+        lab.client.put("/draft/v1", headers=board.cookies[0], json=discard)
+        shown = await board.mine.overview(EDITOR)
+        assert (shown.target.kind, shown.latest) == ("live", None)
+        lab.env.advance(60)
+        lab.save(board.cookies[0], rename("My draft"))
+        shown = await board.mine.overview(EDITOR)
+        assert (shown.target.kind, shown.latest) == ("draft", None)
+
+    play(scenario)
+
+
+def test_the_conversation_of_a_case_has_its_turns_between_the_answers(lab):
+    async def scenario():
+        board = Board(lab)
+        await board.filled()
+        await board.started()
+        async with board.working():
+            await board.ended()
+        case = DATASET["cases"][0]
+        shown = await board.mine.conversation(EDITOR, 1, 0)
+        assert (shown.caller, shown.dataset) == (case["name"], DATASET["name"])
+        said = [message.text for message in shown.messages if message.speaker == "caller"]
+        assert said == case["turns"] and shown.messages[0].speaker == "agent"
+        assert (await board.mine.overview(EDITOR)).latest.cases == {0: case["name"]}
 
     play(scenario)
 

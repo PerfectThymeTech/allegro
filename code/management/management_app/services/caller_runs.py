@@ -34,6 +34,11 @@ class Overview:
     quality_goes_on: bool
     latest: Latest | None
 
+    @property
+    def open_run(self) -> bool:
+        """Whether a run of either page waits or goes on."""
+        return self.going_on is not None or self.quality_goes_on
+
     def estimate(self, conversations: int) -> Estimate:
         """The next run with this number of conversations for each caller, even if it's too many."""
         return estimated([caller.seconds for caller in self.callers] * conversations)
