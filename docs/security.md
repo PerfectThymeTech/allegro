@@ -720,6 +720,7 @@ review in [#273](https://github.com/PerfectThymeTech/allegro/issues/273) is reco
 **Judge this turn** sends a test conversation up to one turn to the judges. It needs the same
 evaluation setting, which stays off until the review in
 [#273](https://github.com/PerfectThymeTech/allegro/issues/273) is recorded.
+Test Lab only records who owns a ready session when turn judging is enabled.
 
 | Risk | Control |
 | --- | --- |

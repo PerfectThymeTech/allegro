@@ -572,6 +572,7 @@ async def compose_management(
             )
             signer: TestPermitSigner | None = None
             record_client = None
+            own_sessions = None
             if request.tests is not None and resolved.tests is not None:
                 signer = TestPermitSigner(
                     issuer=request.tests.issuer,
@@ -611,7 +612,12 @@ async def compose_management(
                     credential=resolved.tests.credential,
                     transport=resolved.tests.transport,
                 )
-                own_sessions = OwnSessions()
+                if (
+                    registry.v2
+                    and resolved.evaluation is not None
+                    and resolved.evaluation_runs is not None
+                ):
+                    own_sessions = OwnSessions()
                 startup.test_relay = TestSessionClient(
                     endpoint=request.tests.runtime_endpoint,
                     audience=request.tests.runtime_audience,
@@ -625,7 +631,7 @@ async def compose_management(
                     active_revision=active_revision,
                     http_transport=resolved.tests.transport,
                     v2=registry.v2,
-                    note=own_sessions.note,
+                    note=own_sessions.note if own_sessions is not None else None,
                 )
             gateway = CapabilityGateway(
                 repository=repository,
@@ -880,7 +886,7 @@ async def compose_management(
                     api.state.evaluation.checked,
                 )
                 startup.judging = JudgingTask(api.state.judging)
-                if registry.v2:
+                if own_sessions is not None:
                     api.state.turn_judging = TurnJudging(
                         api.state.judging, api.state.evaluation, own_sessions
                     )
