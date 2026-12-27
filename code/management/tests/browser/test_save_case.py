@@ -10,7 +10,7 @@ from tests.browser.test_datasets import check_fit, details
 from tests.browser.test_frame import DISPLAY, signed_in
 from tests.browser.test_releases import check_axe
 from tests.browser.test_status_page import fixture_call
-from tests.browser.test_test_lab import clip_markup, say, voice_clock
+from tests.browser.test_test_lab import clip_markup, say, voice_clock, voice_timing
 from tests.browser.test_theme import expect_theme, new_context, tab_to
 from tests.conftest import configuration_graph_document
 from tests.evaluation_double import DATASET
@@ -188,9 +188,18 @@ def test_spoken_turns_are_taken_as_understood(voice_clock):
         const said = document.querySelectorAll('#test-messages article[data-turn="assistant"]');
         said[said.length - 1].label = name;
     }"""
+    # The greeting comes late, after the caller's words, and still answers nothing.
+    page.evaluate("words('assistant', 'Welcome', 3000, 3300)")
     page.evaluate(name_last, "Greeter")
     assert page.evaluate("labCase(lab).agent") == ""
-    page.evaluate("words('assistant', 'Done', 3000, 3300)")
+    page.clock.run_for(2000)
+    page.evaluate(
+        """timing => {
+        receive('turn.timing', {timing});
+        words('assistant', 'Done', 5500, 5800);
+    }""",
+        voice_timing(),
+    )
     page.evaluate(name_last, "Cards")
     expect(button).to_be_enabled()
     expect(reason).to_be_hidden()

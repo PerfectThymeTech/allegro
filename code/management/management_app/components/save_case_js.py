@@ -5,8 +5,8 @@ SAVE_CASE_CODE = r"""
 const labCase = engine => {
     const {turns} = engine.turns;
     const answers = engine.element("messages")?.querySelectorAll('article[data-turn="assistant"]');
-    // The greeting is no answer.
-    const agent = turns.some(turn => turn.reply || turn.replied) &&
+    // A greeting can come after the caller's first words. Only an answer has an ID or timing.
+    const agent = turns.some(turn => turn.reply || turn.reported) &&
         answers?.[answers.length - 1]?.label;
     return {
         turns: turns.map(turn => turn.messages.map(
