@@ -125,6 +125,9 @@ Both need editor access. See the [contract](../specs/138-releases-history/contra
 The first line of a release note is the row's title. Only `changes` returns the whole note, as
 `revision.note`.
 `services/revision_changes.py` compares, `state/releases.py` holds the rows and the selection.
+`/releases?revision=13` opens the page with R13 selected and then removes the parameter from the
+address. If needed, the page reads up to ten pages of the list to find it. If the revision isn't
+there, the page says so and selects the live one.
 
 Datasets reads the [Evaluation Module](architecture.md#evaluation-module) directly, without an
 endpoint. `state/datasets.py` holds the rows and the selection, saves changes and opens versions, and
