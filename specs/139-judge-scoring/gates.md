@@ -1,7 +1,7 @@
 ---
 feature: 139-judge-scoring
 issue: 139
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 1
 plan: done
@@ -9,8 +9,8 @@ tasks: done
 analyze: passed
 analyze_passes: 3
 accepted_risks: 0
-approval: pending
-approved_by:
+approval: approved
+approved_by: marvinbuss
 implement: pending
 converge: pending
 converge_passes: 0
@@ -65,3 +65,5 @@ as a person's answer or approval.
 - 2026-12-27 — analyze pass 3 (scan of 477474d): 0 findings; every artifact read again in full
 - 2026-12-27 — analyze passed after 3 pass(es); waiting for approval
 - 2026-12-27 — approval question Q16 posted for the design at 477474d
+- 2026-12-27 — approved for implementation by @marvinbuss: Q16 A for the design at 477474d with Q6 to Q15, decided by Copilot under the standing instruction and posted from this account (https://github.com/PerfectThymeTech/allegro/pull/418#issuecomment-8110283782), not a personal decision; security review of endpoint and permit and privacy review of reasons and conversation text deferred to #273; doesn't cover merging or switching on
+- 2026-12-27 — resumed: T001; scope compared with the issue, the design at 477474d and the diff (artifacts only): unchanged; the approval also asks to correct the documented retention of 30 days (T006, documentation) and replaces the full test run by ci.py quick, the changed test files and the browser tests of the page
