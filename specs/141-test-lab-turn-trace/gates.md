@@ -11,7 +11,7 @@ analyze_passes: 2
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: in-progress
+implement: done
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -78,3 +78,6 @@ as a person's answer or approval.
 - 2026-12-27 — T005 done: the keyboard journey failed first for the missing button and rows, and passes in both themes at 320 px with reduced motion. The four Test Lab files, the quick management tests, ruff and mypy pass. The whole ci.py test is left to CI, as the approval comment 8106153420 allows
 - 2026-12-27 — quickstart step 9: looked at the Test Lab page in dark and light at 1440 px and 320 px, with a voice conversation fed to the page script. Chip order, bars, limits, split and the marked turn match the images of the issue without the parts out of scope; nothing is cut off. At 320 px the panel is below the conversation. One screenshot per theme is in the pull request
 - 2026-12-27 — quickstart step 10: the shell defaults to legacy in the app settings and in Terraform, and the diff changes no environment, default, workflow or image
+- 2026-12-27 — scope comparison after T005: issue 141, the design approved at 5f73cab7 and the whole diff agree. Added are chips, names, the tab and the selection, with their tests and docs; no endpoint, setting, storage, log event or dependency. FR-001 to FR-013 stay as approved
+- 2026-12-27 — implementation complete
+- 2026-12-27 — alignment fix before the converge pass: comparing the code with FR-001 showed the chips centered instead of aligned with the reply. The keyboard journey now checks the left edges; it failed first (110 against 85 px) and passes in both themes. The Test Lab browser file, the unit and contract tests, ruff and mypy pass

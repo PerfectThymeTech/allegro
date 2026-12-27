@@ -14,8 +14,9 @@ TURN_ROW_STYLE = {
         "display": "flex",
         "flex_wrap": "wrap",
         "align_items": "center",
-        "justify_content": "center",
         "gap": var("sp-6"),
+        # With its padding and border, the row starts where the reply starts after its avatar.
+        "margin_inline_start": "35px",
         "padding": f"{var('sp-4')} {var('sp-8')}",
         "border": f"1px solid {var('surface')}",
         "border_radius": var("r-9"),
@@ -29,7 +30,6 @@ TURN_ROW_STYLE = {
     "& [data-kind='turn'] ul": {
         "display": "flex",
         "flex_wrap": "wrap",
-        "justify_content": "center",
         "gap": var("sp-6"),
         "margin": "0",
         "padding": "0",

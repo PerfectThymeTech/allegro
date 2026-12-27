@@ -616,6 +616,10 @@ def test_lab_keyboard_selects_an_earlier_turn_and_goes_back(browser, lab_host, t
         expect(first).to_be_focused()
         expect(first).to_have_attribute("aria-pressed", "true")
         expect(marked.filter(visible=True)).to_have_count(1)
+        left = "part => Math.round(part.getBoundingClientRect().left)"
+        chip = page.locator("#test-messages [data-kind=turn] li").first
+        reply = page.locator("#test-messages article[data-turn=assistant] > div").first
+        assert chip.evaluate(left) == reply.evaluate(left)
         say(page, "Third")
         third = page.get_by_role("button", name="Show trace, turn 3")
         expect(third).to_have_attribute("aria-pressed", "false")
