@@ -1,7 +1,7 @@
 ---
 feature: 161-overview-traffic-routing
 issue: 161
-awaiting: agent
+awaiting: human
 clarify: pending
 clarify_rounds: 0
 plan: pending
@@ -44,3 +44,4 @@ as a person's answer or approval.
 
 - 2026-12-27 — scope: compared issue 161 with the spec and the current Overview; interaction and access apply, nothing dropped
 - 2026-12-27 — agent decision (visual): second row, chart two columns and list one, as in the issue images; the issue text wins where they differ
+- 2026-12-27 — clarify round 1: 1 question(s) posted
