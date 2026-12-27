@@ -1,13 +1,23 @@
 """A run of everything on a frozen draft or the live version: its copy, its reader, its limits."""
 
 import asyncio
+import json
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
+from types import SimpleNamespace
+from unittest.mock import AsyncMock
 
+import httpx
 import pytest
+from fastapi import FastAPI
 
+from management_app.api import runtime_test_revision
+from management_app.models.capabilities import ApprovedCapabilities
 from management_app.models.evaluation import EvaluationRefused
+from management_app.observability import Telemetry
 from management_app.services.caller_runs import CallerRuns
+from management_app.services.capability_gateway import CapabilityGateway, GatewayError
+from management_app.services.capability_policy import CapabilityPolicy
 from management_app.services.evaluation import Actor
 from management_app.services.quality_runs import QualityRuns
 from management_app.state.quality import QualityState, banner_of
@@ -28,6 +38,7 @@ from tests.integration.test_evaluation_runs import (
 )
 from tests.integration.test_judging import Bench
 from tests.integration.test_test_copies import lab, rename
+from tests.unit.test_permission_ordering import attempt
 from tests.unit.test_security import security, signing_key
 
 __all__ = ["draft_access", "lab", "security", "signing_key"]
@@ -110,6 +121,85 @@ def test_a_run_keeps_its_copy_while_the_draft_and_live_change(lab):
         assert all("My draft" in {agent["name"] for agent in named} for named in agents)
 
     play(scenario)
+
+
+def test_a_caller_turn_reads_the_run_copy_and_uses_the_live_tool_rule(
+    lab, capability_graph, validator, monkeypatch
+):
+    def grant(graph):
+        given = graph["agents"][3]["capabilityAssignments"][0] | {"agentId": "agent-beta"}
+        graph["agents"][4]["capabilityAssignments"] = [given]
+
+    async def scenario(telemetry):
+        board = Board(lab)
+        lab.save(board.cookies[0], rename("Confirmed draft"))
+        lab.save(board.cookies[0], grant)
+        await board.add_caller()
+        await board.started()
+        lab.save(board.cookies[0], rename("Changed after start"))
+        board.caller_replies = [says("Synthetic caller turn"), says("", "goal_reached")]
+        calls, reads = [], []
+
+        async def execute(selected, **_):
+            calls.append(selected.tool_id)
+            return {"name": "Synthetic public result"}
+
+        gateway = CapabilityGateway(
+            repository=lab.store,
+            policy=CapabilityPolicy(
+                reviewed=ApprovedCapabilities.from_reviewed(capability_graph),
+                destinations={"fixture-public-endpoint": "https://public.example.invalid/rpc"},
+                detector=validator.detector,
+            ),
+            transport=SimpleNamespace(execute=execute),
+            telemetry=telemetry,
+            read_pinned=lab.content.pinned,
+        )
+        app = FastAPI()
+        app.include_router(
+            runtime_test_revision.create_router(
+                revisions=lab.content,
+                identity=SimpleNamespace(require_runtime=AsyncMock()),
+                telemetry=telemetry,
+            )
+        )
+        turn = board.runtime.handle
+        async with httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=app), base_url="http://fixture"
+        ) as client:
+
+            async def handle(request):
+                body = json.loads(request.content)
+                if body.get("text") == "Synthetic caller turn":
+                    named = json.loads(body["permit"])["revision"]
+                    response = await client.get(f"/v2/runtime/test-revisions/{named['id']}")
+                    content = response.raise_for_status().json()
+                    assert content["policyHash"] == named["fingerprint"]
+                    reads.append(content["agents"][3]["name"])
+                    for agent in ("agent-alpha", "agent-beta"):
+                        use = attempt(
+                            pinnedRevisionId=content["id"],
+                            agentId=agent,
+                            requestId=f"fixture-{agent}",
+                        )
+                        if agent == "agent-alpha":
+                            await gateway.execute(use, actor_id="runtime-fixture")
+                        else:
+                            with pytest.raises(GatewayError, match="^capability_not_allowed$"):
+                                await gateway.execute(use, actor_id="runtime-fixture")
+                return await turn(request)
+
+            monkeypatch.setattr(board.runtime, "handle", handle)
+            async with board.working():
+                assert await board.ended() == ("finished", None)
+        assert board.item()[0] == "finished"
+        assert reads == ["Confirmed draft"] and calls == ["tool-public"]
+
+    telemetry = Telemetry("management", "local")
+    try:
+        play(lambda: scenario(telemetry))
+    finally:
+        telemetry.close()
 
 
 def test_the_copy_has_the_content_of_its_run_for_a_day_and_test_lab_refuses_it(lab):
