@@ -12,7 +12,7 @@ accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
 implement: done
-converge: pending
+converge: in-progress
 converge_passes: 0
 converge_gap_passes: 0
 updated: 2026-12-27
@@ -89,3 +89,4 @@ as a person's answer or approval.
 - 2026-12-27 — small points of the converge pass, fixed before it: tests for a result that ends with a published draft, for the tools that only the draft allows, and for showing all failed conversations
 - 2026-12-27 — implementation complete
 - 2026-12-27 — converge, small point fixed: while a run on a draft goes on, the banner names it as the draft and not like a published version; its test failed first and passes now
+- 2026-12-27 — converge, small point fixed in docs/architecture.md: two sentences about runs and frozen copies did not know the run on a draft yet. The tests of T002 for the content of a copy are in test_named_revision.py and not in test_text_endpoint.py, because the same cases of Test Lab are there; design unchanged

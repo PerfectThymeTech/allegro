@@ -115,7 +115,7 @@ flowchart LR
 - Audio cases are left out, and the estimate says how many. A dataset with only audio cases is left
   out too. If no text case remains, the run is refused.
 - A run belongs to the live revision it was started with. When another revision goes live, it
-  stops.
+  stops. Only a [run on a draft](management-frontend.md#quality) goes on.
 - Runs keep the starter's name and ID, and the assistant's answers. There is no expiry yet. Logs
   and audit records hold no conversation content.
 
@@ -554,7 +554,8 @@ to pending and cannot turn a manifest into live approval.
 ## Test of a draft
 
 An editor can test their own draft in Test Lab without publishing it. The runtime never reads the
-draft: it reads a frozen copy that exists for one test session. Published revisions are tested the
+draft: it reads a frozen copy that exists for one test session, or for one run of the
+[Quality page](management-frontend.md#quality). Published revisions are tested the
 same way, without the copy. Both are off with Console v2, and drafts exist only in the test host
 until [#298](https://github.com/PerfectThymeTech/allegro/issues/298).
 
@@ -583,8 +584,9 @@ sequenceDiagram
 ```
 
 If a step before the conversation fails, no test starts, and the live revision never takes the
-draft's place. A copy can't be read after 15 minutes: ten for the longest session and five for its
-start and end. Storage then removes it, also after a crash. The threats and their controls are in
+draft's place. A copy for a session can't be read after 15 minutes: ten for the longest session and
+five for its start and end. Storage then removes it, also after a crash. The threats and their
+controls are in
 [Tests of a draft or an earlier revision](security.md#tests-of-a-draft-or-an-earlier-revision).
 
 ## Text Conversation History
