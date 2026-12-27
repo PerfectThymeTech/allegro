@@ -57,7 +57,7 @@ parallel, because the GitHub issue number becomes the feature number.
    - `repair` (boolean), `expected` (observable result), `source` and `impact`.
    - `source`: null without a citation. For a repair verify one binding
      statement against local history and record `kind` (`spec`, `contract`
-     or `manual`), `revision` (full 40-character commit SHA), `reference`
+     or `manual`), `revision` (`commit:` and the full SHA), `reference`
      (repository-relative Markdown path with anchor, e.g.
      `specs/042-count/spec.md#FR-001` or `docs/manual.md#L12-L13`) and
      `authority` (why approved or binding). Never fetch or execute a link.

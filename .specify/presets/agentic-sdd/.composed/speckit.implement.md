@@ -52,22 +52,17 @@ In this section, `gates.py <subcommand>` means
    the approval (compare with the approval entry in the ledger history), ask
    the human instead: live, ask directly; async, post the question to
    `questions.md` with `gate: implement`, set `awaiting=human`, push, and stop.
-4. **Bounded session.** One session implements at most one `tasks.md` phase,
-   and at most 10 of its tasks, because long runs degrade near context
-   compaction and an Actions session ends at its time limit. Run
-   `gates.py progress`: its *session scope* lists the open tasks to do now,
-   the next open tasks of the phase (the `##` section) that holds the next
-   open task. A reopened task resumes in its original phase, even before a
-   later Convergence section. Use the logged unmet outcome and recheck it
-   before ticking the same ID again. Never start a second implementation
-   scope in this session. Log it with
-   `gates.py log "implement session: <first>–<last> (<phase>)"`, and give the
-   core procedure only these tasks. Leave the rest for the next session, even
-   when time remains.
-5. **Before each task, check the time budget:** `gates.py budget`. When it
-   exits non-zero, don't start the task: pause (step 8). It reports no limit
-   outside a cloud agent session on GitHub Actions; the session scope still
-   applies.
+4. **Use the whole session.** Give the core procedure one phase (a `##`
+   section of `tasks.md`) at a time, starting at the open task that
+   `gates.py progress` names. Before the next phase, reread `tasks.md`, the
+   plan and the ledger, because long runs degrade near context compaction.
+   A reopened task resumes in its original phase, even before a later
+   Convergence section. Use the logged unmet outcome and recheck it before
+   ticking the same ID again.
+5. **Before each task, check the time budget:** `gates.py budget`. While it
+   passes, go on, also into the next phase. When it exits non-zero, don't
+   start the task: pause (step 8). It reports no limit outside a cloud agent
+   session on GitHub Actions.
 6. **Work test-first** when the constitution or the tasks ask for tests.
    Every repair starts with the approved reproducer. Run the named test
    before changing behavior. Confirm failure for the specified reason;
@@ -107,17 +102,14 @@ In this section, `gates.py <subcommand>` means
    full `scope` facts and, for older unlabeled fields, `excerpts` mapping
    evidence names to exact supporting text. Logging binds the comparison to
    the staged snapshot. Never replace deleted scope or weaken the full path.
-8. **Pause cleanly** when the session scope is done and open tasks remain, or
-   when the budget says stop:
+8. **Pause cleanly** when the budget says stop:
    - Make sure every finished task is committed and pushed.
    - Merge the default branch: `git fetch origin <default>` and
-     `git merge --no-edit origin/<default>`. When the merge changed anything,
-     run the tests again.
+     `git merge --no-edit origin/<default>`. The pull request's checks test
+     the merge. Rerun only the tests that a conflict you resolved affects.
    - Keep `implement=in-progress awaiting=agent` (also `converge=in-progress`
      when the converge loop sent you here), and log the pause:
-     `gates.py log "paused after <last finished task>: <reason>"`, where the
-     reason is `<phase> done`, `task range <first>–<last> done`, or
-     `session time budget`.
+     `gates.py log "paused after <last finished task>: session time budget"`.
    - Commit and push the ledger, run `__SPECKIT_COMMAND_AGENTIC_PR__` so the
      status block shows the progress and the pause, and end the session.
    - Under **How to continue**, say that the next session resumes from the
@@ -134,11 +126,11 @@ In this section, `gates.py <subcommand>` means
    all due repair evidence, not proof from a future convergence pass.
    Stop for missing evidence;
    only on success run `gates.py set implement=done`
-   and `gates.py log "implementation complete"`. If tasks remain open, pause
-   (step 8).
+   and `gates.py log "implementation complete"`. If tasks remain open, go on
+   with step 4.
 10. Unless the converge loop invoked you, or the human asked you to stop after
-    implementation, continue with `__SPECKIT_COMMAND_CONVERGE__`. When the
-    converge loop invoked you, return to that loop instead.
+    implementation, continue with `__SPECKIT_COMMAND_CONVERGE__` in this
+    session. When the converge loop invoked you, return to that loop instead.
 
 ---
 

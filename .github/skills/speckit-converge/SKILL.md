@@ -96,8 +96,8 @@ expected outcome. Do not invent a command or waive other checks.
    `converge=in-progress` before checking tasks or applying any repair.
    Run `gates.py converge-limit` first.
    Exit 1 goes directly to step 5, any other error stops. For open tasks or
-   `implement` other than `done`, return to `/speckit-implement`
-   under the session limits in step 4; do not compare yet. Otherwise run
+   `implement` other than `done`, return to `/speckit-implement`;
+   do not compare yet. Otherwise run
    `gates.py set converge=in-progress awaiting=agent`, then `gates.py budget`.
    On non-zero exit pause (step 6). A skipped pass changes neither counter.
    Use `gates.py get converge_passes` plus one as lifetime ordinal `<n>`.
@@ -148,10 +148,16 @@ expected outcome. Do not invent a command or waive other checks.
    **Compare.** Run core steps 4–5 on the returned `selected` keys only,
    once per key. Verify coverage includes open gaps, changed obligations,
    transitive consumers, affected tests and likely regressions. If uncertain,
-   redo selection as full before comparing. Run the selected checks freshly;
-   for full coverage run **all applicable tests and linters** from the
-   constitution, plan and project checks on the same inputs. A failed check
-   is a gap; missing evidence alone is not a defect.
+   redo selection as full before comparing. The selected checks must pass on
+   the same inputs; for full coverage, **all applicable tests and linters**
+   from the constitution, plan and project checks. A passing `Harness checks`
+   or `Project checks` of the pull request for that head is enough proof for
+   what it runs: cite its link and the short head SHA. It tests the merge with
+   the base branch, and that counts. So does a skipped `Project checks` when
+   only `specs/` changed since the last green commit. A placeholder job or
+   `SDD gates` is no such check. Look for it after the comparison, never wait
+   for it, and run only the remaining checks yourself, freshly. A failed
+   check is a gap; missing evidence alone is not a defect.
 
    **Assess.** Send `operation: assess`, `selection` (the select **request**),
    `ordinal` (`<n>`), `current` (remeasured snapshot), actual `checked` keys,
@@ -168,7 +174,9 @@ expected outcome. Do not invent a command or waive other checks.
      of `results`, which maps observed names to those actual fields plus
      `ordinal`, tested `snapshot`, `scope` (`focused` or `full`), `reference`
      and `outcome` (`success`, `failure`, `skipped`, `cancelled`, `pending`
-     or `unavailable`). Never promote narrower, stale or superseded evidence.
+     or `unavailable`). A check of the pull request that counts as proof
+     (above) is `merge` and `success`. Never promote narrower, stale or
+     superseded evidence.
 3. **Report and record once per completed comparison.** Start the report
    with a **Pass summary** even when clean: ordinal, type and reason, compared
    revisions and inputs, freshly checked versus omitted keys and coverage
@@ -239,10 +247,9 @@ expected outcome. Do not invent a command or waive other checks.
    a scope change. Only in-scope repairs retain approval.
    Run `gates.py set implement=in-progress`, then
    `gates.py progress` to locate the first open phase, including reopened
-   work. Push the task changes and ledger together. If this session already
-   implemented tasks, pause (step 6). Otherwise run `/speckit-implement`
-   for one phase, at most 10 tasks, with its per-task budget checks and pushes.
-   When implementation finishes, repeat from step 1.
+   work. Push the task changes and ledger together, and go on with
+   `/speckit-implement` in this session. When implementation
+   finishes, repeat from step 1.
 5. **Safety valve.** After five nonconverging passes **across sessions**
    without a new human decision, stop. Write `<FEATURE_DIR>/questions.md`
    using the questions template, with `gate: converge`, `round:` set to the
@@ -255,14 +262,13 @@ expected outcome. Do not invent a command or waive other checks.
    mode, ask the question and return to step 0 when the human answers. In
    async mode, end the session with **How to answer**. Never declare the
    remaining gaps acceptable on your own.
-6. **Pause cleanly** (the budget said stop, or repairs wait for a fresh
-   session): keep both pass counters unchanged. Commit and push everything,
-   merge the default branch (`git fetch origin <default>` and
-   `git merge --no-edit origin/<default>`;
-   run the tests again when the merge changed anything), keep
+6. **Pause cleanly** when the budget says stop: keep both pass counters
+   unchanged. Commit and push everything, merge the default branch
+   (`git fetch origin <default>` and `git merge --no-edit origin/<default>`;
+   rerun only the tests that a conflict you resolved affects), keep
    `converge=in-progress awaiting=agent`, and run
-   `gates.py log "paused in converge after pass <n>: <reason>"` using the
-   last completed ordinal, not a reserved next number. Push again, run
+   `gates.py log "paused in converge after pass <n>: session time budget"`
+   using the last completed ordinal, not a reserved next number. Push again, run
    `/speckit-agentic-pr`, and end the session. Under **How to
    continue**, say: comment `@copilot continue` on the pull request, or run
    `/speckit-agentic-start` in a live session.

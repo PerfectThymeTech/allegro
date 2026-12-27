@@ -44,21 +44,20 @@ the core text, these rules take precedence:
 - **Visual output.** Add a category to the core coverage scan: *Visual
   structure and intended reading*. It applies when the feature produces
   diagrams, UI, or other visual output, including documentation with
-  diagrams. Then the loop must ask at least one question about the
-  structure (what the parts are and how they connect), the layout, and what
-  a reader should see at a glance. The category stays Partial until a human
-  has answered such a question (a session bullet under `## Clarifications`).
-  Put the question in the first round, ahead of lower-impact categories.
-  When the issue's *Expected visuals or UX* section describes the visuals,
-  ask to confirm that reading, with it as the **Recommended** option and
-  structural alternatives as the other options; don't treat the description
-  as already confirmed. This question can't be deferred. For interaction
-  evidence also put `Visual decision: <answer and decision ID>` on its own
-  line in the spec, tracing the actual human answer and reading order.
-  Ask whether a diagram is required and record the human's answer as one
+  diagrams. The category stays Partial until the spec says the structure
+  (what the parts are and how they connect), the layout, what a reader
+  should see at a glance, and whether a diagram is needed. Pick the visual
+  you would recommend, following the issue's *Expected visuals or UX*
+  section, instead of asking about it. Ask only when no option is clearly
+  better, in the first round, ahead of lower-impact categories. This can't
+  be deferred. Put the result in the spec on lines of its own:
+  `Visual decision: <choice and reading order>` and one
   `Diagram decision: required` or `Diagram decision: not required` line.
-  Never write that line without the human answer; a missing, duplicate or
-  unknown decision keeps the diagram and its index entry required.
+  Without that line, a diagram and its index entry stay required. Log your
+  own pick with
+  `gates.py log "agent decision (visual): <choice> — <one-line reason>"`,
+  so that the approval confirms it, and name it when you post the round or
+  its result.
 
 ### Interaction mode
 

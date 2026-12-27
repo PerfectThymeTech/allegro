@@ -160,7 +160,10 @@ hold:
      for harness changes `python3 -m unittest discover -s tooling/tests`.
      Follow **What verifies a fix** below. If the CLI denies a command,
      never work around it (for example through `python3`). Name the command
-     and leave allowing it to a maintainer.
+     and leave allowing it to a maintainer. `rm` is always denied, with the
+     whole command line it is in. Keep temporary files outside the checkout
+     (`mktemp`), where they need no cleanup, and undo changes in it with
+     `git restore -- <path>` or `git clean -fd -- <path>`.
    - Commit each fix locally with a Conventional Commit message such as
      `fix(scope): <summary>`, followed by `Refs #<issue>` when the PR closes
      or references an issue. The workflow pushes your commits to the head
@@ -181,8 +184,8 @@ hold:
      Put `**Recommended:** <option and why>` and `**Evidence:** <finding or
      verification limit>` on separate short lines.
    - How to answer: reply in this thread with `triage: apply`,
-     `triage: reject <reason>`, or `triage: <instructions>`, or ask
-     `triage: explain <question>` for more detail before deciding.
+     `triage: reject <reason>` (resolve the thread first, then it's done), or
+     `triage: <instructions>`, or ask `triage: explain <question>` first.
    - If a maintainer must push the fix, or it's on the branch but no check
      of the pull request passed at that head: the `Maintainer:` line of **Original-branch
      handoff**, so the first `triage: apply` can already carry the proof.
@@ -224,9 +227,7 @@ hold:
    person decided a thread before your first reply in it, carry that out.
    In a thread that's already resolved, reply but don't resolve it again.
 
-8. If you applied fixes for findings from a spec-conformance review, add the
-   `sdd:re-review` label. The workflow then starts that review again.
-9. Post one summary comment on the pull request, unless the run only
+8. Post one summary comment on the pull request, unless the run only
     answered `triage: explain` requests (then it isn't a round: post no
     summary):
 
@@ -243,15 +244,18 @@ hold:
 
     **Local verification:** <command, result and limits in the base-restored workspace, or why not run>
 
-    <If anything was escalated: "Waiting on you: answer each escalated thread with `triage: apply` or `triage: reject <reason>`.">
+    <If anything was escalated: "Waiting on you: answer each escalated thread with `triage: apply`, or resolve it and reply `triage: reject <reason>`.">
     ```
+
+    Say that something blocks the merge only when a gate or a required check
+    does, such as an open or escalated thread. A late approval doesn't.
 
     Name applied fixes by commit subject, not SHA: the workflow re-creates
     your commits as signed commits when it pushes them, so local SHAs never
     reach the pull request. The workflow posts the pushed commit's link
     itself.
 
-10. Before finishing, list the unresolved threads again. If new threads that
+9. Before finishing, list the unresolved threads again. If new threads that
     need action appeared during the round, handle them in this round. The
     workflow then removes the lock label and reruns `SDD gates`, which
     recomputes `sdd:needs-input`.

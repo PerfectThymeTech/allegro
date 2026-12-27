@@ -102,6 +102,7 @@ from management_app.state.editor_draft import EditorServices
 from management_app.state.live_now import LiveNowServices
 from management_app.state.overview import OverviewServices
 from management_app.state.test_console import ConsoleServices
+from management_app.state.test_session import LabServices
 
 if TYPE_CHECKING:
     from management_app.services.draft_recovery import (
@@ -566,7 +567,7 @@ async def compose_management(
                     permits=TurnPermits(signer, lambda: datetime.now(UTC)),
                     active_revision=active_revision,
                     http_transport=resolved.tests.transport,
-                    turn_timing=registry.v2,
+                    v2=registry.v2,
                 )
             gateway = CapabilityGateway(
                 repository=repository,
@@ -657,6 +658,13 @@ async def compose_management(
                     test_role=request.tests.test_role if request.tests is not None else None,
                     read_active=repository.read_active,
                 )
+                api.state.lab_services = LabServices(
+                    guard=editor.guard,
+                    test_role=request.tests.test_role if request.tests is not None else None,
+                    read_active=repository.read_active,
+                    read_revision=repository.read_revision,
+                    fetch_status=status_client.fetch if status_client is not None else None,
+                )
                 api.state.overview_kpis = OverviewKpis(
                     authorize=api.state.overview_services.authorize,
                     aggregates=record_client.aggregates if record_client is not None else None,
@@ -693,6 +701,11 @@ async def compose_management(
                         fetch_status=(
                             status_client.fetch
                             if resolved.recordings is not None and status_client is not None
+                            else None
+                        ),
+                        fetch_voices=(
+                            status_client.fetch
+                            if registry.v2 and status_client is not None
                             else None
                         ),
                     )
