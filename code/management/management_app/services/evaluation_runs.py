@@ -209,7 +209,7 @@ class EvaluationRuns:
         Another one is a conflict. With a `draft`, `revision` is its frozen copy.
         """
         self.require_editor(actor)
-        found, _, callers = await self._parts(datasets, conversations)
+        found, _, callers = await self._parts(datasets, conversations, quality=quality)
         chosen = [(dataset, case) for dataset, cases in found for case, _ in cases]
         items: list[RunItem | CallerItem] = [
             RunItem(
@@ -402,20 +402,22 @@ class EvaluationRuns:
         return found, len(enabled) - len(texts)
 
     async def _parts(
-        self, datasets: Datasets, conversations: int | None
+        self, datasets: Datasets, conversations: int | None, *, quality: bool = False
     ) -> tuple[list[tuple[DatasetRef, TextCases]], int, list[TextCaller]]:
         """The cases and callers of a run, and how many cases have audio."""
         if conversations is None:
-            return *await self._cases(datasets), []
+            return *await self._cases(datasets, quality=quality), []
         if not 1 <= conversations <= CONVERSATIONS:
             raise EvaluationRefused("invalid", (("conversations", "out_of_range"),))
-        found, audio = await self._cases(datasets) if datasets else ([], 0)
+        found, audio = await self._cases(datasets, quality=quality) if datasets else ([], 0)
         callers, _ = await self.text_callers()
         if not callers:
             raise EvaluationRefused("invalid", (("callers", "empty"),))
         return found, audio, callers
 
-    async def _cases(self, datasets: Datasets) -> tuple[list[tuple[DatasetRef, TextCases]], int]:
+    async def _cases(
+        self, datasets: Datasets, *, quality: bool
+    ) -> tuple[list[tuple[DatasetRef, TextCases]], int]:
         """The cases that can run and how many have audio, or a refusal that names each fault.
 
         A dataset version with only audio cases is left out, unless no case is left at all.
@@ -442,11 +444,13 @@ class EvaluationRuns:
                 problems.append((path, "duplicate"))
                 continue
             seen.add((dataset.id, dataset.version))
-            cases = await self.read_cases(dataset)
+            cases = await self.read_cases(dataset, quality=quality)
             if isinstance(cases, str):
+                if quality and cases == "not_found":
+                    raise EvaluationRefused("unavailable")
                 problems.append((path, cases))
                 continue
-            text = [(place, case) for place, case in enumerate(cases) if case.clip is None]
+            text = [(place, case) for place, case in enumerate(cases) if case.channel != "voice"]
             audio += len(cases) - len(text)
             if text:
                 found.append((dataset, text))
@@ -458,8 +462,8 @@ class EvaluationRuns:
             raise EvaluationRefused("invalid", tuple(problems))
         return found, audio
 
-    async def read_cases(self, dataset: DatasetRef) -> list[Case] | str:
-        """The cases, or the code of what is wrong with this version."""
+    async def read_cases(self, dataset: DatasetRef, *, quality: bool = False) -> list[Case] | str:
+        """The cases, or a refusal; Quality can select text cases even without voice clips."""
         item = await self.datasets.item(dataset.id)
         if item is None:
             return "not_found"
@@ -470,7 +474,9 @@ class EvaluationRuns:
             return "not_found"
         if not version.content.cases:
             return "empty"
-        if any(case.channel == "voice" and case.clip is None for case in version.content.cases):
+        if not quality and any(
+            case.channel == "voice" and case.clip is None for case in version.content.cases
+        ):
             return "voice_only"
         return version.content.cases
 

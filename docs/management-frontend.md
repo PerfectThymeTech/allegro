@@ -527,9 +527,11 @@ simulated callers (progress, cancel, failed conversations and the transcript) is
 module](architecture.md#evaluation-module) runs, scores and decides.
 
 - **Run all on Draft R14** runs every text case of the datasets for the quality gate and every text
-  caller once. Without an own draft the button names the live version. A dialog first shows how many
-  conversations that is, about how long it takes, what is left out and which tools the live version
-  doesn't allow. With nothing to run or more than 200 conversations it can't start.
+  caller once. It keeps the text cases from mixed datasets and names datasets without any text cases
+  in the dialog. Without an own draft the button names the live version. The dialog shows the number
+  of conversations, about how long they take and which tools the live version doesn't allow. With
+  nothing to run or more than 200 conversations it can't start. If the target or count changes after
+  the dialog opens, nothing starts until the editor confirms the refreshed details.
 - A run on a draft uses a frozen copy. Later changes don't affect the run but make its result **out of
   date**, until the draft has the same content again. A new or discarded draft starts as **Not run**, and
   so does a run that was cancelled or stopped.

@@ -385,7 +385,8 @@ def test_what_runs_and_the_limit(lab):
         await board.add_caller(digit=6, channel="voice")
         shown = await board.mine.overview(EDITOR)
         assert [ref.id for ref in shown.parts.datasets] == [DATASET_ID]
-        assert (shown.parts.cases, shown.parts.datasets_left_out) == (199, 1)
+        assert shown.parts.cases == 199
+        assert shown.parts.datasets_left_out == [DATASET["name"]]
         assert (len(shown.parts.callers), shown.parts.callers_left_out) == (1, 1)
         await board.add(OTHER_ID)
         await refused(board.mine.start(EDITOR, shown.target, 200), "conflict")
@@ -393,6 +394,46 @@ def test_what_runs_and_the_limit(lab):
         await refused(board.started(), "limit_reached")
         await board.add(OTHER_ID, number=2, archived=True)
         assert (await board.started()).counts.waiting == 200
+
+    play(scenario)
+
+
+def test_quality_runs_the_text_cases_of_a_mixed_dataset_at_their_original_positions(lab):
+    async def scenario():
+        board = Board(lab)
+        await board.add(channels=("voice", "text", "audio", "both"))
+        await refused(
+            board.service.start(EDITOR, [(DATASET_ID, 1)]),
+            "invalid",
+            ((f"{DATASET_ID}-v1", "voice_only"),),
+        )
+        run = await board.started()
+        assert run.counts.waiting == 2
+        assert [item["case"] for item in board.run()["items"]] == [1, 3]
+
+    play(scenario)
+
+
+def test_the_dialog_names_excluded_datasets_but_a_missing_version_refuses_the_run(lab):
+    async def scenario():
+        board = Board(lab)
+        await board.add(channels=("text",))
+        await board.add(OTHER_ID, channels=())
+        excluded = (await board.datasets.version(OTHER_ID, 1)).content
+        await board.store_item(
+            OTHER_ID, "dataset", excluded.model_copy(update={"name": "Empty set"}), 0, 2, False
+        )
+        await board.add(f"dataset-{4:032x}", channels=("voice", "audio"))
+        state = QualityState(_reflex_internal_init=True)
+        state._seen = await board.mine.overview(EDITOR)
+        assert state._seen.parts.cases == 1
+        assert "Empty set" in state.start["left_out"]
+        assert DATASET["name"] in state.start["left_out"]
+
+        del board.control.documents[f"{OTHER_ID}-v2"]
+        await refused(board.mine.overview(EDITOR), "unavailable")
+        await refused(board.mine.start(EDITOR, state._seen.target, 1), "unavailable")
+        assert not board.records.documents
 
     play(scenario)
 

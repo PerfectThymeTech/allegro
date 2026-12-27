@@ -60,7 +60,7 @@ class Parts:
     datasets: list[DatasetRef]
     callers: list[TextCaller]
     cases: int
-    datasets_left_out: int
+    datasets_left_out: list[str]
     callers_left_out: int
     # Can be above the limit.
     estimate: Estimate
@@ -203,20 +203,30 @@ class QualityRuns:
             if item.summary["intendedUse"] == "quality_gate" and not item.archived
         ]
         refs = [DatasetRef(id=item.id, version=item.latest_version) for item in gate]
-        read = await asyncio.gather(*(self._runs.read_cases(ref) for ref in refs))
-        texts = [
-            (ref, [case for case in cases if case.clip is None])
-            for ref, cases in zip(refs, read, strict=True)
-            if not isinstance(cases, str)
-        ]
-        found = [(ref, cases) for ref, cases in texts if cases]
-        seconds = [case_seconds(case) for _, cases in found for case in cases]
+        read = await asyncio.gather(*(self._runs.read_cases(ref, quality=True) for ref in refs))
+        found: list[DatasetRef] = []
+        excluded: list[str] = []
+        seconds: list[int] = []
+        for item, ref, cases in zip(gate, refs, read, strict=True):
+            if isinstance(cases, str):
+                if cases == "archived":
+                    continue
+                if cases != "empty":
+                    raise EvaluationRefused("unavailable")
+                excluded.append(item.summary["name"])
+                continue
+            text = [case for case in cases if case.channel != "voice"]
+            if text:
+                found.append(ref)
+                seconds.extend(case_seconds(case) for case in text)
+            else:
+                excluded.append(item.summary["name"])
         callers, callers_left_out = await self._runs.text_callers()
         return Parts(
-            datasets=[ref for ref, _ in found],
+            datasets=found,
             callers=callers,
             cases=len(seconds),
-            datasets_left_out=len(gate) - len(found),
+            datasets_left_out=excluded,
             callers_left_out=callers_left_out,
             estimate=estimated(seconds + [caller.seconds for caller in callers]),
         )

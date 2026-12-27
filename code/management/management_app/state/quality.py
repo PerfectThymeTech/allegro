@@ -235,7 +235,8 @@ class QualityState(RunView, rx.State):
         parts, estimate = seen.parts, seen.parts.estimate
         left_out = []
         if parts.datasets_left_out:
-            left_out.append(f"{many(parts.datasets_left_out, 'dataset')} without a text case.")
+            names = ", ".join(parts.datasets_left_out)
+            left_out.append(f"Datasets without a text case: {names}.")
         if parts.callers_left_out:
             left_out.append(f"{many(parts.callers_left_out, 'voice caller')}. Runs can't call yet.")
         total = estimate.conversations

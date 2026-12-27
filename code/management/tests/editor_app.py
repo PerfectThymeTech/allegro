@@ -718,7 +718,7 @@ class MadeUpQuality(MadeUpRuns):
         seen = await super().overview(actor)
         return QualityOverview(
             target=Target("draft", "", 14) if actor.editor else Target("live", "made-up", 13),
-            parts=Parts([], seen.callers, 0, 0, 1, Estimate(3, 180, 0)),
+            parts=Parts([], seen.callers, 0, [], 1, Estimate(3, 180, 0)),
             going_on=seen.going_on,
             busy="quality" if seen.going_on else None,
             latest=seen.latest,
