@@ -5,6 +5,7 @@ import re
 import pytest
 from playwright.sync_api import Browser, Locator, Page, expect
 
+from management_app.services.default_prompts import WELCOME_PROMPT, compose
 from tests.browser.test_configuration_editor import (
     api_client,
     keyboard_reach,
@@ -21,6 +22,7 @@ from tests.browser.test_theme import expect_theme
 pytestmark = pytest.mark.browser
 
 EDITOR = "inspector-one"
+ADDITION = "Added by keyboard."
 MINUTE = r"\d{4}-\d\d-\d\d \d\d:\d\d"
 
 ADD_TARGET = "Add a handover target"
@@ -63,6 +65,11 @@ def open_tab(page: Page, name: str) -> Locator:
     return panel
 
 
+def layer(page: Page, name: str) -> Locator:
+    """The button that opens a layer of the prompt stack."""
+    return inspector(page).get_by_role("button", name=re.compile(f"^{name}"))
+
+
 def test_header_and_tabs_offer_every_control_of_todays_agent_form(studio: Page):
     node(studio, "a-agent-alpha").click()
     panel = inspector(studio)
@@ -76,10 +83,7 @@ def test_header_and_tabs_offer_every_control_of_todays_agent_form(studio: Page):
     assert fields.evaluate_all("fields => fields.map(field => field.labels[0].textContent)") == [
         "Name",
         "Community",
-        "Prompt",
-        "Voice addition",
-        "Text addition",
-        "Description (used to choose handover destinations)",
+        "Handover description",
     ]
     handovers = open_tab(studio, "Handovers")
     rows = handovers.get_by_role("list", name="Handovers", exact=True).get_by_role("listitem")
@@ -97,7 +101,15 @@ def test_header_and_tabs_offer_every_control_of_todays_agent_form(studio: Page):
     expect(panel.get_by_role("switch", name="Enabled", exact=True)).to_be_disabled()
     expect(panel.get_by_role("button", name="Delete agent", exact=True)).to_have_count(0)
     restore = open_tab(studio, "Instructions").get_by_role("button", name="Restore default")
-    expect(restore).to_be_visible()
+    prompt_layer, changed = layer(studio, "Agent prompt"), "Synthetic edited prompt"
+    prompt_layer.click()
+    prompt = panel.get_by_label("Agent prompt", exact=True)
+    prompt.fill(changed)
+    keyboard_reach(studio, restore)
+    expect(prompt_layer).to_contain_text(f"{len(changed)} bytes")
+    studio.keyboard.press("Enter")
+    expect(prompt).to_have_value(WELCOME_PROMPT)
+    expect(prompt_layer).to_contain_text(f"{len(WELCOME_PROMPT.encode()):,} bytes")
     open_tab(studio, "Handovers")
     expect(rows).to_have_count(1)
     expect(rows).to_contain_text("Happens automatically after the greeting")
@@ -160,11 +172,18 @@ def test_delete_asks_first_and_then_closes_the_inspector(studio: Page):
 
 
 def test_unapplied_input_survives_a_tab_change_but_not_another_agent(studio: Page):
+    sent: list[str] = []
+    studio.on(
+        "websocket", lambda socket: socket.on("framesent", lambda frame: sent.append(str(frame)))
+    )
+    studio.reload()
     node(studio, "a-agent-alpha").click()
-    prompt = inspector(studio).get_by_label("Prompt", exact=True)
+    layer(studio, "Agent prompt").click()
+    prompt = inspector(studio).get_by_label("Agent prompt", exact=True)
     constraints = inspector(studio).get_by_label("Input constraints", exact=True)
     prompt.click()
     studio.keyboard.press("ControlOrMeta+A")
+    sent.clear()
     studio.keyboard.type("Typed just before the change")
     open_tab(studio, "Handovers")
     expect(prompt).to_be_hidden()
@@ -173,6 +192,8 @@ def test_unapplied_input_survives_a_tab_change_but_not_another_agent(studio: Pag
     constraints.fill('{"unapplied": true}')
     open_tab(studio, "Instructions")
     expect(prompt).to_have_value("Typed just before the change")
+    edits = [frame for frame in sent if "edit_agent" in frame]
+    assert 1 <= len(edits) < len("Typed just before the change")
     open_tab(studio, "Tools")
     expect(constraints).to_have_value('{"unapplied": true}')
     open_tab(studio, "Handovers")
@@ -181,9 +202,15 @@ def test_unapplied_input_survives_a_tab_change_but_not_another_agent(studio: Pag
     expect(inspector(studio).get_by_role("heading", name="Peer", exact=True)).to_be_visible()
     expect(tab(studio, "Handovers")).to_have_attribute("aria-selected", "true")
     open_tab(studio, "Instructions")
+    expect(prompt).to_have_count(0)
+    layer(studio, "Agent prompt").click()
     expect(prompt).not_to_have_value("Typed just before the change")
     node(studio, "a-agent-alpha").click()
+    expect(prompt).to_have_count(0)
+    layer(studio, "Agent prompt").click()
     expect(prompt).to_have_value("Typed just before the change")
+    edits = [frame for frame in sent if "edit_agent" in frame]
+    assert 1 <= len(edits) < len("Typed just before the change")
     open_tab(studio, "Tools")
     expect(constraints).to_have_value(applied)
 
@@ -394,6 +421,69 @@ def test_a_slow_history_holds_nothing_up_and_never_replaces_a_later_one(
         set_history_fault(inspector_host, "agent-peer")
 
 
+def test_try_in_test_lab_opens_it_or_names_the_missing_role(
+    browser: Browser, studio: Page, inspector_host
+):
+    node(studio, "a-agent-peer").click()
+    open_tab(studio, "Instructions").get_by_role("link", name="Try in Test Lab", exact=True).click()
+    expect(studio.get_by_role("heading", name="Test Lab", exact=True)).to_be_visible()
+
+    context, page = signed_in(
+        browser, inspector_host, user=EDITOR, roles="editor", target="/studio"
+    )
+    try:
+        node(page, "a-agent-peer").click()
+        instructions = open_tab(page, "Instructions")
+        action = instructions.get_by_role("button", name="Try in Test Lab", exact=True)
+        keyboard_reach(page, action)
+        expect(action).to_have_attribute("aria-disabled", "true")
+        expect(action).to_have_accessible_description("Needs the tester role.")
+        expect(instructions.get_by_role("link", name="Try in Test Lab")).to_have_count(0)
+    finally:
+        context.close()
+
+
+def test_shared_layers_and_the_voice_part_open_their_section_of_channels(studio: Page):
+    def follow(link: Locator, section: str) -> None:
+        # Channels also opens Voice for an unknown section, so the target counts as well.
+        expect(link).to_have_attribute("href", f"/channels?section={section.lower()}")
+        link.click()
+        sections = studio.get_by_role("navigation", name="Channel sections", exact=True)
+        opened = sections.get_by_role("button", name=re.compile(f"^{section}"))
+        expect(opened).to_have_attribute("aria-current", "true")
+        studio.go_back()
+
+    for mode in ("Voice", "Text"):
+        node(studio, "a-agent-peer").click()
+        instructions = open_tab(studio, "Instructions")
+        instructions.get_by_role("button", name=mode, exact=True).click()
+        follow(instructions.get_by_role("link", name="Global prompt"), mode)
+    standard = studio.get_by_role("region", name="Standard system", exact=True)
+    follow(standard.get_by_role("link", name=re.compile("^Voice")), "Voice")
+
+
+def test_copy_keeps_the_exact_line_endings_of_the_full_prompt(browser: Browser, inspector_host):
+    graph = inspector_graph()
+    alpha = next(agent for agent in graph["agents"] if agent["agentId"] == "agent-alpha")
+    alpha["prompt"] = "First line\r\nSecond line\r\n\r\nLast line"
+    publish_graph(inspector_host, graph, EDITOR)
+    context, page = signed_in(browser, inspector_host, user=EDITOR, target="/studio")
+    try:
+        context.grant_permissions(
+            ["clipboard-read", "clipboard-write"], origin=inspector_host["ui"]
+        )
+        node(page, "a-agent-alpha").click()
+        inspector(page).get_by_role("button", name="Preview full prompt", exact=True).click()
+        dialog = page.get_by_role("dialog", name="Full prompt for voice", exact=True)
+        dialog.get_by_role("button", name="Copy", exact=True).click()
+        expect(dialog.get_by_role("status")).to_have_text("Copied.")
+        full_prompt = compose(graph.get("conversationSettings"), alpha, "speech")
+        assert alpha["prompt"] in full_prompt
+        assert page.evaluate("navigator.clipboard.readText()") == full_prompt
+    finally:
+        context.close()
+
+
 def _keyboard_handovers(page: Page, handovers: Locator) -> None:
     """Add and remove handovers of Peer with the keyboard; the draft ends as it began."""
     keys, rows = page.keyboard, handovers.get_by_role("listitem")
@@ -514,10 +604,46 @@ def test_keyboard_journey_through_header_tabs_and_history(
         expect(panel.get_by_text("Changed in draft", exact=True)).to_be_visible()
 
         keyboard_reach(page, tab(page, "Instructions"))
-        prompt = panel.get_by_label("Prompt", exact=True)
+        prompt = panel.get_by_label("Agent prompt", exact=True)
+        keyboard_reach(page, layer(page, "Agent prompt"))
+        keys.press("Enter")
         keyboard_reach(page, prompt)
         keys.type("Typed by keyboard. ")
         check()
+        text_mode = panel.get_by_role("button", name="Text", exact=True)
+        keyboard_reach(page, text_mode)
+        keys.press("Space")
+        expect(text_mode).to_have_attribute("aria-pressed", "true")
+        add = panel.get_by_role("button", name="Add Text addition", exact=True)
+        keyboard_reach(page, add)
+        keys.press("Enter")
+        addition = panel.get_by_label("Text addition", exact=True)
+        expect(addition).to_be_focused()
+        keys.type(ADDITION)
+        remove = panel.get_by_role("button", name="Remove Text addition", exact=True)
+        keyboard_reach(page, remove)
+        expect(panel.get_by_text("New", exact=True)).to_be_visible()
+        keys.press("Enter")
+        expect(add).to_be_focused()
+        keys.press("Enter")
+        expect(addition).to_be_focused()
+        keys.type(ADDITION)
+        preview = panel.get_by_role("button", name="Preview full prompt", exact=True)
+        # The description comes right before the buttons.
+        keyboard_reach(page, preview)
+        keys.press("Shift+Tab")
+        expect(panel.get_by_label("Handover description", exact=True)).to_be_focused()
+        keys.press("Tab")
+        expect(preview).to_be_focused()
+        keys.press("Enter")
+        dialog = page.get_by_role("dialog", name="Full prompt for text", exact=True)
+        full_text = re.compile(f"Typed by keyboard. .*{ADDITION}$", re.DOTALL)
+        expect(dialog.get_by_role("textbox")).to_have_value(full_text)
+        _check_visual_contrast(dialog)
+        check_axe(page)
+        keys.press("Escape")
+        expect(dialog).to_be_hidden()
+        expect(preview).to_be_focused()
         keyboard_reach(page, tab(page, "Instructions"))
         handovers = next_tab("Handovers")
         check()
@@ -535,7 +661,7 @@ def test_keyboard_journey_through_header_tabs_and_history(
         expect(rows.nth(10)).to_be_focused()
         keyboard_reach(page, tab(page, "History"))
         keys.press("Home")
-        expect(prompt).to_have_value(re.compile("Typed by keyboard. "))
+        expect(addition).to_have_value(ADDITION)
 
         if width < 960:
             keys.press("Escape")
@@ -552,6 +678,29 @@ def test_keyboard_journey_through_header_tabs_and_history(
         if width < 960:
             keys.press("Escape")
             expect(panel).to_be_hidden()
+            # On the small canvas the open legend covers the cards at the top.
+            legend = page.locator(".studio-legend")
+            keyboard_reach(page, legend.locator("summary"))
+            keys.press("Enter")
+            expect(legend).not_to_have_attribute("open", "")
         _keyboard_routing(page)
+        if width < 960:
+            keys.press("Escape")
+            expect(panel).to_be_hidden()
+        standard = page.get_by_role("region", name="Standard system", exact=True)
+        shared_texts = standard.get_by_role("link", name=re.compile("^Text"))
+        keyboard_reach(page, shared_texts)
+        _check_visual_contrast(standard)
+        check_axe(page)
+        keys.press("Enter")
+        sections = page.get_by_role("navigation", name="Channel sections", exact=True)
+        opened = sections.get_by_role("button", name=re.compile("^Text"))
+        expect(opened).to_have_attribute("aria-current", "true")
+        page.go_back()
+        node(page, "a-agent-peer").click()
+        tab(page, "Instructions").click()
+        layer(page, "Agent prompt").click()
+        expect(prompt).to_have_value(re.compile("Typed by keyboard. "))
+        expect(layer(page, "Text addition")).to_be_visible()
     finally:
         context.close()

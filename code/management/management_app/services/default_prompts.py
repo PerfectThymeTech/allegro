@@ -179,18 +179,25 @@ def resolve_settings(settings: Mapping[str, Any] | None) -> dict[str, Any]:
     return stored | {key: stored.get(key, value) for key, value in SHIPPED.items()}
 
 
-def compose(settings: Mapping[str, Any] | None, agent: Mapping[str, Any], mode: str) -> str:
-    """A working agent's instructions: platform rules, global prompt, prompt, addition. With
+def layers(
+    settings: Mapping[str, Any] | None, agent: Mapping[str, Any], mode: str
+) -> dict[str, str]:
+    """The parts of a working agent's instructions in the order it receives them. With
     `announceAgentChanges` the announce rule follows the platform rules (feature 007)."""
     resolved = resolve_settings(settings)
     prefix = "voice" if mode == "speech" else "text"
     rules = resolved[prefix + "PlatformRules"]
     if resolved.get("announceAgentChanges") is True and isinstance(rules, str):
         rules = rules + "\n" + ANNOUNCE_RULE
-    parts = (
-        rules,
-        resolved[prefix + "GlobalPrompt"],
-        agent.get("prompt", ""),
-        agent.get(prefix + "Addition") or "",
-    )
-    return "\n\n".join(part for part in parts if isinstance(part, str) and part.strip())
+    parts = {
+        "platformRules": rules,
+        "globalPrompt": resolved[prefix + "GlobalPrompt"],
+        "prompt": agent.get("prompt"),
+        "addition": agent.get(prefix + "Addition"),
+    }
+    return {name: part if isinstance(part, str) else "" for name, part in parts.items()}
+
+
+def compose(settings: Mapping[str, Any] | None, agent: Mapping[str, Any], mode: str) -> str:
+    """A working agent's instructions: every layer that isn't blank, in order."""
+    return "\n\n".join(part for part in layers(settings, agent, mode).values() if part.strip())
