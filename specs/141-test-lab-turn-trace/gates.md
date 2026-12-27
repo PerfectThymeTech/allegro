@@ -12,7 +12,7 @@ accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
 implement: done
-converge: pending
+converge: in-progress
 converge_passes: 0
 converge_gap_passes: 0
 updated: 2026-12-27
@@ -81,3 +81,4 @@ as a person's answer or approval.
 - 2026-12-27 — scope comparison after T005: issue 141, the design approved at 5f73cab7 and the whole diff agree. Added are chips, names, the tab and the selection, with their tests and docs; no endpoint, setting, storage, log event or dependency. FR-001 to FR-013 stay as approved
 - 2026-12-27 — implementation complete
 - 2026-12-27 — alignment fix before the converge pass: comparing the code with FR-001 showed the chips centered instead of aligned with the reply. The keyboard journey now checks the left edges; it failed first (110 against 85 px) and passes in both themes. The Test Lab browser file, the unit and contract tests, ruff and mypy pass
+- 2026-12-27 — paused in converge after pass 0: session time budget
