@@ -67,6 +67,13 @@ Diagram decision: required
   as it was. Editors open that revision, now an earlier one; testers see on the
   Overview what is live now (agent decision Q5).
 
+- Q6: Does opening a row ask about unsaved work? → No, it does what the sidebar
+  links do (agent decision Q6). An earlier version of this spec said that other
+  links ask first. They don't.
+- Q7: What if the person has no display name, or publishes with an access token,
+  where the console doesn't read the name? → The notification is sent and says
+  "Published by a colleague" (agent decision Q7).
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - Learn that a revision was published (Priority: P1)
@@ -117,7 +124,8 @@ with the keyboard only.
 - The linked revision isn't on the first page of Releases, or can't be read:
   it is still selected, or the page says that it isn't available.
 - The revision is no longer live: its notification still opens it for editors.
-- The page has unsaved work: opening a row asks first, as other links do.
+- The page has unsaved work: opening a row does what the sidebar links do. The
+  bell adds no question of its own.
 - The sign-in has ended: the bell stops asking, and the usual sign-in message
   appears.
 - Marking as read fails: the panel says so and the row stays unread.
@@ -138,7 +146,8 @@ with the keyboard only.
   read and nobody else's.
 - **FR-005**: After a successful publish by a signed-in person, also of a
   personal draft, every editor and tester MUST get "R<number> published" with
-  the name of the person who published. The script that applies the default
+  the name of the person who published, or "a colleague" if the console doesn't
+  know the name. The script that applies the default
   prompts MUST NOT send it.
 - **FR-006**: Opening that notification MUST open Releases with this revision
   selected for editors, and the Overview for testers who aren't editors. It MUST
@@ -172,8 +181,8 @@ with the keyboard only.
 
 ### Key Entities
 
-- **Event**: what happened, once per role audience: type, labels, person's name,
-  target page and time. Expires after 30 days.
+- **Event**: what happened, stored once for all its roles: type, labels, person's
+  name and time. The type decides the target page. Expires after 30 days.
 - **Reading record**: one small record per person that says which events they
   have read. Only that person can read or change it.
 

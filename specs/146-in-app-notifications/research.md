@@ -38,6 +38,6 @@
 
 ## Which publishes
 
-- **Decision**: Browser sign-ins and drafts, not requests with an access token.
-- **Rationale**: A token request can come from a program, and has no display name.
-- **Alternatives considered**: Sending without a name would announce automated publishes, which P146-C1 Q2 leaves out for the script.
+- **Decision**: Every publish request, also with an access token, and every draft.
+- **Rationale**: P146-C1 Q2 says every publish by a signed-in person. `security.py` accepts an access token only with the delegated scope, so it stands for a person. Its name isn't read, so the detail says "a colleague".
+- **Alternatives considered**: Leaving out access tokens would miss publishes by people. Reading the name from the token changes the sign-in code for a rare case.

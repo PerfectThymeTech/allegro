@@ -84,10 +84,10 @@ that belongs to an answer. The event ID comes from the type and the revision, so
 second event is refused by the database and counts as sent. There is no retry; a
 restart in these seconds loses the event.
 
-**Who sends.** The publish request sends only for a browser sign-in, not for a
-request with an access token, because the console can't tell a person from a program
-there. The script that applies the default prompts doesn't use the request. A
-draft's publish always has a signed-in person. Without a display name the detail
+**Who sends.** Every successful publish request and every draft's publish. Both
+always belong to a signed-in person: an access token needs the delegated scope. The
+script that applies the default prompts writes to the store itself and sends
+nothing. Where the console has no display name, as with an access token, the detail
 says "Published by a colleague".
 
 **Roles.** Every request takes the roles from the current sign-in, like the other
@@ -124,7 +124,8 @@ on: two small reads per open, visible tab and minute.
 
 Rollout: Merged switched off everywhere. No environment file sets the value and
 nothing is created in Azure. #297 turns it on only after the independent security
-and privacy reviews.
+and privacy reviews, and after one check of the list and of marking as read against a
+real account with synthetic data, because the tests use a stand-in for the database.
 
 Success and failure checks: Two people keep separate reading state; two tabs lose
 nothing; a lost role hides its events; a double event gives one row; a failed or

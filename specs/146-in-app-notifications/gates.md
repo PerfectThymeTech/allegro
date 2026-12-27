@@ -6,8 +6,8 @@ clarify: passed
 clarify_rounds: 1
 plan: done
 tasks: done
-analyze: pending
-analyze_passes: 0
+analyze: in-progress
+analyze_passes: 1
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -49,5 +49,12 @@ as a person's answer or approval.
 - 2026-12-27 — agent decision Q4: someone with both roles lands on Releases — it is the richer page they may already open
 - 2026-12-27 — agent decision Q5: a notification stays after its revision was replaced — it reports what happened, and Releases shows earlier revisions
 - 2026-12-27 — clarify passed after 1 round(s); fresh scan found no remaining questions
+- 2026-12-27 — plan created or updated
+- 2026-12-27 — tasks created or updated
+- 2026-12-27 — analyze pass 1: 6 findings, all MEDIUM or LOW — spec claimed that other links ask about unsaved work (they don't); plan left out publishes with an access token for a false reason (such a token needs a delegated scope, so it is a person's) and against P146-C1 Q2; the unsaved-work edge case had no test; T005 was labeled US2; the database query is only tested with a stand-in; the event's target page wasn't a stored field
+- 2026-12-27 — spec corrected, gates reopened from clarify; no approval existed
+- 2026-12-27 — agent decision Q6: opening a row with unsaved work does what the sidebar links do, without a question of its own — no v2 link asks today, and a new question is outside this issue
+- 2026-12-27 — agent decision Q7: publishes with an access token, or without a display name, send 'Published by a colleague' — follows P146-C1 Q2 without changing the sign-in code
+- 2026-12-27 — clarify rescan after the correction: no remaining questions
 - 2026-12-27 — plan created or updated
 - 2026-12-27 — tasks created or updated

@@ -21,8 +21,8 @@ uv run --no-sync python -m pytest -q tests/browser/test_notifications.py tests/b
 - Two tabs mark different rows at the same time: both stay read.
 - Sending: twice, at the same time, with a store that fails and one that hangs. The
   publish answers at once and as before; the log has no name, revision or ID.
-- Who sends: browser and draft publishes do; an access token and the default
-  prompts script don't.
+- Who sends: publishes in the browser, with an access token (without a name) and of
+  a draft do; the default prompts script doesn't.
 - Selected revision: on the first page, on a later one, replaced since, unknown.
 - Off: absent setting, older console and Terraform without the value give no bell,
   route, event, container, access or setting, and the same fingerprint.
