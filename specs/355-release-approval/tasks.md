@@ -29,7 +29,7 @@ paths that start with `tests/` are below `code/management/`.
 
 ## Phase 4: Documentation
 
-- [ ] T005 Describe role, setting and flow (FR-015). In `docs/configuration-guide.md`, describe both settings, what each refused publish means and what to do, and add the Mermaid sequence of request, approval and publish directly after the existing draft flow. In `docs/management-frontend.md`, describe section, card and notifications. In `docs/security.md`, describe who can approve, what an approval is bound to, what is stored and logged, and correct what it says about colleagues' drafts. In `docs/setup.md` and `docs/environments.md`, describe how the role is created, that nobody has it, and that #297 assigns it and switches approval on. In `docs/architecture.md`, say that an event can also address approvers or one person. Link the other guides to the diagram.
+- [X] T005 Describe role, setting and flow (FR-015). In `docs/configuration-guide.md`, describe both settings, what each refused publish means and what to do, and add the Mermaid sequence of request, approval and publish directly after the existing draft flow. In `docs/management-frontend.md`, describe section, card and notifications. In `docs/security.md`, describe who can approve, what an approval is bound to, what is stored and logged, and correct what it says about colleagues' drafts. In `docs/setup.md` and `docs/environments.md`, describe how the role is created, that nobody has it, and that #297 assigns it and switches approval on. In `docs/architecture.md`, say that an event can also address approvers or one person. Link the other guides to the diagram.
   Check: `verify_docs.py` and `ci.py check` accept the guides and the diagram.
 
 ## Dependencies and implementation strategy
