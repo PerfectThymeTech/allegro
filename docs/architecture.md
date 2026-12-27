@@ -94,6 +94,8 @@ flowchart LR
   60 minutes, the run stops. An item that breaks after it started, or takes more than 10 minutes,
   fails and isn't repeated.
 - After a restart, items that never started continue and started ones fail.
+- A stored run that can't be read is skipped when runs start, when they are scored and in the list
+  of **Try it**. Only the type of the error is logged, and the document stays as it is.
 - After a storage outage, a start that was refused can still appear in the list, where an editor
   can cancel it.
 - After a cancel, waiting items end at once and running ones after their current turn.

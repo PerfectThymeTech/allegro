@@ -523,6 +523,37 @@ def test_the_50_newest_finished_conversations_can_be_tried():
     play(scenario)
 
 
+@pytest.mark.parametrize(
+    ("damage", "error"),
+    [
+        # The list of runs has the state, but only the whole document has the ID.
+        ({"state": PRIVATE}, "ValidationError"),
+        ({"id": PRIVATE}, "EvaluationDamaged"),
+    ],
+)
+def test_a_damaged_run_doesnt_hide_the_conversations_of_the_others(damage, error, caplog):
+    async def scenario():
+        bench = Bench()
+        await bench.started(runs=3)
+        async with bench.working():
+            await bench.ended(3)
+        bench.run(2).update(damage)
+        before = copy.deepcopy(bench.records.documents)
+        caplog.clear()
+        found = await bench.judging.conversations(EDITOR)
+        assert [choice.run for choice in found] == [3, 1]
+        assert bench.records.documents == before
+        (line,) = [json.loads(record.message) for record in caplog.records]
+        assert (line["event"], line["error"]) == ("evaluation.judging", error)
+        assert "run" not in line and PRIVATE not in caplog.text
+
+        bench.records.failing = True
+        await refused(bench.judging.conversations(EDITOR), "unavailable")
+
+    caplog.set_level("INFO", "management.evaluation")
+    play(scenario)
+
+
 def test_an_unsaved_judge_is_tried_and_nothing_is_stored():
     async def scenario():
         bench = Bench()

@@ -7,9 +7,8 @@ conversation text nor a reason is ever logged.
 
 import asyncio
 import hashlib
-import logging
 from collections.abc import AsyncIterator, Awaitable, Callable, Iterator
-from contextlib import asynccontextmanager, contextmanager
+from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from datetime import datetime
 from functools import partial
@@ -190,9 +189,12 @@ class Judging:
         self._require_editor(actor)
         names: dict[tuple[str, int], list[str]] = {}
         found: list[tuple[datetime, Choice]] = []
+        skipping = partial(self.runs.logged, "evaluation.judging")
         # Runs are worked off one after the other, so a run that isn't read has only older ones.
-        for info in await self.runs.store.runs():
-            stored = await self.runs.store.run(info.number) if info.counts.finished else None
+        for info in await self.runs.store.runs(partial(skipping, ValueError)):
+            stored = None
+            with skipping(EvaluationDamaged):
+                stored = await self.runs.store.run(info.number) if info.counts.finished else None
             for item in stored[0].items if stored else []:
                 if item.state != "finished" or item.ended_at is None:
                     continue
@@ -355,21 +357,13 @@ class JudgingTask:
         """Work until cancelled. A call that is cut off is made again after the next start."""
         while True:
             worked = False
-            with self._logged():
+            with self._runs.logged("evaluation.judging"):
                 for number in await _stored(self._runs.store.unjudged):
                     # A run that fails is tried again in the next pass; the others go on.
-                    with self._logged():
+                    with self._runs.logged("evaluation.judging"):
                         worked |= await self._judge(number)
             if not worked:
                 await asyncio.sleep(IDLE_SECONDS)
-
-    @contextmanager
-    def _logged(self) -> Iterator[None]:
-        try:
-            yield
-        except Exception as error:
-            # The text of an error can hold content, so only its type is logged.
-            self._runs.log("evaluation.judging", logging.ERROR, error=type(error).__name__)
 
     async def _judge(self, number: int) -> bool:
         """Score what has finished by now; False when there was nothing to do."""
