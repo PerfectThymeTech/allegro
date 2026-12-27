@@ -11,6 +11,7 @@ from management_app.components.control_selection import Choice, segmented
 from management_app.components.control_toast import toast_region
 from management_app.components.controls import button, chip
 from management_app.components.datasets_coverage import coverage_card, scenario_field
+from management_app.components.datasets_import import import_button, import_dialog
 from management_app.components.display import card, facts, page_header, section_label
 from management_app.components.frame import page_content
 from management_app.components.states import empty_state, inline_notice
@@ -561,6 +562,7 @@ def _dialogs() -> rx.Component:
                 open=DatasetsState.dialog == "remove",
                 on_open_change=DatasetsState.close_dialog,
             ),
+            import_dialog(_notice(), _RETURN_FOCUS),
             _versions_dialog(),
             toast_region(
                 cast(rx.Var[int], DatasetsState.result_id), cast(rx.Var[str], DatasetsState.result)
@@ -580,6 +582,7 @@ def datasets_content() -> rx.Component:
                 "Datasets",
                 subtitle="Fixed sets of made-up test cases to compare versions with.",
                 actions=[
+                    import_button(),
                     rx.cond(
                         DatasetsState.can_create,
                         button(
@@ -589,7 +592,7 @@ def datasets_content() -> rx.Component:
                             icon="i-plus",
                             element_id="new-dataset",
                         ),
-                    )
+                    ),
                 ],
             ),
             _dialogs(),

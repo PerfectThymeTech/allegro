@@ -1,5 +1,6 @@
 """The Datasets page in a real browser: a linked dataset, sign-in, reading and changing cases."""
 
+import json
 import re
 import ssl
 from urllib.parse import urlsplit
@@ -109,7 +110,7 @@ def test_a_tester_opens_a_linked_dataset_after_sign_in(browser: Browser, dataset
         expect(details(page).get_by_text(case["turns"][1])).to_be_visible()
         expect(details(page)).to_contain_text("Not in the live revision")
         check_axe(page)
-        for action in ("New dataset", "Add case", "Remove case"):
+        for action in ("Import", "New dataset", "Add case", "Remove case"):
             expect(page.get_by_role("button", name=action, exact=True)).to_have_count(0)
 
         other.click()
@@ -139,18 +140,22 @@ def test_a_tester_opens_a_linked_dataset_after_sign_in(browser: Browser, dataset
         context.close()
 
 
-@pytest.mark.parametrize("theme", ["light", "dark"])
-def test_an_editor_changes_the_cases_by_keyboard(browser: Browser, datasets_host, theme):
+def narrow_context(browser: Browser, datasets_host, theme: str):
     stored = [
         {"name": "theme", "value": theme},
         {"name": "last_compiled_theme", "value": "system"},
     ]
-    context = browser.new_context(
+    return browser.new_context(
         ignore_https_errors=True,
         locale="en-US",
         viewport={"width": 320, "height": 800},
         storage_state={"origins": [{"origin": datasets_host["ui"], "localStorage": stored}]},
     )
+
+
+@pytest.mark.parametrize("theme", ["light", "dark"])
+def test_an_editor_changes_the_cases_by_keyboard(browser: Browser, datasets_host, theme):
+    context = narrow_context(browser, datasets_host, theme)
     try:
         answer_identity_provider(context, datasets_host, USER + ":editor")
         page = context.new_page()
@@ -307,5 +312,82 @@ def test_an_editor_changes_the_cases_by_keyboard(browser: Browser, datasets_host
         check_coverage(page, "1", "1", "1")
         expect(coverage(page)).to_contain_text("Every scenario has cases from every source.")
         expect(coverage(page).get_by_text(re.compile(r"\bgaps?$"))).to_have_count(0)
+    finally:
+        context.close()
+
+
+def choose_file(page: Page, dialog, content: bytes) -> None:
+    file = dialog.get_by_label("File (JSON Lines", exact=False)
+    tab_to(page, file)
+    with page.expect_file_chooser() as chooser:
+        page.keyboard.press("Enter")
+    chooser.value.set_files(
+        {"name": "cases.jsonl", "mimeType": "application/jsonl", "buffer": content}
+    )
+
+
+@pytest.mark.parametrize("theme", ["light", "dark"])
+def test_an_editor_imports_cases_by_keyboard(browser: Browser, datasets_host, theme):
+    context = narrow_context(browser, datasets_host, theme)
+    try:
+        answer_identity_provider(context, datasets_host, USER + ":editor")
+        page = context.new_page()
+        sent: list[int] = []
+        page.on(
+            "websocket",
+            lambda socket: socket.on("framesent", lambda text: sent.append(len(text))),
+        )
+        # Playwright starts to catch file choosers with the first listener, but doesn't wait for it.
+        page.on("filechooser", lambda _: None)
+        page.goto(datasets_host["ui"] + "/datasets?dataset=" + DATASET_ID)
+        page.get_by_role("link", name="Sign in", exact=True).click()
+        expect(details(page).get_by_role("heading", name=DATASET["name"])).to_be_visible()
+        expect_theme(page, theme)
+
+        opener = page.get_by_role("button", name="Import", exact=True)
+        tab_to(page, opener)
+        page.keyboard.press("Enter")
+        dialog = page.get_by_role("dialog", name="Import cases", exact=True)
+        dataset = dialog.get_by_role("combobox", name="Dataset", exact=True)
+        expect(dataset).to_have_value(DATASET_ID)
+        save = dialog.get_by_role("button", name=re.compile("^Import"))
+        expect(save).to_be_disabled()
+        choose_file(page, dialog, b" " * 1_000_001)
+        expect(dialog.get_by_role("alert")).to_contain_text("at most 1 MB")
+        assert max(sent) < 100_000
+
+        # Nearly 1 MB, so all pieces are needed. The last line has a name that is already used.
+        case = DATASET["cases"][0] | {"turns": ["x" * 4_000] * 5, "expectedAgent": None}
+        names = [f"Case {number}" for number in range(48)] + ["lost CARD"]
+        content = "\n".join(json.dumps(case | {"name": name}) for name in names).encode()
+        assert 950_000 < len(content) < 1_000_000
+        choose_file(page, dialog, content)
+        ready = dialog.get_by_role("status")
+        expect(ready).to_have_text("48 cases are ready.")
+        problems = dialog.get_by_role("region", name="Problems", exact=True)
+        expect(problems).to_have_text("Line 49: Name: the dataset already has this name.")
+        check_fit(page, dialog)
+        _check_visual_contrast(problems)
+        check_axe(page, "[role=dialog]")
+
+        # Someone else is faster, so nothing is saved, and the file is checked again.
+        datasets_host["colleague_saves"]()
+        tab_to(page, save)
+        page.keyboard.press("Enter")
+        expect(dialog.get_by_role("alert")).to_contain_text("Nothing was saved")
+        expect(ready).to_have_text("48 cases are ready.")
+        expect(problems).to_contain_text("Line 49")
+        tab_to(page, save)
+        page.keyboard.press("Enter")
+        expect(dialog).to_have_count(0)
+        expect(page.get_by_text("Version 3 is saved.")).to_be_visible()
+        expect(opener).to_be_focused()
+        expect(details(page).locator("summary strong")).to_have_count(50)
+        check_fit(page)
+
+        datasets_host["start_again"](empty=True)
+        page.reload()
+        expect(page.get_by_text("No datasets yet", exact=True)).to_be_visible()
+        expect(opener).to_have_count(0)
     finally:
         context.close()
