@@ -721,6 +721,48 @@ def test_only_the_last_of_several_quick_selections_is_read_and_shown(tab):
     assert shown(tab) == ("shown", third, f"{3:032x}")
 
 
+def test_a_new_selection_is_never_published_with_the_previous_timeline(tab, monkeypatch):
+    first, second = listed(tab, record(1, minutes=1), record(2))
+    tab.go((SELECT, first))
+    published = []
+
+    async def publish(self, *error):
+        published.append((*shown(tab), len(self.timeline.entries)))
+
+    monkeypatch.setattr(ConversationsState, "__aexit__", publish, raising=False)
+    tab.go((SELECT, second))
+    assert published[0] == ("loading", second, "", 0)
+    assert published[-1][:3] == ("shown", second, f"{2:032x}")
+
+
+def test_an_answer_that_arrives_as_the_next_row_is_marked_is_dropped(tab, monkeypatch):
+    first, second = listed(tab, record(1, minutes=1), record(2))
+    published = []
+
+    async def journey():
+        asked, answer = asyncio.Event(), asyncio.Event()
+
+        async def wait(kind):
+            asked.set()
+            await answer.wait()
+
+        async def publish(self, *error):
+            published.append(shown(tab))
+            if len(published) == 1:
+                answer.set()
+                await earlier
+
+        tab.records.during = wait
+        earlier = asyncio.create_task(tab.run((SELECT, first)))
+        await asked.wait()
+        monkeypatch.setattr(ConversationsState, "__aexit__", publish, raising=False)
+        await tab.run((SELECT, second))
+
+    asyncio.run(journey())
+    assert ("shown", second, f"{1:032x}") not in published
+    assert published[-1] == ("shown", second, f"{2:032x}")
+
+
 def test_a_filter_keeps_a_listed_selection_and_clears_another(tab):
     _, voice = listed(tab, record(1, minutes=1, channels=["text"]), record(2))
     tab.go((SELECT, voice), tab.choice("channel", "Voice"))

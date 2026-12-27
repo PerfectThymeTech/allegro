@@ -125,7 +125,7 @@ class Records:
 
 
 def fixture_conversations(now, revision):
-    """Sixty for the browser tests: two shown agents, a running one, then a tool timeout."""
+    """Sixty for the browser tests: a running one, a tool timeout, and one with four values."""
     values = {
         "revision": {"id": revision, "number": 1},
         "entryAgentId": "agent-welcome",
@@ -150,4 +150,10 @@ def fixture_conversations(now, revision):
         "interruptOffsetsMs": [6000],
     }
     rows[1] |= {"handoverCount": 2, "toolCallCount": 1, "interruptCount": 1}
+    rows[40] |= {
+        "latency": {"audible": {"p50Ms": 840, "p95Ms": 1520}},
+        "interruptOffsetsMs": [5000, 7000, 9000],
+        "toolCalls": [tool_call(at=12000), tool_call(at=15000)],
+    }
+    rows[40] |= {"toolCallCount": 2, "interruptCount": 3}
     return rows

@@ -40,6 +40,14 @@ class ConversationPanel(rx.State, mixin=True):
         self.panel, self.conversation_id, self.timeline = panel, "", NOTHING
         self.copy_result = ""
 
+    def _ask(self) -> bool:
+        """Clear the panel for a new read. Whether the caller has to do it, as none is running."""
+        self._empty_panel("loading")
+        if self._panel_reading:
+            return False
+        self._panel_reading = True
+        return True
+
     def _list(self, ids: list[str]) -> None:
         self._ids = self._ids | {str(self._next_key + n): key for n, key in enumerate(ids)}
         self._next_key += len(ids)
@@ -59,12 +67,18 @@ class ConversationPanel(rx.State, mixin=True):
         async with self:
             if key not in self._ids:
                 return
+            # The browser never sees the new row with the previous timeline.
             self.selected, self._chosen = key, self._ids[key]
-        await self._read_chosen()
+            reads = self._ask()
+        if reads:
+            await self._read_chosen()
 
     @rx.event(background=True)
     async def read_again(self) -> None:
-        await self._read_chosen()
+        async with self:
+            reads = bool(self._chosen) and self._ask()
+        if reads:
+            await self._read_chosen()
 
     @rx.event
     def show_copy_result(self, answer: list[str]) -> None:
@@ -74,13 +88,6 @@ class ConversationPanel(rx.State, mixin=True):
             self.copy_result = result
 
     async def _read_chosen(self) -> None:
-        async with self:
-            if not self._chosen:
-                return
-            self._empty_panel("loading")
-            if self._panel_reading:
-                return
-            self._panel_reading = True
         try:
             while await self._read_latest():
                 pass

@@ -608,6 +608,9 @@ With `on_select` it is a single-select grid. Supply stable, unique row keys, no 
 cells, and the selected key. The owner updates selection on activation and clears it if that
 row disappears. Focus stays in the browser, independent of selection.
 
+A screen reader hears once that the row a person chose is selected, also when the focus has moved on
+by then. A deselection, or a row that the page marks by itself, isn't announced.
+
 | Key | Result |
 | --- | --- |
 | Tab or Shift+Tab | Stop at the scroll area, then at the selected row or the first row. |

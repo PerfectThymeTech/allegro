@@ -5,6 +5,7 @@ import re
 import pytest
 from playwright.sync_api import Browser, Page, expect
 
+from tests.browser.test_command_palette import relay
 from tests.browser.test_frame import DISPLAY, signed_in
 from tests.browser.test_releases import check_axe
 from tests.browser.test_status_page import fixture_call
@@ -147,6 +148,41 @@ def test_a_click_shows_the_order_of_events_beside_the_table(browser: Browser, ho
         rows(page).nth(40).click()
         expect(rows(page).nth(40)).to_have_attribute("aria-selected", "true")
         expect(panel(page).get_by_role("heading")).to_be_in_viewport()
+        values = panel(page).get_by_role("group", name="Timings and counts").locator("> div")
+        expect(values).to_have_text(["p50840 ms", "p951,520 ms", "Interrupts3", "Tools2"])
+        rows(page).filter(has_text="Text").click()
+        expect(values).to_have_text(["p50—", "p95—", "Interrupts0", "Tools0"])
+    finally:
+        context.close()
+
+
+def test_a_selection_is_announced_once_after_the_focus_has_moved_on(browser: Browser, host):
+    context, page = signed_in(browser, host, target=PATH)
+    late: list[str] = []
+    holding = False
+
+    def arrives(message: str) -> bool:
+        if holding:
+            late.append(message)
+        return not holding
+
+    try:
+        _servers, pages = relay(page, to_page=arrives)
+        tab_to(page, rows(page).first)
+        page.keyboard.press("ArrowDown")
+        page.evaluate(LISTEN)
+        holding = True
+        page.keyboard.press("Enter")
+        page.keyboard.press("Tab")
+        more = page.get_by_role("button", name="Show 50 more", exact=True)
+        expect(more).to_be_focused()
+        expect(rows(page).nth(1)).to_have_attribute("aria-selected", "false")
+        for message in late:
+            pages[-1].send(message)
+        holding = False
+        expect(panel(page).get_by_role("list", name="Timeline")).to_be_visible()
+        expect(more).to_be_focused()
+        assert page.evaluate("window.said") == ["Row 2 selected"]
     finally:
         context.close()
 
