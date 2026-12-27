@@ -47,10 +47,10 @@ class LabTrace {
     }
 
     show(turn) {
+        tellTurn(this.engine, turn);
         const root = this.part("turn");
         if (!root) return;
         const timing = turn?.timing;
-        tellTurn(this.engine, turn);
         root.hidden = !turn;
         this.part("last").hidden = !this.selected;
         this.part("last").onclick = () => this.follow();

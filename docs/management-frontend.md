@@ -1579,8 +1579,8 @@ it, and `TurnJudgingState` in `state/turn_judging.py` keeps the results by turn 
 still there when the editor returns to a turn. `components/turn_judging_js.py` tells the state only
 the number of the shown turn and whether it has a complete answer. The words and the timing leave
 the page after **Judge this turn** or **Retry**, and no state keeps them. A new session, leaving the
-page and a reload remove the results. The [flow of judging](architecture.md#evaluation-module) shows
-which judges are asked.
+page and a reload remove the results and cancel pending judging. The
+[flow of judging](architecture.md#evaluation-module) shows which judges are asked.
 
 **Compare with…** and **Replay as text** below the trace are `components/lab_replay.py`. A
 replay is one more text test: it needs no endpoint, setting or data type of its own.

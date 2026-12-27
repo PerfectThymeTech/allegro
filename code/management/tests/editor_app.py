@@ -473,6 +473,8 @@ class JudgingDouble:
 
     def __init__(self, found: bool) -> None:
         self.found, self.asked = found, False
+        self.hold: asyncio.Event | None = None
+        self.started = self.cancelled = 0
 
     async def conversations(self, _actor):
         found = [Choice(3, 0, "Made-up lost card"), Choice(2, 0, "Made-up new address")]
@@ -495,6 +497,13 @@ class JudgingDouble:
 
     async def try_on(self, judge, turn, _session_id):
         """The name of the judge says how it ends. The one that is busy answers when asked again."""
+        if self.hold is not None:
+            self.started += 1
+            try:
+                await self.hold.wait()
+            except asyncio.CancelledError:
+                self.cancelled += 1
+                raise
         reason = f"{judge.name} read {len(turn.texts) - 1} turns."
         if "busy" in judge.name and not self.asked:
             self.asked = True
@@ -508,7 +517,12 @@ async def fixture_judges(mode: str):
 
     With `gates` the three count for the release gate and can judge a turn.
     """
-    if mode in {"empty", "some", "gates"}:
+    if mode == "progress":
+        judging = api.state.judging
+        return {"started": judging.started, "cancelled": judging.cancelled}
+    if mode == "release":
+        api.state.judging.hold.set()
+    elif mode in {"empty", "some", "gates", "held"}:
         control = ControlDouble()
         api.state.evaluation_control = control
         api.state.judging = JudgingDouble(mode == "some")
@@ -516,9 +530,11 @@ async def fixture_judges(mode: str):
             EvaluationStore(control, AuditDouble()), validator.detector
         )
         api.state.turn_judging = TurnJudging(api.state.judging, api.state.evaluation, own_sessions)
+        if mode == "held":
+            api.state.judging.hold = asyncio.Event()
         if mode != "empty":
             contents = (JUDGE | {"gate": False}, HANDOVER_JUDGE, TOOL_USE_JUDGE)
-            if mode == "gates":
+            if mode in {"gates", "held"}:
                 names = ("The calm one", "The strict one", "The busy one")
                 contents = tuple(TOOL_USE_JUDGE | {"name": name, "gate": True} for name in names)
             for item_id, content in zip(JUDGE_IDS, contents, strict=True):

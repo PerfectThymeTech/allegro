@@ -147,3 +147,32 @@ def test_the_section_needs_the_editor_role_and_the_evaluation_setting(browser: B
     finally:
         context.request.get(host["ui"] + "/_test/tester-only/false")
         context.close()
+
+
+def test_sidebar_navigation_cancels_running_judges_without_starting_queued_work(browser, host):
+    fixture_call(host, "/_test/judges/held")
+    context, page = signed_in(browser, host, user="judge-light", target="/test")
+
+    def wait_for_judges(cancelled: int) -> None:
+        page.wait_for_function(
+            """async cancelled => {
+                const response = await fetch('/_test/judges/progress', {cache: 'no-store'});
+                if (!response.ok) return false;
+                const progress = await response.json();
+                return progress.started === 2 && progress.cancelled === cancelled;
+            }""",
+            arg=cancelled,
+        )
+
+    try:
+        say(page, "Synthetic question")
+        section(page).get_by_role("button", name="Judge this turn").click()
+        wait_for_judges(0)
+        page.evaluate("window.testLabVisit = true")
+        page.get_by_test_id("nav-judges").click()
+        expect(page).to_have_url(re.compile(r"/judges/?$"))
+        assert page.evaluate("window.testLabVisit"), "the sidebar must not reload the document"
+        wait_for_judges(2)
+    finally:
+        fixture_call(host, "/_test/judges/release")
+        context.close()
