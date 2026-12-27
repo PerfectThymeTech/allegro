@@ -144,8 +144,8 @@ route returns 503, but Channels still opens with the cards showing "Sample unava
 After sign-in, check the environment in the sidebar and sticky header, and the tenant and
 current page in the breadcrumb. Titles read `Page · Code · Allegro Console`. Sign-out and expiry
 clear the context. The existing theme, session warning and test-ended notice still apply.
-Header slots for search, draft and publish precede the theme switch; Help and notifications
-follow it. Empty slots add no controls.
+Header slots for search, draft and publish precede the theme switch; Help and the bell for
+notifications follow it. Empty slots add no controls.
 
 ### Search or jump to
 
@@ -217,6 +217,43 @@ sequenceDiagram
         Console-->>Editor: The problem, and no notification
     end
 ```
+
+The bell follows Help. Its name says how many notifications are new, and a red dot shows the same.
+The panel lists the newest 100 from the last 30 days, and only those sent to a role the person has
+now. Opening a row marks it as read and opens its page; **Mark all read** marks the rows shown.
+Both change only the person's own list.
+
+The browser never calls these routes. `state/notifications.py` reads the list for it when a page
+opens and about once a minute, but not while the browser tab is hidden. The timer in
+`components/notifications.py` asks every 15 seconds, and the state reads only if the last read is
+a minute old. After a failed read the bell keeps its last number, and the panel offers **Retry**.
+
+```mermaid
+sequenceDiagram
+    actor Person
+    participant Bell
+    participant State as NotificationsState
+    participant Console as Console API
+    participant Store as Notification storage
+
+    loop Page opened, or timer while the tab is visible
+        Bell->>State: Ask
+        opt Last read is at least a minute old
+            State->>Console: List
+            Console->>Store: Events for the person's current roles, and what they read
+            Store-->>Console: At most 100 events
+            Console-->>State: Rows and number of unread
+            State-->>Bell: Dot and number, not announced
+        end
+    end
+    Person->>Bell: Open a row or Mark all read
+    Bell->>State: IDs of the rows
+    State->>Console: Mark as read
+    Console->>Store: Update the person's own record
+    Console-->>State: The new list
+```
+
+A new kind of notification that needs another icon adds its name to `ROW_ICONS` in the component.
 
 ### Header, sidebar and account menu
 

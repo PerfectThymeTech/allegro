@@ -544,6 +544,20 @@ def test_candidate_header_slots_and_flush_content():
     assert flush.count("caller-content-flush") == default.count("caller-content-flush") + 1
 
 
+def test_the_bell_follows_help_and_needs_the_session_field_and_the_v2_shell():
+    import reflex as rx
+
+    from management_app.components.frame import FRAME_CODE, frame
+    from management_app.page_registry import LEGACY, V2
+
+    console = str(frame("overview", lambda: rx.text("Body"), registry=V2).render())
+    gated = console.index("has_notifications")
+    assert console.index("CallerKeyboardHelp") < gated < console.index("CallerNotificationBell")
+    assert 'when === "has_notifications") shown = !!session?.notifications' in FRAME_CODE
+    older = str(frame("communities", lambda: rx.text("Body"), registry=LEGACY).render())
+    assert "Notification" not in older
+
+
 def test_only_the_v2_studio_page_uses_the_studio_canvas():
     from management_app.management_app import export_app
     from management_app.page_registry import LEGACY, V2

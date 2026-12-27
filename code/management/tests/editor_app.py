@@ -33,10 +33,12 @@ from management_app.adapters.configuration_repository import (
     verified_revision,
 )
 from management_app.adapters.evaluation_store import EvaluationStore
+from management_app.adapters.notification_store import NotificationStore
 from management_app.adapters.test_session_client import TestSessionClient, direct_socket
 from management_app.adapters.text_relay import ActiveRevision
 from management_app.api.agent_history import create_router as agent_history_router
 from management_app.api.configuration import create_router
+from management_app.api.notifications import create_router as notifications_router
 from management_app.api.releases import create_router as releases_router
 from management_app.api.runtime_configuration import create_router as runtime_router
 from management_app.api.status import create_router as status_router
@@ -64,6 +66,7 @@ from management_app.services.audit import AuditService
 from management_app.services.configuration_publication import runtime_projection
 from management_app.services.configuration_validation import ConfigurationValidator
 from management_app.services.evaluation import Actor, EvaluationService
+from management_app.services.notifications import Notifications
 from management_app.services.overview_kpis import OverviewKpis
 from management_app.settings import Display, Settings
 from management_app.state.editor_draft import EditorServices
@@ -82,6 +85,7 @@ from tests.evaluation_double import (
     ControlDouble,
 )
 from tests.gallery import gallery
+from tests.notifications_double import Log, NotificationsDouble
 
 get_config().app_module_import = "tests.editor_app"
 fixture_path = Path(os.environ["CALLER_EDITOR_TEST_FIXTURE"])
@@ -213,6 +217,7 @@ validator = ConfigurationValidator(
     reviewed=reviewed,
 )
 api = create_health_api(settings)
+notifications: Notifications | None = None
 if fixture.get("synthetic_drafts") is True:
     from management_app.adapters.audit_repository import DisposableAuditSink
     from management_app.adapters.configuration_repository import (
@@ -263,6 +268,8 @@ if fixture.get("synthetic_drafts") is True:
         SystemClock(),
     ).guard
 else:
+    if registry.v2:
+        notifications = Notifications(NotificationStore(NotificationsDouble()), Log())
     repository = LocalConfigurationRepository(validator=validator)
     guard = ReflexEventGuard(identity=identity)
     api.include_router(
@@ -271,6 +278,7 @@ else:
             identity=identity,
             validator=validator,
             audit=AuditService(repository=LocalAuditRepository()),
+            notifications=notifications,
         )
     )
 test_telemetry = Telemetry("management", "local", registry=registry)
@@ -282,8 +290,18 @@ api.include_router(
         telemetry=test_telemetry,
         registry=registry,
         display=display,
+        notifications=notifications is not None,
     )
 )
+if notifications is not None:
+    api.include_router(
+        notifications_router(
+            notifications=notifications,
+            identity=identity,
+            test_role=test_role,
+            audit=AuditService(repository=LocalAuditRepository()),
+        )
+    )
 if registry.v2:
     api.include_router(
         releases_router(
