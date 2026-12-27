@@ -18,6 +18,7 @@ from management_app.adapters.evaluation_run_store import (
     MESSAGES,
     OPEN_NUMBERS,
     RESULTS,
+    RUN_RESULTS,
     RUNS,
     UNJUDGED,
     UNSETTLED,
@@ -365,9 +366,12 @@ class RecordsDouble(_Double):
                 ANSWERS: "evaluation-answer-v1",
                 RESULTS: "evaluation-result-v1",
                 ITEM_MESSAGES: "evaluation-message-v1",
+                RUN_RESULTS: "evaluation-result-v1",
             }[query]
             found = [
-                row for row in rows if row["recordType"] == kind and row["item"] == values["@item"]
+                row
+                for row in rows
+                if row["recordType"] == kind and row["item"] == values.get("@item", row["item"])
             ]
         for row in found:
             yield row

@@ -104,7 +104,12 @@ class TextCaller:
     seconds: int
 
 
-def _details(run: Run) -> RunDetails:
+def estimated(seconds: list[int], audio_cases: int = 0) -> Estimate:
+    """What conversations of these lengths take with all places in use."""
+    return Estimate(len(seconds), math.ceil(sum(seconds) / RUNNING_ITEMS), audio_cases)
+
+
+def details(run: Run) -> RunDetails:
     return RunDetails(**{name: getattr(run, name) for name in RunDetails.model_fields})
 
 
@@ -165,14 +170,14 @@ class EvaluationRuns:
         self, actor: Actor, datasets: Datasets = (), *, conversations: int | None = None
     ) -> Estimate:
         """The number of conversations and roughly how long they take."""
-        self._require_reader(actor)
+        self.require_reader(actor)
         found, audio, callers = await self._parts(datasets, conversations)
         seconds = [
             (1 + len(case.turns)) * TURN_SECONDS for _, cases in found for _, case in cases
         ] + [caller.seconds for caller in callers] * (conversations or 0)
         if len(seconds) > RUN_ITEMS:
             raise EvaluationRefused("limit_reached")
-        return Estimate(len(seconds), math.ceil(sum(seconds) / RUNNING_ITEMS), audio)
+        return estimated(seconds, audio)
 
     async def start(
         self,
@@ -186,7 +191,7 @@ class EvaluationRuns:
 
         `total` is the number of conversations that the editor saw. Another one is a conflict.
         """
-        self._require_editor(actor)
+        self.require_editor(actor)
         found, _, callers = await self._parts(datasets, conversations)
         chosen = [(dataset, case) for dataset, cases in found for case, _ in cases]
         items: list[RunItem | CallerItem] = [
@@ -239,11 +244,11 @@ class EvaluationRuns:
 
             run = await self.store.start(build, callers=bool(callers))
             self.wake()
-            return _details(await self.settled(run))
+            return details(await self.settled(run))
 
     async def cancel(self, actor: Actor, number: int) -> RunDetails:
         """Cancel the waiting items at once; running ones end after their current turn."""
-        self._require_editor(actor)
+        self.require_editor(actor)
 
         def cancelled(run: Run) -> Run:
             if run.state not in {"waiting", "active"}:
@@ -267,32 +272,32 @@ class EvaluationRuns:
         async with self.changes:
             run = await self.store.change(number, cancelled)
             self.wake()
-            return _details(await self.settled(run))
+            return details(await self.settled(run))
 
     async def runs(self, actor: Actor) -> list[RunInfo]:
         """The newest runs with their counts, newest first."""
-        self._require_reader(actor)
+        self.require_reader(actor)
         return await self.store.runs()
 
     async def run(self, actor: Actor, number: int) -> RunDetails:
-        self._require_reader(actor)
-        return _details(await self._found(number))
+        self.require_reader(actor)
+        return details(await self._found(number))
 
     async def answers(self, actor: Actor, number: int, item: int) -> list[Answer]:
         """The answers of one item in the order of its turns."""
-        self._require_reader(actor)
+        self.require_reader(actor)
         run = await self._found(number)
         if not 0 <= item < len(run.items):
             raise EvaluationRefused("not_found")
         return await self.store.answers(number, item)
 
     @staticmethod
-    def _require_reader(actor: Actor) -> None:
+    def require_reader(actor: Actor) -> None:
         if not (actor.editor or actor.tester):
             raise EvaluationRefused("forbidden")
 
     @staticmethod
-    def _require_editor(actor: Actor) -> None:
+    def require_editor(actor: Actor) -> None:
         if not actor.editor:
             raise EvaluationRefused("forbidden")
 

@@ -95,6 +95,7 @@ from management_app.security import (
 from management_app.services.audit import AuditService
 from management_app.services.bootstrap import bootstrap
 from management_app.services.caller_conversation import ask_caller
+from management_app.services.caller_runs import CallerRuns
 from management_app.services.caller_tries import CallerTries
 from management_app.services.capability_gateway import CapabilityGateway
 from management_app.services.capability_policy import CapabilityPolicy
@@ -882,6 +883,7 @@ async def compose_management(
                     audience=request.tests.permit_audience,
                     tenant_id=request.policy.tenant_id,
                 )
+                api.state.caller_runs = CallerRuns(api.state.evaluation_runs)
                 startup.judging = JudgingTask(api.state.judging)
                 api.state.caller_tries = startup.tries = CallerTries(
                     api.state.evaluation_runs,

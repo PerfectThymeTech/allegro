@@ -80,7 +80,8 @@ MESSAGES: Final = "SELECT * FROM c WHERE c.recordType = 'evaluation-message-v1' 
 ITEM_MESSAGES: Final = (
     "SELECT * FROM c WHERE c.recordType = 'evaluation-message-v1' AND c.item = @item"
 )
-RESULTS: Final = "SELECT * FROM c WHERE c.recordType = 'evaluation-result-v1' AND c.item = @item"
+RUN_RESULTS: Final = "SELECT * FROM c WHERE c.recordType = 'evaluation-result-v1'"
+RESULTS: Final = f"{RUN_RESULTS} AND c.item = @item"
 
 
 class _Counter(ConfigurationModel):
@@ -436,12 +437,18 @@ class EvaluationRunStore:
         document = _document(result, bucket, id=result.id)
         return await self._write(("create", (document,)), bucket=bucket)
 
-    async def results(self, number: int, item: int) -> list[Result]:
-        """The results of one item, by the ID of the judge."""
+    async def results(self, number: int, item: int | None = None) -> list[Result]:
+        """The results of a run, or of one of its items, by the ID of the judge."""
 
         async def read() -> list[Result]:
             found = []
-            async for row in self._query(RESULTS, f"run-{number}", item=item):
+            bucket = f"run-{number}"
+            rows = (
+                self._query(RUN_RESULTS, bucket)
+                if item is None
+                else self._query(RESULTS, bucket, item=item)
+            )
+            async for row in rows:
                 identifier = row.pop("id")
                 result = _parse(Result, row)
                 if result.id != identifier:
