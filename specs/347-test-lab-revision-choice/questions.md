@@ -2,7 +2,7 @@
 feature: 347-test-lab-revision-choice
 gate: analyze
 round: 5
-status: open
+status: answered
 ---
 
 # Implementation approval: #347
