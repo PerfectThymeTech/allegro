@@ -270,6 +270,7 @@ VALUES = {
             "/v1/conversation-records/live",
             "/v1/conversation-records/{id}",
             "/v2/runtime/configuration",
+            "/v2/runtime/test-revisions/{id}",
             "unmatched",
         }
     ),

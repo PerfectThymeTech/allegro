@@ -37,3 +37,14 @@ REFUSED_VOICES = [
     {"mode": "text", "voice": "quartz"},
     {"mode": "speech", "voice": "Quartz!"},
 ]
+
+# The revision claim of a start permit: the content of this one test, left out for the live one.
+REVISION = {"revision": {"id": "revision-7", "fingerprint": "c" * 64}}
+REFUSED_REVISIONS = [
+    {"revision": None},
+    {"revision": {"id": "revision-7"}},
+    {"revision": {"id": "../revision-7", "fingerprint": "c" * 64}},
+    {"revision": {"id": "revision-7", "fingerprint": "C" * 64}},
+    {"revision": {"id": "revision-7", "fingerprint": "c" * 64, "kind": "draft"}},
+    REVISION | {"origin": "quality_run"},
+]

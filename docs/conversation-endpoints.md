@@ -66,6 +66,14 @@ sequenceDiagram
   Test Lab may carry `voice`, a voice of the catalog, which this one session uses instead of the
   voice of the published revision. An unknown voice, `null` or the field in a text permit makes the
   permit invalid. `settings` stays reserved and doesn't accept a voice.
+- **Tested revision.** A permit of Test Lab may carry
+  `revision: {"id", "fingerprint"}`, the content that this one session uses instead of the live
+  revision. The runtime reads it from management with its own identity
+  (`GET /v2/runtime/test-revisions/{id}`) within the ten-second start limit and compares the id and
+  the `policyHash` with the permit. If the content can't be read or differs, the start fails with
+  `upstream_unavailable`; the live revision never takes its place. The session's content isn't
+  cached, so other sessions keep the live revision. `null`, another shape or `revision` together
+  with `origin` makes the permit invalid, and a request that carries `revision` itself is refused.
 - **Slots.** Each text request and each voice session takes one admission slot, and a manager has
   at most one in flight. The slot is released only after cleanup has been verified, so a refused
   or failed request never leaves capacity occupied. When all slots are in use the next request

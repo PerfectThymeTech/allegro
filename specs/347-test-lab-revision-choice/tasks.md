@@ -20,7 +20,7 @@ and this feature off everywhere.
 **Independent test**: in a host without drafts, publish two revisions that behave
 differently and test the earlier one, while a session beside it uses the live one.
 
-- [ ] T001 [US2] Let the runtime run one session on the content that its permit names
+- [X] T001 [US2] Let the runtime run one session on the content that its permit names
   (FR-008 to FR-011; both [contracts](contracts/); data-model.md
   `StartPermit.revision`). Tests first in `code/backend/tests/`, for text and voice:
   the session uses the named content while a session beside it and the next one use

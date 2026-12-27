@@ -87,6 +87,13 @@ class RecordingRequest(Metadata):
         return self
 
 
+class NamedRevision(Metadata):
+    """The content of one test: a published revision or a frozen copy, and its policy hash."""
+
+    id: Identifier
+    fingerprint: Digest
+
+
 class StartPermit(Metadata):
     issuer: str = Field(alias="iss", min_length=1, max_length=512)
     audience: str = Field(alias="aud", min_length=1, max_length=512)
@@ -109,6 +116,8 @@ class StartPermit(Metadata):
     )
     # Only a voice test carries it; without it: the voice of the published revision.
     voice: str | None = Field(default=None, exclude_if=lambda value: value is None)
+    # Only a test with a choice carries it; without it: the live revision.
+    revision: NamedRevision | None = Field(default=None, exclude_if=lambda value: value is None)
 
     @property
     def recording_requested(self) -> bool:
@@ -134,6 +143,10 @@ class StartPermit(Metadata):
             self.mode != "speech" or self.voice not in voice_ids()
         ):
             raise ValueError("invalid_permit_voice")
+        if "revision" in self.model_fields_set and (
+            self.revision is None or self.origin is not None
+        ):
+            raise ValueError("invalid_permit_revision")
         if (
             self.issued_epoch != int(self.issued_at.timestamp())
             or not 0 < self.expires_epoch - self.issued_epoch <= 30

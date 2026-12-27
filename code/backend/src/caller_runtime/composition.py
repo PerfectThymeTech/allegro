@@ -573,7 +573,13 @@ class ConversationRuntime:
                     require_current=True
                 ):
                     raise AdmissionError("configuration_unavailable")
-                slot = await admission.reserve(permit, text_id=text_id if self.records else None)
+                # The named content belongs to this session only; the shared cache stays as it is.
+                named = permit.revision
+                slot = await admission.reserve(
+                    permit,
+                    text_id=text_id if self.records else None,
+                    tested=None if named is None else await self._configuration.read(named),
+                )
                 current = await admission.repository.read(
                     deadline=asyncio.get_running_loop().time() + remaining
                 )
