@@ -37,6 +37,12 @@ def tool_call(outcome="ok", at=0, took=840, tool="t-invoice"):
     }
 
 
+def waits(p95):
+    """The waiting times of one conversation; a stored one has no p99."""
+    timed = {"turns": 3, "estimated": 0, "p50Ms": 900, "p95Ms": p95}
+    return {"audible": timed, "reply": None}
+
+
 def record(number, minutes=5, now=NOW, **values):
     """One conversation; its counters count what it holds unless a test sets them."""
     result = {
@@ -133,13 +139,16 @@ def fixture_conversations(now, revision):
         "handovers": [handover("agent-routing"), handover("agent-alpha")],
         "firstCommunityId": "community-alpha",
         "toolCalls": [],
+        "latency": waits(1900),
     }
     rows = [record(n, minutes=2 + n, now=now, **values) for n in range(60)]
     rows[0] |= {"status": "active", "channels": ["text"]}
+    rows[0]["latency"] = {"audible": None, "reply": None}
     rows[0].pop("outcome")
     rows[0].pop("lengthSeconds")
     rows[1] |= {
         "outcome": "tool_timeout",
+        "latency": waits(2600),
         "currentAgentId": "agent-routing",
         "handovers": [
             handover("agent-routing", at=4000, fromAgentId="agent-welcome"),

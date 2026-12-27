@@ -475,6 +475,13 @@ for this check.
 The int deployment maintainer owns the rollback. Use the configuration from the last known-good int deployment
 to identify the image for each app; do not assume that a tag exists in both namespaces.
 
+**Limit for the management app:** Once the evaluation setting (`CALLER_EVALUATION_STORAGE`) has been switched on
+in an environment ([#273](https://github.com/PerfectThymeTech/allegro/issues/273)), only go back to a management
+image that has the [check of socket events](../security.md#malformed-socket-events). An older image can write
+pieces of a file that someone is importing to the log, even if the setting is off again. To see whether an image
+has the check, search `code/management/management_app/reflex_security.py` for `reflex_event_refused` in the commit
+that the image was built from. Until the setting has been switched on once, every earlier image is safe.
+
 1. Select the complete image reference (repository and tag or digest) independently for each app:
    - **If the target is available under the new path**, select the app's organization repository from the address
      table above and the target tag or digest. Select that repository even if an earlier rollback left the app

@@ -688,8 +688,10 @@ def test_management_pytest_summary_excludes_parameter_ids_and_failure_text(gener
         "value = os.environ['SYNTHETIC_SETTING']\n"
         "@pytest.mark.parametrize('setting', [value], ids=[value])\n"
         "def test_hidden(setting):\n"
+        "    def check():\n"
+        "        assert False, setting\n"
         "    print(setting)\n"
-        "    assert False, setting\n"
+        "    check()\n"
         "def test_unknown():\n"
         "    raise type('PrivateValue', (Exception,), {})(value)\n"
     )
@@ -734,8 +736,9 @@ def test_management_pytest_summary_excludes_parameter_ids_and_failure_text(gener
             "function": "test_hidden",
             "outcome": "failed",
             "exception": "AssertionError",
+            "line": 8,
         },
-        {"path": path, "function": "test_unknown", "outcome": "failed"},
+        {"path": path, "function": "test_unknown", "outcome": "failed", "line": 10},
     ]
 
 
@@ -763,6 +766,24 @@ def test_pytest_summary_validates_indexed_definitions_and_bounds_rows(generation
     row = valid | {"exception": "Error: sensitive", "extra": "sensitive"}
     output.feed((json.dumps({"pytest_failure": row}).encode() + b"\n") * 20)
     assert json.loads(ci.pytest_summary(output)) == [valid] * 8
+
+
+@pytest.mark.parametrize(
+    ("line", "kept"),
+    [(1, True), (99999, True)]
+    + [(line, False) for line in (0, -1, 100000, True, 7.0, "7", "sensitive", [7], None)],
+)
+def test_pytest_summary_keeps_only_a_plain_line_number(generation, line, kept):
+    ci, _ = generation
+    path = "code/management/tests/test_examples.py"
+    test = ci.ROOT / path
+    test.parent.mkdir()
+    test.write_text("def test_example(): pass\n")
+    subprocess.run(["git", "add", path], cwd=ci.ROOT, check=True)
+    valid = {"path": path, "function": "test_example", "outcome": "failed"}
+    output = ci.ChildOutput()
+    output.feed(json.dumps({"pytest_failure": valid | {"line": line}}).encode() + b"\n")
+    assert json.loads(ci.pytest_summary(output)) == [valid | {"line": line} if kept else valid]
 
 
 def test_nested_generation_uses_the_outer_fallback_lock(generation, monkeypatch):

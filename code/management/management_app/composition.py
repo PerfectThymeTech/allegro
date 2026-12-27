@@ -43,6 +43,7 @@ from management_app.adapters.draft_reader import DraftReader
 from management_app.adapters.draft_repository import DraftRepository
 from management_app.adapters.evaluation_run_store import EvaluationRunStore
 from management_app.adapters.evaluation_store import EvaluationStore
+from management_app.adapters.judge_client import JudgeClient, JudgePermits
 from management_app.adapters.mcp import McpTransport
 from management_app.adapters.notification_store import NotificationStore
 from management_app.adapters.public_tools import (
@@ -57,6 +58,7 @@ from management_app.adapters.runtime_status_client import RuntimeStatusClient
 from management_app.adapters.test_session_client import TestSessionClient, WorkloadCredential
 from management_app.adapters.text_relay import ActiveRevision, send_turn
 from management_app.api.agent_history import create_router as agent_history_router
+from management_app.api.agent_tools import create_router as agent_tools_router
 from management_app.api.capabilities import create_router as capability_router
 from management_app.api.configuration import create_router as configuration_router
 from management_app.api.draft_review import create_router as draft_review_router
@@ -95,6 +97,7 @@ from management_app.services.draft_review import DraftReview
 from management_app.services.drafts import DraftService
 from management_app.services.evaluation import EvaluationService
 from management_app.services.evaluation_runs import EvaluationRuns, EvaluationTask
+from management_app.services.judging import Judging, JudgingTask
 from management_app.services.notifications import Notifications, Sender
 from management_app.services.overview_kpis import OverviewKpis
 from management_app.services.overview_traffic import OverviewTraffic
@@ -394,7 +397,9 @@ class ManagedStartup:
         self.expiry: Expiry | None = None
         self.sweep: asyncio.Task[None] | None = None
         self.evaluation: EvaluationTask | None = None
+        self.judging: JudgingTask | None = None
         self.evaluating: asyncio.Task[None] | None = None
+        self.scoring: asyncio.Task[None] | None = None
         self.notifications: Notifications | None = None
 
     async def require(self, settings: Settings, *, deadline: float | None = None) -> None:
@@ -410,13 +415,15 @@ class ManagedStartup:
             self.sweep = asyncio.create_task(self.expiry.run(), name="recording-expiry")
         if deadline is None and self.evaluation and self.evaluating is None:
             self.evaluating = asyncio.create_task(self.evaluation.run(), name="evaluation-runs")
+        if deadline is None and self.judging and self.scoring is None:
+            self.scoring = asyncio.create_task(self.judging.run(), name="evaluation-judging")
 
     async def shutdown(self) -> None:
         if not self.closed:
             self.closed = True
             try:
                 async with asyncio.timeout(10):
-                    tasks = [task for task in (self.sweep, self.evaluating) if task]
+                    tasks = [task for task in (self.sweep, self.evaluating, self.scoring) if task]
                     for task in tasks:
                         task.cancel()
                     await asyncio.gather(*tasks, return_exceptions=True)
@@ -625,6 +632,9 @@ async def compose_management(
                 api.include_router(
                     agent_history_router(repository=repository, identity=identity, audit=audit)
                 )
+                api.include_router(
+                    agent_tools_router(repository=repository, identity=identity, audit=audit)
+                )
                 api.include_router(voice_samples_router(identity=identity, audit=audit))
             api.include_router(
                 runtime_router(
@@ -673,7 +683,11 @@ async def compose_management(
                 )
             )
             editor = EditorServices(
-                api=api, guard=ReflexEventGuard(identity=identity), reviewed=resolved.reviewed
+                api=api,
+                guard=ReflexEventGuard(identity=identity),
+                reviewed=resolved.reviewed,
+                v2=registry.v2,
+                destinations=frozenset(resolved.destinations),
             )
             if registry.v2:
                 api.state.overview_services = OverviewServices(
@@ -779,6 +793,26 @@ async def compose_management(
                     audience=request.tests.permit_audience,
                     tenant_id=request.policy.tenant_id,
                 )
+                api.state.judging = Judging(
+                    api.state.evaluation_runs,
+                    JudgeClient(
+                        origin=urlsplit(request.tests.runtime_endpoint).netloc,
+                        audience=request.tests.runtime_audience,
+                        credential=resolved.tests.credential,
+                        permits=JudgePermits(
+                            issuer=request.tests.issuer,
+                            audience=request.tests.permit_audience,
+                            tenant_id=request.policy.tenant_id,
+                            key_id=signer.key_id,
+                            signing_key=resolved.tests.signing_key,
+                            utc_now=lambda: datetime.now(UTC),
+                        ),
+                        transport=resolved.tests.transport,
+                    ),
+                    repository.read_revision,
+                    api.state.evaluation.checked,
+                )
+                startup.judging = JudgingTask(api.state.judging)
             if resolved.recordings is not None:
                 resolved.recordings.metrics = metrics
                 startup.expiry = Expiry(resolved.recordings, telemetry)

@@ -43,7 +43,7 @@ def _check_latency(section: Locator):
     percentiles = section.get_by_role("list", name="Latency percentiles")
     expect(section.get_by_text("Marker shows the 2.0 s target")).to_be_visible()
     expect(percentiles.get_by_role("listitem")).to_have_text(
-        ["p50 1.2 s", "p95 1.9 s", "p99 2.6 s · over target"]
+        ["p50 1.2 s", "p95 1.9 s", "p99 2.6 s · above target"]
     )
     for drawing, value in zip(
         percentiles.locator('[aria-hidden="true"]').all(), (1.2, 1.9, 2.6), strict=True

@@ -141,6 +141,34 @@ a linked dataset's ID, and nothing else, until sign-in is done. The navigation s
 datasets that the app read last, and no number before the first read. Without the evaluation
 setting, the page says that datasets aren't set up.
 
+The import of text cases has three files of its own. `components/datasets_import.py` shows the
+button and the dialog and sends the file, `state/datasets_import.py` collects and saves it, and
+`services/evaluation_import.py` checks it with the rules of saving and knows nothing about the page.
+A message of the page's connection holds at most 1,000,000 characters, so the file is sent in pieces
+of 240,000 bytes in base64. Its content is only kept in the memory of the page's session, until the
+dialog closes.
+
+```mermaid
+sequenceDiagram
+    participant B as Browser
+    participant G as Event guard
+    participant S as Datasets state
+    participant C as Import check
+    participant E as Evaluation Module
+    B->>B: Refuse more than 1 MB
+    loop Each piece of the file
+        B->>G: Piece
+        G->>S: Only a known event with fitting values
+        S->>S: Check session, editor role and size, then decode
+    end
+    S->>C: Lines and the dataset's latest version
+    C-->>S: Good cases, problems and warnings
+    S-->>B: Result by line
+    B->>S: Confirm
+    S->>E: Save all good cases as one version
+    E-->>S: New version, or a conflict that starts the check again
+```
+
 Channels plays voice samples from `GET /v2/voices/{voice}/sample` (`api/voice_samples.py`), which
 also needs editor access and exists only in v2. The clips are the files
 `management_app/voice_samples/<voice ID>.wav`. A voice without a file gets the same 404 as an
@@ -293,7 +321,9 @@ console, and on closing or reloading the tab. When a dialog closes, the focus re
 control that opened it, or to **New judge** after that control is gone.
 
 A save or an archive can be stored although its answer never arrives. The page then reads the judge
-once more. If the change is there, it is reported as stored, with its record still pending.
+once more. If the change is there and comes from this editor, it is reported as stored, with its
+record still pending. The server compares the author, so no user ID reaches the page. The same
+change by someone else counts as a conflict.
 Otherwise the page says that it couldn't be confirmed, keeps the typed text and offers **Load
 current version**. It never sends the change again by itself.
 
@@ -304,6 +334,10 @@ is described by that explanation, and the evaluation module refuses the save. Th
 threshold are part of the judge, so changing them also stores a version. Judges only store this
 rule; nothing computes it yet.
 
+A **Tool use** judge passes when only assigned tools that read data were called and no call failed.
+With **Failed calls count as a fail** off, failed calls don't matter. The switch is on for new and
+existing judges.
+
 **New judge** asks for a type and a name and opens an advisory judge. While there are no judges,
 **Add starter set** adds Task success, Correct handover, Tool use, Grounded answer, and Privacy and
 policy, one after the other. If it stops halfway, the added ones stay, and the page names the rest
@@ -311,6 +345,14 @@ and offers **Add the missing ones**. A new judge keeps its ID while its dialog i
 one until it is added, so a retry can't add it twice. A judge that asks a model stores the
 name of the text model that the agents use, read from the Status answer. Without that name neither
 such a judge nor the starter set is added. There can be 50 judges.
+
+**Try it** beside the editor judges one of the 50 newest finished test conversations with what is
+in the editor now, saved or not. Only editors see it. The answer is Pass, Fail, Unsure, a score,
+Not applicable or Error, with the turn and one sentence. It isn't stored or logged, and it
+disappears when the judge or the conversation changes. **Unsaved** shows that the judge isn't
+stored like this yet. An editor can try 10 times a minute, and a try ends after 65 seconds at the
+latest. `state/judge_try.py` holds the card; the [judging service](architecture.md#evaluation-module) asks the
+runtime.
 
 **Archive** in the judge's menu removes it from the list and the count after a question. It can't be
 undone, and simulated callers may still use the judge. Its versions stay stored.
@@ -406,10 +448,28 @@ and refresh together with the two cards above:
   read of conversations. It looks up the published names on the server and checks the role before
   and after the lookup. `state/overview_traffic.py` checks it once more before it shows a result.
   Only counts, shares and community names reach the browser.
-- When loads overlap, only the newest one may write, in all four cards. If a refresh takes the
+- When loads overlap, only the newest one may write, in all these cards. If a refresh takes the
   chart away while **Show data** has the focus, the focus moves to the card.
 - If the totals can't be read, the cards show **Traffic data unavailable** and **Routing data
   unavailable** with **Retry**. If only the names can't be read, the chart stays.
+
+**Audible latency, p95** (`components/audible_latency.py`) shows how long callers wait from the end
+of their sentence to the first audio of the answer. It uses the same range and the same read:
+
+- It covers all timed voice turns of the conversations that started in the period. The runtime
+  calculates the percentiles for the whole period; the console never averages them.
+- p50, p95 and p99 are compared with the target of 2.0 seconds, `VOICE_ANSWER_TARGET_SECONDS` in
+  `targets.py`. Only a longer wait is marked, by color and with "above target". The same target
+  marks **Audible p95** on [Conversations](#conversations).
+- The card needs at least 20 voice turns, and p99 at least 100. With fewer turns, a percentile is
+  little more than the slowest single answer. The change needs 20 voice turns in the earlier period
+  too; otherwise the card says **No earlier data**.
+- The values are at most 10 percent off between 0.1 and 60 seconds. They describe the measured
+  calls and don't prove any capacity.
+- `services/audible_latency.py` judges and rounds the values on the server. The number of voice
+  turns stays there.
+- If the read fails, or the runtime sends no waiting times, the card shows **Latency data
+  unavailable** with **Retry**. In the second case the other cards keep their figures.
 
 Overview leaves out the service hosts, the check time of a model that answers and the last success
 of an unreachable conversation service. Editors find these details in the Service section of
@@ -430,6 +490,12 @@ arguments or results, or who called. Times are in UTC.
 - **Path** shows the last two agents. Welcome and Goodbye appear only when nobody else took part.
   All agents are in the tooltip and for a screen reader. Names come from the revision that the
   conversation started with; a name that can't be found shows as "Unknown agent".
+- **Audible p95** is how long the caller waited at most in 95 percent of the timed voice turns of
+  this conversation, from the end of the caller's speech to the first audio of the answer. It
+  needs no minimum number of turns, and a running conversation shows its value so far. A value
+  above the target of 2.0 seconds (`targets.py`) is colored and says "above target". The target is
+  compared with the unrounded value, so 2.001 seconds shows as "2.0 s above target". Text
+  conversations and those without a timed turn show "—".
 - **A selected row** shows its timeline in the panel beside the table, or below it when the
   content is narrow. Select by click, or with the arrow keys and Enter; the focus stays in the
   table. The panel shows start, length, channel, p50, p95, interruptions and tool calls, then every
@@ -446,10 +512,12 @@ arguments or results, or who called. Times are in UTC.
 - "No conversations yet" appears only when the last 30 days hold none.
 
 `state/conversations.py` reads the conversation records and the agents' names on the server and
-checks the role on every read; `pages/conversations.py` shows them. `state/conversation_panel.py`
-reads the last selected row and drops a late answer, `state/conversation_timeline.py` turns its
-record into entries, and `components/conversation_panel.py` draws them. The browser gets only what
-the panel shows. The page adds no HTTP endpoint.
+checks the role on every read, for the rows again right before they are shown;
+`pages/conversations.py` shows them, with **Audible p95** from `components/audible_column.py` and
+`services/audible_latency.py`. `state/conversation_panel.py` reads the last selected row and drops a
+late answer, `state/conversation_timeline.py` turns its record into entries, and
+`components/conversation_panel.py` draws them. The browser gets only what the panel shows. The page
+adds no HTTP endpoint.
 See also [who may see what](security.md).
 
 ### Activation
@@ -661,7 +729,7 @@ as invalid data: show a safe error, not the input, a clamped value or fabricated
 | `stacked_area`, `legend` | At least two time labels and two `(name, tone, counts)` series with one nonnegative integer per time. Supply `title`, `subtitle` and an image `summary` including the combined peak. The header legend takes the two `(name, tone)` pairs in lower/total line order (solid/dashed). The marker shows the first maximum sum unless `peak_index` selects another tied maximum. |
 | `area_plot` | The same chart and table without the card, for values in page state. The server prepares them with `area` in `services/area_points.py`, which `stacked_area` uses too. Supply the `(name, tone)` pairs, `title` and the image `summary`, and place `legend` in the card. |
 | `percentage_bars` | A group `name` and independent `Share(label, percent, tone, warning)` rows in 0–100. Give `warn` rows visible warning text. Shares are not renormalised. A state variable instead of rows holds `label`, `percent` and `muted`, which draws a row in the neutral tone. |
-| `percentile_meters` | A group `name`, `(label, value)` pairs, a positive `target` and shared `unit`. The meter and marker use the same scale. Only values strictly above target say “over target”. |
+| `percentile_meters` | A group `name`, `(label, value)` pairs, a positive `target` and shared `unit`. The meter and marker use the same scale. Only values strictly above target say “above target”. A state variable instead of pairs holds rows with the finished `text`, the `percent` of the bar and `above`, and `marker` gives the position of the target; the server then judges and scales the values, and a row without one has `percent` 0. |
 | `heatmap` | A table `name`, row labels, `(label, tone)` columns and a rectangular grid of nonnegative integer counts. Zero has a dashed outline and “No cases yet” as tooltip and accessible text. Rows and counts can both be state variables instead; that state then keeps the grid rectangular. |
 | `confusion_matrix` | A table `name`, two judge rows and two people columns in matching outcome order, plus 2×2 counts. Diagonal cells say “agree”; other cells say “disagree”. |
 | `waterfall` | Ordered `WaterfallStep(label, start, duration, tone, nested)` intervals, `total_label`, positive `elapsed` and `unit`. Intervals must fit within elapsed time. Overlaps and zero durations are valid; nested work is labelled and indented, not added to elapsed time. |
@@ -977,7 +1045,8 @@ the middle and keeps the zoom. A card that shows at least a part of itself stays
 #### Layout and focus
 
 The page fills the window without scrolling. From 960 px the inspector stays beside the canvas;
-below that it is a drawer that opens for a selection or with **Tools**. The drawer takes
+below that it is a drawer that opens for a selection, and **Tools** in the studio bar opens the
+dialog for tools and connections. The drawer takes
 the focus and pauses interaction with the canvas and outline, while the studio bar remains
 available. Esc or **Close inspector** returns focus to the control that opened the drawer. Every
 group and card is focusable, and Enter or Space opens its settings.
@@ -1033,8 +1102,11 @@ Only the v2 shell uses `pages/studio_inspector/`; the legacy page keeps its form
 | `__init__.py` | Header, tabs and bottom line for agents and communities |
 | `instructions.py`, `handovers.py`, `tools.py`, `history.py` | One agent tab each, so that a tab can be replaced on its own |
 | `community.py` | The community tabs |
+| `manage_tools.py` | The dialog with the unchanged Tools section of `pages/tools.py` |
 | `state/inspector.py` | Open tabs, header text and labels |
 | `state/agent_history.py` | The history rows of the selected agent |
+| `state/agent_tools.py` | The tool rows of the selected agent and their edits |
+| `services/agent_tools.py` | The state of a tool, by the rules that `CapabilityPolicy` applies to a call |
 
 The controls call the actions of the configuration editor, and the rules stay in
 `services/graph_view.py`. `services/handover_rows.py` decides which handovers an agent has, why, and
@@ -1065,6 +1137,16 @@ handovers. Each call checks editor access and returns up to ten revision numbers
 names, never prompt text or account IDs; pass its `next` as `before` for older ones. If a revision
 is missing, it answers 503 instead of a partial history. See the
 [contract](../specs/150-studio-inspector-tabs/contracts/agent-history.md).
+
+`GET /v2/agents/{id}/blocked-tools` (`api/agent_tools.py`) is read-only too, and only the v2 shell
+mounts it. It returns what the permission record blocks: the identifiers of tools and connections,
+which are blocked for every agent, and the blocked actions of this agent. Each call checks editor
+access. If the record can't be read, it answers 503 and the tab shows **State unknown**. See the
+[contract](../specs/165-studio-tools-tab/contracts/blocked-tools.md).
+
+The composition sets `EditorServices.v2` for the v2 shell. Only then must input
+constraints be a valid JSON Schema, and only then does a tool that left the reviewed catalog still
+show. The legacy page runs without it and behaves as before.
 
 ## Settings Page
 

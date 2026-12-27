@@ -139,6 +139,25 @@ class _BoundedTransport(httpx2.AsyncBaseTransport):
         await self._delegate.aclose()
 
 
+def bounded_client(
+    endpoint: str, token: str, transport: httpx2.AsyncBaseTransport | None, seconds: float
+) -> AsyncOpenAI:
+    http = httpx2.AsyncClient(
+        transport=_BoundedTransport(transport),
+        verify=True,
+        trust_env=False,
+        follow_redirects=False,
+        timeout=httpx2.Timeout(seconds),
+    )
+    return AsyncOpenAI(
+        api_key=token,
+        base_url=endpoint + "/openai/v1/",
+        max_retries=0,
+        http_client=http,
+        timeout=seconds,
+    )
+
+
 def quiet_model_diagnostics() -> None:
     set_tracing_disabled(True)
     for name in tuple(logging.Logger.manager.loggerDict):
@@ -685,20 +704,7 @@ class FoundryTextAdapter:
 
     def _client(self, token: str) -> AsyncOpenAI:
         # The request may run in the background up to the cap, so the client timeout is the cap.
-        http = httpx2.AsyncClient(
-            transport=_BoundedTransport(self._transport),
-            verify=True,
-            trust_env=False,
-            follow_redirects=False,
-            timeout=httpx2.Timeout(self._request_cap),
-        )
-        client = AsyncOpenAI(
-            api_key=token,
-            base_url=self.endpoint + "/openai/v1/",
-            max_retries=0,
-            http_client=http,
-            timeout=self._request_cap,
-        )
+        client = bounded_client(self.endpoint, token, self._transport, self._request_cap)
         self._clients.add(client)
         return client
 

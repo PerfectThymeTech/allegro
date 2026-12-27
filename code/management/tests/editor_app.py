@@ -37,6 +37,7 @@ from management_app.adapters.notification_store import NotificationStore
 from management_app.adapters.test_session_client import TestSessionClient, direct_socket
 from management_app.adapters.text_relay import ActiveRevision
 from management_app.api.agent_history import create_router as agent_history_router
+from management_app.api.agent_tools import create_router as agent_tools_router
 from management_app.api.configuration import create_router
 from management_app.api.notifications import create_router as notifications_router
 from management_app.api.releases import create_router as releases_router
@@ -48,6 +49,7 @@ from management_app.api.voice_samples import create_router as voice_samples_rout
 from management_app.health import create_health_api
 from management_app.management_app import create_app, editor_asgi
 from management_app.models.capabilities import ApprovedCapabilities
+from management_app.models.judging import Finding
 from management_app.observability import Telemetry
 from management_app.page_registry import RELEASE, V2, Badge
 from management_app.reflex_security import ReflexEventGuard
@@ -66,6 +68,7 @@ from management_app.services.audit import AuditService
 from management_app.services.configuration_publication import runtime_projection
 from management_app.services.configuration_validation import ConfigurationValidator
 from management_app.services.evaluation import Actor, EvaluationService
+from management_app.services.judging import Choice
 from management_app.services.notifications import Notifications
 from management_app.services.overview_kpis import OverviewKpis
 from management_app.services.overview_traffic import OverviewTraffic
@@ -207,7 +210,18 @@ def fixture_roles(value: str) -> list[str]:
 
 
 sessions = SessionStore(policy=policy)
-reviewed = ApprovedCapabilities.from_reviewed(capability_graph_document())
+catalog = capability_graph_document()
+catalog["tools"] += [
+    {**catalog["tools"][0], "toolId": "tool-remote", "name": "Remote"}
+    | {"mcpConnectionId": "connection-two"},
+    {**catalog["tools"][0], "toolId": "tool-records", "name": "Records", "mcpConnectionId": None},
+]
+catalog["mcpConnections"].append(
+    {**catalog["mcpConnections"][0], "connectionId": "connection-two", "name": "Second connection"}
+)
+reviewed = ApprovedCapabilities.from_reviewed(
+    catalog, direct_actions={"tool-records": [f"record-{number}" for number in range(128)]}
+)
 identity = IdentityService(
     policy=policy, verifier=TokenVerifier(policy=policy, keys=FixtureKeys()), sessions=sessions
 )
@@ -286,6 +300,7 @@ else:
         )
     )
 test_telemetry = Telemetry("management", "local", registry=registry)
+api.state.telemetry = test_telemetry
 api.include_router(
     create_auth_router(
         identity=identity,
@@ -316,6 +331,13 @@ if registry.v2:
     )
     api.include_router(
         agent_history_router(
+            repository=repository,
+            identity=identity,
+            audit=AuditService(repository=LocalAuditRepository()),
+        )
+    )
+    api.include_router(
+        agent_tools_router(
             repository=repository,
             identity=identity,
             audit=AuditService(repository=LocalAuditRepository()),
@@ -379,6 +401,7 @@ async def fixture_fault(
     nothing: bool = False,
     unrouted: bool = False,
     incomplete: bool = False,
+    no_waits: bool = False,
 ):
     known = {
         "/v2/configuration",
@@ -396,7 +419,7 @@ async def fixture_fault(
         or not 0 <= delay <= 12
     ):
         raise HTTPException(400, "unknown_fixture_fault")
-    if delay == 0 and not any((fail, nothing, unrouted, incomplete)):
+    if delay == 0 and not any((fail, nothing, unrouted, incomplete, no_waits)):
         faults.pop(path, None)
     else:
         faults[path] = {
@@ -405,6 +428,7 @@ async def fixture_fault(
             "nothing": float(nothing),
             "unrouted": float(unrouted),
             "incomplete": float(incomplete),
+            "no_waits": float(no_waits),
         }
     return {"faults": faults}
 
@@ -418,12 +442,28 @@ JUDGE_IDS = [f"judge-{number:032x}" for number in (1, 2, 3)]
 SOMEONE = Actor("made-up-key", "Made-up Editor", editor=True, tester=False)
 
 
+class JudgingDouble:
+    """Two finished conversations, or none, and a verdict that quotes what it was asked."""
+
+    def __init__(self, found: bool) -> None:
+        self.found = found
+
+    async def conversations(self, _actor):
+        found = [Choice(3, 0, "Made-up lost card"), Choice(2, 0, "Made-up new address")]
+        return found if self.found else []
+
+    async def attempt(self, _actor, run, _item, judge):
+        reason = f"Run {run} was judged with: {judge['rubric']}"
+        return Finding(outcome="unsure", turn=2, reason=reason), 2.4
+
+
 @api.get("/_test/judges/{mode}")
 async def fixture_judges(mode: str):
     """Made-up judges in memory: none set up, an empty library, three judges, or a change."""
     if mode in {"empty", "some"}:
         control = ControlDouble()
         api.state.evaluation_control = control
+        api.state.judging = JudgingDouble(mode == "some")
         api.state.evaluation = EvaluationService(
             EvaluationStore(control, AuditDouble()), validator.detector
         )
@@ -617,6 +657,13 @@ if registry.v2:
     # `running` conversations of the last hour started after the rows above.
     kpi_clock = {"passed": 0.0, "reads": 0, "running": 0}
 
+    # Timed turns, p50, p95 and p99 in ms, for the period and for the one before it.
+    kpi_waits = {
+        "5m": ((40, 1300, 2200, 2900), (35, 1200, 1900, 2600)),
+        "hour": ((230, 1200, 1900, 2600), (210, 1300, 2200, 2900)),
+        "day": ((900, 1400, 2300, 3100), (12, 1200, 1900, 2600)),
+    }
+
     async def overview_counts(params):
         kpi_clock["reads"] += 1
         fault = faults.get("overview-kpis", {})
@@ -630,7 +677,14 @@ if registry.v2:
             current = [*current, (kpi_clock["running"],)]
         # Only the current period of a range reaches up to now.
         ends_now = datetime.fromisoformat(params["to"]) == NOON
-        return with_routes(answer(params, *(current if ends_now else [earlier])))
+        found = with_routes(answer(params, *(current if ends_now else [earlier])))
+        totals = found["totals"]
+        totals["byChannel"] = {"voice": totals["total"]} if totals["total"] else {}
+        if not fault.get("no_waits"):
+            names = ("turns", "p50Ms", "p95Ms", "p99Ms")
+            waits = dict(zip(names, kpi_waits[params["bucket"]][not ends_now], strict=True))
+            totals["latency"] = {"audible": waits | {"estimated": 0} if totals["total"] else None}
+        return found
 
     def with_routes(found):
         """A third of each interval is text. A removed community got what the others leave."""
@@ -922,7 +976,15 @@ async def fixture_login(
 
 
 app = create_app(
-    settings, editor=EditorServices(api=api, guard=guard, reviewed=reviewed), registry=registry
+    settings,
+    editor=EditorServices(
+        api=api,
+        guard=guard,
+        reviewed=reviewed,
+        v2=registry.v2,
+        destinations=frozenset({"fixture-public-endpoint"}),
+    ),
+    registry=registry,
 )
 app.add_page(gallery, route="/gallery", title="Component gallery | Allegro")
 

@@ -537,7 +537,7 @@ def test_lab_session_facts_are_copied_and_stay_after_the_end(browser, lab_host):
         message.fill("First")
         message.press("Enter")
         expect(page.locator("#test-messages")).to_contain_text("Synthetic shared reply")
-        expect(panel).to_contain_text("The conversation is kept for 30 days")
+        expect(panel).to_contain_text("The conversation is kept for at most 30 days")
         for name in ("revision", "conversation"):
             page.get_by_role("button", name=f"Copy {name} id").press("Enter")
             expect(toast).to_have_text(f"{name.capitalize()} id copied")

@@ -57,6 +57,12 @@ def panel(page: Page):
     return page.get_by_role("region", name="Selected conversation", exact=True)
 
 
+def audible(page: Page, index: int):
+    headings = page.get_by_role("grid", name="Conversations").get_by_role("columnheader")
+    column = headings.all_text_contents().index("Audible p95")
+    return rows(page).nth(index).locator("td").nth(column)
+
+
 def test_a_tester_looks_back_and_recovers_from_failed_reads(browser: Browser, host):
     context, page = signed_in(browser, host, roles="tester", target=PATH)
     try:
@@ -143,7 +149,7 @@ def test_a_click_shows_the_order_of_events_beside_the_table(browser: Browser, ho
             ]
         )
         expect(panel(page).get_by_role("heading")).to_have_text(re.compile("· 3 min 12 s$"))
-        table = page.get_by_role("grid", name="Conversations").bounding_box()
+        table = page.get_by_role("region", name="Conversations data", exact=True).bounding_box()
         assert panel(page).bounding_box()["x"] >= table["x"] + table["width"]
         rows(page).nth(40).click()
         expect(rows(page).nth(40)).to_have_attribute("aria-selected", "true")
@@ -234,6 +240,8 @@ def test_an_editor_finds_conversations_with_the_keyboard(browser: Browser, host,
         choose(page, "Time", "Last 7 days")
         expect(rows(page)).to_have_count(1)
         expect(rows(page)).to_contain_text("Tool timeout")
+        expect(audible(page, 0)).to_have_text("2.6 s above target")
+        check_axe(page)
 
         page.get_by_role("link", name="Releases", exact=True).press("Enter")
         expect(page.get_by_role("heading", name="Releases", exact=True)).to_be_visible()
@@ -259,6 +267,8 @@ def test_an_editor_finds_conversations_with_the_keyboard(browser: Browser, host,
         expect(rows(page)).to_have_count(50)
         expect(search).to_have_value("")
         expect(page.get_by_role("combobox", name="Time: Last 30 days")).to_be_visible()
+        for index, shown in enumerate(("—", "2.6 s above target", "1.9 s")):
+            expect(audible(page, index)).to_have_text(shown)
         assert page.evaluate("document.documentElement.scrollWidth") <= 320
 
         tab_to(page, search, limit=100)

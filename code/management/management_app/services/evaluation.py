@@ -134,15 +134,20 @@ class EvaluationService:
         # The item limits and a caller's judges span several documents.
         self._changes = asyncio.Lock()
 
+    def check(
+        self, actor: Actor, kind: Kind, item_id: str, content: object, expected_version: int
+    ) -> None:
+        """Refuse content that `save` would refuse, without reading or storing anything."""
+        self._require_editor(actor)
+        parsed = self.checked(kind, content)
+        self._next_version(actor, kind, item_id, parsed, expected_version).check_size()
+
     async def save(
         self, actor: Actor, kind: Kind, item_id: str, content: object, expected_version: int
     ) -> Change:
         """Store the next version; `expected_version` 0 creates the item."""
         self._require_editor(actor)
-        parsed = self._checked(kind, content)
-        # Only new versions are refused, so a stored one always stays readable.
-        if isinstance(parsed, ModelJudge) and parsed.gate:
-            raise EvaluationRefused("invalid", (("gate", "unchecked"),))
+        parsed = self.checked(kind, content)
         async with self._changes:
             if expected_version == 0 and _fits(kind, item_id):
                 if await self._store.item(item_id) is not None:
@@ -153,18 +158,7 @@ class EvaluationService:
                 if current.archived:
                     raise EvaluationRefused("archived")
                 self._require_current_version(current, expected_version)
-            moment, number = self._clock(), expected_version + 1
-            version = Version(
-                id=f"{item_id}-v{number}",
-                kind=kind,
-                item_id=item_id,
-                version=number,
-                created_at=moment,
-                created_by=actor.key,
-                created_by_name=actor.name,
-                cases=case_count(parsed),
-                content=parsed,
-            )
+            version = self._next_version(actor, kind, item_id, parsed, expected_version)
             version.check_size()
             if current is not None:
                 await self._require_audit(current)
@@ -175,9 +169,9 @@ class EvaluationService:
             item = Item(
                 id=item_id,
                 kind=kind,
-                latest_version=number,
+                latest_version=version.version,
                 archived=False,
-                changed_at=moment,
+                changed_at=version.created_at,
                 changed_by=actor.key,
                 changed_by_name=actor.name,
                 cases=version.cases,
@@ -242,6 +236,17 @@ class EvaluationService:
             raise EvaluationRefused("not_found")
         return FullVersion(_view(item), _version_view(found), dump(found.content))
 
+    async def wrote(
+        self, actor: Actor, kind: Kind, item_id: str, version: int, content: object
+    ) -> bool:
+        """Whether this version has this content and comes from this person."""
+        self._require_reader(actor)
+        await self._current(kind, item_id)
+        found = await self._store.version(item_id, version)
+        if found is None:
+            raise EvaluationRefused("not_found")
+        return found.created_by == actor.key and dump(found.content) == content
+
     @staticmethod
     def _require_reader(actor: Actor) -> None:
         if not (actor.editor or actor.tester):
@@ -252,8 +257,12 @@ class EvaluationService:
         if not actor.editor:
             raise EvaluationRefused("forbidden")
 
-    def _checked(self, kind: Kind, content: object) -> Content:
+    def checked(self, kind: Kind, content: object) -> Content:
+        """The content, if it can be saved."""
         parsed = parse(kind, content)
+        # Only new versions are refused, so a stored one always stays readable.
+        if isinstance(parsed, ModelJudge) and parsed.gate:
+            raise EvaluationRefused("invalid", (("gate", "unchecked"),))
         document = dump(parsed)
         if len(encoded(document)) > VERSION_BYTES:
             # Only the cases of a dataset can add up to this size.
@@ -264,6 +273,22 @@ class EvaluationService:
         if secrets:
             raise EvaluationRefused("invalid", secrets)
         return parsed
+
+    def _next_version(
+        self, actor: Actor, kind: Kind, item_id: str, content: Content, expected_version: int
+    ) -> Version:
+        number = expected_version + 1
+        return Version(
+            id=f"{item_id}-v{number}",
+            kind=kind,
+            item_id=item_id,
+            version=number,
+            created_at=self._clock(),
+            created_by=actor.key,
+            created_by_name=actor.name,
+            cases=case_count(content),
+            content=content,
+        )
 
     async def _current(self, kind: Kind, item_id: str) -> tuple[Item, str]:
         found = await self._store.item(item_id) if _fits(kind, item_id) else None
