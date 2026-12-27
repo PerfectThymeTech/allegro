@@ -6,6 +6,7 @@ import reflex as rx
 
 from management_app.components.controls import chip
 from management_app.components.display import section_label
+from management_app.components.icons import icon
 from management_app.components.time_display import time_display
 from management_app.state.draft_review import DraftReviewState
 from management_app.theme import var
@@ -21,15 +22,24 @@ def approval_status() -> rx.Component:
             rx.el.div(
                 rx.match(
                     approval["state"],
-                    ("requested", chip(title, variant="warn")),
-                    ("approved", chip(title, variant="ok")),
-                    ("rejected", chip(title, variant="danger")),
-                    ("ended", chip(title, variant="warn")),
-                    chip(title),
+                    ("requested", chip(title, variant="warn", icon="i-clock")),
+                    ("approved", chip(title, variant="ok", icon="i-check")),
+                    ("rejected", chip(title, variant="danger", icon="i-x")),
+                    ("ended", chip(title, variant="warn", icon="i-warn")),
+                    chip(title, icon="i-minus"),
                 ),
                 rx.cond(
                     approval["who"] != "",
                     rx.el.span(approval["who"], overflow_wrap="anywhere"),
+                    # Only the owner can ask, so an open request is the author's.
+                    rx.cond(
+                        (approval["state"] == "requested") & ~cast(Any, DraftReviewState.own),
+                        rx.el.span(
+                            "Asked by ",
+                            cast(Any, DraftReviewState.draft)["author"].to(str),
+                            overflow_wrap="anywhere",
+                        ),
+                    ),
                 ),
                 rx.cond(approval["at"] != "", time_display(approval["at"].to(str))),
                 display="flex",
@@ -63,7 +73,14 @@ def approval_section(request: rx.Component) -> rx.Component:
     return cast(
         rx.Component,
         rx.el.div(
-            section_label("Approval"),
+            rx.el.div(
+                rx.el.span(icon("i-shield", size=14), color=var("fg-muted"), display="flex"),
+                section_label("Approval"),
+                rx.cond(state != "free", chip("1 required", size="sm")),
+                display="flex",
+                align_items="center",
+                gap=var("sp-8"),
+            ),
             approval_status(),
             rx.cond(state != "free", request),
             role="group",

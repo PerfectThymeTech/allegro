@@ -69,6 +69,7 @@ def test_keyboard_journey_from_request_to_publish(browser: Browser, approval_hos
         review = approver.get_by_role("region", name="Approval", exact=True)
         approve = review.get_by_role("button", name="Approve", exact=True)
         expect(approve).to_be_visible()
+        expect(review).to_contain_text(USERS[0])
         expect(approver).not_to_have_url(re.compile("draft="))
         check_axe(approver)
         press(approver, review.get_by_role("button", name="Reject", exact=True))
