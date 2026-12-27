@@ -941,7 +941,8 @@ in collapsed communities.
 The toolbar at the bottom left of the canvas offers Show outline, Zoom out, the zoom level, Zoom in
 and Fit to screen. Each step changes the level by 10 percentage points between 20 and 200 percent. A
 button at its limit is marked as disabled but keeps the focus. Fit to screen never goes above 100
-percent. Esc in the outline closes it and returns the focus to its button.
+percent and keeps every card clear of the toolbar and the minimap, measured where they are on the
+page. A configuration that is too large for that even at 20 percent stays partly out of view. Esc in the outline closes it and returns the focus to its button.
 
 These keys work while the focus is on the canvas, one of its cards or the toolbar. They do nothing in
 a text field, elsewhere on the page, or together with Ctrl, Alt or Cmd:
@@ -969,8 +970,9 @@ keep the zoom. It is hidden from assistive technology and takes no focus, becaus
 the cards do the same with the keyboard. On a canvas below 600 × 420 px it is hidden. The legend
 scrolls in the height that the toolbar and the minimap leave, so none of the three covers another.
 
-When a card behind the toolbar or the minimap gets the keyboard focus, the canvas moves the card to
-the middle and keeps the zoom. A card that shows at least a part of itself stays where it is.
+Whatever gets the keyboard focus on the canvas is visible. A card that shows nothing of itself, or a
+button that isn't fully visible, moves to the middle, and the zoom stays. A card that shows at least
+a part of itself stays where it is. If an opened legend leaves too little room, it closes.
 
 #### Layout and focus
 

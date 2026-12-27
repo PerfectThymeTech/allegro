@@ -860,9 +860,8 @@ def test_a_covered_card_becomes_visible_with_the_keyboard_focus(studio: Page, co
 
     def reach_card() -> list[float]:
         before = placed(studio)
-        # The button of its community comes right before the card.
-        node(studio, "c-community-alpha").get_by_role("button", name="Collapse alpha").focus()
-        studio.keyboard.press("Tab")
+        # Not with Tab: the button of its community comes first and could move the canvas itself.
+        card.focus()
         expect(card).to_be_focused()
         return before
 
@@ -884,6 +883,79 @@ def test_a_covered_card_becomes_visible_with_the_keyboard_focus(studio: Page, co
     expect(card).to_have_attribute("aria-label", re.compile("selected$"))
     two_frames(studio)
     assert placed(studio) == before
+
+
+COVERS = [".studio-toolbar", ".studio-legend", ".studio-minimap .react-flow__minimap"]
+
+
+def shown_whole(item: Locator, covers: list[str]) -> bool:
+    """Whether the whole item is on the canvas and none of these parts covers any of it."""
+    return item.evaluate(
+        """(item, covers) => {
+            const canvas = item.closest(".studio-canvas"), area = canvas.getBoundingClientRect();
+            const box = item.getBoundingClientRect();
+            return box.left >= area.left && box.right <= area.right &&
+                box.top >= area.top && box.bottom <= area.bottom &&
+                covers.map(cover => canvas.querySelector(cover).getBoundingClientRect()).every(
+                    cover => !cover.width || box.left >= cover.right || box.right <= cover.left ||
+                        box.top >= cover.bottom || box.bottom <= cover.top); }""",
+        covers,
+    )
+
+
+def test_the_focused_button_and_all_cards_stay_clear_of_the_toolbar_and_the_minimap(studio: Page):
+    group = node(studio, "c-community-alpha")
+    button = group.get_by_role("button", name="Collapse alpha")
+    items = studio.locator(".react-flow__node")
+
+    def behind(cover: str, zoom: float) -> dict[str, float]:
+        """The position that puts the middle of the button behind the middle of the cover."""
+        left, top, now = placed(studio)
+        box, over = button.bounding_box(), studio.locator(cover).bounding_box()
+        area = studio.get_by_test_id("studio-canvas").bounding_box()
+        assert box and over and area
+        x = (box["x"] + box["width"] / 2 - area["x"] - left) / now
+        y = (box["y"] + box["height"] / 2 - area["y"] - top) / now
+        return {
+            "x": over["x"] + over["width"] / 2 - area["x"] - x * zoom,
+            "y": over["y"] + over["height"] / 2 - area["y"] - y * zoom,
+            "zoom": zoom,
+        }
+
+    def fit() -> None:
+        before = placed(studio)
+        tool(studio, "Fit to screen").press("Enter")
+        moved_from(studio, before)
+        for item in items.all():
+            assert shown_whole(item, [COVERS[0], COVERS[2]]), item.get_attribute("data-id")
+
+    def reach_button() -> None:
+        assert not shown_whole(button, COVERS)
+        before = placed(studio)
+        group.focus()
+        two_frames(studio)
+        studio.keyboard.press("Tab")
+        expect(button).to_be_focused()
+        assert moved_from(studio, before)[2] == before[2]
+        assert shown_whole(button, COVERS)
+
+    for zoom in (0.5, 1, 2):
+        return_to(studio, behind(COVERS[2], zoom))
+        expect(minimap(studio)).to_be_visible()
+        reach_button()
+    # So low that a fit above the toolbar alone puts the last card behind the minimap.
+    studio.set_viewport_size({"width": 1280, "height": 720})
+    expect(minimap(studio)).to_be_visible()
+    fit()
+
+    # A phone has no minimap, and its opened legend leaves no room for the button.
+    studio.set_viewport_size({"width": 320, "height": 640})
+    expect(minimap(studio)).to_be_hidden()
+    fit()
+    return_to(studio, behind(COVERS[0], 1))
+    studio.locator(".studio-legend summary").click()
+    expect(studio.locator(".studio-legend")).to_have_attribute("open", "")
+    reach_button()
 
 
 def test_escape_closes_the_outline_and_returns_the_focus(studio: Page):
