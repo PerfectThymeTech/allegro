@@ -27,7 +27,7 @@ ledger, not here.
 - [X] T003 [US2] Reproduce `FR-003` with `code/management/tests/contract/test_drafts.py::test_a_refused_update_names_the_refused_item`; expected failure: the errors of the refused update have no name; fix task T004
   In the test, live gets a new agent at the start of the list, and the update is refused because of another agent. Also cover a refused name, which must not appear. A page test with the same name in `code/management/tests/unit/test_release_card_state.py` expects the sentence to use the server's name, not the older graph's, and to be general without one (FR-005).
   Check: `uv run --project code/management --locked python -m pytest -q code/management/tests/contract/test_drafts.py code/management/tests/unit/test_release_card_state.py -k refused_update_names` fails for these reasons.
-- [ ] T004 [US2] Fix `FR-003` in `code/management/management_app/services/drafts.py` and `code/management/management_app/state/release_card.py`; rerun `code/management/tests/contract/test_drafts.py::test_a_refused_update_names_the_refused_item`
+- [X] T004 [US2] Fix `FR-003` in `code/management/management_app/services/drafts.py` and `code/management/management_app/state/release_card.py`; rerun `code/management/tests/contract/test_drafts.py::test_a_refused_update_names_the_refused_item`
   Implement step 3 of the plan and add the names to the paragraph on **Problems** in `docs/management-frontend.md`.
   Check: the T003 command passes, then all of `code/management/tests/contract`, `code/management/tests/unit` and `uv run --project code/tools --locked python code/tools/scripts/ci.py check`. The complete suite runs in CI.
 
