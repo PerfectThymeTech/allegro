@@ -41,8 +41,11 @@ def lab(monkeypatch):
     monkeypatch.setattr("management_app.security.TESTER_ONLY_TESTS", True)
     services = replace(state.lab_services, fetch_status=status)
 
-    def view(*roles, run="", **changes):
-        return asyncio.run(replace(services, **changes).view(*connect(state, *roles), run))
+    def view(*roles, run="", picked="", count=20, **changes):
+        choice = {"picked": picked, "count": count}
+        return asyncio.run(
+            replace(services, **changes).view(*connect(state, *roles), run, **choice)
+        )
 
     view.repository = state.management_repository
     view.services, view.connect = services, lambda *roles: connect(state, *roles)
@@ -115,6 +118,7 @@ def revision(number, **settings):
     return {
         "id": f"revision-{number}",
         "revisionNumber": number,
+        "createdAt": "2026-11-11T10:00:00Z",
         "agents": agents,
         "tools": [],
         "conversationSettings": settings,

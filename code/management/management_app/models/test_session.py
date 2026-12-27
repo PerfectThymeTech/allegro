@@ -43,11 +43,33 @@ class TestMetadata(BaseModel):
         return self
 
 
+class RevisionChoice(TestMetadata):
+    """What a tester picked: an earlier revision by its id, or "my draft", which names no one."""
+
+    kind: Literal["published", "draft"]
+    revision_id: Identifier | None = Field(default=None, alias="revisionId")
+
+    @model_validator(mode="after")
+    def published_by_id(self) -> Self:
+        named = "revision_id" in self.model_fields_set
+        if named != (self.kind == "published") or named and self.revision_id is None:
+            raise ValueError("invalid_revision_choice")
+        return self
+
+
+class NamedRevision(TestMetadata):
+    """The content of one test in its signed permit, with the hash the runtime compares."""
+
+    id: Identifier
+    fingerprint: Digest
+
+
 class TicketRequest(TestMetadata):
     mode: Mode
     request_id: Identifier = Field(alias="requestId")
     record: bool = False
     voice: VoiceId | None = None
+    revision: RevisionChoice | None = None
 
     @model_validator(mode="after")
     def speech_only(self) -> Self:
@@ -55,6 +77,8 @@ class TicketRequest(TestMetadata):
             raise ValueError("invalid_recording_choice")
         if "voice" in self.model_fields_set and (self.mode != "speech" or self.voice is None):
             raise ValueError("invalid_voice_choice")
+        if "revision" in self.model_fields_set and self.revision is None:
+            raise ValueError("invalid_revision_choice")
         return self
 
 
@@ -107,6 +131,8 @@ class StartPermit(TestMetadata):
     )
     # Only a voice test carries it; without it: the voice of the published revision.
     voice: VoiceId | None = Field(default=None, exclude_if=lambda value: value is None)
+    # Only a test with a choice carries it; without it: the live revision.
+    revision: NamedRevision | None = Field(default=None, exclude_if=lambda value: value is None)
 
     @property
     def actor_key(self) -> str:
@@ -126,6 +152,10 @@ class StartPermit(TestMetadata):
             raise ValueError("invalid_permit_origin")
         if "voice" in self.model_fields_set and (self.mode != "speech" or self.voice is None):
             raise ValueError("invalid_permit_voice")
+        if "revision" in self.model_fields_set and (
+            self.revision is None or self.origin is not None
+        ):
+            raise ValueError("invalid_permit_revision")
         if (
             self.issued_epoch != int(self.issued_at.timestamp())
             or not 0 < self.expires_epoch - self.issued_epoch <= 30
