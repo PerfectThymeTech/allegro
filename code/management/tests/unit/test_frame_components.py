@@ -26,13 +26,20 @@ def test_test_route_shows_the_lab_only_in_v2(name):
     from management_app.state.save_case import SaveCaseState
     from management_app.state.test_console import TestConsoleState
     from management_app.state.test_session import TestSessionState
+    from management_app.state.turn_judging import TurnJudgingState
 
     registry = getattr(page_registry, name)
     page = next(page for page in registry.pages if page.id == "test")
     assert (page.route, page.access, page.aliases) == ("/test", "test", ("/configuration/test",))
     content = lab_content if registry.v2 else test_console_content
     enter = TestConsoleState.enter_view
-    on_load = [enter, TestSessionState.enter, SaveCaseState.offer] if registry.v2 else enter
+    v2_enter = [
+        enter,
+        TestSessionState.enter,
+        SaveCaseState.offer,
+        TurnJudgingState.enter_judging,
+    ]
+    on_load = v2_enter if registry.v2 else enter
     assert page.bind(registry) == (content, on_load)
     assert registry.return_path("/test?lab=true") is None
     assert registry.return_path("/test#lab") is None
