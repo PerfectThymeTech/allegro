@@ -481,6 +481,8 @@ conversation, with its limits, model calls and storage.
 - While a conversation runs, the page asks for new messages every 2 seconds. A screen reader
   announces the new ones politely. The conversation goes on without the page, and every editor can
   end it.
+- "… is answering" names the agent that answers next, also right after a handover. A page that is
+  served by another instance than the conversation names the last speaker.
 - The panel names how the conversation ended, the version of the caller, the live version that ran,
   the start and who started it. Without an earlier conversation it says so.
 - When all test slots are in use or something fails, the page says so and offers to try again.

@@ -10,7 +10,7 @@ import secrets
 from collections import deque
 from collections.abc import AsyncGenerator, Callable, Iterator
 from contextlib import aclosing
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Any, Final, Literal, Protocol
 
@@ -88,7 +88,6 @@ class Talk:
     # When the runtime accepted the greeting, and the time of the loop when the talk must end.
     opened_at: datetime | None = None
     deadline: float = math.inf
-    opened: asyncio.Event = field(default_factory=asyncio.Event)
     # The agent that answers after a handover. The Welcome agent answers first.
     agent: str | None = None
 
@@ -187,7 +186,6 @@ class Talks:
                             talk.opened_at = self._clock()
                             now = asyncio.get_running_loop().time()
                             talk.deadline = now + talk.time.total_seconds()
-                            talk.opened.set()
                         if kind == "conversation":
                             if talk.conversation not in {None, data["conversationId"]}:
                                 raise ValueError("another_conversation")

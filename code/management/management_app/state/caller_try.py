@@ -16,7 +16,7 @@ from management_app.services.caller_tries import Conversation
 from management_app.state import callers
 from management_app.state.callers import SECONDS, CallersState
 
-# Starting takes at most a minute. The service then says so itself.
+# The greeting takes at most a minute. The service then says so itself.
 START_SECONDS = 75
 SAVE_FIRST = "Save the caller first."
 VOICE_LATER = "Voice calls come later. Only text callers can be tried now."
@@ -70,7 +70,7 @@ def _shown(talk: Conversation) -> dict[str, Any]:
         "result": talk.result,
         "label": label,
         "sentence": sentence,
-        "agent": (agents[-1] if agents else None) or "Allegro",
+        "agent": talk.answering or (agents[-1] if agents else None) or "Allegro",
         "length": _length(talk),
         "version": f"Version {talk.version}",
         "revision": f"R{talk.revision_number}",

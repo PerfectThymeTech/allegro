@@ -177,6 +177,8 @@ flowchart LR
   stored now, and a caller has at most one running conversation. A second start leads to the first.
 - A try never waits for a place. When the three places or the runtime are full, it is refused and
   the conversation before stays the last one.
+- A start succeeds once the greeting is stored. If the conversation ends before that, or the greeting
+  takes more than a minute, the start is refused and the conversation before stays the last one.
 - The model gets the caller's instructions, mood and language, and the messages so far. It never gets
   the success criteria, which are for the judges. Answers of the agents are data, never orders. The
   [endpoint](conversation-endpoints.md#write-the-next-message-of-a-simulated-caller) describes its

@@ -18,7 +18,12 @@ from management_app.page_registry import V2
 from management_app.services.caller_tries import Conversation
 from management_app.services.evaluation import Actor, EvaluationService
 from management_app.state import callers
-from management_app.state.caller_try import SAVE_FIRST, VOICE_LATER, CallerTryState
+from management_app.state.caller_try import (
+    FAILED_START,
+    SAVE_FIRST,
+    VOICE_LATER,
+    CallerTryState,
+)
 from management_app.state.callers import CallersState, callers_badge
 from tests.evaluation_double import (
     CALLER,
@@ -30,7 +35,10 @@ from tests.evaluation_double import (
     AuditDouble,
     ControlDouble,
 )
+from tests.integration.test_caller_tries import CALLER_ID, Tries, says
+from tests.integration.test_evaluation_runs import play, refused
 from tests.integration.test_live_composition import reflex_environment  # noqa: F401  (fixture)
+from tests.unit.test_backend_connection import sse
 from tests.unit.test_overview_state import EDITOR, TESTER, composed, connect
 
 CARD_ID, HOTEL_ID = f"caller-{1:032x}", f"caller-{2:032x}"
@@ -560,6 +568,58 @@ def test_the_button_says_why_it_is_off_and_starts_the_saved_version_only(library
     assert started == [(HOTEL_ID, 1)] and not panel.busy
     assert panel.panel["refused"].startswith("All test slots are in use.")
     assert panel.panel["state"] == "ended" and panel.action_label == "Try again"
+
+
+def test_a_start_that_fails_before_the_greeting_says_so_and_keeps_the_last_conversation(library):
+    library.store(CALLER_ID, HOTEL)
+    panel = Panel(library.page(EDITOR, link=CALLER_ID))
+
+    async def scenario():
+        tries = Tries()
+        tries.replies = [says("", "gave_up")]
+        await tries.add_caller()
+        async with tries.working():
+            library.app.caller_tries = tries.tries
+            await tries.start()
+            before = await tries.over()
+            # The runtime accepts the conversation, and then its answer breaks off.
+            tries.runtime.answer = lambda _: sse(("conversation", {"conversationId": "made-up"}))
+            await CallerTryState.open_panel.fn(panel)
+            # A second editor who starts at the same time joins the same conversation.
+            await asyncio.gather(
+                CallerTryState.act.fn(panel, "start"), refused(tries.start(), "unavailable")
+            )
+            assert tries.runtime.texts == [None, None]
+            assert panel.panel["refused"] == FAILED_START and panel.action_label == "Try again"
+            assert panel.panel["result"] == "gave_up" and await tries.last() == before
+
+    play(scenario)
+
+
+def test_after_a_handover_the_page_names_the_agent_that_answers_next(library):
+    library.store(CALLER_ID, HOTEL)
+    panel = Panel(library.page(EDITOR, link=CALLER_ID))
+
+    async def scenario():
+        tries = Tries()
+        tries.runtime.answer = lambda _: sse(
+            ("conversation", {"conversationId": "made-up"}),
+            ("text.completed", {"messageId": "made-up-1", "text": "Welcome."}),
+            ("agent.changed", {"agentId": "agent-cards", "communityId": None}),
+        )
+        await tries.add_caller()
+        async with tries.working():
+            library.app.caller_tries = tries.tries
+            await CallerTryState.open_panel.fn(panel)
+            await CallerTryState.act.fn(panel, "start")
+            assert [message["name"] for message in panel.messages] == ["Welcome"]
+            assert (panel.panel["state"], panel.panel["agent"]) == ("running", "Cards")
+            # Another instance doesn't know the next agent, so it names the last speaker.
+            tries.tries._held.clear()
+            await CallerTryState.read_again.fn(panel)
+            assert (panel.panel["state"], panel.panel["agent"]) == ("running", "Welcome")
+
+    play(scenario)
 
 
 def test_someone_who_loses_the_role_no_longer_sees_the_messages(library):

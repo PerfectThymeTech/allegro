@@ -290,6 +290,27 @@ def test_without_a_free_place_or_runtime_nothing_starts_and_the_last_one_stays()
     play(scenario)
 
 
+def test_a_start_whose_greeting_cannot_be_stored_in_time_goes_no_further():
+    async def scenario():
+        tries = Tries()
+        tries.replies = [says("", "gave_up")]
+        await tries.add_caller()
+        async with tries.working():
+            await tries.start()
+            before = await tries.over()
+            asked = len(tries.asked)
+
+            def answer(_):
+                tries.records.failing = True
+                asyncio.get_running_loop().call_later(90, setattr, tries.records, "failing", False)
+
+            tries.runtime.answer = answer
+            await refused(tries.start(), "unavailable")
+            assert await tries.last() == before and len(tries.asked) == asked
+
+    play(scenario)
+
+
 def test_two_starts_at_once_share_one_conversation():
     async def scenario():
         tries = Tries()
@@ -344,7 +365,7 @@ def test_a_try_that_nobody_holds_ends_after_its_minutes():
         await tries.add_caller(minutes=2)
         async with tries.working():
             await tries.start()
-            tries.tries._held[1].cancel()
+            tries.tries._held[1].task.cancel()
             await tries.until(lambda: tries.stored()["settled"], minutes=6)
             assert (await tries.last()).result == "error"
 
