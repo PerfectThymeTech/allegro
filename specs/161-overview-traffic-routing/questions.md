@@ -2,7 +2,7 @@
 feature: 161-overview-traffic-routing
 gate: analyze
 round: 2
-status: open
+status: answered
 ---
 
 # Implementation approval: #161
@@ -33,3 +33,8 @@ Earlier answers and all agent decisions are in the [ledger](gates.md#history).
 | --- | --- |
 | A | Approve: start implementation |
 | B | Request changes (describe them, or name an agent decision to overturn) |
+
+**Answer:** A, for the design at `f1ab1dd`, in
+[this reply](https://github.com/PerfectThymeTech/allegro/pull/417#issuecomment-8109944916). Decided by Copilot under the
+[standing instruction](https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685),
+not a personal decision of @marvinbuss. It covers neither merging nor switching v2 on.

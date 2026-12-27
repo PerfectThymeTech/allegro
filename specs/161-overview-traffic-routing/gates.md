@@ -1,7 +1,7 @@
 ---
 feature: 161-overview-traffic-routing
 issue: 161
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 1
 plan: done
@@ -9,8 +9,8 @@ tasks: done
 analyze: passed
 analyze_passes: 3
 accepted_risks: 0
-approval: pending
-approved_by:
+approval: approved
+approved_by: marvinbuss
 implement: pending
 converge: pending
 converge_passes: 0
@@ -61,3 +61,7 @@ as a person's answer or approval.
 - 2026-12-27 — agent decision Q7 (F6, MEDIUM): prove that a hidden page reads nothing by choosing another range while it is hidden — a count taken after the page is visible again would miss an unwanted refresh, because its result is kept
 - 2026-12-27 — analyze pass 3 at f1ab1dd: no findings, also in the independent review
 - 2026-12-27 — analyze passed after 3 pass(es); waiting for approval (Q8), which also covers the security review deferral to #297 and the lower severity of F1 and F2
+- 2026-12-27 — approved for implementation: Q8 option A at f1ab1dd, given in https://github.com/PerfectThymeTech/allegro/pull/417#issuecomment-8109944916; spec, plan and T001-T003, including agent decisions Q2 to Q7; decided by Copilot under the standing instruction (https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685), posted from the account of marvinbuss as principle XI allows since version 8.1.0, not a personal decision of the maintainer; no merge and no activation
+- 2026-12-27 — constitution X exception approved with it: the independent security review of this access is deferred to 297 and must be done before v2 is first switched on; decided by Copilot under the same standing instruction, not a personal decision of the maintainer
+- 2026-12-27 — checks in this session, set by the same reply: after each task ci.py quick, the changed test files and the browser tests of the page; the whole ci.py test is left to CI on the finished work and counts as the check of the tasks
+- 2026-12-27 — scope compared before implementation: issue 161, the approved design at f1ab1dd and the diff are unchanged, main has no new commits
