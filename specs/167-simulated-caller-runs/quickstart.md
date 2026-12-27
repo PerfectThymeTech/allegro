@@ -28,9 +28,8 @@ uv run --project code/tools --locked python code/tools/scripts/ci.py check
 | Without the setting there is no card and no service | FR-021 |
 | One journey with the keyboard in both themes: start, follow, cancel, start again, read the result, open a failed conversation, read as a tester | FR-006, FR-014, FR-017, FR-022, SC-001, SC-003 |
 
-In Management, a run and its scoring work in the background, outside any request, and create no trace spans.
-The check for known text there covers the logs and the audit records. The caller runtime writes a span for each
-request, so its checks cover its spans too.
+A run and its scoring work in the background, outside any request, and create no trace spans. The check for
+known text therefore covers the logs and the audit records.
 
 ## Undo
 

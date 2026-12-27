@@ -29,6 +29,10 @@ uv run --project code/tools --locked python code/tools/scripts/ci.py check
 | Known text is in no log, trace or audit record | FR-020, SC-006 |
 | The tests of #457 pass unchanged after the move | Shared parts |
 
+In Management, the run and scoring work in the background, outside a request, and create no trace spans.
+The check for known text there covers logs and audit records. The caller runtime writes a span for each
+request, so its checks cover runtime spans too.
+
 ## The keyboard journey
 
 `tests/browser/test_quality.py` does this with the keyboard alone, in both themes, against the app of the
