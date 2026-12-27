@@ -107,6 +107,42 @@ def test_a_release_note_titles_the_list_and_is_whole_only_in_the_detail(releases
     assert "note" not in client.get(f"{LIST}/{ids[2]}/changes").json()["revision"]
 
 
+def test_a_tester_never_receives_a_release_note(releases, validator):
+    from management_app.api.configuration import create_router
+
+    class ReaderIdentity(IdentityDouble):
+        async def require_reader(self, request, *, reader_role):
+            return "tester-application"
+
+    client, identity, audit, repository, publish = releases
+    ids = publish(2)
+    _live, etag = asyncio.run(repository.read_active())
+    graph = repository_graph(repository, ids[1])
+    note = "Clearer answers\nThe desk asks first."
+    asyncio.run(repository.publish(graph, if_match=etag, actor_id="manager", note=note))
+    live = client.get(LIST).json()["revisions"][0]
+    assert live["title"] == "Clearer answers"
+    identity.mode = "forbidden"
+    refused = [client.get(LIST), client.get(f"{LIST}/{live['id']}/changes")]
+    for response in refused:
+        problem(response, 403)
+    app = FastAPI()
+    app.include_router(
+        create_router(
+            repository=repository,
+            identity=ReaderIdentity(mode="forbidden"),
+            validator=validator,
+            audit=audit,
+            reader_role="Conversation.Tester",
+        )
+    )
+    with TestClient(app) as tester:
+        configuration = tester.get("/v2/configuration")
+    assert configuration.status_code == 200 and configuration.json()["revisionNumber"] == 3
+    for response in (*refused, configuration):
+        assert not any(line in response.text for line in note.splitlines())
+
+
 def test_an_unknown_field_in_an_earlier_record_costs_only_its_details(releases):
     """What an older console does with a revision whose record has a field it doesn't know."""
     from management_app.adapters.configuration_repository import verified_revision

@@ -273,10 +273,11 @@ confirmation. From top to bottom it shows:
 - **Publish R14**, with the first reason next to it when it can't be used.
 
 The card is only a preview. The server checks the role, both versions and the content
-again when it publishes. After a publish the page selects the new live revision and says
-that new conversations use it and running ones keep the previous one. If the draft or live
-changed in between, nothing is published and the card checks again. If the result isn't
-known, the card says so, reads what is live and never sends the publish again by itself.
+again when it publishes. After a publish the page selects the published revision and says
+that new conversations use it and running ones keep the previous one, or which later
+revision is live already. If the draft or live changed in between, nothing is published and
+the card checks again. If the result isn't known, the page reads how the draft ended and what
+is live, names both revisions and never sends the publish again by itself.
 The events are in `state/release_card.py`, the card in `components/release_card.py`.
 
 ### Draft review
@@ -293,7 +294,8 @@ deployed composition mounts them. The
 Each changed item is one change, even if several of its fields differ; a line
 names each field. If live moved on, the preview preserves fields changed only in
 live and shows the draft's value where both changed the same field. A draft that
-isn't open answers only `published`, `discarded` or `gone`. Reading never writes,
+isn't open answers only `published`, `discarded` or `gone`, and a published one also
+the number of its revision if that can be read. Reading never writes,
 so an expired draft is left for its author's next request or for storage expiry
 to remove. Neither answer contains a version:
 only `GET /draft/v1` gives an author what they need to change their own draft.
@@ -331,7 +333,7 @@ list while an earlier revision stays open, you can still load it from its card.
 If you have a draft, the page
 asks before replacing it, with the version read before the question, so a draft or live
 revision that changes meanwhile is never overwritten. When nothing was loaded, the
-revision's card says why.
+revision's card says why and names the item, unless its name was refused.
 
 `releases_content(personal=True)` adds all of this, and only `draft_page()` in
 `state/drafts.py` sets it. Other hosts render the page without drafts.

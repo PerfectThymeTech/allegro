@@ -8,7 +8,7 @@ import re
 import pytest
 
 from management_app.services import configuration_validation, secret_detection
-from management_app.services.issue_wording import SENTENCES, sentences
+from management_app.services.issue_wording import SENTENCES, named, sentences
 
 # Where a rule is reported, if not at the first agent. `None` marks a rule about the whole graph.
 PLACES = {
@@ -120,6 +120,25 @@ def test_unknown_rules_paths_and_missing_names_get_the_general_sentence(graph):
     }
     issues = [{"path": path, "rule_id": rule} for path, rule in expected]
     assert sentences(issues, graph) == list(dict.fromkeys(expected.values()))
+
+
+def test_the_server_names_the_items_but_never_a_refused_name(validator, graph):
+    refused = "Bearer " + "a" * 40
+    graph["agents"][3]["name"] = refused
+    issue = validator.validate(graph)[0]
+    paths = ["agents[3].prompt", "agents[4].prompt", "relationships[0]", "communities", "schema"]
+    issues = [issue, *({**issue, "path": path, "rule_id": "schema"} for path in paths)]
+    results = named(issues, graph)
+    assert [{**result, "name": ""} for result in results] == [{**i, "name": ""} for i in issues]
+    assert [result.get("name") for result in results] == [
+        None,
+        None,
+        graph["agents"][4]["name"],
+        None,
+        None,
+        None,
+    ]
+    assert refused not in str(results)
 
 
 def test_a_refused_name_is_never_repeated(validator, graph):

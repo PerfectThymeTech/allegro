@@ -833,7 +833,8 @@ example because the store is briefly unavailable or too many recent actions
 still await their audit record. Nothing new was written by a refused action,
 but an earlier attempt may have succeeded, so reload first and check the
 changed items before you try again. After an update or publish with an unknown
-result, **Ready to publish?** reads what is live and says so.
+result, the page reads what is live and says so. If your draft was published, it also
+says as which revision.
 
 ## Published Browser Console
 

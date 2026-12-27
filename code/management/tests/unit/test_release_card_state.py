@@ -20,6 +20,7 @@ PASSED = [
     "Every community can be reached",
 ]
 PUBLISHED = {"id": "revision-4", "number": 4, "live": True}
+NEWER = {"id": "revision-5", "number": 5, "live": True}
 
 
 def checked(**values) -> dict:
@@ -58,13 +59,14 @@ class Card(Page):
     def update(self) -> list:
         return asyncio.run(drain(self.card.update_draft()))
 
-    def published(self) -> None:
-        """From now on, the server knows the draft as published."""
+    def published(self, *, number: int | None = 4, newer: bool = False) -> None:
+        """From now on, the server knows the draft as published; `newer` is live by now."""
         earlier = [row | {"live": False} for row in self.releases.revisions]
+        rows = [NEWER, PUBLISHED | {"live": False}] if newer else [PUBLISHED]
         self.answers |= {
             "/draft/v1/drafts": {"drafts": []},
-            DETAIL: {"state": "published"},
-            "/v2/revisions": {"revisions": [PUBLISHED, *earlier], "next": None},
+            DETAIL: {"state": "published"} | ({"revision": number} if number else {}),
+            "/v2/revisions": {"revisions": [*rows, *earlier], "next": None},
         }
 
 
@@ -86,6 +88,22 @@ def test_warnings_name_the_item_and_do_not_stop_publishing(card):
     assert "Billing" in unreachable and "Billing desk" in overlap and "check" in unknown
     assert card.card.result == "3 warnings" and card.card.reason == ""
     assert card.card.passed == PASSED[:2]
+
+
+def test_a_refused_name_is_in_no_warning_of_an_outdated_draft(card):
+    refused = "Bearer " + "a" * 40
+    graph, changes = checked()["graph"], checked()["changes"]
+    graph["agents"][0]["name"] = refused
+    card.start(
+        updateRequired=True,
+        overlaps=[ALPHA["key"]],
+        changes=[changes[0] | {"title": refused}],
+        graph=graph,
+        blockers=[{"path": "agents[0].name", "rule_id": "bearer_token"}],
+    )
+    (overlap,) = card.card.warnings
+    assert overlap.startswith("Agent without a name") and refused not in overlap
+    assert card.card.outdated and card.card.problems == []
 
 
 def test_problems_come_first_in_the_validators_order_and_stop_publishing(card):
@@ -193,7 +211,28 @@ def test_a_publish_whose_revision_list_fails_never_selects_an_old_live_revision(
     card.put = (200, {"publishedRevision": 4})
     card.publish()
     assert card.releases.selected == "" and card.state.ended == "This draft was published."
-    assert "R4" in card.state.status
+    # Without the list, nobody knows whether a colleague published after this.
+    assert "R4" in card.state.status and "New conversations" not in card.state.status
+
+
+def test_a_publish_that_is_not_live_any_more_says_what_is(card):
+    card.start()
+    card.published(newer=True)
+    card.put = (200, {"publishedRevision": 4})
+    card.publish()
+    assert card.releases.selected == card.state.published == "revision-4"
+    assert card.state.outcome == "Published R4. R5 is live now."
+    assert len(card.commands) == 1
+
+
+def test_a_publish_reads_a_revision_list_that_the_page_could_not(card):
+    card.start()
+    card.published()
+    card.releases.revisions, card.releases.error = [], "Releases unavailable"
+    card.put = (200, {"publishedRevision": 4})
+    card.publish()
+    assert card.releases.selected == "revision-4" and not card.releases.error
+    assert not card.card.busy
 
 
 def test_a_draft_or_live_that_changed_is_checked_again(card):
@@ -304,10 +343,37 @@ def test_an_unknown_result_is_read_and_never_sent_again(card, answer, state):
     card.publish()
     assert len(card.commands) == 1
     if state == "published":
-        assert card.state.ended == "This draft was published." and "R4" in card.state.status
+        assert card.state.ended == "Your draft was published as R4."
+        assert card.state.status == "R4 is live now."
     else:
         assert "isn't known" in card.card.refusal and "R3 is live" in card.card.refusal
         assert card.card.result == "Passed"
+
+
+@pytest.mark.parametrize(
+    ("number", "listed", "text"),
+    [
+        (4, True, "Your draft was published as R4. R5 is live now."),
+        (4, False, "Your draft was published as R4. Reload the page to see what is live."),
+        (
+            None,
+            True,
+            "This draft was published. Its revision number couldn't be read. R5 is live now.",
+        ),
+    ],
+)
+def test_an_unknown_result_names_the_drafts_own_revision_and_what_is_live(
+    card, number, listed, text
+):
+    card.start()
+    card.published(number=number, newer=True)
+    if not listed:
+        del card.answers["/v2/revisions"]
+    card.put = httpx.ReadTimeout("late")
+    card.publish()
+    assert f"{card.state.ended} {card.state.status}" == text
+    card.publish()
+    assert len(card.commands) == 1
 
 
 def test_an_unknown_result_that_cannot_be_read_leaves_nothing_to_publish(card):

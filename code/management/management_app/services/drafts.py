@@ -22,6 +22,7 @@ from management_app.services.configuration_validation import (
 )
 from management_app.services.draft_changes import COLLECTIONS, compare, reconcile
 from management_app.services.graph_view import unreachable
+from management_app.services.issue_wording import named
 
 COMMON = {"operation", "version", "liveEtag", "action"}
 RECOVERY_LIMIT = 8
@@ -225,7 +226,8 @@ class DraftService:
         graph = graph_document(revision)
         issues = validator.validate(graph, previous_revision=live)
         if issues:
-            raise ConfigurationRejected(issues)
+            # The page has no copy of that revision to look the names up in.
+            raise ConfigurationRejected(named(issues, graph))
         graph = ConfigurationGraph.model_validate(graph).model_dump(mode="json", by_alias=True)
         if not compare(live, graph, actor="", now=datetime.now(UTC)):
             raise ConfigurationRejected(

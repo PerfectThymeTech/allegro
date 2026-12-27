@@ -1,9 +1,9 @@
 """Turns validation issues into sentences that name the item and say what to fix.
 
 An issue carries only a path and a rule. `sentences` looks the item up in the graph that was
-checked and never repeats a path, rule, identifier or refused value. Without that graph, or
-without a usable name, the sentence names the kind of item. The result is content: it holds
-names from the draft, so callers must not log it.
+checked and never repeats a path, rule, identifier or refused value. A caller without that graph
+gets the names from the server, which adds them with `named`. Without a usable name, the sentence
+names the kind of item. Both results are content: they hold names, so callers must not log them.
 """
 
 import re
@@ -12,6 +12,7 @@ from collections.abc import Iterable, Mapping
 from typing import Any, Final
 
 from management_app.services.revision_changes import SECTIONS, _label
+from management_app.services.secret_detection import Issue
 
 Document = dict[str, Any]
 
@@ -108,9 +109,19 @@ PATH: Final = re.compile(r"(\w+)(?:\[(\d+)\])?(?:\.(\w+)(?:\[(\d+)\])?)?")
 def sentences(issues: Iterable[Mapping[str, Any]], graph: Document | None = None) -> list[str]:
     """One sentence per different problem. `graph` is the graph the issues are about, if known."""
     issues = list(issues)
-    refused = {str(issue["path"]) for issue in issues if issue["rule_id"] != "reserved_name"}
-    names = _names(graph or {}, refused)
+    names = _names(graph or {}, _refused(issues))
     return list(dict.fromkeys(_sentence(issue, graph or {}, names) for issue in issues))
+
+
+def named(issues: list[Issue], graph: Document) -> list[Issue]:
+    """The issues with their item's name, unless there is none or it was refused."""
+    names = _names(graph, _refused(issues))
+    result: list[Issue] = []
+    for issue in issues:
+        match = PATH.match(issue["path"])
+        name = _at(names.get(match[1], []), match[2]) if match else ""
+        result.append({**issue, "name": name} if name else issue)
+    return result
 
 
 def item_names(graph: Document, issues: Iterable[Mapping[str, Any]]) -> dict[str, str]:
@@ -141,7 +152,7 @@ def _sentence(issue: Mapping[str, Any], graph: Document, names: dict[str, list[s
     section, index, field, inner = match.groups() if match else ("", None, None, None)
     if section in KINDS:
         kind, nameless, everything = KINDS[section]
-        name = _at(names[section], index)
+        name = _at(names[section], index) or issue.get("name", "")
         item = everything if index is None else f'{kind} "{name}"' if name else nameless
     else:
         item = OTHERS.get(section, WHOLE)
@@ -159,6 +170,10 @@ def _sentence(issue: Mapping[str, Any], graph: Document, names: dict[str, list[s
             return "More than one agent has the same name. Rename all but one."
         return text.format(names=" and ".join(f'"{name}"' for name in doubled))
     return text.format(item=item, where=where, tool=_tool(graph, names, index, inner))
+
+
+def _refused(issues: Iterable[Mapping[str, Any]]) -> set[str]:
+    return {str(issue["path"]) for issue in issues if issue["rule_id"] != "reserved_name"}
 
 
 def _names(graph: Document, refused: set[str]) -> dict[str, list[str]]:

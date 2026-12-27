@@ -31,6 +31,7 @@ UNREVIEWED = {"unreviewed_action", "reviewed_actions", "capability_review", "app
 # After one of these, the validator didn't look at the rest.
 STOPPED = {"schema", "document_depth"}
 LABELS = {field: label for field, _section, label in TEXT_FIELDS}
+RELOAD = "Reload the page to see what is live."
 REFUSED = (
     "Access was refused, so the result can't be shown. "
     "A colleague with access can see on Releases what is live."
@@ -206,7 +207,7 @@ class ReleaseCardState(rx.State):
         self.revision = f"R{body['nextRevision']}"
         self.outdated = body["updateRequired"]
         blockers = [] if self.outdated else body["blockers"]
-        self.warnings = _warnings(body, item_names(body["graph"], blockers))
+        self.warnings = _warnings(body, item_names(body["graph"], body["blockers"]))
         if self.outdated:
             self.conflicts = [
                 _conflict(key, pair, body["changes"]) for key, pair in body["conflicts"].items()
@@ -361,20 +362,25 @@ class ReleaseCardState(rx.State):
     async def _published(
         self, review: DraftReviewState, number: int, *, pending: bool
     ) -> AsyncIterator[Any]:
-        outcome = (
-            f"Published R{number}. New conversations use it. Running ones keep the previous one."
-        )
-        if pending:
-            outcome += " The audit entry is still pending."
         self._reset()
         self._drop_note()
         drafts = await self.get_state(DraftState)
         drafts.markers, drafts.revision, drafts.notice = [], "", ""
         await review._read_rows()
-        if await review._read_revisions():
-            releases = await self.get_state(ReleasesState)
-            rows = releases.revisions
-            row = next((row for row in rows if row["number"] == number), rows[0])
+        listed = await review._read_revisions()
+        releases = await self.get_state(ReleasesState)
+        rows = releases.revisions if listed else []
+        row = next((row for row in rows if row["number"] == number), None)
+        outcome = f"Published R{number}. "
+        if row is None:
+            outcome += RELOAD
+        elif number == rows[0]["number"]:
+            outcome += "New conversations use it. Running ones keep the previous one."
+        else:
+            outcome += f"R{rows[0]['number']} is live now."
+        if pending:
+            outcome += " The audit entry is still pending."
+        if row is not None:
             await review._select("", own=False)
             review.published, review.outcome = row["id"], outcome
             yield releases.select(row["id"])
@@ -393,9 +399,9 @@ class ReleaseCardState(rx.State):
         await self._check(review)
         if review.ended:
             live = (await self.get_state(ReleasesState)).revisions[0]["number"] if listed else 0
-            review.status = (
-                f"R{live} is live now." if live else "Reload the page to see what is live."
-            )
+            review.status = f"R{live} is live now." if live else RELOAD
+            if review.ended == ENDED["published"]:
+                review.status = f"Its revision number couldn't be read. {review.status}"
         elif not review.live:
             message = message or f"It isn't known whether your draft was {verb}."
             review.status = f"{message} Reload the page before you try again."

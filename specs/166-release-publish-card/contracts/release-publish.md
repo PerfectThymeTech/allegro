@@ -28,6 +28,18 @@ more than 1,000 characters, or the rule of the secret detection. An error never
 contains the note. A `note` that isn't text, or any other extra key, is refused
 with 422. Other actions don't accept `note`.
 
+## After an unknown result
+
+`GET /draft/v1/drafts/{id}` of a published draft also has `revision`, the number
+of the revision that this draft became, if it can be read. That can differ from
+the live one: `{"state": "published", "revision": 4}`.
+
+## Refused `load`
+
+An error of a refused `load` also has `name`, the display name of its item in the
+revision that was asked for, if there is one and it wasn't refused itself. The
+answer contains no other content of that revision.
+
 ## Revision answers
 
 - `GET /v2/revisions`: `title` is the note's first line when there is a note.

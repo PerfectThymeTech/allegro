@@ -497,6 +497,7 @@ def test_an_existing_draft_is_replaced_only_after_confirming(review):
 
 
 REFUSED = {"path": "conversationSettings.voice", "code": "x", "rule_id": "conversation_voice"}
+ADDITION = {"path": "agents[3].voiceAddition", "code": "x", "rule_id": "text_limit"}
 
 
 @pytest.mark.parametrize(
@@ -505,6 +506,11 @@ REFUSED = {"path": "conversationSettings.voice", "code": "x", "rule_id": "conver
         ((409, {}), "Nothing was loaded"),
         ((422, {"errors": [REFUSED]}), 'The setting "Voice" isn\'t available'),
         ((422, {"errors": [REFUSED | {"code": "revision_matches_live"}]}), "same content as live"),
+        (
+            (422, {"errors": [ADDITION | {"name": "Billing desk"}]}),
+            'Agent "Billing desk": the voice addition is too long. Shorten it.',
+        ),
+        ((422, {"errors": [ADDITION]}), "An agent: the voice addition is too long."),
         ((422, {}), "couldn't be read"),
         ((503, {}), "Temporarily unavailable"),
         ((500, {}), "Outcome unknown"),

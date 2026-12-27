@@ -30,6 +30,13 @@ ENDED = {
 }
 
 
+def _ended(body: Document, *, own: bool) -> str:
+    number = body.get("revision")
+    if number is None:
+        return ENDED[body["state"]]
+    return f"{'Your' if own else 'This'} draft was published as R{number}."
+
+
 def _refusal(issues: list[Document]) -> str:
     if any(issue["code"] == "revision_matches_live" for issue in issues):
         return "Nothing to load. This revision has the same content as live."
@@ -123,8 +130,8 @@ class DraftReviewState(rx.State):
         except Exception:
             # The list stays as it was. Show live revision reads it again, with a retry.
             return False
-        if releases.revisions and page["revisions"][0]["id"] != releases.revisions[0]["id"]:
-            releases.revisions = []
+        if not releases.revisions or page["revisions"][0]["id"] != releases.revisions[0]["id"]:
+            releases.revisions, releases.error = [], ""
             releases._add(page)
             releases.revision = releases._listed(releases.selected) or releases.revision
         return True
@@ -150,7 +157,7 @@ class DraftReviewState(rx.State):
             self._clear()
             self.detail_error = ""
             if body["state"] != "open":
-                self.ended = ENDED[body["state"]]
+                self.ended = _ended(body, own=self.own)
                 return
             self._show(body)
             if self.own:
@@ -281,7 +288,7 @@ class DraftReviewState(rx.State):
                     self.more = body["more"] and len(self.history) < HISTORY_MAX
                 else:
                     self._clear()
-                    self.ended = ENDED[body["state"]]
+                    self.ended = _ended(body, own=self.own)
         except Exception:
             self.history_error = "Older history couldn't be loaded"
         self.busy = False
