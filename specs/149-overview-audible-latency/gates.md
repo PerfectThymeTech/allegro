@@ -1,7 +1,7 @@
 ---
 feature: 149-overview-audible-latency
 issue: 149
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 1
 plan: done
@@ -9,8 +9,8 @@ tasks: done
 analyze: passed
 analyze_passes: 3
 accepted_risks: 0
-approval: pending
-approved_by:
+approval: approved
+approved_by: marvinbuss
 implement: pending
 converge: pending
 converge_passes: 0
@@ -65,3 +65,7 @@ as a person's answer or approval.
 - 2026-12-27 — analyze pass 3 on 991959260fa74069ed6e504930e546c7175a05f9: no findings, also in the independent review; Q1 and Q2 still settled; size within limits
 - 2026-12-27 — clarify questions as presented and answered: https://github.com/PerfectThymeTech/allegro/blob/991959260fa74069ed6e504930e546c7175a05f9/specs/149-overview-audible-latency/questions.md
 - 2026-12-27 — analyze passed after 3 pass(es); waiting for approval (Q8), asked with the agent decisions Q3-Q7 and the visual decision
+- 2026-12-27 — approved for implementation: Q8 option A at 9919592, given in https://github.com/PerfectThymeTech/allegro/pull/429#issuecomment-8113114215; spec, plan and T001-T003, including agent decisions Q3-Q7; decided by Copilot under the standing instruction (https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685) and posted from the account of the maintainer, as principle XI allows since version 8.1.0; not a personal decision of the maintainer; no merge and no activation
+- 2026-12-27 — constitution X exception approved with it: the independent security review of the new access for editors and testers is deferred to 297, where the maintainer adds the entry, and must be finished before v2 is first switched on; decided by Copilot under the same standing instruction, not a personal decision of the maintainer
+- 2026-12-27 — direction from the same reply: T001 starts before 417 is in main, because it does not need it; after each task ci.py quick, the changed test files and the browser tests of the pages involved count as the check of the task instead of the whole ci.py test, which CI runs on the finished work
+- 2026-12-27 — scope compared before T001: issue 149, the approved design at 9919592 and the diff are unchanged; main has no new commits
