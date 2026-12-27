@@ -1,7 +1,7 @@
 ---
 feature: 355-release-approval
 issue: 355
-awaiting: agent
+awaiting: human
 clarify: in-progress
 clarify_rounds: 0
 plan: pending
@@ -43,3 +43,4 @@ as a person's answer or approval.
 ## History
 
 - 2026-12-27 — agent decision (visual): Approval section between checks and release note; approver's card in the same right column — follows the issue's image and the existing layout
+- 2026-12-27 — clarify round 1: 4 question(s) posted (P355-C1)
