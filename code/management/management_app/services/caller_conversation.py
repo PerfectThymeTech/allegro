@@ -5,10 +5,12 @@ It knows no page, no run and no storage: whoever starts it says how to reach the
 
 import asyncio
 from collections.abc import Awaitable, Callable, Set
+from contextlib import AbstractAsyncContextManager
+from dataclasses import dataclass
 from typing import Any, Literal, Protocol
 
-from management_app.adapters.judge_client import WAITING, JudgeFailed
-from management_app.models.evaluation import Caller
+from management_app.adapters.judge_client import WAITING, JudgeClient, JudgeFailed
+from management_app.models.evaluation import Caller, EvaluationRefused
 from management_app.models.evaluation_runs import CallerEnding, CallerTurn
 from management_app.services.evaluation_talk import (
     Ended,
@@ -24,6 +26,55 @@ class KeepMessage(Protocol):
     def __call__(
         self, turn: int, speaker: Literal["caller", "agent"], agent: str | None, text: str
     ) -> Awaitable[None]: ...
+
+
+@dataclass(frozen=True, slots=True)
+class Agents:
+    names: dict[str, str]
+    welcome: str
+    closing: frozenset[str]
+
+
+async def read_agents(
+    read_revision: Callable[[str], Awaitable[dict[str, Any] | None]], revision_id: str
+) -> Agents:
+    try:
+        revision = await read_revision(revision_id)
+    except Exception:
+        raise EvaluationRefused("unavailable") from None
+    if revision is None:
+        raise EvaluationRefused("unavailable")
+    roles = [(agent["role"], agent["agentId"]) for agent in revision["agents"]]
+    return Agents(
+        names={agent["agentId"]: agent["name"] for agent in revision["agents"]},
+        welcome=next(identifier for role, identifier in roles if role == "welcome"),
+        closing=frozenset(identifier for role, identifier in roles if role == "goodbye"),
+    )
+
+
+async def ask_caller(
+    client: JudgeClient,
+    place: Callable[[], AbstractAsyncContextManager[None]],
+    talk: Talk,
+    request: dict[str, Any],
+) -> CallerTurn:
+    """The caller's next message, asked for with a place at the model."""
+    async with place():
+        return await client.caller_turn(
+            request,
+            actor_id=talk.permit.actor_id,
+            conversation_id=talk.conversation or "",
+        )
+
+
+async def available[Found](operation: Callable[[], Awaitable[Found]]) -> Found | None:
+    """The answer of the storage, or None while it doesn't answer."""
+    try:
+        return await operation()
+    except EvaluationRefused as refusal:
+        if refusal.code != "unavailable":
+            raise
+        return None
 
 
 async def patiently[Found](talk: Talk, operation: Callable[[], Awaitable[Found | None]]) -> Found:
@@ -95,6 +146,7 @@ async def converse(
                 return None
             raise Ended("failed", "caller_failed") from None
 
+    await go_on()
     greeting = await talks.attempt(talk, None)
     if greeting is None:
         raise Waits
@@ -112,9 +164,10 @@ async def converse(
             return "turn_limit"
         transcript.append({"speaker": "caller", "text": text})
         await keep(turn, "caller", None, text)
-        await go_on()
 
         async def send(text: str = text) -> list[Said] | None:
+            # Also after a pause, because the run can be over since the last attempt.
+            await go_on()
             return await talks.attempt(talk, text)
 
         over = await hear(turn, await patiently(talk, send))

@@ -14,9 +14,9 @@ import math
 from collections.abc import Awaitable, Callable, Iterator, Sequence
 from contextlib import contextmanager, suppress
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from functools import partial
-from typing import Any, Final
+from typing import Any, Final, Literal
 
 from opentelemetry import trace
 from pydantic import ValidationError
@@ -25,27 +25,43 @@ from management_app.adapters.configuration_repository import Publication
 from management_app.adapters.evaluation_run_store import EvaluationRunStore
 from management_app.adapters.evaluation_store import EvaluationStore
 from management_app.models.evaluation import (
+    Caller,
     Case,
     Dataset,
     EvaluationDamaged,
     EvaluationRefused,
     Problem,
+    judge_fits,
 )
 from management_app.models.evaluation_runs import (
     NO_START_TIME,
     RUN_ITEMS,
     RUNNING_ITEMS,
     Answer,
+    CallerEnding,
+    CallerItem,
+    CallerRef,
+    CallerTurn,
     Counts,
     DatasetRef,
     JudgeRef,
     LiveRevision,
+    Message,
     Run,
+    RunCaller,
     RunDetails,
     RunInfo,
     RunItem,
 )
 from management_app.observability import sanitize_correlation_id
+from management_app.services.caller_conversation import (
+    Agents,
+    KeepMessage,
+    available,
+    converse,
+    patiently,
+    read_agents,
+)
 from management_app.services.evaluation import Actor
 from management_app.services.evaluation_talk import (
     ABANDONED_TIME,
@@ -64,7 +80,10 @@ LOG = logging.getLogger("management.evaluation")
 # A rough constant between the target for a greeting and the time limit for the work of a turn.
 TURN_SECONDS: Final = 10
 IDLE_SECONDS: Final = 5
+# How often one run can hold a conversation with each caller.
+CONVERSATIONS: Final = 10
 
+AskCaller = Callable[[Talk, dict[str, Any]], Awaitable[CallerTurn]]
 Datasets = Sequence[tuple[str, int]]
 # The cases of a dataset version that can run, each with its place in the full version.
 TextCases = list[tuple[int, Case]]
@@ -75,6 +94,14 @@ class Estimate:
     conversations: int
     seconds: int
     audio_cases: int
+
+
+@dataclass(frozen=True, slots=True)
+class TextCaller:
+    """A caller that a run can hold conversations with, and the seconds that one takes at most."""
+
+    entry: RunCaller
+    seconds: int
 
 
 def _details(run: Run) -> RunDetails:
@@ -134,19 +161,35 @@ class EvaluationRuns:
             # The text of an error can hold content, so only its type is logged.
             self.log(event, logging.ERROR, error=type(error).__name__)
 
-    async def estimate(self, actor: Actor, datasets: Datasets) -> Estimate:
+    async def estimate(
+        self, actor: Actor, datasets: Datasets = (), *, conversations: int | None = None
+    ) -> Estimate:
         """The number of conversations and roughly how long they take."""
         self._require_reader(actor)
-        found, audio = await self._cases(datasets)
-        turns = [1 + len(case.turns) for _, cases in found for _, case in cases]
-        return Estimate(len(turns), math.ceil(sum(turns) * TURN_SECONDS / RUNNING_ITEMS), audio)
+        found, audio, callers = await self._parts(datasets, conversations)
+        seconds = [
+            (1 + len(case.turns)) * TURN_SECONDS for _, cases in found for _, case in cases
+        ] + [caller.seconds for caller in callers] * (conversations or 0)
+        if len(seconds) > RUN_ITEMS:
+            raise EvaluationRefused("limit_reached")
+        return Estimate(len(seconds), math.ceil(sum(seconds) / RUNNING_ITEMS), audio)
 
-    async def start(self, actor: Actor, datasets: Datasets) -> RunDetails:
-        """Queue a run with one item per case of these dataset versions."""
+    async def start(
+        self,
+        actor: Actor,
+        datasets: Datasets = (),
+        *,
+        conversations: int | None = None,
+        total: int | None = None,
+    ) -> RunDetails:
+        """Queue a run with one item per case and, if wanted, some per text caller.
+
+        `total` is the number of conversations that the editor saw. Another one is a conflict.
+        """
         self._require_editor(actor)
-        found, _ = await self._cases(datasets)
+        found, _, callers = await self._parts(datasets, conversations)
         chosen = [(dataset, case) for dataset, cases in found for case, _ in cases]
-        items = [
+        items: list[RunItem | CallerItem] = [
             RunItem(
                 position=position,
                 dataset_id=dataset.id,
@@ -155,9 +198,22 @@ class EvaluationRuns:
             )
             for position, (dataset, case) in enumerate(chosen)
         ]
+        # One round after the other, so each caller has a result early.
+        rounds = [caller.entry for _ in range(conversations or 0) for caller in callers]
+        items += [
+            CallerItem(
+                position=position,
+                simulated_caller=CallerRef(id=caller.id, version=caller.version),
+            )
+            for position, caller in enumerate(rounds, start=len(items))
+        ]
+        if total is not None and total != len(items):
+            raise EvaluationRefused("conflict")
+        if len(items) > RUN_ITEMS:
+            raise EvaluationRefused("limit_reached")
         judges = [
             JudgeRef(id=judge.id, version=judge.latest_version)
-            for judge in await self.datasets.items("judge")
+            for judge in (await self.datasets.items("judge") if chosen else [])
             if judge.summary["appliesTo"] != "callers"
         ]
         async with self.changes:
@@ -172,6 +228,7 @@ class EvaluationRuns:
                     revision_id=revision.id,
                     revision_number=revision.number,
                     datasets=[dataset for dataset, _ in found],
+                    callers=[caller.entry for caller in callers] or None,
                     started_at=moment,
                     started_by=actor.key,
                     started_by_name=actor.name,
@@ -180,7 +237,7 @@ class EvaluationRuns:
                     judges=judges or None,
                 )
 
-            run = await self.store.start(build)
+            run = await self.store.start(build, callers=bool(callers))
             self.wake()
             return _details(await self.settled(run))
 
@@ -271,6 +328,48 @@ class EvaluationRuns:
             raise EvaluationRefused("unavailable") from None
         raise EvaluationRefused("unavailable")
 
+    async def text_callers(self) -> tuple[list[TextCaller], int]:
+        """The enabled callers that write, and how many others a run leaves out."""
+        enabled = await self.datasets.items("caller")
+        judges = {judge.id: judge for judge in await self.datasets.items("judge")}
+        # Old callers can have both channels. They count as voice, as for a try.
+        texts = [caller for caller in enabled if caller.summary["channel"] == "text"]
+        found = [
+            TextCaller(
+                RunCaller(
+                    id=caller.id,
+                    version=caller.latest_version,
+                    name=caller.summary["name"],
+                    judges=[
+                        JudgeRef(id=judge, version=judges[judge].latest_version)
+                        for judge in caller.summary["judges"]
+                        if judge in judges and judge_fits(judges[judge].summary, "text")
+                    ],
+                ),
+                # Two answers per turn, the caller's and the agents'.
+                min(
+                    caller.summary["limits"]["minutes"] * 60,
+                    caller.summary["limits"]["turns"] * 2 * TURN_SECONDS,
+                ),
+            )
+            for caller in texts
+        ]
+        return found, len(enabled) - len(texts)
+
+    async def _parts(
+        self, datasets: Datasets, conversations: int | None
+    ) -> tuple[list[tuple[DatasetRef, TextCases]], int, list[TextCaller]]:
+        """The cases and callers of a run, and how many cases have audio."""
+        if conversations is None:
+            return *await self._cases(datasets), []
+        if not 1 <= conversations <= CONVERSATIONS:
+            raise EvaluationRefused("invalid", (("conversations", "out_of_range"),))
+        found, audio = await self._cases(datasets) if datasets else ([], 0)
+        callers, _ = await self.text_callers()
+        if not callers:
+            raise EvaluationRefused("invalid", (("callers", "empty"),))
+        return found, audio, callers
+
     async def _cases(self, datasets: Datasets) -> tuple[list[tuple[DatasetRef, TextCases]], int]:
         """The cases that can run and how many have audio, or a refusal that names each fault.
 
@@ -312,8 +411,6 @@ class EvaluationRuns:
             problems += only_audio
         if problems:
             raise EvaluationRefused("invalid", tuple(problems))
-        if sum(len(cases) for _, cases in found) > RUN_ITEMS:
-            raise EvaluationRefused("limit_reached")
         return found, audio
 
     async def _read_cases(self, dataset: DatasetRef) -> list[Case] | str:
@@ -337,9 +434,17 @@ class EvaluationTask:
     """Works off the queue: one run after the other, with one worker per place."""
 
     def __init__(
-        self, runs: EvaluationRuns, send: SendTurn, *, issuer: str, audience: str, tenant_id: str
+        self,
+        runs: EvaluationRuns,
+        send: SendTurn,
+        ask: AskCaller,
+        read_revision: Callable[[str], Awaitable[dict[str, Any] | None]],
+        *,
+        issuer: str,
+        audience: str,
+        tenant_id: str,
     ) -> None:
-        self._runs = runs
+        self._runs, self._ask, self._read_revision = runs, ask, read_revision
         self.talks = Talks(send, runs.clock, issuer=issuer, audience=audience, tenant_id=tenant_id)
         # The items that a worker of this instance holds, by run and position.
         self._held: set[tuple[int, int]] = set()
@@ -480,7 +585,7 @@ class EvaluationTask:
         return run.changed(items=items, **fields)
 
     @staticmethod
-    def _interrupted(item: RunItem, moment: datetime) -> RunItem:
+    def _interrupted(item: RunItem | CallerItem, moment: datetime) -> RunItem | CallerItem:
         return item.model_copy(
             update={"state": "failed", "reason": "interrupted", "ended_at": moment}
         )
@@ -499,7 +604,7 @@ class EvaluationTask:
                 else:
                     self._held.add((number, item.position))
                     try:
-                        ended = await self._converse(number, item)
+                        ended = await self._converse(run, item)
                     finally:
                         self._held.discard((number, item.position))
             finally:
@@ -513,7 +618,7 @@ class EvaluationTask:
 
     async def _take(
         self, number: int, caller: str | None, tried: set[datetime]
-    ) -> tuple[Run, RunItem | None]:
+    ) -> tuple[Run, RunItem | CallerItem | None]:
         """Store the next waiting item as running, if there is a place and one may start now."""
         live = await self._live()
 
@@ -541,23 +646,19 @@ class EvaluationTask:
                 return run, item
         return run, None
 
-    async def _converse(self, number: int, item: RunItem) -> bool:
+    async def _converse(self, run: Run, item: RunItem | CallerItem) -> bool:
         """Hold the conversation of an item; False when it goes back to the waiting ones."""
-        talk = Talk(self.talks.permit(item.caller or "", "quality_run"))
+        number, called = run.number, isinstance(item, CallerItem)
+        talk = Talk(
+            self.talks.permit(item.caller or "", "simulated_caller" if called else "quality_run")
+        )
+        kept: list[Message] = []
         fields: dict[str, Any] = {"state": "finished"}
         try:
-            for turn, text in enumerate((None, *await self._case_turns(item))):
-                texts = await self._answered(number, item, talk, text)
-                if turn == 0:
-                    await self._stored(partial(self._change_item, number, item, talk))
-                answer = Answer(
-                    run=number, item=item.position, turn=turn, at=self._runs.clock(), texts=texts
-                )
-                try:
-                    await self._runs.store.add_answer(answer)
-                except EvaluationRefused:
-                    raise Ended("failed", "not_stored") from None
-            await self._go_on(number, item, talk, pause_seconds())
+            if isinstance(item, CallerItem):
+                fields["ending"] = await self._hold_call(run, item, talk, kept)
+            else:
+                await self._hold_case(number, item, talk)
         except Waits:
             fields = {"state": "waiting", "started_at": None, "caller": None}
         except Ended as end:
@@ -565,10 +666,93 @@ class EvaluationTask:
         ended = bool(fields["state"] != "waiting")
         if ended:
             fields["ended_at"] = self._runs.clock()
+            if called:
+                fields["messages"] = len(kept)
         await self._stored(partial(self._change_item, number, item, talk, **fields))
         return ended
 
-    async def _change_item(self, number: int, item: RunItem, talk: Talk, **fields: Any) -> Run:
+    async def _hold_case(self, number: int, item: RunItem, talk: Talk) -> None:
+        for turn, text in enumerate((None, *await self._case_turns(item))):
+            texts = await self._answered(number, item, talk, text)
+            if turn == 0:
+                await self._stored(partial(self._change_item, number, item, talk))
+            answer = Answer(
+                run=number, item=item.position, turn=turn, at=self._runs.clock(), texts=texts
+            )
+            try:
+                await self._runs.store.add_answer(answer)
+            except EvaluationRefused:
+                raise Ended("failed", "not_stored") from None
+        await self._go_on(number, item, talk, pause_seconds())
+
+    async def _hold_call(
+        self, run: Run, item: CallerItem, talk: Talk, kept: list[Message]
+    ) -> CallerEnding:
+        """The conversation with a simulated caller, whose own limits apply to it."""
+        caller, agents = await self._caller(run, item)
+        talk.time, talk.agent = timedelta(minutes=caller.limits.minutes), agents.welcome
+        go_on = partial(self._go_on, run.number, item, talk)
+        ending: CallerEnding | None = None
+        try:
+            ending = await converse(
+                caller,
+                talk,
+                self.talks,
+                ask=partial(self._ask, talk),
+                keep=self._keeper(run.number, item, talk, agents, kept),
+                go_on=lambda: go_on(pause_seconds()),
+                closing=agents.closing,
+            )
+            await go_on(pause_seconds())
+        except Ended as end:
+            if end.reason != "time_limit":
+                raise
+        return ending or "minute_limit"
+
+    async def _caller(self, run: Run, item: CallerItem) -> tuple[Caller, Agents]:
+        """The version of the caller and the agents that the run remembers."""
+        wanted = item.simulated_caller
+        try:
+            version = await self._runs.datasets.version(wanted.id, wanted.version)
+            agents = await read_agents(self._read_revision, run.revision_id)
+        except EvaluationRefused:
+            raise Waits from None
+        if version is None or not isinstance(version.content, Caller):
+            raise Waits
+        return version.content, agents
+
+    def _keeper(
+        self, number: int, item: CallerItem, talk: Talk, agents: Agents, kept: list[Message]
+    ) -> KeepMessage:
+        """Stores each message once and in order."""
+
+        async def keep(
+            turn: int, speaker: Literal["caller", "agent"], agent: str | None, text: str
+        ) -> None:
+            message = Message(
+                run=number,
+                item=item.position,
+                position=len(kept),
+                turn=turn,
+                speaker=speaker,
+                agent_name=None if agent is None else agents.names.get(agent, agent),
+                text=text,
+                at=self._runs.clock(),
+            )
+            if not kept:
+                await self._stored(partial(self._change_item, number, item, talk))
+            try:
+                store = partial(self._runs.store.add_message, message)
+                await patiently(talk, partial(available, store))
+            except EvaluationRefused:
+                raise Ended("failed", "not_stored") from None
+            kept.append(message)
+
+        return keep
+
+    async def _change_item(
+        self, number: int, item: RunItem | CallerItem, talk: Talk, **fields: Any
+    ) -> Run:
         """Change a running item, unless another instance has ended it already."""
         # Another revision can go live after the last check, so the end of an item checks again.
         live = await self._live() if "ended_at" in fields else None
@@ -581,6 +765,7 @@ class EvaluationTask:
             moved = live is not None and live.id != run.revision_id
             if moved or (run.state != "active" and changes.get("state") == "finished"):
                 changes |= {"state": "cancelled", "reason": None}
+                changes |= {"ending": None} if isinstance(item, CallerItem) else {}
             items = list(run.items)
             items[item.position] = stored.model_copy(update=changes)
             started = [moment for moment in (run.last_item_started_at, talk.opened_at) if moment]
@@ -614,7 +799,9 @@ class EvaluationTask:
                 return texts_of(answer)
             await self._wait(talk, next(pauses), woken)
 
-    async def _go_on(self, number: int, item: RunItem, talk: Talk, pauses: Iterator[int]) -> None:
+    async def _go_on(
+        self, number: int, item: RunItem | CallerItem, talk: Talk, pauses: Iterator[int]
+    ) -> None:
         """Return once the item may go on; this must be known before every turn and at the end."""
         while True:
             woken = self._runs.woken

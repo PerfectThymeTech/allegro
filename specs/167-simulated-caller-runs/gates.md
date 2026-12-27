@@ -11,7 +11,7 @@ analyze_passes: 3
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: pending
+implement: in-progress
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -70,3 +70,4 @@ as a person's answer or approval.
 - 2026-12-27 — approval question Q11 posted for the design at b0f2276, with the deferral of both independent reviews to #273; main merged
 - 2026-12-27 — approval Q11 A: spec, plan and tasks at b0f2276 approved with the listed agent decisions; the independent security and privacy reviews are deferred to #273 and stay due before the evaluation setting is switched on. Decided by Copilot under the standing instruction (https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685), posted from the account of marvinbuss in https://github.com/PerfectThymeTech/allegro/pull/457#issuecomment-8126409130; not a personal decision of his
 - 2026-12-27 — resumed: T001. Scope compared with issue #167, its linked authority, the design at b0f2276 and the diff: unchanged, only the ledger and the questions changed since; main merged
+- 2026-12-27 — T001 done: callers are items of the existing run; 171 tests in the four named files pass and ci.py check passes. The shared parts of tries were moved unchanged first, with the 25 tests of tries green, and only then used by runs

@@ -13,26 +13,33 @@ from unittest.mock import AsyncMock
 
 import httpx
 import pytest
+from azure.cosmos.exceptions import CosmosHttpResponseError
 from opentelemetry.sdk.metrics.export import InMemoryMetricReader
 
 from management_app.adapters.backend_connection import TurnPermits
 from management_app.adapters.evaluation_run_store import EvaluationRunStore
 from management_app.adapters.evaluation_store import EvaluationStore, Item, Version
+from management_app.adapters.judge_client import JudgeFailed
 from management_app.adapters.text_relay import send_turn
 from management_app.metrics import ManagementMetrics
 from management_app.models.evaluation import EvaluationRefused, parse, summary
 from management_app.models.evaluation_runs import (
     OPEN_RUNS,
     Answer,
+    CallerTurn,
     Counts,
     DatasetRef,
     Run,
     RunItem,
 )
+from management_app.services.caller_conversation import ask_caller
 from management_app.services.evaluation import Actor
 from management_app.services.evaluation_runs import EvaluationRuns, EvaluationTask
+from management_app.services.judging import ModelPlaces
 from tests.evaluation_double import (
+    CALLER,
     DATASET,
+    HANDOVER_JUDGE,
     JUDGE,
     PRIVATE,
     AuditDouble,
@@ -686,15 +693,54 @@ FULL = problem(503, "capacity_unavailable", "capacity_unavailable")
 TURNS = DATASET["cases"][0]["turns"]
 
 
+CALLER_ID = f"caller-{5:032x}"
+WRITTEN = "made-up instructions of this caller"
+REVISION = {
+    "agents": [
+        {"agentId": "agent-welcome", "name": "Welcome", "role": "welcome"},
+        {"agentId": "agent-cards", "name": "Cards", "role": "ordinary"},
+        {"agentId": "agent-goodbye", "name": "Goodbye", "role": "goodbye"},
+    ]
+}
+
+
+def says(message, then="go_on"):
+    return CallerTurn(message=message, next=then, model="made-up-model")
+
+
 class Queue(Setup):
-    """The service with its background task, a made-up runtime and a clock that jumps."""
+    """The service with its background task, a made-up runtime and a clock that jumps.
+
+    `caller_replies` are the next messages of the simulated callers, which then always go on.
+    """
 
     def __init__(self):
         super().__init__()
-        self.runtime = Runtime()
+        self.runtime, self.model = Runtime(), ModelPlaces()
+        self.caller_replies, self.caller_asked = [], []
 
     def clock(self):
         return NOW + timedelta(seconds=asyncio.get_running_loop().time())
+
+    async def caller_turn(self, request, *, actor_id, conversation_id):
+        assert conversation_id and actor_id.startswith("evaluation-")
+        self.caller_asked.append(json.loads(json.dumps(request)))
+        await asyncio.sleep(1)
+        reply = self.caller_replies.pop(0) if self.caller_replies else says(f"{PRIVATE} question")
+        if isinstance(reply, Exception):
+            raise reply
+        return reply
+
+    async def add_caller(self, *, digit=5, number=1, archived=False, minutes=5, turns=3, **fields):
+        limits = {"minutes": minutes, "turns": turns}
+        content = CALLER | {"channel": "text", "instructions": WRITTEN, "limits": limits} | fields
+        item_id = f"caller-{digit:032x}"
+        await self.store_item(item_id, "caller", parse("caller", content), 0, number, archived)
+        return item_id
+
+    async def read_revision(self, revision):
+        assert revision == "made-up-revision"
+        return REVISION
 
     async def started(self, items=1, runs=1):
         await self.add(channels=("text",) * items)
@@ -716,6 +762,8 @@ class Queue(Setup):
         engine = EvaluationTask(
             self.service,
             send,
+            partial(ask_caller, self, partial(self.model.taken, trying=False)),
+            self.read_revision,
             issuer="made-up-issuer",
             audience="made-up-audience",
             tenant_id="made-up-tenant",
@@ -1212,3 +1260,314 @@ def test_an_unexpected_error_fails_the_started_items_and_the_queue_goes_on(caplo
 
     caplog.set_level("INFO")
     play(scenario)
+
+
+def calls():
+    """A queue whose runtime also takes conversations of simulated callers."""
+    queue = Queue()
+    queue.runtime.origins = {"simulated_caller"}
+    return queue
+
+
+def messages(queue, number=1):
+    """The stored messages of a run by item, each with its turn and speaker."""
+    found = {}
+    for (bucket, _), document in queue.records.documents.items():
+        if bucket == f"run-{number}" and document["recordType"] == "evaluation-message-v1":
+            found.setdefault(document["item"], []).append((document["turn"], document["speaker"]))
+    return found
+
+
+def test_a_run_takes_each_text_caller_in_every_round_with_its_own_judges():
+    async def scenario():
+        setup = Queue()
+        judge = await setup.add_judge(1, number=3)
+        for_datasets = await setup.add_judge(2, HANDOVER_JUDGE | {"appliesTo": "datasets"})
+        await setup.add()
+        own = [judge, for_datasets]
+        first = await setup.add_caller(judges=own)
+        second = await setup.add_caller(digit=6, number=2, name="Another", judges=own[1:])
+        await setup.add_caller(digit=7, channel="voice")
+        await setup.add_caller(digit=8, archived=True)
+        callers, others = await setup.service.text_callers()
+        assert ([caller.entry.id for caller in callers], others) == ([first, second], 1)
+        # A turn is two answers, and no caller talks longer than its minutes.
+        assert (await setup.service.estimate(TESTER, conversations=2)).seconds == 4 * 60 // 3
+
+        run = await setup.service.start(EDITOR, [(DATASET_ID, 1)], conversations=2, total=5)
+        stored = setup.run()
+        assert [caller["judges"] for caller in stored["callers"]] == [
+            [{"id": judge, "version": 3}],
+            [],
+        ]
+        assert stored["callers"][1]["name"] == "Another"
+        assert "case" in stored["items"][0] and "simulatedCaller" not in stored["items"][0]
+        assert [item["simulatedCaller"] for item in stored["items"][1:]] == [
+            {"id": first, "version": 1},
+            {"id": second, "version": 2},
+        ] * 2
+        assert run.counts.waiting == 5
+        await setup.store.settle((await setup.store.run(1))[0])
+        (record,) = setup.audit.documents.values()
+        assert [caller["id"] for caller in record["simulatedCallers"]] == [first, second]
+        assert "Another" not in json.dumps(record)
+
+        # A run of callers alone has no judges of datasets.
+        await setup.service.cancel(EDITOR, 1)
+        await setup.service.start(EDITOR, conversations=1)
+        assert "judges" not in setup.run(2) and setup.run(2)["datasets"] == []
+
+    play(scenario)
+
+
+def test_a_run_with_callers_has_at_most_200_conversations():
+    async def scenario():
+        setup = Queue()
+        await refused(
+            setup.service.start(EDITOR, conversations=1), "invalid", (("callers", "empty"),)
+        )
+        for digit in range(20):
+            await setup.add_caller(digit=digit)
+        await setup.add()
+        for wrong in (0, 11):
+            problems = (("conversations", "out_of_range"),)
+            await refused(setup.service.start(EDITOR, conversations=wrong), "invalid", problems)
+        case = [(DATASET_ID, 1)]
+        await refused(setup.service.start(EDITOR, case, conversations=10), "limit_reached")
+        await refused(setup.service.estimate(EDITOR, case, conversations=10), "limit_reached")
+        await refused(setup.service.start(EDITOR, case, conversations=10, total=190), "conflict")
+        assert setup.records.documents == {}
+        run = await setup.service.start(EDITOR, conversations=10, total=200)
+        assert run.counts.waiting == 200
+
+    play(scenario)
+
+
+def test_only_one_open_run_has_callers():
+    async def scenario():
+        setup = Queue()
+        await setup.add()
+        await setup.add_caller()
+        both = [setup.service.start(EDITOR, conversations=1) for _ in range(2)]
+        results = await asyncio.gather(*both, return_exceptions=True)
+        assert [getattr(result, "code", None) for result in results] == [None, "conflict"]
+        # A run with only cases waits behind it as before.
+        await setup.service.start(EDITOR, [(DATASET_ID, 1)])
+        await refused(setup.service.start(EDITOR, conversations=1), "conflict")
+        await setup.service.cancel(EDITOR, 1)
+        assert (await setup.service.start(EDITOR, conversations=1)).number == 3
+
+    play(scenario)
+
+
+def test_a_run_holds_its_calls_and_cases_and_stores_every_message():
+    async def scenario():
+        queue = calls()
+        queue.runtime.origins.add("quality_run")
+        await queue.add()
+        await queue.add_caller(turns=1)
+        queue.caller_replies = [says("One"), says("Thanks", "goal_reached")]
+        async with queue.working():
+            await queue.service.start(EDITOR, [(DATASET_ID, 1)], conversations=1)
+            assert await queue.ended() == ("finished", None)
+        case, call = queue.run()["items"]
+        assert (case["state"], call["state"]) == ("finished", "finished")
+        assert (call["ending"], call["messages"]) == ("goal_reached", 4)
+        assert messages(queue) == {1: [(0, "agent"), (1, "caller"), (1, "agent"), (2, "caller")]}
+        stored = await queue.store.messages(1, 1)
+        assert [message.agent_name for message in stored] == ["Welcome", None, "Welcome", None]
+        assert "Thanks" not in queue.runtime.texts
+
+    play(scenario)
+
+
+def test_a_cancel_keeps_the_finished_calls_and_sends_nothing_more():
+    async def scenario():
+        queue = calls()
+        await queue.add_caller(turns=1)
+        queue.caller_replies = [says("", "gave_up")]
+        async with queue.working():
+            await queue.service.start(EDITOR, conversations=8)
+            await queue.until(lambda: queue.run()["counts"]["finished"] == 1)
+            await queue.until(lambda: queue.runtime.busy)
+            await queue.service.cancel(EDITOR, 1)
+            sent = len(queue.runtime.requests)
+            assert await queue.ended() == ("cancelled", None)
+        assert len(queue.runtime.requests) == sent
+        assert queue.run()["counts"]["finished"] == 1
+        assert queue.run()["counts"]["cancelled"] == 7
+        assert {item["ending"] for item in queue.run()["items"]} == {"gave_up", None}
+
+    play(scenario)
+
+
+@pytest.mark.parametrize("greeting", [True, False])
+def test_a_cancel_ends_a_call_that_waits_for_the_runtime(greeting):
+    async def scenario():
+        queue = calls()
+        await queue.add_caller()
+        queue.runtime.answer = lambda sent: FULL if greeting or sent.text else None
+        async with queue.working():
+            await queue.service.start(EDITOR, conversations=1)
+            await queue.until(lambda: queue.runtime.requests and not queue.runtime.busy)
+            await queue.until(lambda: greeting or any(queue.runtime.texts))
+            await asyncio.sleep(3)
+            await queue.service.cancel(EDITOR, 1)
+            sent = len(queue.runtime.requests)
+            assert await queue.ended() == ("cancelled", None)
+        assert queue.item() == ("cancelled", None) and len(queue.runtime.requests) == sent
+
+    play(scenario)
+
+
+def test_a_new_live_version_stops_a_run_with_callers():
+    async def scenario():
+        queue = calls()
+        await queue.add_caller()
+        async with queue.working():
+            await queue.service.start(EDITOR, conversations=4)
+            await queue.until(lambda: any(queue.runtime.texts))
+            queue.live = {"id": "made-up-newer-revision", "revisionNumber": 5}
+            sent = len(queue.runtime.requests)
+            assert await queue.ended() == ("stopped", "revision_changed")
+        assert queue.run()["counts"]["cancelled"] == 4 and len(queue.runtime.requests) == sent
+
+    play(scenario)
+
+
+def test_after_a_restart_started_calls_fail_and_the_others_continue():
+    async def scenario():
+        queue = calls()
+        await queue.add_caller(turns=1)
+        async with queue.working():
+            await queue.service.start(EDITOR, conversations=4)
+            await queue.until(lambda: any(queue.runtime.texts))
+        queue.runtime.busy.clear()
+        async with queue.working():
+            assert await queue.ended() == ("finished", None)
+        assert [queue.item(position) for position in range(4)] == [
+            *[("failed", "interrupted")] * 3,
+            ("finished", None),
+        ]
+
+    play(scenario)
+
+
+def test_a_run_keeps_the_versions_that_it_started_with():
+    async def scenario():
+        queue = calls()
+        judge = await queue.add_judge(1)
+        caller = await queue.add_caller(turns=1)
+        await queue.service.start(EDITOR, conversations=1)
+        await queue.add_caller(number=2, instructions="Newer instructions")
+        await queue.add_judge(1, number=2)
+        async with queue.working():
+            assert await queue.ended() == ("finished", None)
+        assert {request["instructions"] for request in queue.caller_asked} == {WRITTEN}
+        (kept,) = queue.run()["callers"]
+        assert (kept["id"], kept["version"]) == (caller, 1)
+        assert kept["judges"] == [{"id": judge, "version": 1}]
+
+    play(scenario)
+
+
+def test_a_message_whose_reply_is_lost_is_stored_once():
+    async def scenario():
+        queue = calls()
+        await queue.add_caller(turns=1)
+        store, lost = queue.records.execute_item_batch, []
+
+        async def reply_lost(*, batch_operations, partition_key, retry_write):
+            result = await store(
+                batch_operations=batch_operations,
+                partition_key=partition_key,
+                retry_write=retry_write,
+            )
+            if partition_key == "run-1" and not lost:
+                lost.append(partition_key)
+                queue.records.failing = True
+                asyncio.get_running_loop().call_later(3, recovered)
+                raise CosmosHttpResponseError(status_code=503, message=PRIVATE)
+            return result
+
+        def recovered():
+            queue.records.failing = False
+
+        queue.records.execute_item_batch = reply_lost
+        async with queue.working():
+            await queue.service.start(EDITOR, conversations=1)
+            assert await queue.ended() == ("finished", None)
+        assert lost and messages(queue) == {0: [(0, "agent"), (1, "caller"), (1, "agent")]}
+
+        other = (await queue.store.messages(1, 0))[0].model_copy(update={"text": "Another text"})
+        await refused(queue.store.add_message(other), "conflict")
+
+    play(scenario)
+
+
+@pytest.mark.parametrize(
+    ("replies", "limits", "item", "ending"),
+    [
+        ([], {"minutes": 1, "turns": 50}, ("finished", None), "minute_limit"),
+        ([JudgeFailed("unusable_answer")], {}, ("failed", "caller_failed"), None),
+    ],
+)
+def test_the_minutes_end_a_call_and_an_unusable_message_breaks_it(replies, limits, item, ending):
+    async def scenario():
+        queue = calls()
+        queue.caller_replies = replies
+        await queue.add_caller(**limits)
+        async with queue.working():
+            await queue.service.start(EDITOR, conversations=1)
+            assert await queue.ended() == ("finished", None)
+        found = queue.run()["items"][0]
+        assert (queue.item(), found["ending"]) == (item, ending)
+        assert found["messages"] == len(messages(queue)[0])
+
+    play(scenario)
+
+
+def test_a_run_with_callers_has_the_roles_of_every_run_and_no_text_in_logs(caplog):
+    async def scenario():
+        queue = calls()
+        for actor in (TESTER, NOBODY):
+            await refused(queue.service.start(actor, conversations=1), "forbidden")
+        await refused(queue.service.estimate(NOBODY, conversations=1), "forbidden")
+        assert queue.control.calls == queue.records.calls == []
+        await queue.add_caller(turns=1)
+        async with queue.working():
+            await queue.service.start(EDITOR, conversations=1)
+            assert await queue.ended() == ("finished", None)
+        kept = json.dumps(list(queue.audit.documents.values()))
+        for text in (PRIVATE, WRITTEN, CALLER["name"]):
+            assert text not in kept and text not in caplog.text
+        assert "evaluation.run" in caplog.text
+
+    caplog.set_level("DEBUG")
+    play(scenario)
+
+
+def test_a_run_with_only_cases_keeps_its_stored_form():
+    async def scenario():
+        setup = Setup()
+        await setup.add()
+        await setup.service.start(EDITOR, [(DATASET_ID, 1)])
+        await setup.store.settle((await setup.store.run(1))[0])
+        stored = setup.records.run(1)
+        assert "callers" not in stored
+        assert set(stored["items"][0]) == {
+            "position",
+            "datasetId",
+            "datasetVersion",
+            "case",
+            "state",
+            "reason",
+            "startedAt",
+            "endedAt",
+            "caller",
+            "conversationId",
+        }
+        (record,) = setup.audit.documents.values()
+        assert "simulatedCallers" not in record
+
+    asyncio.run(scenario())
