@@ -203,8 +203,9 @@ def _judges_badge(principal: Principal) -> Badge | None:
 
 def _conversations(registry: Registry) -> Binding:
     from management_app.pages.conversations import conversations_content
+    from management_app.state.save_case import SaveCaseState
 
-    return conversations_content, None
+    return conversations_content, SaveCaseState.offer
 
 
 def _releases(registry: Registry) -> Binding:
@@ -219,9 +220,14 @@ def _test(registry: Registry) -> Binding:
 
     if registry.v2:
         from management_app.pages.test_lab import lab_content
+        from management_app.state.save_case import SaveCaseState
         from management_app.state.test_session import TestSessionState
 
-        return lab_content, [TestConsoleState.enter_view, TestSessionState.enter]
+        return lab_content, [
+            TestConsoleState.enter_view,
+            TestSessionState.enter,
+            SaveCaseState.offer,
+        ]
 
     from management_app.pages.test_console import test_console_content
 

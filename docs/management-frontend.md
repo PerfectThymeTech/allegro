@@ -672,12 +672,18 @@ arguments or results, or who called. Times are in the
   conversations and those without a timed turn show "—".
 - **A selected row** shows its timeline in the panel beside the table, or below it when the
   content is narrow. Select by click, or with the arrow keys and Enter; the focus stays in the
-  table. The panel names the zone of its times and shows start, length, channel, p50, p95, interruptions and tool calls, then every
-  handover, tool call, interruption and failed turn in order. A refused handover and a failed or
+  table. Below its heading, the panel names the zone of its times, the start and the length; a
+  running conversation has no length. It shows channel, p50, p95, interruptions and tool calls,
+  then every handover, tool call, interruption and failed turn in order. A refused handover and a failed or
   denied tool call say so in words. It doesn't update by itself; select the row again to read it
   again. A selection survives new rows while its conversation is still listed.
 - **Copy id** copies the id of the selected conversation, for example for a bug report. If the
   browser refuses, the page shows the id so that it can be copied by hand.
+- **Turn into test case** opens the same dialog as **Save to dataset** in
+  [Test Lab](configuration-guide.md#test-lab-conversation-console-v2). It is offered only to editors
+  while the evaluation setting is present. The dialog shows the agents, tools and outcome of the
+  selected conversation and names its last agent, all from the record that the panel has loaded. The
+  words weren't stored in the record, so the editor writes what the caller says.
 - **The number** counts every match, not only the rows shown. "At least" and a notice appear when
   the runtime reports that a result may be incomplete. The notice also appears when no rows were
   found; the page then says "No matching conversations found".
@@ -1505,8 +1511,16 @@ reduces the revision to what the role may see before it reaches the page's state
 conversation id is part of `ConsoleSnapshot`: a voice session's own id, or the one text
 gets with its first turn. A revision that can't be read shows “Not available”.
 
-One browser engine owns the channel, clock, draft, media and thread. Reflex
-receives only the mode and bounded control metadata. Without a display name
+**Save to dataset** in the header opens the dialog of `components/save_case.py` with its state in
+`state/save_case.py`; [Conversations](#conversations) uses the same dialog. It is offered only to
+editors while the evaluation setting is present.
+`components/save_case_js.py` reads the caller's turns and the agent that answered last from the
+page when the button is chosen, so the server gets no turn before that. Replies, handovers and
+tool results stay in the browser. The save adds the case to the latest version of the dataset and
+tries again if someone else saved in between.
+
+One browser engine owns the channel, clock, draft, media and thread. Apart from the turns that an
+editor chooses to save, Reflex receives only the mode and bounded control metadata. Without a display name
 already authorized for the pinned revision and current agent, the bar,
 bubbles and announcements say “Agent”, never an ID. The server sends the names
 of the running revision's agents and tools to editors only; other testers get none. A

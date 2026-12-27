@@ -4,32 +4,23 @@ The numbers are read in the background, so the rest of the page never waits for 
 answer to the newest read is shown, and only while the person may still read datasets.
 """
 
-from collections import Counter, defaultdict
+from collections import defaultdict
 from collections.abc import Mapping, Sequence
 from typing import TYPE_CHECKING, Any
 
 import reflex as rx
 
 from management_app.services.evaluation import Actor, EvaluationService, ItemView
+from management_app.state.case_form import spellings
 
 MAX_SCENARIOS = 50
 MAX_NAMED = 3
-MAX_SUGGESTIONS = 50
 # What the sentence calls the cases of each source, in the order of the columns.
 CASES = {
     "synthetic": "synthetic cases",
     "simulated_callers": "simulated callers",
     "chats": "chats",
 }
-
-
-def _spellings(scenarios: Mapping[str, Sequence[str]]) -> dict[str, str]:
-    """The shown spelling of each scenario: the most common one, else the first in the alphabet."""
-    found: defaultdict[str, Counter[str]] = defaultdict(Counter)
-    for names in scenarios.values():
-        for name in names:
-            found[name.casefold()][name] += 1
-    return {key: min(names, key=lambda name: (-names[name], name)) for key, names in found.items()}
 
 
 def _named(names: Sequence[str]) -> str:
@@ -53,7 +44,7 @@ def _sentence(rows: Sequence[tuple[str, list[int]]]) -> str:
 
 def _coverage(datasets: Mapping[str, Any], scenarios: Mapping[str, Sequence[str]]) -> Any:
     """What the card shows, or nothing without cases."""
-    spellings, columns = _spellings(scenarios), list(CASES)
+    shown_as, columns = spellings(scenarios), list(CASES)
     counted: defaultdict[str, list[int]] = defaultdict(lambda: [0] * len(columns))
     for item_id, names in scenarios.items():
         if not datasets[item_id]["judges"]:
@@ -61,7 +52,7 @@ def _coverage(datasets: Mapping[str, Any], scenarios: Mapping[str, Sequence[str]
                 counted[name.casefold()][columns.index(datasets[item_id]["source"])] += 1
     if not counted:
         return {}
-    rows = [(spellings[key], counted[key]) for key in sorted(counted)]
+    rows = [(shown_as[key], counted[key]) for key in sorted(counted)]
     # Sorting keeps the alphabetical order of scenarios with equally many gaps.
     most = sorted(rows, key=lambda row: -row[1].count(0))[:MAX_SCENARIOS]
     shown = [row for row in rows if row in most]
@@ -81,8 +72,6 @@ class DatasetsCoverage(rx.State, mixin=True):
     coverage_error: str = ""
     # The listed datasets with cases, whose coverage is shown or being read.
     _covered: dict[str, Any] = {}
-    # The shown spelling of each scenario, by its name in lower case.
-    _known_scenarios: dict[str, str] = {}
     _coverage_read: int = 0
     _coverage_due: bool = False
 
@@ -92,20 +81,7 @@ class DatasetsCoverage(rx.State, mixin=True):
         def _evaluation(self) -> EvaluationService | None: ...
         def _refused(self, error: Exception) -> bool: ...
 
-        form: dict[str, Any]
-
-    @rx.var
-    def scenario_suggestions(self) -> list[str]:
-        """The known scenarios that contain the text typed in the case form."""
-        if "scenario" not in self.form:
-            return []
-        typed = self.form["scenario"].strip().casefold()
-        known = sorted(self._known_scenarios.items())
-        return [name for key, name in known if typed in key][:MAX_SUGGESTIONS]
-
-    def _known_scenario(self, typed: str) -> str:
-        """The shown spelling of a known scenario, else the typed text."""
-        return self._known_scenarios.get(typed.strip().casefold(), typed)
+        _known_scenarios: dict[str, str]
 
     def _clear_coverage(self) -> None:
         """Forget the numbers, and the answer that is still on its way."""
@@ -161,7 +137,7 @@ class DatasetsCoverage(rx.State, mixin=True):
                 if failed is not None:
                     raise failed
                 self.coverage = _coverage(self._covered, found)
-                self._known_scenarios = _spellings(found)
+                self._known_scenarios = spellings(found)
                 self.coverage_loading = False
             except Exception as error:
                 self._coverage_failed(error)
