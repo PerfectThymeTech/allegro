@@ -7,7 +7,7 @@ clarify_rounds: 1
 plan: done
 tasks: done
 analyze: in-progress
-analyze_passes: 1
+analyze_passes: 2
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -62,5 +62,11 @@ as a person's answer or approval.
 - 2026-12-27 — agent decision Q10 (F7 and F8, LOW): the plan names the cost, and spec and ledger say that #273 already lists the deferred review — both were missing or outdated
 - 2026-12-27 — correction: #273 already lists the deferred privacy and security review of this feature; nobody has to add it
 - 2026-12-27 — clarify scan repeated after Q6, Q7 and Q10: no remaining questions; scope and answers of round 1 unchanged
+- 2026-12-27 — plan created or updated
+- 2026-12-27 — tasks created or updated
+- 2026-12-27 — analyze pass 2: 4 new findings, none CRITICAL or HIGH in the agent's rating, no SIZE; the independent reviewer rated F9 HIGH, but it needs a save that arrives after a refused second try and only the message would be wrong. Settled by the agent; plan and tasks reopened
+- 2026-12-27 — agent decision Q11 (F9, MEDIUM): while an attempt without an answer is open, a refusal stays "unclear" — it could still arrive; the Datasets page does the same
+- 2026-12-27 — agent decision Q12 (F10, LOW): an archived dataset ends the save and lets the editor choose another one, also after an unclear save — a link to an archived dataset opens nothing
+- 2026-12-27 — agent decision Q13 (F11 and F12, LOW): research names the pages that use wrote correctly, and two clarification bullets have the required ending — wording only
 - 2026-12-27 — plan created or updated
 - 2026-12-27 — tasks created or updated

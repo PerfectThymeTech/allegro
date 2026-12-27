@@ -26,6 +26,7 @@ The form and the choice of dataset can't change while a save runs or its result 
 
 1. Without the confirmation, or with a missing or invalid field, nothing is sent.
 2. Read the latest version. For "Test Lab saves", "not found" means version 0 without cases.
+   An archived dataset ends the save: nothing can be added to it any more.
 3. After an earlier attempt: if the version it would have written exists by now, ask the existing
    `wrote` whether it is the editor's own with that content. If so, the case is saved. Done.
 4. If a case has the same name, ask for another one.
@@ -33,13 +34,17 @@ The form and the choice of dataset can't change while a save runs or its result 
    all. The same goes for "no room for a new dataset", because someone may just have created
    "Test Lab saves" in the last place.
 
+An attempt without a clear answer stays open until its version exists or the dataset is archived.
+As long as one is open, every other refusal leaves the result unclear, never "nothing saved".
+
 | Result | Dialog |
 | --- | --- |
 | Saved, also with a pending audit record | Closes; the page links to the dataset |
 | Three conflicts, or an earlier change is still being recorded | Nothing saved; try again |
 | `unavailable` or 10 seconds over, before a save was sent | Nothing saved; try again |
-| `unavailable` or 10 seconds over, after a save was sent | Unclear; **Save** looks for the case first. It stays unclear until a read succeeds; **Cancel** still works |
-| Full dataset, archived, not found, no room for a new dataset | Nothing saved; choose another dataset |
+| `unavailable` or 10 seconds over, after a save was sent | Unclear; **Save** looks for the case first; **Cancel** still works |
+| Full dataset, not found, no room for a new dataset | Nothing saved; choose another dataset |
+| Archived | Says so; choose another dataset |
 | Problem with a field | Nothing saved; the reason stands at the field |
 | `forbidden` | Nothing saved; says that the editor role is needed |
 

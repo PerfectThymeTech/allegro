@@ -21,14 +21,14 @@ Independent test: the state tests of the dialog against the store double, withou
   at once, which give one dataset with both cases, also in the last free place; another person's
   change during a save, also with the same case, which asks for another name; three conflicts; an
   unclear save that did arrive, also if someone then removed the case, and one that didn't, each
-  tried again; a time limit before and after the save was sent; an audit record that is pending
-  before and after the save; a failed read with **Retry**; more turns than a case may have, none cut
-  off; no confirmation, also from a forged event; a full dataset, an archived one, a name that
-  exists and a text that looks like a credential, each with everything entered kept; a tester and an
-  editor who loses the role while the dialog is open, both refused by the server; the saved content,
-  which has the turns and entries only; and no text of the case in logs or audit records after a
-  save, a failure and a malformed event with turns. Use the store's double and events, not real
-  waits.
+  tried again, and one that is still open when the next try is refused; a time limit before and
+  after the save was sent; an audit record that is pending before and after the save; a failed read
+  with **Retry**; more turns than a case may have, none cut off; no confirmation, also from a forged
+  event; a full dataset, an archived one, also after an unclear save, a name that exists and a text
+  that looks like a credential, each with everything entered kept; a tester and an editor who loses
+  the role while the dialog is open, both refused by the server; the saved content, which has the
+  turns and entries only; and no text of the case in logs or audit records after a save, a failure
+  and a malformed event with turns. Use the store's double and events, not real waits.
   Check: `uv run --project code/tools --no-sync python code/tools/scripts/ci.py quick` passes; the new
   cases fail before the change.
 

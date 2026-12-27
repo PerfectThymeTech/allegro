@@ -10,8 +10,8 @@
   there the editor looks at the dataset, here not.
 - **Decision: three attempts.** Rationale: each one needs another person's save within the same
   moment. Alternative: no limit, which could go on for as long as others save.
-- **Decision: recognize an own save with `wrote`, as the Datasets page does.** Rationale: a version
-  never changes, so its author and content say for certain whether the attempt arrived. If someone
+- **Decision: recognize an own save with `wrote`, as the caller and judge pages do.** The Datasets
+  page compares the same version itself. Rationale: a version never changes, so its author and content say for certain whether the attempt arrived. If someone
   else's version is there, the attempt can't arrive any more. Alternative: an identical case in the
   latest version; it takes someone else's case for the own one and adds a case again that someone
   removed.

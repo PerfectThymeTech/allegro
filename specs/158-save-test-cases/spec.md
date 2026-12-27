@@ -61,9 +61,9 @@ They were posted from @marvinbuss's account and are not his personal decisions.
   switched on? → A: yes, it moves to #273 and must be finished before that. (FR-007)
 - Q: What does the dialog of a conversation say about the words? → They aren't in its record. The
   runtime keeps the history of a text conversation for a short time, so "never stored" would be
-  wrong there. (FR-003, agent decision Q6)
+  wrong there. (FR-003) (agent decision Q6)
 - Q: Which agent does the dialog of a conversation name? → The last one in its record, called "Last
-  agent". The record doesn't say whether that agent still answered. (FR-005, agent decision Q7)
+  agent". The record doesn't say whether that agent still answered. (FR-005) (agent decision Q7)
 
 ## User Scenarios & Testing *(mandatory)*
 
