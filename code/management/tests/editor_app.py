@@ -66,6 +66,7 @@ from management_app.services.configuration_publication import runtime_projection
 from management_app.services.configuration_validation import ConfigurationValidator
 from management_app.services.evaluation import Actor, EvaluationService
 from management_app.services.overview_kpis import OverviewKpis
+from management_app.services.overview_traffic import OverviewTraffic
 from management_app.settings import Display, Settings
 from management_app.state.conversations import ConversationsServices
 from management_app.state.editor_draft import EditorServices
@@ -384,6 +385,7 @@ async def fixture_fault(
         "/v1/status",
         "live-revision",
         "overview-kpis",
+        "overview-names",
         "conversations",
         "conversations-number",
     }
@@ -613,7 +615,31 @@ if registry.v2:
             current = [*current, (kpi_clock["running"],)]
         # Only the current period of a range reaches up to now.
         ends_now = datetime.fromisoformat(params["to"]) == NOON
-        return answer(params, *(current if ends_now else [earlier]))
+        return with_routes(answer(params, *(current if ends_now else [earlier])))
+
+    def with_routes(found):
+        """A third of each interval is text. A removed community got what the others leave."""
+        for bucket in found["buckets"]:
+            text = bucket["counts"]["total"] // 3
+            bucket["counts"]["byChannel"] = {
+                "voice": bucket["counts"]["total"] - text,
+                "text": text,
+            }
+        totals = found["totals"]
+        total, routing = totals["total"], totals["byOutcome"].pop("advisor", 0)
+        totals["byOutcome"]["ended_at_routing"] = routing
+        alpha, beta = total // 2, total // 4
+        totals["byFirstCommunity"] = {
+            "community-alpha": alpha,
+            "community-beta": beta,
+            "community-removed": max(0, total - alpha - beta - routing),
+        }
+        return found
+
+    async def overview_names():
+        if faults.get("overview-names", {}).get("fail"):
+            raise RuntimeError("fixture_failure")
+        return await repository.read_active()
 
     api.state.overview_kpis = OverviewKpis(
         authorize=api.state.overview_services.authorize,
@@ -621,6 +647,11 @@ if registry.v2:
         telemetry=test_telemetry,
         utc_now=lambda: NOON,
         monotonic=lambda: time.monotonic() + kpi_clock["passed"],
+    )
+    api.state.overview_traffic = OverviewTraffic(
+        authorize=api.state.overview_services.authorize,
+        read_active=overview_names,
+        telemetry=test_telemetry,
     )
 
     @api.get("/_test/overview-kpis")

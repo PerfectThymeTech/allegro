@@ -4,6 +4,7 @@ from management_app.components.audio_visuals import clip_waveform, live_wave, ty
 from management_app.components.charts import (
     Share,
     WaterfallStep,
+    area_plot,
     confusion_matrix,
     heatmap,
     legend,
@@ -73,6 +74,7 @@ __all__ = [
     "TableColumn",
     "TableRow",
     "WaterfallStep",
+    "area_plot",
     "audit_log",
     "audit_row",
     "button",

@@ -314,6 +314,29 @@ cards read it there. All times are UTC:
 - The 7-day comparison needs conversation records that are kept for at least 14 days. A shorter
   retention understates the earlier figures without a warning.
 
+**Voice and text** and **Where calls go** (`components/overview_traffic.py`) show the same period
+and refresh together with the two cards above:
+
+- **Voice and text** stacks text on top of voice, one point per interval of the table above, and
+  marks the first highest one. A conversation counts once, when it started. **Show data** lists
+  every point. With one interval only, for example shortly after midnight, the card gives the
+  numbers in words.
+- **Where calls go** lists the four communities with the most conversations, then **Other
+  communities** and **Ended at routing**. A conversation counts for the first community it was
+  handed to, also while it is running. **Ended at routing** counts the conversations in which the
+  Routing agent said goodbye itself. A conversation that was handed back and then ended at routing
+  counts in both rows. The shares are rounded so that they add up to 100%.
+- A community that the published revision no longer has counts under **Other communities**. A
+  renamed one shows its current name.
+- `services/overview_traffic.py` uses the totals that `OverviewKpis` has read, so the cards add no
+  read of conversations. It looks up the published names on the server and checks the role before
+  and after the lookup. `state/overview_traffic.py` checks it once more before it shows a result.
+  Only counts, shares and community names reach the browser.
+- When loads overlap, only the newest one may write, in all four cards. If a refresh takes the
+  chart away while **Show data** has the focus, the focus moves to the card.
+- If the totals can't be read, the cards show **Traffic data unavailable** and **Routing data
+  unavailable** with **Retry**. If only the names can't be read, the chart stays.
+
 Overview leaves out the service hosts, the check time of a model that answers and the last success
 of an unreachable conversation service. Editors find these details in the Service section of
 [Channels](#channels-page); testers see the states and the last calls here.
@@ -546,7 +569,8 @@ as invalid data: show a safe error, not the input, a clamped value or fabricated
 | --- | --- |
 | `sparkline` | Nonempty values, `tone` and a trend `summary`. Use `decorative=True` only when nearby text already gives the value and change. A constant trend is flat; one observation is a point. A state variable instead of values holds points that the server scaled to 0–100, and that line fills the width of its container. |
 | `stacked_area`, `legend` | At least two time labels and two `(name, tone, counts)` series with one nonnegative integer per time. Supply `title`, `subtitle` and an image `summary` including the combined peak. The header legend takes the two `(name, tone)` pairs in lower/total line order (solid/dashed). The marker shows the first maximum sum unless `peak_index` selects another tied maximum. |
-| `percentage_bars` | A group `name` and independent `Share(label, percent, tone, warning)` rows in 0–100. Give `warn` rows visible warning text. Shares are not renormalised. |
+| `area_plot` | The same chart and table without the card, for values in page state. The server prepares them with `area` in `services/area_points.py`, which `stacked_area` uses too. Supply the `(name, tone)` pairs, `title` and the image `summary`, and place `legend` in the card. |
+| `percentage_bars` | A group `name` and independent `Share(label, percent, tone, warning)` rows in 0–100. Give `warn` rows visible warning text. Shares are not renormalised. A state variable instead of rows holds `label`, `percent` and `muted`, which draws a row in the neutral tone. |
 | `percentile_meters` | A group `name`, `(label, value)` pairs, a positive `target` and shared `unit`. The meter and marker use the same scale. Only values strictly above target say “over target”. |
 | `heatmap` | A table `name`, row labels, `(label, tone)` columns and a rectangular grid of nonnegative integer counts. Zero has a dashed outline and “No cases yet” as tooltip and accessible text. Rows and counts can both be state variables instead; that state then keeps the grid rectangular. |
 | `confusion_matrix` | A table `name`, two judge rows and two people columns in matching outcome order, plus 2×2 counts. Diagonal cells say “agree”; other cells say “disagree”. |
