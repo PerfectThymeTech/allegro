@@ -6,7 +6,7 @@ the action, not the state: the sun and "Switch to light theme" in the dark theme
 "Switch to dark theme" in the light theme. Colours come from `management_app.theme`.
 """
 
-from typing import cast
+from typing import Any, cast
 
 import reflex as rx
 
@@ -16,7 +16,7 @@ TO_DARK = "Switch to dark theme"
 TO_LIGHT = "Switch to light theme"
 
 
-def theme_toggle() -> rx.Component:
+def theme_toggle(**style: Any) -> rx.Component:
     name = rx.color_mode_cond(light=TO_DARK, dark=TO_LIGHT)
     return cast(
         rx.Component,
@@ -33,5 +33,6 @@ def theme_toggle() -> rx.Component:
             height="34px",
             color=theme.var("fg-2"),
             data_testid="theme-toggle",
+            **style,
         ),
     )

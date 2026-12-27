@@ -40,7 +40,7 @@ def audible_latency() -> rx.Component:
                         rx.fragment(
                             rx.el.p(
                                 "Caller stops → first audio",
-                                margin=f"0 0 {var('sp-10')}",
+                                margin=f"0 0 {var('v-10')}",
                                 color=var("fg-muted"),
                                 font_size=var("fs-12"),
                             ),

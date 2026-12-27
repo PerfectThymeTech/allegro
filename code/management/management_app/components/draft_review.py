@@ -20,7 +20,7 @@ CSS = f"""
 @media (max-width: 600px) {{
   .caller-topbar:has(#draft-pill) .caller-breadcrumb,
   .caller-topbar:has(#draft-pill) .caller-separator {{ display: none; }}
-  .caller-shell .caller-topbar:has(#draft-pill) {{ gap: 4px; padding: 0 6px 0 4px;
+  .caller-shell .caller-topbar:has(#draft-pill) {{ gap: {var("v-4")} 4px; padding: 0 6px 0 4px;
     flex-wrap: wrap; }}
   #draft-pill, #draft-action {{ padding-inline: 5px; }}
 }}

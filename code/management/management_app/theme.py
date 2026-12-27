@@ -52,6 +52,14 @@ _FONT_SIZES: Final = (
     "54",
 )  # fmt: skip
 
+# Vertical padding, margins and gaps: today's size, then the one of the Compact density. `sp-*`
+# also set horizontal gaps and the minimum size of targets, so they never change.
+_VERTICAL: Final = {
+    3: 2, 4: 2, 5: 3, 6: 4, 7: 4, 8: 5, 9: 5, 10: 6, 11: 6, 12: 8, 14: 9, 16: 10, 18: 11, 20: 12,
+    24: 14,
+}  # fmt: skip
+COMPACT_TOKENS: Final = {f"v-{size}": f"{small}px" for size, small in _VERTICAL.items()}
+
 GLOBAL_TOKENS: Final[dict[str, str]] = {
     "font": f'"Segoe UI Variable Text", {_FONT_FALLBACKS}',
     "font-d": f'"Segoe UI Variable Display", {_FONT_FALLBACKS}',
@@ -89,6 +97,7 @@ GLOBAL_TOKENS: Final[dict[str, str]] = {
     "fw-legacy-500": "500",
     "lh-body": "1.45",
     **{f"sp-{size}": f"{size}px" for size in (2, 4, 6, 8, 10, 12, 14, 16, 20, 24)},
+    **{f"v-{size}": f"{size}px" for size in _VERTICAL},
 }
 
 THEME_TOKENS: Final[dict[Theme, dict[str, str]]] = {
@@ -275,11 +284,18 @@ def theme_css() -> str:
         "--xy-controls-button-background-color": "var(--surface)",
         "--xy-controls-button-color": "var(--fg-2)",
     }
+    dense = ':root[data-density="compact"]'
     rules = (
         _rule(":root", {**_properties(GLOBAL_TOKENS), **light}),
         "@media (prefers-color-scheme: dark) {\n" + _rule(":root:not(.light)", dark, "  ") + "\n}",
         _rule(":root.light", light),
         _rule(":root.dark", dark),
+        _rule(dense, _properties(COMPACT_TOKENS)),
+        # Radix stacks and grids take their gap from a class, not from a token.
+        *(
+            _rule(f"{dense} .rt-r-gap-{step}", {"row-gap": f"var(--v-{size})"})
+            for step, size in enumerate((4, 8, 12, 16, 24), 1)
+        ),
         _rule("body", body),
         _rule(":where(:focus-visible)", ring),
         _rule(graph_focus, ring),

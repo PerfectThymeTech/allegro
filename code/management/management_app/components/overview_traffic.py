@@ -7,6 +7,7 @@ import reflex as rx
 from management_app.components.charts import area_plot, legend, percentage_bars
 from management_app.components.display import card
 from management_app.components.frame import page_content
+from management_app.components.time_display import moment_text, zone_name
 from management_app.state.overview_kpis import OverviewKpiState
 from management_app.state.overview_traffic import (
     NOT_ROUTED,
@@ -18,7 +19,7 @@ from management_app.theme import var
 
 _SERIES: Final = (("Voice", "voice"), ("Text", "text"))
 _SUBTITLES: Final = {
-    "1h": "Conversations per 5 minutes, last hour (UTC)",
+    "1h": "Conversations per 5 minutes, last hour",
     "24h": "Conversations per hour, today (UTC)",
     "7d": "Conversations per day, last 7 days (UTC)",
 }
@@ -61,13 +62,13 @@ def _text(value: Any) -> rx.Component:
 def overview_traffic() -> tuple[rx.Component, rx.Component]:
     """Two columns and one. `OverviewKpiState.load` loads them with its own cards."""
     chart = rx.cond(
-        OverviewTrafficState.text != "",
-        _text(OverviewTrafficState.text),
+        cast(Any, OverviewTrafficState.text)["text"] != "",
+        _text(moment_text(OverviewTrafficState.text)),
         area_plot(
             cast(Any, OverviewTrafficState.area).to(dict),
             _SERIES,
             title="Voice and text",
-            summary=cast(rx.Var[str], OverviewTrafficState.summary),
+            summary=cast(rx.Var[dict[str, str]], OverviewTrafficState.summary),
         ),
     )
     rows = cast(rx.Var[list[dict[str, Any]]], OverviewTrafficState.routes)
@@ -77,7 +78,7 @@ def overview_traffic() -> tuple[rx.Component, rx.Component]:
             percentage_bars(rows, name="Share of conversations"),
             rx.el.p(
                 _NOTE,
-                margin=f"{var('sp-10')} 0 0",
+                margin=f"{var('v-10')} 0 0",
                 font_size=var("fs-12"),
                 color=var("fg-subtle"),
             ),
@@ -91,14 +92,20 @@ def overview_traffic() -> tuple[rx.Component, rx.Component]:
             rx.el.div(
                 rx.cond(
                     OverviewTrafficState.shown_for == OverviewKpiState.range,
-                    OverviewTrafficState.announcement,
+                    moment_text(OverviewTrafficState.announcement),
                     "",
                 ),
                 role="status",
                 class_name="allegro-sr-only",
             ),
             title="Voice and text",
-            subtext=cast(rx.Var[str], rx.match(OverviewKpiState.range, *_SUBTITLES.items(), "")),
+            subtext=rx.fragment(
+                rx.match(OverviewKpiState.range, *_SUBTITLES.items(), ""),
+                # The points of 7 days are whole UTC days.
+                rx.cond(
+                    OverviewKpiState.range == "7d", "", rx.fragment(" · times in ", zone_name())
+                ),
+            ),
             right=legend(_SERIES),
             span=2,
         ),

@@ -9,7 +9,7 @@ from management_app.components.controls import button
 from management_app.components.display import card, row_group, section_label
 from management_app.components.frame import page_content
 from management_app.components.states import error_state, inline_notice
-from management_app.components.time_display import time_display
+from management_app.components.time_display import time_display, zone_name
 from management_app.state.draft_review import DRAFT, LOAD, STATUS, DraftReviewState
 from management_app.state.releases import ReleasesState
 from management_app.theme import var
@@ -64,8 +64,8 @@ def _discard(label: str, target: Any, question: str) -> rx.Component:
                         )
                     ),
                     justify="end",
-                    gap="10px",
-                    margin_top="20px",
+                    gap=f"{var('v-10')} 10px",
+                    margin_top=var("v-20"),
                 ),
             ),
         ),
@@ -81,7 +81,7 @@ def _steps() -> rx.Component:
                 rx.el.span(state, color=var("fg-muted")),
                 font_size=var("fs-12"),
                 line_height="1.5",
-                padding="9px 10px",
+                padding=f"{var('v-9')} 10px",
                 background=var("surface-2"),
                 border=f"1px solid {var('line')}",
                 border_radius=var("r-10"),
@@ -97,7 +97,7 @@ def _steps() -> rx.Component:
             aria_label="Steps",
             display="grid",
             grid_template_columns="repeat(auto-fit, minmax(min(110px, 100%), 1fr))",
-            gap=var("sp-8"),
+            gap=f"{var('v-8')} {var('sp-8')}",
             list_style="none",
             padding="0",
             margin="0",
@@ -153,7 +153,7 @@ def _entry(entry: Any) -> rx.Component:
             rx.el.span(time_display(entry["at"].to(str)), color=var("fg-muted")),
             display="flex",
             flex_wrap="wrap",
-            gap=var("sp-8"),
+            gap=f"{var('v-8')} {var('sp-8')}",
             justify_content="space-between",
             font_size=var("fs-13"),
         ),
@@ -225,8 +225,8 @@ def load_button() -> rx.Component:
                                 )
                             ),
                             justify="end",
-                            gap="10px",
-                            margin_top="20px",
+                            gap=f"{var('v-10')} 10px",
+                            margin_top=var("v-20"),
                         ),
                         # The state opens the dialog, so Radix knows no trigger to focus again.
                         on_close_auto_focus=rx.call_function(
@@ -267,7 +267,7 @@ def revision_result() -> rx.Component:
             tab_index=-1,
             margin="0",
             overflow_wrap="anywhere",
-            style={"&:not(:empty)": {"margin_bottom": var("sp-14")}},
+            style={"&:not(:empty)": {"margin_bottom": var("v-14")}},
         ),
     )
 
@@ -290,7 +290,7 @@ def draft_card() -> rx.Component:
                     role="status",
                     tab_index=-1,
                     margin="0",
-                    style={"&:not(:empty)": {"margin_bottom": var("sp-14")}},
+                    style={"&:not(:empty)": {"margin_bottom": var("v-14")}},
                 ),
                 rx.cond(
                     DraftReviewState.ended != "",
@@ -318,8 +318,8 @@ def draft_card() -> rx.Component:
                                 role="status",
                                 display="grid",
                                 grid_template_columns="minmax(0, 1fr)",
-                                gap=var("sp-10"),
-                                style={"&:not(:empty)": {"margin_bottom": var("sp-10")}},
+                                gap=f"{var('v-10')} {var('sp-10')}",
+                                style={"&:not(:empty)": {"margin_bottom": var("v-10")}},
                             ),
                             rx.el.div(
                                 _steps(),
@@ -327,7 +327,7 @@ def draft_card() -> rx.Component:
                                 _history(),
                                 display="grid",
                                 grid_template_columns="minmax(0, 1fr)",
-                                gap=var("sp-10"),
+                                gap=f"{var('v-10')} {var('sp-10')}",
                             ),
                         ),
                     ),
@@ -339,6 +339,8 @@ def draft_card() -> rx.Component:
                     rx.el.span(
                         draft["author"].to(str),
                         rx.cond(DraftReviewState.own, "", " · read-only"),
+                        " · times in ",
+                        zone_name(),
                         " · saved ",
                         time_display(draft["savedAt"].to(str)),
                     ),
@@ -362,7 +364,7 @@ def draft_card() -> rx.Component:
                     flex_wrap="wrap",
                     justify_content="flex-end",
                     align_items="center",
-                    gap=var("sp-8"),
+                    gap=f"{var('v-8')} {var('sp-8')}",
                 ),
             ),
             id=DRAFT,
