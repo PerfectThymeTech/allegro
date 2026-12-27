@@ -215,9 +215,12 @@ class RevisionChoices:
             return None
         async with asyncio.timeout(READ_SECONDS):
             view = await self._copies.own(session)
-        if view is None:
-            return None
-        return view, runtime_projection(self._copies.frozen(view)["revision"])["policyHash"]
+        return None if view is None else (view, self.fingerprint(view))
+
+    def fingerprint(self, view: DraftView) -> str:
+        """The fingerprint of a loaded draft, as a frozen copy of it has."""
+        assert self._copies is not None
+        return str(runtime_projection(self._copies.frozen(view)["revision"])["policyHash"])
 
     async def _check_draft(
         self, session: str, copy_seconds: int, snapshot: DraftView | None
