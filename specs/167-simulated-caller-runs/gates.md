@@ -1,7 +1,7 @@
 ---
 feature: 167-simulated-caller-runs
 issue: 167
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 1
 plan: done
@@ -67,3 +67,4 @@ as a person's answer or approval.
 - 2026-12-27 — plan and tasks updated after analyze pass 2
 - 2026-12-27 — analyze pass 3 (scan of b0f2276): 0 findings, also from the independent agent; 4 tasks, no size limit exceeded, no unchecked checklist item
 - 2026-12-27 — analyze passed after 3 pass(es); waiting for approval
+- 2026-12-27 — approval question Q11 posted for the design at b0f2276, with the deferral of both independent reviews to #273; main merged
