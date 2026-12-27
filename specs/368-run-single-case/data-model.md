@@ -34,7 +34,7 @@ The first match wins.
 | --- | --- | --- |
 | Not run yet | No single run of this person for this case and version | Run |
 | Waiting, The case runs | The run hasn't ended | Cancel run |
-| Can't be read | It ended, but something of it is missing | Retry |
+| Error | It ended, but its result can't be read | Retry |
 | Cancelled | The editor cancelled it | Run again |
 | Stopped | With the reason: another version went live, the copy is a day old, or it couldn't start | Retry |
 | Error | The conversation failed | Retry |

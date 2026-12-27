@@ -5,9 +5,9 @@ awaiting: agent
 clarify: passed
 clarify_rounds: 1
 plan: done
-tasks: pending
-analyze: pending
-analyze_passes: 0
+tasks: done
+analyze: in-progress
+analyze_passes: 1
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -51,3 +51,5 @@ as a person's answer or approval.
 - 2026-12-27 — agent decision Q4 (FR-002, FR-011): Retry runs on the chosen target, which the button names; the choice stays while the dialog is open and starts with the draft each time it opens — the issue asks for the draft at the start, and right after an error it is still the same target
 - 2026-12-27 — clarify passed after 1 round(s); fresh scan found no remaining questions
 - 2026-12-27 — plan created or updated
+- 2026-12-27 — tasks created or updated
+- 2026-12-27 — analyze pass 1 (a8d4172 with the first tasks.md): 4 findings, none CRITICAL or HIGH: A1 (MEDIUM) no task proves that every environment leaves the feature off (Constitution X); A2 (MEDIUM) two checks leave out ci.py check, which CI runs on every push; A3 (LOW) the data model had a state that FR-008 doesn't name; A4 (LOW) the plan didn't say when the page stops reading

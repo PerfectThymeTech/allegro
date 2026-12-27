@@ -92,7 +92,7 @@ has the calls that `state/run_view.py` already makes:
 - **State**: the new `state/single_run.py` has `SingleRunState`, a page state with the shared `RunView`. So
   `state/datasets.py`, which #470 changes, stays as it is. In `state/run_view.py`, the part of
   `open_conversation` that reads is made callable for any conversation, because the dialog also shows a passed
-  one.
+  one. The page reads again only while the dialog is open and something can still change.
 - **Late answers**: opening another case makes every earlier answer old, with the counter that `RunView` has
   for it. The refusal of a start or cancel that began for another case is dropped too.
 - **Dialog**: `conversation_dialog` in `components/run_view.py` gets two optional places: one above the
