@@ -193,9 +193,9 @@ def add_menu() -> rx.Component:
     )
 
 
-def test_agent() -> rx.Component:
+def test_agent(text: str = "Test agent", *, reason_id: str = "studio-test-reason") -> rx.Component:
     """Open the Test Lab with a full page load, so that the browser warns about unsaved changes."""
-    label = (icon("i-test", size=14), "Test agent")
+    label = (icon("i-test", size=14), text)
     return cast(
         rx.Component,
         rx.fragment(
@@ -214,12 +214,12 @@ def test_agent() -> rx.Component:
                     *label,
                     variant="outline",
                     aria_disabled=True,
-                    aria_describedby="studio-test-reason",
+                    aria_describedby=reason_id,
                     class_name="studio-test-unavailable",
                 ),
                 rx.el.span(
                     "Needs the tester role.",
-                    id="studio-test-reason",
+                    id=reason_id,
                     class_name="studio-test-reason",
                 ),
                 page="test",
