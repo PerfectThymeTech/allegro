@@ -32,6 +32,7 @@ from management_app.state.judges import (
     APPLIES_TO,
     CHANNELS,
     CURRENT_BUTTON,
+    GATE_LABEL,
     MENU_LABEL,
     NEW_BUTTON,
     NEW_TYPES,
@@ -55,10 +56,18 @@ SCORE_NOTE = "On the 1 to 5 scale, a score of 4 or more counts as passed."
 ARCHIVE_NOTE = "This can't be undone. Simulated callers may still use this judge."
 
 
-def _effect(gate: rx.Var[bool]) -> rx.Component:
+def _effect(judge: Any) -> rx.Component:
+    unchecked = chip("Not checked against people", variant="warn", size="sm", icon="i-warn")
     return cast(
         rx.Component,
-        rx.cond(gate, chip("Gate", variant="gating", size="sm"), chip("Advisory", size="sm")),
+        rx.cond(
+            judge["gate"].to(bool),
+            rx.fragment(
+                chip("Gate", variant="gating", size="sm"),
+                rx.cond(judge["type"].to(str) == "model", unchecked),
+            ),
+            chip("Advisory", size="sm"),
+        ),
     )
 
 
@@ -68,7 +77,7 @@ def _row(judge: Any) -> rx.Component:
         judge["name"].to(str),
         rx.el.span(
             judge["typeLabel"].to(str),
-            _effect(judge["gate"].to(bool)),
+            _effect(judge),
             display="inline-flex",
             flex_wrap="wrap",
             align_items="center",
@@ -217,12 +226,10 @@ def _gate_switch() -> rx.Component:
         rx.Component,
         rx.el.div(
             switch(
-                "Can block a release",
+                GATE_LABEL,
                 gate,
                 on_change=cast(Any, JudgesState.set_gate),
                 show_state=True,
-                # A gate that is on already can still be switched off.
-                disabled=asks_a_model & ~gate,
                 described_by=rx.cond(asks_a_model, reason_id, None),
             ),
             rx.cond(asks_a_model, rx.el.p(UNCHECKED, id=reason_id, style=MUTED)),
@@ -359,6 +366,16 @@ def _questions() -> rx.Component:
                 on_go=cast(Any, JudgesState.archive),
                 is_open=question == "archive",
             ),
+            dialog(
+                "Let this judge block a release?",
+                "Nobody has compared this judge with people, so it can be wrong and stop a good "
+                "version.",
+                "Keep advisory",
+                "Let it block",
+                on_go=cast(Any, JudgesState.allow_gate),
+                is_open=question == "gate",
+                loses=False,
+            ),
         ),
     )
 
@@ -382,7 +399,9 @@ def _new_judge() -> rx.Component:
         rx.dialog.root(
             rx.dialog.content(
                 rx.dialog.title("New judge"),
-                rx.dialog.description("It starts as advisory, so it never blocks a release."),
+                rx.dialog.description(
+                    "It starts as advisory, so it doesn't block a release until you allow it."
+                ),
                 rx.el.div(
                     rx.el.div(
                         section_label("Type"),
@@ -477,15 +496,17 @@ def _detail() -> rx.Component:
                 rx.cond(JudgesState.can_edit, _editing(), _reading()),
                 title=judge["name"].to(str),
                 subtext=f"{texts['type'].to(str)} · Version {JudgesState.version}",
+                wraps=True,
                 right=rx.el.div(
-                    _effect(judge["gate"].to(bool)),
+                    _effect(judge),
                     rx.cond(
                         JudgesState.can_edit,
                         archive_menu(MENU_LABEL, cast(Any, JudgesState.ask_archive)),
                     ),
                     display="flex",
+                    flex_wrap="wrap",
                     align_items="center",
-                    gap=f"{var('v-14')} {var('sp-14')}",
+                    gap=f"{var('v-8')} {var('sp-14')}",
                 ),
             ),
             aria_label="Judge",
