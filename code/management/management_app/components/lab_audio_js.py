@@ -405,7 +405,7 @@ const createLabEngine = (events, authorized = null) =>
     message(raw, epoch) {
         if (this.terminal && (this.snapshot.status !== "stopping" ||
             epoch !== this.epoch - 1)) return;
-        const previous = this.openVoice, waiting = this.pending.size;
+        const previous = this.openVoice;
         super.message(raw, epoch);
         // append receives only speaker and text. Read timing only for an accepted delta.
         if (this.openVoice && this.openVoice !== previous) {
@@ -417,7 +417,11 @@ const createLabEngine = (events, authorized = null) =>
         }
         // Only validated text.completed events enter the two-entry formatting cache.
         for (const body of this.completed.values()) this.announce(body);
-        if (this.pending.size < waiting) this.turns.ended();
+        // The shared engine also counts the greeting as the answer to a waiting message.
+        if (this.mode !== "text" || this.terminal) return;
+        const {type, generation} = JSON.parse(raw);
+        if (["text.completed", "error"].includes(type) &&
+            generation === this.snapshot.generation) this.turns.ended();
     }
 
     timing(timing) { this.turns.receive(timing); }

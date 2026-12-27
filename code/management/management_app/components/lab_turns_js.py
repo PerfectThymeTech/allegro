@@ -19,11 +19,14 @@ const labTimingFits = ({mode, phases, totalMs}) => {
 
 class LabTurns {
     turns = [];
+    // The runtime greets first in a text session. Messages wait, and the greeting is no turn.
+    opened = false;
 
     constructor(engine) { this.engine = engine; }
 
     clear() {
         this.turns = [];
+        this.opened = false;
         this.engine.trace.select(null);
     }
 
@@ -58,12 +61,17 @@ class LabTurns {
     waiting() { return this.turns.find(turn => !turn.ended); }
 
     answered(reply) {
+        if (!this.opened) return;
         const turn = this.waiting();
         if (turn && !this.turns.some(other => other.reply === reply)) turn.reply ??= reply;
     }
 
-    // The oldest message got its whole reply, or failed.
+    // The greeting, then the oldest message, got its whole reply or failed.
     ended() {
+        if (!this.opened) {
+            this.opened = true;
+            return;
+        }
         const turn = this.waiting();
         if (turn) this.end(turn);
         this.engine.trace.update();

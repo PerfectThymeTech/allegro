@@ -575,22 +575,19 @@ def test_lab_keyboard_selects_an_earlier_turn_and_goes_back(browser, lab_host, t
         page.set_viewport_size({"width": 320, "height": 900})
 
         def relay(socket):
-            # The double measures nothing, so every reply but the second gets its timing here.
-            replies, timed = [], []
+            # The first message is sent while the greeting is written. Each answer keeps its own
+            # event, with known numbers. The event of the second one gets lost.
+            answers = []
             server = socket.connect_to_server()
             socket.on_message(server.send)
 
             def receive(message):
                 event = json.loads(message)
-                event["sequence"] += len(timed)
-                if event["type"] == "text.completed":
-                    replies.append(event["messageId"])
-                    if len(replies) != 2:
-                        timing = turn_timing(messageId=event["messageId"])
-                        added = {key: event[key] for key in ("sequence", "sessionId", "generation")}
-                        socket.send(json.dumps({"type": "turn.timing", **added, "timing": timing}))
-                        timed.append(timing)
-                        event["sequence"] += 1
+                if event["type"] == "turn.timing":
+                    answers.append(event["timing"]["messageId"])
+                    if len(answers) == 2:
+                        return
+                    event["timing"] = turn_timing(messageId=answers[-1])
                 socket.send(json.dumps(event))
 
             server.on_message(receive)
@@ -1174,6 +1171,9 @@ def text_clock(voice_clock):
         window.delta = (messageId, text) => receive('text.delta', {messageId, text});
         window.complete = messageId => receive('text.completed', {messageId, text: ''});
         window.timed = timing => receive('turn.timing', {timing});
+        window.fail = () => receive('error',
+            {code: 'internal_error', cleanupStatus: 'active', correlationId: 'one'});
+        fail(); // The opening failed, so these conversations start without a greeting.
     }""")
     return voice_clock
 
@@ -1326,12 +1326,68 @@ def test_lab_failed_text_turn_has_no_chips_and_the_next_one_gets_its_own(text_cl
     page.evaluate(
         """timing => {
         lab.submit('First'); lab.submit('Second');
-        receive('error', {code: 'internal_error', cleanupStatus: 'active', correlationId: 'one'});
+        fail();
         delta('reply-1', 'Two'); timed(timing); complete('reply-1');
     }""",
         turn_timing(handovers=[], phases=turn_timing()["phases"][-1:]),
     )
     assert thread_rows(page) == ["First", [], "Second", ["Reply in 0.9 s"], "Two"]
+
+
+def test_lab_message_sent_during_the_greeting_gets_its_own_timing(text_clock):
+    page = text_clock
+    page.evaluate("""() => {
+        lab.purge(); // A new session, which opens with a greeting.
+        lab.submit('First'); delta('greeting-1', 'Welcome'); complete('greeting-1');
+    }""")
+    assert thread_rows(page) == ["First", "Welcome"]
+    assert trace(page) == NO_TRACE
+    page.evaluate(
+        "timing => { delta('reply-1', 'One'); timed(timing); complete('reply-1'); }", turn_timing()
+    )
+    chips = [*HANDOVERS_AND_TOOLS, "Reply in 0.9 s"]
+    assert thread_rows(page) == ["First", chips, "Welcome", "One"]
+
+
+def test_lab_two_messages_sent_during_the_greeting_get_their_own_timing(text_clock):
+    page = text_clock
+    slow = turn_timing(messageId="reply-2", totalMs=1000)
+    slow["phases"][-1]["durationMs"] = 150
+    page.evaluate("""() => {
+        lab.purge(); // A new session, which opens with a greeting.
+        lab.submit('First'); delta('greeting-1', 'Welcome');
+        lab.submit('Second'); complete('greeting-1');
+    }""")
+    assert thread_rows(page) == ["First", "Welcome", "Second"]
+    page.evaluate(
+        "timing => { delta('reply-1', 'One'); timed(timing); complete('reply-1'); }", turn_timing()
+    )
+    chips = [*HANDOVERS_AND_TOOLS, "Reply in 0.9 s"]
+    assert thread_rows(page) == ["First", chips, "Welcome", "Second", "One"]
+    page.evaluate("delta('reply-2', 'Two'); complete('reply-2')")
+    assert thread_rows(page) == ["First", chips, "Welcome", "Second", [], "One", "Two"]
+    page.evaluate("timing => timed(timing)", slow)
+    late = [*HANDOVERS_AND_TOOLS, "Reply in 1.0 s"]
+    assert thread_rows(page) == ["First", chips, "Welcome", "Second", late, "One", "Two"]
+
+
+@pytest.mark.parametrize(
+    "opening", ["fail()", "delta('greeting-1', 'Welcome'); complete('greeting-1')"]
+)
+def test_lab_opening_and_a_failed_answer_leave_the_next_message_its_timing(text_clock, opening):
+    page = text_clock
+    page.evaluate("lab.purge(); lab.submit('First'); lab.submit('Second')")
+    page.evaluate(opening)
+    assert page.locator("[data-kind=turn]").count() == 0
+    page.evaluate(
+        """timing => {
+        fail(); delta('reply-1', 'Two'); timed(timing); complete('reply-1');
+    }""",
+        turn_timing(),
+    )
+    chips = [*HANDOVERS_AND_TOOLS, "Reply in 0.9 s"]
+    rows = [row for row in thread_rows(page) if row != "Welcome"]
+    assert rows == ["First", [], "Second", chips, "Two"]
 
 
 def test_lab_timing_after_stop_still_counts_and_clearing_removes_it(text_clock):
@@ -1506,6 +1562,19 @@ def trace_bars(page):
     """)
 
 
+def split_bar(page):
+    """The parts of the time to the first audio, each with its color's step and its share."""
+    return page.locator("#test-trace").evaluate("""trace => {
+        const [, bar, list] = trace.querySelector('#test-trace-samples').children[1].children;
+        const colors = [...bar.children].map(part => part.className);
+        const steps = [...list.children].map(entry => entry.lastChild.textContent);
+        const total = [...trace.querySelectorAll('#test-trace-timing strong')]
+            .find(part => part.textContent.startsWith('Time to first audio'));
+        return [...total?.nextElementSibling.children ?? []].map(part =>
+            [steps[colors.indexOf(part.className)].replace(' 1 ms', ''), +part.style.flexGrow]);
+    }""")
+
+
 NO_TRACE = ["No trace yet", "After a turn, its agents, steps, times and limits show here."]
 NO_TIMING = "Timing isn't available for this turn."
 TEXT_STEPS = [
@@ -1573,8 +1642,40 @@ def test_lab_trace_shows_every_value_of_the_last_text_turn(text_clock):
 
 
 @pytest.mark.parametrize(
-    ("timing", "lines", "bars"),
+    ("timing", "lines", "bars", "split"),
     [
+        (
+            voice_timing(agents=0),
+            [
+                "End of turn 700 ms · start 0 ms",
+                "Agents 0 ms · start 700 ms",
+                "Speech starts 900 ms · start 700 ms",
+                "Total 1600 ms",
+                *LIMITS,
+                "Time to first audio 1600 ms",
+                "End of turn 700 ms",
+                "Agents 0 ms",
+                "Speech starts 900 ms",
+            ],
+            [[0, 43.8], [43.8, 0], [43.8, 56.3]],
+            [["End of turn", 700], ["Speech starts", 900]],
+        ),
+        (
+            voice_timing(agents=300, speech_starts=0),
+            [
+                "End of turn 700 ms · start 0 ms",
+                "Agents 300 ms · start 700 ms",
+                "Speech starts 0 ms · start 1000 ms",
+                "Total 1000 ms",
+                *LIMITS,
+                "Time to first audio 1000 ms",
+                "End of turn 700 ms",
+                "Agents 300 ms",
+                "Speech starts 0 ms",
+            ],
+            [[0, 70], [70, 30], [100, 0]],
+            [["End of turn", 700], ["Agents", 300]],
+        ),
         (
             voice_timing(agents=0, speech_starts=0),
             [
@@ -1589,6 +1690,7 @@ def test_lab_trace_shows_every_value_of_the_last_text_turn(text_clock):
                 "Speech starts 0 ms",
             ],
             [[0, 100], [100, 0], [100, 0]],
+            [["End of turn", 700]],
         ),
         (
             voice_timing(estimated=True),
@@ -1602,6 +1704,7 @@ def test_lab_trace_shows_every_value_of_the_last_text_turn(text_clock):
                 "Speech starts 900 ms",
             ],
             [[0, 43.8], [43.8, 56.3]],
+            [["End of turn", 700], ["Speech starts", 900]],
         ),
         (
             voice_timing(0, None, 0),
@@ -1615,6 +1718,7 @@ def test_lab_trace_shows_every_value_of_the_last_text_turn(text_clock):
                 "Speech starts 0 ms",
             ],
             [[0, 0], [0, 0]],
+            [],
         ),
         (
             voice_timing(200, 600, None, interrupted=True, totalMs=None),
@@ -1625,12 +1729,20 @@ def test_lab_trace_shows_every_value_of_the_last_text_turn(text_clock):
                 *LIMITS,
             ],
             [[0, 25], [25, 75]],
+            [],
         ),
     ],
-    ids=["agents", "voice model", "no time at all", "interrupted"],
+    ids=[
+        "agents 0 ms",
+        "speech starts 0 ms",
+        "both 0 ms",
+        "voice model",
+        "no time at all",
+        "interrupted",
+    ],
 )
 def test_lab_trace_splits_a_voice_turn_and_shows_no_total_if_interrupted(
-    voice_clock, timing, lines, bars
+    voice_clock, timing, lines, bars, split
 ):
     page = voice_clock
     page.evaluate(
@@ -1638,6 +1750,7 @@ def test_lab_trace_splits_a_voice_turn_and_shows_no_total_if_interrupted(
     )
     assert trace(page) == ["Turn 1", "Voice", *lines]
     assert trace_bars(page) == bars
+    assert split_bar(page) == split
 
 
 def test_lab_trace_says_when_a_voice_turn_ended_without_timing(voice_clock):
@@ -1671,7 +1784,10 @@ def test_lab_timing_for_closed_turn_requires_a_matching_reply_id(page, mode):
             const engine = {mode: timing.mode, trace: {update() {}}, renderThread() {}};
             const turns = new LabTurns(engine);
             turns.asked(document.createElement('article'));
-            if (timing.mode === 'text') turns.answered(timing.messageId);
+            if (timing.mode === 'text') {
+                turns.ended(); // The greeting.
+                turns.answered(timing.messageId);
+            }
             turns.close();
             turns.receive(timing);
             return turns.last().timing ?? null;

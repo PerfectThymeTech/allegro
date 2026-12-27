@@ -953,12 +953,18 @@ above the target in `targets.py` (2.0 seconds) the chip changes color and says s
 “About” marks an estimated time, and “Interrupted” an answer the caller cut off before
 it started. The browser measures nothing: `components/lab_turns_js.py` only matches an
 event to its turn and keeps it as long as the conversation. A text event names its
-reply and can come late. A voice event belongs to the newest turn and ends the caller's
-message, so words that follow start a new one. A turn that failed, or whose numbers
-contradict each other, has no chips. Without a
-name, an agent reads “Agent” and a tool “Tool”. The chips are ordinary text outside the announcements, so
-they don't interrupt a reply being read. See the
+reply and can come late. The greeting that opens a text session is no turn: messages sent
+before it is complete keep waiting for their own answers. A voice event belongs to the
+newest turn, unless that has already ended, and ends the caller's message, so words that
+follow start a new one. A turn that failed, or whose numbers contradict each other, has
+no chips. Without a name, an agent reads “Agent” and a tool “Tool”. The chips are ordinary
+text outside the announcements, so they don't interrupt a reply being read. See the
 [measured moments](conversation-endpoints.md#turn-timing) for what the numbers mean.
+
+Console v2 asks for the timing in every test, so it needs a runtime that knows the
+`turnTiming` setting (#125). An older runtime refuses the test with
+`settings_not_supported`. Deploy the runtime before switching v2 on, and switch v2 off
+before going back to an older runtime.
 
 The **Trace** tab is `components/lab_trace.py`, filled by `components/lab_trace_js.py` in
 the browser. It shows the last ended turn: text or voice, the agents it passed through,
