@@ -1,17 +1,36 @@
-"""The content of one test: a published revision by its id, as the runtime receives it.
+"""The content of one test: a published revision by its id, as the runtime receives it, and the
+decision whether a tester may start a test on it.
 
 Only a revision id is ever looked up, because the store also holds the pointer to the live revision
 and the permission authority. The runtime projection carries no layout, credential reference,
 author name or release note, and its `policyHash` is the fingerprint that a start permit signs.
 """
 
+import asyncio
 import re
-from typing import Protocol
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from typing import Any, Final, Literal, Protocol
+from uuid import uuid4
 
-from management_app.adapters.configuration_repository import Document, verified_revision
-from management_app.services.configuration_publication import runtime_projection
+from management_app.adapters.configuration_repository import (
+    Document,
+    graph_document,
+    verified_revision,
+)
+from management_app.models.configuration import ConfigurationGraph
+from management_app.models.test_session import NamedRevision, RevisionChoice
+from management_app.services.audit import AuditRecord
+from management_app.services.configuration_publication import (
+    ConfigurationRejected,
+    runtime_projection,
+)
+from management_app.services.configuration_validation import ConfigurationValidator
+from management_app.services.issue_wording import named
 
 REVISION = re.compile(r"revision-[A-Za-z0-9-]{1,64}")
+# Leaves time in the ten-second start limit for the audit record of a store that doesn't answer.
+READ_SECONDS = 6
 
 
 class RevisionPort(Protocol):
@@ -33,3 +52,95 @@ class NamedRevisions:
         """What the runtime reads for the session whose permit names this id."""
         snapshot = await self.published(identifier)
         return runtime_projection(snapshot) if snapshot is not None else None
+
+
+def checked_graph(
+    revision: Document, live: Document, validator: ConfigurationValidator
+) -> Document:
+    """An earlier revision's content, once it passes today's checks."""
+    graph = graph_document(revision)
+    issues = validator.validate(graph, previous_revision=live)
+    if issues:
+        # The page has no copy of that revision to look the names up in.
+        raise ConfigurationRejected(named(issues, graph))
+    return ConfigurationGraph.model_validate(graph).model_dump(mode="json", by_alias=True)
+
+
+class ChoiceStore(RevisionPort, Protocol):
+    validator: ConfigurationValidator
+
+    async def read_active(self) -> tuple[Document, Any] | None: ...
+
+
+class AuditPort(Protocol):
+    async def record(self, record: AuditRecord) -> bool: ...
+
+
+@dataclass(frozen=True, slots=True)
+class Verdict:
+    outcome: Literal["success", "denied", "error"]
+    reason: Literal[
+        "test_allowed",
+        "test_not_permitted",
+        "test_not_found",
+        "test_content_rejected",
+        "request_rejected",
+        "dependency_unavailable",
+    ]
+    status: int = 200
+    code: str = ""
+    named: NamedRevision | None = None
+
+
+NOT_PERMITTED: Final = Verdict("denied", "test_not_permitted", 403, "test_permission_denied")
+NOT_FOUND: Final = Verdict("denied", "test_not_found", 422, "test_revision_not_found")
+REJECTED: Final = Verdict("denied", "test_content_rejected", 422, "test_revision_rejected")
+CONFLICT: Final = Verdict("denied", "request_rejected", 409, "test_request_conflict")
+UNAVAILABLE: Final = Verdict("error", "dependency_unavailable", 503, "test_unavailable")
+
+
+class RevisionChoices:
+    """Decides on a picked revision and records the decision, before anything is signed."""
+
+    def __init__(self, store: ChoiceStore, audit: AuditPort) -> None:
+        self._store, self._audit = store, audit
+        self._revisions = NamedRevisions(store)
+
+    async def check(self, choice: RevisionChoice, *, application: bool, editor: bool) -> Verdict:
+        if application or choice.kind == "draft" and not editor:
+            return NOT_PERMITTED
+        if choice.revision_id is None:
+            return UNAVAILABLE  # No environment has a store for drafts under test yet.
+        try:
+            async with asyncio.timeout(READ_SECONDS):
+                revision = await self._revisions.published(choice.revision_id)
+                if revision is None:
+                    return NOT_FOUND
+                active = await self._store.read_active()
+            if active is None:
+                return UNAVAILABLE
+            checked_graph(revision, active[0], self._store.validator)
+        except ConfigurationRejected:
+            return REJECTED
+        except Exception:
+            return UNAVAILABLE
+        fingerprint = runtime_projection(revision)["policyHash"]
+        signed = NamedRevision(id=revision["id"], fingerprint=fingerprint)
+        return Verdict("success", "test_allowed", named=signed)
+
+    async def record(
+        self, verdict: Verdict, choice: RevisionChoice, actor: str, correlation: str
+    ) -> None:
+        """Raises when the record can't be written, so that no test starts without one."""
+        await self._audit.record(
+            AuditRecord(
+                id="audit-" + uuid4().hex,
+                timestamp=datetime.now(UTC),
+                action="test.revision",
+                outcome=verdict.outcome,
+                actor_ref=actor,
+                revision_id=choice.revision_id,
+                correlation_id=correlation,
+                reason_code=verdict.reason,
+            )
+        )

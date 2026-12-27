@@ -46,7 +46,7 @@ differently and test the earlier one, while a session beside it uses the live on
   `mgmt/metrics.py`, and describe the endpoint in `docs/conversation-endpoints.md` and
   `code/contracts/README.md`.
   Check: `ci.py test` passes.
-- [ ] T003 [US2] Issue tickets for an earlier revision (FR-006, FR-008, FR-010, FR-012,
+- [X] T003 [US2] Issue tickets for an earlier revision (FR-006, FR-008, FR-010, FR-012,
   FR-013; [contract](contracts/start-permit-revision.md); data-model.md
   `TicketRequest.revision`, `StartPermit.revision`, `AuditRecord.action` and
   `AuditRecord.reason_code`). Tests first in `tests/contract/test_browser_tests.py` and

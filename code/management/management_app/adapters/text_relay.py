@@ -268,7 +268,7 @@ class TextRelay:
         audience: str,
         credential: Any,
         permits: TurnPermits,
-        active_revision: Callable[[], Awaitable[ActiveRevision]],
+        active_revision: Callable[..., Awaitable[ActiveRevision]],
         utc_now: Callable[[], datetime],
         skew: float,
         transport: httpx.AsyncBaseTransport | None = None,
@@ -293,7 +293,9 @@ class TextRelay:
         current: Callable[[], object],
     ) -> None:
         now = utc(self._utc_now())
-        revision = await self._active_revision()
+        # The tested revision of the permit, or the live one.
+        chosen = () if permit.revision is None else (permit.revision.id,)
+        revision = await self._active_revision(*chosen)
         # Why: the console session window is its own; the browser requires expiry within 10 minutes.
         expires = min(
             now + timedelta(seconds=SESSION_SECONDS),

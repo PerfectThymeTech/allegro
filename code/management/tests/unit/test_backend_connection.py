@@ -207,14 +207,17 @@ def greeting_reply(conversation="conversation-1", text="Synthetic greeting"):
 
 
 def run_text_session(
-    handler, texts, *, validate=None, idle_seconds=None, opening=None, **client_options
+    handler, texts, *, validate=None, idle_seconds=None, opening=None, named=None, **client_options
 ):
     from management_app.adapters.backend_connection import TurnPermits
     from management_app.adapters.test_session_client import TestSessionClient
     from management_app.adapters.text_relay import ActiveRevision
     from management_app.models.test_session import StartPermit
 
-    permit = StartPermit.model_validate_json(json.dumps(permit_document() | {"mode": "text"}))
+    claims = permit_document() | {"mode": "text"}
+    if named is not None:
+        claims["revision"] = {"id": named, "fingerprint": "c" * 64}
+    permit = StartPermit.model_validate_json(json.dumps(claims))
     requests, tokens = (
         [],
         AsyncMock(return_value=SimpleNamespace(token="synthetic-workload-token", expires_on=1e12)),
@@ -229,7 +232,9 @@ def run_text_session(
         requests.append(request)
         return await handler(request)
 
-    async def revision():
+    async def revision(identifier=None):
+        if identifier is not None:
+            return ActiveRevision(identifier, 3, "earlier-welcome", 45)
         if idle_seconds is not None:
             return ActiveRevision("published-fixture", 7, "welcome", idle_seconds)
         return ActiveRevision("published-fixture", 7, "welcome")
@@ -288,6 +293,21 @@ def test_text_relay_idle_timeout_comes_from_the_active_revision(idle_seconds, ex
     started = datetime.fromisoformat(permit["issuedAt"].replace("Z", "+00:00"))
     idle = datetime.fromisoformat(ready["idleExpiresAt"].replace("Z", "+00:00"))
     assert idle - started == timedelta(seconds=expected)
+
+
+def test_a_text_test_shows_the_welcome_agent_and_idle_time_of_the_tested_revision():
+    from datetime import datetime, timedelta
+
+    async def handler(request):
+        return httpx.Response(500)
+
+    browser, *_ = run_text_session(handler, [], named="revision-3")
+    ready = next(message for message in browser.displayed if message["type"] == "ready")
+    assert (ready["revisionId"], ready["revisionNumber"]) == ("revision-3", 3)
+    assert ready["agentId"] == "earlier-welcome"
+    started = datetime.fromisoformat(permit_document()["issuedAt"].replace("Z", "+00:00"))
+    idle = datetime.fromisoformat(ready["idleExpiresAt"].replace("Z", "+00:00"))
+    assert idle - started == timedelta(seconds=45)
 
 
 @pytest.mark.parametrize("steps", range(8))

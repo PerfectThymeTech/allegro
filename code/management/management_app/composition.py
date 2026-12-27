@@ -98,7 +98,7 @@ from management_app.services.overview_kpis import OverviewKpis
 from management_app.services.ports import ReadinessPort
 from management_app.services.recording_expiry import Expiry
 from management_app.services.recordings import Recordings
-from management_app.services.test_revisions import NamedRevisions
+from management_app.services.test_revisions import NamedRevisions, RevisionChoices
 from management_app.settings import Display, Settings
 from management_app.state.editor_draft import EditorServices
 from management_app.state.live_now import LiveNowServices
@@ -532,11 +532,14 @@ async def compose_management(
                     max_clock_skew_seconds=request.tests.max_clock_skew_seconds,
                 )
 
-                async def active_revision() -> ActiveRevision:
-                    publication = await repository.read_active()
-                    if publication is None:
+                async def active_revision(tested: str | None = None) -> ActiveRevision:
+                    if tested is None:
+                        publication = await repository.read_active()
+                        document = publication[0] if publication is not None else None
+                    else:
+                        document = await NamedRevisions(repository).published(tested)
+                    if document is None:
                         raise PermissionError("test_configuration_unavailable")
-                    document, _etag = publication
                     welcome = next(
                         agent["agentId"]
                         for agent in document["agents"]
@@ -717,6 +720,7 @@ async def compose_management(
                             if registry.v2 and status_client is not None
                             else None
                         ),
+                        choices=RevisionChoices(repository, audit) if registry.v2 else None,
                     )
                 )
             api.state.management_identity = identity

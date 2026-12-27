@@ -853,6 +853,31 @@ outside the catalog, `null` or a voice on a text test returns `422`, a catalog t
 read in time `503`, and the same request ID with another voice `409`. With Console v2 off, any
 voice returns `503` and nothing is read. The choice is never saved.
 
+For text and speech, the same request accepts an optional `revision`:
+`{"kind":"published","revisionId":"revision-..."}` or `{"kind":"draft"}`. Without it, nothing
+changes: the test runs on the live revision, the permit has no `revision` claim and no audit record
+is written.
+With it, management works in this order: check the choice, check the person's rights again, write
+the audit record, sign the permit.
+
+| Result | Answer | Audit record (`test.revision`) |
+| --- | --- | --- |
+| The revision passes today's checks | `200`, and the permit names its id and fingerprint | `success`, `test_allowed` |
+| An application token, or a draft without the editor role | `403 test_permission_denied` | `denied`, `test_not_permitted` |
+| The id isn't a published revision | `422 test_revision_not_found` | `denied`, `test_not_found` |
+| The revision no longer passes today's checks | `422 test_revision_rejected` | `denied`, `test_content_rejected` |
+| The same request ID with another choice, or already used | `409 test_request_conflict` | `denied`, `request_rejected` |
+| The store can't be read, or a draft: no environment can test drafts yet | `503 test_unavailable` | `error`, `dependency_unavailable` |
+
+A malformed choice returns `422` without a record. A repeated request returns the same ticket and
+writes no second record. If the record can't be written, the answer is `503` and nothing is signed.
+The record names the person, the revision, the time and the result, never configuration text. With
+Console v2 off, any choice returns `503` and nothing is read or recorded.
+
+When a voice session starts, management compares the revision in `ready` with the one in the permit
+and ends the session if they differ. A text stream doesn't name its revision; there the runtime's
+own comparison with the signed fingerprint protects the test.
+
 With no claim, `ready` is unchanged. A requested recording adds
 `"recording":{"active":true,"id":"<id>"}` if reserved, or `"recording":{"active":false}`
 if refused. Recording failure never cancels the call. No exchanged frames means no object.

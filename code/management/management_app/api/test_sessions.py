@@ -17,6 +17,7 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import Any, Protocol
+from weakref import WeakValueDictionary
 
 from fastapi import APIRouter, HTTPException, Request, WebSocket
 from starlette.responses import JSONResponse
@@ -29,6 +30,7 @@ from management_app.api.status import CACHE_SECONDS
 from management_app.models.test_session import (
     Authenticate,
     RecordingRequest,
+    RevisionChoice,
     StartPermit,
     TicketRequest,
     TicketResponse,
@@ -36,6 +38,7 @@ from management_app.models.test_session import (
 )
 from management_app.observability import Telemetry, sanitize_correlation_id
 from management_app.security import IdentityService, ServerSession, TestPermitSigner
+from management_app.services.test_revisions import CONFLICT, Verdict
 
 MAX_CONTROL_BYTES = 8192
 ERROR_CODES = {
@@ -47,6 +50,7 @@ ERROR_CODES = {
     503: "test_unavailable",
     504: "test_deadline_exceeded",
 }
+REVISION_CODES = frozenset({"test_revision_rejected", "test_revision_not_found"})
 
 
 @dataclass(slots=True)
@@ -54,6 +58,7 @@ class IssuedTicket:
     claims: StartPermit = field(repr=False)
     response: TicketResponse | None = field(repr=False)
     started_tick: float
+    revision: RevisionChoice | None = None
     consumed: bool = False
 
 
@@ -69,8 +74,14 @@ class RelayPort(Protocol):
     ) -> None: ...
 
 
-def problem(status: int, correlation: str) -> JSONResponse:
-    return problem_response(status, correlation, ERROR_CODES[status])
+class ChoicePort(Protocol):
+    async def check(
+        self, choice: RevisionChoice, *, application: bool, editor: bool
+    ) -> Verdict: ...
+
+    async def record(
+        self, verdict: Verdict, choice: RevisionChoice, actor: str, correlation: str
+    ) -> None: ...
 
 
 def create_router(
@@ -85,6 +96,7 @@ def create_router(
     relay: RelayPort | None = None,
     fetch_status: Callable[[], Awaitable[dict[str, Any]]] | None = None,
     fetch_voices: Callable[[], Awaitable[dict[str, Any]]] | None = None,
+    choices: ChoicePort | None = None,
 ) -> APIRouter:
     if (
         any(port is None for port in (identity, signer, telemetry, utc_now, monotonic))
@@ -98,6 +110,8 @@ def create_router(
         raise ValueError("explicit_browser_test_ports_required")
     router = APIRouter()
     issued: dict[tuple[str, str, str], IssuedTicket] = {}
+    # A repeated request waits for the first one, so both get one ticket and one audit record.
+    turns: WeakValueDictionary[tuple[str, str, str], asyncio.Lock] = WeakValueDictionary()
     observed: tuple[datetime, float] | None = None
     pending = 0
     pending_by_actor: dict[str, int] = {}
@@ -180,7 +194,8 @@ def create_router(
     @router.post("/v1/console/tickets")
     async def ticket(request: Request) -> JSONResponse:
         correlation = sanitize_correlation_id(request.headers.get("X-Correlation-ID"))
-        mode = "text"
+        mode, code = "text", None
+        turn: asyncio.Lock | None = None
         try:
             started, started_tick = clock()
             deadline = asyncio.get_running_loop().time() + 10
@@ -208,6 +223,8 @@ def create_router(
                 except Exception:
                     raise HTTPException(422, "invalid_test_request") from None
                 mode = control.mode
+                if control.revision is not None and choices is None:
+                    raise HTTPException(503, "test_unavailable")
                 if control.voice is not None:
                     if fetch_voices is None:
                         raise HTTPException(503, "test_unavailable")
@@ -219,6 +236,12 @@ def create_router(
                         raise HTTPException(503, "test_unavailable") from None
                     if control.voice not in {voice["id"] for voice in catalog}:
                         raise HTTPException(422, "invalid_test_request")
+                waiting = turns.setdefault(
+                    (session.principal.tenant_id, session.principal.actor_id, control.request_id),
+                    asyncio.Lock(),
+                )
+                await waiting.acquire()
+                turn = waiting
                 now, _budget = remaining(started, started_tick)
                 session = await identity.require_test_principal(
                     request, mutation=True, test_role=test_role
@@ -235,8 +258,13 @@ def create_router(
                         or previous.claims.mode != mode
                         or (previous.claims.recording is not None) != control.record
                         or previous.claims.voice != control.voice
+                        or previous.revision != control.revision
                         or previous.consumed
                     ):
+                        if control.revision is not None and choices is not None:
+                            await choices.record(
+                                CONFLICT, control.revision, principal.actor_id, correlation
+                            )
                         raise HTTPException(409, "test_request_conflict")
                     remaining(previous.claims.admission_started_at, previous.started_tick)
                     if previous.response is None:
@@ -247,7 +275,6 @@ def create_router(
                     )
                 if len(issued) >= 100:
                     raise HTTPException(503, "test_ticket_capacity")
-                expiry = datetime.fromtimestamp(min(session.expires_at, principal.expires_at), UTC)
                 extension: dict[str, Any] = (
                     {"recording": RecordingRequest(v=1, requested=True, source="test_lab")}
                     if control.record
@@ -255,6 +282,23 @@ def create_router(
                 )
                 if control.voice is not None:
                     extension["voice"] = control.voice
+                if control.revision is not None and choices is not None:
+                    verdict = await choices.check(
+                        control.revision,
+                        application=bool(request.headers.getlist("authorization")),
+                        editor=identity.policy.manager_role in principal.roles,
+                    )
+                    session = await identity.require_test_principal(
+                        request, mutation=True, test_role=test_role
+                    )
+                    principal = session.principal
+                    remaining(started, started_tick)
+                    await choices.record(verdict, control.revision, principal.actor_id, correlation)
+                    if verdict.named is None:
+                        raise HTTPException(verdict.status, verdict.code)
+                    extension["revision"] = verdict.named
+                    now, _budget = remaining(started, started_tick)
+                expiry = datetime.fromtimestamp(min(session.expires_at, principal.expires_at), UTC)
                 claims = StartPermit(
                     iss=signer.issuer,
                     aud=signer.audience,
@@ -282,17 +326,21 @@ def create_router(
                     expiresAt=datetime.fromtimestamp(claims.expires_epoch, UTC),
                     admissionDeadlineUtc=claims.admission_deadline_utc,
                 )
-                issued[key] = IssuedTicket(claims, response, started_tick)
+                issued[key] = IssuedTicket(claims, response, started_tick, control.revision)
                 return JSONResponse(
                     response.model_dump(mode="json", by_alias=True),
                     headers={"Cache-Control": "no-store", "X-Correlation-ID": correlation},
                 )
         except HTTPException as error:
             status = error.status_code if error.status_code in ERROR_CODES else 503
+            code = error.detail if error.detail in REVISION_CODES else None
         except TimeoutError:
             status = 504
         except Exception:
             status = 503
+        finally:
+            if turn is not None:
+                turn.release()
         telemetry.event(
             "test.admission",
             "failure",
@@ -303,7 +351,7 @@ def create_router(
             if status in {401, 403, 409}
             else "unavailable",
         )
-        return problem(status, correlation)
+        return problem_response(status, correlation, code or ERROR_CODES[status])
 
     @router.websocket("/v1/console/sessions")
     async def test_socket(socket: WebSocket) -> None:
