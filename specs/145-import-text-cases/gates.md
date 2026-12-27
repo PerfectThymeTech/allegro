@@ -2,10 +2,10 @@
 feature: 145-import-text-cases
 issue: 145
 awaiting: agent
-clarify: in-progress
+clarify: passed
 clarify_rounds: 1
-plan: pending
-tasks: pending
+plan: done
+tasks: done
 analyze: pending
 analyze_passes: 0
 accepted_risks: 0
@@ -47,3 +47,9 @@ as a person's answer or approval.
 - 2026-12-27 — resumed: scope compared with issue #145, #176 and the full diff; unchanged, no approved design yet
 - 2026-12-27 — clarify round 1: 2 answered, 0 deferred (P145C1, PR comment 8110628738; decided by Copilot under the standing instruction in #176, not personally by @marvinbuss)
 - 2026-12-27 — guidance for the plan from the same comment: safe path to the server with a named proof, size checked before reading, one checking module with the rules of saving, 3 or 4 tasks, few edits to the Datasets page
+- 2026-12-27 — clarify passed after 1 round(s); fresh scan found no remaining questions
+- 2026-12-27 — spec: the security fact now names the verified path of the file to the server (existing connection, in pieces); no requirement changed; clarify reopened for a rescan
+- 2026-12-27 — clarify passed again; the rescan of the updated spec found no remaining questions
+- 2026-12-27 — agent decision (behavior): a UTF-8 byte order mark at the start of the file is ignored; some Windows editors add it, and the file is still UTF-8
+- 2026-12-27 — plan created or updated
+- 2026-12-27 — tasks created or updated
