@@ -18,7 +18,15 @@ from management_app.api.clips import create_router
 from management_app.services import evaluation_clips
 from management_app.services.evaluation_clips import MAX_BYTES, Clips
 from tests.contract.test_recordings import EDITOR, TESTER, browser
-from tests.evaluation_double import DATASET, PRIVATE, AuditDouble, BlobsDouble, ControlDouble
+from tests.evaluation_double import (
+    CALLER,
+    DATASET,
+    JUDGE,
+    PRIVATE,
+    AuditDouble,
+    BlobsDouble,
+    ControlDouble,
+)
 from tests.integration.test_evaluation import documents
 from tests.unit.test_security import security as security
 from tests.unit.test_security import signing_key as signing_key
@@ -231,6 +239,10 @@ async def use(setup, clip):
 
 @pytest.mark.parametrize("losing", [False, True])
 def test_a_clip_that_was_never_saved_is_deleted_within_24_hours(setup, losing):
+    # Callers and judges have no cases, and that is no damage.
+    store = EvaluationStore(setup.control, AuditDouble())
+    for kind, content in (("caller", CALLER), ("judge", JUDGE)):
+        assert asyncio.run(store.commit(*documents(kind, content), None))
     setup.blobs.losing = losing
     assert upload(setup, wav())[0] == (503 if losing else 201)
     assert cleanup(setup, 21) == ("evaluation.clip_cleanup", "success")
@@ -258,7 +270,10 @@ def test_a_clip_that_is_saved_while_the_clean_up_runs_stays(setup, monkeypatch):
     assert len(setup.blobs.blobs) == 1
 
 
-@pytest.mark.parametrize("damaged", ["", "clip", "a case", "all cases"])
+@pytest.mark.parametrize(
+    "damaged",
+    ["", "clip", "a case", "all cases", "no number", "0 and no cases", "0 and a clip"],
+)
 def test_a_failed_or_damaged_query_deletes_nothing(setup, damaged):
     clip = stored_clip(setup)
     asyncio.run(use(setup, clip))
@@ -268,7 +283,11 @@ def test_a_failed_or_damaged_query_deletes_nothing(setup, damaged):
             version["content"]["cases"][0]["clip"] = {"digest": clip["digest"]}
         elif damaged == "a case":
             version["content"]["cases"] = version["content"]["cases"][1:]
-        else:
+        elif damaged == "no number":
+            del version["cases"]
+        elif damaged.startswith("0"):
+            version["cases"] = 0
+        if damaged.endswith("no cases") or damaged == "all cases":
             del version["content"]["cases"]
     setup.control.failing = not damaged
     assert cleanup(setup, 23) == ("evaluation.clip_cleanup", "failure")

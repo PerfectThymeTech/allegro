@@ -162,7 +162,12 @@ class ControlDouble(_Double):
                 row["id"]
                 for row in rows
                 if row["recordType"] == "evaluation-version-v1"
-                and row["cases"] != len(row["content"].get("cases", []))
+                and row["id"].startswith("dataset-")
+                and not (
+                    type(row.get("cases")) is int
+                    and isinstance(row["content"].get("cases"), list)
+                    and len(row["content"]["cases"]) == row["cases"]
+                )
             ]
         elif query == scenarios_query(len(values)):
             found = [

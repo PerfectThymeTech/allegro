@@ -103,15 +103,27 @@ With `enabled` or without the setting, the clean-up doesn't run. Do this within 
      --container-name evaluation --prefix clips/ --num-results '*' --query '[].name' --output tsv
    ```
 
-3. List the used clips with this query on the Cosmos container `evaluation-control`:
+3. Look for damaged versions with this query on the Cosmos container `evaluation-control`. If it
+   returns anything, delete nothing: such a version could use a clip that step 4 can't see.
 
    ```sql
-   SELECT DISTINCT VALUE s.clip.id FROM c JOIN s IN c.content.cases
+   SELECT VALUE c.id FROM c
+   WHERE c.recordType = 'evaluation-version-v1' AND STARTSWITH(c.id, 'dataset-')
+   AND NOT (IS_NUMBER(c.cases) AND IS_ARRAY(c.content.cases)
+   AND ARRAY_LENGTH(c.content.cases) = c.cases)
+   ```
+
+4. List the used clips with this query on the same container. If a clip in the result has no `id`,
+   delete nothing.
+
+   ```sql
+   SELECT DISTINCT VALUE s.clip FROM c JOIN s IN c.content.cases
    WHERE c.recordType = 'evaluation-version-v1' AND IS_DEFINED(s.clip)
    ```
 
-4. Read all pages of both lists. If one of them fails or is incomplete, delete nothing and start again.
-5. Delete each clip from the first list that isn't in the second:
+5. Read all pages of the list and of both queries. If one of them fails or is incomplete, delete
+   nothing and start again.
+6. Delete each clip from step 2 whose ID isn't in step 4:
 
    ```bash
    az storage blob delete --auth-mode login --account-name <account> \

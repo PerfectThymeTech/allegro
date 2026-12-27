@@ -52,10 +52,14 @@ CLIPS: Final = (
     "SELECT DISTINCT VALUE s.clip FROM c JOIN s IN c.content.cases "
     "WHERE c.recordType = 'evaluation-version-v1' AND IS_DEFINED(s.clip)"
 )
-# A version whose cases are missing could use a clip that the query above can't see.
+# A dataset version whose cases are missing could use a clip that the query above can't see.
+# A comparison with a missing field finds nothing, so the types are asked for first. The ID, which
+# every document has, names the kind. The runbook for evaluation has the same query.
 DAMAGED_CASES: Final = (
-    "SELECT VALUE c.id FROM c WHERE c.recordType = 'evaluation-version-v1' AND c.cases != 0 "
-    "AND (IS_ARRAY(c.content.cases) AND ARRAY_LENGTH(c.content.cases) = c.cases) = false"
+    "SELECT VALUE c.id FROM c "
+    "WHERE c.recordType = 'evaluation-version-v1' AND STARTSWITH(c.id, 'dataset-') "
+    "AND NOT (IS_NUMBER(c.cases) AND IS_ARRAY(c.content.cases) "
+    "AND ARRAY_LENGTH(c.content.cases) = c.cases)"
 )
 PARTITION: Final = "default"
 _CURRENT_ITEMS = "FROM c WHERE c.recordType = 'evaluation-item-v1' AND c.archived = false"
