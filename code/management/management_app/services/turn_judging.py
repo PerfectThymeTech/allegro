@@ -16,6 +16,7 @@ from management_app.models.evaluation import (
     HandoverJudge,
     Judge,
     ToolUseJudge,
+    judge_order,
     judge_summary,
     parse,
 )
@@ -167,6 +168,7 @@ class TurnJudging:
             judge = judge_summary(item.summary)
             if judge.gate and judge.channels in (channel, "both") and not judge.needs_case:
                 found.append((item.id, judge.name))
+        found.sort(key=lambda item: judge_order(item[1], item[0]))
         return found[:MAX_JUDGES]
 
     def count(self, actor: Actor, session_id: str) -> None:

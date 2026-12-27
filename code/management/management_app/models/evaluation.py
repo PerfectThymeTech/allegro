@@ -274,6 +274,10 @@ def judge_summary(value: Mapping[str, Any]) -> ModelJudgeSummary | HandoverJudge
     return judge
 
 
+def judge_order(name: str, item_id: str) -> tuple[str, str]:
+    return name.casefold(), item_id
+
+
 def judge_fits(judge: Mapping[str, Any], channel: str) -> bool:
     """Whether a judge, by its stored summary, can score a caller on this channel."""
     return judge["appliesTo"] in ("callers", "both") and judge["channels"] in (channel, "both")

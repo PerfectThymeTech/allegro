@@ -11,7 +11,7 @@ from typing import Any, Literal
 import reflex as rx
 from fastapi import HTTPException
 
-from management_app.models.evaluation import EvaluationRefused, new_item_id
+from management_app.models.evaluation import EvaluationRefused, judge_order, new_item_id
 from management_app.page_registry import Badge
 from management_app.services.evaluation import Actor, EvaluationService
 from management_app.state.evaluation_page import (
@@ -303,7 +303,7 @@ class JudgesState(rx.State):
             | {key: item.summary[key] for key in ("name", "type", "scale", "gate")}
             for item in await service.items(actor, "judge")
         ]
-        self._list(sorted(rows, key=lambda row: (row["name"].casefold(), row["id"])))
+        self._list(sorted(rows, key=lambda row: judge_order(row["name"], row["id"])))
 
     async def _open(self, service: EvaluationService, actor: Actor, wanted: str) -> None:
         """Show one judge, or the first one without a wish."""

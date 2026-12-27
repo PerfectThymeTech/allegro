@@ -148,12 +148,13 @@ def test_judges_of_the_release_gate_that_fit_are_asked(tab):
         await tab.add_judge(5, ASKS, archived=True)
         await tab.select(1)
         assert tab.state.unfit
-        for digit in range(6, 17):
-            await tab.add_judge(digit, RULE if digit == 6 else ASKS)
+        names = ["alpha", "Alpha", *(f"Judge {digit}" for digit in range(10, 18)), "Zeta"]
+        fitting = [
+            await tab.add_judge(digit, (RULE if digit == 6 else ASKS) | {"name": name})
+            for digit, name in enumerate(names, 6)
+        ]
         await tab.select(1)
         assert not tab.state.unfit
-        listed = [item.id for item in await tab.turns._judges.items(EDITOR, "judge")]
-        fitting = [name for name in listed if int(name[-2:], 16) >= 6]
         await tab.press()
         assert [row["id"] for row in tab.state.rows] == fitting[:10] and len(fitting) == 11
         assert len(tab.asked) == 10 and tab.state.summary == "10 of 10 passed"
