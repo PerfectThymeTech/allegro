@@ -10,7 +10,7 @@ import sys
 import tempfile
 import time
 import unittest
-from contextlib import chdir, redirect_stdout
+from contextlib import chdir, redirect_stderr, redirect_stdout
 from datetime import datetime, timezone
 from io import StringIO
 from pathlib import Path
@@ -42,6 +42,7 @@ def copy_gate_extension(checkout, source):
 
 gates = load("gates", GATES_PATH)
 sdd_gates = load("sdd_gates", SDD_GATES_PATH)
+status_block = load("status_block", ROOT / "tooling/ci/status_block.py")
 pins = load("check_action_pins", PINS_PATH)
 outcome = load("assess_outcome", OUTCOME_PATH)
 author_gate = load("author_gate", AUTHOR_GATE_PATH)
@@ -731,6 +732,48 @@ class SddGatesTest(unittest.TestCase):
                     patch.object(sdd_gates, "queue_members", return_value=members) as verify:
                 self.assertEqual(sdd_gates.main(), expected)
                 verify.assert_called_once()
+
+    def test_a_commit_that_is_on_the_base_branch_by_now_is_not_part_of_the_pull_request(self):
+        """GitHub's stored base predates a commit that the branch merged before it landed (#364)."""
+        def git(*args):
+            return subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@e", *args], check=True,
+                                  capture_output=True, text=True).stdout.strip()
+
+        def commit(*paths):
+            git("add", "--", *paths)
+            git("commit", "-q", "-m", "x")
+            return git("rev-parse", "HEAD")
+
+        def check(tip, **changes):
+            git("update-ref", *(["refs/remotes/origin/main", tip] if tip else ["-d", "refs/remotes/origin/main"]))
+            env = {**os.environ, "GITHUB_EVENT_NAME": "workflow_dispatch", "BASE_SHA": stored, "BASE_REF": "main",
+                   "HEAD_SHA": head, "IS_DRAFT": "true", **changes}
+            env = {k: v for k, v in env.items() if v and k not in ("GITHUB_OUTPUT", "GITHUB_STEP_SUMMARY", "APPROVAL_HISTORY")}
+            with patch.dict(os.environ, env, clear=True), redirect_stdout(StringIO()) as out:
+                return sdd_gates.main(), out.getvalue(), os.environ["BASE_SHA"]
+
+        stored = commit(".specify")
+        shutil.copytree(self.feature, "specs/005-landed")
+        landed = commit("specs/005-landed")
+        head = commit("specs/007-login")
+        two = "exactly one feature directory; found specs/005-landed, specs/007-login"
+        code, out, _ = check(stored)
+        self.assertEqual((code, two in out), (1, True), out)
+        self.assertEqual(check(landed)[0::2], (0, landed), "gates.py reads the same base")
+        code, out, _ = check("")
+        self.assertEqual((code, "::error::Can't read the current commit of `main`" in out), (1, True), out)
+        self.assertIn(two, check(landed, BASE_REF="")[1], "an older workflow copy names no branch")
+        Path("entries.json").write_text("[]", encoding="utf-8")
+        with patch.object(sdd_gates, "queue_members", side_effect=ValueError("stop")) as queue, \
+                redirect_stderr(StringIO()):
+            check(landed, GITHUB_EVENT_NAME="merge_group", QUEUE_ENTRIES="entries.json", QUEUE_BASE_REF="main", QUEUE_PR="7")
+        self.assertEqual(queue.call_args.args[1], stored, "the merge queue keeps its own base")
+
+        # The status block counts the same files, also in a clone that is behind GitHub.
+        for tip, base in ((landed, landed), (stored, stored)):
+            git("update-ref", "refs/remotes/origin/main", tip)
+            self.assertEqual(status_block.current_base({"ref": "main", "sha": stored}), base)
+        self.assertEqual(status_block.current_base({"ref": "main", "sha": landed}), landed)
 
     def test_existing_feature_must_be_closed_by_the_pull_request(self):
         paths = ["src/app.py", "specs/007-login/spec.md"]

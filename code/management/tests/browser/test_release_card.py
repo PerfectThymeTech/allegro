@@ -16,6 +16,7 @@ pytestmark = pytest.mark.browser
 
 def describe(page: Page, text: str) -> None:
     """Replace the routing description of the community `alpha` in Agent Studio and save."""
+    press(page, page.get_by_role("button", name="Show outline", exact=True))
     outline = page.get_by_test_id("graph-outline")
     # A community without a description also has a warning in its name.
     press(page, outline.get_by_role("button", name=re.compile(r"^alpha \(Custom")))
@@ -45,8 +46,6 @@ def test_keyboard_journey_from_check_to_history(browser: Browser, review_host, t
         page.get_by_role("button", name="Save draft").click()
         expect(page.get_by_test_id("settings-status")).to_have_text("Draft saved")
         page.goto(ui + "/studio", wait_until="networkidle")
-        # The outline stays open for the whole session.
-        press(page, page.get_by_role("button", name="Outline", exact=True))
         describe(page, "")
 
         # The problem names the community and the fix, and the button says why it can't be used.

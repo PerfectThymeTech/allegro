@@ -3,8 +3,9 @@
 import re
 
 import pytest
-from playwright.sync_api import Browser, Locator, Page, expect
+from playwright.sync_api import Browser, BrowserContext, Locator, Page, expect
 
+from tests.browser.test_channels_page import PAINTED
 from tests.browser.test_configuration_editor import (
     api_client,
     draw_link,
@@ -17,11 +18,13 @@ from tests.browser.test_configuration_editor import (
     status,
 )
 from tests.browser.test_frame import DISPLAY, signed_in
+from tests.browser.test_theme import contrast
 from tests.conftest import capability_graph_document
 
 pytestmark = pytest.mark.browser
 
 EDITOR = "studio-one"
+OTHER = "studio-two"
 FIELDS = ["request_summary", "transfer_reason"]
 
 
@@ -69,17 +72,24 @@ def studio_graph() -> dict:
 @pytest.fixture(scope="module")
 def studio_host(editor_host_factory):
     with editor_host_factory(
-        graph=studio_graph(), identities=(EDITOR,), mode="local", shell_v2=DISPLAY
+        graph=studio_graph(), identities=(EDITOR, OTHER), mode="local", shell_v2=DISPLAY
     ) as host:
         yield host
+
+
+def open_studio(browser: Browser, host: dict) -> tuple[BrowserContext, Page]:
+    context, page = signed_in(browser, host, user=EDITOR, target="/studio")
+    expect(page.get_by_test_id("studio-canvas")).to_be_visible()
+    fitted = moved_from(page, UNPLACED)
+    page.set_viewport_size({"width": 1440, "height": 900})
+    moved_from(page, fitted)
+    return context, page
 
 
 @pytest.fixture
 def studio(browser: Browser, studio_host):
     publish_graph(studio_host, studio_graph(), EDITOR)
-    context, page = signed_in(browser, studio_host, user=EDITOR, target="/studio")
-    page.set_viewport_size({"width": 1440, "height": 900})
-    expect(page.get_by_test_id("studio-canvas")).to_be_visible()
+    context, page = open_studio(browser, studio_host)
     yield page
     context.close()
 
@@ -89,7 +99,7 @@ def inspector(page: Page) -> Locator:
 
 
 def show_outline(page: Page) -> None:
-    page.get_by_role("button", name="Outline", exact=True).click()
+    page.get_by_role("button", name="Show outline", exact=True).click()
 
 
 def test_items_and_paths_are_told_apart_by_text_icon_or_line(studio: Page):
@@ -529,3 +539,736 @@ def test_the_card_keeps_the_focus_when_closing_brings_new_nodes(studio: Page, wi
     expect(card).not_to_have_attribute("aria-label", re.compile("selected$"))
     expect(card).to_be_visible()
     expect(card).to_be_focused()
+
+
+def view_graph() -> dict:
+    """The Studio graph with every combination of additions, one of them on a disabled agent."""
+    graph = studio_graph()
+    additions = {"agent-beta": ("", "Keep it short"), "agent-peer": ("Speak slowly", "Use lists")}
+    for agent in graph["agents"]:
+        if agent["agentId"] in additions:
+            agent["voiceAddition"], agent["textAddition"] = additions[agent["agentId"]]
+    return graph
+
+
+@pytest.fixture
+def lenses(browser: Browser, studio_host):
+    publish_graph(studio_host, view_graph(), EDITOR)
+    context, page = open_studio(browser, studio_host)
+    yield page
+    context.close()
+
+
+def sent_events(page: Page) -> list[str]:
+    """Everything the page sends from the next reload on, except the heartbeat of the socket."""
+    sent: list[str] = []
+
+    def frame(data: str | bytes) -> None:
+        if isinstance(data, str) and data.startswith("42"):
+            sent.append(data)
+
+    page.on("websocket", lambda socket: socket.on("framesent", frame))
+    page.on("request", lambda request: sent.append(request.url))
+    page.reload(wait_until="networkidle")
+    expect(page.get_by_test_id("studio-canvas")).to_be_visible()
+    moved_from(page, UNPLACED)
+    assert sent
+    return sent
+
+
+def view(page: Page, name: str) -> Locator:
+    return page.get_by_role("group", name="View", exact=True).get_by_role(
+        "button", name=name, exact=True
+    )
+
+
+def faded(page: Page) -> set[str]:
+    """The agents whose name lost its weight, as drawn and not as marked."""
+    return set(
+        page.locator(".react-flow__node").evaluate_all(
+            """nodes => nodes.filter(node => node.querySelector(".studio-card") &&
+                getComputedStyle(node.querySelector("strong")).fontWeight < 600)
+                .map(node => node.dataset.id)"""
+        )
+    )
+
+
+UNCHANGED = """() => [...document.querySelectorAll(".studio-group, .react-flow__edge-path")].map(
+    item => { const style = getComputedStyle(item);
+        return [style.backgroundColor, style.border, style.boxShadow, style.stroke,
+            style.strokeWidth, style.strokeDasharray, style.opacity].join(); })"""
+
+
+def test_a_view_fades_exactly_the_agents_without_that_addition(lenses: Page):
+    fixed = {f"a-agent-{name}" for name in ("welcome", "routing", "goodbye", "gamma")}
+    expect(view(lenses, "Structure")).to_have_attribute("aria-pressed", "true")
+    assert faded(lenses) == set()
+    before = lenses.evaluate(UNCHANGED)
+    ring = "0px 0px 0px 2px"
+    node(lenses, "a-agent-beta").click()
+    beta = node(lenses, "a-agent-beta").locator(".studio-card")
+    expect(beta).to_have_css("box-shadow", re.compile(ring))
+    lenses.get_by_role("button", name="Close inspector", exact=True).click()
+    expect(beta).not_to_have_css("box-shadow", re.compile(ring))
+
+    sent = sent_events(lenses)
+    assert faded(lenses) == set()
+    sent.clear()
+    view(lenses, "Voice").click()
+    expect(view(lenses, "Voice")).to_have_attribute("aria-pressed", "true")
+    assert faded(lenses) == fixed | {"a-agent-beta"}
+    assert lenses.evaluate(UNCHANGED) == before
+    view(lenses, "Text").click()
+    expect(view(lenses, "Text")).to_have_attribute("aria-pressed", "true")
+    assert faded(lenses) == fixed | {"a-agent-alpha"}
+    assert sent == []
+    expect(status(lenses)).to_have_text("")
+
+    card = node(lenses, "a-agent-alpha").locator(".studio-card")
+    card.click()
+    expect(card).to_have_css("box-shadow", re.compile(ring))
+    addition = inspector(lenses).get_by_label("Text addition", exact=False)
+    addition.fill("Use short sentences")
+    addition.press("Tab")
+    expect(card).to_have_attribute("data-text", "true")
+    assert faded(lenses) == fixed
+    view(lenses, "Structure").click()
+    expect(view(lenses, "Structure")).to_have_attribute("aria-pressed", "true")
+    assert faded(lenses) == set()
+
+
+@pytest.mark.parametrize("theme", ["light", "dark"])
+def test_names_of_faded_agents_stay_readable(lenses: Page, theme: str):
+    if theme == "dark":
+        lenses.get_by_test_id("theme-toggle").click()
+        expect(lenses.locator("html")).to_have_class(re.compile("dark"))
+    view(lenses, "Voice").click()
+    expect(view(lenses, "Voice")).to_have_attribute("aria-pressed", "true")
+    names = faded(lenses)
+    assert len(names) == 5
+    for name in names:
+        assert contrast(*node(lenses, name).locator("strong").evaluate(PAINTED, "color")) >= 4.5
+
+
+def test_each_change_of_the_view_is_announced_once_with_all_agents(lenses: Page):
+    announcer = lenses.get_by_test_id("studio-view-announcer")
+    expect(announcer).to_have_text("")
+    node(lenses, "c-community-alpha").get_by_role("button", name="Collapse alpha").click()
+    expect(node(lenses, "a-agent-alpha")).to_have_count(0)
+    announcer.evaluate("""element => {
+        window.spoken = [];
+        new MutationObserver(() => window.spoken.push(element.textContent)).observe(
+            element, {childList: true, characterData: true, subtree: true});
+    }""")
+    for name in ("Voice", "Voice", "Text", "Structure"):
+        view(lenses, name).click()
+        expect(view(lenses, name)).to_have_attribute("aria-pressed", "true")
+    assert lenses.evaluate("window.spoken") == [
+        "Voice view: 2 of 7 agents have a voice addition.",
+        "Text view: 2 of 7 agents have a text addition.",
+        "Structure view",
+    ]
+
+
+def tool(page: Page, name: str) -> Locator:
+    return page.get_by_role("group", name="Canvas", exact=True).get_by_role(
+        "button", name=name, exact=True
+    )
+
+
+def level(page: Page) -> int:
+    return int(page.get_by_test_id("studio-zoom-level").inner_text().removesuffix("%"))
+
+
+def placed(page: Page) -> list[float]:
+    """The position and the zoom that the browser draws."""
+    return page.locator(".react-flow__viewport").evaluate(
+        "item => { const m = new DOMMatrix(getComputedStyle(item).transform);"
+        " return [m.e, m.f, m.a].map(value => Math.round(value * 1000) / 1000); }"
+    )
+
+
+def two_frames(page: Page) -> None:
+    """Give a change that must not happen the time to show itself."""
+    page.evaluate(
+        "() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))"
+    )
+
+
+# Where the canvas starts before it fits everything or returns to the stored position.
+UNPLACED = [0.0, 0.0, 1.0]
+
+
+def moved_from(page: Page, before: list[float]) -> list[float]:
+    """Wait until the canvas leaves this position and zoom, and return the new ones."""
+    page.wait_for_function(
+        """([x, y, zoom]) => {
+            const m = new DOMMatrix(
+                getComputedStyle(document.querySelector(".react-flow__viewport")).transform);
+            return [m.e - x, m.f - y, m.a - zoom].some(change => Math.abs(change) >= 0.001); }""",
+        arg=before,
+    )
+    two_frames(page)
+    return placed(page)
+
+
+def everything_fits(page: Page) -> bool:
+    return page.get_by_test_id("studio-canvas").evaluate(
+        """canvas => { const area = canvas.getBoundingClientRect();
+            return [...canvas.querySelectorAll(".react-flow__node")].every(node => {
+                const box = node.getBoundingClientRect();
+                return box.left >= area.left && box.right <= area.right &&
+                    box.top >= area.top && box.bottom <= area.bottom; }); }"""
+    )
+
+
+def test_zoom_moves_in_steps_and_stops_at_its_limits(studio: Page):
+    expect(studio.locator(".react-flow__controls")).to_have_count(0)
+    zoom_in, zoom_out = tool(studio, "Zoom in"), tool(studio, "Zoom out")
+    start = level(studio)
+    assert 20 <= start <= 100
+    assert everything_fits(studio)
+    zoom_in.click()
+    expect(studio.get_by_test_id("studio-zoom-level")).to_have_text(f"{start + 10}%")
+    for button, limit, other in ((zoom_in, 200, zoom_out), (zoom_out, 20, zoom_in)):
+        button.focus()
+        for _step in range(20):
+            studio.keyboard.press("Enter")
+        expect(studio.get_by_test_id("studio-zoom-level")).to_have_text(f"{limit}%")
+        expect(button).to_be_disabled()
+        expect(button).to_be_focused()
+        expect(other).to_be_enabled()
+        kept = placed(studio)
+        studio.keyboard.press("Enter")
+        two_frames(studio)
+        assert placed(studio) == kept
+        assert kept[2] == limit / 100
+    tool(studio, "Fit to screen").click()
+    expect(studio.get_by_test_id("studio-zoom-level")).to_have_text(f"{start}%")
+    assert everything_fits(studio)
+
+
+def test_keys_work_on_the_canvas_and_nowhere_else(studio: Page):
+    shown = studio.get_by_test_id("studio-zoom-level")
+    start = level(studio)
+    canvas = studio.get_by_test_id("studio-canvas")
+    box = canvas.bounding_box()
+    assert box is not None
+    studio.mouse.click(box["x"] + 6, box["y"] + box["height"] / 2)
+    for key, expected in (("+", start + 10), ("-", start), ("0", 100), ("f", start)):
+        studio.keyboard.press(key)
+        expect(shown).to_have_text(f"{expected}%")
+    card = node(studio, "a-agent-alpha")
+    card.focus()
+    studio.keyboard.press("0")
+    expect(shown).to_have_text("100%")
+
+    card.press("Enter")
+    field = inspector(studio).get_by_label("Voice addition", exact=False)
+    kept = placed(studio)
+    field.fill("")
+    field.press_sequentially("+-0f")
+    expect(field).to_have_value("+-0f")
+    inspector(studio).get_by_role("button", name="Close inspector", exact=True).focus()
+    for key in "+-0f":
+        studio.keyboard.press(key)
+    two_frames(studio)
+    assert placed(studio) == kept
+
+
+STUDIO_KEYS = "Object.keys(localStorage).filter(key => key.startsWith('caller-studio-view:'))"
+
+
+def remembered(page: Page) -> None:
+    """Wait until the browser has stored the position and the zoom that it draws."""
+    page.wait_for_function(
+        f"""() => {{
+            const view = JSON.parse(localStorage.getItem({STUDIO_KEYS}[0])) || {{}};
+            const m = new DOMMatrix(
+                getComputedStyle(document.querySelector(".react-flow__viewport")).transform);
+            return [m.e - view.x, m.f - view.y, m.a - view.zoom].every(
+                difference => Math.abs(difference) < 0.01); }}"""
+    )
+
+
+def return_to(page: Page, place: dict[str, float]) -> None:
+    """Load the page again with this position and zoom, as if the editor had left it there."""
+    # Only a new record shows that the save of this step is over and can't replace the change.
+    page.evaluate(f"{STUDIO_KEYS}.forEach(key => localStorage.removeItem(key))")
+    tool(page, "Zoom in").click()
+    page.wait_for_function(f"{STUDIO_KEYS}.length > 0")
+    page.evaluate(
+        f"""place => {{ const key = {STUDIO_KEYS}[0];
+            const view = JSON.parse(localStorage.getItem(key));
+            localStorage.setItem(key, JSON.stringify({{...view, ...place}})); }}""",
+        place,
+    )
+    page.reload(wait_until="networkidle")
+    expect(page.get_by_test_id("studio-canvas")).to_be_visible()
+    remembered(page)
+
+
+def test_the_reset_reaches_100_percent_from_a_zoom_that_only_rounds_to_it(studio: Page):
+    return_to(studio, {"zoom": 0.997})
+    expect(studio.get_by_test_id("studio-zoom-level")).to_have_text("100%")
+    before = placed(studio)
+    assert before[2] == 0.997
+    node(studio, "a-agent-alpha").focus()
+    studio.keyboard.press("0")
+    assert moved_from(studio, before)[2] == 1
+    expect(studio.get_by_test_id("studio-zoom-level")).to_have_text("100%")
+
+
+def in_front(card: Locator) -> bool:
+    """Whether the middle of the card is drawn and not covered."""
+    return card.evaluate(
+        """item => { const box = item.getBoundingClientRect();
+            return item.contains(document.elementFromPoint(
+                box.left + box.width / 2, box.top + box.height / 2)); }"""
+    )
+
+
+@pytest.mark.parametrize("cover", [".studio-toolbar", ".studio-minimap .react-flow__minimap"])
+def test_a_covered_card_becomes_visible_with_the_keyboard_focus(studio: Page, cover: str):
+    card = node(studio, "a-agent-alpha")
+
+    def leave_card_at(across: float) -> None:
+        """At 20 percent, put the middle of the card at this part of the cover's width."""
+        left, top, zoom = placed(studio)
+        box, over = card.bounding_box(), studio.locator(cover).bounding_box()
+        area = studio.get_by_test_id("studio-canvas").bounding_box()
+        assert box and over and area
+        x = (box["x"] + box["width"] / 2 - area["x"] - left) / zoom
+        y = (box["y"] + box["height"] / 2 - area["y"] - top) / zoom
+        place = {
+            "x": over["x"] + over["width"] * across - area["x"] - x * 0.2,
+            "y": over["y"] + over["height"] / 2 - area["y"] - y * 0.2,
+            "zoom": 0.2,
+        }
+        return_to(studio, place)
+
+    def reach_card() -> list[float]:
+        before = placed(studio)
+        # The button of its community comes right before the card.
+        node(studio, "c-community-alpha").get_by_role("button", name="Collapse alpha").focus()
+        studio.keyboard.press("Tab")
+        expect(card).to_be_focused()
+        return before
+
+    leave_card_at(0.5)
+    assert not in_front(card)
+    before = reach_card()
+    assert moved_from(studio, before)[2] == before[2] == 0.2
+    assert in_front(card)
+
+    # A card that shows a part of itself stays where the editor left it.
+    leave_card_at(1)
+    before = reach_card()
+    two_frames(studio)
+    assert before[2] == 0.2
+    assert placed(studio) == before
+    box = card.bounding_box()
+    assert box is not None
+    studio.mouse.click(box["x"] + box["width"] - 3, box["y"] + box["height"] / 2)
+    expect(card).to_have_attribute("aria-label", re.compile("selected$"))
+    two_frames(studio)
+    assert placed(studio) == before
+
+
+def test_escape_closes_the_outline_and_returns_the_focus(studio: Page):
+    button = tool(studio, "Show outline")
+    panel = studio.locator(".studio-outline")
+    expect(button).to_have_attribute("aria-expanded", "false")
+    expect(panel).to_have_count(0)
+    button.press("Enter")
+    expect(button).to_have_attribute("aria-expanded", "true")
+    expect(panel).to_be_visible()
+    canvas = studio.get_by_test_id("studio-canvas").bounding_box()
+    shown = panel.bounding_box()
+    assert canvas and shown and shown["x"] + shown["width"] <= canvas["x"] + 1
+    button.press("Escape")
+    expect(panel).to_be_visible()
+    outline(studio, "Routing (Default)").press("Escape")
+    expect(panel).to_have_count(0)
+    expect(button).to_be_focused()
+    expect(button).to_have_attribute("aria-expanded", "false")
+
+
+@pytest.mark.parametrize("change", ["Zoom in", "wheel", "drag"])
+def test_a_new_canvas_size_fits_only_until_the_editor_moves(studio: Page, change: str):
+    canvas = studio.get_by_test_id("studio-canvas")
+    fitted = placed(studio)
+    tool(studio, "Show outline").click()
+    expect(studio.locator(".studio-outline")).to_be_visible()
+    fitted = moved_from(studio, fitted)
+    assert everything_fits(studio)
+    box = canvas.bounding_box()
+    assert box is not None
+    x, y = box["x"] + 6, box["y"] + box["height"] / 2
+    if change == "wheel":
+        studio.mouse.move(x, y)
+        studio.mouse.wheel(0, -200)
+    elif change == "drag":
+        studio.mouse.move(x, y)
+        studio.mouse.down()
+        studio.mouse.move(x + 60, y + 40, steps=4)
+        studio.mouse.up()
+    else:
+        tool(studio, change).click()
+    moved = moved_from(studio, fitted)
+    width = box["width"]
+    tool(studio, "Show outline").click()
+    expect(studio.locator(".studio-outline")).to_have_count(0)
+    studio.wait_for_function(
+        "width => document.querySelector('.studio-canvas').clientWidth > width", arg=width
+    )
+    two_frames(studio)
+    assert placed(studio) == moved
+
+
+def crowded_graph() -> dict:
+    """The most that one configuration can hold: 50 communities and 200 agents."""
+    graph = view_graph()
+    community, agent = graph["communities"][0], graph["agents"][4]
+    for number in range(50 - len(graph["communities"])):
+        identifier = f"community-more-{number}"
+        graph["communities"].append(
+            {
+                **community,
+                "communityId": identifier,
+                "name": f"More {number}",
+                "entryAgentId": f"agent-more-{number}",
+            }
+        )
+    for number in range(200 - len(graph["agents"])):
+        graph["agents"].append(
+            {
+                **agent,
+                "agentId": f"agent-more-{number}",
+                "name": f"More {number}",
+                "communityId": f"community-more-{number % 47}",
+            }
+        )
+    return graph
+
+
+@pytest.fixture
+def crowded(browser: Browser, studio_host):
+    publish_graph(studio_host, crowded_graph(), EDITOR)
+    context, page = open_studio(browser, studio_host)
+    yield page
+    context.close()
+
+
+def minimap(page: Page) -> Locator:
+    return page.locator(".studio-minimap .react-flow__minimap")
+
+
+def map_marks(page: Page) -> dict[str, int]:
+    """How many communities the minimap draws in each line style and width."""
+    marks = (
+        minimap(page)
+        .locator("rect.react-flow__minimap-node")
+        .evaluate_all(
+            """items => items.map(item => getComputedStyle(item)).filter(style =>
+            style.display !== "none").map(style =>
+            style.strokeDasharray + " " + style.strokeWidth)"""
+        )
+    )
+    return {mark: marks.count(mark) for mark in set(marks)}
+
+
+def test_the_minimap_marks_communities_by_line_and_is_only_an_extra(crowded: Page):
+    expect(minimap(crowded)).to_be_visible()
+    groups = 53
+    expect(node(crowded, "c-community-beta")).to_contain_text("Unreachable")
+    expect(node(crowded, "c-community-gamma")).to_contain_text("Invalid")
+    assert map_marks(crowded) == {"none 1px": groups - 2, "7px, 4px 1px": 1, "2px, 3px 1px": 1}
+    show_outline(crowded)
+    outline(crowded, "gamma (Custom)").click()
+    expect(node(crowded, "c-community-gamma")).to_have_attribute(
+        "aria-label", re.compile("selected$")
+    )
+    assert map_marks(crowded) == {"none 1px": groups - 2, "7px, 4px 1px": 1, "2px, 3px 3px": 1}
+    outline(crowded, "alpha (Custom)").click()
+    expect(node(crowded, "c-community-alpha")).to_have_attribute(
+        "aria-label", re.compile("selected$")
+    )
+    marks = {"none 1px": groups - 3, "none 3px": 1, "7px, 4px 1px": 1, "2px, 3px 1px": 1}
+    assert map_marks(crowded) == marks
+    # The minimap shows no agents, so it marks the community of a selected agent.
+    outline(crowded, "Alpha entry (Custom, Entry)").click()
+    expect(node(crowded, "a-agent-alpha")).to_have_attribute("aria-label", re.compile("selected$"))
+    assert map_marks(crowded) == marks
+    expect(crowded.get_by_role("img", name=re.compile("mini ?map", re.I))).to_have_count(0)
+    hidden = crowded.locator(".studio-minimap")
+    expect(hidden).to_have_attribute("aria-hidden", "true")
+    assert hidden.evaluate(
+        "item => [...item.querySelectorAll('*')].every(part => part.tabIndex < 0)"
+    )
+
+
+def test_a_click_and_a_drag_on_the_minimap_move_only_the_position(crowded: Page):
+    box = minimap(crowded).locator("svg").bounding_box()
+    assert box is not None
+
+    def at(across: float, down: float) -> tuple[float, float]:
+        return box["x"] + box["width"] * across, box["y"] + box["height"] * down
+
+    viewport = crowded.locator(".react-flow__viewport")
+    first, fitted = viewport.get_attribute("style"), placed(crowded)
+    assert first
+    tool(crowded, "Zoom in").click()
+    zoomed = moved_from(crowded, fitted)
+    zoom = zoomed[2]
+    crowded.mouse.click(*at(0.25, 0.25))
+    left, top, kept = moved_from(crowded, zoomed)
+    crowded.mouse.click(*at(0.75, 0.75))
+    right, bottom, still = moved_from(crowded, [left, top, kept])
+    assert right < left and bottom < top
+    assert kept == still == zoom
+    crowded.mouse.move(*at(0.75, 0.75))
+    crowded.mouse.down()
+    crowded.mouse.move(*at(0.5, 0.5), steps=5)
+    crowded.mouse.up()
+    dragged = moved_from(crowded, [right, bottom, still])
+    assert right < dragged[0] and bottom < dragged[1]
+    assert dragged[2] == zoom
+    assert minimap(crowded).evaluate("item => !item.contains(document.activeElement)")
+
+    # Moving with the minimap alone counts as the editor's own position.
+    remembered(crowded)
+    crowded.evaluate(f"{STUDIO_KEYS}.forEach(key => localStorage.removeItem(key))")
+    crowded.reload()
+    expect(viewport).to_have_attribute("style", first)
+    crowded.mouse.click(*at(0.25, 0.25))
+    moved = moved_from(crowded, fitted)
+    show_outline(crowded)
+    expect(crowded.locator(".studio-outline")).to_be_visible()
+    two_frames(crowded)
+    assert placed(crowded) == moved
+
+
+# The time from the click to the frame after the change, taken in the browser.
+SHOWN_AFTER = """async ([target, across, down]) => {
+    const item = document.querySelector(target), box = item.getBoundingClientRect();
+    const state = () => document.querySelector(".studio-canvas").dataset.lens +
+        document.querySelector(".react-flow__viewport").style.transform;
+    const frame = () => new Promise(requestAnimationFrame);
+    const before = state(), start = performance.now();
+    item.dispatchEvent(new MouseEvent("click", {bubbles: true, view: window,
+        clientX: box.left + box.width * across, clientY: box.top + box.height * down}));
+    while (state() === before && performance.now() - start < 2000) await frame();
+    await frame();
+    return performance.now() - start;
+}"""
+
+
+def test_a_full_canvas_shows_each_change_within_200_ms(crowded: Page):
+    expect(minimap(crowded)).to_be_visible()
+    canvas = crowded.get_by_test_id("studio-canvas")
+    viewport = crowded.locator(".react-flow__viewport")
+    fitted = placed(crowded)
+    tool(crowded, "Zoom in").click()
+    away = moved_from(crowded, fitted)
+    tool(crowded, "Fit to screen").click()
+    moved_from(crowded, away)
+    start = viewport.get_attribute("style")
+    assert start
+    group = '[role="group"][aria-label="View"] button:nth-of-type({})'
+    actions = {
+        "zoom step": ('.studio-toolbar button[aria-label="Zoom in"]', 0.5, 0.5),
+        "Voice": (group.format(2), 0.5, 0.5),
+        "Text": (group.format(3), 0.5, 0.5),
+        **{f"jump to {place}": (".studio-minimap svg", place, place) for place in (0.2, 0.8, 0.3)},
+    }
+    for name, action in actions.items():
+        taken: list[float] = []
+        # A busy machine can delay one measurement, but not three in a row.
+        while len(taken) < 3 and (not taken or taken[-1] > 200):
+            view(crowded, "Structure").click()
+            tool(crowded, "Fit to screen").click()
+            expect(canvas).to_have_attribute("data-lens", "structure")
+            expect(viewport).to_have_attribute("style", start)
+            taken.append(crowded.evaluate(SHOWN_AFTER, list(action)))
+        assert taken[-1] <= 200, (name, taken)
+
+
+@pytest.mark.parametrize(
+    ("size", "wide", "shown"),
+    [
+        ((1440, 900), False, True),
+        ((1024, 768), False, True),
+        ((1440, 480), False, False),
+        ((760, 900), True, False),
+        ((360, 640), False, False),
+        ((360, 640), True, False),
+    ],
+)
+def test_toolbar_legend_and_minimap_never_cover_each_other(
+    studio: Page, size: tuple[int, int], wide: bool, shown: bool
+):
+    studio.set_viewport_size({"width": size[0], "height": size[1]})
+    if wide:
+        show_outline(studio)
+    expect(minimap(studio)).to_be_visible(visible=shown)
+    legend = studio.locator(".studio-legend")
+    if legend.get_attribute("open") is None:
+        legend.locator("summary").click()
+    expect(legend).to_have_attribute("open", "")
+    canvas = studio.get_by_test_id("studio-canvas").bounding_box()
+    parts = [studio.locator(".studio-toolbar"), legend]
+    if shown:
+        parts.append(minimap(studio))
+    boxes = [part.bounding_box() for part in parts]
+    for index, one in enumerate(boxes):
+        assert one and canvas
+        assert one["x"] >= canvas["x"] and one["y"] >= canvas["y"]
+        assert one["x"] + one["width"] <= canvas["x"] + canvas["width"]
+        assert one["y"] + one["height"] <= canvas["y"] + canvas["height"]
+        for other in boxes[index + 1 :]:
+            assert other
+            assert (
+                one["x"] + one["width"] <= other["x"]
+                or other["x"] + other["width"] <= one["x"]
+                or one["y"] + one["height"] <= other["y"]
+                or other["y"] + other["height"] <= one["y"]
+            ), (one, other)
+
+
+def test_the_editor_finds_the_view_again(browser: Browser, lenses: Page, studio_host):
+    canvas = lenses.get_by_test_id("studio-canvas")
+    # An automatic fit is not a choice of the editor.
+    fitted = placed(lenses)
+    show_outline(lenses)
+    moved_from(lenses, fitted)
+    assert lenses.evaluate(STUDIO_KEYS) == []
+    show_outline(lenses)
+    expect(lenses.locator(".studio-outline")).to_have_count(0)
+
+    sent = sent_events(lenses)
+    sent.clear()
+    view(lenses, "Voice").click()
+    expect(view(lenses, "Voice")).to_have_attribute("aria-pressed", "true")
+    fitted = placed(lenses)
+    tool(lenses, "Zoom in").click()
+    zoomed = moved_from(lenses, fitted)
+    area = canvas.bounding_box()
+    assert area is not None
+    x, y = area["x"] + 6, area["y"] + area["height"] / 2
+    lenses.mouse.move(x, y)
+    lenses.mouse.down()
+    lenses.mouse.move(x + 90, y - 70, steps=5)
+    lenses.mouse.up()
+    left, shown = moved_from(lenses, zoomed), level(lenses)
+    remembered(lenses)
+    fading = faded(lenses)
+    assert sent == []
+    expect(status(lenses)).to_have_text("")
+    # More card entries than the limit push out old cards, but not the view.
+    lenses.evaluate("""() => {
+        const key = Object.keys(localStorage).find(k => k.startsWith("caller-studio-view:"));
+        const cards = {};
+        for (let i = 0; i < 450; i++) cards["a-filler-" + i] = {x: i, y: 0, t: i};
+        localStorage.setItem(key.replace("studio", "graph"), JSON.stringify(cards));
+    }""")
+    alpha = node(lenses, "c-community-alpha")
+    alpha.get_by_role("button", name="Collapse alpha").press("Enter")
+    alpha.get_by_role("button", name="Expand alpha").press("Enter")
+
+    def returned(page: Page) -> None:
+        expect(view(page, "Voice")).to_have_attribute("aria-pressed", "true")
+        expect(page.get_by_test_id("studio-zoom-level")).to_have_text(f"{shown}%")
+        assert all(abs(now - then) <= 1 for now, then in zip(placed(page), left, strict=True))
+        expect(page.get_by_test_id("studio-view-announcer")).to_have_text("")
+
+    lenses.reload(wait_until="networkidle")
+    returned(lenses)
+    assert faded(lenses) == fading
+    show_outline(lenses)
+    expect(lenses.locator(".studio-outline")).to_be_visible()
+    two_frames(lenses)
+    returned(lenses)
+
+    # The same browser with another user is a first visit, and it changes nothing for the first.
+    def signed_in_tab(user: str) -> Page:
+        login = studio_host["management"] + "/_test/login/" + user
+        query = {"roles": "editor+tester", "target": "/studio"}
+        assert lenses.context.request.get(login, params=query).ok
+        page = lenses.context.new_page()
+        page.set_viewport_size({"width": 1440, "height": 900})
+        page.goto(studio_host["ui"] + "/studio", wait_until="networkidle")
+        expect(page.get_by_test_id("studio-canvas")).to_be_visible()
+        return page
+
+    other = signed_in_tab(OTHER)
+    expect(view(other, "Structure")).to_have_attribute("aria-pressed", "true")
+    moved_from(other, UNPLACED)
+    assert everything_fits(other)
+    returned(signed_in_tab(EDITOR))
+
+
+def test_a_position_without_any_item_fits_instead(lenses: Page):
+    view(lenses, "Text").click()
+    expect(view(lenses, "Text")).to_have_attribute("aria-pressed", "true")
+    tool(lenses, "Zoom in").click()
+    remembered(lenses)
+    lenses.evaluate("""() => {
+        const key = Object.keys(localStorage).find(k => k.startsWith("caller-studio-view:"));
+        const view = JSON.parse(localStorage.getItem(key));
+        localStorage.setItem(key, JSON.stringify({...view, x: 90000}));
+    }""")
+    lenses.reload(wait_until="networkidle")
+    expect(view(lenses, "Text")).to_have_attribute("aria-pressed", "true")
+    moved_from(lenses, UNPLACED)
+    assert everything_fits(lenses)
+
+
+@pytest.mark.parametrize("theme", ["light", "dark"])
+def test_finding_the_way_with_the_keyboard_only(lenses: Page, theme: str):
+    lenses.emulate_media(reduced_motion="reduce")
+    if theme == "dark":
+        lenses.get_by_test_id("theme-toggle").click()
+    keys = lenses.keyboard
+    everyone = faded(lenses)
+    tab_to(lenses, view(lenses, "Voice"))
+    keys.press("Space")
+    expect(view(lenses, "Voice")).to_have_attribute("aria-pressed", "true")
+    expect(lenses.get_by_test_id("studio-view-announcer")).to_have_text(re.compile("^Voice view: "))
+    assert not everyone and faded(lenses)
+
+    zoom_in = tool(lenses, "Zoom in")
+    tab_to(lenses, zoom_in)
+    for _step in range(18):
+        keys.press("Enter")
+    expect(lenses.get_by_test_id("studio-zoom-level")).to_have_text("200%")
+    expect(zoom_in).to_be_disabled()
+    expect(zoom_in).to_be_focused()
+    fit = tool(lenses, "Fit to screen")
+    tab_to(lenses, fit)
+    lenses.locator(".react-flow__viewport").evaluate(
+        """item => { window.moves = 0;
+            new MutationObserver(() => { window.moves += 1; })
+                .observe(item, {attributes: true, attributeFilter: ["style"]}); }"""
+    )
+    keys.press("Enter")
+    expect(lenses.get_by_test_id("studio-zoom-level")).not_to_have_text("200%")
+    two_frames(lenses)
+    assert everything_fits(lenses)
+    # With reduced motion the canvas goes there in one step.
+    assert lenses.evaluate("window.moves") == 1
+
+    button = tool(lenses, "Show outline")
+    tab_to(lenses, button, "Shift+Tab")
+    keys.press("Enter")
+    entry = outline(lenses, "Routing (Default)")
+    tab_to(lenses, entry, "Shift+Tab")
+    keys.press("Escape")
+    expect(lenses.locator(".studio-outline")).to_have_count(0)
+    expect(button).to_be_focused()
+
+    card = node(lenses, "a-agent-alpha")
+    tab_to(lenses, card)
+    keys.press("Enter")
+    expect(inspector(lenses)).to_be_visible()
+    expect(card).to_have_attribute("aria-label", re.compile("selected$"))
