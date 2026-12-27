@@ -87,6 +87,11 @@ class RecordingRequest(Metadata):
         return self
 
 
+def owner_key(tenant_id: str, actor_id: str) -> str:
+    # Hashed so the owner key can address storage without holding the tenant or actor ids.
+    return hashlib.sha256((tenant_id + "\0" + actor_id).encode("utf-8")).hexdigest()
+
+
 class StartPermit(Metadata):
     issuer: str = Field(alias="iss", min_length=1, max_length=512)
     audience: str = Field(alias="aud", min_length=1, max_length=512)
@@ -117,8 +122,7 @@ class StartPermit(Metadata):
 
     @property
     def actor_key(self) -> str:
-        # Hashed so the owner key can address storage without holding the tenant or actor ids.
-        return hashlib.sha256((self.tenant_id + "\0" + self.actor_id).encode("utf-8")).hexdigest()
+        return owner_key(self.tenant_id, self.actor_id)
 
     @property
     def nonce_digest(self) -> str:

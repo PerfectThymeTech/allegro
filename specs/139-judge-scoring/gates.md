@@ -11,7 +11,7 @@ analyze_passes: 3
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: pending
+implement: in-progress
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -67,3 +67,5 @@ as a person's answer or approval.
 - 2026-12-27 — approval question Q16 posted for the design at 477474d
 - 2026-12-27 — approved for implementation by @marvinbuss: Q16 A for the design at 477474d with Q6 to Q15, decided by Copilot under the standing instruction and posted from this account (https://github.com/PerfectThymeTech/allegro/pull/418#issuecomment-8110283782), not a personal decision; security review of endpoint and permit and privacy review of reasons and conversation text deferred to #273; doesn't cover merging or switching on
 - 2026-12-27 — resumed: T001; scope compared with the issue, the design at 477474d and the diff (artifacts only): unchanged; the approval also asks to correct the documented retention of 30 days (T006, documentation) and replaces the full test run by ci.py quick, the changed test files and the browser tests of the page
+- 2026-12-27 — scope compared before T001: issue, approved design at 477474d and the diff agree, nothing changed in scope
+- 2026-12-27 — T001 checked: test_judging, test_judge_vector and test_permit_vector pass, the older permit test is unchanged; ruff and mypy are clean
