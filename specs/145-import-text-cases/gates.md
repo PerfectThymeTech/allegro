@@ -11,8 +11,8 @@ analyze_passes: 6
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: in-progress
-converge: pending
+implement: done
+converge: in-progress
 converge_passes: 0
 converge_gap_passes: 0
 updated: 2026-12-27
@@ -96,3 +96,6 @@ as a person's answer or approval.
 - 2026-12-27 — T003 checks: all 5 browser tests of the Datasets page passed, with the import journey in the light and the dark theme at 320 px and the axe and contrast checks. The management half of ci.py quick and pre-commit passed; the backend half is left to CI, because this change has no backend code. Page and dialog were looked at in both themes at 320 and 1280 px next to the image of the issue
 - 2026-12-27 — scope unchanged before T004: the issue, the approved design at c57698a and the diff agree, and nothing was added
 - 2026-12-27 — T004 checks: the unit test of the template first failed because there was no template; now all 25 import tests, the state tests, the 5 browser tests of the page and the stays-off tests (169 and 2) passed. The management half of ci.py quick and pre-commit passed; the backend half is left to CI
+- 2026-12-27 — scope unchanged after T004 and the merge of main: the issue, the approved design at c57698a and the final diff agree, and nothing was added
+- 2026-12-27 — implementation complete
+- 2026-12-27 — paused in converge after pass 0: session time budget. All four tasks are done and main is merged; no converge pass has started. The local CodeQL run timed out, so CodeQL is left to CI
