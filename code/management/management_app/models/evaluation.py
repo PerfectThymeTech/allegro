@@ -50,6 +50,13 @@ class EvaluationRefused(Exception):
         self.problems = problems
 
 
+class EvaluationDamaged(EvaluationRefused):
+    """The storage answered, but with a document that can't be read. Trying again won't help."""
+
+    def __init__(self) -> None:
+        super().__init__("unavailable")
+
+
 def _long_text(limit: int) -> AfterValidator:
     def check(value: str) -> str:
         if not value.strip():

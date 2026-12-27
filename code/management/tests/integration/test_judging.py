@@ -402,6 +402,25 @@ def test_a_result_waits_for_the_storage_without_another_question():
     play(scenario)
 
 
+def test_a_damaged_version_is_an_error_and_the_others_go_on():
+    async def scenario():
+        bench = Bench()
+        await bench.talked(JUDGE, HANDOVER_JUDGE)
+        versions = bench.control.documents
+        versions[f"{bench.judges[0]}-v1"]["content"]["scale"] = "made-up"
+        async with bench.scoring():
+            await bench.judged()
+        outcomes = {found["judge"]["id"]: found["outcome"] for found in bench.stored()}
+        assert outcomes == {bench.judges[0]: "error", bench.judges[1]: "pass"}
+
+        assert len(await bench.judging.conversations(EDITOR)) == 1
+        versions[f"{DATASET_ID}-v1"]["content"] = {}
+        assert await bench.judging.conversations(EDITOR) == []
+        assert (await bench.scored(1)).cause == "refused"
+
+    play(scenario)
+
+
 def test_scoring_writes_no_content_to_logs_or_audit_records(caplog):
     async def scenario():
         bench = Bench()

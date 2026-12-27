@@ -19,6 +19,7 @@ from management_app.models.evaluation import (
     Case,
     Content,
     Dataset,
+    EvaluationDamaged,
     EvaluationRefused,
     HandoverJudge,
     Judge,
@@ -193,8 +194,7 @@ class Judging:
             for item in finished[: CHOICES - len(found)]:
                 key = item.dataset_id, item.dataset_version
                 if key not in names:
-                    version = await self.runs.datasets.version(*key)
-                    content = version.content if version else None
+                    content = await self._version(*key)
                     cases = content.cases if isinstance(content, Dataset) else []
                     names[key] = [case.name for case in cases]
                 if item.case < len(names[key]):
@@ -244,26 +244,33 @@ class Judging:
         if not actor.editor:
             raise EvaluationRefused("forbidden")
 
+    async def _version(self, item_id: str, number: int) -> Content | None:
+        """The content of a judge or dataset version; None when it is gone or damaged."""
+        try:
+            version = await self.runs.datasets.version(item_id, number)
+        except EvaluationDamaged:
+            return None
+        return version.content if version else None
+
     async def conversation(self, run: Run, item: RunItem) -> Talk | None:
         """What a judge can read about a finished conversation; None when a part is gone."""
-        version = await self.runs.datasets.version(item.dataset_id, item.dataset_version)
+        dataset = await self._version(item.dataset_id, item.dataset_version)
         try:
             revision = await self._read_revision(run.revision_id)
         except RuntimeError:
             raise EvaluationRefused("unavailable") from None
-        if version is None or not isinstance(version.content, Dataset) or revision is None:
+        if not isinstance(dataset, Dataset) or revision is None:
             return None
         answers = await self.runs.store.answers(run.number, item.position)
         return Talk(
-            version.content.cases[item.case],
+            dataset.cases[item.case],
             {answer.turn: answer.texts for answer in answers},
             _agents(revision),
         )
 
     async def score(self, run: Run, item: RunItem, talk: Talk | None, ref: JudgeRef) -> Result:
         """The result of one remembered judge. It waits while the runtime is full or away."""
-        version = await _stored(partial(self.runs.datasets.version, ref.id, ref.version))
-        judge = version.content if version else None
+        judge = await _stored(partial(self._version, ref.id, ref.version))
         finding = await self._find(judge, talk, partial(self._patiently, item))
         return Result(
             **finding.model_dump(),
