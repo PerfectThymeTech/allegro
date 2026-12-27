@@ -53,6 +53,8 @@ def lab_host(editor_host_factory):
             "lab-choice-text",
             "lab-choice-newer",
             "lab-facts",
+            "lab-trace-light",
+            "lab-trace-dark",
             *(
                 f"lab-race-{code}-{cleanup}"
                 for code in ("inactivity", "time_limit", "ended_by_server")
@@ -555,6 +557,93 @@ def test_lab_session_facts_are_copied_and_stay_after_the_end(browser, lab_host):
         # The Trace tab was filled while the other one was open.
         page.get_by_role("tab", name="Trace").click()
         expect(page.get_by_role("tabpanel", name="Trace")).to_contain_text(NO_TIMING)
+
+
+def say(page, words):
+    replies = page.locator("#test-messages").get_by_text("Synthetic shared reply")
+    count = replies.count()
+    page.get_by_label("Message", exact=True).fill(words)
+    page.get_by_label("Message", exact=True).press("Enter")
+    expect(replies).to_have_count(count + 1)
+
+
+@pytest.mark.parametrize("theme", ["light", "dark"])
+def test_lab_keyboard_selects_an_earlier_turn_and_goes_back(browser, lab_host, theme):
+    with new_context(browser, lab_host, stored=theme, reduced=True) as context:
+        context.add_cookies(lab_host["sessions"][f"lab-trace-{theme}"])
+        page = context.new_page()
+        page.set_viewport_size({"width": 320, "height": 900})
+
+        def relay(socket):
+            # The double measures nothing, so every reply but the second gets its timing here.
+            replies, timed = [], []
+            server = socket.connect_to_server()
+            socket.on_message(server.send)
+
+            def receive(message):
+                event = json.loads(message)
+                event["sequence"] += len(timed)
+                if event["type"] == "text.completed":
+                    replies.append(event["messageId"])
+                    if len(replies) != 2:
+                        timing = turn_timing(messageId=event["messageId"])
+                        added = {key: event[key] for key in ("sequence", "sessionId", "generation")}
+                        socket.send(json.dumps({"type": "turn.timing", **added, "timing": timing}))
+                        timed.append(timing)
+                        event["sequence"] += 1
+                socket.send(json.dumps(event))
+
+            server.on_message(receive)
+
+        page.route_web_socket(re.compile("/v1/console/sessions"), relay)
+        page.goto(lab_host["ui"] + "/test", wait_until="networkidle")
+        panel = page.get_by_role("tabpanel", name="Trace")
+        title = panel.get_by_role("heading")
+        back = panel.get_by_role("button", name="Show last turn")
+        marked = page.locator("#test-messages").get_by_text("Selected", exact=True)
+        say(page, "First")
+        say(page, "Second")
+        expect(title).to_have_text("Turn 2")
+        expect(back).to_be_hidden()
+        expect(marked.filter(visible=True)).to_have_count(0)
+
+        page.get_by_role("tab", name="Session").press("Enter")
+        first = page.get_by_role("button", name="Show trace, turn 1")
+        tab_to(page, first)
+        page.keyboard.press("Enter")
+        expect(title).to_have_text("Turn 1")
+        expect(panel).to_contain_text("Total 900 ms")
+        expect(first).to_be_focused()
+        expect(first).to_have_attribute("aria-pressed", "true")
+        expect(marked.filter(visible=True)).to_have_count(1)
+        say(page, "Third")
+        third = page.get_by_role("button", name="Show trace, turn 3")
+        expect(third).to_have_attribute("aria-pressed", "false")
+        expect(title).to_have_text("Turn 1")
+        for region in ("#test-messages", "#test-trace"):
+            assert page.locator(region).evaluate("part => part.scrollWidth <= part.clientWidth")
+        assert page.evaluate(MOTION) == {"animations": [], "transitions": []}
+
+        tab_to(page, back)
+        page.keyboard.press("Enter")
+        expect(title).to_have_text("Turn 3")
+        expect(title).to_be_focused()
+        expect(back).to_be_hidden()
+        expect(first).to_have_attribute("aria-pressed", "false")
+        expect(marked.filter(visible=True)).to_have_count(0)
+
+        page.get_by_role("button", name="Show trace, turn 2").press("Space")
+        expect(title).to_have_text("Turn 2")
+        expect(panel).to_contain_text(NO_TIMING)
+        page.get_by_role("button", name="New session").press("Enter")
+        dialog = page.get_by_role("dialog")
+        dialog.get_by_role("radio", name="Text").check()
+        dialog.get_by_role("button", name="End and start").press("Enter")
+        expect(panel).to_contain_text(NO_TRACE[0])
+        expect(page.get_by_role("button", name="Show trace")).to_have_count(0)
+        say(page, "Fresh")
+        expect(title).to_have_text("Turn 1")
+        expect(back).to_be_hidden()
 
 
 def pick_voice(page, name):
@@ -1131,7 +1220,7 @@ HANDOVERS_AND_TOOLS = [
 
 
 def thread_rows(page):
-    """The conversation from top to bottom: words of a message, or the chips of a turn."""
+    """The conversation from top to bottom: words of a message, or the chips of an ended turn."""
     return page.locator("#test-messages").evaluate("""thread => [...thread.children].map(row =>
         row.dataset.kind === 'turn' ? [...row.querySelectorAll('li')].map(li => li.innerText) :
         (row.querySelector('[data-speaker]') || row).innerText)""")
@@ -1221,9 +1310,10 @@ def test_lab_timing_that_does_not_belong_shows_no_chips(text_clock, timing):
     }""",
         timing,
     )
-    assert thread_rows(page) == ["First", "One"]
+    assert thread_rows(page) == ["First", [], "One"]
     page.evaluate("lab.submit('Next')")
-    assert thread_rows(page) == ["First", "One", "Next"]
+    assert thread_rows(page) == ["First", [], "One", "Next"]
+    assert page.locator("[data-kind=turn]").inner_text() == "Show trace"
     assert page.evaluate("lab.terminal") is False
 
 
@@ -1237,7 +1327,7 @@ def test_lab_failed_text_turn_has_no_chips_and_the_next_one_gets_its_own(text_cl
     }""",
         turn_timing(handovers=[], phases=turn_timing()["phases"][-1:]),
     )
-    assert thread_rows(page) == ["First", "Second", ["Reply in 0.9 s"], "Two"]
+    assert thread_rows(page) == ["First", [], "Second", ["Reply in 0.9 s"], "Two"]
 
 
 def test_lab_timing_after_stop_still_counts_and_clearing_removes_it(text_clock):
@@ -1578,7 +1668,7 @@ def test_lab_voice_timing_that_does_not_add_up_shows_no_chips(voice_clock):
     }""",
         voice_timing(),
     )
-    assert thread_rows(page) == ["Hello", "Again"]
+    assert thread_rows(page) == ["Hello", [], "Again"]
 
 
 @pytest.mark.parametrize("gap", [1000, 1500])

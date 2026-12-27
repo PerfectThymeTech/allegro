@@ -867,6 +867,12 @@ charts and changes only their text, order and widths, so no timing reaches Refle
 storage or logs. The [sequence of a turn](conversation-endpoints.md#turn-timing) shows
 where the event comes from.
 
+Every ended turn, also one without timing, has a **Show trace** button below the caller's
+message. It opens the tab with that turn, and the conversation marks the turn with a
+color and the word “Selected”. The focus stays on the button. New turns don't change the
+selection. **Show last turn** returns to the last ended turn and moves the focus to the
+tab's heading. Clearing the conversation also clears the selection.
+
 Normal service endings keep the goodbye and reason. Departure, hidden pages,
 loss of authorization and replacement purge even ended views, announcements
 and unfinished words. A cached return reloads rather than resuming. A failed

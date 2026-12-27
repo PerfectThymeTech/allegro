@@ -75,7 +75,7 @@ without.
 
 **Independent test**: select an earlier turn while a new one arrives.
 
-- [ ] T005 [US3] Select a turn (FR-007, FR-010, FR-012, FR-013). Tests first in
+- [X] T005 [US3] Select a turn (FR-007, FR-010, FR-012, FR-013). Tests first in
   `tests/browser/test_test_lab.py`, as one keyboard journey: **Show trace** on an
   earlier turn opens the tab, marks the turn in words and keeps the focus; a new turn
   changes nothing; **Show last turn** goes back and moves the focus to the heading; a

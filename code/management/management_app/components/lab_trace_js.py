@@ -19,18 +19,40 @@ TRACE_CODE = (
     f"const LAB_STEPS = {dumps(STEPS)}, LAB_SPLIT = {dumps(SPLIT)};"
     + r"""
 class LabTrace {
+    // Without a selected turn, the tab follows the last one.
+    selected = null;
+
     constructor(engine) { this.engine = engine; }
 
     part(name) { return this.engine.element("trace-" + name); }
 
     // A turn that hasn't ended doesn't replace the one before it.
-    update() { this.show(this.engine.turns.last()); }
+    update() { this.show(this.selected ?? this.engine.turns.last()); }
+
+    select(turn) {
+        this.selected = turn;
+        this.engine.turns.mark(turn);
+        this.update();
+    }
+
+    open(turn) {
+        this.select(turn);
+        this.part("open")?.click();
+    }
+
+    // The button disappears, so the focus goes to what replaced the turn.
+    follow() {
+        this.select(null);
+        this.part("title").focus();
+    }
 
     show(turn) {
         const root = this.part("turn");
         if (!root) return;
         const timing = turn?.timing;
         root.hidden = !turn;
+        this.part("last").hidden = !this.selected;
+        this.part("last").onclick = () => this.follow();
         this.part("empty").hidden = !!turn;
         this.part("missing").hidden = !!timing;
         this.part("text").hidden = timing?.mode !== "text";

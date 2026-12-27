@@ -1,4 +1,4 @@
-"""Browser-only turns of the Test Lab conversation: their timing, shown as chips."""
+"""Browser-only turns of the Test Lab conversation: their chips and the way to their trace."""
 
 from management_app.targets import VOICE_ANSWER_TARGET_SECONDS
 
@@ -24,7 +24,7 @@ class LabTurns {
 
     clear() {
         this.turns = [];
-        this.engine.trace.update();
+        this.engine.trace.select(null);
     }
 
     // The last turn that has timing or can't get it anymore.
@@ -32,7 +32,7 @@ class LabTurns {
 
     // Nothing waits for an answer anymore.
     close() {
-        for (const turn of this.turns) turn.ended = true;
+        for (const turn of this.turns) this.end(turn);
         this.engine.trace.update();
     }
 
@@ -65,8 +65,13 @@ class LabTurns {
     // The oldest message got its whole reply, or failed.
     ended() {
         const turn = this.waiting();
-        if (turn) turn.ended = true;
+        if (turn) this.end(turn);
         this.engine.trace.update();
+    }
+
+    end(turn) {
+        turn.ended = true;
+        this.place(turn);
     }
 
     // A text event names its reply and can come after it. A voice event is sent before
@@ -79,10 +84,8 @@ class LabTurns {
         turn.reported = true;
         // Words after the event belong to the next turn.
         if (this.engine.openVoice?.speaker === "user") this.engine.closeVoice();
-        if (labTimingFits(timing)) {
-            turn.timing = timing;
-            this.engine.renderThread(() => turn.message.after(this.row(turn)));
-        }
+        if (labTimingFits(timing)) turn.timing = timing;
+        this.place(turn);
         this.engine.trace.update();
     }
 
@@ -106,20 +109,42 @@ class LabTurns {
         return [...chips, this.answer(timing)];
     }
 
+    // A turn without timing has no chips, but it can be selected too.
+    place(turn) {
+        this.engine.renderThread(() => {
+            if (!turn.list) turn.message.after(this.row(turn));
+            this.fill(turn);
+        });
+    }
+
     row(turn) {
         const row = document.createElement("div");
+        const samples = this.engine.element("turn-samples");
         turn.list = document.createElement("ul");
+        turn.marker = document.createElement("strong");
+        turn.button = samples.querySelector("button").cloneNode(true);
         row.dataset.kind = "turn";
         turn.list.role = "list";
         turn.list.ariaLabel = "Turn " + turn.number;
-        this.fill(turn);
-        row.append(turn.list);
+        turn.marker.textContent = "Selected";
+        turn.marker.hidden = true;
+        turn.button.ariaLabel = "Show trace, turn " + turn.number;
+        turn.button.ariaPressed = "false";
+        turn.button.onclick = () => this.engine.trace.open(turn);
+        row.append(turn.list, turn.marker, turn.button);
         return row;
+    }
+
+    mark(selected) {
+        for (const turn of this.turns.filter(other => other.button)) {
+            turn.button.ariaPressed = String(turn === selected);
+            turn.marker.hidden = turn !== selected;
+        }
     }
 
     fill({list, timing}) {
         const samples = this.engine.element("turn-samples");
-        list.replaceChildren(...this.chips(timing).map(([family, text]) => {
+        list.replaceChildren(...(timing ? this.chips(timing) : []).map(([family, text]) => {
             const item = document.createElement("li");
             const chip = samples.querySelector(".allegro-family-" + family).cloneNode();
             chip.textContent = text;

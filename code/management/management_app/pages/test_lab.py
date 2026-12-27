@@ -391,7 +391,7 @@ def _side_panel() -> rx.Component:
             [Choice("trace", "Trace"), Choice("session", "Session")],
             panel.value,
             panels={
-                "trace": turn_trace(),
+                "trace": turn_trace(on_open=panel.set("trace")),
                 "session": rx.el.div(session_facts(), padding_top=var("sp-14")),
             },
             on_change=panel.set,

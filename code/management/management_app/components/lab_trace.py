@@ -1,11 +1,11 @@
 """Trace tab of the Test Lab side panel."""
 
-from typing import cast
+from typing import Any, cast
 
 import reflex as rx
 
 from management_app.components.charts import Tone, WaterfallStep, sequence_bar, waterfall
-from management_app.components.controls import chip
+from management_app.components.controls import button, chip
 from management_app.components.display import MeterSegment, meter
 from management_app.components.lab_trace_js import SPLIT, STEPS
 from management_app.components.states import empty_state
@@ -46,7 +46,8 @@ def _samples() -> rx.Component:
     )
 
 
-def turn_trace() -> rx.Component:
+def turn_trace(*, on_open: rx.Var[Any]) -> rx.Component:
+    """`on_open` shows the tab. The browser asks for it when the tester selects a turn."""
     return cast(
         rx.Component,
         rx.el.div(
@@ -60,9 +61,21 @@ def turn_trace() -> rx.Component:
             ),
             rx.el.div(
                 rx.el.div(
-                    rx.el.h3("Turn", id="test-trace-title", margin="0", font_size=var("fs-14-5")),
+                    rx.el.h3(
+                        "Turn",
+                        id="test-trace-title",
+                        tab_index=-1,
+                        margin="0",
+                        font_size=var("fs-14-5"),
+                    ),
                     rx.el.span(chip("Text", variant="text"), id="test-trace-text"),
                     rx.el.span(chip("Voice", variant="voice"), id="test-trace-voice"),
+                    rx.el.span(
+                        button("Show last turn", size="sm", on_click=rx.noop()),
+                        id="test-trace-last",
+                        hidden=True,
+                        margin_left="auto",
+                    ),
                     display="flex",
                     flex_wrap="wrap",
                     align_items="center",
@@ -86,6 +99,7 @@ def turn_trace() -> rx.Component:
                 style={"& > * + *": {"margin_top": var("sp-12")}},
             ),
             _samples(),
+            rx.el.button(id="test-trace-open", type="button", on_click=on_open, hidden=True),
             id="test-trace",
             padding_top=var("sp-14"),
         ),
