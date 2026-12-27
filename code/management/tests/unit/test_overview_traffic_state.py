@@ -71,7 +71,7 @@ class Host:
             scripts = []
             async for sent in event.fn(page):
                 scripts.append(sent)
-                self.charts.append((await self.cards()).summary.partition(":")[0])
+                self.charts.append((await self.cards()).summary["text"].partition(":")[0])
             return scripts
 
         self.tasks.append(asyncio.create_task(run()))
@@ -94,7 +94,12 @@ class Host:
     async def shown(self):
         cards = await self.cards()
         rows = [(row["label"], row["percent"]) for row in cards.routes]
-        return cards.summary.partition(":")[0], rows, cards.traffic_error, cards.routing_error
+        return (
+            cards.summary["text"].partition(":")[0],
+            rows,
+            cards.traffic_error,
+            cards.routing_error,
+        )
 
     async def figures(self):
         """What Conversations and Resolved by agents show."""
@@ -169,9 +174,9 @@ def test_only_the_newest_load_writes(scenario, keys, late):
         cards = await host.cards()
         assert (await host.shown(), await host.figures()) == (ready(22), ("22", "75%", "", False))
         assert cards.shown_for == keys[-1]
-        assert cards.announcement == (
-            f"Voice and text: peak 22 at {'11:30' if keys[-1] == '1h' else '00:00'}. "
-            "Where calls go: most to Billing, 100%."
+        assert f"T{'11:30' if keys[-1] == '1h' else '00:00'}:00" in cards.announcement["instant"]
+        assert cards.announcement["text"] == (
+            "Voice and text: peak 22 at {time}. Where calls go: most to Billing, 100%."
         )
         assert "c-1" not in str(cards.dict())
 
@@ -197,7 +202,7 @@ def test_a_refused_user_sees_nothing(scenario):
         host.allowed = False
         await host.start()
         assert (await host.shown(), host.lookups) == (FAILED, [])
-        assert (await host.cards()).announcement == ""
+        assert (await host.cards()).announcement["text"] == ""
 
     scenario(steps)
 
@@ -227,7 +232,7 @@ def test_a_refresh_is_silent_and_a_failed_lookup_leaves_the_chart(scenario):
         assert await host.shown() == ready(11)
         await host.named(1, None)
         assert await host.shown() == ("12 conversations", [], "", "Routing data unavailable")
-        assert (await host.cards()).announcement == ""
+        assert (await host.cards()).announcement["text"] == ""
         assert host.tasks[1].result() == []
         # Only the card whose Retry disappears takes the focus.
         await host.start(OverviewKpiState.refresh)
@@ -257,7 +262,8 @@ def test_a_refresh_that_overtakes_a_load_announces_in_its_place(scenario, during
         assert (await host.shown(), await host.figures()) == (ready(12), ("12", "75%", "", False))
         page = await host.state(OverviewKpiState)
         assert "Conversations today: 12," in page.announcement
-        assert "peak 12 at 00:00" in (await host.cards()).announcement
+        said = (await host.cards()).announcement
+        assert "peak 12 at {time}" in said["text"] and "T00:00:00" in said["instant"]
 
     scenario(steps)
 
@@ -271,7 +277,7 @@ def test_a_refresh_without_a_chart_moves_the_focus_from_show_data_to_the_card(sc
         await host.start(OverviewKpiState.refresh)
         if ends == "empty":
             await host.found(1, "24h", 0)
-            assert (await host.cards()).text == "No conversations in this period"
+            assert (await host.cards()).text["text"] == "No conversations in this period"
         else:
             host.reads[1].set_exception(KpisUnavailable())
             await settle()

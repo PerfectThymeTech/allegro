@@ -292,7 +292,12 @@ def live_now() -> rx.Component:
             "Refreshes every 5 seconds",
             rx.cond(
                 updated_at != "",
-                rx.fragment(" · updated ", time_display(updated_at, mode="second")),
+                rx.fragment(
+                    " · updated ",
+                    time_display(updated_at, mode="second"),
+                    " ",
+                    time_display(updated_at, mode="zone"),
+                ),
             ),
         ),
         right=button("Open conversations", href="/conversations", size="sm"),

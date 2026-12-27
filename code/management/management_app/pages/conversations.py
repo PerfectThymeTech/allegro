@@ -16,6 +16,7 @@ from management_app.components.states import (
     loading_state,
 )
 from management_app.components.table import TableColumn, TableRow, data_table
+from management_app.components.time_display import time_display, zone_name
 from management_app.state.conversations import (
     ALL,
     MORE,
@@ -29,7 +30,7 @@ from management_app.state.conversations import (
 from management_app.theme import var
 
 COLUMNS = (
-    TableColumn("Started (UTC)"),
+    TableColumn(rx.fragment("Started · ", zone_name())),
     TableColumn("Channel"),
     TableColumn("Length", numeric=True),
     AUDIBLE,
@@ -95,7 +96,7 @@ def _row(row: Any) -> TableRow:
     return TableRow(
         row.key,
         (
-            row.start,
+            time_display(row.start, mode="datetime"),
             _whole(_channel(row)),
             row.duration,
             audible(row),

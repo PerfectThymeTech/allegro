@@ -10,6 +10,7 @@ import reflex as rx
 from reflex_base.utils.imports import ImportDict, ImportVar
 
 from management_app.components.display import MeterSegment, card, meter
+from management_app.components.time_display import moment_text
 from management_app.services.area_points import Area, area
 from management_app.theme import var
 
@@ -20,7 +21,7 @@ type Tone = Literal["voice", "text", "agent", "tool", "muted", "warn"]
 def _each(rows: Any, render: Callable[[Any], rx.Component]) -> list[rx.Component]:
     """Render rows known now, or rows that page state delivers later."""
     if isinstance(rows, rx.Var):
-        return [cast(rx.Component, rx.foreach(rows.to(list[dict[str, str]]), render))]
+        return [cast(rx.Component, rx.foreach(rows.to(list[dict[str, Any]]), render))]
     return [render(row) for row in rows]
 
 
@@ -752,7 +753,7 @@ def _plot(drawn: Any, tones: tuple[str, str]) -> rx.Component:
                 border_left=f"1px dashed {var('fg-muted')}",
             ),
             rx.el.strong(
-                drawn["peak"],
+                moment_text(drawn["peak"]),
                 position="absolute",
                 left=peak_at,
                 transform=f"translateX(-{peak_at})",
@@ -766,7 +767,7 @@ def _plot(drawn: Any, tones: tuple[str, str]) -> rx.Component:
             *_each(
                 drawn["times"],
                 lambda time: rx.el.span(
-                    time["label"],
+                    moment_text(time["label"]),
                     data_tick="true",
                     position="absolute",
                     top="calc(100% + 6px)",
@@ -806,7 +807,7 @@ def _data_table(title: str, names: Sequence[str], rows: Any) -> rx.Component:
                         *_each(
                             rows,
                             lambda row: rx.el.tr(
-                                rx.el.th(row["time"], scope="row"),
+                                rx.el.th(moment_text(row["time"]), scope="row"),
                                 rx.el.td(row["lower"]),
                                 rx.el.td(row["upper"]),
                                 rx.el.td(row["total"]),
@@ -837,9 +838,19 @@ def area_plot(
     series: Sequence[tuple[str, str]],
     *,
     title: str,
-    summary: str | rx.Var[str],
+    summary: str | rx.Var[dict[str, str]],
 ) -> rx.Component:
-    """Draw an `area_points.area` and its table without a card, also from page state."""
+    """Draw an `area_points.area` and its table without a card, also from page state.
+
+    A `Var` summary is a `Moment`. An attribute can't hold its time, so a hidden element names
+    the picture.
+    """
+    named = f"{_label(title).lower().replace(' ', '-')}-summary"
+    name = (
+        {"aria_labelledby": named}
+        if isinstance(summary, rx.Var)
+        else {"aria_label": _label(summary)}
+    )
     values = cast(Any, drawn)
     names, tones = zip(*series, strict=True)
     # A refresh can add a time: a new frame decides again which labels fit.
@@ -850,9 +861,12 @@ def area_plot(
             rx.el.div(
                 _PlotFrame.create(_plot(values, tones), **frame),
                 role="img",
-                aria_label=summary if isinstance(summary, rx.Var) else _label(summary),
+                **name,
                 padding=f"24px 8px 24px {values['gutter']}",
             ),
+            rx.el.span(moment_text(summary), id=named, hidden=True)
+            if isinstance(summary, rx.Var)
+            else None,
             _data_table(_label(title), names, values["rows"]),
         ),
     )

@@ -8,7 +8,7 @@ from management_app.components.controls import ChipVariant, button, chip
 from management_app.components.display import card, list_row, row_group
 from management_app.components.frame import page_content
 from management_app.components.icons import IconName, TileTone
-from management_app.components.time_display import time_display
+from management_app.components.time_display import time_display, zone_name
 from management_app.state.status import StatusState
 from management_app.theme import var
 
@@ -157,10 +157,10 @@ def service_health(*, details: bool = False) -> rx.Component:
         subtext=rx.cond(
             checked_at != "",
             rx.el.span(
-                "Checked ",
+                "Times in ",
+                zone_name(),
+                " · checked ",
                 time_display(checked_at),
-                " · times in ",
-                time_display(checked_at, mode="zone"),
             ),
         ),
         right=button(

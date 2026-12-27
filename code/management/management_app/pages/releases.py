@@ -20,7 +20,7 @@ from management_app.components.display import (
 from management_app.components.frame import page_content
 from management_app.components.icons import icon
 from management_app.components.states import error_state, inline_notice
-from management_app.components.time_display import time_display
+from management_app.components.time_display import time_display, zone_name
 from management_app.state.releases import COMPARE_BUTTON, ReleasesState
 from management_app.theme import var
 
@@ -89,6 +89,7 @@ def _history(*drafts: rx.Component) -> rx.Component:
             ),
         ),
         title="Revisions",
+        subtext=rx.fragment("Times in ", zone_name()),
     )
 
 
@@ -255,6 +256,8 @@ def _detail(*result: rx.Component, action: rx.Component | None = None) -> rx.Com
                 subtext=rx.el.span(
                     "Published ",
                     time_display(revision["publishedAt"].to(str), mode="minute"),
+                    " ",
+                    time_display(revision["publishedAt"].to(str), mode="zone"),
                     " · ",
                     _author(revision),
                 ),

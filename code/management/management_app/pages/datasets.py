@@ -16,7 +16,7 @@ from management_app.components.display import card, facts, page_header, section_
 from management_app.components.frame import page_content
 from management_app.components.states import empty_state, inline_notice
 from management_app.components.table import TableColumn, TableRow, data_table
-from management_app.components.time_display import time_display
+from management_app.components.time_display import time_display, zone_name
 from management_app.state.datasets import ALL, CHANNELS, SOURCES, USES, DatasetsState
 from management_app.theme import var
 
@@ -132,7 +132,7 @@ def _list() -> rx.Component:
                 TableColumn("Cases", numeric=True),
                 TableColumn("Version", numeric=True),
                 TableColumn("Use"),
-                TableColumn("Last change"),
+                TableColumn(rx.fragment("Last change · ", zone_name())),
             ],
             cast(rx.Var[list[dict[str, Any]]], DatasetsState.rows),
             empty="No dataset has this source. Choose All.",
@@ -483,7 +483,7 @@ def _versions_dialog() -> rx.Component:
                                 "Versions",
                                 [
                                     TableColumn("Version", numeric=True),
-                                    TableColumn("Saved"),
+                                    TableColumn(rx.fragment("Saved · ", zone_name())),
                                     TableColumn("Author"),
                                     TableColumn("Cases", numeric=True),
                                 ],

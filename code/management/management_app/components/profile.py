@@ -177,7 +177,9 @@ def _profile(title: str, separator: str) -> rx.Component:
 
 
 def account_card() -> rx.Component:
-    return _Account.create(icon("i-more", size=14), _profile("Profile", " · "), icon("i-search", size=14))
+    return _Account.create(
+        icon("i-more", size=14), _profile("Profile", " · "), icon("i-search", size=14)
+    )
 
 
 def profile_menu() -> rx.Component:

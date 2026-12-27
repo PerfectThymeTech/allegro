@@ -85,7 +85,9 @@ def test_keyboard_journey_over_ranges_refresh_failure_and_retry(browser: Browser
         expect(announced).to_contain_text("Conversations today: 34, up 10% vs. yesterday.")
         traffic, routing = card(page, "Voice and text"), card(page, "Where calls go")
         routed = page.locator("[role=status].allegro-sr-only").filter(has_text="Voice and text")
-        expect(page.get_by_text("Conversations per hour, today (UTC)")).to_be_visible()
+        expect(
+            page.get_by_text("Conversations per hour, today (UTC) · times in UTC")
+        ).to_be_visible()
         expect_cards(
             "34 conversations: 25 voice, 9 text. Peak 14 at 12:00.",
             "alpha 50%",
@@ -93,7 +95,7 @@ def test_keyboard_journey_over_ranges_refresh_failure_and_retry(browser: Browser
             "Other communities 6%",
             "Ended at routing 21%",
         )
-        expect(traffic.get_by_text("peak 14 at 12:00")).to_be_visible()
+        expect(traffic.get_by_text("peak 14 at 12:00", exact=True)).to_be_visible()
         labels = [traffic.get_by_text(count, exact=True).bounding_box() for count in ("16", "8")]
         assert labels[0]["height"] == labels[1]["height"], "a longer label must not wrap"
         expect(routed).to_have_text(
@@ -136,7 +138,9 @@ def test_keyboard_journey_over_ranges_refresh_failure_and_retry(browser: Browser
                 "p99 — · needs at least 100 voice turns",
             ]
         )
-        expect(page.get_by_text("Conversations per 5 minutes, last hour (UTC)")).to_be_visible()
+        expect(
+            page.get_by_text("Conversations per 5 minutes, last hour · times in UTC")
+        ).to_be_visible()
         expect_cards(
             "6 conversations: 5 voice, 1 text. Peak 3 at 11:50.",
             "alpha 50%",

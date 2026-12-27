@@ -162,12 +162,11 @@ def _visited(record: Document) -> list[str]:
 def _row(record: Document, names: Names, key: str) -> Row:
     agents = [names.get(agent, (UNKNOWN_AGENT, "")) for agent in _visited(record)]
     shown = [agent for agent in agents if agent[1] not in {"welcome", "goodbye"}] or agents
-    started = datetime.fromisoformat(record["startedAt"]).astimezone(UTC)
     running = record["status"] == "active"
     audible, slow = conversation(record.get("latency"))
     return Row(
         key=key,
-        start=f"{started.day} {started:%b, %H:%M}",
+        start=record["startedAt"],
         channel=" and ".join(CHANNELS[channel] for channel in record["channels"]),
         duration="—" if running else length(record["lengthSeconds"]),
         audible=audible,

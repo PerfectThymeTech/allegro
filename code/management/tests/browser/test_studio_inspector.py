@@ -23,7 +23,7 @@ pytestmark = pytest.mark.browser
 
 EDITOR = "inspector-one"
 ADDITION = "Added by keyboard."
-MINUTE = r"\d{4}-\d\d-\d\d \d\d:\d\d"
+MINUTE = r"\d{1,2} \w{3,4}, \d\d:\d\d"
 
 ADD_TARGET = "Add a handover target"
 
@@ -571,7 +571,7 @@ def test_history_lists_the_revisions_that_changed_an_agent(browser: Browser, ins
         panel = open_tab(page, "History")
         rows = panel.get_by_role("listitem")
         expect(rows.locator("strong")).to_have_text(changed[:10])
-        expect(rows.first).to_contain_text(re.compile(f"{MINUTE} UTC · Fixture inspector-one"))
+        expect(rows.first).to_contain_text(re.compile(f"{MINUTE} · Fixture inspector-one"))
         expect(panel.get_by_text("Created agent", exact=True)).to_have_count(0)
         older = panel.get_by_role("button", name="Show older", exact=True)
         older.click()

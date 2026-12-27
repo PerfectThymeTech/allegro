@@ -235,7 +235,7 @@ def test_a_community_is_changed_by_its_own_settings_until_published(opened, pers
     assert not community_changed(state)
 
 
-def test_a_history_row_reads_utc_and_never_guesses_a_missing_author():
+def test_a_history_row_keeps_the_moment_and_never_guesses_a_missing_author():
     row = agent_history._row(
         {
             "number": 7,
@@ -244,5 +244,5 @@ def test_a_history_row_reads_utc_and_never_guesses_a_missing_author():
             "created": False,
         }
     )
-    assert row["date"] == "2026-03-04 23:14 UTC"
+    assert row["publishedAt"] == "2026-03-05T01:14:09+02:00"
     assert row["author"] == "Author not recorded"

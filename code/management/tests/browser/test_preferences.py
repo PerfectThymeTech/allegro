@@ -1,5 +1,6 @@
 """Theme, time zone and density in the v2 account menu, and what they change on the pages."""
 
+import re
 from collections.abc import Iterator
 from contextlib import contextmanager
 
@@ -66,9 +67,7 @@ def console(
 
 
 def choice(page: Page, group: str, name: str) -> Locator:
-    return page.get_by_role("group", name=group, exact=True).get_by_role(
-        "menuitemradio", name=name
-    )
+    return page.get_by_role("group", name=group, exact=True).get_by_role("menuitemradio", name=name)
 
 
 def open_menu(page: Page) -> None:
@@ -80,8 +79,9 @@ def expect_choices(page: Page, theme: str, zone: str, density: str) -> None:
     open_menu(page)
     for group, name in (("Theme", theme), ("Time zone", zone), ("Density", density)):
         expect(choice(page, group, name)).to_be_checked()
-        expect(page.get_by_role("group", name=group).get_by_role("menuitemradio", checked=True))\
-            .to_have_count(1)
+        expect(
+            page.get_by_role("group", name=group).get_by_role("menuitemradio", checked=True)
+        ).to_have_count(1)
     page.keyboard.press("Escape")
 
 
@@ -224,3 +224,48 @@ def test_keyboard_journey_through_the_three_choices(browser: Browser, host, them
         expect(dialog).to_have_count(0)
         expect(account).to_be_focused()
         expect_choices(page, theme.capitalize(), "America/New York", "Compact")
+
+
+def test_a_new_zone_changes_every_time_on_an_open_page(browser: Browser, host):
+    with console(browser, host) as page:
+        table = page.get_by_role("table", name="Conversations")
+        times = table.locator("tbody time")
+        expect(table).to_contain_text("Started · Europe/Stockholm")
+        utc = times.evaluate_all("items => items.map(item => item.dateTime.slice(11, 16))")
+        assert utc
+
+        def shifted(minutes: int) -> list[re.Pattern[str]]:
+            clocks = [divmod((int(t[:2]) * 60 + int(t[3:]) + minutes) % 1440, 60) for t in utc]
+            return [re.compile(f"{hour:02}:{minute:02}$") for hour, minute in clocks]
+
+        expect(times).to_have_text(shifted(60))
+        open_menu(page)
+        find_zone(page, "kolk")
+        page.keyboard.press("Enter")
+        expect(table).to_contain_text("Started · Asia/Kolkata")
+        expect(times).to_have_text(shifted(330))
+
+
+def test_the_overview_chart_follows_the_zone_and_keeps_utc_days(browser: Browser, host):
+    with console(browser, host, "/", stored={"caller-time-zone": "Asia/Kolkata"}) as page:
+        traffic = page.get_by_role("group", name="Voice and text", exact=True)
+        subtitle = page.get_by_text("Conversations per hour, today (UTC) · times in Asia/Kolkata")
+        expect(subtitle).to_be_visible()
+        chart = traffic.get_by_role("img", name="Peak 14 at 17:30.")
+        expect(chart).to_be_visible()
+        # The day starts at 00:00 UTC, which is half past five.
+        expect(chart).to_contain_text("05:30")
+        expect(traffic.get_by_text("peak 14 at 17:30", exact=True)).to_be_visible()
+        traffic.get_by_text("Show data").click()
+        expect(traffic.get_by_role("row", name=re.compile("^17:30 "))).to_be_visible()
+
+        open_menu(page)
+        choice(page, "Time zone", "UTC").click()
+        page.keyboard.press("Escape")
+        expect(traffic.get_by_role("img", name="Peak 14 at 12:00.")).to_be_visible()
+        expect(traffic.get_by_role("row", name=re.compile("^12:00 "))).to_be_visible()
+        page.get_by_role("button", name="7 days").click()
+        # Whole UTC days name no zone.
+        expect(
+            page.get_by_text("Conversations per day, last 7 days (UTC)", exact=True)
+        ).to_be_visible()

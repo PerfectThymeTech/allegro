@@ -1,6 +1,5 @@
 """The published revisions that changed the selected agent, read through the agent history API."""
 
-from datetime import UTC, datetime
 from typing import Any
 from urllib.parse import quote
 
@@ -26,10 +25,9 @@ async def _read(session: SessionData, agent_id: str, query: str = "") -> Documen
 
 
 def _row(entry: Document) -> dict[str, Any]:
-    changed = datetime.fromisoformat(entry["publishedAt"]).astimezone(UTC)
     return {
         "revision": f"R{entry['number']}",
-        "date": f"{changed:%Y-%m-%d %H:%M} UTC",
+        "publishedAt": entry["publishedAt"],
         "author": entry["author"] or "Author not recorded",
         "created": entry["created"],
     }

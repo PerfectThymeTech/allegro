@@ -14,7 +14,7 @@ from management_app.components.controls import button
 from management_app.components.display import link_row, row_group
 from management_app.components.icons import IconName, icon, icon_tile
 from management_app.components.states import empty_state, error_state, loading_state
-from management_app.components.time_display import time_display
+from management_app.components.time_display import time_display, zone_name
 from management_app.state.notifications import NotificationsState
 from management_app.theme import NARROW_BREAKPOINT_PX, var
 
@@ -144,7 +144,17 @@ def _panel() -> tuple[rx.Component, ...]:
             state.loaded,
             rx.cond(
                 state.rows,
-                row_group("Notifications", rx.foreach(state.rows, _row)),
+                rx.fragment(
+                    rx.el.p(
+                        "Times in ",
+                        zone_name(),
+                        margin="0",
+                        padding=f"0 {var('sp-8')} {var('sp-8')}",
+                        font_size=var("fs-12"),
+                        color=var("fg-muted"),
+                    ),
+                    row_group("Notifications", rx.foreach(state.rows, _row)),
+                ),
                 empty_state(
                     "i-bell", "No notifications", "What happens in the console shows up here."
                 ),

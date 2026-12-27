@@ -120,7 +120,7 @@ _GRID_STYLE = {
 class TableColumn:
     """A column heading and the alignment shared by its cells."""
 
-    heading: Text
+    heading: Text | rx.Component
     numeric: bool = False
 
     @property

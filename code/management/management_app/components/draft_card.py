@@ -9,7 +9,7 @@ from management_app.components.controls import button
 from management_app.components.display import card, row_group, section_label
 from management_app.components.frame import page_content
 from management_app.components.states import error_state, inline_notice
-from management_app.components.time_display import time_display
+from management_app.components.time_display import time_display, zone_name
 from management_app.state.draft_review import DRAFT, LOAD, STATUS, DraftReviewState
 from management_app.state.releases import ReleasesState
 from management_app.theme import var
@@ -339,6 +339,8 @@ def draft_card() -> rx.Component:
                     rx.el.span(
                         draft["author"].to(str),
                         rx.cond(DraftReviewState.own, "", " · read-only"),
+                        " · times in ",
+                        zone_name(),
                         " · saved ",
                         time_display(draft["savedAt"].to(str)),
                     ),

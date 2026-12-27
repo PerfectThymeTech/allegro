@@ -198,7 +198,8 @@ def test_a_line_from_the_server_needs_text_unless_it_is_decorative():
 )
 def test_area_points_mark_a_peak_at_either_end(lower, upper, peak, at, height):
     drawn = area(["00:00", "01:00", "02:00"], lower, upper)
-    assert (drawn["peak"], drawn["peak_at"], drawn["peak_height"]) == (peak, at, height)
+    assert drawn["peak"]["instant"] == ""
+    assert (drawn["peak"]["text"], drawn["peak_at"], drawn["peak_height"]) == (peak, at, height)
     assert [mark["at"] for mark in drawn["times"]] == ["0%", "50%", "100%"]
 
 
@@ -215,10 +216,10 @@ def test_the_area_from_page_state_draws_the_same_chart_and_table():
         rx.Var("state.area").to(dict),
         [("Voice", "voice"), ("Text", "text")],
         title="Voice and text",
-        summary=rx.Var("state.summary"),
+        summary=rx.Var("state.summary").to(dict),
     )
     rendered = str(plot.render())
-    assert '"aria-label":state.summary' in rendered and 'role:"img"' in rendered
+    assert 'state.summary?.["text"]' in rendered and 'role:"img"' in rendered
     for name in Area.__annotations__:
         assert f'state.area?.["{name}"]' in rendered
     for text in ("Show data", "Voice and text data", "Time", "Total"):

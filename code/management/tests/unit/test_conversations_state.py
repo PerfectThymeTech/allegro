@@ -331,10 +331,10 @@ def test_a_row_says_start_channel_length_and_outcome_as_text(tab):
         record(3, 3, lengthSeconds=3725, outcome="advisor"),
     ]
     tab.go(LOAD)
-    assert [(r.start, r.channel, r.duration, r.outcome) for r in tab.state.rows] == [
-        ("26 Dec, 11:59", "Text", "—", "Running"),
-        ("26 Dec, 11:58", "Voice", "1:05", "Tool timeout"),
-        ("26 Dec, 11:57", "Voice", "1:02:05", "Other"),
+    assert [(r.start[:19], r.channel, r.duration, r.outcome) for r in tab.state.rows] == [
+        ("2026-12-26T11:59:00", "Text", "—", "Running"),
+        ("2026-12-26T11:58:00", "Voice", "1:05", "Tool timeout"),
+        ("2026-12-26T11:57:00", "Voice", "1:02:05", "Other"),
     ]
 
 
