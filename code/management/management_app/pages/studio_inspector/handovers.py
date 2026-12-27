@@ -112,6 +112,7 @@ class HandoversState(Editor):
         return [
             {
                 "key": row["kind"] + (row["itemId"] or row["agentId"]),
+                "kind": row["kind"],
                 "id": row["itemId"],
                 "name": row["name"],
                 "symbol": "agent"
@@ -307,9 +308,17 @@ class HandoversState(Editor):
         self._moved(place, "Added a handover to " + rows[place]["name"] + ".")
 
     @rx.event
-    def remove(self, identifier: str) -> None:
+    def remove(self, kind: str, identifier: str) -> None:
         rows = self._rows()
-        place = next((at for at, row in enumerate(rows) if row["itemId"] == identifier), None)
+        # A handover to a colleague and a connection to a community can have the same ID.
+        place = next(
+            (
+                at
+                for at, row in enumerate(rows)
+                if (row["kind"], row["itemId"]) == (kind, identifier)
+            ),
+            None,
+        )
         if not identifier or place is None or self._draft is None:
             self._refuse_change("This handover is no longer in the draft.")
             return
@@ -344,7 +353,7 @@ class HandoversState(Editor):
 def _remove_button(row: ObjectVar[dict[str, Any]]) -> rx.Component:
     """The bin of a row, with a dialog first when more than this agent loses the handover."""
     label = "Remove handover to " + row["name"].to(str)
-    remove = cast(EventHandler, HandoversState.remove)(row["id"].to(str))
+    remove = cast(EventHandler, HandoversState.remove)(row["kind"].to(str), row["id"].to(str))
 
     def bin_button(**options: Any) -> rx.Component:
         return cast(

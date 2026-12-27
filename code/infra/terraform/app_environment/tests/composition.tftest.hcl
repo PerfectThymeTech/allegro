@@ -392,6 +392,10 @@ run "notifications_switched_off_again" {
     condition     = !contains(keys(module.management_app.settings), "CALLER_NOTIFICATION_STORAGE")
     error_message = "Switched off, the console must not get the setting."
   }
+  assert {
+    condition     = !contains(keys(module.management_app.settings), "CALLER_APPROVER_ROLE")
+    error_message = "Without a role, the console must not get the setting."
+  }
 }
 
 run "notifications_need_the_explicit_switch" {
@@ -407,6 +411,25 @@ run "notifications_need_the_explicit_switch" {
       !contains(keys(module.runtime_app.settings), "CALLER_NOTIFICATION_STORAGE")
     )
     error_message = "The switch must add one setting, and only to the console."
+  }
+}
+
+run "a_named_approver_role_reaches_only_the_console" {
+  command = plan
+  variables {
+    app_environment = merge(var.app_environment, {
+      identity = merge(var.app_environment.identity, {
+        roles = merge(var.app_environment.identity.roles, { approver = "Configuration.Approver" })
+      })
+    })
+  }
+  assert {
+    condition = (
+      module.management_app.settings["CALLER_APPROVER_ROLE"] == "Configuration.Approver" &&
+      !contains(keys(module.management_app.settings), "CALLER_DRAFT_APPROVAL") &&
+      !contains(keys(module.runtime_app.settings), "CALLER_APPROVER_ROLE")
+    )
+    error_message = "The role must add its name, and only to the console."
   }
 }
 

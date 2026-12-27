@@ -61,6 +61,19 @@ class AuditRecord(ConfigurationModel):
 Guid = Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$")]
 
 
+type DraftAction = Literal[
+    "draft.save",
+    "draft.discard",
+    "draft.update",
+    "draft.load",
+    "draft.publish",
+    "draft.request",
+    "draft.approve",
+    "draft.reject",
+    "draft.approval_ended",
+]
+
+
 class DraftReceipt(ConfigurationModel):
     """Immutable metadata committed with the command, never the user's draft or diff."""
 
@@ -70,12 +83,16 @@ class DraftReceipt(ConfigurationModel):
     operation_id: Annotated[str, StringConstraints(pattern=r"^\d{4}-\d{2}-\d{2}-[0-9a-f]{32}$")]
     actor_ref: Guid
     expected_version: Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{32}$")]
-    action: Literal["draft.save", "draft.discard", "draft.update", "draft.load", "draft.publish"]
+    action: DraftAction
     timestamp: datetime
     outcome: Literal["success", "denied", "error"]
     correlation_id: Guid
     revision_id: Annotated[str, StringConstraints(pattern=r"^revision-[0-9a-f]{32}$")]
     audit_deadline: datetime
+    # Only on requests, decisions, lost approvals and publishes; other records stay without it.
+    draft_id: Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{32}$")] | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
 
     @field_validator("timestamp", "audit_deadline")
     @classmethod

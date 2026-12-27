@@ -51,6 +51,9 @@ class DraftReader:
     def __init__(self, repository: DraftRepository) -> None:
         self._repository = repository
 
+    def now(self) -> float:
+        return self._repository.clock()
+
     def expired(self, stored: StoredDraft) -> bool:
         return stored.expires.timestamp() <= self._repository.clock()
 

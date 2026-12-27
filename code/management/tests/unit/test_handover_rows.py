@@ -172,7 +172,7 @@ def add(state, kind: str, identifier: str) -> None:
 
 def remove(state, name: str) -> None:
     row = next(row for row in state.handovers if row["name"] == name)
-    HandoversState.remove.fn(state, row["id"])
+    HandoversState.remove.fn(state, row["kind"], row["id"])
 
 
 def draft(state) -> dict:
@@ -255,6 +255,19 @@ def test_a_connection_belongs_to_the_community_of_the_agent(tab):
     assert state.refusal and draft(state) == before
 
 
+def test_only_the_confirmed_row_goes_when_a_handover_and_a_connection_share_an_id(tab):
+    graph = studio_graph()
+    graph["communityConnections"][0]["connectionId"] = graph["relationships"][0]["relationshipId"]
+    for name, gone, kept in (
+        ("gamma", "communityConnections", "relationships"),
+        ("Peer", "relationships", "communityConnections"),
+    ):
+        state = tab(graph=copy.deepcopy(graph))
+        remove(state, name)
+        assert state.said == f"Removed the handover to {name}."
+        assert (draft(state)[gone], draft(state)[kept]) == ([], graph[kept])
+
+
 def test_removing_a_connection_warns_that_every_agent_loses_it(tab):
     state = tab()
     row = next(row for row in state.handovers if row["name"] == "gamma")
@@ -323,7 +336,7 @@ def test_a_refused_change_shows_its_message_until_another_agent_is_selected(tab)
         assert state.refusal and draft(state) == before
     add(state, "peer", "agent-gamma")
     assert "different communities" in state.refusal
-    HandoversState.remove.fn(state, "already-removed")
+    HandoversState.remove.fn(state, "peer", "already-removed")
     assert state.refusal == "This handover is no longer in the draft."
     assert (state.parent_state.error, state.handovers) == ("An earlier message", shown)
     state.parent_state.selected_agent_id = "agent-peer"
@@ -352,7 +365,7 @@ def test_a_lost_editor_role_is_refused(tab, monkeypatch):
 
     monkeypatch.setattr(ConfigurationEditorState, "_services", revoked)
     with pytest.raises(PermissionError):
-        HandoversState.remove.fn(state, row["id"])
+        HandoversState.remove.fn(state, row["kind"], row["id"])
     with pytest.raises(PermissionError):
         add(state, "peer", "agent-peer")
     assert draft(state) == before

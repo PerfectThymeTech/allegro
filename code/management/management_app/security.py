@@ -722,7 +722,9 @@ class IdentityService:
 class DraftAuthority(Protocol):
     environment_ref: str
 
-    def authorized(self, principal: Principal) -> bool: ...
+    def authorized(self, principal: Principal, role: str | None = None) -> bool:
+        """Whether this person may edit drafts now or, with `role`, holds that app role now."""
+        ...
 
     def bind_revocation(self, listener: Callable[[Principal], None]) -> None:
         """Call `listener` when access is revoked, so a later regrant needs a fresh session."""
@@ -793,6 +795,28 @@ class DraftAccess:
         """Revalidate the original session before committing or returning an in-flight result."""
         self.require_session(scope.session_digest, expected=scope)
 
+    def is_approver(self, scope: DraftScope, role: str | None) -> bool:
+        """Whether the session has the role and the authority still confirms it."""
+        principal = self.identity.sessions.resolve_digest(scope.session_digest).principal
+        return role is not None and role in principal.roles and self._granted(principal, role)
+
+    def require_approver(self, scope: DraftScope, role: str | None) -> None:
+        """`recheck` for a decision: the session must be an editor's and hold the approver role."""
+        self.recheck(scope)
+        if not self.is_approver(scope, role):
+            raise HTTPException(403, "draft_permission_denied")
+
+    def _granted(self, principal: Principal, *role: str) -> bool:
+        try:
+            if self.authority.environment_ref != self.environment_ref:
+                raise ValueError("draft_environment_changed")
+            granted = self.authority.authorized(principal, *role)
+        except Exception:
+            raise HTTPException(503, "draft_authority_unavailable") from None
+        if not isinstance(granted, bool):
+            raise HTTPException(503, "draft_authority_unavailable")
+        return granted
+
     def _check(self, principal: Principal, digest: str, expected: DraftScope | None) -> DraftScope:
         scope = DraftScope(
             self.environment_ref,
@@ -810,17 +834,9 @@ class DraftAccess:
         if self.identity.sessions.revoked_in(digest, self.authority):
             # Revoked here earlier: only a fresh session can use a later regrant.
             raise unauthorized()
-        try:
-            if self.authority.environment_ref != self.environment_ref:
-                raise ValueError("draft_environment_changed")
-            granted = self.authority.authorized(principal)
-        except Exception:
-            raise HTTPException(503, "draft_authority_unavailable") from None
-        if granted is False:
+        if not self._granted(principal):
             self.identity.sessions.revoke_actor_in(self.authority, principal)
             raise HTTPException(403, "draft_permission_denied")
-        if granted is not True:
-            raise HTTPException(503, "draft_authority_unavailable")
         return scope
 
 
@@ -849,6 +865,7 @@ def create_auth_router(
     display: Display | None = None,
     operation_budget: float = 5,
     test_role: str | None = None,
+    approver_role: str | None = None,
     telemetry: Telemetry | None = None,
     notifications: bool = False,
 ) -> APIRouter:
@@ -991,10 +1008,12 @@ def create_auth_router(
         roles = stored.principal.roles
         editor = identity.policy.manager_role in roles
         tester = test_role is not None and test_role in roles
+        # Only editors may read drafts, so the approver role has no effect without theirs.
+        shown = {"editor": editor, "tester": tester, "approver": editor and approver_role in roles}
         body: dict[str, Any] = {
             "actor_ref": stored.principal.actor_id,
             "csrf": identity.sessions.csrf_for(cookie),
-            "roles": [name for name, held in (("editor", editor), ("tester", tester)) if held],
+            "roles": [name for name, held in shown.items() if held],
             "pages": registry.allowed_pages(
                 editor=editor, tester=tester, tester_only_tests=TESTER_ONLY_TESTS
             ),

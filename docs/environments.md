@@ -138,6 +138,13 @@ sequenceDiagram
     M-->>T: Reply or audio
 ```
 
+The approver role is optional. If the environment file names it in
+`app_environment.identity.roles.approver`, the
+[identity script](../code/infra/scripts/identity/Initialize-Identity.ps1) shows it in the preview and
+then creates it, and Terraform passes only its name to the console. Neither assigns it to anyone. No
+environment names it yet: [#297](https://github.com/PerfectThymeTech/allegro/issues/297) assigns the
+role and switches [approval](configuration-guide.md#approval-before-publishing) on.
+
 The pipeline checks the deployed environment after every `app_environment` apply. The
 [check tool](../code/tools/scripts/check_environment.py) reports one result per check and fails the job
 when any check fails. The first deployment is expected to fail once at `signin-redirect-matches`, because

@@ -23,7 +23,15 @@ from management_app.management_app import create_app_from_environment, export_ap
 from management_app.page_registry import LEGACY, RELEASE, V2
 from management_app.reflex_security import ReflexEventGuard
 from management_app.settings import Settings, StartupError
-from tests.unit.test_live_settings import DISPLAY, EVALUATION, INT_SHELL, complete, load
+from tests.unit.test_live_settings import (
+    APPROVER,
+    DISPLAY,
+    EVALUATION,
+    INT_SHELL,
+    REQUIRED,
+    complete,
+    load,
+)
 
 # Reviewed fingerprint of the original, unbound synthetic configuration.
 UNBOUND_FINGERPRINT = (
@@ -477,6 +485,16 @@ def test_only_a_valid_optional_storage_starts(monkeypatch, name) -> None:
     settings = load(monkeypatch, complete() | {name: "on"})
     with pytest.raises(StartupError, match="^settings_invalid$"):
         asyncio.run(build_live_management(settings))
+    clients.assert_not_called()
+
+
+def test_a_required_approval_that_cannot_work_opens_no_client(monkeypatch) -> None:
+    clients = Mock()
+    monkeypatch.setattr("management_app.live.AzureClients", clients)
+    for change, code in ((REQUIRED, "role"), (APPROVER | REQUIRED, "drafts")):
+        settings = load(monkeypatch, complete() | INT_SHELL | change)
+        with pytest.raises(StartupError, match=f"^approval_needs_{code}$"):
+            asyncio.run(build_live_management(settings))
     clients.assert_not_called()
 
 

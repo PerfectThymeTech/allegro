@@ -4,17 +4,21 @@ from typing import Any, cast
 
 import reflex as rx
 
+from management_app.components.approval_card import approval_card
+from management_app.components.approval_section import approval_section
 from management_app.components.control_fields import field, textarea
 from management_app.components.controls import button, chip
 from management_app.components.display import card, section_label
 from management_app.components.icons import icon
 from management_app.components.states import error_state, inline_notice
 from management_app.state.draft_review import DraftReviewState
+from management_app.state.release_approval import ReleaseApprovalState
 from management_app.state.release_card import RESULT, ReleaseCardState
 from management_app.theme import var
 
 REASON = "release-reason"
 UPDATE_REASON = "release-update-reason"
+REQUEST_REASON = "release-request-reason"
 
 
 def _action(label: Any, *, on_click: Any, reason: Any, reason_id: str) -> rx.Component:
@@ -271,6 +275,14 @@ def _card() -> rx.Component:
                             ),
                         ),
                     ),
+                    approval_section(
+                        _action(
+                            "Request review",
+                            on_click=ReleaseApprovalState.request_review,
+                            reason=state.request_reason,
+                            reason_id=REQUEST_REASON,
+                        )
+                    ),
                     _note(),
                     _action(
                         rx.cond(state.revision != "", f"Publish {state.revision}", "Publish"),
@@ -292,14 +304,16 @@ def _card() -> rx.Component:
 
 
 def release_card(review: rx.Component) -> rx.Component:
-    """The review, with the card beside it for the user's own open draft and below when narrow."""
+    """The review, with the publish or approval card beside it, and below when narrow."""
     # Not from `draft`: a missing key is undefined in the browser, which isn't "".
-    shown = cast(rx.Var[bool], DraftReviewState.own) & (DraftReviewState.live != "")
+    own = cast(rx.Var[bool], DraftReviewState.own)
+    required = cast(Any, DraftReviewState.approval)["state"] != "free"
+    shown = (DraftReviewState.live != "") & (own | required)
     return cast(
         rx.Component,
         rx.el.div(
             review,
-            rx.cond(shown, _card()),
+            rx.cond(shown, rx.cond(own, _card(), approval_card())),
             class_name=rx.cond(shown, "release-columns", ""),
             display="grid",
             align_items="start",

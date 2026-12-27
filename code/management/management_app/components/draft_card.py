@@ -25,7 +25,7 @@ STEPS = (
         ),
     ),
     ("Quality", "Not available yet."),
-    ("Approval", "Not available yet."),
+    ("Approval", cast(Any, DraftReviewState.approval)["title"].to(str)),
     (
         "Publish",
         rx.cond(
