@@ -2,9 +2,9 @@
 feature: 139-judge-scoring
 issue: 139
 awaiting: agent
-clarify: in-progress
+clarify: passed
 clarify_rounds: 1
-plan: pending
+plan: done
 tasks: pending
 analyze: pending
 analyze_passes: 0
@@ -50,3 +50,4 @@ as a person's answer or approval.
 - 2026-12-27 — agent decision Q6: Correct handover counts the expected agent as reached when it took part at any point — the issue asks for reaching it, not for ending there
 - 2026-12-27 — agent decision Q7: Correct handover fails when the tested revision has no expected agent — a missing specialist is what the rule should find
 - 2026-12-27 — agent decision Q8: runs without remembered judges are not scored — no environment has any
+- 2026-12-27 — clarify passed after 1 round(s); fresh scan found no remaining questions
