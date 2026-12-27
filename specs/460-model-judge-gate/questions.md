@@ -9,11 +9,11 @@ status: open
 
 ## Q1: Implementation approval
 
-**Question:** Do you approve the spec, plan, and tasks at `0fe4b5ec` for implementation? Approving also confirms these agent decisions: the chip "Not checked against people" stands next to **Gate**, in the list and at the top of the judge, only while such a judge can block; nothing is built for copying a judge, because the console has no such action; the plan needs no diagram.
+**Question:** Do you approve the spec, plan, and tasks at `34af059f` for implementation? Approving also confirms these agent decisions: the chip "Not checked against people" stands next to **Gate**, in the list and at the top of the judge, only while such a judge can block; nothing is built for copying a judge, because the console has no such action; the plan needs no diagram.
 
 **Recommended:** A, approve. The issue settles the behavior, and the change reuses the page's existing switch, chips and dialog.
 
-Review the [spec](spec.md), [plan](plan.md) and [tasks](tasks.md) at `0fe4b5ec`.
+Review the [spec](spec.md), [plan](plan.md) and [tasks](tasks.md) at `34af059f`.
 
 Why it matters: implementation starts once you approve. One effect goes beyond
 the Judges page: a new simulated caller starts with every judge that can block

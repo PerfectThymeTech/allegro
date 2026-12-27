@@ -49,3 +49,4 @@ as a person's answer or approval.
 - 2026-12-27 — tasks created: T001 server, T002 page
 - 2026-12-27 — analyze pass 1: no findings in the design at 0fe4b5ec. FR-001 to FR-005 map to T001 and T002, the constitution check holds, and every other place that states the old rule is in a task.
 - 2026-12-27 — awaiting implementation approval: Q1 in questions.md for the design at 0fe4b5ec
+- 2026-12-27 — correction: the analyzed design and the approval question are at 34af059f, not 0fe4b5ec, which lacks the plan's evidence line
