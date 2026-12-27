@@ -60,7 +60,7 @@ Independent test: hold a text test, judge a turn and read the results.
   Check: `uv run --locked pytest tests/integration/test_turn_judging.py
   tests/integration/test_judging.py tests/unit/test_test_session_state.py` passes in
   `code/management`; the new cases fail before the change.
-- [ ] T004 [US1] Place the section in the Trace tab.
+- [X] T004 [US1] Place the section in the Trace tab.
   `management/management_app/components/turn_judging.py` shows it as the spec's visual decision says,
   and `management/management_app/components/turn_judging_js.py` tells the state which turn is selected
   and sends text and timing after a click (FR-001, FR-003, FR-005, FR-006, FR-009, FR-011, FR-015,
