@@ -11,7 +11,7 @@ analyze_passes: 1
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: pending
+implement: done
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -53,3 +53,6 @@ as a person's answer or approval.
 - 2026-12-27 — browser tests of the other pages with the timer at 15194873: Studio and Settings 87 passed, Test Lab and its replay 95 passed, Channels, Simulated callers, notifications and the Community agent editor 50 passed. None failed, so no test had to be corrected.
 - 2026-12-27 — regression {"requirement":"specs/148-overview-kpis/spec.md#FR-009","test":"code/management/tests/browser/test_display.py::test_checks_run_on_time_while_the_page_keeps_rendering","revision":"snapshot:e8bba1caaeed2019644942fc8ac11fc8b252e4ff562682bd317e2a7ab5bf9679","expected":"A repeating check of an open, visible page runs on time and with the latest state of the page, however often the page renders in between.","actual":"A repeating check of an open, visible page runs on time and with the latest state of the page, however often the page renders in between.","result":"pass"}
 - 2026-12-27 — after the merge of main at 71b9cfbf: the gallery tests with the regression pass (26 passed), Test Lab and its replay pass (95 passed), the unit tests of the timer users pass (119 passed) and ci.py check passes (1959 passed, 9 skipped); ci.py quick is still running.
+- 2026-12-27 — T002 done: the regression passes on the merged code, the load and page runs are in the entries above, ci.py check passes, and both parts of ci.py quick passed on the same code: backend 1794, management 4044. Ten of the management tests first failed in a run of my own that skipped the frontend skeleton which ci.py creates; with it they pass.
+- 2026-12-27 — scope reassessed on the full diff: issue #458, FR-009 of specs 148 and 173 and the design approved at aad829a0 are unchanged (only ticks differ); outside this feature the diff holds the timer, one gallery section, one test and one row in docs/testing.md. No gate reopens.
+- 2026-12-27 — implementation complete
