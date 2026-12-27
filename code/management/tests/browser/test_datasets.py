@@ -430,6 +430,12 @@ def test_an_editor_adds_and_plays_clips_by_keyboard(browser: Browser, datasets_h
                 refused = dialog.get_by_role("alert").filter(has_text="16-bit PCM")
                 expect(refused).to_contain_text("Nothing was stored.")
                 _check_visual_contrast(refused)
+                # Without an answer, nobody knows whether the clip was stored.
+                page.route("**/v1/evaluation/clips", lambda route: route.abort())
+                choose(wav())
+                unknown = dialog.get_by_role("alert").filter(has_text="right now")
+                expect(unknown).not_to_contain_text("Nothing was stored.")
+                page.unroute("**/v1/evaluation/clips")
             choose(wav(60 * 8000))
             expect(dialog.get_by_role("status")).to_have_text("Clip added: 1:00")
             expect(dialog.get_by_role("combobox", name="Channel")).to_have_value("voice")

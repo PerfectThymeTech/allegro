@@ -50,13 +50,17 @@ def _chunks(file: IO[bytes], size: int) -> dict[bytes, tuple[int, int]]:
     if len(start) < 12 or struct.unpack("<I", start[4:8])[0] != size - 8:
         raise ClipRefused("damaged")
     found: dict[bytes, tuple[int, int]] = {}
-    position = 12
+    position, count = 12, 0
     while position < size:
         file.seek(position)
         header = file.read(8)
-        if len(header) < 8 or header[:4] in found or len(found) == MAX_CHUNKS:
+        if len(header) < 8 or count == MAX_CHUNKS:
             raise ClipRefused("damaged")
         name, length = struct.unpack("<4sI", header)
+        # Other parts, such as notes, may come more than once.
+        if name in found and name in {b"fmt ", b"data"}:
+            raise ClipRefused("damaged")
+        count += 1
         found[name] = position + 8, length
         # A part with an odd length is followed by a filling byte.
         position += 8 + length + length % 2

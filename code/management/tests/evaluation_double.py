@@ -20,6 +20,7 @@ from management_app.adapters.evaluation_run_store import (
 )
 from management_app.adapters.evaluation_store import (
     CLIPS,
+    DAMAGED_CASES,
     ITEMS,
     KINDS_IN_USE,
     VERSIONS,
@@ -156,6 +157,13 @@ class ControlDouble(_Double):
             versions = [row for row in rows if row["recordType"] == "evaluation-version-v1"]
             cases = [case for row in versions for case in row["content"].get("cases", [])]
             found = [case["clip"] for case in cases if "clip" in case]
+        elif query == DAMAGED_CASES:
+            found = [
+                row["id"]
+                for row in rows
+                if row["recordType"] == "evaluation-version-v1"
+                and row["cases"] != len(row["content"].get("cases", []))
+            ]
         elif query == scenarios_query(len(values)):
             found = [
                 {

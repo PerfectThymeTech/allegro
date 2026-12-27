@@ -52,6 +52,11 @@ CLIPS: Final = (
     "SELECT DISTINCT VALUE s.clip FROM c JOIN s IN c.content.cases "
     "WHERE c.recordType = 'evaluation-version-v1' AND IS_DEFINED(s.clip)"
 )
+# A version whose cases are missing could use a clip that the query above can't see.
+DAMAGED_CASES: Final = (
+    "SELECT VALUE c.id FROM c WHERE c.recordType = 'evaluation-version-v1' AND c.cases != 0 "
+    "AND (IS_ARRAY(c.content.cases) AND ARRAY_LENGTH(c.content.cases) = c.cases) = false"
+)
 PARTITION: Final = "default"
 _CURRENT_ITEMS = "FROM c WHERE c.recordType = 'evaluation-item-v1' AND c.archived = false"
 ITEMS: Final = f"SELECT * {_CURRENT_ITEMS} AND c.kind = @kind"
@@ -275,7 +280,10 @@ class EvaluationStore:
         """The ids of the clips in all versions, also of archived datasets."""
 
         async def read() -> set[str]:
-            return {Clip.model_validate(row).id async for row in self._query(CLIPS)}
+            used = {Clip.model_validate(row).id async for row in self._query(CLIPS)}
+            if [row async for row in self._query(DAMAGED_CASES)]:
+                raise ValueError("damaged_version")
+            return used
 
         return await self._guarded(read, CLIPS_SECONDS)
 

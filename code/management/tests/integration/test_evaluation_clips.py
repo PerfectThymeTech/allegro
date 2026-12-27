@@ -3,6 +3,7 @@
 import asyncio
 import json
 import logging
+import struct
 from datetime import timedelta
 from types import SimpleNamespace
 from unittest.mock import Mock
@@ -119,6 +120,14 @@ def test_one_byte_too_much_is_refused(setup):
     assert not setup.blobs.blobs
     # The longest clip fits in the size limit at the highest rate.
     assert upload(setup, wav(600 * 24_000, rate=24_000))[1]["durationMs"] == 600_000
+
+
+def test_other_parts_may_repeat_but_not_the_format(setup):
+    note = struct.pack("<4sI", b"LIST", 4) + b"note"
+    assert upload(setup, wav(extra=note * 2))[1]["durationMs"] == 100
+    form = wav()[12:36]
+    assert upload(setup, wav(extra=form)) == (422, {"code": "damaged"})
+    assert upload(setup, wav(extra=note * 100)) == (422, {"code": "damaged"})
 
 
 @pytest.mark.parametrize(
@@ -249,13 +258,18 @@ def test_a_clip_that_is_saved_while_the_clean_up_runs_stays(setup, monkeypatch):
     assert len(setup.blobs.blobs) == 1
 
 
-@pytest.mark.parametrize("damaged", [False, True])
+@pytest.mark.parametrize("damaged", ["", "clip", "a case", "all cases"])
 def test_a_failed_or_damaged_query_deletes_nothing(setup, damaged):
     clip = stored_clip(setup)
     asyncio.run(use(setup, clip))
     if damaged:
         (version,) = [row for row in setup.control.documents.values() if row["id"].endswith("-v1")]
-        version["content"]["cases"][0]["clip"] = {"digest": clip["digest"]}
+        if damaged == "clip":
+            version["content"]["cases"][0]["clip"] = {"digest": clip["digest"]}
+        elif damaged == "a case":
+            version["content"]["cases"] = version["content"]["cases"][1:]
+        else:
+            del version["content"]["cases"]
     setup.control.failing = not damaged
     assert cleanup(setup, 23) == ("evaluation.clip_cleanup", "failure")
     assert len(setup.blobs.blobs) == 1

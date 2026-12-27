@@ -53,8 +53,12 @@ function CallerClipFile({controlId, limit, disabled, sending, added, problem,
         try { answer = await callerSendClip(file, limit, signal); } catch (error) {}
         // Another file was chosen, or the dialog is closed.
         if (signal.aborted) return;
-        if (!answer.id) setRefused((CALLER_CLIP_REFUSED[answer.code]
-            || "The clip can't be stored right now. Try again.") + " Nothing was stored.");
+        if (!answer.id) {
+            const reason = CALLER_CLIP_REFUSED[answer.code];
+            // Without a clear refusal, the clip may be stored until the clean-up.
+            setRefused(!reason ? "The clip can't be stored right now. Try again."
+                : answer.code === "time_limit" ? reason : reason + " Nothing was stored.");
+        }
         onSent(answer.id || "");
     }
     const error = refused || problem;

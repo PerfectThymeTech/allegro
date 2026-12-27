@@ -11,7 +11,7 @@ analyze_passes: 2
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: in-progress
+implement: done
 converge: in-progress
 converge_passes: 1
 converge_gap_passes: 1
@@ -79,3 +79,5 @@ as a person's answer or approval.
 - 2026-12-27 — implementation complete
 - 2026-12-27 — converge pass 1, full, on a732014: three gaps. FR-008 (HIGH): the clean-up did not notice a stored version whose cases are missing, so a used clip could look unused. FR-002 (MEDIUM): a valid file with two note parts of the same name was refused. Plan, page (LOW): a failed upload without an answer said that nothing was stored. Reopened T002 and T003 for these outcomes, without a change of their wording
 - 2026-12-27 — converge pass 1, checked and no gap: the limit of 200 dataset versions counts before datasets with only audio cases are left out, as the approved T004 says; a line of the import with more than 50 turns is refused for its length, because checking a list without a limit turn by turn would be unbounded
+- 2026-12-27 — fixes of converge pass 1: the new cases failed first for the clean-up and the note parts. The text of a failed upload was changed together with its browser step, which was not run before the change. Then 220 tests of clips, datasets, runs and page state and 7 browser tests of Datasets passed. The full quick run for T003 has also ended with exit code 0
+- 2026-12-27 — implementation complete after the fixes of pass 1
