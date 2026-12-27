@@ -5,7 +5,7 @@ awaiting: agent
 clarify: passed
 clarify_rounds: 1
 plan: done
-tasks: pending
+tasks: done
 analyze: pending
 analyze_passes: 0
 accepted_risks: 0
@@ -49,3 +49,4 @@ as a person's answer or approval.
 - 2026-12-27 — agent decision Q3 (FR-015, US4): Needs attention has one line that names the live version, the draft or both — a rule there gives one line, and the issue asks for a line
 - 2026-12-27 — clarify passed after 1 round(s); fresh scan found no remaining questions
 - 2026-12-27 — plan created or updated
+- 2026-12-27 — tasks created or updated
