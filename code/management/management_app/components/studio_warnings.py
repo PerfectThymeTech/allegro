@@ -27,15 +27,15 @@ WARNINGS_CSS = f"""
 .studio-warnings {{ flex: none; max-height: 40%; overflow-y: auto; background: {var("surface")};
   border-top: 1px solid {var("warn-line")}; }}
 .studio-warnings:empty {{ display: none; }}
-.studio-warning {{ display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px;
-  padding: 8px 16px; font-size: {var("fs-13")}; }}
+.studio-warning {{ display: flex; flex-wrap: wrap; align-items: center; gap: {var("v-8")} 12px;
+  padding: {var("v-8")} 16px; font-size: {var("fs-13")}; }}
 .studio-warning + .studio-warning {{ border-top: 1px solid {var("line")}; }}
 .studio-warning > svg {{ flex: none; color: {var("warn-ink")}; }}
 .studio-warning > p {{ flex: 1 1 min(260px, 100% - 28px); min-width: 0; margin: 0;
   overflow-wrap: anywhere; }}
-.studio-warning > div {{ display: flex; flex-wrap: wrap; gap: 8px; max-width: 100%; }}
+.studio-warning > div {{ display: flex; flex-wrap: wrap; gap: {var("v-8")} 8px; max-width: 100%; }}
 .studio-warning .rt-Button {{ height: auto; min-height: 32px; max-width: 100%;
-  box-sizing: border-box; margin: 0; padding: 4px 12px; white-space: normal;
+  box-sizing: border-box; margin: 0; padding: {var("v-4")} 12px; white-space: normal;
   overflow-wrap: anywhere; }}
 """
 FOCUS_ACTION: Final = 'document.querySelector(".studio-warnings button")?.focus()'

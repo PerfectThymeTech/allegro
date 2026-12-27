@@ -12,7 +12,7 @@ from datetime import datetime
 from typing import Any, Final, TypedDict
 
 from management_app.observability import Telemetry
-from management_app.services.area_points import Area, area
+from management_app.services.area_points import TIME, Area, Moment, area, finished
 from management_app.services.overview_kpis import KpisUnavailable, duration
 
 NAMES_SECONDS: Final = 5
@@ -23,8 +23,8 @@ NOTHING: Final = "No conversations in this period"
 class Traffic(TypedDict):
     """`text` replaces the chart when there are fewer than two intervals or no conversation."""
 
-    text: str
-    summary: str
+    text: Moment
+    summary: Moment
     area: Area | None
 
 
@@ -55,14 +55,20 @@ def traffic(key: str, answer: Mapping[str, Any]) -> Traffic:
         raise KpisUnavailable
     total = sum(voice) + sum(text)
     if not total:
-        return Traffic(text=NOTHING, summary="", area=None)
+        return Traffic(text=finished(NOTHING), summary=finished(""), area=None)
     said = f"{total:,} conversation{'' if total == 1 else 's'}"
     channels = f"{sum(voice):,} voice, {sum(text):,} text"
     if len(starts) == 1:
-        return Traffic(text=f"{said} since {starts[0]:%H:%M}: {channels}", summary="", area=None)
-    times = [f"{start.day} {start:%b}" if key == "7d" else f"{start:%H:%M}" for start in starts]
-    drawn = area(times, voice, text, preposition="on" if key == "7d" else "at")
-    return Traffic(text="", summary=f"{said}: {channels}. P{drawn['peak'][1:]}.", area=drawn)
+        since = Moment(instant=starts[0].isoformat(), text=f"{said} since {TIME}: {channels}")
+        return Traffic(text=since, summary=finished(""), area=None)
+    if key == "7d":
+        days = [f"{start.day} {start:%b}" for start in starts]
+        drawn = area(days, voice, text, preposition="on")
+    else:
+        drawn = area([start.isoformat() for start in starts], voice, text, clock=True)
+    peak = drawn["peak"]
+    summary = Moment(instant=peak["instant"], text=f"{said}: {channels}. P{peak['text'][1:]}.")
+    return Traffic(text=finished(""), summary=summary, area=drawn)
 
 
 def shares(counts: Sequence[int]) -> list[int]:

@@ -31,7 +31,7 @@ from management_app.theme import var
 NOTICE_SECONDS = 15
 PICK = cast(EventHandler, Editor.pick)
 OUTLINE_CSS = f"""
-.caller-outline-button {{ background: none; border: none; padding: 6px 4px;
+.caller-outline-button {{ background: none; border: none; padding: {var("v-6")} 4px;
   min-height: 32px; text-align: left; cursor: pointer; color: inherit; font: inherit; }}
 .caller-outline-button[aria-pressed='true'] {{ color: {var("fg")};
   text-decoration: underline; font-weight: {var("fw-700")}; }}
@@ -135,7 +135,7 @@ def connection_form() -> rx.Component:
             aria_label="New community connection",
             display="grid",
             grid_template_columns=rx.breakpoints(initial="1fr", md="1fr auto"),
-            gap="10px",
+            gap=f"{var('v-10')} 10px",
         ),
     )
 
@@ -277,8 +277,8 @@ def publish_actions(*, personal: bool = False) -> tuple[rx.Component, rx.Compone
                     rx.alert_dialog.cancel(rx.button("Cancel", variant="soft")),
                     rx.alert_dialog.action(rx.button("Reload", on_click=Editor.load)),
                     justify="end",
-                    gap="10px",
-                    margin_top="20px",
+                    gap=f"{var('v-10')} 10px",
+                    margin_top=var("v-20"),
                 ),
             ),
         ),
@@ -306,8 +306,8 @@ def publish_actions(*, personal: bool = False) -> tuple[rx.Component, rx.Compone
                     rx.alert_dialog.cancel(rx.button("Cancel", variant="soft")),
                     rx.alert_dialog.action(rx.button("Publish now", on_click=Editor.save)),
                     justify="end",
-                    gap="10px",
-                    margin_top="20px",
+                    gap=f"{var('v-10')} 10px",
+                    margin_top=var("v-20"),
                 ),
             ),
         ),
@@ -342,7 +342,7 @@ def message_lines() -> tuple[rx.Component, ...]:
                 rx.button("Reload", on_click=Editor.load, variant="outline"),
                 role="status",
                 data_testid="revision-notice",
-                padding="10px 12px",
+                padding=f"{var('v-10')} 12px",
                 color=var("warn-ink"),
                 background=var("warn-soft"),
                 border_radius=var("r-6"),
@@ -383,10 +383,10 @@ def _messages() -> rx.Component:
             *message_lines(),
             draft_status(),
             min_height="28px",
-            padding="8px 0",
+            padding=f"{var('v-8')} 0",
             display="flex",
             flex_direction="column",
-            gap="8px",
+            gap=f"{var('v-8')} 8px",
         ),
     )
 

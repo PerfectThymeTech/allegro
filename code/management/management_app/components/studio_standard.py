@@ -19,12 +19,14 @@ from management_app.theme import var
 UNKNOWN: Final = "model unknown"
 STANDARD_CSS = f"""
 .studio-standard {{ flex: none; display: flex; flex-wrap: wrap; align-items: center;
-  gap: 4px 12px; padding: 6px 16px; max-height: 20%; overflow-y: auto; box-sizing: border-box;
+  gap: {var("v-4")} 12px; padding: {var("v-6")} 16px; max-height: 20%; overflow-y: auto;
+  box-sizing: border-box;
   font-size: {var("fs-12")}; background: {var("surface")};
   border-top: 1px solid {var("line")}; }}
 .studio-standard > p {{ margin: 0; color: {var("fg-muted")}; }}
 .studio-standard > p > strong {{ color: {var("fg")}; }}
-.studio-standard a {{ display: inline-flex; align-items: center; gap: 8px; min-width: 0;
+.studio-standard a {{ display: inline-flex; align-items: center; gap: {var("v-8")} 8px;
+  min-width: 0;
   min-height: 28px; padding: 2px 10px; box-sizing: border-box; color: inherit;
   overflow-wrap: anywhere; border: 1px dashed {var("control-line")};
   border-radius: {var("r-8")}; }}

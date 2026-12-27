@@ -1398,16 +1398,16 @@ def test_independent_data_areas_and_notices(browser: Browser, gallery_host, them
 
 @pytest.mark.parametrize("theme", ["light", "dark"])
 @pytest.mark.parametrize(
-    ("zone", "clock", "name", "date"),
+    ("zone", "clock", "name", "date", "summer"),
     [
-        ("Europe/Berlin", "00:00:07", "CET", "1 Jan"),
-        ("UTC", "23:00:07", "UTC", "31 Dec"),
-        ("Asia/Kathmandu", "04:45:07", "UTC+5:45", "1 Jan"),
-        ("America/New_York", "18:00:07", "UTC-5", "31 Dec"),
+        ("Europe/Berlin", "00:00:07", "CET", "1 Jan", "14:00:00 CEST"),
+        ("UTC", "23:00:07", "UTC", "31 Dec", "12:00:00 UTC"),
+        ("Asia/Kathmandu", "04:45:07", "UTC+5:45", "1 Jan", "17:45:00 UTC+5:45"),
+        ("America/New_York", "18:00:07", "UTC-5", "31 Dec", "08:00:00 UTC-4"),
     ],
 )
 def test_browser_local_time_modes_and_hydration(
-    browser: Browser, gallery_host, theme, zone, clock, name, date
+    browser: Browser, gallery_host, theme, zone, clock, name, date, summer
 ):
     with browser.new_context(
         ignore_https_errors=True, timezone_id=zone, locale="en-US", color_scheme=theme
@@ -1442,6 +1442,10 @@ def test_browser_local_time_modes_and_hydration(
         expect(fields.nth(2)).to_have_text("7 Dec 2026" if date == "1 Jan" else "7 Dec")
         instant.fill("2027-01-02T12:00:00Z")
         expect(fields.nth(2)).to_have_text("2 Jan" if date == "1 Jan" else "2 Jan 2027")
+        instant.fill("2026-07-01T12:00:00Z")
+        expect(fields.nth(5)).to_contain_text(
+            f"1 Jul{' 2026' if date == '1 Jan' else ''}, {summer}"
+        )
         assert not errors
 
 

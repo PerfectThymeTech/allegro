@@ -8,7 +8,7 @@ from management_app.components.controls import ChipVariant, button, chip
 from management_app.components.display import card, list_row, row_group
 from management_app.components.frame import page_content
 from management_app.components.icons import IconName, TileTone
-from management_app.components.time_display import time_display
+from management_app.components.time_display import time_display, zone_name
 from management_app.state.status import StatusState
 from management_app.theme import var
 
@@ -48,7 +48,7 @@ def _details(index: Any) -> rx.Component:
                 grid_column="2 / -1",
                 display="grid",
                 grid_template_columns="max-content minmax(0, 1fr)",
-                gap=f"{var('sp-4')} {var('sp-12')}",
+                gap=f"{var('v-4')} {var('sp-12')}",
                 margin="0",
                 font_size=var("fs-12"),
             ),
@@ -80,7 +80,7 @@ def _row(row: Any, details: rx.Component | None = None) -> rx.Component:
                     ),
                     chip(row["state"], variant=variant, size="sm"),
                     align="center",
-                    gap=var("sp-8"),
+                    gap=f"{var('v-8')} {var('sp-8')}",
                     style={
                         "@media (max-width: 560px)": {
                             "flex_direction": "column",
@@ -157,10 +157,10 @@ def service_health(*, details: bool = False) -> rx.Component:
         subtext=rx.cond(
             checked_at != "",
             rx.el.span(
-                "Checked ",
+                "Times in ",
+                zone_name(),
+                " · checked ",
                 time_display(checked_at),
-                " · times in ",
-                time_display(checked_at, mode="zone"),
             ),
         ),
         right=button(

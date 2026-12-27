@@ -10,7 +10,7 @@ if TYPE_CHECKING:
     from management_app.state.conversations import ConversationsServices, Detail
 
 PANEL = "conversation-panel"
-NOTHING = Timeline("", "", "", "", 0, 0, [])
+NOTHING = Timeline("", "", "", "", "", 0, 0, [])
 
 
 class ConversationPanel(rx.State, mixin=True):

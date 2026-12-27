@@ -44,7 +44,12 @@ from management_app.state.judges import (
 from management_app.theme import var
 
 MUTED = {"margin": "0", "font_size": var("fs-12"), "color": var("fg-muted")}
-GROUP = {"display": "grid", "justify_items": "start", "gap": var("sp-8"), "min_width": "0"}
+GROUP = {
+    "display": "grid",
+    "justify_items": "start",
+    "gap": f"{var('v-8')} {var('sp-8')}",
+    "min_width": "0",
+}
 GONE = "This judge doesn't exist or was archived."
 SCORE_NOTE = "On the 1 to 5 scale, a score of 4 or more counts as passed."
 ARCHIVE_NOTE = "This can't be undone. Simulated callers may still use this judge."
@@ -67,7 +72,7 @@ def _row(judge: Any) -> rx.Component:
             display="inline-flex",
             flex_wrap="wrap",
             align_items="center",
-            gap=var("sp-8"),
+            gap=f"{var('v-8')} {var('sp-8')}",
         ),
         key=judge["id"].to(str),
         selected=JudgesState.selected,
@@ -116,7 +121,7 @@ def _reading() -> rx.Component:
             rx.el.div(section_label("Release gate"), rx.el.p(texts["gate"].to(str), margin="0")),
             display="grid",
             grid_template_columns="minmax(0, 1fr)",
-            gap=var("sp-14"),
+            gap=f"{var('v-14')} {var('sp-14')}",
         ),
     )
 
@@ -187,7 +192,7 @@ def _rule() -> rx.Component:
                     display="flex",
                     flex_wrap="wrap",
                     align_items="center",
-                    gap=var("sp-10"),
+                    gap=f"{var('v-10')} {var('sp-10')}",
                 ),
                 rx.el.div(
                     rx.el.p(f"{TOOL_USE_RULE}.", margin="0"),
@@ -249,7 +254,7 @@ def _threshold() -> rx.Component:
             ),
             rx.el.p(JudgesState.effect, id="judge-gate-effect", margin="0", font_size=var("fs-13")),
             display="grid",
-            gap=var("sp-8"),
+            gap=f"{var('v-8')} {var('sp-8')}",
             min_width="0",
         ),
     )
@@ -313,11 +318,11 @@ def _editing() -> rx.Component:
                 display="flex",
                 flex_wrap="wrap",
                 align_items="center",
-                gap=var("sp-10"),
+                gap=f"{var('v-10')} {var('sp-10')}",
             ),
             display="grid",
             grid_template_columns="minmax(0, 1fr)",
-            gap=var("sp-14"),
+            gap=f"{var('v-14')} {var('sp-14')}",
         ),
     )
 
@@ -410,12 +415,12 @@ def _new_judge() -> rx.Component:
                         display="flex",
                         flex_wrap="wrap",
                         justify_content="end",
-                        gap=var("sp-10"),
+                        gap=f"{var('v-10')} {var('sp-10')}",
                     ),
                     display="grid",
                     grid_template_columns="minmax(0, 1fr)",
-                    gap=var("sp-14"),
-                    margin_top=var("sp-14"),
+                    gap=f"{var('v-14')} {var('sp-14')}",
+                    margin_top=var("v-14"),
                 ),
                 max_width="520px",
                 on_close_auto_focus=JudgesState.restore_focus,
@@ -457,7 +462,7 @@ def _adding() -> rx.Component:
                 ),
             ),
             display="grid",
-            gap=var("sp-10"),
+            gap=f"{var('v-10')} {var('sp-10')}",
             style={"&:not(:has(> *:not(:empty)))": {"display": "none"}},
         ),
     )
@@ -480,7 +485,7 @@ def _detail() -> rx.Component:
                     ),
                     display="flex",
                     align_items="center",
-                    gap=var("sp-14"),
+                    gap=f"{var('v-14')} {var('sp-14')}",
                 ),
             ),
             aria_label="Judge",
@@ -501,7 +506,7 @@ def _library() -> rx.Component:
                     rx.cond(JudgesState.can_edit, judge_try()),
                     display="grid",
                     align_items="start",
-                    gap=var("sp-14"),
+                    gap=f"{var('v-14')} {var('sp-14')}",
                     grid_template_columns="minmax(0, 1fr)",
                     style={
                         "@media (min-width: 1440px)": {
@@ -518,7 +523,7 @@ def _library() -> rx.Component:
             ),
             display="grid",
             align_items="start",
-            gap=var("sp-14"),
+            gap=f"{var('v-14')} {var('sp-14')}",
             grid_template_columns="minmax(260px, 340px) minmax(0, 1fr)",
             style={"@media (max-width: 1180px)": {"grid_template_columns": "minmax(0, 1fr)"}},
         ),
@@ -552,7 +557,7 @@ def _content() -> rx.Component:
                             ),
                         ),
                         display="grid",
-                        gap=var("sp-14"),
+                        gap=f"{var('v-14')} {var('sp-14')}",
                     ),
                 ),
             ),
