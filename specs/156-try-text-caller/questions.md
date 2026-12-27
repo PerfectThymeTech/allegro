@@ -2,20 +2,14 @@
 feature: 156-try-text-caller
 gate: clarify
 round: 1
-status: open
+status: answered
 presentation_id: P156-C1
 ---
 
 # Open questions: clarify round 1
 
-These decisions need a person. Planning starts once they are answered.
-
-- **On the pull request**, add one comment that starts with `@copilot`, for example:
-  `@copilot P156-C1 Q1: A, Q2: yes, Q3: yes, Q4: B`.
-- **In a live agent session**, answer in chat.
-
-`Q2: yes` accepts the recommendation. A short answer has at most five words. Questions you leave
-out stay open. To defer one, write `defer Qn: <reason>`.
+Answered on 2026-12-27 in [this comment](https://github.com/PerfectThymeTech/allegro/pull/446#issuecomment-8119563673): Q1 A, Q2 A, Q3 A, Q4 A. Decided by Copilot under
+the [standing instruction](https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685). These aren't personal decisions of @marvinbuss.
 
 ```json
 {
@@ -54,6 +48,8 @@ Why it matters: Dataset runs hold at most three conversations at once, so that p
 
 Depends on: none. Covers: [FR-004](spec.md#functional-requirements).
 
+**Answer:** A ([source](https://github.com/PerfectThymeTech/allegro/pull/446#issuecomment-8119563673))
+
 Scope: Starting one text caller. Premises: The engine runs at most three conversations at once; The runtime takes five at a time. Consequences: B and C change the limits that #126 set for dataset runs or people.
 
 ## Q2: Goal reached or given up
@@ -73,6 +69,8 @@ Why it matters: This is the result that people see. The success criteria can nam
 
 Depends on: none. Covers: [FR-007](spec.md#functional-requirements).
 
+**Answer:** A ([source](https://github.com/PerfectThymeTech/allegro/pull/446#issuecomment-8119563673))
+
 Scope: The ending of one conversation. Premises: Scores by judges are out of scope; The caller's messages come from a model. Consequences: With B the caller may steer towards the criteria, which makes later scores less useful.
 
 ## Q3: Leaving the page
@@ -91,6 +89,8 @@ Why it matters: A conversation can take up to 10 minutes, uses a slot and costs 
 
 Depends on: none. Covers: [FR-011](spec.md#functional-requirements).
 
+**Answer:** A ([source](https://github.com/PerfectThymeTech/allegro/pull/446#issuecomment-8119563673))
+
 Scope: A running conversation without its page. Premises: Each caller has a limit of 1 to 10 minutes. Consequences: With A an unwatched conversation can hold a slot for up to 10 minutes.
 
 ## Q4: Stored conversations
@@ -108,6 +108,8 @@ Why it matters: The page only shows the newest one. The stored text includes the
 | Short | Provide a different short answer (at most 5 words) |
 
 Depends on: none. Covers: [FR-016](spec.md#functional-requirements).
+
+**Answer:** A ([source](https://github.com/PerfectThymeTech/allegro/pull/446#issuecomment-8119563673))
 
 Scope: Stored conversations of simulated callers. Premises: The evaluation setting is off in every environment; #273 decides the expiry of runs and answers. Consequences: B stores less text but adds deletion, which the evaluation storage doesn't have today.
 

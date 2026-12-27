@@ -12,8 +12,8 @@
 
 ## Requirement Completeness
 
-- [ ] No open decisions remain (FR-004, FR-007, FR-011 and FR-016 wait for clarify round 1)
-- [ ] Requirements are testable and unambiguous (the same four)
+- [x] No open decisions remain
+- [x] Requirements are testable and unambiguous
 - [x] Success criteria are measurable and technology-agnostic
 - [x] Acceptance scenarios and edge cases are defined
 - [x] Scope is bounded, with dependencies and assumptions identified

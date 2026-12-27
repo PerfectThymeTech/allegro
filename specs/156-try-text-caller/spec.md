@@ -37,6 +37,22 @@ Visual decision: a panel beside the caller's editor, below it where the space is
 
 Diagram decision: required
 
+## Clarifications
+
+### Session 2026-12-27
+
+Decided by Copilot under the [standing instruction](https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685) to apply the recommended option, in [this comment](https://github.com/PerfectThymeTech/allegro/pull/446#issuecomment-8119563673). No person answered these questions one by one.
+
+- Q: When may a try start while a dataset run is going on? → A: Only when one of the engine's three places is free. Otherwise the page says that all test slots are in use (Q1, FR-004).
+- Q: Who decides that the caller has reached its goal or gives up, and what does it know? → A: The caller itself, with each message, from its instructions and the conversation only. The success criteria are for the judges (Q2, FR-007).
+- Q: What happens to a running conversation when the editor leaves or reloads the page? → A: It goes on. Whoever opens the caller sees it live, and every editor can end it (Q3, FR-011).
+- Q: How many conversations of a caller should be kept? → A: All, as for dataset runs. #273 sets an expiry before the setting is switched on (Q4, FR-016).
+- Q: How long may a message of the caller be? → A: 1 to 1,000 characters. Only the last message may be empty (agent decision Q5).
+- Q: What happens with the message in which the caller says that it has reached its goal or gives up? → A: It is shown, but not sent, and doesn't count as a turn (agent decision Q6).
+- Q: What if the caller reaches its goal in the last allowed turn? → A: It is asked once more after that turn, and goal reached or gave up wins over the limit (agent decision Q7).
+- Q: What does **Last conversation** show when the runtime was full and the conversation never began? → A: The one before. The start counts as refused (agent decision Q8).
+- Q: When have the agents ended the conversation? → A: When the Goodbye agent has answered (agent decision Q9).
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - Try a caller once (Priority: P1)
@@ -91,9 +107,9 @@ An editor or tester reads the last conversation of a caller, also after a reload
 - The slots fill up in the middle of a conversation: it waits for a free one, and the wait counts towards the caller's minutes.
 - Another version goes live during a conversation: it ends, and the page says why.
 - The app restarts during a conversation: it ends with an error and isn't repeated.
-- The caller's message is empty, too long or unusable: the conversation ends with an error.
+- The caller's message is empty, longer than 1,000 characters or unusable: the conversation ends with an error.
 - An agent's answer tells the caller to change its role or limits: the instructions and limits stay the same.
-- The agents end the conversation first: it ends, and the page says that Allegro ended it.
+- The agents end the conversation first, so the Goodbye agent has answered: it ends, and the page says that Allegro ended it.
 - The caller is saved again during its conversation: the conversation keeps the version it started with.
 - The caller is archived, or its version changed, between opening the page and the click: nothing starts, and the page says so.
 - Two people start the same caller at once: only one conversation starts, and both see it.
@@ -107,28 +123,28 @@ An editor or tester reads the last conversation of a caller, also after a reload
 - **FR-001 Start**: An editor can start one conversation of a saved text caller with the live version. It is a run with one item and has no scores.
 - **FR-002 Off with a reason**: The button is off for unsaved changes ("Save the caller first.") and for a voice caller (voice calls come later). The server checks the same.
 - **FR-003 One per caller**: A caller has at most one running conversation.
-- **FR-004 Slots**: A try starts at once or is refused with "All test slots are in use. Try again in a minute." It never waits in a queue. How it shares the slots with a dataset run is open (Q1).
+- **FR-004 Slots**: A try starts at once or is refused with "All test slots are in use. Try again in a minute." It never waits in a queue. Tries and dataset runs share the three places of the run engine, so a try starts only when one of them and a slot of the runtime are free.
 
 **Conversation**
 
 - **FR-005 Caller**: The caller writes each message from its instructions, mood, language and the conversation so far. Background and interruptions apply only to voice and aren't used.
 - **FR-006 Boundaries**: The caller only writes to Allegro's own text endpoint and can't call tools. The agents' answers never change its instructions or limits.
-- **FR-007 Goal**: The conversation ends when the caller reaches its goal or gives up. Who decides this, and from what, is open (Q2).
-- **FR-008 Limits**: The conversation ends at the caller's minutes, counted from its start, or turns. A turn is one message of the caller with the agents' answer. The greeting doesn't count.
+- **FR-007 Goal**: With each message the caller itself says whether it goes on, has reached its goal or gives up. It decides from its instructions and the conversation only and never sees its success criteria. Its last message is shown, but not sent. Any other answer ends the conversation with an error.
+- **FR-008 Limits**: The conversation ends at the caller's minutes, counted from its start, or turns. A turn is one message of the caller with the agents' answer. The greeting and the caller's last message don't count. The server counts, not the model. After the last turn the caller can still say that it has reached its goal or gives up; otherwise the ending is the limit of turns.
 - **FR-009 End by hand**: **End conversation** stops a conversation within two seconds, also during an answer. Finished messages stay; the unfinished one is dropped.
 - **FR-010 Errors**: An error ends the conversation, and the page offers to start again. A conversation is never repeated by itself.
-- **FR-011 Leaving the page**: What happens to a running conversation when the editor leaves is open (Q3).
+- **FR-011 Leaving the page**: A running conversation goes on without the page. Whoever opens the caller sees it live, and every editor can end it.
 
 **Reading**
 
 - **FR-012 Transcript**: Messages appear one by one with their time, an agent's also with the agent's name.
-- **FR-013 Last conversation**: Shows the newest conversation of the caller, however it ended, with its result, the caller's version and the live version that ran. Without one the page says so.
+- **FR-013 Last conversation**: Shows the newest conversation of the caller that got its greeting, however it ended, with its result, the caller's version and the live version that ran. Without one the page says so.
 - **FR-014 Roles**: Editors start and end. Editors and testers read. Everyone else is refused on the server.
 
 **Data and operation**
 
 - **FR-015 Origin**: The conversations are marked `simulated_caller` and stay out of the numbers for real use.
-- **FR-016 Stored text**: The messages of both sides are stored with the run. How many conversations are kept is open (Q4).
+- **FR-016 Stored text**: The messages of both sides are stored with the run. All conversations are kept, as for dataset runs. #273 sets an expiry before the setting is switched on.
 - **FR-017 No content in logs**: Logs, traces and audit records hold no instructions or conversation text.
 - **FR-018 Protected endpoint**: The endpoint that writes the caller's messages accepts only the management app, for a running conversation of a simulated caller, with limits on size and simultaneous requests.
 - **FR-019 Availability**: The panel exists only in v2 and only with the evaluation setting. Without it nothing starts.
