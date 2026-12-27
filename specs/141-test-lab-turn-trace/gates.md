@@ -82,3 +82,5 @@ as a person's answer or approval.
 - 2026-12-27 — implementation complete
 - 2026-12-27 — alignment fix before the converge pass: comparing the code with FR-001 showed the chips centered instead of aligned with the reply. The keyboard journey now checks the left edges; it failed first (110 against 85 px) and passes in both themes. The Test Lab browser file, the unit and contract tests, ruff and mypy pass
 - 2026-12-27 — paused in converge after pass 0: session time budget
+- 2026-12-27 — resumed: converge pass 1
+- 2026-12-27 — scope comparison before converge pass 1: issue 141 (unchanged), the design approved at 5f73cab7 and the full diff to main at 50f8d086 agree. Spec, plan and task wording are unchanged; the diff has no endpoint, setting, storage, log event, dependency, environment or workflow change. All approved obligations stay
