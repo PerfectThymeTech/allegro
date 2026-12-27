@@ -11,7 +11,7 @@ analyze_passes: 3
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: pending
+implement: in-progress
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -69,3 +69,4 @@ as a person's answer or approval.
 - 2026-12-27 — constitution X exception approved with it: the independent security review of the new access for editors and testers is deferred to 297, where the maintainer adds the entry, and must be finished before v2 is first switched on; decided by Copilot under the same standing instruction, not a personal decision of the maintainer
 - 2026-12-27 — direction from the same reply: T001 starts before 417 is in main, because it does not need it; after each task ci.py quick, the changed test files and the browser tests of the pages involved count as the check of the task instead of the whole ci.py test, which CI runs on the finished work
 - 2026-12-27 — scope compared before T001: issue 149, the approved design at 9919592 and the diff are unchanged; main has no new commits
+- 2026-12-27 — T001 done: the new cases failed before the change; ci.py check, the management quick tests with the setup of ci.py quick (3513 passed), test_charts.py (134) and test_display.py in the browser (25) pass; the backend half did not finish within 9 minutes on this runner and runs again separately, no backend file changed

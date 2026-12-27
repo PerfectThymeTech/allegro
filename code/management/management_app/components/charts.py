@@ -316,38 +316,72 @@ _TIMINGS = {
 }
 
 
-def percentile_meters(
-    values: Sequence[tuple[str, float]], *, name: str, target: float, unit: str
+def _percentile(
+    text: str | rx.Var[str],
+    percent: float | rx.Var[float],
+    marker: float | rx.Var[float],
+    above: bool,
 ) -> rx.Component:
-    """Compare ordered percentiles with a common target on the same scale."""
-    if not _has_rows(values, 2):
-        raise ValueError("Expected labelled percentile values")
+    return cast(
+        rx.Component,
+        rx.el.li(
+            meter(
+                text, [MeterSegment(percent, "warn" if above else "voice")], height=7, target=marker
+            ),
+            color=var("warn-ink" if above else "fg"),
+        ),
+    )
+
+
+def percentile_meters(
+    values: Sequence[tuple[str, float]] | rx.Var[list[dict[str, Any]]],
+    *,
+    name: str,
+    target: float,
+    unit: str,
+    marker: rx.Var[float] | None = None,
+) -> rx.Component:
+    """Compare ordered percentiles with a common target on the same scale.
+
+    A `Var` holds rows with the whole `text`, the `percent` of the bar and `above` for a value
+    above the target; `marker` is then the position of the target on the scale of the bars.
+    """
     _label(unit)
     limit = _duration(target, positive=True)
-    times = [_duration(value) for _, value in values]
-    scale = max(limit, max(times))
-    marker = float(limit / scale * 100)
     rows = []
-    for (label, value), time in zip(values, times, strict=True):
-        over = time > limit
-        text = f"{_label(label)} {value} {unit}"
-        fill = MeterSegment(float(time / scale * 100), "warn" if over else "voice")
-        rows.append(
-            rx.el.li(
-                meter(text + (" · over target" if over else ""), [fill], height=7, target=marker),
-                color=var("warn-ink" if over else "fg"),
+    if isinstance(values, rx.Var):
+        if marker is None:
+            raise ValueError("Expected the position of the target")
+        place = marker
+
+        def draw(row: Any) -> rx.Component:
+            shown = row["text"].to(str), row["percent"].to(float), place
+            return cast(
+                rx.Component,
+                rx.cond(row["above"], _percentile(*shown, True), _percentile(*shown, False)),
             )
-        )
+
+        rows.append(cast(rx.Component, rx.foreach(values.to(list[dict[str, Any]]), draw)))
+    else:
+        if not _has_rows(values, 2):
+            raise ValueError("Expected labelled percentile values")
+        times = [_duration(value) for _, value in values]
+        scale = max(limit, max(times))
+        for (label, value), time in zip(values, times, strict=True):
+            above = time > limit
+            text = f"{_label(label)} {value} {unit}" + (" · above target" if above else "")
+            share = float(time / scale * 100)
+            rows.append(_percentile(text, share, float(limit / scale * 100), above))
     return cast(
         rx.Component,
         rx.el.div(
+            rx.el.ul(*rows, role="list", aria_label=_label(name), style=_TIMINGS),
             rx.el.p(
                 f"Marker shows the {target} {unit} target",
-                margin=f"0 0 {var('sp-10')}",
+                margin=f"{var('sp-10')} 0 0",
                 color=var("fg-muted"),
                 font_size=var("fs-12"),
             ),
-            rx.el.ul(*rows, role="list", aria_label=_label(name), style=_TIMINGS),
         ),
     )
 

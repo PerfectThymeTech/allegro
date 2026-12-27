@@ -245,8 +245,9 @@ def test_percentiles_use_one_scale_and_only_flag_values_above_target():
         unit="ms",
         name="Service times",
     )
-    rows = result.children[1].children
-    assert ["over target" in str(row.render()) for row in rows] == [False, False, True, True]
+    rows = result.children[0].children
+    assert "Marker shows the 2 ms target" in str(result.children[1].render())
+    assert ["above target" in str(row.render()) for row in rows] == [False, False, True, True]
     assert "High 2.00001 ms" in str(rows[2].render())
     for row in rows:
         assert "50% - 1px" in str(row.render())
@@ -254,6 +255,24 @@ def test_percentiles_use_one_scale_and_only_flag_values_above_target():
     assert "var(--warn)" in str(rows[2].render())
     below = percentile_meters([("First", 2)], name="Fast", target=8, unit="s")
     assert "25%" in str(below.render()) and "100% - 1px" in str(below.render())
+
+
+def test_percentiles_from_page_state_mark_rows_above_target_and_keep_one_without_a_value():
+    result = percentile_meters(
+        rx.Var("state.percentiles"),
+        marker=rx.Var("state.marker"),
+        name="Waiting times",
+        target=2.0,
+        unit="s",
+    )
+    drawn = str(result.children[0].render())
+    assert "state.percentiles" in drawn and "state.marker" in drawn
+    assert """["above"]""" in drawn and "var(--warn)" in drawn and "var(--voice)" in drawn
+    # The row itself says what is missing, so its words never depend on a bar.
+    assert """["text"]""" in drawn and """["percent"]""" in drawn
+    assert "Marker shows the 2.0 s target" in str(result.children[1].render())
+    with pytest.raises(ValueError):
+        percentile_meters(rx.Var("state.percentiles"), name="Waiting times", target=2.0, unit="s")
 
 
 def test_waterfall_accepts_decimal_boundaries_and_keeps_elapsed_separate():

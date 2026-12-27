@@ -10,7 +10,7 @@ Merge `main` again before the last push.
 
 Independent test: the Overview with known waiting times shows the right p95, change and marks.
 
-- [ ] T001 [US1] Let `percentile_meters` in `management_app/components/charts.py` accept rows
+- [X] T001 [US1] Let `percentile_meters` in `management_app/components/charts.py` accept rows
   from page state, say "above target" instead of "over target", and put its note about the
   marker after the rows (FR-002, FR-009). Extend `tests/unit/test_charts.py` with rows from page
   state, one of them without a value; adapt the wording and the order there and in
