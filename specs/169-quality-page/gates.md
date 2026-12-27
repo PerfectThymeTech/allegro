@@ -76,3 +76,4 @@ as a person's answer or approval.
 - 2026-12-27 — scope check before T002: issue, plan and tasks unchanged since the approval apart from the removal of Q7 that it asked for; no new impact
 - 2026-12-27 — T002 done: a permit may name a run and a copy together, a voice permit may not. The permit, exact content and refusal cases pass in both apps; they were added to test_named_revision.py, whose cases for a missing, late or different copy now also run for a permit of a run, instead of repeating that setup in test_text_endpoint.py
 - 2026-12-27 — scope check before T003: issue, plan and tasks unchanged since the approval apart from the removal of Q7 that it asked for; no new impact
+- 2026-12-27 — T003 done: 16 new tests in test_quality_runs.py and the six test files of the task pass, 181 tests. ci.py check passes. The doubles of the callers page got the new field of its overview.

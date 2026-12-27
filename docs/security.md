@@ -691,12 +691,14 @@ on.
 
 | Threat | Control |
 | --- | --- |
-| A caller, a quality run or a test without a choice gets a draft or an old revision | Only a signed permit of Test Lab can name one. The runtime refuses the field in every request and together with `origin`, and keeps the content out of the cache that other sessions use. |
+| A caller, an evaluation run or a test without a choice gets a draft or an old revision | Only a signed permit can name one: of Test Lab, or of a text conversation in a run on a draft, which can name only the copy of its run. The runtime refuses the field in every request, and keeps the content out of the cache that other sessions use. |
 | Someone tests another person's draft | A ticket request can't name a draft. The server loads the draft of the signed-in session and checks the editor grant before the copy, and again during the session. |
 | A copy is used twice or by another session | The permit is single-use and bound to one browser session. A copy's id in a ticket request is refused. |
 | A copy is published, listed or restored | It has its own kind and nested content, and the readers of drafts, revisions and history don't accept its id. |
 | A copy stays after the session | The session deletes it at its end. Every read checks the 15-minute expiry, and storage removes it then too. |
 | The content changes between check and start | Management verifies the stored hash, and the runtime compares id and fingerprint with the permit. A difference ends the start; the live revision never takes its place. |
+| The copy of a run is used outside its run or stays after it | Test Lab refuses its ID. The run deletes it when it ends and tries again if that fails. It expires after 24 hours, and a run stops before that. |
+| Somebody else reads a run on a draft | The run, its answers, results and conversations, its cancel and the list are checked in one place: only the editor who started it gets them. Everyone else gets the same answer as for a run that doesn't exist. |
 | A draft calls a real service that isn't allowed live | A tool must be allowed by the tested and the live revision, and not be blocked. |
 | A test leaves no trace | The audit record names the person, the copy or revision, the time and the result, and is written first. Without it nothing is stored or signed. |
 

@@ -4,11 +4,11 @@ It knows no page, no run and no storage: whoever starts it says how to reach the
 """
 
 import asyncio
-from collections.abc import Awaitable, Callable, Set
+from collections.abc import Awaitable, Callable, Iterable, Set
 from contextlib import AbstractAsyncContextManager
 from dataclasses import dataclass
 from functools import partial
-from typing import Any, Literal, Protocol
+from typing import Any, Literal, Protocol, Self
 
 from management_app.adapters.judge_client import WAITING, JudgeClient, JudgeFailed
 from management_app.models.evaluation import Caller, EvaluationRefused
@@ -35,6 +35,16 @@ class Agents:
     welcome: str
     closing: frozenset[str]
 
+    @classmethod
+    def of(cls, agents: Iterable[tuple[str, str, str]]) -> Self:
+        """From the ID, name and role of each agent."""
+        found = list(agents)
+        return cls(
+            names={identifier: name for identifier, name, _ in found},
+            welcome=next(identifier for identifier, _, role in found if role == "welcome"),
+            closing=frozenset(identifier for identifier, _, role in found if role == "goodbye"),
+        )
+
 
 async def read_agents(
     read_revision: Callable[[str], Awaitable[dict[str, Any] | None]], revision_id: str
@@ -45,12 +55,8 @@ async def read_agents(
         raise EvaluationRefused("unavailable") from None
     if revision is None:
         raise EvaluationRefused("unavailable")
-    roles = [(agent["role"], agent["agentId"]) for agent in revision["agents"]]
-    return Agents(
-        names={agent["agentId"]: agent["name"] for agent in revision["agents"]},
-        welcome=next(identifier for role, identifier in roles if role == "welcome"),
-        closing=frozenset(identifier for role, identifier in roles if role == "goodbye"),
-    )
+    agents = revision["agents"]
+    return Agents.of((agent["agentId"], agent["name"], agent["role"]) for agent in agents)
 
 
 async def ask_caller(

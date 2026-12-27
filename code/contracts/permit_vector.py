@@ -46,7 +46,9 @@ REFUSED_VOICES = [
 # The revision claim of a start permit: the content of this one test, left out for the live one.
 REVISION = {"revision": {"id": "revision-7", "fingerprint": "c" * 64}}
 # A text conversation of a run on a draft names both.
-RUN_REVISIONS = [REVISION | {"origin": origin} for origin in ("quality_run", "simulated_caller")]
+RUN_REVISIONS = [
+    REVISION | {"origin": origin} for origin in ("quality_run", "simulated_caller")
+]
 REFUSED_REVISIONS = [
     {"revision": None},
     {"revision": {"id": "revision-7"}},

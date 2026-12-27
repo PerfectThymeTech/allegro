@@ -665,7 +665,7 @@ def overview(callers=1) -> Overview:
         RunCaller(id=f"caller-{number:032x}", version=1, name="Made up", judges=[])
         for number in range(callers)
     ]
-    return Overview([TextCaller(entry, 60) for entry in entries], 0, None, None)
+    return Overview([TextCaller(entry, 60) for entry in entries], 0, None, False, None)
 
 
 def test_an_older_answer_never_replaces_a_newer_one(library):

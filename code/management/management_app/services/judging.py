@@ -129,7 +129,7 @@ class ModelPlaces:
             self._wake()
 
 
-def _agents(revision: dict[str, Any]) -> list[dict[str, Any]]:
+def agents_of(revision: dict[str, Any]) -> list[dict[str, Any]]:
     """The agents of a revision with the read-only tools that are assigned to them."""
     names = {
         tool["toolId"]: tool["name"] for tool in revision["tools"] if tool["effect"] == "read_only"
@@ -198,7 +198,7 @@ class Judging:
         skipping = partial(self.runs.logged, "evaluation.judging")
         # Runs are worked off one after the other, so a run that isn't read has only older ones.
         parsing = partial(skipping, ValueError)
-        for info in await self.runs.store.runs(parsing, with_datasets=True):
+        for info in await self.runs.store.runs(parsing, reader=actor.key, with_datasets=True):
             stored = None
             with skipping(EvaluationDamaged):
                 stored = await self.runs.store.run(info.number) if info.counts.finished else None
@@ -232,17 +232,16 @@ class Judging:
         self._count_try(actor.key, began)
         try:
             async with asyncio.timeout(TRY_SECONDS):
-                found = await self.runs.store.run(number)
-                items = found[0].items if found else []
+                run = await self.runs.found(actor, number)
+                items = run.items
                 if (
-                    found is None
-                    or not 0 <= position < len(items)
+                    not 0 <= position < len(items)
                     or isinstance(items[position], CallerItem)
                     or items[position].state != "finished"
                 ):
                     raise EvaluationRefused("not_found")
                 item = items[position]
-                talk = await self.conversation(found[0], item)
+                talk = await self.conversation(run, item)
                 finding = await self._find(judge, talk, partial(self._ask, item, trying=True))
         except TimeoutError:
             raise EvaluationRefused("time_limit") from None
@@ -278,17 +277,12 @@ class Judging:
             tested = await self._version(item.simulated_caller.id, item.simulated_caller.version)
         else:
             tested = await self._version(item.dataset_id, item.dataset_version)
-        try:
-            revision = await self._read_revision(run.revision_id)
-        except RevisionDamaged:
-            revision = None
-        except RuntimeError:
-            raise EvaluationRefused("unavailable") from None
-        if revision is None:
+        agents = await self._agents(run)
+        if agents is None:
             return None
         try:
             if isinstance(item, CallerItem) and isinstance(tested, Caller):
-                return await self._call(run.number, item.position, tested, _agents(revision))
+                return await self._call(run.number, item.position, tested, agents)
             if isinstance(item, RunItem) and isinstance(tested, Dataset):
                 answers = await self.runs.store.answers(run.number, item.position)
                 case = tested.cases[item.case]
@@ -298,11 +292,23 @@ class Judging:
                     case.expected_agent,
                     case.turns,
                     {answer.turn: answer.texts for answer in answers},
-                    _agents(revision),
+                    agents,
                 )
         except EvaluationDamaged:
             pass
         return None
+
+    async def _agents(self, run: Run) -> list[dict[str, Any]] | None:
+        """The agents and tools that the run tested; None when its version is gone or damaged."""
+        if run.draft is not None:
+            return [agent.model_dump(exclude={"role"}) for agent in run.draft.agents]
+        try:
+            revision = await self._read_revision(run.revision_id)
+        except RevisionDamaged:
+            return None
+        except RuntimeError:
+            raise EvaluationRefused("unavailable") from None
+        return None if revision is None else agents_of(revision)
 
     async def _call(
         self, number: int, position: int, caller: Caller, agents: list[dict[str, Any]]

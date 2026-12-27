@@ -110,6 +110,7 @@ from management_app.services.notifications import Notifications, Sender
 from management_app.services.overview_kpis import OverviewKpis
 from management_app.services.overview_traffic import OverviewTraffic
 from management_app.services.ports import ReadinessPort
+from management_app.services.quality_runs import QualityRuns
 from management_app.services.recording_expiry import Expiry
 from management_app.services.recordings import Recordings
 from management_app.services.release_approval import NO_APPROVAL, ApprovalPolicy
@@ -739,6 +740,7 @@ async def compose_management(
                 v2=registry.v2,
                 destinations=frozenset(resolved.destinations),
             )
+            choices = RevisionChoices(repository, audit) if registry.v2 else None
             if registry.v2:
                 api.state.overview_services = OverviewServices(
                     guard=editor.guard,
@@ -810,7 +812,7 @@ async def compose_management(
                             if registry.v2 and status_client is not None
                             else None
                         ),
-                        choices=RevisionChoices(repository, audit) if registry.v2 else None,
+                        choices=choices,
                     )
                 )
             api.state.management_identity = identity
@@ -843,6 +845,7 @@ async def compose_management(
                     resolved.evaluation_runs,
                     repository.read_active,
                     environment=settings.mode,
+                    discard=choices.discard if choices else None,
                 )
                 client = JudgeClient(
                     origin=urlsplit(request.tests.runtime_endpoint).netloc,
@@ -884,6 +887,10 @@ async def compose_management(
                     tenant_id=request.policy.tenant_id,
                 )
                 api.state.caller_runs = CallerRuns(api.state.evaluation_runs)
+                if choices is not None:
+                    api.state.quality_runs = partial(
+                        QualityRuns, api.state.evaluation_runs, choices
+                    )
                 startup.judging = JudgingTask(api.state.judging)
                 api.state.caller_tries = startup.tries = CallerTries(
                     api.state.evaluation_runs,

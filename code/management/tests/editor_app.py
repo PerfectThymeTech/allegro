@@ -598,7 +598,8 @@ class MadeUpRuns:
         if ended:
             summary = summarize(ended[-1], self.results(ended[-1]), self.judges)
             latest = Latest(details(ended[-1]), [self.caller], summary)
-        return Overview([TextCaller(self.caller, 60)], 1, going_on[0] if going_on else None, latest)
+        open_run = going_on[0] if going_on else None
+        return Overview([TextCaller(self.caller, 60)], 1, open_run, False, latest)
 
     async def start(self, actor, conversations, total):
         if not actor.editor or total != conversations:

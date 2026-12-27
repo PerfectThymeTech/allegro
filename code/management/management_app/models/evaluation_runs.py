@@ -4,6 +4,7 @@ A run holds the state of all its items, so every change is one write and its cou
 Items name the case or the simulated caller they belong to, but hold none of its text.
 """
 
+import re
 from collections import Counter
 from collections.abc import Sequence
 from datetime import timedelta
@@ -15,7 +16,7 @@ from pydantic.alias_generators import to_camel
 from management_app.models.capabilities import ConfigurationModel, Identifier
 
 RunState = Literal["waiting", "active", "finished", "cancelled", "stopped"]
-RunReason = Literal["revision_changed", "no_item_started"]
+RunReason = Literal["revision_changed", "no_item_started", "copy_expired"]
 ItemState = Literal["waiting", "running", "finished", "failed", "cancelled"]
 ItemReason = Literal["refused", "conversation_broke", "time_limit", "interrupted", "not_stored"]
 TryReason = ItemReason | Literal["caller_failed"]
@@ -28,6 +29,8 @@ RUNNING_ITEMS: Final = 3
 LISTED_RUNS: Final = 50
 ITEM_TIME: Final = timedelta(minutes=10)
 NO_START_TIME: Final = timedelta(minutes=60)
+
+COPY_ID: Final = re.compile(r"test-copy-[0-9a-f]{32}")
 
 UserId = Annotated[str, StringConstraints(min_length=1, max_length=256)]
 UserName = Annotated[str, StringConstraints(max_length=256)]
@@ -66,6 +69,28 @@ class RunCaller(CallerRef):
 class LiveRevision(Stored):
     id: Identifier
     number: int = Field(ge=1)
+
+
+class RunTool(Stored):
+    """A read-only action, by its name for the model and by the one for people."""
+
+    name: Annotated[str, StringConstraints(pattern=r"^public_[0-9a-f]{32}$")]
+    label: str = Field(repr=False)
+
+
+class RunAgent(Stored):
+    id: Identifier
+    name: str = Field(repr=False)
+    role: str
+    tools: list[RunTool]
+
+
+class RunDraft(Stored):
+    """The frozen copy that a run tests, with what its scores still need once it is deleted."""
+
+    fingerprint: Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{64}$")]
+    expires_at: AwareDatetime
+    agents: list[RunAgent] = Field(repr=False)
 
 
 class RunItem(Stored):
@@ -149,6 +174,10 @@ class Run(RunDetails):
     judges: list[JudgeRef] | None = Field(
         default=None, min_length=1, max_length=50, exclude_if=lambda value: value is None
     )
+    # Started on the Quality page.
+    quality: Literal[True] | None = Field(default=None, exclude_if=lambda value: value is None)
+    # Only its starter reads a run on a draft. `revision_id` is the ID of the copy then.
+    draft: RunDraft | None = Field(default=None, exclude_if=lambda value: value is None)
     # Every result exists.
     judged_at: AwareDatetime | None = Field(default=None, exclude_if=lambda value: value is None)
 
@@ -174,6 +203,10 @@ class Run(RunDetails):
             raise ValueError("invalid_run_judging")
         if not self.datasets and self.callers is None:
             raise ValueError("invalid_run_parts")
+        if (self.draft is not None) != bool(COPY_ID.fullmatch(self.revision_id)) or (
+            self.draft is not None and not self.quality
+        ):
+            raise ValueError("invalid_run_draft")
         callers = {(caller.id, caller.version) for caller in self.callers or []}
         for item in self.items:
             if isinstance(item, CallerItem):

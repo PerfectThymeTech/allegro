@@ -1,0 +1,358 @@
+"""A run of everything on a frozen draft or the live version: its copy, its reader, its limits."""
+
+import asyncio
+from dataclasses import replace
+from datetime import UTC, datetime, timedelta
+
+import pytest
+
+from management_app.models.evaluation import EvaluationRefused
+from management_app.services.caller_runs import CallerRuns
+from management_app.services.evaluation import Actor
+from management_app.services.quality_runs import QualityRuns
+from tests.contract.test_drafts import command, draft_access
+from tests.evaluation_double import DATASET, JUDGE, TOOL_USE_JUDGE
+from tests.integration.test_evaluation_runs import (
+    DATASET_ID,
+    EDITOR,
+    FULL,
+    NOBODY,
+    OTHER_ID,
+    PRIVATE,
+    TESTER,
+    play,
+    problem,
+    refused,
+    says,
+)
+from tests.integration.test_judging import Bench
+from tests.integration.test_test_copies import lab, rename
+from tests.unit.test_security import security, signing_key
+
+__all__ = ["draft_access", "lab", "security", "signing_key"]
+COLLEAGUE = Actor(key="made-up-second-id", name="Made-up Colleague", editor=True, tester=True)
+UNREADABLE = problem(503, "configuration_unavailable")
+
+
+class Board(Bench):
+    """The runs of the page on a host with drafts, in which two editors are signed in."""
+
+    def __init__(self, lab):
+        self.lab, self.failures = lab, 0
+        super().__init__()
+        self.runtime.origins = {"quality_run", "simulated_caller"}
+        self.cookies = lab.signed_in(0), lab.signed_in(1)
+        self.mine, self.theirs = (
+            QualityRuns(self.service, lab.choices, lab.digest(cookie)) for cookie in self.cookies
+        )
+        self.callers = CallerRuns(self.service)
+
+    def clock(self):
+        return datetime.fromtimestamp(self.lab.env.clock(), UTC) + timedelta(
+            seconds=asyncio.get_running_loop().time()
+        )
+
+    async def discard(self, identifier):
+        if self.failures:
+            self.failures -= 1
+            raise RuntimeError(PRIVATE)
+        await self.lab.choices.discard(identifier)
+
+    async def filled(self, *, draft=True):
+        """A case, a caller and their judge, and a draft of the first editor."""
+        judges = [
+            await self.add_judge(digit, judge | {"appliesTo": "both"})
+            for digit, judge in ((1, JUDGE), (2, TOOL_USE_JUDGE))
+        ]
+        await self.add()
+        await self.add_caller(judges=judges)
+        if draft:
+            self.lab.save(self.cookies[0], rename("My draft"))
+
+    async def started(self, service=None, actor=EDITOR):
+        service = service or self.mine
+        shown = await service.overview(actor)
+        return await service.start(actor, shown.target, shown.parts.estimate.conversations)
+
+
+def test_a_run_keeps_its_copy_while_the_draft_and_live_change(lab):
+    async def scenario():
+        board, read = Board(lab), []
+        await board.filled()
+        await board.started()
+        [identifier] = lab.stored()
+        assert lab.audit.records[-1].revision_id == identifier
+
+        def seen():
+            if len(board.runtime.requests) == 1:
+                lab.save(board.cookies[0], rename("Changed later"))
+                view = lab.client.get("/draft/v1", headers=board.cookies[0]).json()
+                discard = command(view, action="discard", target="all", confirm="all")
+                lab.client.put("/draft/v1", headers=board.cookies[0], json=discard)
+                board.live = {"id": "made-up-next-revision", "revisionNumber": 5}
+            read.append(lab.stored())
+
+        board.runtime.seen = seen
+        board.caller_replies = [says("", "goal_reached")]
+        async with board.working(), board.scoring():
+            assert await board.ended() == ("finished", None)
+            assert not lab.stored() and await lab.content.content(identifier) is None
+            await board.judged()
+        fingerprint = board.run()["draft"]["fingerprint"]
+        assert {tuple(sent.revision.values()) for sent in board.runtime.requests} == {
+            (identifier, fingerprint)
+        }
+        assert read == [[identifier]] * len(board.runtime.requests)
+        # The judges still know the agents and tools of the copy, and nothing read a revision.
+        agents = [body["agents"] for body, _ in board.asked if body["kind"] == "tool_use"]
+        assert len(agents) == 2 and board.revisions == []
+        assert all("My draft" in {agent["name"] for agent in named} for named in agents)
+
+    play(scenario)
+
+
+def test_the_copy_has_the_content_of_its_run_for_a_day_and_test_lab_refuses_it(lab):
+    async def scenario():
+        board = Board(lab)
+        await board.filled()
+        await board.started()
+        [identifier] = lab.stored()
+        content = await lab.content.content(identifier)
+        assert content["policyHash"] == board.run()["draft"]["fingerprint"]
+        assert content["agents"][3]["name"] == "My draft"
+        assert await lab.copies.mine(lab.digest(board.cookies[0]), identifier) is None
+        named = {"kind": "published", "revisionId": identifier}
+        assert lab.ticket(board.cookies[0], named).status_code == 422
+        lab.env.advance(86399)
+        assert await lab.content.content(identifier)
+        lab.env.advance(1)
+        assert await lab.content.content(identifier) is None
+
+    play(scenario)
+
+
+@pytest.mark.parametrize(
+    ("way", "end"),
+    [
+        ("finish", ("finished", None)),
+        ("deletion fails once", ("finished", None)),
+        ("restart", ("finished", None)),
+        ("cancel", ("cancelled", None)),
+        ("unreadable copy", ("stopped", "no_item_started")),
+        ("little time left", ("stopped", "copy_expired")),
+    ],
+)
+def test_the_copy_is_gone_after_every_end(lab, way, end):
+    async def scenario():
+        board = Board(lab)
+        await board.filled()
+        await board.started()
+        board.failures = way == "deletion fails once"
+        if way == "unreadable copy":
+            board.runtime.answer = lambda sent: UNREADABLE
+        if way == "little time left":
+            await asyncio.sleep(24 * 3600 - 599)
+        if way == "restart":
+            async with board.working():
+                await board.until(lambda: board.runtime.requests)
+        async with board.working():
+            if way == "cancel":
+                await board.until(lambda: board.runtime.requests)
+                await board.mine.cancel(EDITOR, 1)
+            assert await board.ended() == end
+        assert not lab.stored()
+
+    play(scenario)
+
+
+def test_a_running_conversation_that_loses_the_copy_is_an_error(lab):
+    async def scenario():
+        board = Board(lab)
+        await board.filled()
+        await board.started()
+        board.runtime.answer = lambda sent: UNREADABLE if sent.conversation else None
+        async with board.working():
+            assert await board.ended() == ("finished", None)
+        assert [item["state"] for item in board.run()["items"]] == ["failed", "failed"]
+
+    play(scenario)
+
+
+def test_a_new_live_version_stops_a_run_on_the_live_version(lab):
+    async def scenario():
+        board = Board(lab)
+        await board.filled(draft=False)
+        run = await board.started()
+        assert (run.revision_id, run.revision_number) == ("made-up-revision", 4)
+        board.live = {"id": "made-up-next-revision", "revisionNumber": 5}
+        async with board.working():
+            assert await board.ended() == ("stopped", "revision_changed")
+        assert (await board.mine.overview(EDITOR)).latest is None
+
+    play(scenario)
+
+
+def test_a_refused_start_stores_nothing(lab):
+    def incomplete(graph):
+        graph["communities"][0]["routingDescription"] = ""
+
+    async def scenario():
+        board = Board(lab)
+        await board.filled()
+        target = (await board.mine.overview(EDITOR)).target
+        # The colleague has no draft, and no parameter could name this one.
+        assert (await board.theirs.overview(COLLEAGUE)).target.kind == "live"
+        for service, actor, wanted, total, code in (
+            (board.theirs, COLLEAGUE, target, 2, "conflict"),
+            (board.mine, EDITOR, replace(target, id="made-up-other-draft"), 2, "conflict"),
+            (board.mine, EDITOR, replace(target, number=9), 2, "conflict"),
+            (board.mine, EDITOR, target, 3, "conflict"),
+            (board.mine, TESTER, target, 2, "forbidden"),
+            (board.mine, NOBODY, target, 2, "forbidden"),
+        ):
+            await refused(service.start(actor, wanted, total), code)
+        await refused(board.mine.overview(NOBODY), "forbidden")
+        lab.audit.available = False
+        await refused(board.mine.start(EDITOR, target, 2), "unavailable")
+        lab.audit.available = True
+        lab.save(board.cookies[0], incomplete)
+        with pytest.raises(EvaluationRefused, match="^invalid$") as error:
+            await board.mine.start(EDITOR, target, 2)
+        [(field, sentence)] = error.value.problems
+        assert field == "draft" and lab.stored() == [] and sentence.endswith(".")
+        assert lab.audit.records[-1].reason_code == "test_content_rejected"
+        assert not [document for document in board.records.documents if "run-1" in document]
+
+    play(scenario)
+
+
+def test_only_its_owner_knows_a_run_on_a_draft(lab):
+    async def scenario():
+        board = Board(lab)
+        await board.filled()
+        await board.started()
+        busy = await board.theirs.overview(COLLEAGUE)
+        assert (busy.going_on, busy.busy, busy.latest) == (None, "quality", None)
+        assert (await board.callers.overview(COLLEAGUE)).quality_goes_on
+        assert (await board.mine.overview(EDITOR)).going_on.number == 1
+        async with board.working():
+            assert await board.ended() == ("finished", None)
+        assert (await board.mine.overview(EDITOR)).latest.run.number == 1
+        assert (await board.theirs.overview(COLLEAGUE)).latest is None
+        former = replace(EDITOR, editor=False, tester=True)
+        for actor in (COLLEAGUE, TESTER, former):
+            for read in (
+                board.service.run(actor, 1),
+                board.service.answers(actor, 1, 0),
+                board.theirs.conversation(actor, 1, 1),
+                board.callers.conversation(actor, 1, 1),
+            ):
+                await refused(read, "not_found")
+            assert await board.service.runs(actor) == []
+        for change in (
+            board.service.cancel(COLLEAGUE, 1),
+            board.theirs.cancel(COLLEAGUE, 1),
+            board.callers.cancel(COLLEAGUE, 1),
+            board.judging.attempt(COLLEAGUE, 1, 0, JUDGE),
+            # The page of simulated callers has no Quality run, not even for its owner.
+            board.callers.cancel(EDITOR, 1),
+            board.callers.conversation(EDITOR, 1, 1),
+        ):
+            await refused(change, "not_found")
+        assert await board.judging.conversations(COLLEAGUE) == []
+        assert [run.number for run in await board.service.runs(EDITOR)] == [1]
+        assert (await board.mine.conversation(EDITOR, 1, 1)).messages
+        assert await board.service.answers(EDITOR, 1, 0)
+        assert (await board.judging.attempt(EDITOR, 1, 0, JUDGE))[0].outcome == "pass"
+
+    play(scenario)
+
+
+def test_one_long_run_at_a_time_over_both_pages(lab):
+    async def scenario():
+        board = Board(lab)
+        await board.filled()
+        lab.save(board.cookies[1], rename("Their draft"))
+        # Both have read the page and start at once.
+        both = await asyncio.gather(
+            board.started(), board.started(board.theirs, COLLEAGUE), return_exceptions=True
+        )
+        assert sorted(getattr(answer, "code", "") for answer in both) == ["", "conflict"]
+        assert len(lab.stored()) == 1
+        await refused(board.callers.start(EDITOR, 1, 1), "conflict")
+        # Runs of datasets have their own limit.
+        await board.service.start(EDITOR, [(DATASET_ID, 1)])
+        await board.service.cancel(EDITOR, 1)
+        await board.callers.start(EDITOR, 1, 1)
+        await refused(board.started(), "conflict")
+        assert (await board.mine.overview(EDITOR)).busy == "callers"
+        await board.callers.cancel(EDITOR, 3)
+        await board.started()
+        shown = await board.callers.overview(EDITOR)
+        assert (shown.latest.run.number, shown.going_on, shown.quality_goes_on) == (3, None, True)
+
+    play(scenario)
+
+
+def test_what_runs_and_the_limit(lab):
+    async def scenario():
+        board = Board(lab)
+        await refused(board.started(), "invalid", (("run", "empty"),))
+        exploratory = DATASET | {"intendedUse": "exploratory"}
+        for digit, changes in ((3, {"archived": True}), (4, {"channels": ("audio",)})):
+            await board.add(f"dataset-{digit:032x}", **changes)
+        content = (await board.datasets.version(f"dataset-{4:032x}", 1)).content
+        other = content.model_copy(update={"intended_use": exploratory["intendedUse"]})
+        await board.store_item(f"dataset-{5:032x}", "dataset", other, 1, 1, False)
+        await board.add(channels=("text",) * 199)
+        await board.add_caller(judges=[await board.add_judge(1)])
+        await board.add_caller(digit=6, channel="voice")
+        shown = await board.mine.overview(EDITOR)
+        assert [ref.id for ref in shown.parts.datasets] == [DATASET_ID]
+        assert (shown.parts.cases, shown.parts.datasets_left_out) == (199, 1)
+        assert (len(shown.parts.callers), shown.parts.callers_left_out) == (1, 1)
+        await board.add(OTHER_ID)
+        await refused(board.mine.start(EDITOR, shown.target, 200), "conflict")
+        assert (await board.mine.overview(EDITOR)).parts.estimate.conversations == 201
+        await refused(board.started(), "limit_reached")
+        await board.add(OTHER_ID, number=2, archived=True)
+        assert (await board.started()).counts.waiting == 200
+
+    play(scenario)
+
+
+def test_a_changed_draft_is_outdated_until_it_is_changed_back(lab):
+    async def scenario():
+        board = Board(lab)
+        await board.filled()
+        await board.started()
+        await board.mine.cancel(EDITOR, 1)
+        seen = []
+        for name in ("My draft", "Other", "My draft"):
+            lab.save(board.cookies[0], rename(name))
+            shown = await board.mine.overview(EDITOR)
+            seen.append((shown.latest.run.number, shown.outdated))
+        assert seen == [(1, False), (1, True), (1, False)]
+
+    play(scenario)
+
+
+def test_no_text_is_logged_or_audited(lab, caplog):
+    caplog.set_level("INFO")
+
+    async def scenario():
+        board = Board(lab)
+        await board.filled()
+        board.failures = 1
+        await board.started()
+        board.runtime.answer = lambda sent: FULL if len(board.runtime.requests) == 1 else None
+        async with board.working(), board.scoring():
+            await board.judged()
+        audit = repr(board.audit.documents) + repr(lab.audit.records)
+        assert "evaluation.copy" in caplog.text
+        for text in (PRIVATE, "My draft", *DATASET["cases"][0]["turns"], EDITOR.name):
+            assert text not in caplog.text
+        for text in (PRIVATE, "My draft", *DATASET["cases"][0]["turns"]):
+            assert text not in audit
+
+    play(scenario)

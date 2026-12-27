@@ -30,6 +30,8 @@ class Overview:
     left_out: int
     # The run that waits or goes on.
     going_on: RunDetails | None
+    # A Quality run goes on, so none can start here.
+    quality_goes_on: bool
     latest: Latest | None
 
     def estimate(self, conversations: int) -> Estimate:
@@ -49,7 +51,10 @@ class CallerRuns:
         going_on = next((run for run in found if run.ended_at is None), None)
         ended = next((run for run in found if run.ended_at is not None), None)
         latest = await latest_of(self._runs, ended, known) if ended else None
-        return Overview(callers, left_out, details(going_on) if going_on else None, latest)
+        other = None if going_on else await self._runs.store.open_long_run()
+        return Overview(
+            callers, left_out, details(going_on) if going_on else None, bool(other), latest
+        )
 
     async def start(self, actor: Actor, conversations: int, total: int) -> RunDetails:
         """Queue every text caller, unless the total isn't the one that the editor saw."""
@@ -57,16 +62,15 @@ class CallerRuns:
 
     async def cancel(self, actor: Actor, number: int) -> RunDetails:
         self._runs.require_editor(actor)
-        await self._found(number)
+        await self._found(actor, number)
         return await self._runs.cancel(actor, number)
 
     async def conversation(self, actor: Actor, number: int, position: int) -> CallerConversation:
-        self._runs.require_reader(actor)
-        return await conversation_of(self._runs, await self._found(number), position)
+        return await conversation_of(self._runs, await self._found(actor, number), position)
 
-    async def _found(self, number: int) -> Run:
-        """A run with callers. One of datasets only isn't found here."""
-        found = await self._runs.store.run(number)
-        if found is None or found[0].callers is None:
+    async def _found(self, actor: Actor, number: int) -> Run:
+        """A run with callers. A Quality run or one of datasets only isn't found here."""
+        run = await self._runs.found(actor, number)
+        if run.callers is None or run.quality:
             raise EvaluationRefused("not_found")
-        return found[0]
+        return run

@@ -563,6 +563,8 @@ def test_evaluation_storage_is_opened_only_when_enabled_and_survives_being_switc
             assert hasattr(state, "judging") == bool(changes)
             assert hasattr(state, "caller_tries") == bool(changes)
             assert hasattr(state, "caller_runs") == bool(changes)
+            # The Quality page exists only in v2.
+            assert not hasattr(state, "quality_runs")
             return await use(getattr(state, "evaluation", None))
 
     async def save(service):
@@ -905,6 +907,29 @@ def test_only_the_v2_shell_composes_the_services_of_the_overview_cards(monkeypat
         async with lifecycle(managed.api, settings):
             for name in ("overview_kpis", "overview_traffic"):
                 assert hasattr(managed.api.state, name) is registry.v2
+
+    asyncio.run(scenario())
+
+
+def test_the_quality_page_offers_the_live_version_until_the_app_has_drafts(monkeypatch):
+    from management_app.services.evaluation import Actor
+    from tests.evaluation_double import AuditDouble, ControlDouble, RecordsDouble
+
+    Cosmos.shared = {
+        "configuration": ContainerDouble(),
+        "configuration-audit": Audit(),
+        "evaluation-control": ControlDouble(),
+        "evaluation-records": RecordsDouble(),
+        "evaluation-audit": AuditDouble(),
+    }
+    settings = settings_for(monkeypatch, INT_SHELL | EVALUATION)
+    editor = Actor("made-up-editor-id", "Made-up Editor", editor=True, tester=False)
+
+    async def scenario() -> None:
+        managed = await compose(settings, registry=V2)
+        async with lifecycle(managed.api, settings):
+            shown = await managed.api.state.quality_runs("made-up-session").overview(editor)
+            assert (shown.target.kind, shown.target.number) == ("live", 1)
 
     asyncio.run(scenario())
 

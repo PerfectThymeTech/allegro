@@ -34,6 +34,7 @@ from management_app.models.evaluation import (
     judge_fits,
 )
 from management_app.models.evaluation_runs import (
+    ITEM_TIME,
     NO_START_TIME,
     RUN_ITEMS,
     RUNNING_ITEMS,
@@ -50,9 +51,11 @@ from management_app.models.evaluation_runs import (
     Run,
     RunCaller,
     RunDetails,
+    RunDraft,
     RunInfo,
     RunItem,
 )
+from management_app.models.test_session import NamedRevision
 from management_app.observability import sanitize_correlation_id
 from management_app.services.caller_conversation import (
     Agents,
@@ -108,6 +111,16 @@ def estimated(seconds: list[int], audio_cases: int = 0) -> Estimate:
     return Estimate(len(seconds), math.ceil(sum(seconds) / RUNNING_ITEMS), audio_cases)
 
 
+def case_seconds(case: Case) -> int:
+    """What a case takes with its greeting."""
+    return (1 + len(case.turns)) * TURN_SECONDS
+
+
+def _outdated(run: Run, live: LiveRevision | None) -> bool:
+    """Whether another version went live. A run on a draft keeps its copy."""
+    return run.draft is None and live is not None and live.id != run.revision_id
+
+
 def details(run: Run) -> RunDetails:
     return RunDetails(**{name: getattr(run, name) for name in RunDetails.model_fields})
 
@@ -125,9 +138,10 @@ class EvaluationRuns:
         *,
         environment: str,
         clock: Callable[[], datetime] = _now,
+        discard: Callable[[str], Awaitable[None]] | None = None,
     ) -> None:
         self.datasets, self.store, self._environment = datasets, store, environment
-        self._read_active, self.clock = read_active, clock
+        self._read_active, self.clock, self._discard = read_active, clock, discard
         # Every change of a run takes it, so no turn starts after a cancel has returned.
         self.changes = asyncio.Lock()
         # A try with a simulated caller takes one of the same places.
@@ -171,9 +185,9 @@ class EvaluationRuns:
         """The number of conversations and roughly how long they take."""
         self.require_reader(actor)
         found, audio, callers = await self._parts(datasets, conversations)
-        seconds = [
-            (1 + len(case.turns)) * TURN_SECONDS for _, cases in found for _, case in cases
-        ] + [caller.seconds for caller in callers] * (conversations or 0)
+        seconds = [case_seconds(case) for _, cases in found for _, case in cases] + [
+            caller.seconds for caller in callers
+        ] * (conversations or 0)
         if len(seconds) > RUN_ITEMS:
             raise EvaluationRefused("limit_reached")
         return estimated(seconds, audio)
@@ -185,10 +199,14 @@ class EvaluationRuns:
         *,
         conversations: int | None = None,
         total: int | None = None,
+        quality: bool = False,
+        revision: LiveRevision | None = None,
+        draft: RunDraft | None = None,
     ) -> RunDetails:
         """Queue a run with one item per case and, if wanted, some per text caller.
 
-        `total` is the number of conversations that the editor saw. Another one is a conflict.
+        `total` is the number of conversations that the editor saw, and `revision` the live version.
+        Another one is a conflict. With a `draft`, `revision` is its frozen copy.
         """
         self.require_editor(actor)
         found, _, callers = await self._parts(datasets, conversations)
@@ -221,7 +239,9 @@ class EvaluationRuns:
             if judge.summary["appliesTo"] != "callers"
         ]
         async with self.changes:
-            revision = await self.live_revision()
+            tested = revision if draft and revision else await self.live_revision()
+            if revision is not None and revision != tested:
+                raise EvaluationRefused("conflict")
             moment = self.clock()
 
             def build(number: int) -> Run:
@@ -229,8 +249,8 @@ class EvaluationRuns:
                     id=f"run-{number}",
                     number=number,
                     state="waiting",
-                    revision_id=revision.id,
-                    revision_number=revision.number,
+                    revision_id=tested.id,
+                    revision_number=tested.number,
                     datasets=[dataset for dataset, _ in found],
                     callers=[caller.entry for caller in callers] or None,
                     started_at=moment,
@@ -239,9 +259,11 @@ class EvaluationRuns:
                     counts=Counts.of(items),
                     items=items,
                     judges=judges or None,
+                    quality=quality or None,
+                    draft=draft,
                 )
 
-            run = await self.store.start(build, callers=bool(callers))
+            run = await self.store.start(build, long=quality or bool(callers))
             self.wake()
             return details(await self.settled(run))
 
@@ -250,6 +272,7 @@ class EvaluationRuns:
         self.require_editor(actor)
 
         def cancelled(run: Run) -> Run:
+            self._require_readable(actor, run)
             if run.state not in {"waiting", "active"}:
                 return run
             moment = self.clock()
@@ -276,16 +299,14 @@ class EvaluationRuns:
     async def runs(self, actor: Actor) -> list[RunInfo]:
         """The newest runs with their counts, newest first."""
         self.require_reader(actor)
-        return await self.store.runs()
+        return await self.store.runs(reader=actor.key if actor.editor else "")
 
     async def run(self, actor: Actor, number: int) -> RunDetails:
-        self.require_reader(actor)
-        return details(await self._found(number))
+        return details(await self.found(actor, number))
 
     async def answers(self, actor: Actor, number: int, item: int) -> list[Answer]:
         """The answers of one item in the order of its turns."""
-        self.require_reader(actor)
-        run = await self._found(number)
+        run = await self.found(actor, number)
         if not 0 <= item < len(run.items):
             raise EvaluationRefused("not_found")
         return await self.store.answers(number, item)
@@ -300,14 +321,34 @@ class EvaluationRuns:
         if not actor.editor:
             raise EvaluationRefused("forbidden")
 
-    async def _found(self, number: int) -> Run:
+    async def found(self, actor: Actor, number: int) -> Run:
+        """The one way to read a run for a person."""
+        self.require_reader(actor)
         found = await self.store.run(number)
         if found is None:
             raise EvaluationRefused("not_found")
+        self._require_readable(actor, found[0])
         return found[0]
 
+    @staticmethod
+    def readable(actor: Actor, run: Run) -> bool:
+        """A run on a draft exists only for the editor who started it."""
+        return run.draft is None or (actor.editor and actor.key == run.started_by)
+
+    def _require_readable(self, actor: Actor, run: Run) -> None:
+        if not self.readable(actor, run):
+            raise EvaluationRefused("not_found")
+
     async def settled(self, run: Run) -> Run:
-        """The change is stored already, so a missing audit record is only written later."""
+        """The change is stored already, so what its end still misses is only done later."""
+        if run.draft is not None and run.ended_at is not None and not run.settled:
+            deleted = False
+            with self.logged("evaluation.copy"):
+                if self._discard is not None:
+                    await self._discard(run.revision_id)
+                    deleted = True
+            if not deleted:
+                return run
         with suppress(EvaluationRefused):
             settled = await self.store.settle(run)
             if settled.settled and not run.settled:
@@ -401,7 +442,7 @@ class EvaluationRuns:
                 problems.append((path, "duplicate"))
                 continue
             seen.add((dataset.id, dataset.version))
-            cases = await self._read_cases(dataset)
+            cases = await self.read_cases(dataset)
             if isinstance(cases, str):
                 problems.append((path, cases))
                 continue
@@ -417,7 +458,7 @@ class EvaluationRuns:
             raise EvaluationRefused("invalid", tuple(problems))
         return found, audio
 
-    async def _read_cases(self, dataset: DatasetRef) -> list[Case] | str:
+    async def read_cases(self, dataset: DatasetRef) -> list[Case] | str:
         """The cases, or the code of what is wrong with this version."""
         item = await self.datasets.item(dataset.id)
         if item is None:
@@ -569,8 +610,10 @@ class EvaluationTask:
             # The time in which the app didn't run says nothing about the runtime.
             since = max(run.last_item_started_at or run.active_at or moment, self._began)
             running = any(item.state == "running" for item in items)
-            if live is not None and live.id != run.revision_id:
+            if _outdated(run, live):
                 fields = {"state": "stopped", "reason": "revision_changed"}
+            elif run.draft is not None and run.draft.expires_at - moment < ITEM_TIME:
+                fields = {"state": "stopped", "reason": "copy_expired"}
             elif run.state == "waiting":
                 fields = {"state": "active", "active_at": moment}
             elif not running and moment - since >= NO_START_TIME:
@@ -633,7 +676,7 @@ class EvaluationTask:
             position = next((item.position for item in run.items if item.state == "waiting"), None)
             if busy or position is None or run.state != "active":
                 return run
-            if live is None or live.id != run.revision_id:
+            if live is None or _outdated(run, live):
                 return run
             moment = self._runs.clock()
             tried.add(moment)
@@ -654,7 +697,13 @@ class EvaluationTask:
         """Hold the conversation of an item; False when it goes back to the waiting ones."""
         number, called = run.number, isinstance(item, CallerItem)
         talk = Talk(
-            self.talks.permit(item.caller or "", "simulated_caller" if called else "quality_run")
+            self.talks.permit(
+                item.caller or "",
+                "simulated_caller" if called else "quality_run",
+                NamedRevision(id=run.revision_id, fingerprint=run.draft.fingerprint)
+                if run.draft
+                else None,
+            )
         )
         kept: list[Message] = []
         fields: dict[str, Any] = {"state": "finished"}
@@ -718,7 +767,10 @@ class EvaluationTask:
         wanted = item.simulated_caller
         try:
             version = await self._runs.datasets.version(wanted.id, wanted.version)
-            agents = await read_agents(self._read_revision, run.revision_id)
+            if run.draft is not None:
+                agents = Agents.of((agent.id, agent.name, agent.role) for agent in run.draft.agents)
+            else:
+                agents = await read_agents(self._read_revision, run.revision_id)
         except EvaluationRefused:
             raise Waits from None
         if version is None or not isinstance(version.content, Caller):
@@ -769,8 +821,9 @@ class EvaluationTask:
             if stored.state != "running" or stored.started_at != item.started_at:
                 return run
             changes = {"conversation_id": talk.conversation} | fields
-            moved = live is not None and live.id != run.revision_id
-            if moved or (run.state != "active" and changes.get("state") == "finished"):
+            if _outdated(run, live) or (
+                run.state != "active" and changes.get("state") == "finished"
+            ):
                 changes |= {"state": "cancelled", "reason": None}
                 changes |= {"ending": None} if isinstance(item, CallerItem) else {}
             items = list(run.items)

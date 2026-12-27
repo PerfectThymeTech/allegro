@@ -9,7 +9,7 @@ start permit signs.
 
 import asyncio
 import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from typing import Any, Final, Literal, Protocol
 from uuid import uuid4
@@ -21,8 +21,8 @@ from management_app.adapters.configuration_repository import (
     graph_document,
     verified_revision,
 )
-from management_app.adapters.draft_repository import DraftConflict
-from management_app.adapters.test_copies import COPY, DraftCopies
+from management_app.adapters.draft_repository import DraftConflict, DraftView
+from management_app.adapters.test_copies import COPY, COPY_SECONDS, DraftCopies
 from management_app.models.configuration import ConfigurationGraph
 from management_app.models.test_session import NamedRevision, RevisionChoice
 from management_app.services.audit import AuditRecord
@@ -31,7 +31,7 @@ from management_app.services.configuration_publication import (
     runtime_projection,
 )
 from management_app.services.configuration_validation import ConfigurationValidator
-from management_app.services.issue_wording import named
+from management_app.services.issue_wording import named, sentences
 
 REVISION = re.compile(r"revision-[A-Za-z0-9-]{1,64}")
 # Leaves time in the ten-second start limit for the audit record of a store that doesn't answer.
@@ -158,6 +158,8 @@ class Verdict:
     named: NamedRevision | None = None
     # A draft's frozen copy, not stored yet.
     copy: Document | None = field(default=None, repr=False)
+    # What is wrong with a rejected draft, for its owner.
+    problems: tuple[str, ...] = field(default=(), repr=False)
 
 
 NOT_PERMITTED: Final = Verdict("denied", "test_not_permitted", 403, "test_permission_denied")
@@ -177,12 +179,18 @@ class RevisionChoices:
         self._revisions = NamedRevisions(store)
 
     async def check(
-        self, choice: RevisionChoice, *, application: bool, editor: bool, session: str
+        self,
+        choice: RevisionChoice,
+        *,
+        application: bool,
+        editor: bool,
+        session: str,
+        copy_seconds: int = COPY_SECONDS,
     ) -> Verdict:
         if application or choice.kind == "draft" and not editor:
             return NOT_PERMITTED
         if choice.revision_id is None:
-            return await self._check_draft(session)
+            return await self._check_draft(session, copy_seconds)
         try:
             async with asyncio.timeout(READ_SECONDS):
                 revision = await self._revisions.published(choice.revision_id)
@@ -200,7 +208,17 @@ class RevisionChoices:
         signed = NamedRevision(id=revision["id"], fingerprint=fingerprint)
         return Verdict("success", "test_allowed", named=signed)
 
-    async def _check_draft(self, session: str) -> Verdict:
+    async def draft(self, session: str) -> tuple[DraftView, str] | None:
+        """The person's own draft and the fingerprint of its content now, if there is one."""
+        if self._copies is None:
+            return None
+        async with asyncio.timeout(READ_SECONDS):
+            view = await self._copies.own(session)
+        if view is None:
+            return None
+        return view, runtime_projection(self._copies.frozen(view)["revision"])["policyHash"]
+
+    async def _check_draft(self, session: str, copy_seconds: int) -> Verdict:
         """The publish checks. Being behind live or changing platform rules doesn't stop a test."""
         if self._copies is None:
             return UNAVAILABLE
@@ -209,11 +227,12 @@ class RevisionChoices:
                 view = await self._copies.own(session)
             if view is None:
                 return NOT_FOUND
-            if self._store.validator.validate(
+            issues = self._store.validator.validate(
                 view.graph, previous_revision=view.live[0], publishing=True
-            ):
-                return REJECTED
-            copy = self._copies.frozen(view)
+            )
+            if issues:
+                return replace(REJECTED, problems=tuple(sentences(issues, view.graph)))
+            copy = self._copies.frozen(view, copy_seconds)
             fingerprint = runtime_projection(verified_revision(copy["revision"]))["policyHash"]
         except HTTPException as error:
             return NOT_PERMITTED if error.status_code in {401, 403} else UNAVAILABLE
