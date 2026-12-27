@@ -108,3 +108,5 @@ decided by Copilot under the standing instruction.
 - 2026-12-27 — paused after T004: session time budget
 - 2026-12-27 — T005: the documentation check has now passed with 751 documents and 141 diagrams. Only the quick checks on the guides are open before the tick
 - 2026-12-27 — paused after T004: session time budget
+- 2026-12-27 — resumed: T005 quick checks, then converge. Scope compared with the issue, the approved design at e3be1dd and the full diff: unchanged, only ticks differ
+- 2026-12-27 — T002 completed after a CI failure: the image job on 5cfbf30 timed out because the repository double in the image probe did not take the new approval setting, so the console refused to start. Production code was not affected. The rollback test fails without the change and all 6 image tests pass with it, run here against a locally built image
