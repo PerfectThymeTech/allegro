@@ -1,13 +1,13 @@
 ---
 feature: 416-publish-shown-draft
 issue: 416
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 0
 plan: done
 tasks: done
-analyze: pending
-analyze_passes: 0
+analyze: passed
+analyze_passes: 2
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -46,3 +46,5 @@ as a person's answer or approval.
 - 2026-12-27 — agent decision (visual): the message for a changed draft appears where the card already says why an action did nothing; no new element, and the sentence is announced there already.
 - 2026-12-27 — agent decision Q1 (F1, MEDIUM): the contract, plan and T001 say 403 for an unknown query field and allow the two new fields for the check only; that is what the existing access check does and it stays strict.
 - 2026-12-27 — agent decision Q2 (F2, LOW): T001 also covers the draft replaced between check and Publish on the page; acceptance scenario 2 had only a server test.
+- 2026-12-27 — analyze pass 1: 2 findings (F1, F2), both fixed. Pass 2 at 000880ad: every requirement FR-001 to FR-005, both stories and SC-001 and SC-002 are covered by T001 to T004; plan, contract and code agree; no constitution conflict; size within limits; no findings.
+- 2026-12-27 — waiting for approval (Q3) of spec, plan and tasks at 000880ad.
