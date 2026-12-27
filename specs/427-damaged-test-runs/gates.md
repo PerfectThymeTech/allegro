@@ -6,8 +6,8 @@ clarify: passed
 clarify_rounds: 0
 plan: done
 tasks: done
-analyze: pending
-analyze_passes: 0
+analyze: in-progress
+analyze_passes: 2
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -45,3 +45,6 @@ as a person's answer or approval.
 - 2026-12-27 — clarify passed after 0 round(s): issue #427, specs 126 (FR-007) and 139 (FR-013, SC-001) and @marvinbuss's [comment](https://github.com/PerfectThymeTech/allegro/pull/434#issuecomment-8116619840) settle the outcome, scope and exclusions, and nothing visual is new, so no question is open.
 - 2026-12-27 — plan created for the fix that is already on the branch. Planning evidence from scratch copies, not the branch: with the three source files of 203686a8 all 4 cases of the three regression tests fail (the restart and the damaged answer time out, both Try it cases raise EvaluationDamaged); with those of 26d48351 all 4 pass.
 - 2026-12-27 — tasks created: T001 failing tests, T002 fix.
+- 2026-12-27 — agent decision Q1 (F1, MEDIUM): explain the lightweight track in the plan — the spec also names two requirements of spec 139, but it is one fault, and the gates ask for no research or data model
+- 2026-12-27 — agent decision Q2 (F2, LOW): write out the three paths in the check of T002 — a placeholder can't be run
+- 2026-12-27 — agent decision Q3 (F3, LOW): name the existing outage tests for FR-005 in T002 — the behavior is already tested and the code stays as it is

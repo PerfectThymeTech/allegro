@@ -14,6 +14,11 @@ Checks: The three regression tests fail before the fix and pass after it, both c
 
 Evidence: {"track":"lightweight","reason":"Internal repair of one documented requirement","required":["spec","ledger","scope","expected outcome","requirement link","plan","rationale","checks","tasks","reproducer and linked fix","failed reproduction","passing regression","current scope"]}
 
+The gates select the lightweight track, so there is no research or data model. The
+three places are one fault with one outcome, `FR-007` of spec 126 is the
+requirement that the tasks restore, and nothing else is affected. No environment
+has the evaluation setting yet.
+
 ## Technical Context
 
 Python 3.15 in `code/management`, tested with pytest and store doubles. No new
