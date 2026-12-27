@@ -498,18 +498,20 @@ def sequence_bar(
     )
 
 
-def _coverage_cell(count: int, maximum: int, fill: str) -> rx.Component:
-    if count == 0:
-        return cast(
-            rx.Component,
-            rx.el.td(
-                "0",
-                aria_label="0 · No cases yet",
-                title="No cases yet",
-                color=var("warn-ink"),
-                border=f"1px dashed {var('warn-ink')}",
-            ),
-        )
+def _gap_cell() -> rx.Component:
+    return cast(
+        rx.Component,
+        rx.el.td(
+            "0",
+            aria_label="0 · No cases yet",
+            title="No cases yet",
+            color=var("warn-ink"),
+            border=f"1px dashed {var('warn-ink')}",
+        ),
+    )
+
+
+def _tinted_cell(count: Any, maximum: Any, fill: str) -> rx.Component:
     return cast(
         rx.Component,
         rx.el.td(
@@ -521,7 +523,7 @@ def _coverage_cell(count: int, maximum: int, fill: str) -> rx.Component:
                 background=fill,
                 opacity=0.06 + 0.24 * (count / maximum),
             ),
-            rx.el.span(str(count), position="relative"),
+            rx.el.span(count, position="relative"),
             position="relative",
         ),
     )
@@ -563,19 +565,51 @@ def _count_table(
         ):
             raise ValueError("Expected a nonnegative integer for each column")
     maximum = max(max(row) for row in counts)
+
+    def cell(count: int, fill: str) -> rx.Component:
+        return _tinted_cell(count, maximum, fill) if count else _gap_cell()
+
     body = []
     for i, row in enumerate(counts):
         body.append(
             rx.el.tr(
                 rx.el.th(_label(rows[i]), scope="row", text_align="start"),
                 *(
-                    _coverage_cell(count, maximum, fills[j])
-                    if fills is not None
-                    else _agreement_cell(count, i == j)
+                    cell(count, fills[j]) if fills is not None else _agreement_cell(count, i == j)
                     for j, count in enumerate(row)
                 ),
             )
         )
+    return _count_region(name, columns, *body)
+
+
+def _live_coverage(
+    name: str,
+    rows: rx.Var[list[str]],
+    columns: Sequence[str],
+    counts: rx.Var[list[list[int]]],
+    fills: Sequence[str],
+) -> rx.Component:
+    """Draw counts that only the browser knows; their owner keeps the grid rectangular."""
+    maximum = rx.Var(f"Math.max(1, ...{counts}.flat())").to(int)
+
+    def cell(count: Any, fill: str) -> rx.Component:
+        return cast(rx.Component, rx.cond(count, _tinted_cell(count, maximum, fill), _gap_cell()))
+
+    def row(label: Any, i: Any) -> rx.Component:
+        return cast(
+            rx.Component,
+            rx.el.tr(
+                rx.el.th(label, scope="row", text_align="start"),
+                *(cell(cast(Any, counts)[i][j], fill) for j, fill in enumerate(fills)),
+            ),
+        )
+
+    return _count_region(name, columns, rx.foreach(rows, row))
+
+
+def _count_region(name: str, columns: Sequence[str], *body: rx.Component) -> rx.Component:
+    _label(name)
     return cast(
         rx.Component,
         rx.el.div(
@@ -613,17 +647,24 @@ def _count_table(
 
 
 def heatmap(
-    rows: Sequence[str],
+    rows: Sequence[str] | rx.Var[list[str]],
     columns: Sequence[tuple[str, Tone]],
-    counts: Sequence[Sequence[int]],
+    counts: Sequence[Sequence[int]] | rx.Var[list[list[int]]],
     *,
     name: str,
 ) -> rx.Component:
-    """Show counts by scenario and source, with untinted gaps for missing coverage."""
+    """Show counts by scenario and source, with untinted gaps for missing coverage.
+
+    Rows and counts are either both fixed or both live values from a state.
+    """
     if not _has_rows(columns, 2):
         raise ValueError("Expected a label and tone for each source")
     labels = [label for label, _ in columns]
     fills = [_fill(tone) for _, tone in columns]
+    if isinstance(rows, rx.Var) and isinstance(counts, rx.Var):
+        return _live_coverage(name, rows, labels, counts, fills)
+    if isinstance(rows, rx.Var) or isinstance(counts, rx.Var):
+        raise ValueError("Expected rows and counts that are both fixed or both live")
     return _count_table(name, rows, labels, counts, fills)
 
 

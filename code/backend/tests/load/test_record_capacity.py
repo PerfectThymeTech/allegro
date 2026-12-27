@@ -25,6 +25,7 @@ from caller_runtime.api import voice as voice_api
 from caller_runtime.api.records import PATH, create_router
 from caller_runtime.api.voice import AudioFlow
 from caller_runtime.domain.conversation import TestAuthority
+from caller_runtime.domain.latency import Latency
 from caller_runtime.observability import Telemetry
 from caller_runtime.services import conversation as conversation_service
 from caller_runtime.services.record_writer import MAX_PENDING, RecordWriter
@@ -1277,6 +1278,7 @@ async def test_seven_day_read_latency():
     start_time = now()
     for index in range(7 * 24 * 100):
         record = start(store, f"v{index}")
+        record = record.add_latency(Latency.of("audible", 100 + index, estimated=False))
         record = record.finish(now(), "stopped", record.facts)
         await repo.save(record, mutation_id=f"{index:032x}")
         store.clock.advance(36)
@@ -1311,7 +1313,9 @@ async def test_seven_day_read_latency():
             timings = []
             for _ in range(100):
                 before = time.perf_counter()
-                response = client.get(path, params=params, headers=AUTH)
+                response = client.get(
+                    path, params=params, headers=AUTH | {"Prefer": "turn-latency"}
+                )
                 timings.append(time.perf_counter() - before)
                 assert response.status_code == 200
                 data = response.json()
@@ -1320,6 +1324,7 @@ async def test_seven_day_read_latency():
                     assert len(data["items"]) == 100
                 else:
                     assert data["totals"]["total"] == 16800
+                    assert data["totals"]["latency"]["audible"]["turns"] == 16800
                     assert len(data["buckets"]) == 168
                     assert all(b["counts"]["total"] == 100 for b in data["buckets"])
             print(

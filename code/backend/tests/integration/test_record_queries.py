@@ -1,14 +1,16 @@
 """Read committed records across replicas before a sweep or physical TTL deletion."""
 
+import random
 from datetime import timedelta
 
 import pytest
 
 from caller_runtime.adapters.record_repository import RecordRepository, RecordUnavailable
 from caller_runtime.domain.conversation import TextOrder
+from caller_runtime.domain.latency import Latency
 from caller_runtime.domain.records import Facts, Handover, Record, Revision, ToolCall
 from caller_runtime.domain.shared_history import Handover as Decision
-from caller_runtime.services.record_aggregates import aggregates
+from caller_runtime.services.record_aggregates import aggregates, percentiles
 from caller_runtime.services.record_queries import InvalidQuery, Query, detail, page
 from caller_runtime.services.record_writer import RecordWriter
 from tests.record_doubles import RecordStore
@@ -81,6 +83,67 @@ async def test_counts_project_no_event_rows_and_recheck_expiry(store):
     assert store.clock.monotonic() == 90
     assert len(columns) == 1 and "c.interruptCount" in columns[0]
     assert not any(key in columns[0] for key in ("toolCalls", "handovers", "interruptOffsetsMs"))
+
+
+async def test_latency_totals_count_turns_over_many_conversations(store):
+    rng = random.Random(350)
+    rows, turns = [], []
+    for index in range(60):
+        hour, channel = index % 3, ("voice", "text")[index % 2]
+        row = start(store, f"c{index}", offset=hour * 3600, channel=channel)
+        if index % 5:  # The others are records from before timing existed.
+            tool = f"tool{index % 4}"
+            row = row.add_tool(call(tool))
+            # Short and long conversations wait differently, so averaged percentiles are wrong.
+            length = rng.choice((1, 2, 40))
+            for _ in range(length):
+                wait_ms = rng.randint(100, 2000) if length > 2 else rng.randint(5000, 60_000)
+                estimated = rng.random() < 0.2
+                kind = "audible" if channel == "voice" else "reply"
+                row = row.add_latency(Latency.of(kind, wait_ms, estimated=estimated))
+                turns.append((hour, kind, tool, wait_ms, estimated))
+        rows.append(row)
+    await seed(store, *rows)
+
+    def check(latency, **only):
+        for kind in ("audible", "reply"):
+            found = [
+                t
+                for t in turns
+                if t[1] == kind
+                and only.get("hour", t[0]) == t[0]
+                and only.get("tool", t[2]) == t[2]
+            ]
+            if not found:
+                assert latency[kind] is None
+                continue
+            assert latency[kind] == {
+                "turns": len(found),
+                "estimated": sum(t[4] for t in found),
+                **{
+                    f"{p}Ms": pytest.approx(value, rel=0.1)
+                    for p, value in percentiles(t[3] for t in found).items()
+                },
+            }
+
+    async def totals(**filters):
+        query = Query.parse(RANGE | {"bucket": "hour"} | filters, aggregate=True)
+        now = store.clock.utc_now
+        plain = (await aggregates(repository(store), query, now)).data
+        assert "latency" not in str(plain)
+        result = (await aggregates(repository(store), query, now, latency=True)).data
+        assert result["totals"]["total"] == plain["totals"]["total"]
+        return result
+
+    result = await totals()
+    assert result["totals"]["total"] == 60
+    check(result["totals"]["latency"])
+    for hour, bucket in enumerate(result["buckets"]):
+        check(bucket["counts"]["latency"], hour=hour)
+    assert result["buckets"][3]["counts"]["latency"] == {"audible": None, "reply": None}
+    check((await totals(channel="voice", toolId="tool2"))["totals"]["latency"], tool="tool2")
+    empty = (await totals(recordId="c0"))["totals"]
+    assert (empty["total"], empty["latency"]) == (1, {"audible": None, "reply": None})
 
 
 async def test_aggregates_use_effective_idle_outcome_and_retained_evidence(store):

@@ -12,6 +12,7 @@ from caller_runtime.adapters.record_repository import (
     RecordRepository,
     RecordUnavailable,
 )
+from caller_runtime.domain.latency import Latency
 from caller_runtime.domain.records import Record, Revision
 from tests.record_doubles import RecordStore
 
@@ -214,3 +215,56 @@ async def test_model_ids_are_not_record_ids(store, reserved):
     with pytest.raises(ValueError):
         await repository(store).load(reserved)
     assert not store._container.calls
+
+
+async def rows(repo, store, *, summary):
+    return [
+        row
+        async for row, _ in repo.candidates(
+            start="2026-01-01T00:00:00.000000Z",
+            end="2027-01-01T00:00:00.000000Z",
+            at=store.clock.utc_now(),
+            filters={},
+            summary=summary,
+        )
+    ]
+
+
+async def test_timing_is_read_back_and_an_old_document_keeps_its_exact_form(store):
+    repo = repository(store)
+    old = await repo.save(initial(store), mutation_id=FIRST)
+    raw = await store.replica("a").read_item("c1", "c1")
+    assert "latency" not in raw
+    assert [row.latency for row in await rows(repo, store, summary=True)] == [None]
+    timing = Latency.of("reply", 700, estimated=True).plus(
+        Latency.of("audible", 90, estimated=False)
+    )
+    timed = await repo.save(old.record.add_latency(timing), previous=old, mutation_id=NEXT)
+    assert await repo.load("c1") == timed
+    for summary in (True, False):
+        assert [row.latency for row in await rows(repo, store, summary=summary)] == [timing]
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        lambda timing: timing.update(steps=2),
+        lambda timing: timing.pop("reply"),
+        lambda timing: timing.update(reply=None),
+        lambda timing: timing.update(reply=[1]),
+        lambda timing: timing["reply"].pop("counts"),
+        lambda timing: timing["reply"].update(counts="1" * 38),
+        lambda timing: timing["reply"]["counts"].append(1),
+        lambda timing: timing["reply"].update(estimated=5),
+    ],
+)
+async def test_invalid_timing_makes_the_read_fail(store, change):
+    repo = repository(store)
+    timing = Latency.of("reply", 700, estimated=False)
+    await repo.save(initial(store).add_latency(timing), mutation_id=FIRST)
+    change(store._versions["c1"][-1].document["latency"])
+    with pytest.raises(RecordUnavailable):
+        await repo.load("c1")
+    for summary in (True, False):
+        with pytest.raises(RecordUnavailable):
+            await rows(repo, store, summary=summary)

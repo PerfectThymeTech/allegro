@@ -416,6 +416,20 @@ def test_coverage_tint_scales_relative_to_the_largest_count_across_sources():
     assert "var(--voice)" in str(original[1]["background"])
 
 
+def test_live_coverage_keeps_the_gap_marking_and_the_tint():
+    rows = rx.Var("live.rows").to(list[str])
+    counts = rx.Var("live.counts").to(list[list[int]])
+    rendered = str(
+        heatmap(rows, [("Written", "text"), ("Spoken", "voice")], counts, name="Live").render()
+    )
+    # Each source has one cell that is either a gap or tinted relative to the largest count.
+    assert rendered.count('title:"No cases yet"') == rendered.count("dashed") == 2
+    assert rendered.count("Math.max") == rendered.count('["opacity"]') == 2
+    assert "var(--text)" in rendered and "var(--voice)" in rendered
+    with pytest.raises(ValueError):
+        heatmap(rows, [], counts, name="Live")
+
+
 def test_agreement_depends_on_position_not_value_or_owner_text():
     table = _agreement([[0, 9], [9, 0]]).children[0]
     assert "Model: yes" in str(table.render()) and "Reviewer: no" in str(table.render())

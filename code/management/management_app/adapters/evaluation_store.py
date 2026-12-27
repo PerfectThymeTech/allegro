@@ -6,7 +6,7 @@ becomes the fixed code `unavailable`, so no storage detail reaches a caller.
 
 import asyncio
 from collections import Counter
-from collections.abc import AsyncIterable, Awaitable, Callable, Sequence
+from collections.abc import AsyncIterable, Awaitable, Callable, Mapping, Sequence
 from contextlib import suppress
 from datetime import UTC
 from typing import Annotated, Any, Final, Literal, Protocol, Self
@@ -52,6 +52,17 @@ VERSIONS: Final = (
     "WHERE c.recordType = 'evaluation-version-v1' AND c.itemId = @item"
 )
 
+
+def scenarios_query(versions: int) -> str:
+    """Read the scenarios of this many versions, without the rest of their cases."""
+    identifiers = ", ".join(f"@id{number}" for number in range(versions))
+    return (
+        "SELECT c.itemId, c.version, "
+        "ARRAY(SELECT VALUE s.scenario FROM s IN c.content.cases) AS scenarios FROM c "
+        f"WHERE c.recordType = 'evaluation-version-v1' AND c.id IN ({identifiers})"
+    )
+
+
 ItemId = Annotated[str, StringConstraints(pattern=ITEM_ID)]
 UserId = Annotated[str, StringConstraints(min_length=1, max_length=256)]
 UserName = Annotated[str, StringConstraints(max_length=256)]
@@ -88,6 +99,14 @@ class VersionInfo(_Stored):
     created_at: AwareDatetime
     created_by_name: UserName = Field(repr=False)
     cases: int = Field(ge=0)
+
+
+class CaseScenarios(_Stored):
+    """The scenario of each case in one version."""
+
+    item_id: ItemId
+    version: int = Field(ge=1)
+    scenarios: list[str] = Field(repr=False)
 
 
 class Version(VersionInfo):
@@ -218,6 +237,24 @@ class EvaluationStore:
     async def versions(self, item_id: str) -> list[VersionInfo]:
         async def read() -> list[VersionInfo]:
             return [_parse(VersionInfo, row) async for row in self._query(VERSIONS, item=item_id)]
+
+        return await self._guarded(read)
+
+    async def scenarios(self, versions: Mapping[str, int]) -> dict[str, list[str]]:
+        """The scenario of each case in these versions, by item. A missing version is a fault."""
+        if not versions:
+            return {}
+
+        async def read() -> dict[str, list[str]]:
+            identifiers = {
+                f"id{index}": f"{item_id}-v{number}"
+                for index, (item_id, number) in enumerate(versions.items())
+            }
+            rows = self._query(scenarios_query(len(identifiers)), **identifiers)
+            found = [_parse(CaseScenarios, row) async for row in rows]
+            if {row.item_id: row.version for row in found} != dict(versions):
+                raise ValueError("missing_version")
+            return {row.item_id: row.scenarios for row in found}
 
         return await self._guarded(read)
 
