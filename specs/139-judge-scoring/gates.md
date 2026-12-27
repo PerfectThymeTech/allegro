@@ -3,7 +3,7 @@ feature: 139-judge-scoring
 issue: 139
 awaiting: human
 clarify: in-progress
-clarify_rounds: 0
+clarify_rounds: 1
 plan: pending
 tasks: pending
 analyze: pending
