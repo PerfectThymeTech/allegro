@@ -1,7 +1,7 @@
 ---
 feature: 347-test-lab-revision-choice
 issue: 347
-awaiting: agent
+awaiting: human
 clarify: in-progress
 clarify_rounds: 0
 plan: pending
@@ -43,3 +43,4 @@ as a person's answer or approval.
 ## History
 
 - 2026-12-27 — agent decision (visual): the issue's header image without the buttons of 158 and 160, Revision like Voice, list with own draft, live, then earlier — it is the image the issue supplies and matches 142
+- 2026-12-27 — clarify round 1: 4 question(s) posted as P347-1
