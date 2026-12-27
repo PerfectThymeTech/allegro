@@ -2,7 +2,7 @@
 feature: 460-model-judge-gate
 issue: 460
 awaiting: agent
-clarify: pending
+clarify: passed
 clarify_rounds: 0
 plan: pending
 tasks: pending
@@ -41,3 +41,7 @@ as a person's answer or approval.
 <!-- One bullet per accepted finding: `- <ID> (<SEVERITY>) <summary> — accepted by @user on YYYY-MM-DD: <reason>` -->
 
 ## History
+
+- 2026-12-27 — scope: issue #460 decides it. Track standard: intent and interaction change; no security, privacy, access or data impact.
+- 2026-12-27 — agent decision (visual): existing chips, the note next to Gate in the list and at the top of the judge — issue #460 asks for no new element
+- 2026-12-27 — clarify passed after 0 round(s): issue #460 settles every choice. Two consequences are stated as assumptions instead of questions: the console has no action to copy a judge, so nothing is built for that criterion, and a new simulated caller starts with these judges too, as spec 140 Q4 decided.
