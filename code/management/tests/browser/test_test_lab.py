@@ -2,7 +2,6 @@
 
 import json
 import re
-from contextlib import contextmanager
 
 import pytest
 from playwright.sync_api import Error, expect
@@ -489,7 +488,6 @@ def install_synthetic_microphone(page):
                 media.socket = this;
                 if (value instanceof ArrayBuffer) media.frames++;
                 else media.commands.push(JSON.parse(value).type);
-                if (media.held) return media.held.push(() => send.call(this, value));
             }
             return send.call(this, value);
         };
@@ -508,23 +506,6 @@ def install_synthetic_microphone(page):
             track.stop = () => { stop(); oscillator.stop(); void source.close(); media.stopped++; };
             return destination.stream;
         };
-    }""")
-
-
-@contextmanager
-def empty_socket(page):
-    """Hold outgoing messages, in order, so a real key press meets an empty console socket.
-
-    The page ends a voice test whose microphone is switched with data still queued there: it
-    cannot recall it. A frame leaves every 20 ms, so waiting for an empty queue is not enough.
-    """
-    page.evaluate("media.held = []")
-    page.wait_for_function("media.socket.bufferedAmount === 0")
-    yield
-    page.evaluate("""() => {
-        const held = media.held;
-        media.held = null;
-        for (const deliver of held) deliver();
     }""")
 
 
@@ -1278,9 +1259,8 @@ def test_lab_window_focus_reloads_only_for_another_user(voice_page, lab_host, vo
         page.wait_for_function("media.frames > 0")
         mute = page.locator("#test-mute")
         tab_to(page, mute)
-        with empty_socket(page):
-            page.keyboard.press("Space")
-            expect(mute).to_have_attribute("aria-pressed", "true")
+        page.keyboard.press("Space")
+        expect(mute).to_have_attribute("aria-pressed", "true")
     else:
         expect(thread).to_contain_text("Synthetic shared reply")
     refocus()
@@ -1338,20 +1318,15 @@ def test_lab_voice_controls_are_local_and_playback_stays_paced(voice_page):
     expect(output).to_have_attribute("aria-pressed", "true")
     page.wait_for_function("media.frames > 0 && media.commands.includes('audio.played')")
     assert page.evaluate("media.gain.gain.value === 0 && media.track.enabled")
-    page.wait_for_function("""() => {
-        if (media.socket.bufferedAmount) return false;
-        document.getElementById('test-mute').click();
-        return true;
-    }""")
+    mute.click()
     expect(mute).to_have_attribute("aria-pressed", "true")
     expect(mic).to_have_attribute("aria-pressed", "false")
     assert page.evaluate("!media.track.enabled")
     thread = page.get_by_role("region", name="Conversation")
     thread.dispatch_event("keydown", {"key": " ", "repeat": True})
     expect(mic).to_have_attribute("aria-pressed", "false")
-    with empty_socket(page):
-        thread.press("Space")
-        expect(mic).to_have_attribute("aria-pressed", "true")
+    thread.press("Space")
+    expect(mic).to_have_attribute("aria-pressed", "true")
     expect(mute).to_have_attribute("aria-pressed", "false")
     assert page.evaluate("media.track.enabled && media.gain.gain.value === 0")
     output.press("Space")
@@ -1467,6 +1442,13 @@ def voice_wire(voice_clock):
             },
             unmute() { step.mute(); },
             late(frames) { step.speak(frames, step.before); },
+            discard() { receive('generation.changed', {generation: 2, reason: 'interrupted'}); },
+            async again() {
+                lab.stop();
+                lab.terminal = false; lab.budget.reset(1); lab.socket = wire;
+                lab.snapshot = {status: 'ready', mode: 'speech', sessionId: 'next', generation: 1};
+                await lab.media(lab.epoch, '', '');
+            },
             reply(messages) { while (messages--) lab.command('audio.played', {}); },
             leave(messages) {
                 for (const bytes of wire.waiting.splice(0, messages)) wire.bufferedAmount -= bytes;
@@ -1515,6 +1497,36 @@ def voice_wire(voice_clock):
             [1, 2],
             True,
             id="recorded-after-the-press",
+        ),
+        pytest.param(
+            [
+                *[("speak", 15), ("mute", 1), ("wait", 1000), ("unmute", 1), ("speak", 2)],
+                *[("wait", 960), ("leave", 13), ("wait", 20), ("leave", 4), ("wait", 5000)],
+            ],
+            [*range(1, 18)],
+            True,
+            id="unmuted-within-the-limit",
+        ),
+        pytest.param(
+            [("speak", 3), ("mute", 1), ("wait", 1000), ("unmute", 1), ("mute", 1), ("wait", 1000)],
+            [1, 2, 3, "stop"],
+            False,
+            id="pressed-again-within-the-limit",
+        ),
+        pytest.param(
+            [
+                *[("speak", 15), ("mute", 1), ("discard", 1), ("wait", 1900), ("leave", 13)],
+                *[("reply", 1), ("wait", 5000)],
+            ],
+            [*range(1, 14), "audio.played"],
+            True,
+            id="dropped-by-a-new-generation",
+        ),
+        pytest.param(
+            [("speak", 3), ("mute", 1), ("wait", 1000), ("again", 1), ("speak", 1), ("wait", 5000)],
+            [1, 2, 3, "stop", 1],
+            True,
+            id="next-test-within-the-limit",
         ),
     ],
 )
