@@ -54,6 +54,7 @@ ended before that counts only if the Routing agent said goodbye itself."
   rows of the table.
 - `routes`: name, percent and whether the row is a community, for each row, at most six.
 - `traffic_error`, `routing_error`, `announcement`.
+- The number of the newest load, which stays on the server.
 
 | State | Voice and text | Where calls go |
 | --- | --- | --- |
@@ -62,7 +63,8 @@ ended before that counts only if the Routing agent said goodbye itself."
 | Totals can't be read, or the role is refused | "Traffic data unavailable", **Retry** | "Routing data unavailable", **Retry** |
 | Names can't be read | Ready | "Routing data unavailable", **Retry** |
 
-A result or failure for a range that is no longer selected changes nothing. **Retry** loads all
+Only the newest load writes. A result or failure of an earlier one, for another range or for the
+same, changes nothing. **Retry** loads all
 four cards and first moves focus to its card. If an automatic refresh removes a focused **Retry**,
 its card takes the focus. After a range change or **Retry** the announcement is, for example, "Voice and text:
 peak 101 at 16:00. Where calls go: most to Billing, 41%." It uses the text of the card when there

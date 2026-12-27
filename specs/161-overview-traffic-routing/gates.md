@@ -6,8 +6,8 @@ clarify: passed
 clarify_rounds: 1
 plan: done
 tasks: done
-analyze: pending
-analyze_passes: 0
+analyze: in-progress
+analyze_passes: 1
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -50,3 +50,10 @@ as a person's answer or approval.
 - 2026-12-27 — clarify passed after 1 round(s); fresh scan found no remaining questions. Incomplete reads, renamed communities and a role lost during a read, all named in the same reply, are now explicit in FR-009, FR-004 and FR-011
 - 2026-12-27 — plan done: no additional runtime read, one names lookup per load; security review deferral to #297 proposed for approval
 - 2026-12-27 — tasks done: T001 to T003
+- 2026-12-27 — analyze pass 1 at 4c1c847: 5 findings, F1 to F5, four from an independent review. The review rated F1 and F2 HIGH; both are recorded as MEDIUM because FR-011 and the plan already fix the outcome and only the order of steps and overlapping loads were unspecified. Plan changed, so tasks and analyze reopened
+- 2026-12-27 — agent decision Q2 (F1, MEDIUM, rated HIGH by the review): release the page lock for the lookup, then check the role under the lock right before writing, also after a failed lookup — closes the moment in which a lost role could still get values
+- 2026-12-27 — agent decision Q3 (F2, MEDIUM, rated HIGH by the review): only the newest load writes the new cards — a slow lookup could otherwise overwrite a newer result of the same range
+- 2026-12-27 — agent decision Q4 (F3, MEDIUM): state that each load after a failure reads twice again — failures are not kept, so once per 60 seconds was wrong for them
+- 2026-12-27 — agent decision Q5 (F4, MEDIUM): replace the two existing millisecond waits of the extended journey — the reply for the plan rules them out for browser tests
+- 2026-12-27 — agent decision Q6 (F5, LOW): T002 also adapts the reader in the state tests — the changed return value would otherwise break the quick check
+- 2026-12-27 — tasks rechecked against the changed plan: T001 to T003 keep their IDs and scope

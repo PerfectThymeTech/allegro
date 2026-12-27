@@ -21,7 +21,8 @@ Merge `main` again before the last push.
   shares, the names and the role check per [data-model.md](data-model.md) (FR-002 to
   FR-007, FR-009, FR-011), and compose it for v2 in `management_app/composition.py`. Let
   `read` in `management_app/services/overview_kpis.py` also return the accepted answer of
-  the current period, and adapt its caller. Add the event `overview.traffic` with the
+  the current period, and adapt its caller and the reader in
+  `tests/unit/test_overview_kpis_state.py`. Add the event `overview.traffic` with the
   fields in [data-model.md](data-model.md) to `management_app/observability.py` and
   `docs/runbooks/monitoring.md`. Cover in `tests/unit/test_overview_traffic.py`: the points,
   subtitles and peaks of the three ranges, with empty intervals, one channel only and
@@ -44,13 +45,18 @@ Merge `main` again before the last push.
   `management_app/pages/overview.py` (FR-001, FR-007 to FR-013). Give
   `tests/editor_app.py` channels, communities and a fault for the names. Cover in
   `tests/unit/test_overview_traffic_state.py` a late result and a late failure of the
-  earlier range, also when the range changes during the lookup, a refused user, a failed
-  lookup that leaves the chart, a silent refresh, and that no identifier enters the page
+  earlier range, also when the range changes during the lookup or there and back, overlapping
+  loads of one range where the older one succeeds or fails last, a refused user, a role lost
+  during a lookup that succeeds and one that fails, with Reflex's own background state so that
+  its lock counts, a failed lookup that leaves the chart, a silent refresh, and that no identifier enters the page
   state. Extend the journey in `tests/browser/test_overview_kpis.py`, in both themes: both cards
   in each range, "Show data" by keyboard and still open after a refresh, no value of the
   earlier range while loading, failure and **Retry** with its focus, a screen reader's
-  names for the chart and rows, 320 px, and an unchanged number of runtime reads. New steps wait
-  for what the page shows, never for a number of milliseconds. Describe the cards in
+  names for the chart and rows, 320 px, and an unchanged number of runtime reads. The whole
+  journey waits for what the page shows, never for a number of milliseconds, so replace its
+  two existing waits: compare the reads after the refreshed values show, or wait for the
+  count itself where a failed refresh changes nothing on the page, and prove that a hidden
+  page read nothing by the count after it is visible again. Describe the cards in
   `docs/management-frontend.md`, with one sentence that a conversation handed back and ended
   at routing counts in both rows, and the tests in `docs/testing.md`. Compare the page with
   the issue's images in both themes per [quickstart](quickstart.md).

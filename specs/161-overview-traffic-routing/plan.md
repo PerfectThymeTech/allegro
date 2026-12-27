@@ -42,7 +42,7 @@ lost role, and the existing keyboard journey of #148 in both themes, extended. S
 
 | Read | Today | With this change |
 | --- | --- | --- |
-| Conversation totals from the runtime, per range | 2 (the period and the one before) at most once per 60 seconds, shared by all users | The same 2, for all four cards |
+| Conversation totals from the runtime, per range | 2 (the period and the one before). None while a result is kept, which is 60 seconds and for all users. A failure isn't kept, so each further load after one makes 2 again | The same 2, for all four cards |
 | Published revision for the names | None for these cards | 1 per load or refresh of a page, none when no community received a conversation |
 
 Header, Live now and Service health keep their own reads. While the page stays open and
@@ -59,6 +59,13 @@ visible, one refresh per minute repeats the table above.
   conversation with two channels counts before it can occur.
 - **Names fail alone.** If the published revision can't be read, only **Where calls go** is
   unavailable. The chart waits for the lookup, at most 5 seconds.
+- **Lock, look up, check, write.** The load takes the other state under the page's lock,
+  releases the lock for the lookup so that the range can still change, and takes it again to
+  write. Under that lock it first checks that it is still the newest load, then the role, and
+  only then writes, also when the lookup failed. Without the role both new cards are empty.
+- **Only the newest load writes the new cards.** Each load gets a number. Comparing the range
+  alone would let a slow lookup overwrite a newer result after a change there and back, or
+  after an overlapping refresh.
 - **Values carry their range.** The new cards show values only while the range they belong
   to is selected, so an old value can't appear under a new label even for a moment.
 - **The last tick** shows the start of the last interval, not "now" as in the image, so that
@@ -90,7 +97,7 @@ Evidence: {"track": "high-risk", "reason": "interaction, access", "required": ["
 
 | Risk | Control |
 | --- | --- |
-| A user without a role gets values | The role is checked before the read and again after the lookup; a refusal leaves both cards empty |
+| A user without a role gets values | The role is checked before the read and again right before the values are written, whether the lookup worked or not; a refusal leaves both cards empty |
 | A community that was removed becomes visible | Only names of the published revision are used; everything else is "Other communities" |
 | Identifiers or raw counts reach the browser | Only the texts and numbers in [data-model.md](data-model.md) enter the page state |
 | More load on the runtime | No additional read of the runtime, also after a failure |
