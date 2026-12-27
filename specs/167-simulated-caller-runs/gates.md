@@ -4,8 +4,8 @@ issue: 167
 awaiting: agent
 clarify: passed
 clarify_rounds: 1
-plan: pending
-tasks: pending
+plan: done
+tasks: done
 analyze: pending
 analyze_passes: 0
 accepted_risks: 0
@@ -52,3 +52,6 @@ as a person's answer or approval.
 - 2026-12-27 — agent decision Q7 (out of scope): Try it on the Judges page stays with dataset conversations — the issue doesn't ask for it
 - 2026-12-27 — agent decision (visual): two cards as in the images and the transcript of a failed conversation in a dialog — the reader keeps the place on the page
 - 2026-12-27 — clarify passed after 1 round(s); fresh scan found no remaining questions
+- 2026-12-27 — agent decision Q4 refined while planning (FR-012): it is an error only for judges that apply to callers — otherwise Correct handover, which never applies to them, would turn one broken conversation into Failed. The spec was rescanned; no question remains
+- 2026-12-27 — plan created or updated
+- 2026-12-27 — tasks created or updated

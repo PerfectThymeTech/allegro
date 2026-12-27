@@ -49,7 +49,7 @@ Decided by Copilot under the [standing instruction](https://github.com/PerfectTh
 
 Settled after round 1:
 
-- Q: For which judges does a conversation that broke count as an error? → A: For every judge of its caller, because none could score it (FR-012) (agent decision Q4).
+- Q: For which judges does a conversation that broke count as an error? → A: For every judge of its caller that applies to callers, because none could score it (FR-012) (agent decision Q4).
 - Q: What does **Latest run** show while a new run goes on? → A: The run before it, until the new one has ended. The **Run** card shows the new one (FR-015) (agent decision Q5).
 - Q: Which conversations does "23 of 24 passed" count? → A: All that ended, with errors and those without a verdict. Cancelled ones are named beside it (FR-015, FR-016) (agent decision Q6).
 - Q: Can **Try it** on the Judges page use conversations of callers? → A: No, it stays with dataset conversations, as today (out of scope) (agent decision Q7).
@@ -135,7 +135,7 @@ An editor stops a run that isn't needed any more.
 - **FR-009 Passed judge**: A judge has passed a conversation with **Pass** or a score of 4 or more. **Fail**, a lower score and **Unsure** aren't passed.
 - **FR-010 Passed conversation**: A conversation passes when every judge of its caller that can block a release passed it. A judge that doesn't apply to the conversation isn't counted. When no such judge is left, the conversation has no verdict and is counted separately, never as passed.
 - **FR-011 Errors**: A conversation that broke, or for which a judge that can block has no usable result, is an error, unless another judge that can block failed it. Errors are shown separately and never count as passed.
-- **FR-012 Judges**: Each judge has a row with its pass rate, and its threshold if it can block a release. Other judges are marked as advisory. The rate is the share of passed conversations among those the judge applies to. An error counts as not passed in it, and the number of errors stands beside it. A conversation that broke is an error for every judge of its caller. Cancelled conversations are in no rate.
+- **FR-012 Judges**: Each judge has a row with its pass rate, and its threshold if it can block a release. Other judges are marked as advisory. The rate is the share of passed conversations among those the judge applies to. An error counts as not passed in it, and the number of errors stands beside it. A conversation that broke is an error for every judge of its caller that applies to callers. Cancelled conversations are in no rate.
 - **FR-013 Verdict**: When all scores are there, the run says "Failed" if a judge that can block is below its threshold, otherwise "Passed". When no conversation has a judge that can block, it says "No verdict". A note says that this is only about the callers and the release gate is on the Quality page.
 - **FR-014 Failed conversations**: Up to three are shown with caller, judge and reason, from different callers first, and the number of the others. Each opens the full transcript with the results of all judges.
 - **FR-015 Latest run**: Shows the newest run with callers that has ended: its number, the tested version, the time and how many of the conversations that ended passed. While another run goes on, it stays. Cancelled conversations are named separately. A cancelled or stopped run is marked as such, with its finished results and without "Passed" or "Failed".
