@@ -61,12 +61,15 @@ Checked before and after design; no violation.
 - The fingerprint of a loaded draft comes from the function that `RevisionChoices.draft` uses today. It is
   made callable for a view, so the publish check uses the view that it publishes.
 - For a dataset the run store gets one query. It has the owner rule in it, as the list of runs has.
+- The reader is asked about a version or a dataset only for an editor or a tester, with the check that the
+  Quality page uses. It is asked about a draft only by the draft service, which has checked its owner.
 
 ### The check on publishing
 
 1. `DraftService.publish` checks version, conflicts and confirmations as today.
-2. Only where the gate is required, it asks the reader for the view it is about to publish. The read has the
-   time limit of the other reads of results. A failure is `unavailable`.
+2. Only where the gate is required, it asks the reader for the view it is about to publish. All reads together
+   may take 5 seconds. A failure or a longer read is `unavailable`. The person's rights are checked again
+   after it, as they are today right before the write.
 3. The answer goes to `ConfigurationRepository.publish` beside the approval. This method collects one issue
    for each unmet condition and refuses before it writes anything.
 4. A publish that brings no answer is refused with `quality_needs_draft`: the older pages, the API and the
@@ -84,7 +87,8 @@ handed over as a function that is asked at each use.
 
 ### Releases
 
-`DraftService.review` adds `quality` for the same view it checks. The card shows it as a row. The gate is one
+`DraftService.review` adds `quality` for the same view it checks, with the same limit of 5 seconds. The
+Overview waits 10 seconds for this answer, so a slow result costs neither page the rest of the check. The card shows it as a row. The gate is one
 more reason for the disabled button, after the approval. Where it isn't required, everything but a pass is one
 more warning. `_reset()` also clears `revision`.
 

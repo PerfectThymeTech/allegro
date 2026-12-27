@@ -6,8 +6,8 @@ clarify: passed
 clarify_rounds: 1
 plan: done
 tasks: done
-analyze: pending
-analyze_passes: 0
+analyze: in-progress
+analyze_passes: 1
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -50,3 +50,6 @@ as a person's answer or approval.
 - 2026-12-27 — clarify passed after 1 round(s); fresh scan found no remaining questions
 - 2026-12-27 — plan created or updated
 - 2026-12-27 — tasks created or updated
+- 2026-12-27 — analyze pass 1: 0 CRITICAL, 1 HIGH, 1 MEDIUM, 3 LOW. Settled as agent decisions or by rule, spec unchanged; plan, quickstart and tasks corrected and the tasks checked again against the plan
+- 2026-12-27 — agent decision Q4 (U1, MEDIUM): reading a result for a publish or a check of the draft may take 5 seconds in total, then it counts as not readable — the plan named a limit that doesn't exist, and the Overview gives the whole answer 10 seconds
+- 2026-12-27 — analyze pass 1, no choice in it: C1 HIGH, the notification task cites every constrained field of the data model; U2 LOW, the plan says where the role and the owner are checked before the reader; C2 LOW, the quickstart runs the tests of runs and live composition; C3 LOW, the publish task names the job that runs the Terraform assertion

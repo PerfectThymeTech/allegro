@@ -9,6 +9,7 @@ runtime are stand-ins, so no Azure access and no setting is needed.
 cd code/management
 uv run --locked pytest -q tests/integration/test_quality_gate.py tests/integration/test_quality_runs.py
 uv run --locked pytest -q tests/integration/test_release_approval.py tests/integration/test_judging.py tests/integration/test_audit_privacy.py
+uv run --locked pytest -q tests/integration/test_evaluation_runs.py tests/integration/test_live_composition.py
 uv run --locked pytest -q tests/contract/test_drafts.py tests/contract/test_notifications.py
 uv run --locked pytest -q tests/unit/test_live_settings.py tests/unit/test_run_summary.py tests/unit/test_notifications.py
 uv run --locked pytest -q tests/unit/test_attention.py tests/unit/test_overview_state.py tests/unit/test_datasets_state.py tests/unit/test_release_card_state.py
@@ -27,6 +28,7 @@ uv run --project code/tools --locked python code/tools/scripts/ci.py check
 | No start with the gate but without drafts or without evaluation | FR-011 |
 | One event for each run that ends, only for its starter; none after a cancel or for the callers page | FR-012, FR-013 |
 | Known text is in no log, audit record or event | FR-018, SC-006 |
+| A result that takes longer than 5 seconds counts as not readable, and the rest of the review still comes | FR-009 |
 | The tests of #466 pass unchanged after the move of the reader | FR-002, SC-004 |
 
 ## The keyboard journey
