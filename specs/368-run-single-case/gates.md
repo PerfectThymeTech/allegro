@@ -1,7 +1,7 @@
 ---
 feature: 368-run-single-case
 issue: 368
-awaiting: agent
+awaiting: human
 clarify: in-progress
 clarify_rounds: 0
 plan: pending
@@ -41,3 +41,7 @@ as a person's answer or approval.
 <!-- One bullet per accepted finding: `- <ID> (<SEVERITY>) <summary> — accepted by @user on YYYY-MM-DD: <reason>` -->
 
 ## History
+
+- 2026-12-27 — scope: spec records the issue; full scan of the issue, the spec and the code of #169 found two open decisions
+- 2026-12-27 — agent decision (visual): a small test-icon button in each text case opens the existing conversation dialog, with target, state, answer, conversation and judges from top to bottom — the issue asks for it and gives no image
+- 2026-12-27 — clarify round 1: 2 question(s) posted (P368-C1)
