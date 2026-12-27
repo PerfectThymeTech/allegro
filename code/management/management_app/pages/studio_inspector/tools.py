@@ -9,6 +9,7 @@ from management_app.components.controls import button, chip
 from management_app.components.display import row_group
 from management_app.components.icons import icon, icon_tile
 from management_app.components.states import error_state, inline_notice
+from management_app.pages.studio_inspector.manage_tools import manage_tools
 from management_app.pages.tools import INPUT
 from management_app.state.agent_tools import ADD_BUTTON, ADD_FILTER, CHECKING, PENDING
 from management_app.state.agent_tools import AgentToolsState as Tools
@@ -361,6 +362,7 @@ def tools_tab() -> rx.Component:
                     rx.text("This agent has no tools yet.", color=var("fg-muted")),
                 ),
                 *_add(),
+                manage_tools(),
                 display="grid",
                 grid_template_columns="minmax(0, 1fr)",
                 gap=var("sp-12"),

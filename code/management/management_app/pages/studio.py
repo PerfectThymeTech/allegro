@@ -29,7 +29,7 @@ from management_app.pages.community_agent import (
     publish_actions,
 )
 from management_app.pages.studio_inspector import INSPECTOR_CSS, selected_item
-from management_app.pages.tools import tools
+from management_app.pages.studio_inspector.manage_tools import manage_tools
 from management_app.services import graph_view
 from management_app.state.configuration_editor import ConfigurationEditorState as Editor
 from management_app.state.configuration_editor import node_id
@@ -76,7 +76,6 @@ class StudioState(Editor):
     """
 
     outline_open: bool = False
-    drawer_open: bool = False
 
     @rx.var(cache=False)
     def studio_nodes(self) -> list[dict[str, Any]]:
@@ -117,17 +116,6 @@ class StudioState(Editor):
     def toggle_outline(self) -> None:
         self.outline_open = not self.outline_open
 
-    @rx.event
-    def open_drawer(self) -> None:
-        self.drawer_open = True
-
-    @rx.event
-    def close_drawer(self) -> None:
-        self.drawer_open = False
-
-
-CLOSE_INSPECTOR = [StudioState.close_drawer, Editor.close_community]
-
 
 def _bar(*, personal: bool = False) -> rx.Component:
     return cast(
@@ -142,12 +130,13 @@ def _bar(*, personal: bool = False) -> rx.Component:
                 aria_expanded=StudioState.outline_open,
                 on_click=StudioState.toggle_outline,
             ),
-            rx.button(
-                rx.icon("wrench", size=16),
-                "Tools",
-                variant="outline",
-                class_name="studio-narrow",
-                on_click=StudioState.open_drawer,
+            manage_tools(
+                rx.button(
+                    rx.icon("wrench", size=16),
+                    "Tools",
+                    variant="outline",
+                    class_name="studio-narrow",
+                )
             ),
             rx.cond(Editor.authorized, rx.fragment(add_menu(), add_dialogs())),
             test_agent(),
@@ -164,24 +153,27 @@ def _inspector() -> rx.Component:
             rx.el.header(
                 rx.heading("Inspector", size="3"),
                 rx.cond(
-                    StudioState.drawer_open | (Editor.selection_kind != ""),
+                    Editor.selection_kind != "",
                     rx.icon_button(
                         rx.icon("x", size=16),
                         aria_label="Close inspector",
                         title="Close inspector",
                         variant="ghost",
-                        on_click=CLOSE_INSPECTOR,
+                        on_click=Editor.close_community,
                     ),
                 ),
             ),
             rx.cond(
                 Editor.selection_kind != "",
                 selected_item(),
-                tools(),
+                rx.vstack(
+                    rx.text("Select an agent or a community to edit it.", size="2"),
+                    manage_tools(),
+                ),
             ),
-            open=StudioState.drawer_open | (Editor.selection_kind != ""),
+            open=Editor.selection_kind != "",
             selection=rx.Var.create(f"{Editor.selected_community_id}/{Editor.selected_agent_id}"),
-            on_close=CLOSE_INSPECTOR,
+            on_close=Editor.close_community,
         ),
     )
 

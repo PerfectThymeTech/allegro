@@ -40,7 +40,7 @@ connection is missing.
 
 Independent test: do everything that today's Tools section offers in the dialog.
 
-- [ ] T006 [US4] Move the Tools section into a dialog (FR-009, FR-010, SC-002). First extend the Studio tests: every control of today's section is in the dialog, the tab shows a change made there, the warning stands above the lists, and it opens from the tab, the empty inspector and the narrow **Tools** button and returns the focus; adjust the existing tests that expect the section in the empty inspector and behind the narrow button. Then add `pages/studio_inspector/manage_tools.py`, which shows `tools()` from `pages/tools.py` unchanged, and change `pages/studio.py` by a few lines: no section, a hint when nothing is selected, and the button that opens the dialog.
+- [X] T006 [US4] Move the Tools section into a dialog (FR-009, FR-010, SC-002). First extend the Studio tests: every control of today's section is in the dialog, the tab shows a change made there, the warning stands above the lists, and it opens from the tab, the empty inspector and the narrow **Tools** button and returns the focus; adjust the existing tests that expect the section in the empty inspector and behind the narrow button. Then add `pages/studio_inspector/manage_tools.py`, which shows `tools()` from `pages/tools.py` unchanged, and change `pages/studio.py` by a few lines: no section, a hint when nothing is selected, and the button that opens the dialog.
   Check: the Studio tests, the tests of today's page and `ci.py quick` pass; `pages/tools.py` and the canvas are unchanged.
 
 ## Phase 5: Journey and documentation

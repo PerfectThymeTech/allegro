@@ -109,7 +109,7 @@ def test_delete_asks_first_and_then_closes_the_inspector(studio: Page):
     dialog.get_by_role("button", name="Delete agent", exact=True).click()
     expect(node(studio, "a-agent-peer")).to_have_count(0)
     expect(
-        inspector(studio).get_by_role("heading", name="MCP connections", exact=True)
+        inspector(studio).get_by_role("button", name="Manage tools and connections", exact=True)
     ).to_be_visible()
 
     node(studio, "a-agent-alpha").click()
@@ -238,7 +238,7 @@ def test_deleting_a_community_asks_first_and_closes_the_inspector(studio: Page):
     dialog.get_by_role("button", name="Delete community", exact=True).click()
     expect(node(studio, "c-community-alpha")).to_have_count(0)
     expect(
-        inspector(studio).get_by_role("heading", name="MCP connections", exact=True)
+        inspector(studio).get_by_role("button", name="Manage tools and connections", exact=True)
     ).to_be_visible()
 
 
@@ -396,6 +396,38 @@ def test_adding_a_reviewed_tool_opens_its_row(studio: Page):
     expect(tool_rows(studio)).to_have_count(1)
     expect(tools.get_by_role("checkbox", name="record-1", exact=True)).to_be_checked()
     expect(tools.get_by_role("checkbox", name="record-2", exact=True)).not_to_be_checked()
+
+
+def test_the_dialog_manages_the_tools_and_connections_of_all_agents(studio: Page):
+    manage = inspector(studio).get_by_role(
+        "button", name="Manage tools and connections", exact=True
+    )
+    dialog = studio.get_by_role("dialog", name="Manage tools and connections", exact=True)
+    expect(inspector(studio).get_by_text("Select an agent or a community")).to_be_visible()
+    expect(studio.get_by_test_id("tools-section")).to_have_count(0)
+    manage.click()
+    expect(dialog.get_by_role("note", name="Warning")).to_contain_text("for good")
+    dialog.get_by_role("button", name="Close", exact=True).click()
+    expect(manage).to_be_focused()
+
+    node(studio, "a-agent-alpha").click()
+    tools = open_tab(studio, "Tools")
+    expect(tool_button(studio)).to_contain_text(re.compile("Reviewed$"))
+    manage.click()
+    tool = dialog.get_by_role("group", name="Tool Public lookup", exact=True)
+    expect(tool.get_by_role("button", name="Remove tool", exact=True)).to_be_visible()
+    for name in ("Reviewed MCP connection", "Reviewed tool"):
+        expect(dialog.get_by_label(name, exact=True)).to_be_visible()
+    for name in ("Add MCP connection", "Add tool"):
+        expect(dialog.get_by_role("button", name=name, exact=True)).to_be_visible()
+    connection = dialog.get_by_role("group", name="MCP connection Reviewed connection")
+    connection.get_by_label("Enabled", exact=True).click()
+    expect(connection.get_by_label("Enabled", exact=True)).not_to_be_checked()
+    studio.keyboard.press("Escape")
+    expect(dialog).to_have_count(0)
+    expect(manage).to_be_focused()
+    expect(tools).to_be_visible()
+    expect(tool_button(studio)).to_contain_text(re.compile("Off$"))
 
 
 def test_a_full_agent_says_why_it_gets_no_other_tool(browser: Browser, inspector_host):
