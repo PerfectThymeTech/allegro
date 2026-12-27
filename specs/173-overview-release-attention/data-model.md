@@ -42,5 +42,6 @@ Each check is waiting, answered or failed.
 - If no permitted check has answered, it shows "Checks unavailable" with **Retry** instead.
 - It says "Nothing needs attention." when every permitted check answered without an item, also when
   no check is permitted.
-- A load of the status clears the earlier voice answer. A refresh keeps every earlier answer until
-  the new one arrives.
+- A load of the status, also by **Refresh** in Service health, clears the earlier voice answer and
+  starts its two seconds again. The silent refresh every 60 seconds keeps every earlier answer until
+  the new one arrives or fails, so the two seconds don't apply to it.

@@ -5,7 +5,7 @@ awaiting: agent
 clarify: passed
 clarify_rounds: 1
 plan: done
-tasks: pending
+tasks: done
 analyze: pending
 analyze_passes: 0
 accepted_risks: 0
@@ -52,3 +52,4 @@ as a person's answer or approval.
 - 2026-12-27 — agent decision Q5 (clarify): a check that answers after two seconds still appears — hiding a known problem helps nobody
 - 2026-12-27 — clarify passed: fresh scan of the changed spec found no remaining questions; Q1 settled, Q2-Q5 are agent decisions
 - 2026-12-27 — plan done: plan, research, data model and quickstart; no new endpoint, setting, permission or storage
+- 2026-12-27 — tasks done: three tasks (Release card, Needs attention, keyboard journey)
