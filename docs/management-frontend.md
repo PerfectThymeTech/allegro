@@ -1049,14 +1049,52 @@ One browser engine owns the channel, clock, draft, media and thread. Reflex
 receives only the mode and bounded control metadata. Without a display name
 already authorized for the pinned revision and current agent, the bar,
 bubbles and announcements say “Agent”, never an ID. The server sends the names
-of the running revision's agents to editors only; other testers get none. A name
-that arrives late is added to earlier bubbles, and all names go with the editor
-role. A handover updates **Now with** and turns an unfinished reply's earlier name
+of the running revision's agents and tools to editors only; other testers get none. A
+name that arrives late is added to earlier bubbles and chips, and all names go with the
+editor role. A handover updates **Now with** and turns an unfinished reply's earlier name
 neutral, without a handover row. The streaming region is not live; a separate
 polite region announces each completed turn once. For example, “Your balance”
 at 0 ms and “is zero” at 500 ms produce one announcement at 1500 ms unless
 the speaker changes or the session ends sooner. Later words start a new row.
 This display rule does not imply recognition finality or consent.
+
+Every ended turn shows its `turn.timing` event as a row of chips below the caller's
+message: each handover, each tool call with its duration, then “Reply in 0.9 s” for text or
+“Audible 1.6 s” for voice. A refused handover and a failed tool call say so in words.
+Voice counts from the end of the caller's sentence to the first audio of the answer;
+above the target in `targets.py` (2.0 seconds) the chip changes color and says so.
+“About” marks an estimated time, and “Interrupted” an answer the caller cut off before
+it started. The browser measures nothing: `components/lab_turns_js.py` only matches an
+event to its turn and keeps it as long as the conversation. A text event names its
+reply and can come late. The greeting that opens a text session is no turn: messages sent
+before it is complete keep waiting for their own answers. A voice event belongs to the
+newest turn, unless that has already ended, and ends the caller's message, so words that
+follow start a new one. A turn that failed, or whose numbers contradict each other, has
+no chips. Without a name, an agent reads “Agent” and a tool “Tool”. The chips are ordinary
+text outside the announcements, so they don't interrupt a reply being read. See the
+[measured moments](conversation-endpoints.md#turn-timing) for what the numbers mean.
+
+Console v2 asks for the timing in every test, so it needs a runtime that knows the
+`turnTiming` setting (#125). An older runtime refuses the test with
+`settings_not_supported`. Deploy the runtime before switching v2 on, and switch v2 off
+before going back to an older runtime.
+
+The **Trace** tab is `components/lab_trace.py`, filled by `components/lab_trace_js.py` in
+the browser. It shows the last ended turn: text or voice, the agents it passed through,
+each step with its duration, start and bar, and the total. A turn that went to the agents
+also shows the time and model steps used with the limits from the event. A voice turn
+splits the time to first audio into “End of turn”, “Agents” and “Speech starts”. An
+interrupted turn has no total and no split. The tab keeps the turn before until the
+newest one has ended, and says when a turn has no timing. The script copies the shared
+charts and changes only their text, order and widths, so no timing reaches Reflex state,
+storage or logs. The [sequence of a turn](conversation-endpoints.md#turn-timing) shows
+where the event comes from.
+
+Every ended turn, also one without timing, has a **Show trace** button below the caller's
+message. It opens the tab with that turn, and the conversation marks the turn with a
+color and the word “Selected”. The focus stays on the button. New turns don't change the
+selection. **Show last turn** returns to the last ended turn and moves the focus to the
+tab's heading. Clearing the conversation also clears the selection.
 
 Normal service endings keep the goodbye and reason. Departure, hidden pages,
 loss of authorization and replacement purge even ended views, announcements

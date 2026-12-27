@@ -1,7 +1,13 @@
 """Browser-only bindings of the Console v2 Test Lab page around the shared audio engine."""
 
+from management_app.components.lab_trace_js import TRACE_CODE
+from management_app.components.lab_turns_js import TURNS_CODE
+
 # Reflex emits child component code before its parent's engine declaration.
-LAB_CODE = r"""
+LAB_CODE = (
+    TURNS_CODE
+    + TRACE_CODE
+    + r"""
 const createLabBudget = () => new class extends CallerAudioBudget {
     peaks = {user: [], assistant: []};
 
@@ -33,23 +39,27 @@ const createLabBudget = () => new class extends CallerAudioBudget {
 // Display names come only from data the caller is already authorized to see,
 // pinned to one revision. Without a name, the label stays neutral.
 const labNames = authorized => {
-    const names = new Map();
     const revision = typeof authorized?.revisionId === "string" ? authorized.revisionId : null;
-    const agents = authorized?.agents;
-    if (revision && agents && typeof agents === "object" && !Array.isArray(agents))
-        for (const [agent, value] of Object.entries(agents)) {
-            const name = typeof value === "string" ? value.trim() : "";
-            const length = [...name].length;
-            if (length && length <= 128 && name !== agent && name !== revision &&
-                !/[\p{C}\p{Zl}\p{Zp}]/u.test(name)) names.set(agent, name);
-        }
-    return {revision, names};
+    const known = named => {
+        const names = new Map();
+        if (revision && named && typeof named === "object" && !Array.isArray(named))
+            for (const [id, value] of Object.entries(named)) {
+                const name = typeof value === "string" ? value.trim() : "";
+                const length = [...name].length;
+                if (length && length <= 128 && name !== id && name !== revision &&
+                    !/[\p{C}\p{Zl}\p{Zp}]/u.test(name)) names.set(id, name);
+            }
+        return names;
+    };
+    return {revision, agents: known(authorized?.agents), tools: known(authorized?.tools)};
 };
 
 const createLabEngine = (events, authorized = null) =>
     new class CallerLabEngine extends CallerTestEngine {
     budget = createLabBudget();
     attribution = labNames(authorized);
+    turns = new LabTurns(this);
+    trace = new LabTrace(this);
 
     canStart() {
         return !this.detached && !this.departed && this.terminal && (!this.snapshot.status ||
@@ -165,8 +175,13 @@ const createLabEngine = (events, authorized = null) =>
     }
 
     label(agent = this.snapshot.agentId) {
-        const {revision, names} = this.attribution;
-        return revision === this.snapshot.revisionId && names.get(agent) || "Agent";
+        const {revision, agents} = this.attribution;
+        return revision === this.snapshot.revisionId && agents.get(agent) || "Agent";
+    }
+
+    tool(id) {
+        const {revision, tools} = this.attribution;
+        return revision === this.snapshot.revisionId && tools.get(id) || "Tool";
     }
 
     // Names can arrive after the first reply, and leave with the editor role.
@@ -175,7 +190,8 @@ const createLabEngine = (events, authorized = null) =>
         for (const turn of this.element("messages")?.querySelectorAll(
             'article[data-turn="assistant"]') || []) this.title(turn, this.label(turn.agent));
         this.write("agent-label", this.label());
-        if (!this.attribution.names.size) this.element("completion")?.replaceChildren();
+        this.turns.rename();
+        if (!this.attribution.agents.size) this.element("completion")?.replaceChildren();
     }
 
     // Admission and handover re-evaluate the name. An unfinished reply may
@@ -244,6 +260,7 @@ const createLabEngine = (events, authorized = null) =>
         // waiting for a normal End receipt; failure or departure always purges.
         if (this.keepThread) return;
         this.discardVoice();
+        this.turns.clear();
         super.purge();
         clearInterval(this.elapsedTimer);
         this.admittedAt = null;
@@ -374,8 +391,14 @@ const createLabEngine = (events, authorized = null) =>
             const body = this.fragmentRow ||
                 (identifier ? this.reply.get(identifier) : thread.lastElementChild);
             if (body.parentElement === thread) this.bubble(body, speaker);
-            if (voice) this.openVoice = {...this.openVoice, speaker, body, deadline: now + 1000};
-            else if (speaker === "user") this.announce(body);
+            if (voice) {
+                this.openVoice = {...this.openVoice, speaker, body, deadline: now + 1000};
+                if (speaker === "user") this.turns.heard(body.closest("article"));
+                else this.turns.spoken();
+            } else if (speaker === "user") {
+                this.announce(body);
+                this.turns.asked(body.closest("article"));
+            } else this.turns.answered(identifier);
         });
     }
 
@@ -394,7 +417,14 @@ const createLabEngine = (events, authorized = null) =>
         }
         // Only validated text.completed events enter the two-entry formatting cache.
         for (const body of this.completed.values()) this.announce(body);
+        // The shared engine also counts the greeting as the answer to a waiting message.
+        if (this.mode !== "text" || this.terminal) return;
+        const {type, generation} = JSON.parse(raw);
+        if (["text.completed", "error"].includes(type) &&
+            generation === this.snapshot.generation) this.turns.ended();
     }
+
+    timing(timing) { this.turns.receive(timing); }
 
     format(body, tree) {
         this.renderThread(() => {
@@ -423,7 +453,7 @@ const createLabEngine = (events, authorized = null) =>
             code === "stopped") code = this.snapshot.code;
         this.keepThread = !this.departed && cleanupStatus === "complete" &&
             !!this.snapshot.sessionId && (code === "stopped" || !!SERVER_ENDS[code]);
-        if (this.keepThread) this.closeVoice();
+        if (this.keepThread) { this.closeVoice(); this.turns.close(); }
         else this.purge();
         const rowsBeforeEnd = this.rowCount;
         super.finish(code, cleanupStatus);
@@ -614,3 +644,4 @@ function CallerLabAudio({authorized, voice, restarts, names, onBegin, onControl}
     return null;
 }
 """
+)
