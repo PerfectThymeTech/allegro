@@ -22,8 +22,7 @@ below behaves as described.
   Adjust the browser tests that find a table's region by a name that is no longer unique.
   Check: `uv run --no-sync python -m pytest -q tests/unit/test_conversations_state.py
   tests/unit/test_display.py tests/browser/test_conversations.py
-  tests/browser/test_display.py tests/browser/test_releases.py tests/browser/test_judges.py
-  tests/browser/test_datasets.py` passes; the new cases fail before the change.
+  tests/browser/test_display.py tests/browser/test_datasets.py` passes; the new cases fail before the change.
 
 ## Phase 2: US1 — See what happened (P1)
 
@@ -32,8 +31,8 @@ timing, a running one and one that was cut off show the timeline of their record
 
 - [ ] T002 [US1] Add `management_app/state/conversation_timeline.py`, which turns a record
   and names into `data-model.md` `Panel.Start and length`, `Panel.Channel`,
-  `Panel.p50, p95`, `Panel.Interrupts, Tools` and `Panel.Entries`, with `Entry.Title`,
-  `Entry.Detail` and `Entry.Tone` for each event (FR-002 to FR-008). Add `detail` to the
+  `Panel.p50, p95`, `Panel.Interrupts, Tools` and `Panel.Entries`, with `Entry.Time`,
+  `Entry.Title`, `Entry.Detail` and `Entry.Tone` for each event (FR-002 to FR-008). Add `detail` to the
   service in `management_app/state/conversations.py`: role check, one record, community,
   agent and tool names of its starting revision, and a result for a record that is gone
   (FR-008, FR-010, FR-012). Add the `conversations.detail` event of `data-model.md` to
@@ -43,13 +42,14 @@ timing, a running one and one that was cut off show the timeline of their record
   [research](research.md#what-the-tests-prove). Cover in
   `tests/unit/test_conversations_state.py`: editor, tester and no role, a record that is
   gone, a failed read, that the result holds only what the panel shows, and no id in the
-  logs.
+  logs. Extend the synthetic records in `tests/conversation_records.py` for this.
   Check: `uv run --no-sync python -m pytest -q tests/unit/test_conversation_timeline.py
   tests/unit/test_conversations_state.py tests/unit/test_observability.py` passes; the new
   cases fail before the change.
 - [ ] T003 [US1] Add the selection and its read in `management_app/state/conversation_panel.py`
   and the drawing in `management_app/components/conversation_panel.py`, per
-  [Reads](plan.md#reads) and `data-model.md` *Panel state* (FR-001, FR-002, FR-010 to FR-012,
+  [Layout and Accessible use](plan.md#technical-context), [Reads](plan.md#reads) and
+  `data-model.md` *Panel state* (FR-001, FR-002, FR-010 to FR-012,
   FR-014). In `management_app/state/conversations.py` keep the ids of the shown rows on the
   server and mark the selection again after a load. In `management_app/pages/conversations.py`
   make the rows selectable, place the panel and drop the tab stop of the agents' list. Add
@@ -58,8 +58,7 @@ timing, a running one and one that was cut off show the timeline of their record
   that a filter removes and one that stays, **Retry**, reading a selected row again, a
   position that isn't in the table, a role lost between two reads, and that the browser state
   holds only what the panel shows and the selected id. Update
-  `tests/browser/test_conversations.py` and the synthetic records in `tests/editor_app.py`
-  and `tests/conversation_records.py`. Describe the panel in `docs/management-frontend.md`,
+  `tests/browser/test_conversations.py` and the synthetic records in `tests/editor_app.py`. Describe the panel in `docs/management-frontend.md`,
   and what testers newly see with its control in `docs/security.md`.
   Check: `uv run --no-sync python -m pytest -q tests/unit/test_conversations_state.py
   tests/browser/test_conversations.py tests/browser/test_display.py` and `ci.py quick` and
@@ -76,7 +75,7 @@ Independent test: the id is copied and confirmed, or shown if the browser refuse
   `management_app/state/conversation_panel.py` (FR-009, FR-010). Extend
   `tests/browser/test_conversations.py` to one keyboard journey in both themes with axe:
   select a row, keep the focus in the table, read the timeline as an ordered list, hear the
-  selection once, **Retry** after a failed read, a record that is gone, and **Copy id**
+  selection once, **Retry** after a failed read with the focus in the panel, a record that is gone, and **Copy id**
   allowed and refused, with the panel after the table and no overflow of the page at 320 px
   (FR-001, FR-010, FR-014). The tests wait for what the page shows, never for a time.
   Complete `docs/management-frontend.md` and `docs/testing.md`. Compare the page with the

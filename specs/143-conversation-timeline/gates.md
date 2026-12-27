@@ -6,8 +6,8 @@ clarify: passed
 clarify_rounds: 2
 plan: done
 tasks: done
-analyze: pending
-analyze_passes: 0
+analyze: in-progress
+analyze_passes: 1
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -53,3 +53,7 @@ as a person's answer or approval.
 - 2026-12-27 — clarify round 2: fresh scan after the answers and agent decisions Q5 to Q7 found nothing left to ask
 - 2026-12-27 — plan created: server-side entries from one record read, two state files and one drawing file, three small fixes from the review of #366
 - 2026-12-27 — tasks created: four, one commit each
+- 2026-12-27 — analyze pass 1 at 2fe248a: 3 MEDIUM and 3 LOW findings, no CRITICAL or HIGH. F5 (T002 didn't cite Entry.Time) is LOW, because the task cites FR-003, which sets the format of the times
+- 2026-12-27 — agent decision Q8 (F2, MEDIUM): after Retry the focus moves to the panel - the button disappears, so the focus would be lost
+- 2026-12-27 — agent decision Q9 (F3, MEDIUM): a record that is gone is announced like a failed read - the focus stays in the table, so a screen reader user wouldn't notice it
+- 2026-12-27 — agent decision Q10 (F1, MEDIUM; F4 to F6, LOW): correct four mistakes in plan and tasks - besides Conversations only Datasets uses the shared table, T002 needs the synthetic records, and two references were missing

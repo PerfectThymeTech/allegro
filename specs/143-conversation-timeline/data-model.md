@@ -17,7 +17,7 @@ conversation.
 
 ## Entry
 
-An entry has a time, a title, a detail and a tone (normal, warning or error).
+An entry has a Time, a Title, a Detail and a Tone (normal, warning or error).
 
 | Event | Title | Detail | Tone |
 | --- | --- | --- | --- |

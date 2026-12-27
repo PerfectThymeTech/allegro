@@ -21,6 +21,5 @@ uv run --no-sync python -m pytest -q tests/browser/test_conversations.py
 - Page: one keyboard journey through the table, the panel and **Copy id**, allowed and
   refused, in both themes. At 320 px the last column can be reached with the keyboard.
 
-Compare the page with the issue's images in both themes and on a narrow screen. Releases,
-Judges and Datasets use the same table, so their browser tests must pass too. CI runs the
-full suites.
+Compare the page with the issue's images in both themes and on a narrow screen. Datasets
+uses the same table, so its browser tests must pass too. CI runs the full suites.

@@ -35,8 +35,9 @@ the channel, the four values, the timeline from top to bottom, **Copy id**.
 Accessible use: the shared table becomes a grid with its existing arrow keys, Enter and
 Space, so it is one tab stop, plus one for its named scroll area. The grid already says
 "Row 3 selected"; that is the one announcement. The panel therefore has no live text for
-loading or for its content, only an alert for a failure and a status for the copy. The
-timeline is an ordered list. Refused, failed and denied events say so in their text, and
+loading or for its content, only an alert for a failed read or a record that is gone, and
+a status for the copy. After **Retry** the focus moves to the panel, because the button
+disappears. The timeline is an ordered list. Refused, failed and denied events say so in their text, and
 the color only repeats it. The timeline's scroll area has a name and can be focused.
 
 Checks: `ci.py quick`, `check` and `test` from `code/tools/scripts` with Ruff, mypy and
@@ -67,7 +68,7 @@ in both themes with axe. The cases are the risks named in
   the tab lives and is never given to another one. An agent or tool that was picked and
   that only an older revision has stays as the filter but isn't suggested.
 - **Scroll area**: the shared table's scroll area gets a name and a tab stop, as in
-  `components/charts.py`. This also applies to Releases, Judges and Datasets.
+  `components/charts.py`. Datasets uses the same table and gets it too.
 
 ## Access change
 
@@ -75,7 +76,7 @@ Impact: in the v2 shell, testers newly see the single events of a conversation w
 times, community, agent and tool names, and the id of the conversation they selected.
 What was said, tool arguments and results, tool actions, error codes and who called or
 tested stay closed to them. No role, endpoint or contract changes. Keyboard users get one
-more tab stop at each shared table.
+more tab stop at the tables of Conversations and Datasets.
 
 | Threat or failure | Control |
 | --- | --- |
