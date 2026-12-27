@@ -2,11 +2,17 @@
 feature: 145-import-text-cases
 gate: analyze
 round: 3
-status: open
+status: answered
 presentation_id: P145A3
 ---
 
-# Open question: analyze pass 3
+# Answered: analyze pass 3
+
+**Q8: A**, from [this comment](https://github.com/PerfectThymeTech/allegro/pull/422#issuecomment-8111062723).
+Decided by Copilot under the standing instruction in
+[#176](https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685), not by
+@marvinbuss personally. The guard logs only a fixed code, and one test covers all registered
+events.
 
 **Presentation ID: `P145A3`**
 

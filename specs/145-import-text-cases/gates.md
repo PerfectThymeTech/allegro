@@ -1,7 +1,7 @@
 ---
 feature: 145-import-text-cases
 issue: 145
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 1
 plan: done
@@ -63,3 +63,7 @@ as a person's answer or approval.
 - 2026-12-27 — agent decision Q9 (S1, MEDIUM): the check measures the whole stored version — otherwise it could call cases ready that saving refuses (999,900 bytes of cases were 1,000,206 bytes stored)
 - 2026-12-27 — analyze pass 3 at a69a4a0: S1 is fixed; U1 (HIGH, reappeared) is the only finding; 13 of 13 requirements have a task, 4 tasks in 2 phases, no size limit exceeded
 - 2026-12-27 — analyze pass 3: 1 finding(s) posted as questions (Q8, presentation P145A3); it supersedes agent decision Q6
+- 2026-12-27 — resumed: scope compared with issue #145, #176, the answers on the pull request and the full diff; unchanged. The merged main brings only tooling changes
+- 2026-12-27 — analyze pass 3: Q8 answered with A (P145A3, https://github.com/PerfectThymeTech/allegro/pull/422#issuecomment-8111062723; decided by Copilot under the standing instruction in #176, not personally by @marvinbuss): the guard refuses unknown event names and malformed values, logs only a fixed code, one test over all registered events, no list to maintain
+- 2026-12-27 — plan changed for Q8 (guard check in reflex_security.py); tasks, analyze and approval reset
+- 2026-12-27 — tasks updated for Q8 (T002)

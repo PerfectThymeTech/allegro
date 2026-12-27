@@ -28,6 +28,7 @@ new way in. Reflex's upload route, a single large message and a new endpoint wer
 | --- | --- | --- |
 | Connect | Origin and session cookie | `test_reflex_guard_strips_credentials_and_denies_cross_actor_state_reuse` (exists) |
 | Every piece arrives | Session and owner of the connection | `test_actual_reflex_namespace_redacts_headers_before_enqueue_and_rechecks_revocation` (exists) |
+| Before Reflex sees a piece | A known event name and values of the right type | `test_the_guard_accepts_every_registered_event_and_no_other` (new) |
 | Before a piece is decoded | Editor role, evaluation setting, order and size | `test_only_an_editors_pieces_are_decoded` (new) |
 | Before saving | Editor role again, all rules of saving | `test_an_import_by_someone_who_lost_the_role_saves_nothing` (new) |
 | Reflex's upload route | Stays blocked with 403 | `test_protected_reflex_boundary_denies_uploads_without_dispatching` (exists) |
@@ -61,6 +62,12 @@ Accessible use: Native file field and link with labels, in tab order. Checking a
 are announced as a status, and a refused file is an alert. Problems and warnings are lists with
 a heading each, so they don't depend on color. Focus returns to **Import** when the dialog closes.
 
+The guard: `reflex_security.py` gets one check that refuses an event before Reflex sees it. It
+looks the name up in Reflex's own registry and tries the arguments as Reflex would, so there is
+no list to maintain. A refusal logs only the code `reflex_event_refused`. If the first event of a
+new connection is unknown, the guard drops only that event and still lets the page connect,
+because Reflex then tells a page from before an update to reload.
+
 1. `services/evaluation.py`: `check()` applies what `save()` applies before it reads or writes:
    editor, format, secrets and size. The size is that of the whole stored version, not only
    of its cases. Both use the same private function.
@@ -74,33 +81,39 @@ a heading each, so they don't depend on color. Focus returns to **Import** when 
 5. `state/datasets.py` and `pages/datasets.py`: a few lines each. Import is one more `dialog`
    value, so saving, conflicts, unclear saves and the message stay in one place. #318 changes
    these files next.
-6. Docs: `configuration-guide.md`, `management-frontend.md` and `testing.md`. No diagram.
+6. `reflex_security.py`: the guard's check, for every event of the app.
+7. Docs: `configuration-guide.md`, `management-frontend.md`, `security.md` and `testing.md`. No
+   diagram.
 
 The import saves exactly the content that was checked. After an unclear save, the same content
 is sent again and compared with the stored version as in #130, so it never adds two versions.
 Merge `main` before the first code change and before the last push.
 
 Checks: `pytest` for the module, the service and the state with the existing test doubles; the
-existing Playwright setup with axe and contrast checks for one keyboard journey; Ruff, mypy and
-docs checks through `ci.py quick` and `ci.py check`; CI runs the full suites and CodeQL.
+existing Playwright setup with axe and contrast checks for one keyboard journey; the browser
+tests of the frame and the Test Lab for the guard; Ruff, mypy and docs checks through
+`ci.py quick` and `ci.py check`; CI runs the full suites and CodeQL.
 
 ## Risk
 
 Impact: Only someone with an editor's session can send a file, and nobody can while the
-evaluation setting is off. The table lists what can go wrong.
+evaluation setting is off. The guard's check is the one part that works for every signed-in
+person from the merge on. The table lists what can go wrong.
 
 | Risk | Answer |
 | --- | --- |
 | A file built to stall or crash the app | Limits on size and number of cases before parsing; deep nesting, huge numbers and broken text are problems of one line; the check runs in a thread. Checking 200 cases of 4,000 characters took less than 0.1 s |
 | A tester or an ended session sends pieces | Refused before decoding, on every piece |
-| Text leaks through messages or logs | Messages name line, field and reason only. Nothing from the file is logged. |
+| Text leaks through messages or logs | Messages name line, field and reason only. Nothing from the file is logged, and the guard refuses events that Reflex would log with their values |
+| The guard refuses an event the app needs | One test sends every registered event through it, and the browser tests of the frame and the Test Lab cover loading, theme and browser storage. A new one there drops the connection. A unit test covers a page from before an update |
 | Real personal data is imported | The dialog and the docs forbid it. #273 owns the reviews of the evaluation setting |
 | A partial or double import | One save with one expected version, and the comparison after an unclear save |
 
 It adds no notable cost: a check reads the latest version of one dataset, and an import writes
 the same documents as adding one case.
 
-Rollout: Nothing changes for users on merge. The page needs the v2 shell (#297) and the
+Rollout: Nothing changes for users on merge, because the guard refuses only events that no page
+of the app sends. The page needs the v2 shell (#297) and the
 evaluation setting (#273), and no environment sets either. The existing tests in
 [quickstart](quickstart.md#stays-off) prove this before merge.
 
@@ -111,13 +124,18 @@ no text.
 Recovery: Revert the pull request. Nothing needs a migration, because imported cases are
 ordinary cases in ordinary versions. A wrong import is undone by removing its cases, and the
 earlier version stays readable.
+After going back to a version without the import, a page that is still sending a file sends
+events that version doesn't know, and Reflex logs them with their text. So revert only while the
+evaluation setting is off, or switch it off first.
 
 ## Review deferral
 
 Constitution X lets a person defer the independent security review of the design. The approval
 asks for it.
 
-- **Why it's safe**: no environment can reach the import, and it can be reverted.
+- **Why it's safe**: no environment can reach the import, and it can be reverted. The guard's
+  check does work from the merge on, but it only refuses more than today, and the reviews of
+  this pull request cover it.
 - **Owner and time**: the security owner, in #273, before the evaluation setting is first
   switched on.
 - **Not deferred**: the code and spec reviews of this pull request, and CodeQL.
@@ -128,5 +146,6 @@ Before and after design: no violations. Existing host, identity, store and role 
 IV). The file is untrusted, limited and never stored or logged (II, VII, XV). Parsing runs off
 the event loop (V). No infrastructure change (VIII). Tests come first (IX), docs change with
 the code (III), and the dialog meets WCAG 2.2 AA (XVII). The new modules are the ones the issue
-asks for (XVI). Merging activates nothing, and only a person may defer the review (X). A person
+asks for (XVI). Merging activates only the stricter
+guard, and only a person may defer the review (X). A person
 approves before code (XI). Shared assets stay unchanged (XIII).
