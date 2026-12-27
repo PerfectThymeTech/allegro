@@ -418,7 +418,7 @@ def test_candidate_reauthentication_preserves_same_user_draft(browser: Browser, 
     )
     answer_identity_provider(context, candidate_host, "frame-one:editor+tester")
     try:
-        page.get_by_role("button", name="Outline", exact=True).click()
+        page.get_by_role("button", name="Show outline", exact=True).click()
         draft_outline(page, "alpha").click()
         page.get_by_role("tabpanel", name="Settings", exact=True).get_by_label(
             "Name", exact=True
@@ -426,6 +426,8 @@ def test_candidate_reauthentication_preserves_same_user_draft(browser: Browser, 
         expect(page.get_by_test_id("editor-status")).to_have_text("Unsaved")
         with page.expect_request("**/auth/callback"):
             page.get_by_role("button", name="Stay signed in").click()
+        # The outline starts closed on every visit; the draft is what has to be kept.
+        page.get_by_role("button", name="Show outline", exact=True).click()
         expect(draft_outline(page, "Studio draft")).to_be_visible()
         expect(page.get_by_test_id("session-warning")).to_have_count(0)
         assert urlsplit(page.url).path.rstrip("/") == "/studio"

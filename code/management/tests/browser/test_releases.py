@@ -153,7 +153,7 @@ def test_selecting_a_revision_shows_what_it_changed(browser: Browser, releases_h
 
 
 def tab_to(page: Page, target) -> None:
-    for _ in range(60):
+    for _ in range(90):
         if target.evaluate("element => element === document.activeElement"):
             return
         page.keyboard.press("Tab")

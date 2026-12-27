@@ -382,8 +382,8 @@ is never replaced silently, and **Reload** is your choice.
 
 In the [Console v2 candidate](management-frontend.md#console-v2-candidate) the same editor is
 **Agent Studio** (`/studio`). Its settings open in the inspector beside the canvas instead of under
-the graph, **Outline** opens the list of communities and agents, and the Tools section shows when
-nothing is selected. **Add** opens a menu for a community, agent, handover, community connection or
+the graph, **Show outline** in the toolbar of the canvas opens the list of communities and agents,
+and the Tools section shows when nothing is selected. **Add** opens a menu for a community, agent, handover, community connection or
 Routing link. An agent or a connection starts at the selected community and a handover at the
 selected agent; an entry that can't be used now says why and keeps the menu open. A bar below the canvas lists the problems
 of the draft, the ones that block publishing first. **Open** selects a community to correct;
@@ -393,6 +393,24 @@ in the draft only. All rules above apply unchanged. **Test agent** opens the
 the draft. The browser first warns about unsaved changes. Without the tester role the button is
 unavailable and says so. See
 [Agent Studio canvas](management-frontend.md#agent-studio-canvas-v2) for its symbols and lines.
+
+**View** next to the title changes only what you see. **Voice** and **Text** highlight the agents
+with a voice or text addition and fade the others. A faded agent still works in both channels.
+The toolbar at the bottom left zooms, and **Fit to screen** shows everything. While the canvas has
+the focus, these keys work too:
+
+| Key | Action |
+|------|------|
+| `+` or `-` | Zoom in or out by 10 percentage points, between 20 and 200 percent |
+| `0` | Go to 100 percent |
+| `F` | Fit everything to the screen |
+
+The minimap at the bottom right shows all communities and the part you see. Click or drag in it to
+jump to another part. Dashed means unreachable, dotted invalid and a thick outline selected. A small
+canvas doesn't show it.
+
+When you come back in the same browser, view, zoom and position are as you left them. Another browser
+or another user starts with everything on the screen.
 
 ### Inspector (console v2)
 
