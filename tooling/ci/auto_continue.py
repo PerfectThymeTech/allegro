@@ -343,12 +343,28 @@ def pr_comments(repo: str, number: int) -> list[dict]:
     return [c for page in gh_pages(f"repos/{repo}/issues/{number}/comments?per_page=100") for c in page]
 
 
-def ledger_dir(repo: str, number: int) -> str:
+def ledger_dir(repo: str, pr: dict) -> str:
     """The pull request's one feature directory (the gates.md it adds or changes), or ''."""
-    files = [f.get("filename") or "" for page in gh_pages(f"repos/{repo}/pulls/{number}/files?per_page=100")
-             for f in page]
-    dirs = sorted({str(Path(name).parent.as_posix()) for name in files if LEDGER_PATH_RE.match(name)})
-    return dirs[0] if len(dirs) == 1 else ""
+    def ledgers(files: list[dict]) -> set[str]:
+        return {Path(f["filename"]).parent.as_posix() for f in files if LEDGER_PATH_RE.match(f.get("filename") or "")}
+
+    dirs = ledgers([f for page in gh_pages(f"repos/{repo}/pulls/{pr['number']}/files?per_page=100") for f in page])
+    if dirs:
+        # GitHub lists the files since the base it stored at the last push. Leave out what the base branch has by now.
+        head = pr["head"]["sha"]
+        path = f"repos/{repo}/compare/{quote(pr['base']['ref'], safe='')}...{head}?per_page=1"
+        comparison = json.loads(gh_text(["api", path]))
+        files = comparison["files"]
+        changed = ledgers(files)
+        # per_page limits commits; the first page carries at most 300 files for the whole comparison.
+        if len(files) == 300:
+            merge_base = comparison["merge_base_commit"]["sha"]
+            for directory in sorted(dirs - changed):
+                ledger = f"{directory}/gates.md"
+                if read_file(repo, ledger, merge_base) != read_file(repo, ledger, head):
+                    changed.add(directory)
+        dirs &= changed
+    return dirs.pop() if len(dirs) == 1 else ""
 
 
 def read_file(repo: str, path: str, ref: str) -> str:
@@ -406,7 +422,7 @@ def assess(repo: str, pr: dict, trusted: Callable[[dict], bool], now: datetime) 
     if reason := pr_skip_reason(repo, pr):
         return skip(reason)
     number = int(pr["number"])
-    directory = ledger_dir(repo, number)
+    directory = ledger_dir(repo, pr)
     if not directory:
         return skip("no single feature ledger in the pull request")
     ledger = read_ledger(repo, directory, pr["head"]["sha"])
