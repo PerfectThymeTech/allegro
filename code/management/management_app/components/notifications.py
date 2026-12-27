@@ -19,7 +19,7 @@ from management_app.state.notifications import NotificationsState
 from management_app.theme import NARROW_BREAKPOINT_PX, var
 
 CHECK_SECONDS = 15
-ROW_ICONS: tuple[IconName, ...] = ("i-release",)
+ROW_ICONS: tuple[IconName, ...] = ("i-release", "i-quality")
 
 BELL_CODE = """
 function CallerNotificationBell({unread, symbol, onAsk, children}) {

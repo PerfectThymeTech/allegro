@@ -10,6 +10,7 @@ from typing import Literal
 from management_app.models.evaluation_runs import Run
 from management_app.services.evaluation import Actor
 from management_app.services.evaluation_runs import EvaluationRuns
+from management_app.services.notifications import Sender, send_quality_run
 from management_app.services.run_reading import Latest, latest_of
 
 QualityState = Literal[
@@ -102,6 +103,12 @@ async def _result(
     if newest is None:
         return QualityResult()
     return QualityResult(await latest_of(runs, newest, known), outdated)
+
+
+async def tell_starter(sender: Sender, runs: EvaluationRuns, run: Run) -> None:
+    """Send the result of a run that has all its scores, or why it stopped."""
+    outcome = run.reason or QualityResult(await latest_of(runs, run, None)).state
+    send_quality_run(sender, run, outcome)
 
 
 async def live_result(runs: EvaluationRuns, actor: Actor) -> tuple[int, QualityResult]:

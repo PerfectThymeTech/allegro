@@ -267,6 +267,11 @@ With [approval](#approval), a request notifies every approver except the draft's
 decision notifies only the owner. Both link to the draft. A lost approval sends nothing; the card
 and the audit log show it.
 
+A Quality run notifies only the editor who started it: "Quality run finished" with the result, once
+all scores are there, or "Quality run stopped" with the reason. Both open Quality. A cancelled run
+and the runs of Simulated callers send nothing. The
+[architecture](architecture.md#quality-result-before-publishing) shows who uses the result.
+
 The event is sent only after the revision is live, and the publish never waits for it. If it can't
 be stored, the publish still counts, the log says only that a notification failed, and nobody tries
 again. The [configuration guide](configuration-guide.md#notification-storage) says how to switch

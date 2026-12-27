@@ -46,6 +46,14 @@ replace required CI, security checks, independent review or human acceptance.
 
   `uv run --directory code/management --no-sync python -m pytest -q tests/integration/test_quality_runs.py`
 
+- **[Quality result before publishing](../code/management/tests/integration/test_quality_gate.py)** — one
+  table with every answer of the page against a publish that needs a passed result: only "passed" goes
+  live. Also a draft that changed after its run, a publish without a draft, a result that can't be
+  read, both conditions together, another person's draft, who hears how a run ended, the same answer
+  in all places, and no text in logs or events.
+
+  `uv run --directory code/management --no-sync python -m pytest -q tests/integration/test_quality_gate.py tests/unit/test_notifications.py`
+
 - **[Recording fault handling](../code/backend/tests/integration/test_recording_failures.py)** —
   The backend tests inject faults into synthetic calls and check audio and cleanup.
   No live provider or Azure account is needed.

@@ -4,9 +4,12 @@ import asyncio
 import copy
 import json
 from dataclasses import replace
+from functools import partial
+from types import SimpleNamespace
 
 import pytest
 
+from management_app.services.attention import QUALITY
 from management_app.services.configuration_publication import runtime_projection
 from management_app.services.quality_gate import QualityGate
 from management_app.services.quality_result import (
@@ -15,13 +18,22 @@ from management_app.services.quality_result import (
     dataset_result,
     live_result,
     result_of,
+    tell_starter,
 )
 from management_app.services.release_approval import ApprovalPolicy
+from management_app.state.overview import (
+    DRAFT,
+    LIVE,
+    Drafts,
+    LiveQuality,
+    _failed_quality,
+)
 from tests.contract.test_drafts import draft_access, publish
 from tests.evaluation_double import DATASET, JUDGE
 from tests.integration.test_evaluation_runs import (
     DATASET_ID,
     EDITOR,
+    FULL,
     NOBODY,
     PRIVATE,
     TESTER,
@@ -389,3 +401,130 @@ def test_without_the_evaluation_setting_the_check_is_as_before(lab):
     gate = Gate(lab)
     lab.save(gate.cookies[0], rename("My draft"))
     assert "quality" not in lab.client.get("/draft/v1/review", headers=gate.cookies[0]).json()
+
+
+class Sent(list):
+    """Keeps the events that the runs send."""
+
+    def send(self, event):
+        self.append(event)
+
+
+def told(gate):
+    sent = Sent()
+    gate.service.tell_starter = partial(tell_starter, sent)
+    return sent
+
+
+# How a run ends, and what its starter hears about it.
+ENDS = {
+    "passed": "passed",
+    "failed": "failed",
+    "no_verdict": "no_verdict",
+    "stopped": "copy_expired",
+    "scoring": None,
+    "cancelled": None,
+}
+
+
+@pytest.mark.parametrize("lab", [OPTIONAL], indirect=True)
+@pytest.mark.parametrize(("state", "outcome"), ENDS.items())
+def test_only_the_starter_hears_how_a_run_ended(lab, caplog, state, outcome):
+    async def scenario():
+        gate = Gate(lab)
+        sent = told(gate)
+        await gate.reaches(state)
+        # After a restart the ended run is found again.
+        async with gate.working():
+            await asyncio.sleep(60)
+        expected = {
+            "type": "quality-run",
+            "subject": "1",
+            "audience": ["editor"],
+            "revision": gate.run()["revisionNumber"],
+            "person": "",
+            "onlyFor": gate.editor.key,
+            "tested": "draft",
+            "outcome": outcome,
+        }
+        assert sent == ([expected] if outcome else [])
+        assert PRIVATE not in caplog.text
+
+    play(scenario)
+
+
+@pytest.mark.parametrize("lab", [OPTIONAL], indirect=True)
+@pytest.mark.parametrize("reason", ["revision_changed", "no_item_started"])
+def test_the_starter_hears_why_a_run_of_the_live_version_stopped(lab, reason):
+    async def scenario():
+        gate = Gate(lab)
+        sent = told(gate)
+        if reason == "revision_changed":
+            await gate.reaches("stopped", draft=False)
+        else:
+            gate.runtime.answer = lambda _sent: FULL
+            await gate.prepared(draft=False)
+            await gate.started()
+            async with gate.working():
+                await gate.ended()
+        assert [(event["tested"], event["outcome"]) for event in sent] == [("live", reason)]
+
+    play(scenario)
+
+
+@pytest.mark.parametrize("lab", [OPTIONAL], indirect=True)
+def test_a_run_without_judges_is_told_about_when_it_ends(lab):
+    async def scenario():
+        gate = Gate(lab)
+        sent = told(gate)
+        await gate.add()
+        lab.save(gate.cookies[0], rename("My draft"))
+        await gate.started()
+        async with gate.working():
+            await gate.ended()
+        assert [event["outcome"] for event in sent] == ["no_verdict"]
+
+    play(scenario)
+
+
+@pytest.mark.parametrize("lab", [OPTIONAL], indirect=True)
+def test_a_notification_that_fails_changes_nothing_of_the_run(lab, caplog):
+    async def lost(*_arguments):
+        raise RuntimeError(PRIVATE)
+
+    async def scenario():
+        gate = Gate(lab)
+        gate.service.tell_starter = lost
+        await gate.reaches("passed")
+        assert (await gate.result()).state == "passed"
+        assert "evaluation.notification" in caplog.text and PRIVATE not in caplog.text
+
+    play(scenario)
+
+
+@pytest.mark.parametrize("lab", [OPTIONAL], indirect=True)
+@pytest.mark.parametrize("state", ["passed", "failed", "no_verdict"])
+def test_every_place_says_the_same_about_a_run(lab, state):
+    async def scenario():
+        gate = Gate(lab)
+        sent = told(gate)
+        await gate.reaches(state)
+        page = await gate.mine.overview(gate.editor)
+        review = lab.client.get("/draft/v1/review", headers=gate.cookies[0]).json()
+        dataset = await dataset_result(gate.service, gate.editor, DATASET_ID)
+        assert [event["outcome"] for event in sent] == [state]
+        assert (
+            QualityResult(page.latest, page.outdated).state == review["quality"]["state"] == state
+        )
+        assert dataset.share == ((1, 1) if state == "passed" else (0, 1))
+        found = {
+            LIVE: SimpleNamespace(number=4),
+            DRAFT: Drafts("R5", quality=review["quality"]["state"]),
+            QUALITY: LiveQuality("R4", "none"),
+        }
+        line = _failed_quality(found, drafts=True).item
+        assert (line and line["title"]) == (
+            "Your draft fails the gate" if state == "failed" else None
+        )
+
+    play(scenario)

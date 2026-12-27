@@ -111,6 +111,7 @@ from management_app.services.overview_kpis import OverviewKpis
 from management_app.services.overview_traffic import OverviewTraffic
 from management_app.services.ports import ReadinessPort
 from management_app.services.quality_gate import QualityGate
+from management_app.services.quality_result import tell_starter
 from management_app.services.quality_runs import QualityRuns
 from management_app.services.recording_expiry import Expiry
 from management_app.services.recordings import Recordings
@@ -861,6 +862,9 @@ async def compose_management(
                     repository.read_active,
                     environment=settings.mode,
                     discard=choices.discard if choices else None,
+                    tell_starter=partial(tell_starter, startup.notifications)
+                    if startup.notifications
+                    else None,
                 )
                 client = JudgeClient(
                     origin=urlsplit(request.tests.runtime_endpoint).netloc,
