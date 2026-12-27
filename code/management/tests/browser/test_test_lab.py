@@ -1660,6 +1660,26 @@ def test_lab_trace_says_when_a_voice_turn_ended_without_timing(voice_clock):
     assert trace(page) == ["Turn 3", NO_TIMING]
 
 
+@pytest.mark.parametrize("mode", ["speech", "text"])
+def test_lab_timing_for_closed_turn_requires_a_matching_reply_id(page, mode):
+    from management_app.components.lab_turns_js import TURNS_CODE
+
+    page.add_script_tag(content=TURNS_CODE)
+    timing = voice_timing() if mode == "speech" else turn_timing()
+    assert page.evaluate(
+        """timing => {
+            const engine = {mode: timing.mode, trace: {update() {}}, renderThread() {}};
+            const turns = new LabTurns(engine);
+            turns.asked(document.createElement('article'));
+            if (timing.mode === 'text') turns.answered(timing.messageId);
+            turns.close();
+            turns.receive(timing);
+            return turns.last().timing ?? null;
+        }""",
+        timing,
+    ) == (timing if mode == "text" else None)
+
+
 def test_lab_voice_timing_that_does_not_add_up_shows_no_chips(voice_clock):
     page = voice_clock
     page.evaluate(

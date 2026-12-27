@@ -74,13 +74,13 @@ class LabTurns {
         this.place(turn);
     }
 
-    // A text event names its reply and can come after it. A voice event is sent before
-    // the words that start the next turn. The first event for a turn counts.
+    // Text timing can arrive after the reply. Voice timing has no ID and needs an open turn.
+    // The first event for a turn counts.
     receive(timing) {
         if (timing.mode !== this.engine.mode) return;
         const turn = timing.mode === "text" ?
             this.turns.find(other => other.reply === timing.messageId) : this.turns.at(-1);
-        if (!turn || turn.reported) return;
+        if (!turn || turn.reported || (timing.mode === "speech" && turn.ended)) return;
         turn.reported = true;
         // Words after the event belong to the next turn.
         if (this.engine.openVoice?.speaker === "user") this.engine.closeVoice();
