@@ -1,7 +1,7 @@
 ---
 feature: 465-release-quality-gate
 issue: 465
-awaiting: agent
+awaiting: human
 clarify: in-progress
 clarify_rounds: 0
 plan: pending
@@ -43,3 +43,4 @@ as a person's answer or approval.
 ## History
 
 - 2026-12-27 — agent decision (visual): the result is a row above the publish button and Last result the last labeled row of a dataset — follows the issue's image and the components that exist
+- 2026-12-27 — clarify round 1: 2 question(s) posted
