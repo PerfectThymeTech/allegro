@@ -1,13 +1,13 @@
 ---
 feature: 415-studio-minimap-focus
 issue: 415
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 0
 plan: done
 tasks: done
-analyze: in-progress
-analyze_passes: 0
+analyze: passed
+analyze_passes: 1
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -49,3 +49,4 @@ as a person's answer or approval.
 - 2026-12-27 — evidence without the fix, from scratch copies with the same application files as 038eb6e: (1) with the focus step left out of the browser test, the card of gamma was behind the toolbar or the minimap after Fit to screen at 1280 x 720. (2) test_handover_rows.py gave 13 failed, 27 passed, but only because remove() now takes the kind too. With the old call, confirming gamma removed the handover to Peer, which is the reported defect. With the fix, the new browser test, the covered-card test and test_handover_rows.py gave 43 passed.
 - 2026-12-27 — plan created: it describes the fix that is already on the branch; short research, data model and quickstart as the standard track asks
 - 2026-12-27 — tasks created: T001 the tests that fail without the fix, T002 the fix. Both stay open until the approval.
+- 2026-12-27 — analyze passed after 1 pass(es) at 5f0271f9: no findings; FR-001 to FR-003 and SC-001 are covered by T001 and T002. Waiting for approval (Q1).
