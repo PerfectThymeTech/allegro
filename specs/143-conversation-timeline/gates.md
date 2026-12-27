@@ -4,7 +4,7 @@ issue: 143
 awaiting: agent
 clarify: passed
 clarify_rounds: 2
-plan: pending
+plan: done
 tasks: pending
 analyze: pending
 analyze_passes: 0
@@ -51,3 +51,4 @@ as a person's answer or approval.
 - 2026-12-27 — agent decision Q7: rows lose their own tab stop for the list of all agents; it stays in the tooltip and for screen readers — up to 50 stops would lie between a row and the panel, which names every handover
 - 2026-12-27 — disabled increment exception (constitution X), requested with Q1 and to be confirmed with the approval. Rationale: v2 is off in every environment and the panel only reads and stores nothing. Undo: leave v2 unselected or revert. Planned proof: the existing tests that no selection or an invalid one gives the legacy shell, that no checked-in environment selects v2 and that the legacy composition has no conversations service. Deferred review: independent security review of the single events, names and conversation id that testers newly see, due before v2 is first switched on or any affected live operation, whichever comes first. Owner: @marvinbuss; activation issue: #297. Pull request reviews are not deferred. Decided by Copilot under the standing instruction, not by @marvinbuss personally
 - 2026-12-27 — clarify round 2: fresh scan after the answers and agent decisions Q5 to Q7 found nothing left to ask
+- 2026-12-27 — plan created: server-side entries from one record read, two state files and one drawing file, three small fixes from the review of #366
