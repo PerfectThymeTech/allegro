@@ -10,7 +10,7 @@ from management_app.components.control_fields import field, text_input, textarea
 from management_app.components.control_selection import Choice, segmented
 from management_app.components.control_toast import toast_region
 from management_app.components.controls import button, chip
-from management_app.components.datasets_coverage import coverage_card
+from management_app.components.datasets_coverage import coverage_card, scenario_field
 from management_app.components.display import card, facts, page_header, section_label
 from management_app.components.frame import page_content
 from management_app.components.states import empty_state, inline_notice
@@ -532,7 +532,7 @@ def _dialogs() -> rx.Component:
                 "Add a case",
                 "Use made-up text only, never data of real people.",
                 _text("name", "Name"),
-                _text("scenario", "Scenario"),
+                scenario_field(_problem("scenario")),
                 _select("channel", "Channel", *_choices(CHANNELS)),
                 _paragraph("turns", "Caller turns", "One turn per line, in order."),
                 _paragraph("outcome", "Expected outcome"),

@@ -475,6 +475,7 @@ class DatasetsState(DatasetsCoverage, rx.State):
             del cases[self._position]
         else:
             case: Document = {key: form[field] for key, field in CASE_FIELDS.items()}
+            case["scenario"] = self._known_scenario(case["scenario"])
             turns = [line.strip() for line in form["turns"].split("\n") if line.strip()]
             cases.append(case | {"turns": turns, "expectedAgent": form["agent"] or None})
         return base

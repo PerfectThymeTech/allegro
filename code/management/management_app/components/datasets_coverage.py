@@ -1,4 +1,4 @@
-"""The Coverage card of the Datasets page: cases per scenario and source, with the gaps marked."""
+"""The Coverage card of the Datasets page, and the scenario field that suggests its names."""
 
 from typing import Any, cast
 
@@ -79,4 +79,38 @@ def _grid(shown: Any) -> rx.Component:
 def _empty() -> rx.Component:
     return empty_state(
         "i-dataset", "No cases to count yet", "Cases in datasets for judges aren't counted."
+    )
+
+
+def scenario_field(problem: rx.Var[str]) -> rx.Component:
+    """A text field that suggests the known scenarios and also accepts a new one."""
+    form = cast(Any, DatasetsState.form)
+    return cast(
+        rx.Component,
+        rx.el.div(
+            rx.el.div(
+                rx.el.label("Scenario", html_for="dataset-scenario"),
+                class_name="allegro-label-row",
+            ),
+            # The browser keeps the text, so an answer never replaces newer typing.
+            rx.el.input(
+                id="dataset-scenario",
+                list="dataset-scenarios",
+                default_value=rx.cond(form.contains("scenario"), form["scenario"], "").to(str),
+                on_change=cast(Any, DatasetsState.fill_in)("scenario"),
+                read_only=DatasetsState.unclear,
+                auto_complete="off",
+                aria_invalid=problem != "",
+                aria_describedby="dataset-scenario-problem",
+                class_name="allegro-control allegro-editor allegro-input",
+            ),
+            rx.el.datalist(
+                rx.foreach(
+                    DatasetsState.scenario_suggestions, lambda name: rx.el.option(value=name)
+                ),
+                id="dataset-scenarios",
+            ),
+            rx.el.span(problem, id="dataset-scenario-problem", class_name="allegro-error"),
+            class_name="allegro-field",
+        ),
     )

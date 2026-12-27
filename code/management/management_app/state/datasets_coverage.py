@@ -14,6 +14,7 @@ from management_app.services.evaluation import Actor, EvaluationService, ItemVie
 
 MAX_SCENARIOS = 50
 MAX_NAMED = 3
+MAX_SUGGESTIONS = 50
 # What the sentence calls the cases of each source, in the order of the columns.
 CASES = {
     "synthetic": "synthetic cases",
@@ -80,6 +81,8 @@ class DatasetsCoverage(rx.State, mixin=True):
     coverage_error: str = ""
     # The listed datasets with cases, whose coverage is shown or being read.
     _covered: dict[str, Any] = {}
+    # The shown spelling of each scenario, by its name in lower case.
+    _known_scenarios: dict[str, str] = {}
     _coverage_read: int = 0
     _coverage_due: bool = False
 
@@ -89,10 +92,26 @@ class DatasetsCoverage(rx.State, mixin=True):
         def _evaluation(self) -> EvaluationService | None: ...
         def _refused(self, error: Exception) -> bool: ...
 
+        form: dict[str, Any]
+
+    @rx.var
+    def scenario_suggestions(self) -> list[str]:
+        """The known scenarios that contain the text typed in the case form."""
+        if "scenario" not in self.form:
+            return []
+        typed = self.form["scenario"].strip().casefold()
+        known = sorted(self._known_scenarios.items())
+        return [name for key, name in known if typed in key][:MAX_SUGGESTIONS]
+
+    def _known_scenario(self, typed: str) -> str:
+        """The shown spelling of a known scenario, else the typed text."""
+        return self._known_scenarios.get(typed.strip().casefold(), typed)
+
     def _clear_coverage(self) -> None:
         """Forget the numbers, and the answer that is still on its way."""
         self._coverage_read += 1
-        self.coverage, self.coverage_error, self._covered = {}, "", {}
+        self.coverage, self.coverage_error = {}, ""
+        self._covered, self._known_scenarios = {}, {}
         self.coverage_loading = self._coverage_due = False
 
     def _expect_coverage(self, items: Sequence[ItemView]) -> None:
@@ -107,8 +126,10 @@ class DatasetsCoverage(rx.State, mixin=True):
             if item.cases
         }
         if listed != self._covered or self.coverage_error:
+            known = self._known_scenarios if listed else {}
             self._clear_coverage()
-            self._covered = listed
+            # The names stay in use until the next answer.
+            self._covered, self._known_scenarios = listed, known
             self.coverage_loading = self._coverage_due = bool(listed)
 
     @rx.event(background=True)
@@ -140,11 +161,12 @@ class DatasetsCoverage(rx.State, mixin=True):
                 if failed is not None:
                     raise failed
                 self.coverage = _coverage(self._covered, found)
+                self._known_scenarios = _spellings(found)
                 self.coverage_loading = False
             except Exception as error:
                 self._coverage_failed(error)
 
     def _coverage_failed(self, error: Exception) -> None:
         if not self._refused(error):
-            self.coverage_loading = False
+            self.coverage_loading, self._known_scenarios = False, {}
             self.coverage_error = "The coverage can't be read right now."

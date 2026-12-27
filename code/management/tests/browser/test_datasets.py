@@ -186,7 +186,6 @@ def test_an_editor_changes_the_cases_by_keyboard(browser: Browser, datasets_host
         turns = dialog.get_by_role("textbox", name="Caller turns", exact=True)
         typed = {
             name: "Lost phone",
-            dialog.get_by_role("textbox", name="Scenario", exact=True): "cards",
             turns: "I lost my phone.\nIt had my card in it.",
             dialog.get_by_role(
                 "textbox", name="Expected outcome", exact=True
@@ -196,6 +195,14 @@ def test_an_editor_changes_the_cases_by_keyboard(browser: Browser, datasets_host
         for control, text in typed.items():
             tab_to(page, control)
             page.keyboard.type(text)
+        scenario = dialog.get_by_role("combobox", name="Scenario", exact=True)
+        tab_to(page, scenario)
+        page.keyboard.type("CARDS")
+        # Playwright's keys don't reach the browser's own list, so only its offer is checked.
+        offered = dialog.locator("datalist option")
+        expect(offered).to_have_count(1)
+        expect(offered).to_have_attribute("value", "cards")
+        typed[scenario] = "CARDS"
         check_fit(page, dialog)
         check_axe(page, "[role=dialog]")
 
@@ -214,6 +221,7 @@ def test_an_editor_changes_the_cases_by_keyboard(browser: Browser, datasets_host
         expect(page.get_by_text("Version 3 is saved.")).to_be_visible()
         expect(add).to_be_focused()
         expect(names).to_have_text([*cases, "Lost phone"])
+        # The other spelling is saved as the known one, so there is still one row.
         check_coverage(page, "3", "0", "0")
 
         tab_to(page, details(page).locator("summary").last)

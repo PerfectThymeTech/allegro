@@ -180,6 +180,9 @@ Only editors can change datasets. Use made-up text only, never data of real peop
 
 - **New dataset** creates an empty dataset. **Add case** adds a case, and **Remove case**, inside
   an opened case, removes it after a confirmation. To correct a case, remove it and add a new one.
+- **Scenario** suggests the scenarios that datasets already use, and also accepts a new one. If you
+  type a known scenario in upper or lower case, it is saved in the spelling that is already shown.
+  Stored cases don't change. While the coverage can't be read, the scenario is saved as typed.
 - Each change saves a new version, and a message names it. Earlier versions never change, so a
   removed case can still be read there.
 - If someone else saved first, nothing is saved, and the page shows their version. When you add a

@@ -128,6 +128,10 @@ class Page:
         found = await self.service.read(COLLEAGUE, "dataset", item_id, version)
         return [case["name"] for case in found.content["cases"]]
 
+    async def scenarios(self, item_id: str) -> list[str]:
+        found = await self.service.read(COLLEAGUE, "dataset", item_id)
+        return [case["scenario"] for case in found.content["cases"]]
+
     async def versions(self, item_id: str) -> int:
         return len(await self.service.versions(COLLEAGUE, "dataset", item_id))
 
@@ -770,6 +774,92 @@ def test_two_spellings_are_one_scenario(page, stored, shown):
         await page.store("Saved", scenarios=stored)
         await page.open(TESTER)
         assert page.covered() == {shown: [len(stored), 0, 0]}
+
+    asyncio.run(scenario())
+
+
+def test_known_scenarios_are_suggested_once(page):
+    async def scenario():
+        await page.store("Saved", scenarios=["Card lost", "card lost", "Card lost", "Moving"])
+        await page.store("Judged", use="judges", scenarios=["Postcard"])
+        await page.store("Many", scenarios=[f"Number {number:02}" for number in range(60)])
+        state = await page.open(EDITOR)
+        assert state.scenario_suggestions == []
+        await page.run(state.open_case_form())
+        assert len(state.scenario_suggestions) == 50
+        assert state.scenario_suggestions[:2] == ["Card lost", "Moving"]
+        page.fill(scenario=" CARD ")
+        assert state.scenario_suggestions == ["Card lost", "Postcard"]
+        page.fill(scenario="Unknown")
+        assert state.scenario_suggestions == []
+
+    asyncio.run(scenario())
+
+
+@pytest.mark.parametrize(
+    ("typed", "stored"),
+    [(" CARDS ", "cards"), ("Cards lost", "Cards lost"), ("POSTCARD", "Postcard")],
+    ids=["known", "new", "known from judges"],
+)
+def test_a_known_scenario_keeps_its_spelling(page, typed, stored):
+    async def scenario():
+        await page.store("Judged", use="judges", scenarios=["Postcard"])
+        dataset = await page.store("Saved")
+        state = await page.open(EDITOR)
+        await page.fill_case()
+        page.fill(scenario=typed)
+        await page.run(state.save())
+        assert await page.scenarios(dataset) == ["cards", stored]
+
+    asyncio.run(scenario())
+
+
+def test_an_unclear_save_sends_the_same_spelling_again(page):
+    async def scenario():
+        dataset = await page.store("Saved", scenarios=["cards", "cards"])
+        state = await page.open(EDITOR)
+        await page.fill_case()
+        page.fill(scenario="CARDS")
+        page.lose_answers(arrives=True)
+        await page.run(state.save())
+        assert state.unclear
+        page.control.failing = False
+        # What is known by now doesn't matter, or the stored change couldn't be recognized.
+        state._known_scenarios = {"cards": "Cards"}
+        await page.run(state.save())
+        assert state.dialog == "" and await page.versions(dataset) == 2
+        assert await page.scenarios(dataset) == ["cards"] * 3
+
+    asyncio.run(scenario())
+
+
+def test_known_scenarios_last_until_the_next_answer(page, monkeypatch):
+    async def scenario():
+        dataset = await page.store("Saved")
+        state = await page.open(EDITOR)
+        await page.fill_case()
+        started, released = page.hold_coverage()
+        saving = asyncio.create_task(page.run(state.save()))
+        await started.wait()
+        assert state.coverage_loading
+        await page.run(state.open_case_form())
+        assert state.scenario_suggestions == ["cards"]
+        released.set()
+        await saving
+
+        # Without an answer nothing is known, and the scenario is saved as typed.
+        async def unreadable(*arguments):
+            raise RuntimeError(PRIVATE)
+
+        monkeypatch.setattr(page.service, "scenarios", unreadable)
+        await page.fill_case()
+        await page.run(state.save())
+        assert state.coverage_error
+        await page.fill_case("Typed later")
+        assert state.scenario_suggestions == []
+        page.fill(scenario="CARDS")
+        await page.run(state.save())
+        assert await page.scenarios(dataset) == ["cards"] * 3 + ["CARDS"]
 
     asyncio.run(scenario())
 
