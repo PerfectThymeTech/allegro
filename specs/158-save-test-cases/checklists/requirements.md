@@ -31,4 +31,4 @@
 
 ## Notes
 
-- The open items wait for clarify round 1 (FR-004 and FR-005).
+- Clarify round 1 settled the open points of FR-004, FR-005 and FR-007.
