@@ -98,6 +98,7 @@ composes another registry.
 | BUILD | Agent Studio `/studio` | Community and Agent | `/communities`, `/configuration`, `/configuration/communities/[community_id]` |
 | BUILD | [Channels `/channels`](#channels-page) | Settings, laid out by section | `/settings` |
 | TEST | [Test Lab `/test`](#test-lab-page) | Test access, own content | `/configuration/test` |
+| TEST | [Simulated callers `/callers`](#simulated-callers) | None; editors and testers | — |
 | TEST | Datasets `/datasets` | None; editors and testers | — |
 | TEST | [Judges `/judges`](#judges) | None; editors and testers | — |
 | OPERATE | Conversations `/conversations` | None; editors and testers, [own content](#conversations) | — |
@@ -360,12 +361,56 @@ undone, and simulated callers may still use the judge. Its versions stay stored.
 The number in the navigation is the last one this app process read. It is empty after a restart
 until someone opens Judges, and can differ between replicas.
 
+### Simulated callers
+
+A simulated caller is an agent that calls or writes to Allegro like a customer. Editors and testers
+see every caller; only editors can change one. The server checks the role on each read and change.
+`/callers?caller=<id>` opens one caller; without a link the first one opens. An archived or unknown
+caller is named as such.
+
+The page works like [Judges](#judges): it calls the [evaluation
+module](architecture.md#evaluation-module) directly, `state/callers.py` holds the list, the selection
+and the typed text on the server, and without the
+[setting](configuration-guide.md#evaluation-storage) the page says that simulated callers aren't set
+up here. What both pages share is in `state/evaluation_page.py` and `components/evaluation_page.py`.
+`components/caller_editor.py` shows and edits one caller. No caller can be started yet.
+
+A strip above the list explains the steps and names the live revision. That revision is read in the
+background, so a slow or failed answer changes only this step. Without the setting it isn't read.
+The number in the navigation follows the same rules as the one of Judges.
+
+An editor changes every value on one form:
+
+- A name has up to 128 characters, a summary and each other short text up to 200, and the
+  instructions up to 4,096 bytes with a size counter.
+- Language and accent, background, mood and interruptions suggest common answers and accept any
+  other text.
+- A call lasts 1 to 10 minutes and has 1 to 50 turns. There are 1 to 10 success criteria.
+- The channel is Voice or Text.
+- **Scored by** needs at least one judge and offers only those that fit the channel and don't score
+  datasets only. A chosen judge that stops fitting or was archived is marked, and has to be removed.
+
+A field with a problem says so, and **Save** waits until everything is right. The server checks the
+same rules. Each save stores the next version, and earlier versions stay as they were. When someone
+else saved first, nothing is stored, the typed text stays, and **Load current version** shows what
+is stored now. A lost answer is looked up once before the page calls it unclear. Opening another
+caller or page, loading the current version, and closing or reloading the tab ask first when there
+are unsaved changes.
+
+**New caller** (`/callers?caller=new`, editors only) opens an empty caller: Text, neutral English, a
+quiet background, a neutral mood, no interruptions, 5 minutes and 20 turns. The judges that can
+block a release and fit are already chosen; if there is none, the editor picks one. Only the first
+save stores the caller. Repeating a save after a lost answer doesn't add a second one.
+
+**Archive** in the caller's menu asks first, and says so if unsaved changes would be lost. The
+caller then leaves the list and the count. This can't be undone, but its versions stay stored.
+
 ### Overview
 
-The header names the live revision, says **Nothing is live yet** when no community is enabled,
-or says that the revision can't be read. Neither Overview read starts until the session allows
-the page. Only editors and testers get the revision number and whether anything is live;
-the server sends no other configuration data to this page.
+The header names the live revision, says **Nothing is live yet** when nothing was published or no
+community is enabled, or says that the revision can't be read. Neither Overview read starts until
+the session allows the page. Only editors and testers get the revision number and whether anything
+is live; the server sends no other configuration data to this page.
 
 The **Service health** card (`components/service_health.py`) shows the same answer as the Status
 page as one row each for the conversation service, the text model and the voice model:
@@ -1208,7 +1253,7 @@ flowchart TD
     Live -->|New session| Choose[Choose channel and confirm]
     Choose -->|Cancel or Escape| Live
     Choose -->|Confirm| Stop[Stop media and await cleanup]
-    Live -->|Another voice in a voice session| Restart[Ask to restart]
+    Live -->|Another revision, or another voice in a voice session| Restart[Ask to restart]
     Restart -->|Cancel or Escape| Live
     Restart -->|Confirm| Stop
     Live -->|End| Stop
@@ -1232,6 +1277,27 @@ catalog no longer has the voice. The browser sends it with the next voice ticket
 [signs it into the start permit](conversation-endpoints.md). It never reaches the
 configuration, another session or a caller. A confirmed restart ends the session
 once; the next one needs a fresh press of the microphone.
+
+**Revision** is `components/lab_revision.py` with its rows and sentences in
+`state/test_revision.py`. `LabServices.list_revisions` reads the published revisions
+page by page. The server reduces a row to number and date for testers without the editor
+role before it reaches the page's state. A choice is read and checked once when it is
+made, so the page can say early what is wrong; the ticket request checks it again and
+decides. `limited_tools` in `services/test_revisions.py` names the tools that the tested
+revision allows an agent and the live one doesn't. The browser sends the chosen id with
+each ticket. Without a choice it sends none, and the test uses the live revision. A start
+that fails with a choice says that the live revision wasn't used instead. A text test
+is ready before the runtime reads the revision for its greeting. If that first request
+fails, the relay ends the session, and the person starts a new one.
+
+If the last read of the list failed, also after **Show more**, the button is disabled and
+says why, even if older rows are known. The choice stays, and **Retry** reads the list again.
+
+In a host with drafts, `LabServices.copies` adds the editor's own draft as the first
+entry, with `:draft` as its value. The ticket request then only says that it wants the
+draft; the server knows whose. The page finds the draft that a running test came from by
+the id of its copy, and only if the copy belongs to the same person. While such a test
+runs, the page checks every 15 seconds whether the draft has changed.
 
 The **Session** tab is `components/lab_session.py`. Its facts come from the revision
 the session is pinned to, read by id, and not from a newer published one. The server
@@ -1271,7 +1337,8 @@ text outside the announcements, so they don't interrupt a reply being read. See 
 Console v2 asks for the timing in every test, so it needs a runtime that knows the
 `turnTiming` setting (#125). An older runtime refuses the test with
 `settings_not_supported`. Deploy the runtime before switching v2 on, and switch v2 off
-before going back to an older runtime.
+before going back to an older runtime. The endpoint that gives the runtime the content of
+a tested revision exists only with v2; with v2 off it answers 404.
 
 The **Trace** tab is `components/lab_trace.py`, filled by `components/lab_trace_js.py` in
 the browser. It shows the last ended turn: text or voice, the agents it passed through,
@@ -1304,6 +1371,7 @@ the Status page (`test_status_page.py`), the v2 Overview (`test_overview.py`), i
 badge (`test_live_now.py`) and its time range and KPI cards (`test_overview_kpis.py`), the Settings
 page (`test_settings_page.py`), the v2 Channels page (`test_channels_page.py`), the v2 Datasets
 page (`test_datasets.py`), the v2 Judges page (`test_judges.py`),
+the v2 Simulated callers page (`test_callers.py`),
 the v2 Conversations page (`test_conversations.py`), the component gallery
 (`test_display.py` and `test_controls.py`) and the two themes (`test_theme.py`). They run
 against the owned fixture host in `tests/editor_app.py`, which provides role-switchable sessions,

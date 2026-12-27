@@ -700,15 +700,24 @@ class SddGatesTest(unittest.TestCase):
 
         # All three changed the same file. GitHub's base for a later entry is the entry ahead of it.
         self.assertEqual(verify(base, first, (one, first)), {one: ["shared"]})
-        for event_base in (base, first):
-            self.assertEqual(verify(event_base, second, (one, first), (two, second)),
-                             {one: ["shared"], two: ["new", "old", "shared"]})
+        self.assertEqual(verify(first, second, (one, first), (two, second)),
+                         {one: ["shared"], two: ["new", "old", "shared"]})
+        # The entry ahead has merged since, so the base left the queue.
+        self.assertEqual(verify(first, second, (two, second)), {two: ["new", "old", "shared"]})
+        # Two earlier entries touch the same place: the first one no longer merges on top of both (allegro#430).
+        gap = commit(base, e="")
+        near, below, last = commit(gap, d="d\nnear"), commit(gap, f="below\n\nf"), commit(gap, g="last")
+        queued = commit(commit(gap, b="main"), d="d\nnear")
+        behind = commit(queued, f="below\n\nf")
+        group = commit(behind, g="last")
+        self.assertEqual(verify(behind, group, (near, queued), (below, behind), (last, group)),
+                         dict.fromkeys((near, below, last), ["shared"]))
         ahead, own = entry(1, one, first), entry(2, two, second)
         for name, entries in (("no entries", []), ("an entry ahead is missing", [own]), ("own entry is missing", [ahead]),
                               ("repeated entry", [ahead, ahead, own]), ("another head", [ahead, entry(2, one, second)]),
                               ("another commit", [ahead, entry(2, two, first)]), ("gap", [ahead, {**own, "position": 3}])):
             with self.subTest(name), self.assertRaises(ValueError):
-                verify(base, second, *entries, number=2, head=two)
+                verify(first, second, *entries, number=2, head=two)
         with self.assertRaisesRegex(ValueError, "membership"):
             verify(base, first, (one, first), branch="release")
         with self.assertRaisesRegex(ValueError, "unverified merge-group base"):
@@ -938,7 +947,7 @@ class SddGatesTest(unittest.TestCase):
                     "number": number, "headRefOid": member, "baseRefName": "main"}}
                 for number, (member, combined) in enumerate(((ahead, ahead), (own, queued)), 1)]), encoding="utf-8")
             check(queued, *problems, QUEUE_ENTRIES="out/entries.json", QUEUE_BASE_REF="main", QUEUE_PR="2",
-                  APPROVAL_HISTORY=own)
+                  APPROVAL_HISTORY=own, BASE_SHA=ahead)
 
     def test_assessments_need_no_code_review(self):
         paths = [f"{self.make_assessment()}/decision.md"]

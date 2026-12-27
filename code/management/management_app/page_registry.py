@@ -175,6 +175,19 @@ def _channels(registry: Registry) -> Binding:
     return settings_content, SettingsState.load
 
 
+def _callers(registry: Registry) -> Binding:
+    from management_app.pages.callers import callers_content
+    from management_app.state.callers import CallersState
+
+    return callers_content, CallersState.load
+
+
+def _callers_badge(principal: Principal) -> Badge | None:
+    from management_app.state.callers import callers_badge
+
+    return callers_badge(principal)
+
+
 def _judges(registry: Registry) -> Binding:
     from management_app.pages.judges import judges_content
     from management_app.state.judges import JudgesState
@@ -285,9 +298,20 @@ V2 = Registry(
             "i-test",
             "test",
             bind=_test,
-            description="Run text and voice tests against the published configuration.",
+            description="Test the live or an earlier configuration by text and voice.",
             aliases=("/configuration/test",),
             legacy=Legacy(2, "test", "/test", "Test", "messages-square"),
+        ),
+        Page(
+            "callers",
+            "/callers",
+            "Simulated callers",
+            "TEST",
+            "i-sim",
+            "either",
+            bind=_callers,
+            description="Describe agents that call or write to Allegro like a customer.",
+            badge_provider=_callers_badge,
         ),
         Page(
             "datasets",

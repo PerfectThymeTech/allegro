@@ -10,6 +10,7 @@ revocation moves the ETag and forces another pass, so a revoked grant cannot run
 import asyncio
 import json
 import time
+from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime
 from typing import Any, Protocol
 
@@ -74,7 +75,10 @@ class CapabilityGateway:
         transport: CapabilityTransport,
         telemetry: Telemetry,
         metrics: ManagementMetrics | None = None,
+        read_pinned: Callable[[str], Awaitable[dict[str, Any] | None]] | None = None,
     ) -> None:
+        # Only a host with drafts passes `read_pinned`, which also reads their frozen copies.
+        self._read_pinned = read_pinned
         self._repository, self._policy = repository, policy
         self._transport, self._telemetry = transport, telemetry
         self._metrics = metrics
@@ -108,7 +112,8 @@ class CapabilityGateway:
                         document = await self._repository.read_authority()
                         authority = PermissionAuthority.model_validate_json(json.dumps(document))
                         active = await self._repository.read_active()
-                        pinned = await self._repository.read_revision(request.pinned_revision_id)
+                        read_pinned = self._read_pinned or self._repository.read_revision
+                        pinned = await read_pinned(request.pinned_revision_id)
                         if active is None or pinned is None:
                             raise GatewayError(403)
                         if pinned.get("id") == request.pinned_revision_id:

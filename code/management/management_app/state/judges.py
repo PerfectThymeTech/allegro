@@ -4,19 +4,29 @@ The typed text stays in this state. No message, log or record repeats it.
 """
 
 import asyncio
-from collections.abc import AsyncIterator, Awaitable, Callable
+from collections.abc import AsyncIterator
 from copy import deepcopy
 from typing import Any, Literal
 
 import reflex as rx
-from fastapi import FastAPI, HTTPException, Request
-from reflex_base.registry import RegistrationContext
+from fastapi import HTTPException
 
-from management_app.models.evaluation import ITEM_LIMITS, EvaluationRefused, new_item_id
+from management_app.models.evaluation import EvaluationRefused, new_item_id
 from management_app.page_registry import Badge
-from management_app.services.evaluation import Actor, Change, EvaluationService, actor_for
+from management_app.services.evaluation import Actor, EvaluationService
+from management_app.state.evaluation_page import (
+    actor_of,
+    app_state,
+    editing,
+    is_outdated,
+    refusal,
+    send,
+    service_of,
+)
 
 SECONDS = 10
+# "Try it" uses these names too.
+_app_state, _actor = app_state, actor_of
 TYPES = {"model": "Asks a model", "correct_handover": "Rule", "tool_use": "Rule"}
 SCALES = {"pass_fail": "Pass or fail", "one_to_five": "1 to 5"}
 READS = {"transcript": "Transcript", "trace": "Trace", "case": "Case"}
@@ -92,13 +102,6 @@ STARTER_SET: list[dict[str, Any]] = [
         ),
     },
 ]
-PROBLEMS = {
-    "too_short": "can't be empty.",
-    "missing": "can't be empty.",
-    "too_long": "is too long.",
-    "out_of_range": "is out of range.",
-}
-
 # The number of judges at the last read in this process. The navigation shows it.
 _last_read: int | None = None
 
@@ -107,45 +110,6 @@ def judges_badge(_principal: object) -> Badge | None:
     if _last_read is None:
         return None
     return Badge(str(_last_read), "default", f"{_last_read} judge{'' if _last_read == 1 else 's'}")
-
-
-def _app_state() -> Any:
-    api = RegistrationContext.ensure_context().app.api_transformer
-    if not isinstance(api, FastAPI):
-        raise RuntimeError("judges_unavailable")
-    return api.state
-
-
-def _actor(state: Any, session: Any, *, mutation: bool) -> Actor:
-    """The signed-in user, checked again on every event."""
-    guard, test_role = state.overview_services.guard, state.overview_services.test_role
-    headers = guard.request_headers(session.session_id, session.client_token, mutation=mutation)
-    request = Request(
-        {
-            "type": "http",
-            "headers": [
-                (name.lower().encode("ascii"), value.encode("ascii"))
-                for name, value in headers.items()
-            ],
-        }
-    )
-    identity = guard.identity
-    principal = identity.browser_session(request, mutation=mutation).principal
-    actor = actor_for(principal, identity.policy.manager_role, test_role)
-    if not (actor.editor or (actor.tester and not mutation)):
-        raise EvaluationRefused("forbidden")
-    return actor
-
-
-def _service(state: Any) -> EvaluationService | None:
-    return getattr(state, "evaluation", None)
-
-
-def _editing(state: Any, session: Any) -> tuple[Actor, EvaluationService]:
-    actor, service = _actor(state, session, mutation=True), _service(state)
-    if service is None:
-        raise EvaluationRefused("unavailable")
-    return actor, service
 
 
 async def _model_name(state: Any, session: Any) -> str:
@@ -195,70 +159,8 @@ def _effect(judge: dict[str, Any]) -> str:
     return f"A release is blocked when fewer than {judge['gateThreshold']}% of conversations pass."
 
 
-class _Unconfirmed(Exception):
-    """A change was sent, but nothing says whether it is stored."""
-
-
-async def _send(change: Awaitable[Change], stored: Callable[[], Awaitable[bool]]) -> bool:
-    """Send a change once and say whether its record is pending.
-
-    Without a clear answer the change can be stored all the same, so `stored` looks it up. A
-    conflict can be the page's own earlier change.
-    """
-    refused = None
-    try:
-        async with asyncio.timeout(SECONDS):
-            return (await change).audit_pending
-    except TimeoutError:
-        pass
-    except EvaluationRefused as error:
-        if error.code not in ("unavailable", "conflict"):
-            raise
-        refused = error if error.code == "conflict" else None
-    try:
-        async with asyncio.timeout(SECONDS):
-            if await stored():
-                return True
-    except Exception as error:
-        raise _Unconfirmed from error
-    raise refused or _Unconfirmed
-
-
 def _refusal(error: Exception, done: str = "saved") -> str:
-    """Why a change wasn't stored. Names a field and its problem, never the typed text."""
-    prefix, kept = f"Not {done}.", " Your text is still here." if done == "saved" else ""
-    if isinstance(error, _Unconfirmed):
-        return (
-            f"It couldn't be confirmed that this judge was {done}.{kept} "
-            "Load the current version to see what is stored."
-        )
-    if isinstance(error, HTTPException) and error.status_code == 401:
-        return f"{prefix} Your session has ended. Sign in again.{kept}"
-    if isinstance(error, EvaluationRefused):
-        if error.code == "invalid" and error.problems:
-            path, problem = error.problems[0]
-            if problem == "unchecked":
-                return f"{prefix} {UNCHECKED}"
-            field = next((FIELDS[part] for part in path.split(".") if part in FIELDS), "A value")
-            if problem == "secret":
-                return f"{prefix} {field}: this looks like a secret. Remove it."
-            return f"{prefix} {field} {PROBLEMS.get(problem, 'is not valid.')}"
-        known = {
-            "forbidden": "Only editors can change judges.",
-            "conflict": f"This judge changed in the meantime.{kept}",
-            "archived": f"This judge was archived.{kept}",
-            "not_found": f"This judge doesn't exist any more.{kept}",
-            "limit_reached": f"There can be {ITEM_LIMITS['judge']} judges. Archive one first.",
-        }
-        if error.code in known:
-            return f"{prefix} {known[error.code]}"
-    return f"{prefix} The judges can't be reached right now. Try again."
-
-
-def _is_outdated(error: Exception) -> bool:
-    return isinstance(error, _Unconfirmed) or (
-        isinstance(error, EvaluationRefused) and error.code in {"conflict", "archived", "not_found"}
-    )
+    return refusal(error, done, "judge", FIELDS, {"unchecked": UNCHECKED})
 
 
 # Where the focus goes when a dialog closes.
@@ -426,7 +328,7 @@ class JudgesState(rx.State):
             actor = _actor(state, self.router.session, mutation=False)
             self._forget_other_editor(actor)
             self.can_edit = actor.editor
-            service = _service(state)
+            service = service_of(state)
             if service is None:
                 self._clear()
                 self.rows, self.status = [], "missing"
@@ -536,7 +438,7 @@ class JudgesState(rx.State):
         yield
         try:
             state = _app_state()
-            actor, service = _editing(state, self.router.session)
+            actor, service = editing(state, self.router.session)
             model = ""
             if self.new_type == "model":
                 model = await _model_name(state, self.router.session)
@@ -562,7 +464,7 @@ class JudgesState(rx.State):
         yield
         try:
             state = _app_state()
-            actor, service = _editing(state, self.router.session)
+            actor, service = editing(state, self.router.session)
             model = await _model_name(state, self.router.session)
             if not model:
                 self.trouble = NO_MODEL
@@ -606,14 +508,14 @@ class JudgesState(rx.State):
         self.saving, self.question, self.refusal, self.outdated = True, "", "", False
         yield
         try:
-            actor, service = _editing(_app_state(), self.router.session)
+            actor, service = editing(_app_state(), self.router.session)
             item_id = self.selected
 
             async def stored() -> bool:
                 return (await service.read(actor, "judge", item_id)).item.archived
 
             change = service.archive(actor, "judge", item_id, self.version)
-            pending = await _send(change, stored)
+            pending = await send(change, stored, SECONDS)
             self._say(f"{self.saved['name']} is archived.", pending)
             self.rows = [row for row in self.rows if row["id"] != self.selected]
             self._clear()
@@ -621,7 +523,7 @@ class JudgesState(rx.State):
             yield self._go("")
         except Exception as error:
             self.refusal = _refusal(error, "archived")
-            self.outdated = _is_outdated(error)
+            self.outdated = is_outdated(error)
         finally:
             self.saving = False
 
@@ -674,14 +576,14 @@ class JudgesState(rx.State):
         yield
         try:
             content = deepcopy(dict(self.draft))
-            actor, service = _editing(_app_state(), self.router.session)
+            actor, service = editing(_app_state(), self.router.session)
             item_id, number = self.selected, self.version + 1
 
             async def stored() -> bool:
                 return await service.wrote(actor, "judge", item_id, number, content)
 
             change = service.save(actor, "judge", item_id, content, self.version)
-            pending = await _send(change, stored)
+            pending = await send(change, stored, SECONDS)
             self.version, self.saved = number, content
             self.rows = [
                 row | {"scale": content["scale"], "gate": content["gate"]}
@@ -692,6 +594,6 @@ class JudgesState(rx.State):
             self._say(f"Version {self.version} of {content['name']} is stored.", pending)
         except Exception as error:
             self.refusal = _refusal(error)
-            self.outdated = _is_outdated(error)
+            self.outdated = is_outdated(error)
         finally:
             self.saving = False

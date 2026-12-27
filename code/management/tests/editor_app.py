@@ -42,6 +42,7 @@ from management_app.api.configuration import create_router
 from management_app.api.notifications import create_router as notifications_router
 from management_app.api.releases import create_router as releases_router
 from management_app.api.runtime_configuration import create_router as runtime_router
+from management_app.api.runtime_test_revision import create_router as named_revision_router
 from management_app.api.status import create_router as status_router
 from management_app.api.test_sessions import create_router as test_router
 from management_app.api.voice_samples import clips
@@ -72,6 +73,7 @@ from management_app.services.judging import Choice
 from management_app.services.notifications import Notifications
 from management_app.services.overview_kpis import OverviewKpis
 from management_app.services.overview_traffic import OverviewTraffic
+from management_app.services.test_revisions import NamedRevisions, RevisionChoices
 from management_app.settings import Display, Settings
 from management_app.state.conversations import ConversationsServices
 from management_app.state.editor_draft import EditorServices
@@ -82,6 +84,7 @@ from management_app.state.test_session import LabServices
 from tests.conftest import capability_graph_document
 from tests.conversation_records import Records, fixture_conversations
 from tests.evaluation_double import (
+    CALLER,
     DATASET,
     DATASET_ID,
     HANDOVER_JUDGE,
@@ -124,7 +127,7 @@ if fixture.get("shell_v2") is not None:
         V2,
         pages=tuple(
             page
-            if page.id in {"datasets", "judges"}
+            if page.id in {"callers", "datasets", "judges"}
             else replace(page, badge_provider=providers.get(page.id))
             for page in V2.pages
         ),
@@ -278,18 +281,19 @@ if fixture.get("synthetic_drafts") is True:
     sink.binding = binding
     repository = GuardedConfigurationRepository(partition, validator)
     # The browser host never starts recovery; the system clock only satisfies the builder.
-    guard = compose_synthetic_drafts(
+    synthetic = compose_synthetic_drafts(
         api,
         DraftAccess(identity, FixtureAuthority()),
         DraftRepository(repository, time.time, 3600, 86400),
         sink,
         SystemClock(),
-    ).guard
+    )
+    guard, copies = synthetic.guard, synthetic.copies
 else:
     if registry.v2:
         notifications = Notifications(NotificationStore(notification_storage), Log())
     repository = LocalConfigurationRepository(validator=validator)
-    guard = ReflexEventGuard(identity=identity)
+    guard, copies = ReflexEventGuard(identity=identity), None
     api.include_router(
         create_router(
             repository=repository,
@@ -374,6 +378,9 @@ overview_reads: list[str] = []
 live_now = {"running": 0, "since": 0.0, "later": 0.0, "fail": False, "reads": 0}
 
 
+FAULTY_PREFIXES = ("/v2/revisions", "/v2/agents/", "/v2/voices/", "/v2/runtime/test-revisions/")
+
+
 @api.middleware("http")
 async def fixture_faults(request, call_next):
     # Delayed or failing responses for the page loading and error states.
@@ -411,12 +418,10 @@ async def fixture_fault(
         "overview-names",
         "conversations",
         "conversations-number",
+        "revision-list",
     }
     # Past the ten seconds after which the pages give up.
-    if (
-        not (path in known or path.startswith(("/v2/revisions", "/v2/agents/", "/v2/voices/")))
-        or not 0 <= delay <= 12
-    ):
+    if not (path in known or path.startswith(FAULTY_PREFIXES)) or not 0 <= delay <= 12:
         raise HTTPException(400, "unknown_fixture_fault")
     if delay == 0 and not any((fail, nothing, unrouted, incomplete, no_waits)):
         faults.pop(path, None)
@@ -482,6 +487,32 @@ async def fixture_judges(mode: str):
         )
     else:
         raise HTTPException(400, "unknown_fixture_judges")
+    return {"mode": mode}
+
+
+CALLER_ID = f"caller-{1:032x}"
+
+
+@api.get("/_test/callers/{mode}")
+async def fixture_callers(mode: str):
+    """Made-up callers in memory: judges only, two callers, or a change by someone else."""
+    if mode in {"empty", "some"}:
+        await fixture_judges("empty")
+        service = api.state.evaluation
+        contents = (JUDGE, HANDOVER_JUDGE | {"gate": True}, TOOL_USE_JUDGE | {"appliesTo": "both"})
+        for item_id, content in zip(JUDGE_IDS, contents, strict=True):
+            await service.save(SOMEONE, "judge", item_id, content, 0)
+        if mode == "some":
+            hotel = CALLER | {"name": "Booked hotel", "channel": "text", "judges": JUDGE_IDS[1:]}
+            await service.save(SOMEONE, "caller", CALLER_ID, CALLER, 0)
+            await service.save(SOMEONE, "caller", f"caller-{2:032x}", hotel, 0)
+    elif mode == "change":
+        latest = await api.state.evaluation.read(SOMEONE, "caller", CALLER_ID)
+        content = latest.content | {"summary": "Changed by someone else"}
+        version = latest.info.version
+        await api.state.evaluation.save(SOMEONE, "caller", CALLER_ID, content, version)
+    else:
+        raise HTTPException(400, "unknown_fixture_callers")
     return {"mode": mode}
 
 
@@ -554,6 +585,12 @@ async def overview_revision():
     return publication[0] | {"communities": disabled}, publication[1]
 
 
+async def lab_revision_list(**page):
+    if faults.get("revision-list", {}).get("fail"):
+        raise RuntimeError("fixture_failure")
+    return await repository.list_revisions(**page)
+
+
 def made_up_evaluation():
     return EvaluationService(EvaluationStore(ControlDouble(), AuditDouble()), validator.detector)
 
@@ -615,7 +652,10 @@ if registry.v2:
         test_role=test_role,
         read_active=repository.read_active,
         read_revision=repository.read_revision,
+        list_revisions=lab_revision_list,
+        validator=repository.validator,
         fetch_status=lambda: fixture_status(),
+        copies=copies,
     )
     api.state.evaluation = made_up_evaluation()
     api.state.live_now_services = LiveNowServices(
@@ -712,7 +752,8 @@ if registry.v2:
         aggregates=overview_counts,
         telemetry=test_telemetry,
         utc_now=lambda: NOON,
-        monotonic=lambda: time.monotonic() + kpi_clock["passed"],
+        # Only the tests move this clock. Real time would add reads when a runner is slow.
+        monotonic=lambda: kpi_clock["passed"],
     )
     api.state.overview_traffic = OverviewTraffic(
         authorize=api.state.overview_services.authorize,
@@ -804,9 +845,14 @@ class FixtureRuntimeTransport(httpx.AsyncBaseTransport):
         return await self._inner.handle_async_request(request)
 
 
-async def fixture_revision():
-    current = await repository.read_active()
-    document = current[0]
+named_revisions = NamedRevisions(repository, copies)
+
+
+async def fixture_revision(identifier=""):
+    if identifier:
+        document = await named_revisions.content(identifier)
+    else:
+        document = (await repository.read_active())[0]
     welcome = next(agent["agentId"] for agent in document["agents"] if agent["role"] == "welcome")
     idle = (document.get("conversationSettings") or {}).get("idleTimeoutSeconds", 120)
     return ActiveRevision(document["id"], document["revisionNumber"], welcome, int(idle))
@@ -835,6 +881,13 @@ api.include_router(
     runtime_router(repository=repository, identity=FixtureWorkload(), telemetry=test_telemetry)
 )
 api.include_router(
+    named_revision_router(
+        revisions=named_revisions,
+        identity=FixtureWorkload(),
+        telemetry=test_telemetry,
+    )
+)
+api.include_router(
     test_router(
         identity=identity,
         signer=test_signer,
@@ -844,6 +897,9 @@ api.include_router(
         max_clock_skew_seconds=0.1,
         relay=test_relay,
         fetch_voices=(lambda: fixture_status()) if registry.v2 else None,
+        choices=RevisionChoices(repository, AuditService(repository=LocalAuditRepository()), copies)
+        if registry.v2
+        else None,
     )
 )
 # The runtime status double: "up", "voice-down" or "down"; a switch expires the cache by default.

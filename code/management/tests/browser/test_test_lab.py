@@ -9,9 +9,10 @@ from playwright.sync_api import Error, expect
 
 from management_app.services.configuration_validation import GRAPH_FIELDS
 from tests.browser.test_configuration_editor import api_client, publish_graph
-from tests.browser.test_frame import DISPLAY, signed_in
+from tests.browser.test_drafts import save
+from tests.browser.test_frame import DISPLAY, USERS, signed_in
 from tests.browser.test_theme import MOTION, expect_theme, new_context, tab_to
-from tests.conftest import configuration_graph_document
+from tests.conftest import capability_graph_document, configuration_graph_document
 
 pytestmark = pytest.mark.browser
 PRIVATE_MARKER = "synthetic-lab-private-132"
@@ -52,6 +53,9 @@ def lab_host(editor_host_factory):
             "lab-choice-dark",
             "lab-choice-text",
             "lab-choice-newer",
+            "lab-revision-light",
+            "lab-revision-dark",
+            "lab-revision-more",
             "lab-facts",
             "lab-trace-light",
             "lab-trace-dark",
@@ -387,8 +391,10 @@ def voice_page(browser, lab_host, request):
         const nativeFetch = window.fetch;
         window.fetch = (url, init) => {
             if (url === '/v1/console/tickets') {
-                const {mode, record = false, voice = null} = JSON.parse(init.body);
+                const {mode, record = false, voice = null, revision = null} =
+                    JSON.parse(init.body);
                 media.tickets.push([mode, record, media.requests]);
+                (media.revisions ??= []).push(revision);
                 (media.voices ??= []).push(voice);
             }
             return nativeFetch(url, init);
@@ -747,6 +753,8 @@ def test_lab_voice_choice_leaves_a_text_session_alone(voice_page):
     page.get_by_role("button", name="End", exact=True).click()
     expect(choice).to_be_disabled()
     expect(page.locator("#test-voice-reason")).to_contain_text("The session is stopping")
+    expect(page.locator("#test-revision-choice")).to_be_disabled()
+    expect(page.locator("#test-revision-reason")).to_contain_text("The session is stopping")
     page.wait_for_function("!!window.release")
     page.evaluate("release()")
     expect(choice).to_be_enabled()
@@ -781,6 +789,242 @@ def test_lab_voice_names_a_newer_publication_once_a_start_begins(voice_page, lab
         assert page.evaluate("media.tickets.length") == 0
     finally:
         publish_graph(lab_host, graph, "frame-one")
+
+
+def pick_revision(page, name):
+    page.locator("#test-revision-choice").press("Enter")
+    page.get_by_role("option", name=re.compile(rf"^{name}\b")).press("Enter")
+
+
+@pytest.fixture
+def two_revisions(lab_host):
+    """A live revision with another name and voice and without the tool of the one before it."""
+    with api_client(lab_host, "frame-one") as client:
+        client.get("/v1/status").raise_for_status()
+        active = client.get("/v2/configuration").json()
+    graph = {name: active[name] for name in GRAPH_FIELDS if name in active}
+    granted = capability_graph_document()
+    grants = {agent["agentId"]: agent["capabilityAssignments"] for agent in granted["agents"]}
+    earlier = publish_graph(
+        lab_host,
+        graph
+        | {name: granted[name] for name in ("tools", "mcpConnections")}
+        | {
+            "agents": [
+                agent | {"capabilityAssignments": grants[agent["agentId"]]}
+                for agent in graph["agents"]
+            ]
+        },
+        "frame-one",
+    )
+    agents = [
+        agent | {"name": "New " + agent["name"]} if agent["role"] != "routing" else agent
+        for agent in graph["agents"]
+    ]
+    changed = graph | {"agents": agents, "conversationSettings": {"voice": "nuri"}}
+    live = publish_graph(lab_host, changed, "frame-one")
+    try:
+        yield earlier, live
+    finally:
+        publish_graph(lab_host, graph, "frame-one")
+
+
+def choose_next(page, key, name):
+    """From the choice that has the focus, move one entry with `key` and pick it."""
+    page.keyboard.press("Enter")
+    expect(page.locator("[role=option][data-state=checked]")).to_be_focused()
+    page.keyboard.press(key)
+    expect(page.get_by_role("option", name=re.compile(rf"^{name}\b"))).to_be_focused()
+    page.keyboard.press("Enter")
+
+
+@pytest.mark.parametrize("voice_page", ["lab-revision-light", "lab-revision-dark"], indirect=True)
+def test_lab_keyboard_tests_an_earlier_revision_and_asks_before_a_restart(
+    two_revisions, voice_page
+):
+    page = voice_page
+    earlier, live = two_revisions
+    old, new = (f"R{item['revisionNumber']}" for item in two_revisions)
+    choice = page.locator("#test-revision-choice")
+    voice = page.locator("#test-voice-choice")
+    status = page.locator("#test-status")
+    dialog = page.get_by_role("alertdialog")
+    message = page.get_by_label("Message", exact=True)
+    replies = page.locator("#test-messages").get_by_text("Synthetic shared reply")
+    trace = page.get_by_role("tab", name="Trace")
+    install_synthetic_microphone(page)
+    expect(choice).to_have_accessible_name(f"Revision: {new} · Live")
+    expect(voice).to_contain_text("Nuri")
+    # Before a start the choice asks nothing.
+    tab_to(page, choice)
+    choose_next(page, "ArrowDown", old)
+    expect(choice).to_have_accessible_name(f"Revision: {old}")
+    expect(dialog).to_be_hidden()
+    expect(choice).to_be_focused()
+    expect(voice).to_contain_text("Marin")
+    tab_to(page, message)
+    page.keyboard.type("Earlier")
+    page.keyboard.press("Enter")
+    expect(replies).to_have_count(1)
+    tab_to(page, trace)
+    expect(page.locator("#test-trace")).to_contain_text("→ Switchboard A")
+    page.keyboard.press("ArrowRight")
+    session = page.get_by_role("tabpanel")
+    expect(session).to_contain_text(f"Revision {earlier['revisionNumber']}")
+    expect(session).to_contain_text("Earlier revision")
+    expect(page.locator("#test-session-revision")).to_have_text(earlier["id"])
+    expect(session).to_contain_text("Reception")
+    expect(session).not_to_contain_text("New Reception")
+    # The revision in use asks nothing, and a cancelled question changes nothing.
+    tab_to(page, choice)
+    page.keyboard.press("Enter")
+    expect(page.locator("[role=option][data-state=checked]")).to_be_focused()
+    page.keyboard.press("Enter")
+    expect(dialog).to_be_hidden()
+    expect(choice).to_be_focused()
+    choose_next(page, "ArrowUp", new)
+    expect(dialog).to_contain_text(f"a new one starts with {new}")
+    expect(dialog).to_contain_text("right away")
+    expect(dialog.get_by_role("button", name="Cancel")).to_be_focused()
+    page.keyboard.press("Enter")
+    expect(dialog).to_be_hidden()
+    expect(choice).to_be_focused()
+    expect(choice).to_have_accessible_name(f"Revision: {old}")
+    for key, name in (("ArrowUp", new), ("ArrowDown", old)):
+        choose_next(page, key, name)
+        expect(dialog.get_by_role("button", name="Cancel")).to_be_focused()
+        page.keyboard.press("Tab")
+        page.keyboard.press("Enter")
+        expect(choice).to_contain_text(name)
+        expect(message).to_be_focused()
+        expect(status).to_have_text("Live")
+        page.keyboard.type("Restarted")
+        page.keyboard.press("Enter")
+        expect(replies).to_have_count(1)
+        tab_to(page, choice)
+    # Voice keeps the choice, and going back to live asks the same way.
+    tab_to(page, page.get_by_role("button", name="New session"))
+    page.keyboard.press("Enter")
+    replace = page.get_by_role("dialog")
+    expect(replace.get_by_role("radio", name="Text")).to_be_focused()
+    page.keyboard.press("ArrowDown")
+    expect(replace.get_by_role("radio", name="Voice")).to_be_checked()
+    tab_to(page, replace.get_by_role("button", name="End and start new"))
+    page.keyboard.press("Enter")
+    expect(status).to_have_text("Press the mic to start Voice.")
+    tab_to(page, page.locator("#test-voice-action"))
+    page.keyboard.press("Space")
+    expect(status).to_have_text("Live")
+    tab_to(page, choice)
+    choose_next(page, "ArrowUp", new)
+    expect(dialog).to_contain_text("once you press the microphone")
+    expect(dialog.get_by_role("button", name="Cancel")).to_be_focused()
+    page.keyboard.press("Tab")
+    page.keyboard.press("Enter")
+    expect(status).to_have_text("Press the mic to start Voice.")
+    expect(choice).to_have_accessible_name(f"Revision: {new} · Live")
+    page.keyboard.press("Enter")
+    expect(status).to_have_text("Live")
+    chosen = {"kind": "published", "revisionId": earlier["id"]}
+    assert page.evaluate("media.revisions") == [chosen, None, chosen, chosen, None]
+
+
+def test_lab_tests_the_own_draft_and_says_when_it_has_changed(browser, editor_host_factory):
+    with editor_host_factory(
+        graph=configuration_graph_document(),
+        identities=USERS,
+        mode="local",
+        shell_v2=DISPLAY,
+        synthetic_drafts=True,
+    ) as host:
+        context, editing = signed_in(browser, host, target="/channels")
+        try:
+            save(editing, 47)
+            page = context.new_page()
+            page.goto(host["ui"] + "/test", wait_until="networkidle")
+            choice = page.locator("#test-revision-choice")
+            expect(choice).to_contain_text("Live")
+            pick_revision(page, "My draft")
+            expect(choice).to_have_accessible_name("Revision: My draft")
+            message = page.get_by_label("Message", exact=True)
+            message.fill("On my draft")
+            with page.expect_request("**/v1/console/tickets") as ticket:
+                message.press("Enter")
+            assert ticket.value.post_data_json["revision"] == {"kind": "draft"}
+            expect(page.locator("#test-messages")).to_contain_text("Synthetic shared reply")
+            page.get_by_role("tab", name="Session").click()
+            session = page.get_by_role("tabpanel")
+            changed = session.get_by_text("The draft has changed since this test started.")
+            expect(session).to_contain_text("My draft")
+            expect(session).to_contain_text("47 seconds")
+            expect(changed).to_be_hidden()
+            save(editing, 49)
+            # The page looks again by itself every 15 seconds.
+            expect(changed).to_be_visible(timeout=30000)
+            expect(session).to_contain_text("47 seconds")
+        finally:
+            context.close()
+
+
+@pytest.mark.parametrize("voice_page", ["lab-revision-more"], indirect=True)
+def test_lab_lists_more_revisions_and_says_when_one_cannot_be_tested(
+    lab_host, two_revisions, voice_page
+):
+    page = voice_page
+    earlier, live = two_revisions
+    old = f"R{earlier['revisionNumber']}"
+    graph = {name: live[name] for name in GRAPH_FIELDS if name in live}
+    for _ in range(20):
+        publish_graph(lab_host, graph, "frame-one")
+    page.reload(wait_until="networkidle")
+    choice = page.locator("#test-revision-choice")
+    message = page.get_by_label("Message", exact=True)
+    notes = page.locator("#test-revision-notes")
+    expect(notes).to_have_text("")
+    # A longer list that can't be read closes the choice until Retry has read it.
+    unread = {"path": "revision-list", "fail": True}
+    with api_client(lab_host, "frame-one") as client:
+        client.get("/_test/fault", params=unread).raise_for_status()
+    pick_revision(page, "Show more")
+    reason = page.locator("#test-revision-reason")
+    expect(reason).to_have_text("Revisions can't be read. Tests use the live revision.")
+    expect(choice).to_be_disabled()
+    group = page.get_by_role("group", name="Revision choice")
+    expect(group).to_be_focused()
+    with api_client(lab_host, "frame-one") as client:
+        client.get("/_test/fault", params=unread | {"fail": False}).raise_for_status()
+    group.get_by_role("button", name="Retry").press("Enter")
+    expect(choice).to_be_enabled()
+    expect(reason).to_be_empty()
+    expect(group).to_be_focused()
+    pick_revision(page, old)
+    expect(choice).to_have_accessible_name(f"Revision: {old}")
+    expect(notes).to_have_text(
+        "Public lookup can't run in this test for agents that may not use it live."
+    )
+    # The runtime can't read the revision, so the test fails instead of using the live one.
+    fault = {"path": f"/v2/runtime/test-revisions/{earlier['id']}", "fail": True}
+    with api_client(lab_host, "frame-one") as client:
+        client.get("/_test/fault", params=fault).raise_for_status()
+    message.fill("Refused")
+    message.press("Enter")
+    expect(page.locator("#test-error-hint")).to_contain_text("live revision wasn't used instead")
+    expect(choice).to_have_accessible_name(f"Revision: {old}")
+    expect(page.locator("#test-messages")).not_to_contain_text("Synthetic shared reply")
+    expect(page.locator("#test-status")).to_have_text("Failed")
+    expect(message).not_to_be_editable()
+    # Nothing but the failed read was in the way, and a new start reads the revision again.
+    with api_client(lab_host, "frame-one") as client:
+        client.get("/_test/fault", params=fault | {"fail": False}).raise_for_status()
+    page.get_by_role("button", name="New session").press("Enter")
+    dialog = page.get_by_role("dialog")
+    dialog.get_by_role("radio", name="Text").check()
+    with page.expect_request("**/v1/console/tickets") as ticket:
+        dialog.get_by_role("button", name="Start").click()
+    assert ticket.value.post_data_json["revision"]["revisionId"] == earlier["id"]
+    expect(page.locator("#test-status")).to_have_text("Live")
+    say(page, "Readable")
+    expect(page.locator("#test-error-hint")).to_be_empty()
 
 
 @pytest.mark.parametrize(

@@ -461,6 +461,36 @@ def test_a_caller_needs_judges_that_exist_and_are_not_archived(evaluation):
     asyncio.run(scenario())
 
 
+def test_a_caller_for_both_channels_is_refused(evaluation):
+    async def scenario():
+        await evaluation.judge()
+        create = evaluation.service.save(
+            EDITOR, "caller", ITEM_IDS["caller"], CALLER | {"channel": "both"}, 0
+        )
+        await evaluation.refused("invalid", create, (("channel", "not_allowed"),))
+
+    asyncio.run(scenario())
+
+
+@pytest.mark.parametrize("change", [{"appliesTo": "datasets"}, {"channels": "text"}])
+def test_a_caller_needs_judges_that_fit_and_a_stored_one_stays_readable(evaluation, change):
+    """The caller speaks. Its second judge stops fitting after the caller was stored."""
+    other = f"judge-{2:032x}"
+    caller = CALLER | {"judges": [JUDGE_ID, other]}
+
+    async def scenario():
+        service, item_id = evaluation.service, ITEM_IDS["caller"]
+        await evaluation.judge()
+        await service.save(EDITOR, "judge", other, HANDOVER_JUDGE, 0)
+        await service.save(EDITOR, "caller", item_id, caller, 0)
+        await service.save(EDITOR, "judge", other, HANDOVER_JUDGE | change, 1)
+        save = service.save(EDITOR, "caller", item_id, caller, 1)
+        await evaluation.refused("invalid", save, (("judges.1", "not_allowed"),))
+        assert (await service.read(TESTER, "caller", item_id)).content == caller
+
+    asyncio.run(scenario())
+
+
 def test_a_missing_audit_record_is_written_before_the_next_change(evaluation):
     async def scenario():
         service, audit = evaluation.service, evaluation.audit

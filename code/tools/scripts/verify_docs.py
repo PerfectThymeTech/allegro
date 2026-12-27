@@ -483,7 +483,9 @@ def validate_documents(paths: list[Path], root: Path) -> list[Diagram]:
                     )
                 except OSError, ValueError:
                     raise DocumentError("invalid_local_document_link", relative) from None
-                if not resolved.is_relative_to(resolved_root) or not resolved.is_file():
+                # A link can also open a folder, an image can't.
+                found = resolved.is_file() or (child.type == "link_open" and resolved.is_dir())
+                if not resolved.is_relative_to(resolved_root) or not found:
                     raise DocumentError("invalid_local_document_link", relative)
                 if target.fragment and resolved.suffix.lower() == ".md":
                     if resolved not in fragments:

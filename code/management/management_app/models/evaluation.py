@@ -4,6 +4,7 @@ Every refusal carries field paths and fixed codes, never the submitted text. Sto
 checked against the same models when it is read.
 """
 
+from collections.abc import Mapping
 from typing import Annotated, Any, Literal, get_args
 from uuid import uuid4
 
@@ -227,6 +228,11 @@ def summary(content: Content) -> dict[str, Any]:
 
 def parse_summary(kind: Kind, value: object) -> dict[str, Any]:
     return dump(_SUMMARIES[kind].validate_python(value))
+
+
+def judge_fits(judge: Mapping[str, Any], channel: str) -> bool:
+    """Whether a judge, by its stored summary, can score a caller on this channel."""
+    return judge["appliesTo"] in ("callers", "both") and judge["channels"] in (channel, "both")
 
 
 def case_count(content: Content) -> int:
