@@ -395,3 +395,20 @@ def test_a_notification_event_holds_only_a_failure_and_its_duration(outcome, fie
         assert telemetry.events[-1]["duration_ms"] == "2000" and len(telemetry.events) == 1
     finally:
         telemetry.close()
+
+
+def test_a_conversations_read_logs_only_closed_values(caplog):
+    caplog.set_level("INFO", logger="management.events")
+    telemetry = Telemetry("management", "local")
+    valid = {"outcome": "success", "seconds": 0.25, "rows": 50, "filters": ("tool", "channel")}
+    try:
+        telemetry.conversations_read(**valid)
+        event = json.loads(caplog.records[-1].getMessage())
+        assert (event["event"], event["outcome"]) == ("conversations.read", "success")
+        assert (event["duration_ms"], event["rows"]) == ("250", "50")
+        assert event["filters"] == "channel,tool"
+        for unsafe in ({"filters": ("t-invoice",)}, {"outcome": "x"}, {"rows": "id"}):
+            with pytest.raises(ValueError, match="unsafe_conversations_read"):
+                telemetry.conversations_read(**valid | unsafe)
+    finally:
+        telemetry.close()

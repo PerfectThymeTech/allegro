@@ -53,6 +53,8 @@ def lab_host(editor_host_factory):
             "lab-choice-text",
             "lab-choice-newer",
             "lab-facts",
+            "lab-trace-light",
+            "lab-trace-dark",
             *(
                 f"lab-race-{code}-{cleanup}"
                 for code in ("inactivity", "time_limit", "ended_by_server")
@@ -552,6 +554,97 @@ def test_lab_session_facts_are_copied_and_stay_after_the_end(browser, lab_host):
         }""")
         page.get_by_role("button", name="Copy revision id").click()
         expect(toast).to_have_text("Couldn't copy. Select the id and copy it.")
+        # The Trace tab was filled while the other one was open.
+        page.get_by_role("tab", name="Trace").click()
+        expect(page.get_by_role("tabpanel", name="Trace")).to_contain_text(NO_TIMING)
+
+
+def say(page, words):
+    replies = page.locator("#test-messages").get_by_text("Synthetic shared reply")
+    count = replies.count()
+    page.get_by_label("Message", exact=True).fill(words)
+    page.get_by_label("Message", exact=True).press("Enter")
+    expect(replies).to_have_count(count + 1)
+
+
+@pytest.mark.parametrize("theme", ["light", "dark"])
+def test_lab_keyboard_selects_an_earlier_turn_and_goes_back(browser, lab_host, theme):
+    with new_context(browser, lab_host, stored=theme, reduced=True) as context:
+        context.add_cookies(lab_host["sessions"][f"lab-trace-{theme}"])
+        page = context.new_page()
+        page.set_viewport_size({"width": 320, "height": 900})
+
+        def relay(socket):
+            # The first message is sent while the greeting is written. Each answer keeps its own
+            # event, with known numbers. The event of the second one gets lost.
+            answers = []
+            server = socket.connect_to_server()
+            socket.on_message(server.send)
+
+            def receive(message):
+                event = json.loads(message)
+                if event["type"] == "turn.timing":
+                    answers.append(event["timing"]["messageId"])
+                    if len(answers) == 2:
+                        return
+                    event["timing"] = turn_timing(messageId=answers[-1])
+                socket.send(json.dumps(event))
+
+            server.on_message(receive)
+
+        page.route_web_socket(re.compile("/v1/console/sessions"), relay)
+        page.goto(lab_host["ui"] + "/test", wait_until="networkidle")
+        panel = page.get_by_role("tabpanel", name="Trace")
+        title = panel.get_by_role("heading")
+        back = panel.get_by_role("button", name="Show last turn")
+        marked = page.locator("#test-messages").get_by_text("Selected", exact=True)
+        say(page, "First")
+        say(page, "Second")
+        expect(title).to_have_text("Turn 2")
+        expect(back).to_be_hidden()
+        expect(marked.filter(visible=True)).to_have_count(0)
+
+        page.get_by_role("tab", name="Session").press("Enter")
+        first = page.get_by_role("button", name="Show trace, turn 1")
+        tab_to(page, first)
+        page.keyboard.press("Enter")
+        expect(title).to_have_text("Turn 1")
+        expect(panel).to_contain_text("Total 900 ms")
+        expect(first).to_be_focused()
+        expect(first).to_have_attribute("aria-pressed", "true")
+        expect(marked.filter(visible=True)).to_have_count(1)
+        left = "part => Math.round(part.getBoundingClientRect().left)"
+        chip = page.locator("#test-messages [data-kind=turn] li").first
+        reply = page.locator("#test-messages article[data-turn=assistant] > div").first
+        assert chip.evaluate(left) == reply.evaluate(left)
+        say(page, "Third")
+        third = page.get_by_role("button", name="Show trace, turn 3")
+        expect(third).to_have_attribute("aria-pressed", "false")
+        expect(title).to_have_text("Turn 1")
+        for region in ("#test-messages", "#test-trace"):
+            assert page.locator(region).evaluate("part => part.scrollWidth <= part.clientWidth")
+        assert page.evaluate(MOTION) == {"animations": [], "transitions": []}
+
+        tab_to(page, back)
+        page.keyboard.press("Enter")
+        expect(title).to_have_text("Turn 3")
+        expect(title).to_be_focused()
+        expect(back).to_be_hidden()
+        expect(first).to_have_attribute("aria-pressed", "false")
+        expect(marked.filter(visible=True)).to_have_count(0)
+
+        page.get_by_role("button", name="Show trace, turn 2").press("Space")
+        expect(title).to_have_text("Turn 2")
+        expect(panel).to_contain_text(NO_TIMING)
+        page.get_by_role("button", name="New session").press("Enter")
+        dialog = page.get_by_role("dialog")
+        dialog.get_by_role("radio", name="Text").check()
+        dialog.get_by_role("button", name="End and start").press("Enter")
+        expect(panel).to_contain_text(NO_TRACE[0])
+        expect(page.get_by_role("button", name="Show trace")).to_have_count(0)
+        say(page, "Fresh")
+        expect(title).to_have_text("Turn 1")
+        expect(back).to_be_hidden()
 
 
 def pick_voice(page, name):
@@ -1031,7 +1124,9 @@ def test_lab_voice_controls_are_local_and_playback_stays_paced(voice_page):
 def clip_markup(browser, lab_host):
     context, page = signed_in(browser, lab_host, user="lab-clock", target="/test")
     try:
-        return page.locator("#test-clip").evaluate("clip => clip.outerHTML")
+        return page.locator("#test-clip, #test-turn-samples, #test-trace").evaluate_all(
+            "samples => samples.map(sample => sample.outerHTML).join('')"
+        )
     finally:
         context.close()
 
@@ -1060,11 +1155,79 @@ def voice_clock(page, clip_markup):
         let sequence = 1;
         window.receive = (type, fields) => lab.message(JSON.stringify({
             type, sequence: ++sequence, sessionId: 'fixture', generation: 1, ...fields
-        }), lab.epoch);
+        }), lab.epoch - (lab.terminal ? 1 : 0)); // The socket keeps the epoch it was opened in.
         window.words = (speaker, fragment, start_ms, end_ms) =>
             receive('transcript.delta', {speaker, fragment, start_ms, end_ms});
     }""")
     return page
+
+
+@pytest.fixture
+def text_clock(voice_clock):
+    voice_clock.evaluate("""() => {
+        let sent = 0;
+        lab.mode = lab.snapshot.mode = 'text';
+        lab.command = () => ++sent;
+        window.delta = (messageId, text) => receive('text.delta', {messageId, text});
+        window.complete = messageId => receive('text.completed', {messageId, text: ''});
+        window.timed = timing => receive('turn.timing', {timing});
+        window.fail = () => receive('error',
+            {code: 'internal_error', cleanupStatus: 'active', correlationId: 'one'});
+        fail(); // The opening failed, so these conversations start without a greeting.
+    }""")
+    return voice_clock
+
+
+def turn_timing(mode="text", **changes):
+    """A turn with two agents, two tool calls and one refused handover, as the runtime sends it."""
+    from management_app.models.test_session import valid_turn_timing
+
+    def phase(kind, start, duration, name=None, ok=None):
+        return {"kind": kind, "id": name, "startMs": start, "durationMs": duration, "ok": ok}
+
+    work = [
+        phase("agent", 100, 200, "routing"),
+        phase("agent", 300, 550, "billing"),
+        phase("tool", 320, 260, "invoice-lookup", True),
+        phase("tool", 600, 140, "refund-check", False),
+    ]
+    text = mode == "text"
+    value = {
+        "mode": mode,
+        "messageId": "reply-1" if text else None,
+        "delegated": True,
+        "interrupted": False,
+        "estimated": False,
+        "truncated": False,
+        "totalMs": 900,
+        "phases": [phase("received", 0, 40), phase("delegated", 40, 60), *work]
+        + [phase("reply", 850, 50)]
+        if text
+        else [phase("end_of_turn", 0, 90), phase("agents", 90, 760), *work]
+        + [phase("speech_starts", 850, 50)],
+        "handovers": [
+            {"from": "routing", "to": "billing", "result": "applied"},
+            {"from": "billing", "to": "routing", "result": "refused_graph"},
+        ],
+        "limits": {"usedMs": 860, "allowedMs": 20000, "usedSteps": 2, "allowedSteps": 8},
+    } | changes
+    assert valid_turn_timing(value, mode)
+    return value
+
+
+HANDOVERS_AND_TOOLS = [
+    "Agent → Agent",
+    "Agent → Agent, refused",
+    "Tool 0.3 s",
+    "Tool 0.1 s, failed",
+]
+
+
+def thread_rows(page):
+    """The conversation from top to bottom: words of a message, or the chips of an ended turn."""
+    return page.locator("#test-messages").evaluate("""thread => [...thread.children].map(row =>
+        row.dataset.kind === 'turn' ? [...row.querySelectorAll('li')].map(li => li.innerText) :
+        (row.querySelector('[data-speaker]') || row).innerText)""")
 
 
 def test_lab_voice_deadline_ignores_blank_status_audio_and_handover(voice_clock):
@@ -1098,18 +1261,554 @@ def test_lab_voice_deadline_ignores_blank_status_audio_and_handover(voice_clock)
     assert clip.last.locator('[aria-hidden="true"]').count() == 0
 
 
-@pytest.mark.parametrize("mode", ["speech", "text"])
-def test_lab_turn_timing_shows_nothing_and_the_conversation_goes_on(voice_clock, mode):
-    page = voice_clock
-    page.evaluate("mode => { lab.mode = mode; }", mode)
-    page.evaluate("receive('turn.timing', {timing: {mode: 'speech', totalMs: 900}})")
-    assert page.locator("#test-messages").inner_text() == ""
+def test_lab_text_chips_follow_the_message_and_match_their_own_reply(text_clock):
+    page = text_clock
+    slow = turn_timing(messageId="reply-2", totalMs=950, estimated=True)
+    slow["phases"][-1]["durationMs"] = 100
+    page.evaluate(
+        """timing => {
+        timed(timing);
+        lab.submit('First'); lab.submit('Second');
+        delta('reply-1', 'One');
+    }""",
+        turn_timing(),
+    )
+    assert thread_rows(page) == ["First", "Second", "One"]
+    page.evaluate("timing => { timed(timing); complete('reply-1'); }", turn_timing())
+    chips = [*HANDOVERS_AND_TOOLS, "Reply in 0.9 s"]
+    assert thread_rows(page) == ["First", chips, "Second", "One"]
+    # The second event comes after its reply, and once more.
+    page.evaluate(
+        "timing => { delta('reply-2', 'Two'); complete('reply-2'); timed(timing); timed(timing); }",
+        slow,
+    )
+    late = [*HANDOVERS_AND_TOOLS, "Reply in about 1.0 s"]
+    assert thread_rows(page) == ["First", chips, "Second", late, "One", "Two"]
+    assert page.evaluate("spoken") == ["You: First", "You: Second", "Agent: One", "Agent: Two"]
+    assert page.evaluate("lab.rowCount") == 4
+    names = page.locator("[data-kind=turn] ul").evaluate_all("rows => rows.map(r => r.ariaLabel)")
+    assert names == ["Turn 1", "Turn 2"]
+
+
+def misfit(**phase):
+    value = turn_timing()
+    value["phases"][-2] |= phase
+    return value
+
+
+@pytest.mark.parametrize(
+    "timing",
+    [
+        misfit(durationMs=301),
+        turn_timing(totalMs=901),
+        turn_timing(phases=turn_timing()["phases"][:-1]),
+        turn_timing(messageId="reply-of-another-turn"),
+    ],
+    ids=["phase after the total", "reply before the total", "no reply", "other reply"],
+)
+def test_lab_timing_that_does_not_belong_shows_no_chips(text_clock, timing):
+    page = text_clock
+    page.evaluate(
+        """timing => {
+        lab.submit('First'); delta('reply-1', 'One'); timed(timing); complete('reply-1');
+    }""",
+        timing,
+    )
+    assert thread_rows(page) == ["First", [], "One"]
+    page.evaluate("lab.submit('Next')")
+    assert thread_rows(page) == ["First", [], "One", "Next"]
+    assert page.locator("[data-kind=turn]").inner_text() == "Show trace"
     assert page.evaluate("lab.terminal") is False
-    if mode == "speech":
-        page.evaluate("words('assistant', 'Next', 100, 600)")
-    else:
-        page.evaluate("receive('text.completed', {messageId: 'message-1', text: 'Next'})")
-    assert "Next" in page.locator("#test-messages").inner_text()
+
+
+def test_lab_failed_text_turn_has_no_chips_and_the_next_one_gets_its_own(text_clock):
+    page = text_clock
+    page.evaluate(
+        """timing => {
+        lab.submit('First'); lab.submit('Second');
+        fail();
+        delta('reply-1', 'Two'); timed(timing); complete('reply-1');
+    }""",
+        turn_timing(handovers=[], phases=turn_timing()["phases"][-1:]),
+    )
+    assert thread_rows(page) == ["First", [], "Second", ["Reply in 0.9 s"], "Two"]
+
+
+def test_lab_message_sent_during_the_greeting_gets_its_own_timing(text_clock):
+    page = text_clock
+    page.evaluate("""() => {
+        lab.purge(); // A new session, which opens with a greeting.
+        lab.submit('First'); delta('greeting-1', 'Welcome'); complete('greeting-1');
+    }""")
+    assert thread_rows(page) == ["First", "Welcome"]
+    assert trace(page) == NO_TRACE
+    page.evaluate(
+        "timing => { delta('reply-1', 'One'); timed(timing); complete('reply-1'); }", turn_timing()
+    )
+    chips = [*HANDOVERS_AND_TOOLS, "Reply in 0.9 s"]
+    assert thread_rows(page) == ["First", chips, "Welcome", "One"]
+
+
+def test_lab_two_messages_sent_during_the_greeting_get_their_own_timing(text_clock):
+    page = text_clock
+    slow = turn_timing(messageId="reply-2", totalMs=1000)
+    slow["phases"][-1]["durationMs"] = 150
+    page.evaluate("""() => {
+        lab.purge(); // A new session, which opens with a greeting.
+        lab.submit('First'); delta('greeting-1', 'Welcome');
+        lab.submit('Second'); complete('greeting-1');
+    }""")
+    assert thread_rows(page) == ["First", "Welcome", "Second"]
+    page.evaluate(
+        "timing => { delta('reply-1', 'One'); timed(timing); complete('reply-1'); }", turn_timing()
+    )
+    chips = [*HANDOVERS_AND_TOOLS, "Reply in 0.9 s"]
+    assert thread_rows(page) == ["First", chips, "Welcome", "Second", "One"]
+    page.evaluate("delta('reply-2', 'Two'); complete('reply-2')")
+    assert thread_rows(page) == ["First", chips, "Welcome", "Second", [], "One", "Two"]
+    page.evaluate("timing => timed(timing)", slow)
+    late = [*HANDOVERS_AND_TOOLS, "Reply in 1.0 s"]
+    assert thread_rows(page) == ["First", chips, "Welcome", "Second", late, "One", "Two"]
+
+
+@pytest.mark.parametrize(
+    "opening", ["fail()", "delta('greeting-1', 'Welcome'); complete('greeting-1')"]
+)
+def test_lab_opening_and_a_failed_answer_leave_the_next_message_its_timing(text_clock, opening):
+    page = text_clock
+    page.evaluate("lab.purge(); lab.submit('First'); lab.submit('Second')")
+    page.evaluate(opening)
+    assert page.locator("[data-kind=turn]").count() == 0
+    page.evaluate(
+        """timing => {
+        fail(); delta('reply-1', 'Two'); timed(timing); complete('reply-1');
+    }""",
+        turn_timing(),
+    )
+    chips = [*HANDOVERS_AND_TOOLS, "Reply in 0.9 s"]
+    rows = [row for row in thread_rows(page) if row != "Welcome"]
+    assert rows == ["First", [], "Second", chips, "Two"]
+
+
+def test_lab_timing_after_stop_still_counts_and_clearing_removes_it(text_clock):
+    page = text_clock
+    page.evaluate(
+        """timing => {
+        window.WebSocket = {OPEN: 1};
+        lab.socket = {readyState: 1, close: () => {}}; lab.authenticated = true;
+        lab.submit('First'); delta('reply-1', 'One');
+        lab.stop(); timed(timing);
+        receive('ended', {code: 'stopped', cleanupStatus: 'complete', correlationId: 'end'});
+        timed({...timing, messageId: 'reply-2'});
+    }""",
+        turn_timing(),
+    )
+    assert thread_rows(page) == ["First", [*HANDOVERS_AND_TOOLS, "Reply in 0.9 s"], "One"]
+    page.evaluate("""() => {
+        lab.purge(); lab.terminal = false;
+        lab.snapshot = {status: 'ready', mode: 'text', sessionId: 'next', generation: 1};
+        lab.submit('New');
+    }""")
+    with pytest.raises(Error, match="invalid_control"):
+        page.evaluate("timing => timed(timing)", turn_timing())
+    assert thread_rows(page) == ["New"]
+
+
+def test_lab_chips_name_agents_and_tools_of_the_running_revision_only(text_clock):
+    page = text_clock
+    names = {
+        "revisionId": "revision-1",
+        "agents": {"routing": "Routing", "billing": "<b>Billing</b> Desk"},
+        "tools": {"invoice-lookup": "Invoice lookup"},
+    }
+    page.evaluate(
+        """timing => {
+        lab.snapshot.revisionId = 'revision-1';
+        lab.submit('First'); delta('reply-1', 'One'); timed(timing);
+    }""",
+        turn_timing(),
+    )
+
+    def chips(**changes):
+        page.evaluate("names => lab.rename(names)", names | changes)
+        return thread_rows(page)[1]
+
+    neutral = [*HANDOVERS_AND_TOOLS, "Reply in 0.9 s"]
+    # Another revision was published during the session.
+    assert chips(revisionId="revision-2") == neutral
+    # The names arrive after the chips, and the revision has no name for one tool.
+    assert chips() == [
+        "Routing → <b>Billing</b> Desk",
+        "<b>Billing</b> Desk → Routing, refused",
+        "Invoice lookup 0.3 s",
+        "Tool 0.1 s, failed",
+        "Reply in 0.9 s",
+    ]
+    page.evaluate(
+        """timing => {
+        complete('reply-1'); lab.submit('Second'); delta('reply-2', 'Two'); timed(timing);
+    }""",
+        turn_timing(messageId="reply-2"),
+    )
+    assert thread_rows(page)[4][2:4] == ["Invoice lookup 0.3 s", "Tool 0.1 s, failed"]
+    # The editor role was taken away.
+    assert chips(agents={}, tools={}) == neutral
+
+
+def voice_timing(end_of_turn=700, agents=None, speech_starts=900, **changes):
+    """A voice turn. Without agents the voice model answered itself."""
+    parts = {"end_of_turn": end_of_turn, "agents": agents, "speech_starts": speech_starts}
+    phases, start = [], 0
+    for kind, duration in parts.items():
+        if duration is not None:
+            phases.append(
+                {"kind": kind, "id": None, "startMs": start, "durationMs": duration, "ok": None}
+            )
+            start += duration
+    undelegated = {"delegated": False, "handovers": []} if agents is None else {}
+    return turn_timing("speech", **{"totalMs": start, "phases": phases, **undelegated, **changes})
+
+
+@pytest.mark.parametrize(
+    ("timing", "text", "family"),
+    [
+        (voice_timing(), "Audible 1.6 s", "voice"),
+        (voice_timing(estimated=True), "Audible about 1.6 s", "voice"),
+        (voice_timing(speech_starts=1300), "Audible 2.0 s", "voice"),
+        (voice_timing(speech_starts=1301), "Audible 2.0 s, above the 2.0 s target", "warn"),
+        (
+            voice_timing(speech_starts=1700, estimated=True),
+            "Audible about 2.4 s, above the 2.0 s target",
+            "warn",
+        ),
+    ],
+    ids=["within", "estimated", "at the target", "just above", "estimated above"],
+)
+def test_lab_voice_chip_marks_only_a_time_above_the_target(voice_clock, timing, text, family):
+    page = voice_clock
+    page.evaluate(
+        """timing => {
+        words('user', 'Where is', 0, 400); words('user', ' my invoice?', 400, 900);
+        receive('turn.timing', {timing});
+        words('assistant', 'Here', 2500, 2900);
+    }""",
+        timing,
+    )
+    assert thread_rows(page) == ["Where is my invoice?", [text], "Here"]
+    assert page.locator(f"[data-kind=turn] .allegro-family-{family}").count() == 1
+
+
+def test_lab_voice_turn_answered_by_the_voice_model_gets_its_chips_with_the_next_words(voice_clock):
+    page = voice_clock
+    page.evaluate(
+        """([itself, delegated]) => {
+        words('assistant', 'Welcome', 0, 400);
+        words('user', 'Hello', 500, 900); words('assistant', 'Hi there', 1000, 1500);
+        receive('turn.timing', {timing: itself});
+        receive('turn.timing', {timing: delegated});
+        words('user', 'My invoice', 2000, 2600);
+    }""",
+        [voice_timing(), turn_timing("speech")],
+    )
+    first = ["Welcome", "Hello", ["Audible 1.6 s"], "Hi there", "My invoice"]
+    assert thread_rows(page) == first
+    # A pause within the question starts a new message, not a new turn.
+    page.clock.run_for(1500)
+    page.evaluate(
+        """timing => {
+        words('user', 'from May', 4000, 4600);
+        receive('turn.timing', {timing});
+    }""",
+        turn_timing("speech"),
+    )
+    chips = [*HANDOVERS_AND_TOOLS, "Audible 0.9 s"]
+    assert thread_rows(page) == [*first, "from May", chips]
+
+
+def test_lab_interrupted_voice_turn_keeps_its_chips_apart_from_the_new_words(voice_clock):
+    page = voice_clock
+    interrupted = voice_timing(400, 300, None, totalMs=None, interrupted=True)
+    page.evaluate(
+        """([interrupted, answered]) => {
+        words('user', 'Cancel it', 0, 400);
+        receive('turn.timing', {timing: interrupted});
+        words('user', 'No, wait', 500, 900);
+        receive('turn.timing', {timing: answered});
+        words('assistant', 'Sure', 2500, 2900);
+    }""",
+        [interrupted, voice_timing()],
+    )
+    handovers = HANDOVERS_AND_TOOLS[:2]
+    assert thread_rows(page) == [
+        "Cancel it",
+        [*handovers, "Interrupted"],
+        "No, wait",
+        ["Audible 1.6 s"],
+        "Sure",
+    ]
+    assert page.evaluate("spoken") == ["You: Cancel it", "You: No, wait"]
+
+
+def trace(page):
+    """What the Trace tab says, line by line. Hidden parts don't count."""
+    return [line for line in page.locator("#test-trace").inner_text().splitlines() if line.strip()]
+
+
+def trace_bars(page):
+    """Start and width of each step in percent, rounded to one decimal."""
+    return page.locator("#test-trace-timing ol").first.evaluate("""list =>
+        [...list.children].map(row => row.lastElementChild.firstElementChild.style)
+            .map(bar => [bar.left, bar.width].map(side => Math.round(parseFloat(side) * 10) / 10))
+    """)
+
+
+def split_bar(page):
+    """The parts of the time to the first audio, each with its color's step and its share."""
+    return page.locator("#test-trace").evaluate("""trace => {
+        const [, bar, list] = trace.querySelector('#test-trace-samples').children[1].children;
+        const colors = [...bar.children].map(part => part.className);
+        const steps = [...list.children].map(entry => entry.lastChild.textContent);
+        const total = [...trace.querySelectorAll('#test-trace-timing strong')]
+            .find(part => part.textContent.startsWith('Time to first audio'));
+        return [...total?.nextElementSibling.children ?? []].map(part =>
+            [steps[colors.indexOf(part.className)].replace(' 1 ms', ''), +part.style.flexGrow]);
+    }""")
+
+
+NO_TRACE = ["No trace yet", "After a turn, its agents, steps, times and limits show here."]
+NO_TIMING = "Timing isn't available for this turn."
+TEXT_STEPS = [
+    "Received 40 ms · start 0 ms",
+    "Handed to the agents 60 ms · start 40 ms",
+    "Agent 200 ms · start 100 ms",
+    "Agent 550 ms · start 300 ms",
+    "Substep: Tool 260 ms · start 320 ms",
+    "Substep: Tool, failed 140 ms · start 600 ms",
+    "Reply 50 ms · start 850 ms",
+]
+LIMITS = ["Time used 0.9 s of 20 s", "Model steps used 2 of 8"]
+
+
+def test_lab_trace_shows_every_value_of_the_last_text_turn(text_clock):
+    page = text_clock
+    assert trace(page) == NO_TRACE
+    page.evaluate("lab.submit('First'); delta('reply-1', 'One')")
+    assert trace(page) == NO_TRACE
+    page.evaluate("timing => timed(timing)", turn_timing())
+    first = ["Turn 1", "Text", "Agents: Agent → Agent", *TEXT_STEPS, "Total 900 ms", *LIMITS]
+    assert trace(page) == first
+    assert trace_bars(page) == [
+        [0, 4.4],
+        [4.4, 6.7],
+        [11.1, 22.2],
+        [33.3, 61.1],
+        [35.6, 28.9],
+        [66.7, 15.6],
+        [94.4, 5.6],
+    ]
+    # The turn before stays until the newest one has ended.
+    page.evaluate("complete('reply-1'); lab.submit('Second'); delta('reply-2', 'Two')")
+    assert trace(page) == first
+    page.evaluate("complete('reply-2')")
+    assert trace(page) == ["Turn 2", NO_TIMING]
+    limits = {"usedMs": 21500, "allowedMs": 2500, "usedSteps": 9, "allowedSteps": 8}
+    page.evaluate(
+        "timing => timed(timing)",
+        turn_timing(messageId="reply-2", limits=limits, truncated=True, estimated=True),
+    )
+    assert trace(page) == [
+        "Turn 2",
+        "Text",
+        "Agents: Agent → Agent",
+        *TEXT_STEPS,
+        "Total about 900 ms",
+        "Some steps aren't shown.",
+        "Time used 21.5 s of 2.5 s",
+        "Model steps used 9 of 8",
+    ]
+    fills = page.locator("#test-trace-timing > div > span [aria-hidden] span span")
+    assert fills.evaluate_all("fills => fills.map(fill => fill.style.width)") == ["100%", "100%"]
+    names = {
+        "revisionId": "revision-1",
+        "agents": {"billing": "<b>Billing</b> Desk"},
+        "tools": {"invoice-lookup": "Invoice lookup"},
+    }
+    page.evaluate("names => { lab.snapshot.revisionId = 'revision-1'; lab.rename(names); }", names)
+    assert trace(page)[2] == "Agents: Agent → <b>Billing</b> Desk"
+    assert trace(page)[7] == "Substep: Invoice lookup 260 ms · start 320 ms"
+    page.evaluate("lab.purge()")
+    assert trace(page) == NO_TRACE
+    assert page.locator("#test-trace-timing > *").count() == 0
+
+
+@pytest.mark.parametrize(
+    ("timing", "lines", "bars", "split"),
+    [
+        (
+            voice_timing(agents=0),
+            [
+                "End of turn 700 ms · start 0 ms",
+                "Agents 0 ms · start 700 ms",
+                "Speech starts 900 ms · start 700 ms",
+                "Total 1600 ms",
+                *LIMITS,
+                "Time to first audio 1600 ms",
+                "End of turn 700 ms",
+                "Agents 0 ms",
+                "Speech starts 900 ms",
+            ],
+            [[0, 43.8], [43.8, 0], [43.8, 56.3]],
+            [["End of turn", 700], ["Speech starts", 900]],
+        ),
+        (
+            voice_timing(agents=300, speech_starts=0),
+            [
+                "End of turn 700 ms · start 0 ms",
+                "Agents 300 ms · start 700 ms",
+                "Speech starts 0 ms · start 1000 ms",
+                "Total 1000 ms",
+                *LIMITS,
+                "Time to first audio 1000 ms",
+                "End of turn 700 ms",
+                "Agents 300 ms",
+                "Speech starts 0 ms",
+            ],
+            [[0, 70], [70, 30], [100, 0]],
+            [["End of turn", 700], ["Agents", 300]],
+        ),
+        (
+            voice_timing(agents=0, speech_starts=0),
+            [
+                "End of turn 700 ms · start 0 ms",
+                "Agents 0 ms · start 700 ms",
+                "Speech starts 0 ms · start 700 ms",
+                "Total 700 ms",
+                *LIMITS,
+                "Time to first audio 700 ms",
+                "End of turn 700 ms",
+                "Agents 0 ms",
+                "Speech starts 0 ms",
+            ],
+            [[0, 100], [100, 0], [100, 0]],
+            [["End of turn", 700]],
+        ),
+        (
+            voice_timing(estimated=True),
+            [
+                "The voice model answered itself.",
+                "End of turn 700 ms · start 0 ms",
+                "Speech starts 900 ms · start 700 ms",
+                "Total about 1600 ms",
+                "Time to first audio about 1600 ms",
+                "End of turn 700 ms",
+                "Speech starts 900 ms",
+            ],
+            [[0, 43.8], [43.8, 56.3]],
+            [["End of turn", 700], ["Speech starts", 900]],
+        ),
+        (
+            voice_timing(0, None, 0),
+            [
+                "The voice model answered itself.",
+                "End of turn 0 ms · start 0 ms",
+                "Speech starts 0 ms · start 0 ms",
+                "Total 0 ms",
+                "Time to first audio 0 ms",
+                "End of turn 0 ms",
+                "Speech starts 0 ms",
+            ],
+            [[0, 0], [0, 0]],
+            [],
+        ),
+        (
+            voice_timing(200, 600, None, interrupted=True, totalMs=None),
+            [
+                "End of turn 200 ms · start 0 ms",
+                "Agents 600 ms · start 200 ms",
+                "Interrupted",
+                *LIMITS,
+            ],
+            [[0, 25], [25, 75]],
+            [],
+        ),
+    ],
+    ids=[
+        "agents 0 ms",
+        "speech starts 0 ms",
+        "both 0 ms",
+        "voice model",
+        "no time at all",
+        "interrupted",
+    ],
+)
+def test_lab_trace_splits_a_voice_turn_and_shows_no_total_if_interrupted(
+    voice_clock, timing, lines, bars, split
+):
+    page = voice_clock
+    page.evaluate(
+        "timing => { words('user', 'Hello', 0, 400); receive('turn.timing', {timing}); }", timing
+    )
+    assert trace(page) == ["Turn 1", "Voice", *lines]
+    assert trace_bars(page) == bars
+    assert split_bar(page) == split
+
+
+def test_lab_trace_says_when_a_voice_turn_ended_without_timing(voice_clock):
+    page = voice_clock
+    page.evaluate("words('user', 'One', 0, 400); words('assistant', 'First', 900, 1200)")
+    assert trace(page) == NO_TRACE
+    # The next turn starts, so nothing can arrive for the first one anymore.
+    page.evaluate("words('user', 'Two', 2000, 2400)")
+    assert trace(page) == ["Turn 1", NO_TIMING]
+    page.evaluate(
+        """timing => {
+        receive('turn.timing', {timing});
+        words('assistant', 'Second', 4100, 4400); words('user', 'Three', 5000, 5400);
+    }""",
+        voice_timing(700, None, 900),
+    )
+    assert trace(page)[:2] == ["Turn 2", "Voice"]
+    page.evaluate("lab.snapshot.status = 'stopping'; lab.snapshot.code = 'stopped'")
+    page.evaluate("lab.finish('stopped', 'complete')")
+    assert trace(page) == ["Turn 3", NO_TIMING]
+
+
+@pytest.mark.parametrize("mode", ["speech", "text"])
+def test_lab_timing_for_closed_turn_requires_a_matching_reply_id(page, mode):
+    from management_app.components.lab_turns_js import TURNS_CODE
+
+    page.add_script_tag(content=TURNS_CODE)
+    timing = voice_timing() if mode == "speech" else turn_timing()
+    assert page.evaluate(
+        """timing => {
+            const engine = {mode: timing.mode, trace: {update() {}}, renderThread() {}};
+            const turns = new LabTurns(engine);
+            turns.asked(document.createElement('article'));
+            if (timing.mode === 'text') {
+                turns.ended(); // The greeting.
+                turns.answered(timing.messageId);
+            }
+            turns.close();
+            turns.receive(timing);
+            return turns.last().timing ?? null;
+        }""",
+        timing,
+    ) == (timing if mode == "text" else None)
+
+
+def test_lab_voice_timing_that_does_not_add_up_shows_no_chips(voice_clock):
+    page = voice_clock
+    page.evaluate(
+        """timing => {
+        receive('turn.timing', {timing});
+        words('user', 'Hello', 0, 400);
+        receive('turn.timing', {timing: {...timing, totalMs: 1601}});
+        receive('turn.timing', {timing});
+        words('user', 'Again', 500, 900);
+    }""",
+        voice_timing(),
+    )
+    assert thread_rows(page) == ["Hello", [], "Again"]
 
 
 @pytest.mark.parametrize("gap", [1000, 1500])

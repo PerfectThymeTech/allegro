@@ -970,8 +970,12 @@ or tester alone when `TESTER_ONLY_TESTS` permits it.
   or a closed socket does not prove the slot is free.
 
 The bar shows elapsed time since admission and the current agent. Editors see the
-agent's name there and above each reply; other testers see **Agent**. Trace is an
-empty tab. **Session** shows the revision, conversation, entry agent, voice,
+agent's name there and above each reply; other testers see **Agent**. **Trace** shows
+where the time of the last turn went, step by step, with the time and model steps it
+used and their limits. For voice it also splits the time to first audio.
+To see an earlier turn, choose **Show trace** below its message. The turn stays
+selected while the test goes on, until you choose **Show last turn**.
+**Session** shows the revision, conversation, entry agent, voice,
 idle timeout and retention of the test. Before a test starts, it shows what the
 next one will use. Copy the revision and conversation ids for a bug report.
 If copying is refused, select the id and copy it. The facts stay after the test

@@ -263,7 +263,10 @@ CONTROL_CODE = r"""
         if ("reason" in value && !(typeof value.reason === "string" &&
             /^[a-z][a-z_]{0,63}$/.test(value.reason))) throw Error("invalid_reason");
         this.serverSequence = value.sequence;
-        if (this.terminal && !["ended", "error"].includes(value.type)) return;
+        if (this.terminal && !["ended", "error"].includes(value.type)) {
+            if (value.type === "turn.timing") this.timing(value.timing);
+            return;
+        }
         if (value.generation < this.snapshot.generation) return;
         if (value.generation > this.snapshot.generation) {
             if (!["generation.changed", "agent.changed", "error", "ended"].includes(value.type))
@@ -347,6 +350,8 @@ CONTROL_CODE = r"""
                 value.start_ms < 0 || value.end_ms < value.start_ms || value.end_ms > 3600000)
                 throw Error("invalid_transcript");
             this.append(value.speaker, value.fragment);
+        } else if (value.type === "turn.timing") {
+            this.timing(value.timing);
         } else if (value.type === "history.condensed") {
             // A status row only; it is never spoken (feature 007, FR-016).
             this.status("Older parts of this conversation were condensed.", "");
@@ -419,6 +424,7 @@ CONTROL_CODE = r"""
         if (row) row.textContent += text;
         if (container) container.scrollTop = container.scrollHeight;
     }
+    timing() {} // Only the Test Lab shows the timing of a turn.
     status(text, prefix = "Status: ") {
         // A progress update or a notice: its own row, kept in the log (FR-041).
         const count = new TextEncoder().encode(text).length + 8;
