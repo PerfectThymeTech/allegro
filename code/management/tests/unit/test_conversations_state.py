@@ -12,7 +12,7 @@ from fastapi import HTTPException
 from management_app.page_registry import LEGACY, V2
 from management_app.state import conversations
 from management_app.state.conversations import ConversationsServices, ConversationsState
-from tests.conversation_records import NOW, Records, handover, record
+from tests.conversation_records import NOW, Records, handover, record, waits
 from tests.unit.test_overview_state import (  # noqa: F401  (fixture and helpers)
     EDITOR,
     TESTER,
@@ -383,15 +383,41 @@ def test_every_read_needs_the_editor_or_tester_role(tab):
     assert len(tab.records.calls) == reads
 
 
-def test_a_role_lost_between_two_reads_stops_the_second_one(tab):
+def test_a_role_lost_during_the_read_shows_no_row_and_stops_the_number(tab):
     tab.records.items = [record(1)]
 
     async def lose(kind):
+        tab.app.overview_services.guard.disconnect(tab.session[0])
         tab.sign_in()
 
     tab.records.during = lose
     tab.go(LOAD)
-    assert tab.records.of("number") == [] and tab.state.count_failed
+    assert tab.records.of("number") == []
+    assert tab.state.rows == [] and tab.state.failed
+
+
+def test_only_a_conversation_above_the_target_is_marked(tab):
+    text = record(5, channels=["text"], latency={"audible": None, "reply": waits(9000)["audible"]})
+    old = record(6)
+    del old["latency"]
+    tab.records.items = [
+        record(1, latency=waits(1900)),
+        record(2, latency=waits(2000)),
+        record(3, latency=waits(2001)),
+        record(4, status="active", latency=waits(2600)),
+        text,
+        old,
+    ]
+    tab.go(LOAD)
+    shown = [(row.audible, row.slow) for row in reversed(tab.state.rows)]
+    assert shown == [
+        ("1.9 s", False),
+        ("2.0 s", False),
+        ("2.0 s", True),
+        ("2.6 s", True),
+        ("—", False),
+        ("—", False),
+    ]
 
 
 def test_the_legacy_shell_has_no_conversations_reader(monkeypatch):

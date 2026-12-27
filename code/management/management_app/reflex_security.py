@@ -9,6 +9,7 @@ mounts mutating routes of its own. Cookie and authorization headers never reach 
 """
 
 import re
+from inspect import signature
 from typing import TYPE_CHECKING, Any
 from urllib.parse import parse_qs
 
@@ -16,6 +17,9 @@ from fastapi import HTTPException, Request
 from reflex import constants
 from reflex.app import EventNamespace
 from reflex.middleware.middleware import Middleware
+from reflex.state import EventHandlerSetVar
+from reflex_base.event.processor.base_state_processor import _transform_event_payload
+from reflex_base.utils.types import _isinstance
 from starlette.datastructures import Headers
 from starlette.responses import JSONResponse
 from starlette.types import ASGIApp, Receive, Scope, Send
@@ -26,6 +30,8 @@ if TYPE_CHECKING:
     from reflex.app import App
     from reflex.event import Event
     from reflex.state import BaseState, StateUpdate
+
+    from management_app.observability import Telemetry
 
 
 class ReflexEventGuard:
@@ -142,10 +148,13 @@ class DraftEventGuard(ReflexEventGuard):
 
 
 class SecureEventNamespace(EventNamespace):
-    def __init__(self, *, delegate: EventNamespace, guard: ReflexEventGuard) -> None:
+    def __init__(
+        self, *, delegate: EventNamespace, guard: ReflexEventGuard, telemetry: Telemetry
+    ) -> None:
         super().__init__(namespace=delegate.namespace, app=delegate.app)
         self.delegate = delegate
         self.guard = guard
+        self.telemetry = telemetry
 
     async def trigger_event(self, event: str, *args: Any) -> Any:
         sid = args[0] if args else ""
@@ -163,13 +172,14 @@ class SecureEventNamespace(EventNamespace):
                 if bootstrap is not None and not self.valid_event(bootstrap):
                     return False
                 cleaned = self.guard.connect(sid, args[1])
-                return await self.delegate.trigger_event(
-                    event, sid, cleaned, args[2] if len(args) > 2 else None
-                )
+                if isinstance(auth, dict) and bootstrap and not self.known_event(bootstrap):
+                    # Still connect: Reflex then tells an outdated page to reload.
+                    auth = {**auth, constants.CompileVars.CONNECT_AUTH_EVENT: None}
+                return await self.delegate.trigger_event(event, sid, cleaned, auth)
             self.guard.authorize(sid, self.delegate.sid_to_token.get(sid, ""))
             if event == "event":
                 data = args[1] if len(args) > 1 else None
-                if not self.valid_event(data):
+                if not self.valid_event(data) or not self.known_event(data):
                     return {"error": "invalid_event"}
             return await self.delegate.trigger_event(event, *args)
         except Exception:
@@ -186,6 +196,32 @@ class SecureEventNamespace(EventNamespace):
             and isinstance(data.get("payload", {}), dict)
             and isinstance(data.get("router_data", {}), dict)
         )
+
+    def known_event(self, data: Any) -> bool:
+        """Reflex logs an event that it can't run together with its values, so refuse it first."""
+        try:
+            registry = self.app._registration_context
+            handler = registry.event_handlers[data["name"]].handler
+            payload = data.get("payload", {})
+            signature(handler.fn).bind(None, **payload)
+            # Some of Reflex's own events name a field or a state, which has to exist too.
+            if isinstance(handler, EventHandlerSetVar):
+                handler = getattr(handler.state, constants.SETTER_PREFIX + payload["var_name"])
+                payload = signature(handler.fn).bind(None, payload["value"]).arguments
+            if any(
+                name.rpartition(".")[0] not in registry.base_states
+                for name in payload.get("vars") or ()
+            ):
+                raise KeyError
+            hints = handler._get_type_hints()
+            # Text for a number, for example, is fine, because Reflex converts it.
+            for name, value in _transform_event_payload(payload, hints).items():
+                if name in hints and not _isinstance(value, hints[name], nested=2):
+                    raise TypeError
+        except Exception:
+            self.telemetry.record("reflex_event_refused", outcome="failure")
+            return False
+        return True
 
 
 class EventAuthorizationMiddleware(Middleware):
@@ -213,7 +249,9 @@ class EventAuthorizationMiddleware(Middleware):
         return update
 
 
-def install_reflex_security(application: App, *, guard: ReflexEventGuard) -> None:
+def install_reflex_security(
+    application: App, *, guard: ReflexEventGuard, telemetry: Telemetry
+) -> None:
     from reflex.app import EventNamespace
 
     if application.sio is None:
@@ -225,7 +263,9 @@ def install_reflex_security(application: App, *, guard: ReflexEventGuard) -> Non
     ]
     if len(delegates) != 1:
         raise RuntimeError("reflex_transport_unavailable")
-    application.sio.register_namespace(SecureEventNamespace(delegate=delegates[0], guard=guard))
+    application.sio.register_namespace(
+        SecureEventNamespace(delegate=delegates[0], guard=guard, telemetry=telemetry)
+    )
     application.add_middleware(EventAuthorizationMiddleware(guard=guard), index=0)
 
 

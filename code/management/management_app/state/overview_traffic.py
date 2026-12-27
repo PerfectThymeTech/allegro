@@ -1,6 +1,7 @@
 """State of the Overview cards Voice and text and Where calls go.
 
-`OverviewKpiState` reads for all four cards and hands each result, or the failure, to `hand_over`.
+`OverviewKpiState` reads for all cards of the range and hands each result, or the failure, to
+`hand_over`.
 """
 
 from collections.abc import AsyncIterator, Mapping
@@ -106,7 +107,7 @@ class OverviewTrafficState(rx.State):
 async def is_current(page: Any, number: int, key: str) -> bool:
     """Whether no newer load is on the way, for this range or for another one.
 
-    Call it under the lock of `page`. All four cards write only while it is true.
+    Call it under the lock of `page`. All cards of the range write only while it is true.
     """
     state = await page.get_state(OverviewTrafficState)
     return bool(state._newest == number and page.range == key)
