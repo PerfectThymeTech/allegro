@@ -12,6 +12,12 @@ from management_app.components.controls import button, chip, icon_button, key_hi
 from management_app.components.display import card, page_header
 from management_app.components.icons import icon
 from management_app.components.lab_audio_js import LAB_CODE
+from management_app.components.lab_replay import (
+    comparison_card,
+    held_actions,
+    replay_actions,
+    replay_dialog,
+)
 from management_app.components.lab_revision import revision_notes, revision_picker
 from management_app.components.lab_session import session_facts
 from management_app.components.lab_trace import turn_trace
@@ -23,6 +29,8 @@ from management_app.components.states import empty_state, inline_notice
 from management_app.pages.test_console import TEXT_RETENTION_NOTICE, device_control, icon_control
 from management_app.state.save_case import SaveCaseState
 from management_app.state.test_console import TestConsoleState as Console
+from management_app.state.test_replay import Replay
+from management_app.state.test_replay import TestReplayState as Replays
 from management_app.state.test_session import AgentNames
 from management_app.state.test_session import TestSessionState as Session
 from management_app.theme import var
@@ -37,6 +45,10 @@ def save_case_args(
     return (turns, agent)
 
 
+def _replay_args(kind: rx.Var[str], turns: rx.Var[int]) -> tuple[rx.Var[str], rx.Var[int]]:
+    return kind, turns
+
+
 class LabAudio(LiveAudio):
     tag = "CallerLabAudio"
     voice: rx.Var[str]
@@ -45,13 +57,19 @@ class LabAudio(LiveAudio):
     names: rx.Var[AgentNames]
     savable: rx.Var[bool]
     on_save_case: rx.EventHandler
+    replays: rx.Var[int]
+    replay: rx.Var[Replay]
+    blocked: rx.Var[dict[str, str]]
 
     def add_custom_code(self) -> list[str]:
         return [LAB_CODE]
 
     @classmethod
     def get_event_triggers(cls) -> dict[str, Any]:
-        return super().get_event_triggers() | {"on_save_case": save_case_args}
+        return super().get_event_triggers() | {
+            "on_replay": _replay_args,
+            "on_save_case": save_case_args,
+        }
 
 
 def _session_bar() -> rx.Component:
@@ -405,6 +423,10 @@ def _conversation() -> rx.Component:
             names=Session.names,
             savable=SaveCaseState.offered,
             on_save_case=SaveCaseState.open_session,
+            replays=Replays.replays,
+            replay=Replays.replay,
+            blocked=Replays.blocked,
+            on_replay=Replays.ask_replay,
         ),
     )
 
@@ -417,7 +439,7 @@ def _side_panel() -> rx.Component:
             [Choice("trace", "Trace"), Choice("session", "Session")],
             panel.value,
             panels={
-                "trace": turn_trace(on_open=panel.set("trace")),
+                "trace": rx.fragment(turn_trace(on_open=panel.set("trace")), replay_actions()),
                 "session": rx.el.div(session_facts(), padding_top=var("v-14")),
             },
             on_change=panel.set,
@@ -467,32 +489,38 @@ def lab_content() -> rx.Component:
                     "Test Lab",
                     subtitle="Start a voice or text session. See what happens behind every turn.",
                     actions=[
-                        revision_picker(),
-                        voice_picker(),
-                        _save_case_action(),
-                        rx.el.span(
-                            button(
-                                "New session",
-                                icon="i-plus",
-                                variant="primary",
-                                on_click=rx.noop(),
-                                disabled=True,
+                        held_actions(
+                            revision_picker(),
+                            voice_picker(),
+                            _save_case_action(),
+                            rx.el.span(
+                                button(
+                                    "New session",
+                                    icon="i-plus",
+                                    variant="primary",
+                                    on_click=rx.noop(),
+                                    disabled=True,
+                                ),
+                                id="test-new-action",
                             ),
-                            id="test-new-action",
                         ),
                     ],
                 ),
                 save_case_result(),
                 revision_notes(),
                 rx.cond(
-                    Session.draft_running,
+                    Session.draft_running | Replays.draft_kept,
                     Interval.create(seconds=DRAFT_SECONDS, on_tick=Session.load),
                 ),
-                restart_dialog(),
+                rx.fragment(restart_dialog(), replay_dialog()),
                 save_case_dialog("test-save-case"),
                 toast_region(Session.copies, Session.copy_message),
                 rx.el.div(
-                    _conversation(),
+                    rx.el.div(
+                        rx.el.div(_conversation(), id="test-conversation"),
+                        comparison_card(),
+                        min_width="0",
+                    ),
                     _side_panel(),
                     display="grid",
                     align_items="start",
