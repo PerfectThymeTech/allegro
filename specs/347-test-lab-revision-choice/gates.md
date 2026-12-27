@@ -1,7 +1,7 @@
 ---
 feature: 347-test-lab-revision-choice
 issue: 347
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 1
 plan: done
@@ -80,3 +80,5 @@ as a person's answer or approval.
 - 2026-12-27 — scope compared before T003: the issue, the approved design and the diff of T001 and T002 match, nothing was added or dropped. The text stream of the runtime names no revision, so for text the runtime's own fingerprint check protects the session; for voice the console compares the ready message, which adapters/test_session_client.py checks
 - 2026-12-27 — T003 done: new tests seen red first, then green. Six test files (tickets, permit vector, backend connection, test console, restore of a draft unchanged, composition) pass with 369 tests; the 95 browser tests of both test pages pass; ruff and mypy are clean. ci.py quick passes: its backend part ran on T001 and T002, its management part on the finished code of T003. The complete ci.py test was left to CI, as the approval says
 - 2026-12-27 — T003 notes: adapters/backend_connection.py needed no change, because later turns copy the signed permit with its revision. The comparison with the ready message of a voice session sits in adapters/test_session_client.py. A draft choice of an editor is refused with an error record until T005 adds the store
+- 2026-12-27 — main merged without conflicts (410, latency of turns). Affected tests rerun on the merge: 442 backend, 222 management and 26 browser tests of the formatting in both test pages pass; CodeQL reports no alerts
+- 2026-12-27 — blocked after T003: T004 needs pull request 409, which is not on main yet, so this session stops as the approval says. Waiting on a person to continue once 409 has merged; no question is open
