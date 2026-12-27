@@ -1,36 +1,37 @@
 ---
 feature: 416-publish-shown-draft
 gate: analyze
-round: 1
+round: 2
 status: open
 ---
 
 # Implementation approval
 
-## Q3: Implementation approval
+## Q6: Implementation approval
 
-**Question:** Do you approve the spec, plan and tasks at `000880ad` for implementation? The card then checks and publishes only the draft that the page shows, and a refused **Update draft** names the item that was refused. Approving also confirms these agent decisions: the message for a changed draft uses the place where the card already explains a refused action (visual); Q1: an unknown request field stays refused with 403; Q2: the page tests also cover a draft that is replaced between the check and **Publish**.
+**Question:** Do you approve the corrected spec, plan and tasks at `21b9cfd` for implementation? They replace the version approved in Q3, which missed that the Overview also uses the check request and would have broken its draft summary. Now the check takes the draft's ID and version together, as Releases always sends them, or neither, as the Overview does; **Publish** always needs the ID. Approving also confirms these agent decisions: the message for a changed draft uses the place where the card already explains a refused action (visual); Q1: an unknown request field stays refused with 403; Q2: the page tests also cover a draft that is replaced between the check and **Publish**; Q4: the first failing test expects the answer that the code really gives today, 403 instead of 409; Q5: the spec's security fact is worded exactly, without changing its answer.
 
-**Recommended:** A, approve. It follows the issue's technical direction, reuses the existing version check and adds no page, setting, endpoint or stored field.
+**Recommended:** A, approve. The result for editors on Releases is the one approved in Q3, the Overview stays as it is, and there is still no new page, setting, endpoint or stored field.
 
-Review the [spec](spec.md), [plan](plan.md) and [tasks](tasks.md) at `000880ad`.
+Review the [spec](spec.md), [plan](plan.md) and [tasks](tasks.md) at `21b9cfd`, or only the
+[decision on the Overview](research.md#the-overview-keeps-its-request) and the
+[contract](contracts/draft-check.md).
 
-Why it matters: implementation starts once you approve. Three results to know first:
+Why it matters: implementation starts once you approve. Changed since Q3:
 
-- **Draft gone:** if A was discarded and B created in another tab, the page says
-  "This draft was discarded." and offers **Show live revision**. B is in the list but
-  isn't opened by itself, as spec 154 already says. The note for A isn't kept for B.
-- **Draft changed:** the page loads the same draft again, checks it and says "Your
-  draft changed, or this page was open for too long. It was loaded again." The note
-  stays.
-- **More general sentences:** after a refused update, a sentence about two agents with
-  the same name, or about a tool, no longer names them, as for a refused load.
+- **Check request:** both fields were required for everyone. The Overview sends
+  neither, so it would have shown that the draft can't be read. Only one of the two
+  fields is refused with 422.
+- **New requirement FR-006:** the Overview keeps showing the check of the editor's own
+  draft. Its code and tests stay unedited, and its tests run with this change.
+- **Rejected:** both fields required, and the Overview reads the draft first. That is one
+  more request, and a false error whenever the draft changes in between.
 
 Approval doesn't authorize a merge.
 
 | Option | Description |
 | --- | --- |
-| A | Approve: comment `@copilot Q3: A` on the pull request. |
-| B | Request changes: comment `@copilot Q3: B` and describe them, or name the agent decision to overturn. |
+| A | Approve: comment `@copilot Q6: A` on the pull request. |
+| B | Request changes: comment `@copilot Q6: B` and describe them, or name the agent decision to overturn. |
 
 **Answer:**

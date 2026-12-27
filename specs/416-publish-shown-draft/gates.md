@@ -1,13 +1,13 @@
 ---
 feature: 416-publish-shown-draft
 issue: 416
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 0
 plan: done
 tasks: done
-analyze: in-progress
-analyze_passes: 4
+analyze: passed
+analyze_passes: 5
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -56,3 +56,5 @@ as a person's answer or approval.
 - 2026-12-27 — agent decision Q4 (F3, MEDIUM): T001 states the failure that the code really gives, 403 instead of 409; otherwise the reproducer would fail for another reason than the approved one.
 - 2026-12-27 — analyze pass 4, complete: 1 finding. F4 (LOW), spec.md, security fact: it said that no new request is allowed, but the check accepts two fields that it refuses today.
 - 2026-12-27 — agent decision Q5 (F4, LOW): the security fact now says that the two fields only narrow what the check answers. Wording only: no requirement, scope value or answer changes, so clarify and plan stay valid.
+- 2026-12-27 — analyze pass 5 at 21b9cfd, after merging main at 9d418da: every requirement FR-001 to FR-006, both stories and SC-001 and SC-002 are covered by T001 to T004; plan, contract and code agree; no constitution conflict; size within limits; no findings.
+- 2026-12-27 — analyze passed after 5 pass(es); waiting for approval (Q6) of the corrected spec, plan and tasks at 21b9cfd. The approval in Q3 no longer applies.
