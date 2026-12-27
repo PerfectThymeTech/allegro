@@ -239,6 +239,10 @@ def test_page_header_keeps_inline_items_and_actions_outside_the_heading():
     assert '"button"' not in str(page_header("Overview").render())
 
 
+def test_page_container_inset_shrinks_only_vertically_in_compact():
+    assert "var(--v-18) 24px var(--v-20)" in str(page_container().render())
+
+
 def test_card_slots_and_optional_header():
     body = rx.el.p("Details")
     plain = card(body)

@@ -35,7 +35,11 @@ def page_container(*children: rx.Component, flush: bool = False) -> rx.Component
     """Apply the page inset, or let full-bleed content use the entire area."""
     return cast(
         rx.Component,
-        rx.el.div(*children, padding="0" if flush else "18px 24px 20px", min_width="0"),
+        rx.el.div(
+            *children,
+            padding="0" if flush else f"{var('v-18')} 24px {var('v-20')}",
+            min_width="0",
+        ),
     )
 
 
