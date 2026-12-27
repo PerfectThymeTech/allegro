@@ -6,19 +6,27 @@ import reflex as rx
 
 from management_app.components.audio_visuals import clip_waveform
 from management_app.components.control_selection import Choice, tabs
-from management_app.components.controls import button, chip, icon_button, status_dot
+from management_app.components.control_toast import toast_region
+from management_app.components.controls import button, chip, icon_button, key_hint, status_dot
 from management_app.components.display import card, page_header
 from management_app.components.icons import icon
 from management_app.components.lab_audio_js import LAB_CODE
+from management_app.components.lab_session import session_facts
+from management_app.components.lab_voice import restart_dialog, voice_picker
 from management_app.components.live_audio import LiveAudio, recording_controls
 from management_app.components.states import empty_state, inline_notice
 from management_app.pages.test_console import TEXT_RETENTION_NOTICE, device_control, icon_control
 from management_app.state.test_console import TestConsoleState as Console
+from management_app.state.test_session import AgentNames
+from management_app.state.test_session import TestSessionState as Session
 from management_app.theme import var
 
 
 class LabAudio(LiveAudio):
     tag = "CallerLabAudio"
+    voice: rx.Var[str]
+    restarts: rx.Var[int]
+    names: rx.Var[AgentNames]
 
     def add_custom_code(self) -> list[str]:
         return [LAB_CODE]
@@ -158,6 +166,108 @@ def _channel_dialog() -> rx.Component:
     )
 
 
+def _composer() -> rx.Component:
+    return cast(
+        rx.Component,
+        rx.el.div(
+            rx.el.button(
+                icon("i-mic", size=22),
+                id="test-voice-action",
+                aria_label="Start voice",
+                type="button",
+                class_name="allegro-control allegro-button",
+                disabled=True,
+                grid_area="mic",
+                # Doubled selectors outrank the shared control classes.
+                style={
+                    "&&": {
+                        "width": "52px",
+                        "height": "52px",
+                        "margin_block": "-5px",
+                        "padding": "0",
+                        "border": "none",
+                        "border_radius": var("r-pill"),
+                    },
+                    "&&:enabled": {
+                        "background": var("mic"),
+                        "color": var("on-btn"),
+                        "box_shadow": f"0 0 0 5px {var('voice-soft')}",
+                    },
+                    "&&[aria-pressed=false]": {
+                        "background": var("surface-2"),
+                        "color": var("fg"),
+                    },
+                },
+            ),
+            rx.el.div(_audio_devices(), grid_area="devices"),
+            rx.el.span(
+                id="test-capture",
+                role="status",
+                grid_area="capture",
+                color=var("voice-ink"),
+                font_size=var("fs-12"),
+                font_weight=var("fw-600"),
+            ),
+            rx.el.textarea(
+                id="test-text",
+                aria_label="Message",
+                aria_describedby="test-keys test-text-notice",
+                placeholder="Type a message, or press Space to talk",
+                auto_complete="off",
+                rows=1,
+                class_name="allegro-control allegro-editor allegro-prose",
+                grid_area="field",
+                width="100%",
+                min_width="0",
+                min_height="42px",
+                max_height="12rem",
+                style={"field_sizing": "content"},
+            ),
+            rx.el.span(
+                icon_button(
+                    "Send text", "i-send", on_click=rx.noop(), variant="primary", disabled=True
+                ),
+                id="test-send-action",
+                grid_area="send",
+                style={"&& .allegro-button": {"width": "42px", "height": "42px"}},
+            ),
+            rx.el.div(
+                rx.el.span(
+                    key_hint("Enter"),
+                    " send ",
+                    key_hint("Shift"),
+                    " + ",
+                    key_hint("Enter"),
+                    " new line ",
+                    key_hint("Space"),
+                    " talk",
+                    id="test-keys",
+                    line_height="2",
+                ),
+                rx.el.span("Replies are spoken in voice turns"),
+                grid_area="hints",
+                display="flex",
+                flex_wrap="wrap",
+                justify_content="space-between",
+                align_items="center",
+                column_gap=var("sp-14"),
+                color=var("fg-muted"),
+                font_size=var("fs-12"),
+            ),
+            display="grid",
+            grid_template_areas=("'. capture capture' 'mic field send' 'devices hints hints'"),
+            grid_template_columns="auto minmax(0, 1fr) auto",
+            # Top alignment keeps Send in place when a long message shrinks after sending.
+            align_items="start",
+            justify_items="center",
+            column_gap=var("sp-14"),
+            row_gap=var("sp-10"),
+            margin_block=var("sp-8"),
+            style={"& > :nth-child(n+3)": {"justify_self": "stretch"}},
+        ),
+    )
+
+
 def _conversation() -> rx.Component:
     return card(
         _session_bar(),
@@ -178,29 +288,53 @@ def _conversation() -> rx.Component:
             height="clamp(220px, 40vh, 480px)",
             overflow_y="auto",
             margin_block=var("sp-14"),
-            border_block=f"1px solid {var('line')}",
             style={
+                "&&": {"border": "none"},
                 "& article, & header": {
                     "display": "flex",
                     "align_items": "center",
                     "gap": var("sp-8"),
                 },
-                "& article": {"padding": var("sp-8"), "align_items": "start"},
+                "& article": {"padding_block": var("sp-8"), "align_items": "start"},
                 "& article[data-turn='user']": {"flex_direction": "row-reverse"},
                 "& article > span": {
-                    "background": var("surface-2"),
-                    "padding": var("sp-6"),
-                    "border_radius": var("r-10"),
+                    "display": "grid",
+                    "place_items": "center",
+                    "flex": "none",
+                    "width": "36px",
+                    "height": "36px",
+                    "border_radius": var("r-pill"),
+                    "background": var("bot"),
+                    "color": var("on-btn"),
+                    "font_size": var("fs-12"),
                     "font_weight": var("fw-600"),
+                },
+                "& article[data-turn='user'] > span": {
+                    "background": var("surface-2"),
+                    "color": var("fg-2"),
                 },
                 "& article > div": {
                     "max_width": "85%",
                     "min_width": "0",
-                    "padding": var("sp-8"),
-                    "border_radius": var("r-10"),
-                    "background": var("surface-2"),
+                    "padding": f"{var('sp-10')} {var('sp-14')}",
+                    "border": f"1px solid {var('line')}",
+                    "border_radius": f"0 {var('r-14')} {var('r-14')} {var('r-14')}",
                 },
-                "& article[data-turn='user'] > div": {"background": var("sel-bg")},
+                "& article[data-turn='user'] > div": {
+                    "border_radius": f"{var('r-14')} 0 {var('r-14')} {var('r-14')}",
+                },
+                **{
+                    key: value
+                    for channel in ("voice", "text")
+                    for key, value in {
+                        f"& article[data-channel='{channel}'] > div": {
+                            "background": var(f"bubble-{channel}"),
+                        },
+                        f"& article[data-channel='{channel}'][data-turn='user'] > div": {
+                            "border_color": var(f"{channel}-line"),
+                        },
+                    }.items()
+                },
                 "& header": {"flex_wrap": "wrap", "margin_bottom": var("sp-6")},
                 "& header, & [data-kind='status']": {
                     "font_size": var("fs-13"),
@@ -226,40 +360,7 @@ def _conversation() -> rx.Component:
         # Scope the existing availability probe to the voice action, not a mode picker.
         rx.el.input(type="hidden", id="test-mode", value="speech"),
         recording_controls(),
-        rx.el.label("Message", html_for="test-text", font_weight=var("fw-600")),
-        rx.el.div(
-            rx.el.textarea(
-                id="test-text",
-                aria_label="Message",
-                aria_describedby="test-text-notice",
-                auto_complete="off",
-                rows=2,
-                class_name="allegro-control allegro-editor allegro-prose",
-                flex="1 1 14rem",
-                min_width="0",
-                max_height="12rem",
-            ),
-            rx.el.span(
-                icon_button("Send text", "i-send", on_click=rx.noop(), disabled=True),
-                id="test-send-action",
-            ),
-            rx.el.button(
-                icon("i-mic", size=22),
-                id="test-voice-action",
-                aria_label="Start voice",
-                type="button",
-                class_name="allegro-control allegro-button allegro-button-primary",
-                disabled=True,
-                style={"&[aria-pressed=false]": {"background": var("surface"), "color": var("fg")}},
-            ),
-            _audio_devices(),
-            rx.el.span(id="test-capture", role="status"),
-            display="flex",
-            flex_wrap="wrap",
-            align_items="start",
-            gap=var("sp-8"),
-            margin_block=var("sp-8"),
-        ),
+        _composer(),
         rx.el.p(
             TEXT_RETENTION_NOTICE,
             id="test-text-notice",
@@ -269,8 +370,11 @@ def _conversation() -> rx.Component:
         ),
         LabAudio.create(
             authorized=Console.authorized,
-            on_begin=Console.begin,
-            on_control=Console.update_control,
+            on_begin=lambda mode: [Console.begin(mode), Session.load()],
+            on_control=lambda encoded: [Console.update_control(encoded), Session.follow()],
+            voice=Session.choice,
+            restarts=Session.restarts,
+            names=Session.names,
         ),
     )
 
@@ -284,7 +388,7 @@ def _side_panel() -> rx.Component:
             panel.value,
             panels={
                 "trace": empty_state("i-branch", "No trace yet", "No turn details to show."),
-                "session": empty_state("i-list", "No session yet", "No session details to show."),
+                "session": rx.el.div(session_facts(), padding_top=var("sp-14")),
             },
             on_change=panel.set,
         ),
@@ -302,6 +406,7 @@ def lab_content() -> rx.Component:
                     "Test Lab",
                     subtitle="Start a voice or text session. See what happens behind every turn.",
                     actions=[
+                        voice_picker(),
                         rx.el.span(
                             button(
                                 "New session",
@@ -311,9 +416,11 @@ def lab_content() -> rx.Component:
                                 disabled=True,
                             ),
                             id="test-new-action",
-                        )
+                        ),
                     ],
                 ),
+                restart_dialog(),
+                toast_region(Session.copies, Session.copy_message),
                 rx.el.div(
                     _conversation(),
                     _side_panel(),

@@ -18,6 +18,8 @@ from typing import Annotated, Final, Literal, Self
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, model_validator
 
+from caller_runtime.domain.voices import voice_ids
+
 Identifier = Annotated[str, Field(pattern=r"^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$")]
 Digest = Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")]
 TurnOrder = Annotated[str, Field(pattern=r"^[0-9a-f]{32}$")]
@@ -105,6 +107,8 @@ class StartPermit(Metadata):
     origin: Literal["quality_run"] | None = Field(
         default=None, exclude_if=lambda value: value is None
     )
+    # Only a voice test carries it; without it: the voice of the published revision.
+    voice: str | None = Field(default=None, exclude_if=lambda value: value is None)
 
     @property
     def recording_requested(self) -> bool:
@@ -126,6 +130,10 @@ class StartPermit(Metadata):
             raise ValueError("invalid_recording_request")
         if "origin" in self.model_fields_set and (self.mode != "text" or self.origin is None):
             raise ValueError("invalid_permit_origin")
+        if "voice" in self.model_fields_set and (
+            self.mode != "speech" or self.voice not in voice_ids()
+        ):
+            raise ValueError("invalid_permit_voice")
         if (
             self.issued_epoch != int(self.issued_at.timestamp())
             or not 0 < self.expires_epoch - self.issued_epoch <= 30

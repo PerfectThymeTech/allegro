@@ -52,7 +52,8 @@ non-negotiable.
 - Review threads are handled by the SDD review triage
   (`.github/agents/review-triager.agent.md`): it applies, rejects, or
   escalates each one. Never resolve an escalated thread without a person's
-  `triage:` decision in that thread.
+  decision. To post one for them, first resolve the threads they rejected,
+  then send all `triage:` replies in one review.
 
 ## Working in parallel
 
@@ -186,9 +187,9 @@ a repair.
   Unknowns retain plausible obligations. No track waives a gate.
   They're the feature's deliverables, not notes. Only the human gates wait
   for a person: clarify and analyze questions that you may not settle,
-  approval to implement, and an open converge question (a budget or phase
-  pause isn't a gate; the next session goes on). Never add a gate of your own
-  or ask permission for the next step.
+  approval to implement, and an open converge question (a budget pause isn't
+  a gate; the next session goes on). Never add a gate of your own or ask
+  permission for the next step.
 - The clarify loop repeats until a fresh scan finds nothing left to ask. The
   analyze loop repeats until a pass finds no unresolved findings.
 - Implement only after the ledger shows `approval: approved`. Converge until
@@ -233,9 +234,12 @@ a repair.
   requests use `type(scope): description` (`feat` for features, `fix` for
   bugs; scope from the feature slug). Put `Closes #<issue>` first and
   `<!-- sdd-refs -->` followed by `Refs #<issue>` last, after any Copilot
-  suffix. Keep the authored summary stage-neutral. Use `/speckit-agentic-pr`
-  to refresh owned content only. Preserve custom titles and author edits;
-  older status-only PRs get a preview, not a rename or a new footer.
+  suffix. The summary describes the finished feature, never the stage or what
+  is missing so far, also when Copilot asks for the title and description at
+  the end of a session. In later sessions, answer with the current ones. Never
+  ask a person to edit the summary. Use `/speckit-agentic-pr` to refresh
+  owned content only. Preserve custom titles and author edits; older
+  status-only PRs get a preview, not a rename or a new footer.
   Find the PR by branch or closing issue, not title.
 - Push after every logical step: one Conventional Commit per task, with the
   task ticked `[X]` in `tasks.md` in the same commit, and one per round of
@@ -251,9 +255,8 @@ a repair.
   push, refresh the status block, and end with **How to continue**
   (`@copilot continue`). A hook also checks the budget after every tool
   call and adds a ⏱️ stop notice to the tool's result under the reserve:
-  pause the same way as soon as you see it. One implement session takes at
-  most one `tasks.md` phase, and at most 10 of its tasks (`gates.py progress`
-  names them); then pause the same way.
+  pause the same way as soon as you see it. Otherwise go on with the next
+  phase, and with converge when every task is done.
 - Keep the branch mergeable. When you resume a branch, and before you end a
   session that pushed, merge the default branch: `git fetch origin main` and
   `git merge --no-edit origin/main`. A cloud agent's clone is shallow, so

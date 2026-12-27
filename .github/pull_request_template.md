@@ -2,7 +2,7 @@ Closes #
 
 ## Summary
 
-<!-- One to three sentences: what this pull request changes and why. -->
+<!-- One to three sentences: what this pull request changes and why, once it is finished. No stage or open questions. -->
 
 <!-- sdd-status:start -->
 <!-- SDD gates and /speckit-agentic-pr keep this block current from the ledger (specs/<feature>/gates.md). -->
