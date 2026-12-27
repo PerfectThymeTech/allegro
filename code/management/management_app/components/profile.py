@@ -126,6 +126,7 @@ class _Account(rx.Component):
                     "useContext",
                     "useEffect",
                     "useRef",
+                    "useState",
                     "useSyncExternalStore",
                 )
             ],
