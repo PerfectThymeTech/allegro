@@ -11,8 +11,8 @@ analyze_passes: 4
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: in-progress
-converge: pending
+implement: done
+converge: in-progress
 converge_passes: 0
 converge_gap_passes: 0
 updated: 2026-12-27
@@ -75,3 +75,6 @@ as a person's answer or approval.
 - 2026-12-27 — T002 done: 189 unit and Datasets browser tests, ci.py check and ci.py quick (both exit 0) passed. The card was looked at in both themes at 320 px and in a wide window next to the images of the issue; its column colours were then matched to them. The whole ci.py test was not run, as the approval says; CI runs it.
 - 2026-12-27 — scope reassessed before T003: issue 144, the approval comment, spec, plan and tasks at 4059af1 and the diff agree; main has nothing new; scope unchanged
 - 2026-12-27 — T003 done: 195 unit and Datasets browser tests, mypy, ci.py check and ci.py quick (both exit 0) passed; five new tests failed before the code existed. Limit: the keys that Playwright sends do not reach the list the browser itself draws, so the browser test checks that cards is offered, types CARDS and sees one more case in the same row. The pick itself was checked once by hand-made run, not in CI: real key presses in a visible Chromium picked cards with Down and Enter in the Scenario field, in both themes. The whole ci.py test was not run, as the approval says; CI runs it.
+- 2026-12-27 — implementation complete
+- 2026-12-27 — converge pass 1 started, not completed: the comparison with the issue, spec, plan, tasks and full diff at 48c6af2 found no gap and unchanged scope; 195 unit and Datasets browser tests, the stays-off tests and ci.py quick passed. The fresh ci.py check ended with exit 1: the Terraform hook verified everything but reported modified files. Probable cause, not proven: this ledger was staged while the hook ran. No final proof is recorded; next session repeats ci.py check on an untouched checkout and then finishes the pass
+- 2026-12-27 — paused in converge after pass 0: session time budget
