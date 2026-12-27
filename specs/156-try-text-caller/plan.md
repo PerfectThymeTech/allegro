@@ -23,7 +23,7 @@ Rollout: deploy the runtime first, then the management app, then switch the sett
 
 Success and failure checks: tests prove that without the setting no container is opened, no try can start, no permit is signed and the panel is missing; that the path refuses a missing, expired, reused or foreign permit before it reads anything; and that today's permits and stored runs keep their exact form.
 
-Recovery: remove the setting and restore the reviewed fingerprint from before. Stored tries stay, and an older app doesn't see them, because they have their own record type. A try that runs while the app stops ends as Error at the next start and isn't repeated.
+Recovery: remove the setting and restore the reviewed fingerprint from before. Stored tries stay, and an older app doesn't see them, because they have their own record type and IDs. A try that runs while the app stops ends as Error at the next start and isn't repeated.
 
 ## Technical Context
 
@@ -82,7 +82,10 @@ If the runtime is full or can't be reached, also for the caller's next message, 
 40, then 60 seconds, as the engine does, but only within the caller's minutes. Nothing else is asked twice.
 
 **Which agent answers**: the greeting comes from the Welcome agent. `agent.changed` in the text stream
-names the next one. Its role in the tested version also says whether it is the Goodbye agent.
+names the next one, and it also comes at the end of the greeting. One answer can contain text of two
+agents under the same message ID, so the agent is noted when text arrives: a turn returns its texts in
+order, each with its agent, and dataset runs read only the texts, as today. The agent's role in the
+tested version also says whether it is the Goodbye agent.
 
 ### A try in the engine
 
@@ -100,9 +103,13 @@ names the next one. Its role in the tested version also says whether it is the G
   try isn't one of the six open runs.
 - **One ending**: an ending is stored only while the run is active, so a second one changes nothing.
   **End conversation** first cuts the waiting call and then stores the ending. It doesn't wait for the
-  model. If storage fails, storing is tried again; the conversation has stopped already.
+  model. If storage fails, storing is tried again; the conversation has stopped already. Before a
+  message is stored, the try checks that its run is still active, so nothing follows an ending.
 - **Restart**: at the start, the service ends each try that still counts as running as Error, and tries
-  again if storage fails.
+  again if storage fails. A running try that no task holds after 12 minutes also ends as Error, as in
+  #126, so it can't block its caller.
+- **Own IDs**: a try has the ID `try-<number>`, with the number from the counter of all runs. So reading,
+  judging or cancelling a dataset run never reaches a try, and the other way round.
 
 ### The caller's messages
 
@@ -155,8 +162,9 @@ Diagram index: The flow goes under "Evaluation Module" in `docs/architecture.md`
 | Someone else uses the path to write texts | Sign-in of the management app and a permit for one request and one conversation of a technical caller |
 | Tries slow down people | The three places stay the limit, and the model is asked only while a slot is free |
 | A dataset run keeps all places busy | A try is refused, possibly for longer than a minute (Q1) |
-| After a cut call, the runtime can keep that technical caller busy for up to 10 seconds | The next try takes the place that has been free the longest; if that is busy too, it is refused and can be started again |
-| Two instances overlap during a deployment | The new one ends running tries as Error, and the old one notices before its next turn. Until then **End conversation** on the new one can take longer than two seconds |
+| After a cut call, the runtime finishes the turn that it has begun, as for every text conversation today: at most 20 seconds of work and 10 of cleanup. In that time an agent can still use a published tool, and the runtime's own copy can get the answer | The try has ended, and it neither shows nor stores that answer. The next try takes the place that has been free the longest; if that is busy too, it is refused and can be started again. Stopping the turn in the runtime would also change the Test page, so it isn't part of this feature |
+| A cut request for the caller's next message can keep one of the runtime's two places for model requests for up to 30 seconds | As for judges. Another try or judgment waits and asks again |
+| Two instances overlap during a deployment | The runtime works on one turn per technical caller, so three stays the limit, as in #126. The new instance ends running tries as Error. A stored ending shows at once on both, and the old instance stores nothing after it and stops before its next turn |
 | Stored conversations have no expiry | As for dataset runs; #273 sets one before switching on (Q4) |
 
 **Deferral, asked with the approval**: the independent security review of the new path and its permit,

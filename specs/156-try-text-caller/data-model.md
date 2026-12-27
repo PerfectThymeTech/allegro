@@ -8,6 +8,7 @@ The format of a run, with these differences:
 
 | Field | Meaning |
 | --- | --- |
+| `id` | `try-<number>`. Dataset runs keep `run-<number>` |
 | `recordType` | `evaluation-try-v1`. Dataset runs keep `evaluation-run-v1` |
 | `number` | from the same counter as all runs |
 | `state` | `active` from the start, then `finished`, `cancelled` (by hand) or `stopped` (another live version) |
@@ -38,7 +39,8 @@ position.
 | `text`, `at` | text and time |
 
 A message of the caller is stored before it is sent. An agent's messages are stored when its whole
-answer is there. The last message of the caller is stored, but not sent.
+answer is there, one for each agent that wrote in it. The last message of the caller is stored, but not
+sent. Nothing is stored after the ending.
 
 ## Which ending the page shows
 
@@ -51,7 +53,7 @@ answer is there. The last message of the caller is stored, but not sent.
 
 Integrity: a try has one item, and that names a caller; an item names either a case or a caller. `ending` exists exactly for a finished item of a caller. The first stored ending stays, because an ending only changes an active run and each write checks the ETag. A caller has at most one running try, checked in the step that creates the run. Messages can't be overwritten.
 
-Transition: nothing is migrated. Stored dataset runs stay valid and unchanged. An older app ignores tries and messages, because it selects by record type. No environment has the evaluation setting, so none has stored runs.
+Transition: nothing is migrated. Stored dataset runs stay valid and unchanged. An older app ignores tries and messages, because it lists by record type and reads a single run by the ID `run-<number>`. No environment has the evaluation setting, so none has stored runs.
 
 ## Kept and deleted
 

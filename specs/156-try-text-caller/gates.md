@@ -6,8 +6,8 @@ clarify: passed
 clarify_rounds: 1
 plan: done
 tasks: done
-analyze: pending
-analyze_passes: 0
+analyze: in-progress
+analyze_passes: 1
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -55,3 +55,9 @@ as a person's answer or approval.
 - 2026-12-27 — agent decision Q10: the panel asks every 2 seconds with the console's Interval while a conversation runs — main has no page for dataset runs to copy, and #167 describes the same way
 - 2026-12-27 — agent decision Q11: only callers with the channel text can be tried, not old ones with both — saving such a caller once asks for one channel, and no environment has any
 - 2026-12-27 — plan and tasks written: four tasks, one per push
+- 2026-12-27 — analyze pass 1 (scan of fa0007b, F1-F6): 0 CRITICAL, 0 HIGH, 5 MEDIUM, 1 LOW; an independent agent read the design against the code and rated F1 and F2 HIGH; both were checked and are wrong or missing facts in the plan, not a break of the decided behavior; no fix changes the spec, the plan changes reopened tasks
+- 2026-12-27 — agent decision Q12 (F1, MEDIUM): a cut call ends the try, but the runtime finishes the turn it has begun, at most 30 seconds; the plan said the slot is free after 10 — every text conversation works so today, and changing it would change the Test page; the approval question names it
+- 2026-12-27 — agent decision Q13 (F2, MEDIUM): nothing is stored after an ending, and a running try that no task holds after 12 minutes ends as Error — with two instances during a deployment a late message or a blocked caller was possible; three slots stay the limit, because the runtime works on one turn per technical caller
+- 2026-12-27 — agent decision Q14 (F3, MEDIUM): tries have their own IDs, try-<number> — a dataset run is read by its number without a look at its type
+- 2026-12-27 — agent decision Q15 (F4, MEDIUM): a turn returns its texts with their agents — one answer can hold text of two agents under one message ID
+- 2026-12-27 — analyze fixes without a choice: F5 (MEDIUM), T002 and T003 name the tests for a goal after the last turn, a refused start, a changed or newly saved caller and the polite log; F6 (LOW), the contract says who checks that a try is running

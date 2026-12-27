@@ -12,7 +12,8 @@ The same code as for `POST /v1/evaluation/judge` (see its
 2. The permit in the header `X-Caller-Permit`: same key, algorithm, claims, 30 seconds, one use and
    hash of the body as the permit for judges. Its audience is the one of the start permit followed by
    `/caller`, so none of the three kinds of permit works for another path.
-3. The conversation has to exist for the technical caller in the permit.
+3. The conversation has to exist for the technical caller in the permit. That it is a running try is
+   checked by the management app, which signs a permit only for one.
 
 ## Request
 

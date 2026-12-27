@@ -22,8 +22,8 @@ uv run --project code/tools --locked python code/tools/scripts/ci.py check
 | --- | --- |
 | Each ending is stored once, also when two happen together | FR-007 to FR-010, SC-004 |
 | A slow answer is cut within two seconds after **End conversation**, and its text isn't stored | FR-009, SC-002 |
-| The limits hold although the caller always goes on | FR-008, SC-003 |
-| No free place and a full runtime give the same refusal, and nothing waits | FR-004 |
+| The limits hold although the caller always goes on, and a goal reached after the last turn wins | FR-008, SC-003 |
+| No free place and a full runtime give the same refusal, nothing waits, and the conversation before stays the last one | FR-004, FR-013 |
 | Two starts at once give one conversation, which both see | FR-003 |
 | After a restart the try is an Error, and nothing was sent again | FR-010 |
 | Orders in an agent's answer stay inside the data, and a broken answer ends the conversation | FR-006, FR-018 |
