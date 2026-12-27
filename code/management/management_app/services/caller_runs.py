@@ -1,26 +1,9 @@
 """What the page of simulated callers needs to run them all and to show what came out."""
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 
-from management_app.models.evaluation import (
-    EvaluationDamaged,
-    EvaluationRefused,
-    HandoverJudge,
-    Judge,
-    ModelJudge,
-    ToolUseJudge,
-)
-from management_app.models.evaluation_runs import (
-    CallerEnding,
-    CallerItem,
-    JudgeRef,
-    Message,
-    Run,
-    RunCaller,
-    RunDetails,
-    TryReason,
-)
-from management_app.models.judging import Result
+from management_app.models.evaluation import EvaluationRefused
+from management_app.models.evaluation_runs import Run, RunDetails
 from management_app.services.evaluation import Actor
 from management_app.services.evaluation_runs import (
     Estimate,
@@ -29,17 +12,15 @@ from management_app.services.evaluation_runs import (
     details,
     estimated,
 )
-from management_app.services.run_summary import RunSummary, summarize
+from management_app.services.run_reading import (
+    CallerConversation,
+    Latest,
+    Score,
+    conversation_of,
+    latest_of,
+)
 
-
-@dataclass(frozen=True, slots=True)
-class Latest:
-    """The newest run with callers that ended."""
-
-    run: RunDetails
-    callers: list[RunCaller]
-    # None when a part of it can't be read, so that nothing looks like a verdict.
-    summary: RunSummary | None
+__all__ = ["CallerConversation", "CallerRuns", "Latest", "Overview", "Score"]
 
 
 @dataclass(frozen=True, slots=True)
@@ -56,24 +37,6 @@ class Overview:
         return estimated([caller.seconds for caller in self.callers] * conversations)
 
 
-@dataclass(frozen=True, slots=True)
-class Score:
-    """A judge of a conversation; without a result it hasn't scored it."""
-
-    name: str
-    gate: bool
-    result: Result | None = field(repr=False)
-
-
-@dataclass(frozen=True, slots=True)
-class CallerConversation:
-    caller: str
-    ending: CallerEnding | None
-    reason: TryReason | None
-    messages: list[Message] = field(repr=False)
-    scores: list[Score] = field(repr=False)
-
-
 class CallerRuns:
     def __init__(self, runs: EvaluationRuns) -> None:
         self._runs = runs
@@ -85,7 +48,7 @@ class CallerRuns:
         found = await self._runs.store.caller_runs()
         going_on = next((run for run in found if run.ended_at is None), None)
         ended = next((run for run in found if run.ended_at is not None), None)
-        latest = await self._latest(ended, known) if ended else None
+        latest = await latest_of(self._runs, ended, known) if ended else None
         return Overview(callers, left_out, details(going_on) if going_on else None, latest)
 
     async def start(self, actor: Actor, conversations: int, total: int) -> RunDetails:
@@ -98,53 +61,12 @@ class CallerRuns:
         return await self._runs.cancel(actor, number)
 
     async def conversation(self, actor: Actor, number: int, position: int) -> CallerConversation:
-        """One conversation of a caller with what each of its judges says."""
         self._runs.require_reader(actor)
-        run, callers = await self._found(number)
-        item = run.items[position] if 0 <= position < len(run.items) else None
-        if not isinstance(item, CallerItem):
-            raise EvaluationRefused("not_found")
-        refs = run.judges_of(item)
-        versions = await self._judges(refs)
-        results = {
-            result.judge.id: result for result in await self._runs.store.results(number, position)
-        }
-        return CallerConversation(
-            caller=next(entry.name for entry in callers if entry.id == item.simulated_caller.id),
-            ending=item.ending,
-            reason=item.reason,
-            messages=await self._runs.store.messages(number, position),
-            scores=[
-                Score(judge.name, judge.gate, results.get(ref.id))
-                for ref in refs
-                for judge in [versions[ref.id, ref.version]]
-            ],
-        )
+        return await conversation_of(self._runs, await self._found(number), position)
 
-    async def _found(self, number: int) -> tuple[Run, list[RunCaller]]:
-        """A run and its callers. One of datasets only isn't found here."""
+    async def _found(self, number: int) -> Run:
+        """A run with callers. One of datasets only isn't found here."""
         found = await self._runs.store.run(number)
         if found is None or found[0].callers is None:
             raise EvaluationRefused("not_found")
-        return found[0], found[0].callers
-
-    async def _latest(self, run: Run, known: Latest | None) -> Latest:
-        if known and known.run.number == run.number and known.summary and known.summary.scored:
-            return known
-        try:
-            refs = [ref for caller in run.callers or [] for ref in caller.judges]
-            versions = await self._judges(refs + (run.judges or []))
-            summary = summarize(run, await self._runs.store.results(run.number), versions)
-        except EvaluationDamaged:
-            summary = None
-        return Latest(details(run), run.callers or [], summary)
-
-    async def _judges(self, refs: list[JudgeRef]) -> dict[tuple[str, int], Judge]:
-        found = {}
-        for key in dict.fromkeys((ref.id, ref.version) for ref in refs):
-            version = await self._runs.datasets.version(*key)
-            content = version and version.content
-            if not isinstance(content, ModelJudge | HandoverJudge | ToolUseJudge):
-                raise EvaluationDamaged
-            found[key] = content
-        return found
+        return found[0]

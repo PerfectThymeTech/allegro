@@ -1,0 +1,312 @@
+"""What the pages that show a run share: follow it, cancel it and read its conversations.
+
+Messages and reasons stay in this state and go to nobody but the reader. No log repeats them.
+"""
+
+import asyncio
+from collections import Counter
+from collections.abc import Awaitable, Callable, Mapping
+from copy import copy
+from typing import TYPE_CHECKING, Any, ClassVar
+
+import reflex as rx
+
+from management_app.models.evaluation_runs import RunDetails
+from management_app.services.evaluation import Actor
+from management_app.services.run_reading import CallerConversation, Latest, Score
+from management_app.services.run_summary import ConversationSummary, RunSummary, passes
+from management_app.state.caller_try import RESULTS as ENDINGS
+from management_app.state.caller_try import SIGN_IN, shown_messages, why
+from management_app.state.judge_try import CAUSES as CASE_CAUSES
+from management_app.state.judge_try import RESULTS as OUTCOMES
+
+SECONDS = 10
+SHOWN_FAILURES = 3
+CAUSES = CASE_CAUSES | {"no_expected_agent": "Nobody says which agent a caller should end with."}
+VERDICTS = {
+    "passed": ("Passed", "Every judge that can block a release reached its threshold."),
+    "failed": ("Failed", "A judge that can block a release is below its threshold."),
+    "no_verdict": ("No verdict", "No conversation has a judge that can block a release."),
+    "scoring": ("Scoring goes on", "The conversations have ended. The judges aren't done yet."),
+    "cancelled": ("Cancelled", "An editor cancelled this run, so it has no verdict."),
+    "stopped": ("Stopped early", "This run has no verdict."),
+}
+STOPS = {
+    "revision_changed": "It stopped because another version went live, so it has no verdict.",
+    "no_item_started": "It stopped because no conversation could start, so it has no verdict.",
+}
+REFUSED_CANCEL = {
+    "forbidden": "Only editors can cancel a run.",
+    "not_found": "This run doesn't exist any more.",
+}
+FAILED_START = "The run couldn't be started. Try again."
+FAILED_CANCEL = "The run couldn't be cancelled. Try again."
+FAILED_READ = "The runs can't be read right now. Try again."
+FAILED_CONVERSATION = "This conversation can't be read right now. Close it and try again."
+DENIED = "Only editors and testers can see runs."
+
+
+def many(number: int, one: str) -> str:
+    return f"{number} {one}{'' if number == 1 else 's'}"
+
+
+def progress(run: RunDetails, sentences: Mapping[str, str]) -> dict[str, Any]:
+    counts = run.counts
+    done, total = counts.finished + counts.failed + counts.cancelled, len(run.items)
+    return {
+        "state": run.state,
+        "number": str(run.number),
+        "sentence": f"Run {run.number}: {sentences.get(run.state, sentences['active'])}",
+        "done": "Waiting" if run.state == "waiting" else f"{done} of {total} done",
+        "percent": done * 100 // total,
+    }
+
+
+def beside(summary: RunSummary) -> list[str]:
+    """The conversations that didn't pass for another reason than a judge."""
+    errors, cancelled = summary.count("error"), summary.count("cancelled")
+    without = summary.count("no_verdict")
+    parts = [
+        many(errors, "error") if errors else "",
+        f"{cancelled} cancelled" if cancelled else "",
+        f"{without} without a verdict" if without else "",
+    ]
+    return [text for text in parts if text]
+
+
+def judge_rows(summary: RunSummary) -> list[dict[str, Any]]:
+    rows = []
+    for judge in summary.judges:
+        parts = [f"threshold {judge.threshold}%" if judge.gate else "advisory"]
+        if judge.errors:
+            parts.append(many(judge.errors, "error"))
+        if judge.gate and judge.counted and judge.below:
+            parts.append("below the threshold")
+        rate = f"{judge.percentage}% passed"
+        rows.append(
+            {
+                "id": judge.id,
+                "name": judge.name,
+                "text": " · ".join([rate, *parts]) if judge.counted else "",
+                "percent": judge.percentage or 0,
+                "threshold": judge.threshold,
+                "gate": judge.gate,
+            }
+        )
+    return rows
+
+
+def failure_rows(latest: Latest, summary: RunSummary) -> list[dict[str, str]]:
+    """The failed conversations to show, first one of each caller, then their next ones."""
+    names = {caller.id: caller.name for caller in latest.callers}
+    seen: Counter[str | None] = Counter()
+    ranked: list[tuple[int, ConversationSummary]] = []
+    for found in summary.conversations:
+        if found.standing == "failed":
+            ranked.append((seen[found.caller], found))
+            seen[found.caller] += 1
+    ranked.sort(key=lambda entry: entry[0])
+    return [
+        {
+            "position": str(found.position),
+            "caller": names.get(found.caller or "", "Dataset case"),
+            "judge": found.judge or "",
+            "reason": found.reason or "",
+        }
+        for _, found in ranked[:SHOWN_FAILURES]
+    ]
+
+
+def _score(score: Score) -> dict[str, str]:
+    result = score.result
+    shown = {"name": score.name, "gate": "Blocks a release" if score.gate else "Advisory"}
+    if result is None:
+        return shown | {"outcome": "No result", "tone": "", "reason": ""}
+    outcome = OUTCOMES.get(result.outcome, f"{result.score} of 5")
+    tone = "ok" if passes(result) else "danger"
+    if result.reason:
+        reason = f"Turn {result.turn}: {result.reason}"
+    else:
+        reason = CAUSES[result.cause or "refused"]
+    return shown | {
+        "outcome": outcome,
+        "tone": "" if result.outcome == "not_applicable" else tone,
+        "reason": reason,
+    }
+
+
+def _heading(shown: CallerConversation) -> dict[str, str]:
+    ending = ENDINGS[shown.ending or ("error" if shown.reason else "cancelled")]
+    return {"caller": shown.caller, "sentence": ending[1]}
+
+
+class RunView(rx.State, mixin=True):
+    """The run that goes on and the latest result of a page, which says whom to ask for them."""
+
+    # Where the focus goes when a dialog closes.
+    RUN_BUTTON: ClassVar[str]
+    RESULT_CARD: ClassVar[str]
+    asks_to_cancel: bool = False
+    # The conversation in the dialog: its caller and how it ended.
+    dialog: dict[str, str] = {}
+    transcript: list[dict[str, str]] = []
+    scores: list[dict[str, str]] = []
+    # What the service of the page answered. It has `going_on` and `latest`.
+    _seen: Any = None
+    _runs_unread: str = ""
+    _runs_refused: str = ""
+    _runs_doing: str = ""
+    # The run and the position of the conversation in the dialog. A late answer for another is lost.
+    _reading: tuple[int, int] | None = None
+    # A read that began later is newer, also when it answers first.
+    _runs_asked: int = 0
+    _runs_answered: int = 0
+
+    if TYPE_CHECKING:
+        status: str
+
+        @staticmethod
+        def _service(session: Any, *, mutation: bool) -> tuple[Actor, Any]: ...
+
+    @rx.var
+    def run_action(self) -> str:
+        """What the button does now. It stays the same button, so that it keeps the focus."""
+        return "cancel" if self._seen and self._seen.going_on else "start"
+
+    @rx.var
+    def follows(self) -> bool:
+        """Whether something can still change without the reader."""
+        if self._seen is None:
+            return False
+        latest = self._seen.latest
+        scoring = bool(latest and latest.summary and not latest.summary.scored)
+        return scoring or self._seen.going_on is not None
+
+    @rx.var
+    def run_judges(self) -> list[dict[str, Any]]:
+        latest = self._seen.latest if self._seen else None
+        return judge_rows(latest.summary) if latest and latest.summary else []
+
+    @rx.var
+    def failures(self) -> list[dict[str, str]]:
+        latest = self._seen.latest if self._seen else None
+        return failure_rows(latest, latest.summary) if latest and latest.summary else []
+
+    @rx.event(background=True)
+    async def read_runs(self) -> None:
+        await _read(self)
+
+    @rx.event(background=True)
+    async def cancel_run(self) -> None:
+        async with self:
+            going_on = self._seen.going_on if self._seen else None
+            self.asks_to_cancel = False
+            if self._runs_doing or going_on is None:
+                return
+            self._runs_doing, self._runs_refused = "cancel", ""
+            number = going_on.number
+        await change(
+            self,
+            lambda actor, service: service.cancel(actor, number),
+            REFUSED_CANCEL,
+            FAILED_CANCEL,
+        )
+
+    @rx.event
+    def keep_run(self, _open: bool = False) -> None:
+        self.asks_to_cancel = False
+
+    @rx.event
+    def focus_run_button(self) -> Any:
+        return rx.set_focus(self.RUN_BUTTON)
+
+    @rx.event(background=True)
+    async def open_conversation(self, position: str) -> None:
+        async with self:
+            latest = self._seen.latest if self._seen else None
+            if latest is None or position not in {row["position"] for row in self.failures}:
+                return
+            wanted = latest.run.number, int(position)
+            self._reading, self.transcript, self.scores = wanted, [], []
+            self.dialog = {"state": "loading", "opener": f"run-failure-{position}"}
+            session = self.router.session
+        shown, unread = None, ""
+        try:
+            actor, service = self._service(session, mutation=False)
+            async with asyncio.timeout(SECONDS):
+                shown = await service.conversation(actor, *wanted)
+        except Exception as error:
+            unread = why(error, {"forbidden": DENIED}, FAILED_CONVERSATION)
+        async with self:
+            if self._reading != wanted:
+                return
+            if shown is None:
+                self.dialog |= {"state": "failed", "unread": unread}
+                return
+            self.dialog |= {"state": "shown"} | _heading(shown)
+            self.transcript = shown_messages(shown.messages)
+            self.scores = [_score(score) for score in shown.scores]
+
+    @rx.event
+    def close_conversation(self, _open: bool = False) -> None:
+        # The address of the button stays, because the focus moves after this.
+        self._reading, self.transcript, self.scores = None, [], []
+        self.dialog = {"opener": self.dialog.get("opener", "")}
+
+    @rx.event
+    def focus_opener(self) -> Any:
+        """Go back to the failed conversation, or to its card if another run took its place."""
+        found = f'document.getElementById("{self.dialog.get("opener", "")}")'
+        card = f'document.getElementById("{self.RESULT_CARD}")'
+        return rx.call_script(f"({found} ?? {card})?.focus()")
+
+
+async def change(
+    page: RunView,
+    ask: Callable[[Actor, Any], Awaitable[object]],
+    refusals: dict[str, str],
+    failed: str,
+) -> None:
+    """Start or cancel a run, then show what is stored, with the refusal if there was one."""
+    async with page:
+        session = page.router.session
+    refused = ""
+    try:
+        actor, service = page._service(session, mutation=True)
+        async with asyncio.timeout(SECONDS):
+            await ask(actor, service)
+    except Exception as error:
+        refused = why(error, refusals, failed)
+    await _read(page)
+    async with page:
+        page._runs_doing = ""
+        # Without an answer it may have started all the same.
+        started = refused == FAILED_START and page.run_action == "cancel"
+        page._runs_refused = "" if started else refused
+
+
+async def _read(page: RunView) -> None:
+    async with page:
+        if page.status == "missing":
+            return
+        page._runs_asked += 1
+        number, session = page._runs_asked, page.router.session
+        # A copy, so that no proxy of this state gets into the next answer.
+        known = copy(page._seen.latest) if page._seen else None
+    seen, unread, denied = None, "", False
+    try:
+        actor, service = page._service(session, mutation=False)
+        async with asyncio.timeout(SECONDS):
+            seen = await service.overview(actor, known)
+    except Exception as error:
+        unread = why(error, {"forbidden": DENIED}, FAILED_READ)
+        denied = unread in {SIGN_IN, DENIED}
+    async with page:
+        if number < page._runs_answered:
+            return
+        page._runs_answered, page._runs_unread = number, unread
+        if seen:
+            page._seen = seen
+        elif denied:
+            page._seen, page._reading = None, None
+            page.dialog, page.transcript, page.scores = {}, [], []
