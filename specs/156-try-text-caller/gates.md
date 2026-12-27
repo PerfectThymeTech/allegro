@@ -1,8 +1,8 @@
 ---
 feature: 156-try-text-caller
 issue: 156
-awaiting: agent
-clarify: pending
+awaiting: human
+clarify: in-progress
 clarify_rounds: 0
 plan: pending
 tasks: pending
@@ -43,3 +43,4 @@ as a person's answer or approval.
 ## History
 
 - 2026-12-27 — agent decision (visual): the panel sits beside the editor, below it on narrow screens, with a header and a two-sided transcript — it follows the issue's image without its audio parts
+- 2026-12-27 — clarify round 1: 4 question(s) posted (P156-C1)
