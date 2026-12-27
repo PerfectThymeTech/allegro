@@ -1,13 +1,13 @@
 ---
 feature: 145-import-text-cases
 issue: 145
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 1
 plan: done
 tasks: done
-analyze: in-progress
-analyze_passes: 5
+analyze: passed
+analyze_passes: 6
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -80,3 +80,7 @@ as a person's answer or approval.
 - 2026-12-27 — R1 follows the human answer to Q8, whose question said that neither option helps when the app goes back to a version without the import, and that the plan would name it: the plan now names this limit and rules out an image from before this change once the setting has been on. It replaces the second half of agent decision Q12; the approval question names it too
 - 2026-12-27 — plan changed for R1 (Recovery); tasks, analyze and approval reset
 - 2026-12-27 — tasks checked against the changed plan: no change needed
+- 2026-12-27 — analyze pass 6 at c57698a, complete, with the same independent review: no findings; R1 is fixed; 13 of 13 requirements have a task, 4 tasks in 2 phases, no size limit exceeded. The spec's diagram line covers only the layout; the diagram in the docs follows constitution III
+- 2026-12-27 — review deferral proposed for the approval (constitution X): the independent security review of the design moves to #273; owner: security owner; due before the evaluation setting is first switched on. Reason: no environment can reach the import and it can be reverted; the guard works from the merge on but only refuses more. Proof before merge: the tests in quickstart.md (Stays off) and test_the_guard_accepts_every_registered_event_and_no_other. Not deferred: the code and spec reviews of this pull request, and CodeQL
+- 2026-12-27 — analyze passed after 6 pass(es); waiting for approval
+- 2026-12-27 — approval question posted (Q16), with the deferral of the security review to #273
