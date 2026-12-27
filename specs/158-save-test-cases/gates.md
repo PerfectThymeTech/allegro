@@ -11,7 +11,7 @@ analyze_passes: 3
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: in-progress
+implement: done
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -88,3 +88,5 @@ as a person's answer or approval.
 - 2026-12-27 — resumed: final checks on the merged code and converge pass 1
 - 2026-12-27 — final scope comparison: issue #158, its decided direction, the approved design at d5e523cf and the whole diff against main agree. Requirements, evidence and impacts are unchanged; spec, plan and data model are as approved, and in tasks.md only the ticks changed. One item lives elsewhere than planned: the flow facts of a conversation are fields of its timeline, which state/conversation_panel.py already cleared with the panel, so that file needed no edit
 - 2026-12-27 — ci.py quick on the merged code failed in one unit test, test_a_detail_holds_only_what_the_panel_shows: T003 added agents, last agent, tools and outcome to the timeline and its run left out test_conversations_state.py. The exact comparison now lists these four approved values; 87 unit tests of the three affected files pass
+- 2026-12-27 — checks on the merged code at 46bbdae: ci.py check passed; ci.py quick passed for backend and management; the 99 browser tests of the save, Datasets, Conversations and Test Lab pages passed; the local CodeQL run was skipped because its database is too large, so CodeQL is left to CI
+- 2026-12-27 — implementation complete: T001 to T003 done; scope compared with issue 158 and the approved design at d5e523cf, unchanged
