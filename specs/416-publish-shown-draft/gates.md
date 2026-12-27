@@ -2,10 +2,10 @@
 feature: 416-publish-shown-draft
 issue: 416
 awaiting: agent
-clarify: pending
+clarify: passed
 clarify_rounds: 0
-plan: pending
-tasks: pending
+plan: done
+tasks: done
 analyze: pending
 analyze_passes: 0
 accepted_risks: 0
@@ -41,3 +41,8 @@ as a person's answer or approval.
 <!-- One bullet per accepted finding: `- <ID> (<SEVERITY>) <summary> — accepted by @user on YYYY-MM-DD: <reason>` -->
 
 ## History
+
+- 2026-12-27 — clarify passed after 0 round(s): issue #416 settles the outcome, the ID and version, the reload, the names and the exclusions; spec 154 (edge case on a draft that ended elsewhere) settles what the page shows when the draft is gone, and spec 166 (FR-003, FR-009) the note and the refused publish. Nothing visual is new, so no question is open.
+- 2026-12-27 — agent decision (visual): the message for a changed draft appears where the card already says why an action did nothing; no new element, and the sentence is announced there already.
+- 2026-12-27 — agent decision Q1 (F1, MEDIUM): the contract, plan and T001 say 403 for an unknown query field and allow the two new fields for the check only; that is what the existing access check does and it stays strict.
+- 2026-12-27 — agent decision Q2 (F2, LOW): T001 also covers the draft replaced between check and Publish on the page; acceptance scenario 2 had only a server test.

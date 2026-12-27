@@ -84,7 +84,7 @@ then update a draft in a way that is refused.
 ### Edge Cases
 
 - The draft changes again while it is loaded again: the card says that the check
-  isn't available and offers **Check again**. It doesn't repeat by itself.
+  isn't available and offers **Retry**. It doesn't repeat by itself.
 - The page was open for longer than a version is valid (15 minutes today): it is
   loaded again in the same way, and the message also fits this case.
 - A colleague approved or rejected the draft in the meantime: the draft is loaded
