@@ -1061,6 +1061,13 @@ its results.
   request there. The judge's instructions and the conversation are sent apart: everything a caller,
   an agent or a tool wrote is inside one JSON document that the fixed instructions call data. Only
   an answer in the fixed structure counts.
+- **One turn that isn't stored.** Test Lab asks about the last answer of a test with the optional
+  field `lastTurn`, for the kinds `model` and `tool_use`. Then the runtime reads no stored
+  conversation. The judge is told to judge only the last turn. A judge that reads the trace gets
+  `steps` instead, at most 64: a tool call has `kind` (`tool`), `agentId`, `tool` and `failed`, and a
+  handover has `kind` (`handover`), `from`, `to` and `applied`. What the tools returned is missing,
+  and the judge is told so. `steps` for any other judge, or none for this one, is an
+  `invalid_request`.
 - **People first.** At most two requests run at a time, and a model is asked only while one of the
   five conversation slots is free.
 - The answer has `outcome` (`pass`, `fail`, `unsure` or `score`), `score`, `turn`, `reason` and

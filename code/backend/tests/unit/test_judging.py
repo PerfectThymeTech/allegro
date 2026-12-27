@@ -6,6 +6,7 @@ import pytest
 
 from caller_runtime.domain.judging import (
     FIXED_INSTRUCTIONS,
+    SCALE_INSTRUCTIONS,
     JudgeRefused,
     apply_rule,
     check_answer,
@@ -155,6 +156,75 @@ def test_a_judge_gets_only_what_it_reads():
     assert set(json.loads(data)) == {"transcript"}
     only_case = model_request(reads=["case"], case=CASE, transcript=None)
     assert json.loads(model_input(only_case, None)[1]) == {"case": CASE}
+
+
+def step(agent="agent-general", failed=False):
+    return {"kind": "tool", "agentId": agent, "tool": "public_read", "failed": failed}
+
+
+@pytest.mark.parametrize(
+    ("steps", "outcome"),
+    [([step()], "pass"), ([step("agent-billing")], "fail"), ([step(failed=True)], "fail")],
+    ids=["allowed", "not assigned", "failed"],
+)
+def test_tool_use_decides_from_the_steps_of_the_last_turn(steps, outcome):
+    rule = request("tool_use", agents=AGENTS, failedCallsFail=True, lastTurn={"steps": steps})
+    verdict = apply_rule(rule, ())
+    assert (verdict.outcome, verdict.turn) == (outcome, 2)
+
+
+def test_a_model_judge_is_asked_about_the_last_turn_only():
+    plain = model_request()
+    instructions, data = model_input(plain, None)
+    assert instructions == FIXED_INSTRUCTIONS + plain.rubric + SCALE_INSTRUCTIONS["pass_fail"]
+    about_last, same_data = model_input(model_request(lastTurn={}), None)
+    assert "Judge only the assistant's answers in the last turn." in about_last
+    assert "trace" not in about_last
+    assert same_data == data
+    assert ORDER not in about_last and json.loads(data)["transcript"][1]["caller"] == ORDER
+
+
+@pytest.mark.parametrize(
+    ("scale", "sentence"),
+    [("pass_fail", "Answer unsure"), ("one_to_five", "say in the sentence what you couldn't")],
+)
+def test_a_judge_that_reads_the_trace_knows_what_is_missing(scale, sentence):
+    steps = [
+        step(failed=True),
+        {"kind": "handover", "from": "agent-general", "to": "agent-billing", "applied": False},
+    ]
+    reads = {"reads": ["transcript", "trace"], "agents": AGENTS, "scale": scale}
+    instructions, data = model_input(model_request(**reads, lastTurn={"steps": steps}), None)
+    assert "what the tools returned is missing" in instructions and sentence in instructions
+    assert json.loads(data)["trace"] == [
+        {
+            "turn": 2,
+            "event": "tool_call",
+            "agent": "General",
+            "tool": "Orders: read",
+            "failed": True,
+        },
+        {
+            "turn": 2,
+            "event": "handover",
+            "from": "General",
+            "to": "Billing",
+            "outcome": "refused",
+        },
+    ]
+
+
+def test_steps_are_there_exactly_when_the_judge_reads_the_trace():
+    wrong = [
+        {"lastTurn": {"steps": []}},
+        {"reads": ["transcript", "trace"], "agents": AGENTS, "lastTurn": {}},
+        {"reads": ["transcript", "trace"], "agents": AGENTS, "lastTurn": {"steps": [step()] * 65}},
+    ]
+    for fields in wrong:
+        with pytest.raises(JudgeRefused, match="invalid_request"):
+            model_request(**fields)
+    with pytest.raises(JudgeRefused, match="invalid_request"):
+        request("tool_use", agents=AGENTS, failedCallsFail=True, lastTurn={})
 
 
 @pytest.mark.parametrize(

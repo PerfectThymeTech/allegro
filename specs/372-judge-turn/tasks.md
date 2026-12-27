@@ -24,7 +24,7 @@ text shows it.
 
 Independent test: hold a text test, judge a turn and read the results.
 
-- [ ] T002 [US1] Let the runtime judge a turn without a stored trace, per the
+- [X] T002 [US1] Let the runtime judge a turn without a stored trace, per the
   [contract](contracts/judge-endpoint.md) and `Step.kind`, `Step.agentId`, `Step.tool`,
   `Step.failed`, `Step.from`, `Step.to` and `Step.applied` of [data-model.md](data-model.md#step)
   (FR-004, FR-007, FR-012). `backend/src/caller_runtime/domain/judging.py` gets the optional field
