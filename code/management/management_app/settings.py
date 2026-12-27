@@ -38,6 +38,7 @@ ORIGIN = re.compile(r"https://[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?(:[0-9]{1,5
 ROLE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}")
 IDENTIFIER = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,127}")
 DATABASE = IDENTIFIER
+BLOB_ORIGIN = re.compile(r"https://[a-z0-9]{3,24}\.blob\.core\.windows\.net")
 KEY_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,127}")
 SCOPE = re.compile(r"api://[0-9a-fA-F-]{36}/\.default")
 FINGERPRINT = re.compile(r"[0-9a-f]{64}")
@@ -110,6 +111,11 @@ class LiveSettings:
         if self.recording_account is None:
             return None
         return f"https://{self.recording_account}.blob.core.windows.net"
+
+    @property
+    def clip_endpoint(self) -> str | None:
+        """The storage of audio clips; without one, evaluation has only text."""
+        return None if self.evaluation_storage == "enabled" else self.evaluation_storage
 
     def non_secret(self) -> dict[str, str | int | Display | None]:
         """Every setting that is not a secret, for the reviewed-composition fingerprint."""
@@ -211,7 +217,10 @@ class Settings(BaseSettings):
         return V2
 
     def _check_optional_storage(self) -> None:
-        if {self.evaluation_storage, self.notification_storage} - {None, "enabled"}:
+        evaluation = self.evaluation_storage
+        if self.notification_storage not in {None, "enabled"} or (
+            evaluation not in {None, "enabled"} and BLOB_ORIGIN.fullmatch(evaluation or "") is None
+        ):
             raise StartupError("settings_invalid")
 
     def _check_approval(self) -> None:

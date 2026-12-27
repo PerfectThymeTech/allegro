@@ -170,6 +170,36 @@ sequenceDiagram
     E-->>S: New version, or a conflict that starts the check again
 ```
 
+A case can hold a made-up audio clip. `components/datasets_audio.py` shows the file field and the
+player, and `state/datasets_audio.py` keeps the clip of the open form. The file goes straight to
+`POST /v1/evaluation/clips`, not through the page's connection, and the page then gets only the
+clip's ID. The state reads the length and the digest from the storage itself, so that a changed page
+can't make them up. The native player gets the audio from `/v1/evaluation/clips/{id}/audio`, which
+answers whole or with one range. It shares `api/audio_stream.py` with the playback of test
+recordings. Without an address for the clips, the form says that audio isn't available and still
+saves text cases.
+
+```mermaid
+sequenceDiagram
+    participant B as Browser
+    participant A as Clips endpoint
+    participant S as Datasets state
+    participant M as Clips service
+    participant V as Private storage
+    B->>B: Refuse more than 30 MB
+    B->>A: WAV file with session and CSRF token
+    A->>M: Parts of the file
+    M->>V: Store only a checked clip
+    A-->>B: ID and length, or the reason
+    B->>S: ID
+    S->>M: Read the whole reference
+    B->>S: Save
+    S->>S: Check the clip again, then save the version
+    B->>A: Play, or jump to another place
+    A->>V: Read the parts
+    A-->>B: Audio, never an address or key
+```
+
 Channels plays voice samples from `GET /v2/voices/{voice}/sample` (`api/voice_samples.py`), which
 also needs editor access and exists only in v2. The clips are the files
 `management_app/voice_samples/<voice ID>.wav`. A voice without a file gets the same 404 as an

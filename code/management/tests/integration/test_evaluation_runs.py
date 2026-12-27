@@ -301,10 +301,15 @@ class Setup:
         return None if self.live is None else (self.live, '"made-up-etag"')
 
     async def add(self, item_id=DATASET_ID, *, channels=("text",), number=1, archived=False):
+        """Store a case for each channel; "audio" stands for a case with a clip."""
         case = DATASET["cases"][0]
-        content = parse(
-            "dataset", DATASET | {"cases": [case | {"channel": channel} for channel in channels]}
-        )
+        clip = {"id": f"clip-{1:032x}", "durationMs": 3000, "digest": "0" * 64}
+        cases = [
+            case
+            | ({"channel": "voice", "clip": clip} if channel == "audio" else {"channel": channel})
+            for channel in channels
+        ]
+        content = parse("dataset", DATASET | {"cases": cases})
         await self.store_item(item_id, "dataset", content, len(channels), number, archived)
 
     async def store_item(self, item_id, kind, content, cases, number, archived):
@@ -467,6 +472,49 @@ def test_an_estimate_counts_greetings_and_turns_and_stores_nothing():
         # Two cases with a greeting and two turns each, 10 seconds a turn, three at a time.
         assert (estimate.conversations, estimate.seconds) == (2, 20)
         assert setup.records.calls == [] and setup.audit.calls == []
+
+    asyncio.run(scenario())
+
+
+def test_a_run_leaves_audio_cases_out_and_the_estimate_counts_them():
+    async def scenario():
+        setup = Setup()
+        await setup.add(channels=("audio", "text", "audio", "both"))
+        await setup.add(OTHER_ID, channels=("audio",))
+        chosen = [(DATASET_ID, 1), (OTHER_ID, 1)]
+        estimate = await setup.service.estimate(TESTER, chosen)
+        assert (estimate.conversations, estimate.seconds, estimate.audio_cases) == (2, 20, 3)
+        run = await setup.service.start(EDITOR, chosen)
+        # Each item keeps the place of its case in the version, so results belong to the right one.
+        assert [(item.position, item.dataset_id, item.case) for item in run.items] == [
+            (0, DATASET_ID, 1),
+            (1, DATASET_ID, 3),
+        ]
+        assert run.datasets == [DatasetRef(id=DATASET_ID, version=1)]
+
+    asyncio.run(scenario())
+
+
+def test_a_run_needs_a_text_case_and_only_text_cases_count_for_the_limit():
+    async def scenario():
+        setup = Setup()
+        await setup.add(channels=("audio",) * 2)
+        await setup.add(channels=("audio", "voice"), number=2)
+        await setup.add(OTHER_ID, channels=("text",) * 200)
+        for operation in (setup.service.start, setup.service.estimate):
+            await refused(
+                operation(EDITOR, [(DATASET_ID, 1)]),
+                "invalid",
+                ((f"{DATASET_ID}-v1", "audio_only"),),
+            )
+            await refused(
+                operation(EDITOR, [(DATASET_ID, 2)]),
+                "invalid",
+                ((f"{DATASET_ID}-v2", "voice_only"),),
+            )
+        assert setup.records.documents == {}
+        run = await setup.service.start(EDITOR, [(DATASET_ID, 1), (OTHER_ID, 1)])
+        assert run.counts.waiting == 200
 
     asyncio.run(scenario())
 

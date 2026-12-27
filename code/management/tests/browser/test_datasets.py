@@ -15,6 +15,7 @@ from tests.browser.test_frame import answer_identity_provider
 from tests.browser.test_releases import DISPLAY, check_axe, tab_to
 from tests.browser.test_theme import expect_theme
 from tests.evaluation_double import DATASET, DATASET_ID
+from tests.wav import wav
 
 pytestmark = pytest.mark.browser
 
@@ -396,5 +397,84 @@ def test_an_editor_imports_cases_by_keyboard(browser: Browser, datasets_host, th
         page.reload()
         expect(page.get_by_text("No datasets yet", exact=True)).to_be_visible()
         expect(opener).to_have_count(0)
+    finally:
+        context.close()
+
+
+@pytest.mark.parametrize("theme", ["light", "dark"])
+def test_an_editor_adds_and_plays_clips_by_keyboard(browser: Browser, datasets_host, theme):
+    context = narrow_context(browser, datasets_host, theme)
+    try:
+        answer_identity_provider(context, datasets_host, USER + ":editor")
+        page = context.new_page()
+        page.on("filechooser", lambda _: None)
+        page.goto(datasets_host["ui"] + "/datasets?dataset=" + DATASET_ID)
+        page.get_by_role("link", name="Sign in", exact=True).click()
+        expect(details(page).get_by_role("heading", name=DATASET["name"])).to_be_visible()
+        expect_theme(page, theme)
+        dialog = page.get_by_role("dialog", name="Add a case", exact=True)
+
+        def choose(content: bytes) -> None:
+            tab_to(page, dialog.get_by_label("Audio clip", exact=True))
+            with page.expect_file_chooser() as chooser:
+                page.keyboard.press("Enter")
+            chooser.value.set_files(
+                {"name": "clip.wav", "mimeType": "audio/wav", "buffer": content}
+            )
+
+        clips = (("Spoken one", 60, "1:00"), ("Spoken two", 600, "10:00"))
+        for name, seconds, length in clips:
+            tab_to(page, page.get_by_role("button", name="Add case", exact=True))
+            page.keyboard.press("Enter")
+            expect(dialog.get_by_text("Only made-up audio, never a recorded call")).to_be_visible()
+            if name == "Spoken one":
+                choose(b"ID3 made-up music in another format")
+                refused = dialog.get_by_role("alert").filter(has_text="16-bit PCM")
+                expect(refused).to_contain_text("Nothing was stored.")
+                _check_visual_contrast(refused)
+                # Without an answer, nobody knows whether the clip was stored.
+                page.route("**/v1/evaluation/clips", lambda route: route.abort())
+                choose(wav())
+                unknown = dialog.get_by_role("alert").filter(has_text="right now")
+                expect(unknown).not_to_contain_text("Nothing was stored.")
+                page.unroute("**/v1/evaluation/clips")
+            choose(wav(seconds * 8000))
+            expect(dialog.get_by_role("status")).to_have_text(f"Clip added: {length}")
+            expect(dialog.get_by_role("combobox", name="Channel")).to_have_value("voice")
+            check_fit(page, dialog)
+            check_axe(page, "[role=dialog]")
+            for label, text in (
+                ("Name", name),
+                ("Scenario", "cards"),
+                ("Transcript", "Hello.\nMy made-up card is gone."),
+                ("Expected outcome", "The card is blocked."),
+            ):
+                tab_to(page, dialog.get_by_label(label, exact=True))
+                page.keyboard.type(text)
+            tab_to(page, dialog.get_by_role("button", name="Save", exact=True))
+            page.keyboard.press("Enter")
+            expect(dialog).to_have_count(0)
+
+        players = {}
+        for name, seconds, length in clips:
+            row = details(page).locator("details").filter(has_text=name)
+            expect(row.locator("summary")).to_contain_text(f"Audio {length} · 2 turns")
+            tab_to(page, row.locator("summary"))
+            page.keyboard.press("Enter")
+            transcript = row.get_by_role("listitem")
+            expect(transcript).to_have_text(["Hello.", "My made-up card is gone."])
+            tab_to(page, page.get_by_role("button", name=f"Play: {name}", exact=True))
+            page.keyboard.press("Enter")
+            player = players[name] = page.get_by_label(f"Audio of {name}", exact=True)
+            expect(player).to_be_focused()
+            expect(player).to_have_js_property("paused", False)
+            player.evaluate("(audio, middle) => { audio.currentTime = middle; }", seconds // 2)
+            page.wait_for_function(
+                "([audio, middle]) => audio.currentTime > middle && !audio.paused",
+                arg=[player.element_handle(), seconds // 2],
+            )
+        expect(players["Spoken one"]).to_have_js_property("paused", True)
+        check_fit(page)
+        check_axe(page)
     finally:
         context.close()

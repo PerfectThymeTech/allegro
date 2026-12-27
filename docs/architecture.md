@@ -63,6 +63,10 @@ flowchart LR
     SC[Simulated callers page] --> S
     P[Later evaluation pages] -.-> S
     S --> E[Evaluation store]
+    DP -->|upload and play| K[Clips service<br/>roles, checks, clean-up]
+    S -->|is the clip still there| K
+    K -->|which clips do versions use| E
+    K -->|private audio| F[(evaluation Blob container)]
     E -->|item and version in one batch| C[(evaluation-control)]
     E -->|who changed what, no content| A[(evaluation-audit)]
     P -.-> R[Run service<br/>roles, limits, cancel]
@@ -84,7 +88,9 @@ flowchart LR
 - If the audit record can't be written, the change stays and is marked as pending. The record is
   written before the item's next change. A retry only counts as written if the existing record
   matches the expected one.
-- Content is made-up text only: no audio, recorded calls or data about real people.
+- Content is made-up text and made-up [audio clips](security.md#audio-clips-of-dataset-cases)
+  only: no recorded calls or data about real people. A case keeps the ID, length and digest of its
+  clip, never an address. An hourly job deletes clips that no version uses within 24 hours.
 - Items and versions keep the editor's name and ID, and audit records keep the ID. There is no
   expiry yet. Readers see the name, never the ID.
 - Storage failures count as `evaluation_store` in `caller.dependency.failures`.
@@ -105,6 +111,8 @@ flowchart LR
 - After a storage outage, a start that was refused can still appear in the list, where an editor
   can cancel it.
 - After a cancel, waiting items end at once and running ones after their current turn.
+- Audio cases are left out, and the estimate says how many. A dataset with only audio cases is left
+  out too. If no text case remains, the run is refused.
 - A run belongs to the live revision it was started with. When another revision goes live, it
   stops.
 - Runs keep the starter's name and ID, and the assistant's answers. There is no expiry yet. Logs

@@ -28,6 +28,7 @@ import management_app.security as management_security
 import management_app.state.settings as settings_state
 from management_app.adapters.audit_repository import LocalAuditRepository
 from management_app.adapters.backend_connection import TurnPermits
+from management_app.adapters.clip_store import ClipStore
 from management_app.adapters.configuration_repository import (
     LocalConfigurationRepository,
     verified_revision,
@@ -38,6 +39,7 @@ from management_app.adapters.test_session_client import TestSessionClient, direc
 from management_app.adapters.text_relay import ActiveRevision
 from management_app.api.agent_history import create_router as agent_history_router
 from management_app.api.agent_tools import create_router as agent_tools_router
+from management_app.api.clips import create_router as clip_router
 from management_app.api.configuration import create_router
 from management_app.api.notifications import create_router as notifications_router
 from management_app.api.releases import create_router as releases_router
@@ -72,6 +74,7 @@ from management_app.services.caller_tries import Conversation
 from management_app.services.configuration_publication import runtime_projection
 from management_app.services.configuration_validation import ConfigurationValidator
 from management_app.services.evaluation import Actor, EvaluationService
+from management_app.services.evaluation_clips import Clips
 from management_app.services.judging import Choice
 from management_app.services.notifications import Notifications
 from management_app.services.overview_kpis import OverviewKpis
@@ -94,6 +97,7 @@ from tests.evaluation_double import (
     JUDGE,
     TOOL_USE_JUDGE,
     AuditDouble,
+    BlobsDouble,
     ControlDouble,
 )
 from tests.gallery import gallery
@@ -662,6 +666,13 @@ async def overview_revision():
     return publication[0] | {"communities": disabled}, publication[1]
 
 
+clip_blobs = BlobsDouble(now=datetime.now(UTC))
+audio_clips = Clips(
+    ClipStore(clip_blobs), EvaluationStore(ControlDouble(), AuditDouble()), test_telemetry
+)
+api.include_router(clip_router(identity, test_role, audio_clips))
+
+
 async def lab_revision_list(**page):
     if faults.get("revision-list", {}).get("fail"):
         raise RuntimeError("fixture_failure")
@@ -669,7 +680,8 @@ async def lab_revision_list(**page):
 
 
 def made_up_evaluation():
-    return EvaluationService(EvaluationStore(ControlDouble(), AuditDouble()), validator.detector)
+    store = EvaluationStore(ControlDouble(), AuditDouble())
+    return EvaluationService(store, validator.detector, clips=audio_clips)
 
 
 async def live_conversations():
@@ -1275,7 +1287,9 @@ def compile_frontend():
 
 
 def serve():
-    return editor_asgi(app, additional_paths=frozenset({"/v1/console/tickets"}))
+    return editor_asgi(
+        app, additional_paths=frozenset({"/v1/console/tickets", "/v1/evaluation/clips"})
+    )
 
 
 def run_server():
