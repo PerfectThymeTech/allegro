@@ -134,9 +134,9 @@ conversation and one without a value.
 - **FR-003**: The target MUST be 2.0 seconds, held once and used by the card and
   the column. It MUST NOT be a setting.
 - **FR-004**: The change MUST compare p95 with the same earlier period as the cards
-  of #148, from the values as stored, in seconds with one decimal, green for faster and red for slower. It
-  MUST say "No earlier data" with fewer than 20 earlier voice turns, and "No
-  change" when it rounds to zero.
+  of #148, from the values as stored, in seconds with one decimal, green for faster
+  and red for slower. It MUST say "No earlier data" with fewer than 20 earlier voice
+  turns, and "No change" when it rounds to zero.
 - **FR-005**: With fewer than 20 voice turns the card MUST show "—" and "Needs at
   least 20 voice turns". With fewer than 100, only p99 MUST show "—" with the
   reason. Without voice calls it MUST say "No voice calls in this period".
