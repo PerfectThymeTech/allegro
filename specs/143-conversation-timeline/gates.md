@@ -1,7 +1,7 @@
 ---
 feature: 143-conversation-timeline
 issue: 143
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 2
 plan: done
@@ -62,3 +62,6 @@ as a person's answer or approval.
 - 2026-12-27 — agent decision Q12 (F9, MEDIUM; F10, LOW): T001 names the keyboard tests that the new tab stop changes, and T004 checks the page's one message for a selection - T001 couldn't be green, and a browser test can't prove what a screen reader says
 - 2026-12-27 — analyze pass 3 at 0c734ec: the fixes of Q11 and Q12 hold; F8 (HIGH) is the only finding left
 - 2026-12-27 — analyze pass 3: 1 finding posted as question Q13 (P143-A1)
+- 2026-12-27 — scope reassessed on resume: issue #143 unchanged, main has nothing new, the diff holds only this directory; the answer to Q13 narrows the design to FR-012 and adds no impact, so the high-risk evidence stays
+- 2026-12-27 — analyze pass 3: Q13 answered with A for F8, HIGH (P143-A1): https://github.com/PerfectThymeTech/allegro/pull/428#issuecomment-8112995773. Posted from @marvinbuss's account; decided by Copilot under his standing instruction (https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685), not a personal decision by him. The question is at https://github.com/PerfectThymeTech/allegro/blob/d082ae1/specs/143-conversation-timeline/questions.md
+- 2026-12-27 — plan and tasks updated for Q13; spec unchanged

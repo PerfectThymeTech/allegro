@@ -44,13 +44,15 @@ Names come from the revision that the conversation started with; what can't be f
 | State | Condition |
 | --- | --- |
 | Nothing selected | "Select a conversation to see its timeline." No **Copy id** |
-| Loading | A selection is being read. No earlier conversation is shown |
+| Loading | A selection is being read. No earlier conversation or id is shown |
 | Shown | The record was read |
 | Gone | "This conversation is no longer available." |
-| Unavailable | "Timeline unavailable" with **Retry**; also without a role |
+| Unavailable | "Timeline unavailable" with **Retry**; also without the role, then without an id and **Copy id** |
 
-**Copy id** is offered for every selection. It confirms the copy, or shows the id as
-text that can be selected. The next selection removes both.
+The id reaches the browser with the result of the read, and only if the role check of that
+read passed. **Copy id** is then offered, also for a record that is gone or can't be read.
+It confirms the copy, or shows the id as text that can be selected. The next read removes
+both.
 
 ## Log event
 

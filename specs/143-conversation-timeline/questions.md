@@ -2,7 +2,7 @@
 feature: 143-conversation-timeline
 gate: analyze
 round: 3
-status: open
+status: answered
 presentation_id: P143-A1
 ---
 

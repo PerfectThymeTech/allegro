@@ -49,7 +49,8 @@ in both themes with axe. The cases are the risks named in
 
 - `detail` in the existing Conversations service checks the session and role, reads one
   record and looks up names in its starting revision. A record that is gone is its own
-  result, not a failure.
+  result, not a failure. The browser gets the id only after this check passed, also if the
+  record is gone or can't be read.
 - The panel uses the page's loading pattern: one record read at a time per tab. The newest
   selection waits, those in between are never read, and an answer that is no longer
   wanted is dropped. The panel is emptied when a new read is asked for, so it never shows
@@ -81,7 +82,7 @@ more tab stop at the tables of Conversations and Datasets.
 
 | Threat or failure | Control |
 | --- | --- |
-| Someone without the role reads a conversation | The service checks the session and role before every read and returns 403 without data |
+| Someone without the role reads a conversation | The service checks the session and role before every read and returns 403 without data. The panel then has no id and no **Copy id** |
 | The browser learns more than the panel shows | The service returns only finished texts; a test compares everything that is sent |
 | Someone asks for a conversation that isn't in the table | The server accepts only a key from its own list of rows |
 | An id reaches the logs | The log event accepts only outcome and duration; a test proves it |

@@ -61,8 +61,8 @@ timing, a running one and one that was cut off show the timeline of their record
   `tests/unit/test_conversations_state.py`: quick selections with a late answer, a
   selection that a filter removes and one that stays, **Retry**, reading a selected row
   again, a key that isn't in the table or belongs to a replaced row, a role lost between
-  two reads, and that the browser state holds only what the panel shows and the selected
-  id. Update `tests/browser/test_conversations.py` and the synthetic records in
+  two selections, which leaves no id in the browser state, and that this state otherwise
+  holds only what the panel shows and the selected id. Update `tests/browser/test_conversations.py` and the synthetic records in
   `tests/editor_app.py`. Describe the panel in `docs/management-frontend.md`, and what
   testers newly see with its control in `docs/security.md`.
   Check: `uv run --no-sync python -m pytest -q tests/unit/test_conversations_state.py
@@ -77,7 +77,8 @@ isn't correct without them.
 Independent test: the id is copied and confirmed, or shown if the browser refuses.
 
 - [ ] T004 [US2] Add **Copy id** to `management_app/components/conversation_panel.py` and
-  `management_app/state/conversation_panel.py` (FR-009, FR-010). Extend
+  `management_app/state/conversation_panel.py`, offered only when the browser has the id
+  (FR-009, FR-010). Extend
   `tests/browser/test_conversations.py` to one keyboard journey in both themes with axe:
   select a row, keep the focus in the table, read the timeline as an ordered list, one
   message from the page for the selection, **Retry** after a failed read with the focus in
