@@ -1,7 +1,7 @@
 ---
 feature: 460-model-judge-gate
 issue: 460
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 0
 plan: done
@@ -9,8 +9,8 @@ tasks: done
 analyze: passed
 analyze_passes: 1
 accepted_risks: 0
-approval: pending
-approved_by:
+approval: approved
+approved_by: marvinbuss
 implement: pending
 converge: pending
 converge_passes: 0
@@ -50,3 +50,5 @@ as a person's answer or approval.
 - 2026-12-27 — analyze pass 1: no findings in the design at 0fe4b5ec. FR-001 to FR-005 map to T001 and T002, the constitution check holds, and every other place that states the old rule is in a task.
 - 2026-12-27 — awaiting implementation approval: Q1 in questions.md for the design at 0fe4b5ec
 - 2026-12-27 — correction: the analyzed design and the approval question are at 34af059f, not 0fe4b5ec, which lacks the plan's evidence line
+- 2026-12-27 — approved at 34af059f: decided by Copilot under the standing instruction (https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685) and posted from @marvinbuss's account (https://github.com/PerfectThymeTech/allegro/pull/461#issuecomment-8126262482), as principle XI allows since version 8.1.0; not a personal decision of @marvinbuss. It confirms the listed agent decisions.
+- 2026-12-27 — resumed: scope compared with issue #460 (unchanged), the approved design at 34af059f (unchanged) and the diff (feature documents only). main merged before the first code change. #457 asks each judge whether it can block and assumes nothing about its kind, so both changes fit; its files stay untouched.
