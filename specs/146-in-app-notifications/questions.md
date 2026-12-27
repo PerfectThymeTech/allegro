@@ -11,7 +11,7 @@ presentation_id: P146-C1
 Presentation ID: **P146-C1**. Answer in one pull request comment, for example:
 `@copilot P146-C1 Q1: A, Q2: A, Q3: A`. `Q1: yes` accepts the recommendation.
 Questions you leave out stay open. The questions are about the
-[specification at @SHORT@](https://github.com/PerfectThymeTech/allegro/blob/@SHA@/specs/146-in-app-notifications/spec.md).
+[specification at 631c382](https://github.com/PerfectThymeTech/allegro/blob/631c382f14ef39f744af6147ac358d3e7f7f78c6/specs/146-in-app-notifications/spec.md).
 
 ## Ready
 
@@ -30,7 +30,7 @@ Why it matters: the issue sends it to editors and testers and opens Releases, bu
 | C | Only editors get this notification |
 | Short | Another page (up to 5 words) |
 
-Depends on: none. Covers: [FR-005, FR-006](https://github.com/PerfectThymeTech/allegro/blob/@SHA@/specs/146-in-app-notifications/spec.md#functional-requirements).
+Depends on: none. Covers: [FR-005, FR-006](https://github.com/PerfectThymeTech/allegro/blob/631c382f14ef39f744af6147ac358d3e7f7f78c6/specs/146-in-app-notifications/spec.md#functional-requirements).
 Scope, premises and consequences: applies only to this event. B widens access to the Releases page and its requests, and needs its own review.
 
 ## Q2: Which publishes count
@@ -48,7 +48,7 @@ Why it matters: a revision can go live in three ways: the publish that the conso
 | C | Only the publish used today; #298 adds drafts later |
 | Short | Another rule (up to 5 words) |
 
-Depends on: none. Covers: [FR-005, FR-007](https://github.com/PerfectThymeTech/allegro/blob/@SHA@/specs/146-in-app-notifications/spec.md#functional-requirements).
+Depends on: none. Covers: [FR-005, FR-007](https://github.com/PerfectThymeTech/allegro/blob/631c382f14ef39f744af6147ac358d3e7f7f78c6/specs/146-in-app-notifications/spec.md#functional-requirements).
 Scope, premises and consequences: revisions published from a draft record no author name today. With A or B, the notification takes the name from the sign-in and keeps it for 30 days. The revision itself stays without a name.
 
 ## Q3: Reviews before switching on
@@ -64,7 +64,7 @@ Why it matters: the feature stores colleagues' names and what each person has re
 | A | Merge switched off; both reviews must be finished in #297 before any environment turns it on |
 | B | Both reviews first; the work waits for independent reviewers |
 
-Depends on: none. Covers: [FR-008, FR-012, FR-014](https://github.com/PerfectThymeTech/allegro/blob/@SHA@/specs/146-in-app-notifications/spec.md#functional-requirements).
+Depends on: none. Covers: [FR-008, FR-012, FR-014](https://github.com/PerfectThymeTech/allegro/blob/631c382f14ef39f744af6147ac358d3e7f7f78c6/specs/146-in-app-notifications/spec.md#functional-requirements).
 Scope, premises and consequences: with A, the infrastructure code for the container and its access is included but creates nothing by default. Please name the owner of the reviews if it isn't @marvinbuss. The approval before implementation asks you to confirm the deferral.
 
 ## Blocked
@@ -73,12 +73,12 @@ None.
 
 ## Settled
 
-None. You can correct the [assumptions](https://github.com/PerfectThymeTech/allegro/blob/@SHA@/specs/146-in-app-notifications/spec.md#assumptions)
+None. You can correct the [assumptions](https://github.com/PerfectThymeTech/allegro/blob/631c382f14ef39f744af6147ac358d3e7f7f78c6/specs/146-in-app-notifications/spec.md#assumptions)
 in the same comment, for example that the person who published gets the
 notification too.
 
 ## Presentation record
 
 ```json
-{"gate": "clarify", "revision": "commit:@SHA@", "presentation_id": "P146-C1", "ready_ids": ["Q1", "Q2", "Q3"], "prior_ids": []}
+{"gate": "clarify", "revision": "commit:631c382f14ef39f744af6147ac358d3e7f7f78c6", "presentation_id": "P146-C1", "ready_ids": ["Q1", "Q2", "Q3"], "prior_ids": []}
 ```

@@ -1,8 +1,8 @@
 ---
 feature: 146-in-app-notifications
 issue: 146
-awaiting: agent
-clarify: pending
+awaiting: human
+clarify: in-progress
 clarify_rounds: 0
 plan: pending
 tasks: pending
@@ -43,3 +43,4 @@ as a person's answer or approval.
 ## History
 
 - 2026-12-27 — agent decision (visual): bell after Help with the existing popover, list row and icon tile — the issue names these parts and shows only the bell
+- 2026-12-27 — clarify round 1: 3 question(s) posted (P146-C1)
