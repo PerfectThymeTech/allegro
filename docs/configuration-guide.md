@@ -137,8 +137,10 @@ results, not new hosted CI, image publication or live-environment acceptance.
 `CALLER_EVALUATION_STORAGE` turns on the management app's
 [evaluation module](architecture.md#evaluation-module), including the background task for
 evaluation runs. `enabled` is the only valid value. Without the setting, the module is off, no
-evaluation container is opened and no task starts. Any other value, even an
-empty one, stops the start with `settings_invalid`.
+evaluation container is opened, no task starts, and the
+[Datasets](#read-and-change-datasets-console-v2) and [Judges](management-frontend.md#judges) pages
+say that they aren't set up here. Any other value, even an empty one, stops the start with
+`settings_invalid`.
 
 Don't set it in any environment yet, and don't grant access to the evaluation containers or store
 data in them. The privacy and security reviews in
@@ -388,7 +390,7 @@ off; the inspector says why. **Delete agent**, next to the switch, asks for conf
 | Tab | Holds |
 |---|---|
 | Instructions | Name, community, prompt, additions and **Restore default** |
-| Handovers | The agent's handovers |
+| Handovers | Everyone the agent can hand over to, and why |
 | Tools | The agent's tools |
 | History | The published revisions that changed the agent |
 
@@ -402,6 +404,25 @@ The open tab stays open when you select another agent, and text you typed surviv
   [Releases](#view-and-compare-revisions-console-v2).
 - The line at the bottom says when the agent was last published, by whom and in which revision, or
   **Not published yet**.
+
+**Handovers** lists where the agent can send a caller: colleagues, connected communities with their
+entry agent, Routing with the communities it can reach from here, and Goodbye. Each row says why it
+is there.
+
+- **Locked** rows are fixed and can't be removed, but they aren't always offered. For example,
+  Routing stays in the list when it can reach no other community from here.
+- **Not offered to callers** marks a row that callers don't get now, for example because the target
+  is disabled. If the agent or its community is disabled, a notice says that none is offered.
+- The number at the top counts the handovers you can remove, offered or not. Handovers *to* the
+  agent are listed at the colleague that has them.
+- **Add a handover target** opens a list with a filter. It offers only allowed targets: colleagues in
+  the same community that aren't in the list yet, and other communities. A connection to another
+  community applies to every agent of the agent's community, so removing it asks first. The bin
+  removes a handover, and a refused change shows its reason in the tab. At 1,000 handovers and
+  connections in total, nothing can be added.
+- Routing lists the communities it leads to. Adding or removing one changes only its **Routable**
+  setting, and removing asks first; the limit doesn't apply.
+- Welcome hands over to Routing automatically after the greeting, and Goodbye hands over to no one.
 
 A community has the same layout with the tabs **Settings** and **Connections**. **Routable** shows
 the setting, so a disabled or invalid community can carry it too. A default community shows
