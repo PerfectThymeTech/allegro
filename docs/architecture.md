@@ -99,6 +99,8 @@ flowchart LR
   60 minutes, the run stops. An item that breaks after it started, or takes more than 10 minutes,
   fails and isn't repeated.
 - After a restart, items that never started continue and started ones fail.
+- A stored run that can't be read is skipped when runs start, when they are scored and in the list
+  of **Try it**. Only the type of the error is logged, and the document stays as it is.
 - After a storage outage, a start that was refused can still appear in the list, where an editor
   can cancel it.
 - After a cancel, waiting items end at once and running ones after their current turn.
@@ -133,6 +135,8 @@ flowchart LR
 - An unusable or late answer is asked for once more, then the result is **Error**. A busy or
   unreachable runtime doesn't count as an answer: judging waits. After 60 minutes without any
   answer, results become **Error** until one attempt succeeds.
+- If a stored part of a conversation is damaged, such as an answer, its missing results become
+  **Error**. The other conversations of the run are scored.
 - The largest run (200 conversations, 50 judges) causes 10,000 model calls, or 20,000 if every first
   answer is unusable. The largest run with the starter set causes 600, or 1,200. Requests that a
   restart or a broken connection cuts off come on top. The two rules cause none.
