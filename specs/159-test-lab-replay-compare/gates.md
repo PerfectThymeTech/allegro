@@ -4,7 +4,7 @@ issue: 159
 awaiting: agent
 clarify: passed
 clarify_rounds: 1
-plan: pending
+plan: done
 tasks: pending
 analyze: pending
 analyze_passes: 0
@@ -51,3 +51,4 @@ as a person's answer or approval.
 - 2026-12-27 — agent decision Q4 (clarify, FR-009): a caller turn above 4 KiB isn't sent, its place says so, and the replay goes on — several spoken parts can exceed the existing message limit
 - 2026-12-27 — agent decision Q5 (clarify, FR-008): agents and tools are compared only when the steps of both turns are complete, otherwise the turn says so; a voice answer without an agent counts as no agent — incomplete steps would mark differences that don't exist
 - 2026-12-27 — clarify passed after 1 round(s); fresh scan found no remaining questions
+- 2026-12-27 — plan written: replay as a second text test in the page, one pairing function, no runtime change; Enhanced (X), privacy and page owner reviews due or deferred with the approval
