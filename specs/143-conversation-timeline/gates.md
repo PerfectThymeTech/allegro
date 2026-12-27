@@ -7,7 +7,7 @@ clarify_rounds: 2
 plan: done
 tasks: done
 analyze: in-progress
-analyze_passes: 1
+analyze_passes: 2
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -57,3 +57,6 @@ as a person's answer or approval.
 - 2026-12-27 — agent decision Q8 (F2, MEDIUM): after Retry the focus moves to the panel - the button disappears, so the focus would be lost
 - 2026-12-27 — agent decision Q9 (F3, MEDIUM): a record that is gone is announced like a failed read - the focus stays in the table, so a screen reader user wouldn't notice it
 - 2026-12-27 — agent decision Q10 (F1, MEDIUM; F4 to F6, LOW): correct four mistakes in plan and tasks - besides Conversations only Datasets uses the shared table, T002 needs the synthetic records, and two references were missing
+- 2026-12-27 — analyze pass 2 at 986d2b1, with an independent review of the design against the code: the fixes of pass 1 hold; 1 HIGH (F8), 2 MEDIUM (F7, F9) and 1 LOW (F10). The review rated F7 HIGH; it is MEDIUM here, because it needs a click in the moment when the list is replaced, and the marked row and the panel still agree
+- 2026-12-27 — agent decision Q11 (F7, MEDIUM): a row key is never used twice in a tab, so a late click on a replaced row changes nothing - otherwise it opens the conversation that took its position
+- 2026-12-27 — agent decision Q12 (F9, MEDIUM; F10, LOW): T001 names the keyboard tests that the new tab stop changes, and T004 checks the page's one message for a selection - T001 couldn't be green, and a browser test can't prove what a screen reader says

@@ -56,7 +56,8 @@ in both themes with axe. The cases are the risks named in
   one conversation under another selection.
 - With the page's own reads a tab uses at most two of the runtime's four parallel record
   reads. A busy runtime answers 503, which the panel shows as a failed read.
-- The server keeps the ids of the shown rows and accepts only a position in that list.
+- The server keeps the ids of the shown rows under keys that a tab never uses twice, and
+  accepts only a key of the current list. A late click on a replaced row changes nothing.
 - After a filter change the panel stays until the new rows are there. Then the row is
   marked again if it is listed, otherwise the selection is cleared.
 
@@ -82,7 +83,7 @@ more tab stop at the tables of Conversations and Datasets.
 | --- | --- |
 | Someone without the role reads a conversation | The service checks the session and role before every read and returns 403 without data |
 | The browser learns more than the panel shows | The service returns only finished texts; a test compares everything that is sent |
-| Someone asks for a conversation that isn't in the table | The server accepts only a position in its own list of rows |
+| Someone asks for a conversation that isn't in the table | The server accepts only a key from its own list of rows |
 | An id reaches the logs | The log event accepts only outcome and duration; a test proves it |
 | The record can't be read or is gone | "Timeline unavailable" with **Retry**, or "This conversation is no longer available." |
 | Quick selections flood the runtime | One record read at a time per tab |

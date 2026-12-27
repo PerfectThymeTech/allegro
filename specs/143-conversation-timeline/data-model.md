@@ -2,7 +2,7 @@
 
 Nothing is stored. The service turns a
 [conversation record](../118-conversation-records/data-model.md) into the panel and
-returns only these fields to the browser, plus the position and id of the selected
+returns only these fields to the browser, plus the row key and id of the selected
 conversation.
 
 ## Panel
