@@ -1183,6 +1183,30 @@ where the time of the last turn went, step by step, with the time and model step
 used and their limits. For voice it also splits the time to first audio.
 To see an earlier turn, choose **Show trace** below its message. The turn stays
 selected while the test goes on, until you choose **Show last turn**.
+
+Two buttons below the trace repeat the caller's turns, so you don't type them again. The page
+then shows each turn once, with both answers next to each other.
+
+- **Compare with…** replays the turns on another version that you may test, such as your draft.
+- **Replay as text** appears after a voice session and replays it on the same version. It sends
+  the words as they were understood. After a test of your draft it is off if the draft has
+  changed or is gone since; **Compare with…** offers the draft as it is saved now.
+
+Both are off during a voice session and while an answer is on its way. The question before the
+start names the number of turns and the version. **Start replay** then runs one normal text
+test: it needs your test slot and is stored like any other, visible only to you. This also
+stores the caller's words of a voice session, which Test Lab otherwise doesn't keep.
+
+A replay sends the first 20 turns, one after the other. A turn that fails or is longer than
+4 KiB says so, and the next one follows. A turn with another agent or other tools is marked in
+words; a different text isn't. If the steps of a turn are incomplete, only the answers are
+compared. **Stop** ends the replay and keeps the finished turns. The runtime still finishes
+the turn it was answering, so your test slot can stay busy for up to 30 seconds.
+
+**Back to session** returns to the session as it was. An open text session goes on; if it has
+ended meanwhile, it is read-only and says why. Until then **New session**, **Revision** and
+**Voice** are off. The comparison is never saved: it is gone after a reload.
+
 **Session** shows the revision, conversation, entry agent, voice,
 idle timeout and retention of the test. Before a test starts, it shows what the
 next one will use. Copy the revision and conversation ids for a bug report.
