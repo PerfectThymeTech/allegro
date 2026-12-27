@@ -2,7 +2,7 @@
 feature: 169-quality-page
 gate: analyze
 round: 2
-status: open
+status: answered
 ---
 
 # Implementation approval

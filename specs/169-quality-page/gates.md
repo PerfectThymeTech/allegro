@@ -1,7 +1,7 @@
 ---
 feature: 169-quality-page
 issue: 169
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 1
 plan: done
@@ -9,8 +9,8 @@ tasks: done
 analyze: passed
 analyze_passes: 2
 accepted_risks: 0
-approval: pending
-approved_by:
+approval: approved
+approved_by: marvinbuss
 implement: pending
 converge: pending
 converge_passes: 0
@@ -68,3 +68,5 @@ as a person's answer or approval.
 - 2026-12-27 — approval question Q12 posted: spec, plan and tasks at d3e10d9, and deferring the security and privacy reviews to #273
 - 2026-12-27 — resumed: approval answer Q12 arrived. Scope compared with issue #169, its comments, the design at d3e10d9 and the diff: unchanged, feature artifacts only. The one change asked for removes agent decision Q7
 - 2026-12-27 — Q7 superseded by the reply in https://github.com/PerfectThymeTech/allegro/pull/466#issuecomment-8129183475 to the design at d3e10d9: the Conversations page stays as it is and lists conversations of runs on drafts like those of drafts in Test Lab. Decided by Copilot under the standing instruction (https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685), posted from the account of marvinbuss. Removed from the spec, plan, research, contract, quickstart and T003; nothing else changed. Rescan of the smaller design: no new question, every requirement still has its task
+- 2026-12-27 — approval Q12 A with one change: spec, plan and tasks at d3e10d9 plus 5eccd11, which only removes Q7, approved with the other listed agent decisions; the independent security review of the copy, the permit and the owner rule and the independent privacy review of the stored conversations with drafts are deferred to #273 and stay due before the evaluation setting is switched on. It does not cover merging or switching anything on. Decided by Copilot under the standing instruction (https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685), posted from the account of marvinbuss in https://github.com/PerfectThymeTech/allegro/pull/466#issuecomment-8129183475 as principle XI allows since version 8.1.0; not a personal decision of his
+- 2026-12-27 — the same reply asks to start on the final branch of #457 at eb657810 instead of waiting for main, and for three fixes from the last review of #457 in one commit after T001
