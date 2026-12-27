@@ -6,8 +6,8 @@ clarify: passed
 clarify_rounds: 1
 plan: done
 tasks: done
-analyze: pending
-analyze_passes: 0
+analyze: in-progress
+analyze_passes: 1
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -53,3 +53,13 @@ as a person's answer or approval.
 - 2026-12-27 — agent decision Q6 (FR-021, MEDIUM): without the evaluation setting the page says that it isn't set up here — the Datasets, Judges and Simulated callers pages do the same, and a navigation entry that depends on a setting would need a new mechanism
 - 2026-12-27 — clarify passed again; fresh scan of the changed spec found no remaining questions, and the plan matches it
 - 2026-12-27 — tasks created or updated
+- 2026-12-27 — analyze pass 1: 9 findings. F1 (HIGH) the Conversations page would show conversations of a run on a draft to others, against Q1; F2 (HIGH) CallerRuns reads the store directly and must use the owner rule; F3 (HIGH) the check for a second run must not use the query that leaves Quality runs out; F4 (MEDIUM) the plan didn't say which host has drafts and who reads a copy; F5 (MEDIUM) the shared draft check drops the names of the problems; F6 (MEDIUM) when the copy is deleted and what a failed deletion does; F7 (LOW) the longer life of a copy has no way through the shared check; F8 (LOW) a copy could be deleted although its run was stored; F9 (LOW) wording of the 10 minutes. F1 to F3 follow from the answers Q1 and Q2, so they are fixes and no new questions
+- 2026-12-27 — agent decision Q7 (F1): the Conversations page leaves out conversations of runs on drafts for everyone, the owner too; only the total still counts them — Q1 gives them to the owner alone, the record doesn't say who started the run, and the owner reads them on the Quality page
+- 2026-12-27 — agent decision Q8 (F4, MEDIUM): the live app offers only the live version until it has drafts — #347 gives it none, and adding them is another change
+- 2026-12-27 — agent decision Q9 (F5 and F7, MEDIUM and LOW): the shared draft check also returns the named problems and takes the life of the copy — one check stays for both pages, and Test Lab answers as before
+- 2026-12-27 — agent decision Q10 (F6, F8 and F9, MEDIUM and LOW): the copy is deleted only after the run ended, a failed deletion is tried again and never breaks a cancel, and after an unclear start the copy stays until the run ends or it expires — a run never loses its copy while it goes on
+- 2026-12-27 — analyze pass 1, one more finding while checking the fixes: F10 (MEDIUM) the spec and the plan said that an unreadable copy is always an error, but the runtime answers upstream_unavailable and the engine waits on it
+- 2026-12-27 — agent decision Q11 (F10, MEDIUM): with an unreadable copy a conversation that hasn't started waits, a running one is an error, and the run stops if none can start — these are the rules of the engine, and a short outage doesn't make 200 errors
+- 2026-12-27 — clarify passed again after the findings of analyze pass 1; fresh scan of the changed spec found no remaining questions
+- 2026-12-27 — plan updated with F1 to F10
+- 2026-12-27 — tasks updated: T003 also covers the Conversations page, the shared draft check and the host with drafts; still five tasks

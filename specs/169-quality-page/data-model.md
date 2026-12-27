@@ -26,7 +26,7 @@ names a copy. A Quality run has cases, callers or both, 200 together at most.
 | `ttl` | `900` for a test in Test Lab, as today, or `86400` for a run. No other value is read |
 | `expiresAt` | 15 minutes or 24 hours after it was made. Every read checks it |
 
-Integrity: a run and its number are created in one step, which also refuses a second open run with callers or Quality run. The copy is written before the run; if the run is refused, the copy is discarded, and after a crash in between it expires. ID and fingerprint of the copy are in the run and in each permit, and the runtime compares both. The copy never changes. Changes of a run check its ETag, as today.
+Integrity: a run and its number are created in one step, which also refuses a second open run with callers or Quality run. The copy is written before the run; if the run is refused, the copy is discarded, and after a crash or a lost answer in between it is deleted with the run or expires. ID and fingerprint of the copy are in the run and in each permit, and the runtime compares both. The copy never changes. Changes of a run check its ETag, as today.
 
 Transition: stored runs and copies need no change and are read as before. A run without the mark isn't a Quality run. An older app can't read a run with the new fields: its engine skips and logs it, and its list of runs fails. The setting is off everywhere, so no such run exists before this version.
 

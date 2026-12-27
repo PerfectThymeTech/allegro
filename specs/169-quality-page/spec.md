@@ -52,6 +52,8 @@ Settled after round 1:
 
 - Q: What does another editor learn while a run on someone's draft goes on? → A: Only that another Quality run is going on, so theirs can't start. Not whose it is, what it tests or how far it is, and no **Cancel run** (FR-008, FR-017) (agent decision Q5).
 - Q: What does the page do without the evaluation setting? → A: It says that it isn't set up here, like the three other evaluation pages. It has no button and reads nothing (FR-021) (agent decision Q6).
+- Q: Does the Conversations page still list the conversations of a run on a draft? → A: No, for nobody. Q1 gives them to the owner alone, and the owner reads them on the Quality page. Only the total above the list still counts them (FR-017) (agent decision Q7).
+- Q: What happens to a conversation when the frozen copy can't be read? → A: Before its start it waits, as when the runtime is out of reach, and the run stops if none can start. While it goes on, it is an error (edge cases) (agent decision Q11).
 
 The same comment moves the label of the publish button (formerly FR-023) to #465.
 
@@ -129,7 +131,7 @@ An editor stops a run that isn't needed any more.
 - The draft is published or discarded: the page then shows the live version.
 - The app restarts during the run: conversations that never started continue, and started ones are errors, as today.
 - All conversations are done, but scores are missing: the banner says that scoring goes on and gives no answer yet.
-- The frozen copy can't be read: the conversation is an error and never uses the live version instead.
+- The frozen copy can't be read: a conversation that hasn't started waits, as when the runtime is out of reach, and if none can start the run stops. One that is going on is an error. None of them passes or uses the live version instead (agent decision Q11).
 - No conversation has a judge that can block a release: the banner says "No verdict", not "passes the gate".
 
 ## Requirements *(mandatory)*
@@ -157,7 +159,7 @@ An editor stops a run that isn't needed any more.
 - **FR-014 Same content**: Content is the same when its fingerprint is the same. A draft that was changed and changed back isn't out of date.
 - **FR-015 Source cards**: Datasets and Simulated callers each show how many of their conversations passed in that run and link to their page. With nothing to run, the card says so.
 - **FR-016 Failed conversations**: The list has the test case or caller, the judge and the reason. Each entry opens the transcript with the results of all judges. Errors are shown apart from failures.
-- **FR-017 Draft results**: Only the owner of a draft can read a run on it, its result and its conversations, and cancel it. An editor who can't start because of such a run learns only that another Quality run is going on. One place on the server checks this for every page, the Judges page included. For everyone else the page shows the live version.
+- **FR-017 Draft results**: Only the owner of a draft can read a run on it, its result and its conversations, and cancel it. An editor who can't start because of such a run learns only that another Quality run is going on. One place on the server checks this for every page that reads a run, the Judges page included. The Conversations page reads other records, so it leaves these conversations out, also when someone asks for one by its ID. For everyone else the page shows the live version.
 - **FR-018 States**: Loading, slow and failed requests each have a message and a next step.
 
 **Operation**
@@ -190,6 +192,7 @@ An editor stops a run that isn't needed any more.
 
 - "Draft R14" means the number the draft would get if it were published now, as in the Test Lab.
 - [#167](https://github.com/PerfectThymeTech/allegro/issues/167) is merged before the first code change. If its rules change in review, this spec follows them.
+- The live app has no drafts yet, as [#347](https://github.com/PerfectThymeTech/allegro/issues/347) decided. Until it gets them, the page there offers the live version only, as Test Lab does. Everything about drafts is proven in the test host.
 - A stopped run has no complete result, so it counts like a cancelled one.
 - The three conversations at a time and the queue of the engine stay as they are.
 - The evaluation setting stays off in every environment. Switching it on and how long conversations are kept belong to #273.

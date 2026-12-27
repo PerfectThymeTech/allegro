@@ -20,7 +20,7 @@ Impact: on merge nothing changes for anyone, because no environment has the eval
 
 Rollout: deploy the runtime first, then the management app. An older runtime refuses a permit with a run and a copy, so those conversations would be errors, never conversations with the live version. #273 switches the setting on after the reviews below.
 
-Success and failure checks: tests prove that without the setting the page says that it isn't set up and nothing starts, that stored runs and permits of today keep their exact form, that a copy is gone after the run ends in every way it can end, that nobody but the owner reads or cancels a run on a draft, and that an unreadable copy is an error and never the live version.
+Success and failure checks: tests prove that without the setting the page says that it isn't set up and nothing starts, that stored runs and permits of today keep their exact form, that a copy is gone after the run ends in every way it can end, that nobody but the owner reads or cancels a run on a draft, and that an unreadable copy never leads to a passed conversation or to the live version.
 
 Recovery: remove the setting and restore the reviewed fingerprint from before, then deploy the older app. It can't read Quality runs: its engine skips and logs them, but its list of runs fails. So the setting stays off until this version is back. Copies left behind expire by themselves within 24 hours. Nothing stored has to be changed.
 
@@ -70,18 +70,26 @@ keeps no state of its own.
    A request has no field for a draft of someone else. The page also says which of the two it showed; if
    that isn't the target any more, the answer is `conflict`.
 5. **Draft**: the check, the audit record and the copy of Test Lab, in this order: `RevisionChoices.check`,
-   `record`, `freeze`. Without the audit record nothing is stored. If the engine then refuses the run, the
-   copy is discarded.
+   `record`, `freeze`. The check gets the life of the copy, 15 minutes or 24 hours, and its answer also
+   carries the named problems of a rejected draft; what Test Lab answers stays the same. Without the audit
+   record nothing is stored. If the engine then refuses the run, the copy is discarded. After
+   `unavailable` it isn't known whether the run was stored, so the copy stays until the run ends or it
+   expires.
 6. **One at a time**: in the step that creates the run, the store refuses it while a run with callers or a
-   Quality run is open. It is the check of #457 with one more condition, for both pages. Runs with only
-   datasets that aren't Quality runs stay as they are.
+   Quality run is open. It is the check of #457 with one more condition, for both pages. It has its own
+   query, because the one for **Latest run** leaves Quality runs out. Runs with only datasets that aren't
+   Quality runs stay as they are.
 
 ### A run on a draft
 
 - The run names the copy where other runs name the live version. It also keeps the fingerprint, the time
   the copy expires, and a short list of the draft's agents: ID, name, role and the names of their tools.
 - **Why the list**: scoring reads names of agents and tools after the run has ended, when the copy is gone.
-  Runs on the live version read them from the revision, as today.
+  The engine also takes the agents of a conversation with a caller from it. So only the runtime and the tool
+  rule read the copy. Runs on the live version read their revision, as today.
+- **A copy that can't be read**: the runtime answers as when it is out of reach, so the rules of the engine
+  stay. A conversation that hasn't started waits, and if none can start the run stops with
+  `no_item_started`. One that is going on is an error. None of them uses the live version.
 - **Permit**: `Talks.permit` gets the copy's ID and fingerprint. The runtime then reads this content for
   each turn and compares both, as for Test Lab. The tool rule of #347 is checked at every tool call and
   needs no change: a tool must be allowed by the copy and by the live version.
@@ -89,26 +97,35 @@ keeps no state of its own.
   helper, which leaves runs on a draft out. Runs on the live version stop as today.
 - **24 hours**: the copy gets one fixed expiry in the storage when it is made. A conversation takes 10
   minutes at most, so the engine stops the run with the new reason `copy_expired` when less than that is
-  left. No running conversation loses its copy.
-- **End**: the engine deletes the copy when the run has ended and before the run is marked as settled. This
-  one step runs after a finish, a cancel, a stop and a restart. If the deletion fails, the run stays
-  unsettled and the engine tries again, as for audit records.
+  left. Then none starts, and running ones end after their current turn, long before the copy is gone.
+- **End**: `EvaluationRuns.settled` deletes the copy once `endedAt` is set and before the run is marked as
+  settled. It also runs right after a start, when it leaves the copy alone. This one step runs after a
+  finish, a cancel, a stop and a restart. Whatever error the deletion has, the cancel still succeeds, the
+  run stays unsettled and the engine tries again, as for audit records.
 - **Only this run**: a ticket and a publish can't name any copy already. Test Lab also asks which copy its
   own session uses; it refuses copies of runs.
+- **Which host**: only a host with drafts has copies, today the test host. It already gives the content
+  endpoint and the tool rule their reader of copies; the Quality service gets the same copies. The live app
+  has no drafts (#347), so the page there offers the live version only. Giving it drafts isn't part of this.
 
 ### Who reads a run
 
 One method of `EvaluationRuns` reads a run for a person. For a run on a draft that someone else started
 it answers `not_found`, as for a run that doesn't exist. Everything a person can ask goes through it: run,
-answers, cancel, results, conversations and trying a judge on them. The list of runs leaves such runs out
-in its query. The background work of the engine reads without a person.
+answers, cancel, results, conversations and trying a judge on them. Three methods read the store
+directly today and move to it: `Judging.conversations`, `Judging.attempt` and `CallerRuns._found`, which also
+answers `not_found` for every Quality run. The list of runs leaves such runs out in its query. The background work of the engine reads
+without a person.
 
 While someone else's draft run is open, the overview of both pages says only that another Quality run is
 going on.
 
-The Conversations page lists all conversations for editors and testers without their text, also those of
-Test Lab with a draft. Conversations of a Quality run appear there in the same way: time, outcome and
-tools, no text, no name of the draft and no result. This stays as it is.
+The Conversations page reads the records of the runtime and not runs, so it needs its own rule: its service
+leaves out every record of an evaluation whose revision is a copy, and answers "gone" when one is asked for
+by its ID. That holds for the owner too, who reads them on the Quality page. If nothing of a read page is
+left, it reads the next one, so the list never looks empty too early. The check whether there is any
+conversation reads whole pages for this too, so 200 left out ones cost a few reads and not one each. The total above the list comes from
+the runtime and still counts them. Conversations with the live version and those of Test Lab stay as they are.
 
 ### What the banner says
 
@@ -192,7 +209,7 @@ their names.
 
 | Risk | Answer |
 | --- | --- |
-| Someone reads the result of another person's draft | One method checks the owner for every page, and the list leaves the runs out in the query. Tests ask every way to read with another editor and a tester |
+| Someone reads the result of another person's draft | One method checks the owner for every page that reads a run, the list leaves the runs out in the query, and the Conversations page leaves out their records. Tests ask every way to read with another editor and a tester |
 | An unpublished draft is kept longer than today | One copy for each run, deleted at its end, with a fixed expiry of 24 hours in the storage and at every read |
 | A copy is used outside its run | Only the engine signs permits with a run and a copy. A ticket, a publish and Test Lab refuse it |
 | A draft calls a tool that isn't allowed live | The rule of #347 at every call. The dialog names such tools, whose calls then fail in the run |
@@ -223,6 +240,8 @@ code/management/management_app/
 ├── adapters/test_copies.py                        copies that live as long as a run
 ├── services/evaluation_runs.py                    target, owner rule, expiry, end of the copy
 ├── services/evaluation_talk.py, services/judging.py    copy in the permit, agents of a draft run
+├── services/test_revisions.py                     named problems and the life of a copy in the shared check
+├── state/conversations.py                         without conversations of runs on drafts
 ├── services/run_summary.py                        numbers of cases and callers
 ├── services/run_reading.py                        new: shared, moved from caller_runs.py
 ├── services/quality_runs.py                       new: what the page asks for
