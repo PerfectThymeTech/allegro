@@ -427,6 +427,25 @@ def test_a_damaged_version_is_an_error_and_the_others_go_on():
     play(scenario)
 
 
+def test_a_damaged_answer_is_an_error_and_the_other_conversations_are_scored():
+    async def scenario():
+        bench = Bench()
+        await bench.talked(JUDGE, items=2)
+        damaged = next(
+            document
+            for document in bench.records.documents.values()
+            if document["recordType"] == "evaluation-answer-v1" and document["item"] == 0
+        )
+        damaged["texts"] = PRIVATE
+        async with bench.scoring():
+            await bench.judged()
+        results = {found["item"]: (found["outcome"], found["cause"]) for found in bench.stored()}
+        assert results == {0: ("error", "refused"), 1: ("pass", None)}
+        assert len(bench.asked) == 1 and damaged["texts"] == PRIVATE
+
+    play(scenario)
+
+
 def test_a_run_that_cant_be_read_doesnt_hold_up_the_next_one(caplog):
     async def scenario():
         bench = Bench()

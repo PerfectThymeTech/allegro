@@ -271,7 +271,10 @@ class Judging:
             raise EvaluationRefused("unavailable") from None
         if not isinstance(dataset, Dataset) or revision is None:
             return None
-        answers = await self.runs.store.answers(run.number, item.position)
+        try:
+            answers = await self.runs.store.answers(run.number, item.position)
+        except EvaluationDamaged:
+            return None
         return Talk(
             dataset.cases[item.case],
             {answer.turn: answer.texts for answer in answers},
