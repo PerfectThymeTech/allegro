@@ -11,6 +11,9 @@ from cryptography.hazmat.primitives.asymmetric import rsa
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.testclient import TestClient
 
+from management_app.observability import Telemetry
+from tests.unit.test_observability import ENVELOPE
+
 TENANT = str(uuid4())
 CLIENT = str(uuid4())
 AUDIENCE = str(uuid4())
@@ -535,7 +538,7 @@ def test_actual_msal_code_flow_uses_pkce_and_validates_nonce(
 def test_actual_reflex_namespace_redacts_headers_before_enqueue_and_rechecks_revocation(
     security, signing_key, monkeypatch, caplog
 ) -> None:
-    from unittest.mock import AsyncMock
+    from unittest.mock import AsyncMock, Mock
 
     from reflex import constants
     from reflex.app import EventNamespace, EventProcessor
@@ -563,7 +566,7 @@ def test_actual_reflex_namespace_redacts_headers_before_enqueue_and_rechecks_rev
     emit = AsyncMock()
     monkeypatch.setattr(delegate, "emit", emit)
     guard = ReflexEventGuard(identity=identity)
-    secured = SecureEventNamespace(delegate=delegate, guard=guard)
+    secured = SecureEventNamespace(delegate=delegate, guard=guard, telemetry=Mock())
     application.sio.register_namespace(secured)
     token = str(uuid4())
     environ = {
@@ -661,16 +664,22 @@ def test_the_guard_accepts_every_registered_event_and_no_other(caplog) -> None:
         delegate = SimpleNamespace(
             namespace="/_event", app=application, sid_to_token={}, trigger_event=trigger
         )
-        secured = SecureEventNamespace(delegate=delegate, guard=Mock())
+        secured = SecureEventNamespace(delegate=delegate, guard=Mock(), telemetry=telemetry)
 
         async def accepted(name: str, payload: dict[str, object]) -> bool:
             caplog.clear()
             data = {"name": name, "payload": payload}
             answer = await secured.trigger_event("event", "made-up-sid", data)
             assert answer in ("accepted", {"error": "invalid_event"})
-            refusals = [] if answer == "accepted" else ["reflex_event_refused"]
-            assert [record.getMessage() for record in caplog.records] == refusals
-            return answer == "accepted"
+            if answer == "accepted":
+                assert not caplog.records
+                return True
+            [record] = caplog.records
+            refusal = json.loads(record.getMessage())
+            assert refusal.keys() == ENVELOPE | {"outcome"}
+            assert (refusal["event"], refusal["severity"]) == ("reflex_event_refused", "WARNING")
+            assert name not in record.getMessage() and "private" not in record.getMessage()
+            return False
 
         numbers = 0
         for name, registered in application._registration_context.event_handlers.items():
@@ -704,8 +713,12 @@ def test_the_guard_accepts_every_registered_event_and_no_other(caplog) -> None:
                     assert await accepted(name, payload | {argument: "7"}), name
         assert numbers
 
-    for application in applications:
-        asyncio.run(scenario(application))
+    telemetry = Telemetry("management", "local")
+    try:
+        for application in applications:
+            asyncio.run(scenario(application))
+    finally:
+        telemetry.close()
 
 
 def test_protected_reflex_boundary_denies_uploads_without_dispatching(security) -> None:

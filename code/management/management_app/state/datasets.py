@@ -489,10 +489,11 @@ class DatasetsState(DatasetsCoverage, DatasetsImport, rx.State):
         return base
 
     @rx.event
-    async def save(self) -> AsyncIterator[Any]:
+    async def save(self, result: int = 0) -> AsyncIterator[Any]:
+        """Save what the open dialog shows; an import also needs the number of its result."""
         if self.dialog in ("", "versions"):
             return
-        if self.dialog == "import" and not self._import_content:
+        if self.dialog == "import" and (not self._import_content or result != self.import_result):
             return
         self.saving, self.notice, self.problems = True, "", {}
         yield

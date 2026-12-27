@@ -323,6 +323,7 @@ UI_SAMPLES = [
     ),
     ("status.check", {"outcome": "success", "text": "reachable", "voice": "unreachable"}),
     ("overview.kpis", {"range": "7d", "outcome": "failure", "duration": "over_5s"}),
+    ("reflex_event_refused", {"outcome": "failure"}),
 ]
 ENVELOPE = {
     "timestamp",

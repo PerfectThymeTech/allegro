@@ -231,7 +231,7 @@ def test_the_pieces_of_a_file_are_put_together_in_order(page):
         # More than 1 MB in total stops before the last piece is decoded.
         await send(page, b" " * 1_000_001, file=3)
         assert state.import_error == import_state.FILES["too_large"] and not state.import_ready
-        await page.run(state.save())
+        await page.run(state.save(state.import_result))
         assert state.dialog == "import"
 
     asyncio.run(scenario())
@@ -262,7 +262,7 @@ def test_fifty_cases_add_one_version_that_a_message_names(page):
         names = [f"Case {number}" for number in range(50)]
         await send(page, lines(*(line(name=name, scenario="lost CARDS") for name in names)))
         assert state.import_label == "Import 50 cases" and await page.versions(dataset) == 1
-        await page.run(state.save())
+        await page.run(state.save(state.import_result))
         assert state.dialog == "" and state.result == "Version 2 is saved."
         assert await page.versions(dataset) == 2
         assert (await page.saved(dataset))[1:] == names
@@ -292,7 +292,7 @@ def test_another_dataset_is_checked_again_in_its_latest_version(page):
         assert [problem["line"] for problem in state.import_problems] == ["Line 2"]
         await page.run(state.choose_import_dataset(chats))
         assert [problem["line"] for problem in state.import_problems] == ["Line 1"]
-        await page.run(state.save())
+        await page.run(state.save(state.import_result))
         assert state.selected == chats and state.source == "all"
         assert await page.saved(chats) == ["Colleague's case", "Lost card", "second VERSION"]
         assert await page.versions(synthetic) == 2
@@ -332,13 +332,43 @@ def test_a_conflict_saves_nothing_and_checks_the_kept_file_again(page):
         await send(page, lines(line(), line(name="Colleague's case")))
         assert state.import_ready == 2
         await page.colleague_saves(dataset)
-        await page.run(state.save())
+        await page.run(state.save(state.import_result))
         assert state.dialog == "import" and "Nothing was saved" in state.notice
         assert await page.versions(dataset) == 2
         assert state.import_ready == 1 and len(state.import_problems) == 1
-        await page.run(state.save())
+        await page.run(state.save(state.import_result))
         assert state.result == "Version 3 is saved."
         assert (await page.saved(dataset))[-1] == "First"
+
+    asyncio.run(scenario())
+
+
+def test_a_second_click_cant_confirm_the_result_after_a_conflict(page):
+    async def scenario():
+        dataset = await page.store("Saved")
+        state = await opened(page)
+        await send(page, lines(line()))
+        drawn = state.import_result
+        await page.colleague_saves(dataset)
+        await page.run(state.save(drawn))
+        assert state.import_ready == 1
+        await page.run(state.save(drawn))
+        assert state.dialog == "import" and "Nothing was saved" in state.notice
+        assert await page.versions(dataset) == 2
+
+    asyncio.run(scenario())
+
+
+def test_a_click_on_an_earlier_result_cant_confirm_another_file(page):
+    async def scenario():
+        dataset = await page.store("Saved")
+        state = await opened(page)
+        await send(page, lines(line()))
+        drawn = state.import_result
+        await send(page, lines(line(name="Another")), file=2)
+        assert state.import_ready == 1
+        await page.run(state.save(drawn))
+        assert state.dialog == "import" and await page.versions(dataset) == 1
 
     asyncio.run(scenario())
 
@@ -366,14 +396,14 @@ def test_an_unclear_import_can_be_repeated_without_adding_two_versions(page, arr
         await page.run(state.open_import())
         await send(page, lines(line()))
         page.lose_answers(arrives=arrives)
-        await page.run(state.save())
+        await page.run(state.save(state.import_result))
         assert state.unclear and state.import_label == "Try again"
         # The next try has to send the same cases, or it couldn't be recognized.
         await send(page, lines(line(name="Changed")), file=2)
         await page.run(state.choose_import_dataset(other))
         assert state.import_dataset == dataset
         page.control.failing = False
-        await page.run(state.save())
+        await page.run(state.save(state.import_result))
         assert state.dialog == "" and state.result == "Version 2 is saved."
         assert await page.versions(dataset) == 2 and (await page.saved(dataset))[1:] == ["First"]
 
@@ -386,7 +416,7 @@ def test_an_import_by_someone_who_lost_the_role_saves_nothing(page):
         state = await opened(page)
         await send(page, lines(line()))
         page.visit(TESTER)
-        await page.run(state.save())
+        await page.run(state.save(state.import_result))
         assert page_state.REFUSALS["forbidden"] in state.notice and not state.can_create
         assert await page.versions(dataset) == 1
 
@@ -413,13 +443,13 @@ def test_no_text_of_a_file_is_logged(page, caplog):
         state = await opened(page)
         await send(page, lines(line(), "{" + MARK, line(name=MARK, channel="fax")))
         page.control.failing = True
-        await page.run(state.save())
+        await page.run(state.save(state.import_result))
         piece = base64.b64encode(MARK.encode()).decode()
         name = f"{type(state).get_full_name()}.receive_import"
         good = {"file": 1, "position": 0, "last": True, "piece": piece}
         app = SimpleNamespace(_registration_context=RegistrationContext.ensure_context())
         guard = SecureEventNamespace(
-            delegate=SimpleNamespace(namespace="/_event", app=app), guard=Mock()
+            delegate=SimpleNamespace(namespace="/_event", app=app), guard=Mock(), telemetry=Mock()
         )
         assert guard.known_event({"name": name, "payload": good})
         for payload in (good | {"file": piece}, good | {"piece": [piece]}, good | {"more": piece}):

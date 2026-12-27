@@ -227,8 +227,9 @@ Other fields and repeated fields are problems. Empty lines are skipped.
 
 If the cases don't fit into the dataset, the import is refused and says how many still fit. If
 someone else saved first, nothing is saved. The file is then checked against their version, and you
-can confirm again. If it is unclear whether the import was saved, **Try again** first compares with
-the stored version, so the cases are never added twice. The file itself is never stored or logged.
+can confirm again. **Import** only ever confirms the result that you see. If it is unclear whether
+the import was saved, **Try again** first compares with the stored version, so the cases are never
+added twice. The file itself is never stored or logged.
 
 ## Explicit Browser-Test Runtime
 

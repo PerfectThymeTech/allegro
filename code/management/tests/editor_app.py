@@ -276,6 +276,7 @@ else:
         )
     )
 test_telemetry = Telemetry("management", "local", registry=registry)
+api.state.telemetry = test_telemetry
 api.include_router(
     create_auth_router(
         identity=identity,

@@ -60,6 +60,8 @@ class DatasetsImport(rx.State, mixin=True):
     import_retry: bool = False
     import_status: str = ""
     import_ready: int = 0
+    # The number of the result on the screen. Only the current one can be confirmed.
+    import_result: int = 0
     import_problems: list[dict[str, str]] = []
     import_warnings: list[str] = []
     # The file that is arriving: its bytes so far, its number and the position of the next piece.
@@ -114,6 +116,7 @@ class DatasetsImport(rx.State, mixin=True):
         self._drop_import_result()
 
     def _drop_import_result(self) -> None:
+        self.import_result += 1
         self.import_checking = self.import_retry = False
         self.import_error = self.import_status = ""
         self.import_ready, self.import_problems, self.import_warnings = 0, [], []

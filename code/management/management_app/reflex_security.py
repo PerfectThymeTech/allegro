@@ -8,7 +8,6 @@ binding on every event, so a revoked or foreign session stops at once. `SecureEv
 mounts mutating routes of its own. Cookie and authorization headers never reach Reflex handlers.
 """
 
-import logging
 import re
 from inspect import signature
 from typing import TYPE_CHECKING, Any
@@ -31,6 +30,8 @@ if TYPE_CHECKING:
     from reflex.app import App
     from reflex.event import Event
     from reflex.state import BaseState, StateUpdate
+
+    from management_app.observability import Telemetry
 
 
 class ReflexEventGuard:
@@ -147,10 +148,13 @@ class DraftEventGuard(ReflexEventGuard):
 
 
 class SecureEventNamespace(EventNamespace):
-    def __init__(self, *, delegate: EventNamespace, guard: ReflexEventGuard) -> None:
+    def __init__(
+        self, *, delegate: EventNamespace, guard: ReflexEventGuard, telemetry: Telemetry
+    ) -> None:
         super().__init__(namespace=delegate.namespace, app=delegate.app)
         self.delegate = delegate
         self.guard = guard
+        self.telemetry = telemetry
 
     async def trigger_event(self, event: str, *args: Any) -> Any:
         sid = args[0] if args else ""
@@ -215,7 +219,7 @@ class SecureEventNamespace(EventNamespace):
                 if name in hints and not _isinstance(value, hints[name], nested=2):
                     raise TypeError
         except Exception:
-            logging.getLogger("management.events").warning("reflex_event_refused")
+            self.telemetry.record("reflex_event_refused", outcome="failure")
             return False
         return True
 
@@ -245,7 +249,9 @@ class EventAuthorizationMiddleware(Middleware):
         return update
 
 
-def install_reflex_security(application: App, *, guard: ReflexEventGuard) -> None:
+def install_reflex_security(
+    application: App, *, guard: ReflexEventGuard, telemetry: Telemetry
+) -> None:
     from reflex.app import EventNamespace
 
     if application.sio is None:
@@ -257,7 +263,9 @@ def install_reflex_security(application: App, *, guard: ReflexEventGuard) -> Non
     ]
     if len(delegates) != 1:
         raise RuntimeError("reflex_transport_unavailable")
-    application.sio.register_namespace(SecureEventNamespace(delegate=delegates[0], guard=guard))
+    application.sio.register_namespace(
+        SecureEventNamespace(delegate=delegates[0], guard=guard, telemetry=telemetry)
+    )
     application.add_middleware(EventAuthorizationMiddleware(guard=guard), index=0)
 
 

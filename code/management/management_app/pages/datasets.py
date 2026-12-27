@@ -430,7 +430,7 @@ def _dialog_body(save: str, *fields: rx.Component) -> rx.Component:
                 button("Cancel", on_click=cast(Any, DatasetsState.close_dialog)),
                 button(
                     save,
-                    on_click=cast(Any, DatasetsState.save),
+                    on_click=cast(Any, DatasetsState.save)(),
                     variant="primary",
                     busy=cast(rx.Var[bool], DatasetsState.saving),
                 ),

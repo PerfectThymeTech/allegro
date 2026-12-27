@@ -28,7 +28,7 @@ function callerBase64(part) {
         reader.readAsDataURL(part);
     });
 }
-function CallerImportFile({controlId, limit, pieceSize, disabled, onPiece, onRefused}) {
+function CallerImportFile({controlId, limit, pieceSize, disabled, onChosen, onPiece, onRefused}) {
     const current = useRef(0);
     useEffect(() => () => { current.current = 0; }, []);
     async function send(file) {
@@ -55,7 +55,9 @@ function CallerImportFile({controlId, limit, pieceSize, disabled, onPiece, onRef
         onClick(event) { event.currentTarget.value = ""; },
         onChange(event) {
             const file = event.currentTarget.files[0];
-            if (file) send(file);
+            if (!file) return;
+            onChosen();
+            send(file);
         }
     });
 }
@@ -68,6 +70,7 @@ class _ImportFile(rx.Component):
     limit: rx.Var[int]
     piece_size: rx.Var[int]
     disabled: rx.Var[bool]
+    on_chosen: rx.Var[Any]
     on_piece: rx.EventHandler
     on_refused: rx.EventHandler
 
@@ -192,6 +195,9 @@ def _result() -> rx.Component:
 
 def import_dialog(notice: rx.Component, return_focus: Any) -> rx.Component:
     fixed = cast(Any, DatasetsState.saving) | DatasetsState.unclear
+    result = cast(Any, DatasetsState.import_result)
+    # The result on the screen when a file was chosen. The file's first piece ends that result.
+    replaced = rx.client_state(-1)
     return cast(
         rx.Component,
         rx.dialog.root(
@@ -226,6 +232,7 @@ def import_dialog(notice: rx.Component, return_focus: Any) -> rx.Component:
                             limit=MAX_BYTES,
                             piece_size=PIECE_BYTES,
                             disabled=fixed,
+                            on_chosen=replaced.set(result),
                             on_piece=DatasetsState.receive_import,
                             on_refused=DatasetsState.refuse_import_file,
                         ),
@@ -245,10 +252,12 @@ def import_dialog(notice: rx.Component, return_focus: Any) -> rx.Component:
                         button("Cancel", on_click=cast(Any, DatasetsState.close_dialog)),
                         button(
                             cast(Any, DatasetsState.import_label),
-                            on_click=cast(Any, DatasetsState.save),
+                            on_click=cast(Any, DatasetsState.save)(result),
                             variant="primary",
                             busy=cast(rx.Var[bool], DatasetsState.saving),
-                            disabled=cast(Any, DatasetsState.import_ready) == 0,
+                            # After an unclear save, the server ignores a file that was just chosen.
+                            disabled=(cast(Any, DatasetsState.import_ready) == 0)
+                            | ((replaced.value == result) & ~cast(Any, DatasetsState.unclear)),
                         ),
                         display="flex",
                         justify_content="flex-end",
