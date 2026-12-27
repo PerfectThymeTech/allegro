@@ -29,6 +29,7 @@ from management_app.services.configuration_validation import (
 )
 from management_app.services.draft_changes import COLLECTIONS, compare, reconcile
 from management_app.services.graph_view import unreachable
+from management_app.services.issue_wording import named
 from management_app.services.notifications import (
     Sender,
     send_decided,
@@ -414,7 +415,10 @@ class DraftService:
                 raise ValueError("invalid_command")
             issues = self.repository.writer.validator.validate(graph, previous_revision=view.base)
             if issues:
-                raise ConfigurationRejected(issues)
+                # The page doesn't know the configuration that an update makes, so name its items.
+                raise ConfigurationRejected(
+                    named(issues, graph) if action == "draft.update" else issues
+                )
             whole = command.get("target") == "all"
             receipt = await self.repository.commit(
                 view,

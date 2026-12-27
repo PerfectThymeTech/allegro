@@ -677,7 +677,8 @@ confirmation. From top to bottom it shows:
   what to fix, never an internal rule or the refused text. `services/issue_wording.py` is
   the only place that turns a validation issue (`path` and `rule_id`) into a sentence. A
   rule without its own sentence gets a general one that still names the item. Refused
-  discards and loads use the same sentences.
+  discards, loads and updates use the same sentences. For loads and updates the server adds the
+  names from the configuration that it refused; without a usable name the sentence is general.
 - **Warnings** don't stop publishing: an unreachable community, an item that a
   colleague's draft changes too, or a failed look at other drafts.
 - **Checked:** every community has a routing description, only reviewed tools are used,

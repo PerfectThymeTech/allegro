@@ -393,7 +393,8 @@ class ReleaseCardState(rx.State):
         if code == 409:
             message = "Your draft or live changed. Nothing was updated. Look at the new check."
         elif code in (413, 422):
-            message = self._why("Nothing was updated.", body)
+            # The older graph doesn't fit the refused one, so only the server knows the names.
+            message = " ".join(["Nothing was updated.", *sentences(body.get("errors", []))])
         else:
             message = ""
         async for event in self._again(review, message, "updated"):
