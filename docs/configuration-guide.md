@@ -365,9 +365,9 @@ is never replaced silently, and **Reload** is your choice.
 
 In the [Console v2 candidate](management-frontend.md#console-v2-candidate) the same editor is
 **Agent Studio** (`/studio`). Its settings open in the inspector beside the canvas instead of under
-the graph, **Outline** opens the list of communities and agents, and the Tools section shows when
-nothing is selected. **Add** opens a menu for a community, agent, handover, community connection or
-Routing link. An agent or a connection starts at the selected community and a handover at the
+the graph, **Outline** opens the list of communities and agents, and **Manage tools and connections**
+opens the Tools section in a dialog. **Add** opens a menu for a community, agent, handover,
+community connection or Routing link. An agent or a connection starts at the selected community and a handover at the
 selected agent; an entry that can't be used now says why and keeps the menu open. A bar below the canvas lists the problems
 of the draft, the ones that block publishing first. **Open** selects a community to correct;
 **Add handover from Routing** and **Disable** fix all communities that callers can't reach at once,
@@ -389,7 +389,7 @@ off; the inspector says why. **Delete agent**, next to the switch, asks for conf
 |---|---|
 | Instructions | Name, community, prompt, additions and **Restore default** |
 | Handovers | The agent's handovers |
-| Tools | The agent's tools |
+| Tools | [The agent's tools](#tools-tab-console-v2) and whether their calls work |
 | History | The published revisions that changed the agent |
 
 The open tab stays open when you select another agent, and text you typed survives a change of tab.
@@ -406,6 +406,39 @@ The open tab stays open when you select another agent, and text you typed surviv
 A community has the same layout with the tabs **Settings** and **Connections**. **Routable** shows
 the setting, so a disabled or invalid community can carry it too. A default community shows
 **Fixed** and has no switch or tabs.
+
+### Tools tab (console v2)
+
+This tab, too, exists only in the v2 shell. It lists the tools of the selected agent, each with
+"read only", its connection if it has one, and its state. The first state that applies is shown:
+
+| State | Meaning |
+|---|---|
+| **Blocked** | Calls are refused because of an earlier change or a security decision. One blocked action is enough; the open row names it |
+| **Not reviewed** | The tool no longer matches its review, or the server doesn't know its destination. Calls and publishing are refused |
+| **Off** | The tool or its connection is turned off |
+| **Reviewed** | None of these. Each call still checks its input against the constraints |
+
+If the server can't read what is blocked, every tool shows **State unknown** and **Retry** reads it
+again. You can still edit the tools.
+
+- **Open a row** to choose the permitted actions and enter the input constraints. A tool keeps at
+  least one action; to take away the last one, use **Remove from agent**. Constraints must be a valid
+  JSON Schema; otherwise the earlier ones stay.
+- **Add a reviewed tool** lists the reviewed tools that the agent doesn't have. If a connection is
+  missing, the entry names it; add it first in the dialog. A tool that isn't configured yet is turned
+  on in the draft. A configured tool that is off stays off. An agent can have at most 128 tools and
+  actions.
+- **Manage tools and connections** opens the Tools section for all agents in a dialog. The button is
+  in this tab and in the inspector when nothing is selected. In narrow windows, **Tools** in the
+  studio bar opens it too.
+
+Publishing can block calls for good, and the page warns where you make such a change. If an agent's
+published tool was removed from the agent or given other actions or constraints, its published actions
+are blocked for this agent. A tool or connection that is off or was removed in the dialog is blocked
+for every agent.
+
+Pre-defined agents can't use tools.
 
 ## Settings Page
 

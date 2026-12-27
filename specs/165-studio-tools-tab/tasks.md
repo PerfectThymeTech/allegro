@@ -47,7 +47,7 @@ Independent test: do everything that today's Tools section offers in the dialog.
 
 - [X] T007 Prove keyboard and theme use (FR-013, SC-004). Extend the keyboard journey of the inspector in `code/management/tests/browser/test_studio_inspector.py`: add, limit, remove and manage, in both themes and the narrow drawer, with the existing contrast and axe checks. Fix what it finds in the files of this feature.
   Check: the Studio tests pass; look at the tab in both themes next to the issue's image.
-- [ ] T008 Describe the tab, with a short table of the four states, and the dialog in `docs/configuration-guide.md`, and the modules and the endpoint in `docs/management-frontend.md`.
+- [X] T008 Describe the tab, with a short table of the four states, and the dialog in `docs/configuration-guide.md`, and the modules and the endpoint in `docs/management-frontend.md`.
   Check: `ci.py check` passes, including the documentation check; both guides say that this needs the v2 shell.
 
 ## Dependencies and implementation strategy

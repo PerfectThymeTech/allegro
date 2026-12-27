@@ -271,7 +271,7 @@ def _pending() -> rx.Component:
                     gap=var("sp-8"),
                 ),
             ),
-            button("Cancel", on_click=Tools.toggle_adding, size="sm"),
+            button("Cancel", on_click=cast(Any, Tools.toggle_adding), size="sm"),
             id=PENDING,
             # Reflex would turn `tab_index` of a fieldset into a style.
             custom_attrs={"tabIndex": -1},
@@ -313,7 +313,7 @@ def _add() -> tuple[rx.Component, ...]:
         rx.el.div(
             button(
                 "Add a reviewed tool",
-                on_click=Tools.toggle_adding,
+                on_click=cast(Any, Tools.toggle_adding),
                 size="sm",
                 icon="i-plus",
                 disabled=refusal != "",
