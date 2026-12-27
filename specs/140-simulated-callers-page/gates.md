@@ -1,7 +1,7 @@
 ---
 feature: 140-simulated-callers-page
 issue: 140
-awaiting: human
+awaiting: agent
 clarify: in-progress
 clarify_rounds: 0
 plan: pending
@@ -44,3 +44,5 @@ as a person's answer or approval.
 
 - 2026-12-27 — agent decision (visual): strip on top, list left, editor right; no diagram — the issue's images show this layout and docs/architecture.md already shows the storage
 - 2026-12-27 — clarify round 1: 3 question(s) posted (P140-C1)
+- 2026-12-27 — scope compared on resume with issue 140, linked issues 119 and 131, their merged specs, the answers in PR 431 and the full diff: unchanged, same impacts, no reset
+- 2026-12-27 — Q1 to Q3 integrated from https://github.com/PerfectThymeTech/allegro/pull/431#issuecomment-8113568322: posted from @marvinbuss's account, decided by Copilot under the standing instruction in issue 176 (comment 8077649685), not personal decisions of @marvinbuss

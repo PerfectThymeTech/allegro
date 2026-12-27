@@ -2,11 +2,13 @@
 feature: 140-simulated-callers-page
 gate: clarify
 round: 1
-status: open
+status: answered
 presentation_id: P140-C1
 ---
 
 # Open questions: clarify round 1
+
+**Answered** in [comment 8113568322](https://github.com/PerfectThymeTech/allegro/pull/431#issuecomment-8113568322). The list below is kept as it was shown.
 
 Three decisions about the [specification](https://github.com/PerfectThymeTech/allegro/blob/d2c8a29e20d35e3e12453a5496a272ae97e69fac/specs/140-simulated-callers-page/spec.md) need a person.
 Answer them in one pull request comment that starts with `@copilot`. To accept every
@@ -82,4 +84,11 @@ None.
 
 ## Settled
 
-None.
+Answered from @marvinbuss's account. Copilot decided the answers under his
+[standing instruction](https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685);
+they aren't his personal decisions.
+
+- Q1: A. A text field with suggestions, any text of up to 200 characters.
+- Q2: A. A new caller starts without a judge, and the editor picks at least one.
+- Q3: A. Only judges that fit are offered. A chosen one that stops fitting is marked and
+  has to be removed before saving. The server checks the same.

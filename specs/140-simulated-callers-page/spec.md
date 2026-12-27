@@ -37,6 +37,27 @@ Visual decision: as in the issue's images, the strip on top, the list on the lef
 
 Diagram decision: not required
 
+## Clarifications
+
+### Session 2026-12-27
+
+Round 1, presentation `P140-C1`, [answered from @marvinbuss's account](https://github.com/PerfectThymeTech/allegro/pull/431#issuecomment-8113568322).
+Copilot decided these answers under his
+[standing instruction](https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685).
+They aren't his personal decisions.
+
+- Q: How should editors describe language and accent, background, mood and
+  interruptions? → A: In a text field with suggestions. Any text of up to 200
+  characters is allowed. (Q1)
+- Q: Which judges should be chosen in a new caller when no judge can block a
+  release? → A: None. The editor picks at least one. (Q2)
+- Q: Should the editor offer only judges that fit the caller? → A: Yes. A chosen
+  judge that stops fitting is marked and has to be removed before saving. The server
+  checks the same. (Q3)
+- Q: Which judges are chosen in a new caller when some can block a release? → A: Those
+  of them that fit the caller. This keeps the default of the issue, limited by Q3.
+  (agent decision Q4)
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - Read what a caller does (Priority: P1)
@@ -79,6 +100,9 @@ An editor changes what a caller wants, how it behaves and what counts as success
    new one or leaves the page, **Then** the page asks before it discards them.
 4. **Given** someone else saved in the meantime, **When** the editor saves,
    **Then** nothing is stored, the page says why and keeps what was typed.
+5. **Given** a chosen judge that doesn't fit the caller any more, for example after a
+   channel change, **When** the editor looks at Scored by, **Then** the judge is
+   marked and saving waits until it is removed. The server refuses it too.
 
 ### User Story 3 - Add and archive callers (Priority: P2)
 
@@ -101,14 +125,18 @@ An editor describes a new caller or removes one from use.
 
 - The evaluation setting is missing: the page says that simulated callers aren't
   set up here, and the navigation entry has no count.
-- There are no judges: a caller can't be saved yet, and the page links to Judges.
+- No judge fits: a caller can't be saved yet, and the page links to Judges.
 - A caller uses a judge that was archived: the page marks it, and the editor
   removes it before the next save, because the storage refuses it.
 - A link names an archived or unknown caller: the page says so and shows the list.
 - Someone archives the caller that is being edited: saving is refused and the typed
   text stays.
 - A stored caller uses both channels: the page shows that, and the editor chooses
-  Voice or Text before saving.
+  Voice or Text before saving. Its judges are compared with the chosen channel.
+- A judge is changed so that it doesn't fit any more: stored callers stay readable, and
+  their next save asks to remove it.
+- A save gets no answer: the page checks whether this version was stored. If it can't
+  tell, it says so, keeps the typed text and never stores a second caller.
 - 200 callers exist: a new one is refused with the limit.
 - Text looks like a secret: saving is refused, the page names the field without
   repeating the text, and the typed text stays.
@@ -144,14 +172,15 @@ An editor describes a new caller or removes one from use.
 - **FR-008 Channel**: Offer Voice or Text. Refuse both in one caller, also when the
   page is bypassed.
 - **FR-009 Traits**: Let the editor describe language and accent, background, mood
-  and interruptions. [NEEDS CLARIFICATION: free text, suggestions or fixed choices?]
+  and interruptions in text fields with suggestions. Accept any text within the limit.
 - **FR-010 New caller**: Open an unsaved caller with Text, English, quiet background,
-  neutral mood, no interruptions, 5 minutes, 20 turns and every judge that can block
-  a release. Name, summary, instructions and criteria are empty.
-  [NEEDS CLARIFICATION: which judges are chosen when none can block a release?]
-- **FR-011 Scored by**: Let the editor choose judges, link to Judges, and mark those
-  whose gate is on with a shield and text.
-  [NEEDS CLARIFICATION: are judges offered that don't fit the caller?]
+  neutral mood, no interruptions, 5 minutes, 20 turns and every fitting judge that can
+  block a release. Without such a judge none is chosen, and the editor picks at least
+  one. Name, summary, instructions and criteria are empty.
+- **FR-011 Scored by**: Offer only judges that fit: they apply to callers and to the
+  caller's channel. Link to Judges, and mark judges whose gate is on with a shield and
+  text. Mark a chosen judge that doesn't fit or is archived, and refuse the save until
+  it is removed, on the page and on the server.
 - **FR-012 Save**: Every save stores the next version and a message names it. Nothing
   is saved automatically.
 - **FR-013 Conflicts**: Refuse a save when the caller changed or was archived in the

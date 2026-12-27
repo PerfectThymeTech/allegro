@@ -12,7 +12,7 @@
 
 ## Requirement Completeness
 
-- [ ] No [NEEDS CLARIFICATION] markers remain
+- [x] No [NEEDS CLARIFICATION] markers remain
 - [x] Requirements are testable and unambiguous
 - [x] Success criteria are measurable and technology-agnostic
 - [x] Acceptance scenarios and edge cases are defined
@@ -25,5 +25,5 @@
 
 ## Notes
 
-- Three markers are open: the traits (FR-009), the judges of a new caller (FR-010) and
-  the judges on offer (FR-011). Clarify round 1 asks them.
+- Clarify round 1 settled the traits (FR-009), the judges of a new caller (FR-010) and
+  the judges on offer (FR-011).
