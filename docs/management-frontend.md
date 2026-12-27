@@ -364,8 +364,8 @@ until someone opens Judges, and can differ between replicas.
 
 The header names the live revision, says **Nothing is live yet** when no community is enabled,
 or says that the revision can't be read. Neither Overview read starts until the session allows
-the page. Only editors and testers get the revision number and whether anything is live;
-the server sends no other configuration data to this page.
+the page. Testers get only the revision number and whether anything is live. Editors also get
+what the [Release card](#release-card) shows.
 
 The **Service health** card (`components/service_health.py`) shows the same answer as the Status
 page as one row each for the conversation service, the text model and the voice model:
@@ -378,7 +378,7 @@ page as one row each for the conversation service, the text model and the voice 
 | Unreachable | It did not answer |
 | Not checked | The conversation service is unreachable, so the model was not asked |
 
-The header and this card never refresh by themselves. **Refresh** runs one new check; a failure
+This card never refreshes by itself. **Refresh** runs one new check; a failure
 clears the rows and offers **Retry**. The header and the cards load separately, so one can fail
 without the others.
 
@@ -470,6 +470,27 @@ of their sentence to the first audio of the answer. It uses the same range and t
   turns stays there.
 - If the read fails, or the runtime sends no waiting times, the card shows **Latency data
   unavailable** with **Retry**. In the second case the other cards keep their figures.
+
+#### Release card
+
+The **Release** card (`components/release_attention.py`) shows what is live and how far the user's
+own draft is. The server decides which parts a person gets:
+
+| Part | Editor | Tester |
+|---|---|---|
+| Live revision, for example **R13 live**, or **Nothing live** | Yes | Yes |
+| Own draft: its next number, the number of changes and the check result, or **You have no draft.** | Yes, when each person has their own draft | No |
+| How many colleagues have a draft, without names | Yes, when each person has their own draft | No |
+| Button | **Review release** opens the own draft on Releases, otherwise **Open Releases** | None |
+
+The check result uses the words of Releases: **Checks passed**, "2 warnings", "2 problems" or
+**Update your draft first**. A draft without changes counts as no draft.
+
+`OverviewState` reads the live revision once for the header and the card, and the drafts at the
+same time. Each part appears as soon as it is there. If one read fails, the card says **Live
+revision can't be read** or **Your draft can't be read** with **Retry**, and keeps the other part.
+A visible page reads both again every 60 seconds, without an announcement. The role is checked
+before and after each read, and logs contain no names or content.
 
 Overview leaves out the service hosts, the check time of a model that answers and the last success
 of an unreachable conversation service. Editors find these details in the Service section of

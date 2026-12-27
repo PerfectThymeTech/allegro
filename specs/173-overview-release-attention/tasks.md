@@ -10,7 +10,7 @@ passes too. Merge `main` again before the last push.
 Independent test: the Overview as an editor with and without a draft, with a colleague's draft, and
 as a tester.
 
-- [ ] T001 [US1] Add the Release card per [data-model.md](data-model.md#release-card).
+- [X] T001 [US1] Add the Release card per [data-model.md](data-model.md#release-card).
   `management_app/state/overview.py` reads the live revision once for the header and the card, with
   the unreachable names for editors only. At the same time it reads the drafts and then the own
   review. It shows each result as soon as it arrives, checks the role before and after each read,

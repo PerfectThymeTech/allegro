@@ -1,24 +1,47 @@
-"""Overview state: the live revision, read on the server for editors and testers."""
+"""Overview state: the live revision and the user's draft, read on the server."""
 
 import asyncio
-from collections.abc import Awaitable, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable
 from dataclasses import dataclass, field
-from typing import Any, NamedTuple
+from typing import Any, Final, NamedTuple
 
 import reflex as rx
 from fastapi import FastAPI, HTTPException, Request
 from reflex_base.registry import RegistrationContext
 
+from management_app import security
+from management_app.page_registry import V2
 from management_app.reflex_security import ReflexEventGuard
+from management_app.services.graph_view import unreachable
+from management_app.state.overview_traffic import keep_focus
 
 LOADING = "Loading live revision"
+LIVE_UNAVAILABLE: Final = "Live revision can't be read"
+DRAFT_UNREAD: Final = "Your draft can't be read"
+NO_DRAFT: Final = "You have no draft."
+UNNAMED: Final = "Unnamed community"
+RELEASE_CARD: Final = "overview-release"
+# The two parts of the Release card, each with a read of its own.
+LIVE: Final = "live"
+DRAFT: Final = "draft"
 READ_SECONDS = 10
 AGENT_READ_SECONDS = 2
 
 
 class LiveRevision(NamedTuple):
-    number: int
+    number: int | None  # None when nothing was ever published.
     live: bool
+    # The names of the live communities that callers can't reach, for editors only.
+    unreachable: tuple[str, ...] = ()
+
+
+class Drafts(NamedTuple):
+    """The user's own draft in words, and of the other drafts only their number."""
+
+    revision: str = ""
+    changes: str = ""
+    result: str = ""
+    colleagues: int = 0
 
 
 class DatasetAgents(NamedTuple):
@@ -35,6 +58,16 @@ class OverviewServices:
     read_active: Callable[[], Awaitable[tuple[dict[str, Any], str] | None]] = field(repr=False)
 
     def authorize(self, sid: str, token: str) -> bool:
+        return self._roles(sid, token)[0]
+
+    def pages(self, sid: str, token: str) -> list[str]:
+        """The pages of Console v2 that the user may open."""
+        editor, tester = self._roles(sid, token)
+        return V2.allowed_pages(
+            editor=editor, tester=tester, tester_only_tests=security.TESTER_ONLY_TESTS
+        )
+
+    def _roles(self, sid: str, token: str) -> tuple[bool, bool]:
         identity = self.guard.identity
         headers = self.guard.request_headers(sid, token, mutation=False)
         request = Request(
@@ -48,20 +81,24 @@ class OverviewServices:
         )
         roles = identity.browser_session(request, mutation=False).principal.roles
         editor = identity.policy.manager_role in roles
-        if not editor and (self.test_role is None or self.test_role not in roles):
+        tester = self.test_role is not None and self.test_role in roles
+        if not editor and not tester:
             raise HTTPException(403, "permission_denied")
-        return editor
+        return editor, tester
 
     async def live_revision(self, sid: str, token: str) -> LiveRevision:
         self.authorize(sid, token)
         async with asyncio.timeout(READ_SECONDS):
             publication = await self.read_active()
+        editor = self.authorize(sid, token)
         if publication is None:
-            raise RuntimeError("revision_unavailable")
+            return LiveRevision(None, False)
         document = publication[0]
+        names = {row["communityId"]: row["name"] for row in document["communities"]}
         return LiveRevision(
             int(document["revisionNumber"]),
             any(community["enabled"] is True for community in document["communities"]),
+            tuple(names[key] or UNNAMED for key in unreachable(document)) if editor else (),
         )
 
     async def dataset_agents(self, sid: str, token: str, expected: set[str]) -> DatasetAgents:
@@ -77,8 +114,110 @@ class OverviewServices:
         return DatasetAgents(names if editor else [], expected.difference(names))
 
 
+def _draft_services() -> Any:
+    """The services of the drafts, or None when this host has no drafts per user."""
+    from management_app.state.editor_draft import personal_drafts
+
+    api = RegistrationContext.ensure_context().app.api_transformer
+    services = getattr(getattr(api, "state", None), "editor_services", None)
+    return services if personal_drafts(services) else None
+
+
+async def _read_drafts(services: Any, sid: str, token: str) -> Drafts:
+    from management_app.state.release_card import check_result, counted
+
+    async def read(path: str) -> Any:
+        response = await services.request(sid, token, "GET", path=path)
+        response.raise_for_status()
+        services.guard.authorize(sid, token)
+        return response.json()
+
+    async with asyncio.timeout(READ_SECONDS):
+        rows = (await read("/draft/v1/drafts"))["drafts"]
+        others = sum(not row["mine"] for row in rows)
+        body = await read("/draft/v1/review") if len(rows) > others else None
+    if body is None or not body["changes"]:
+        return Drafts(colleagues=others)
+    return Drafts(
+        f"R{body['nextRevision']}",
+        counted(len(body["changes"]), "change"),
+        check_result(body),
+        others,
+    )
+
+
+async def _answer(read: Awaitable[Any]) -> Any:
+    """What the read returns, or None when it fails. Nothing of the error is logged."""
+    try:
+        return await read
+    except Exception:
+        return None
+
+
+async def _read(page: Any, *, announce: bool) -> AsyncIterator[Any]:
+    """Read both parts of the Release card at once and show each as soon as it is there.
+
+    `page` is the state of a background event. Only its newest read writes.
+    """
+    async with page:
+        page._newest += 1
+        number = page._newest
+        session = page.router.session
+        who = (session.session_id, session.client_token)
+        try:
+            services = page._services()
+            page.can_release = "releases" in services.pages(*who)
+            drafts = _draft_services() if page.can_release else None
+        except Exception:
+            page._clear()
+            page._show(LIVE, None)
+            return
+        page.has_drafts = drafts is not None
+        if announce:
+            page._clear(loading=True)
+    reads = {LIVE: services.live_revision(*who)}
+    if drafts is not None:
+        reads[DRAFT] = _read_drafts(drafts, *who)
+    parts = {asyncio.create_task(_answer(read)): part for part, read in reads.items()}
+    pending = set(parts)
+    try:
+        while pending:
+            done, pending = await asyncio.wait(pending, return_when=asyncio.FIRST_COMPLETED)
+            answers = {parts[task]: task.result() for task in done}
+            async with page:
+                if page._newest != number:
+                    return
+                losing = page._losing(answers)
+            if losing:
+                yield rx.call_script(keep_focus(RELEASE_CARD))
+            async with page:
+                if page._newest != number:
+                    return
+                for part, answer in answers.items():
+                    page._show(part, answer)
+                if not pending:
+                    page.announcement = page._said() if announce else ""
+    finally:
+        for task in pending:
+            task.cancel()
+
+
 class OverviewState(rx.State):
     headline: str = LOADING
+    live: str = ""
+    live_error: str = ""
+    live_loading: bool = True
+    # Whether this user can have a draft here at all.
+    has_drafts: bool = False
+    draft: str = ""
+    changes: str = ""
+    result: str = ""
+    colleagues: str = ""
+    draft_error: str = ""
+    draft_loading: bool = False
+    can_release: bool = False
+    announcement: str = ""
+    _newest: int = 0
 
     def _services(self) -> OverviewServices:
         api = RegistrationContext.ensure_context().app.api_transformer
@@ -87,20 +226,72 @@ class OverviewState(rx.State):
             raise RuntimeError("overview_unavailable")
         return services
 
+    def _clear(self, *, loading: bool = False) -> None:
+        self.headline = LOADING
+        self.live = self.live_error = self.announcement = ""
+        self.draft = self.changes = self.result = self.colleagues = self.draft_error = ""
+        if not loading:
+            self.has_drafts = self.can_release = False
+        self.live_loading = loading
+        self.draft_loading = loading and self.has_drafts
+
+    def _losing(self, answers: dict[str, Any]) -> bool:
+        """Whether a button of the card disappears with these answers."""
+        found = answers.get(DRAFT)
+        return bool(
+            (self.live_error and answers.get(LIVE))
+            or (self.draft_error and found)
+            or (DRAFT in answers and bool(self.draft) != bool(found and found.revision))
+        )
+
+    def _show(self, part: str, found: Any) -> None:
+        """Show what one read has found; None is a failed read."""
+        if part == LIVE:
+            self.live_loading = False
+            self.live_error = "" if found else LIVE_UNAVAILABLE
+            if found is None:
+                self.headline, self.live = LIVE_UNAVAILABLE, ""
+            elif found.live:
+                self.headline = f"Live on revision R{found.number}"
+                self.live = f"R{found.number} live"
+            else:
+                self.headline, self.live = "Nothing is live yet", "Nothing live"
+            return
+        self.draft_loading = False
+        self.draft_error = "" if found else DRAFT_UNREAD
+        found = found or Drafts()
+        self.draft = f"Draft {found.revision}" if found.revision else ""
+        self.changes, self.result = found.changes, found.result
+        self.colleagues = {0: "", 1: "1 colleague has a draft"}.get(
+            found.colleagues, f"{found.colleagues} colleagues have drafts"
+        )
+
+    def _said(self) -> str:
+        said = [self.live or self.live_error]
+        if self.draft:
+            said.append(f"{self.draft}, {self.changes}, {self.result}")
+        elif self.has_drafts:
+            said.append(self.draft_error or NO_DRAFT.rstrip("."))
+        if self.colleagues:
+            said.append(self.colleagues)
+        return f"Release: {'. '.join(said)}."
+
     # In the background, so that a slow read cannot hold up Service health.
     @rx.event(background=True)
-    async def load(self) -> None:
-        async with self:
-            self.headline = LOADING
-            session = self.router.session
-        try:
-            revision = await self._services().live_revision(
-                session.session_id, session.client_token
-            )
-            headline = (
-                f"Live on revision R{revision.number}" if revision.live else "Nothing is live yet"
-            )
-        except Exception:
-            headline = "Live revision can't be read"
-        async with self:
-            self.headline = headline
+    async def load(self) -> AsyncIterator[Any]:
+        async for sent in _read(self, announce=True):
+            yield sent
+
+    @rx.event(background=True)
+    async def refresh(self) -> AsyncIterator[Any]:
+        """Read again without an announcement; the last values stay until then."""
+        async for sent in _read(self, announce=False):
+            yield sent
+
+    @rx.event
+    def review(self) -> Any:
+        """Open the user's own draft on Releases."""
+        # Imported here, because a host without drafts per user never loads their state.
+        from management_app.state.drafts import DraftState
+
+        return DraftState.open_review("overview")
