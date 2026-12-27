@@ -766,6 +766,7 @@ async def compose_management(
                         transport=resolved.tests.transport,
                     ),
                     repository.read_revision,
+                    api.state.evaluation.checked,
                 )
                 startup.judging = JudgingTask(api.state.judging)
             if resolved.recordings is not None:

@@ -32,7 +32,7 @@ never into this file.
 
 ## Phase 2: User Story 2 — Try a judge before saving (P2)
 
-- [ ] T007 [US2] Add the list of conversations and the try with its limit in `code/management/management_app/services/judging.py` (FR-009, FR-013, FR-014, FR-015, FR-017)
+- [X] T007 [US2] Add the list of conversations and the try with its limit in `code/management/management_app/services/judging.py` (FR-009, FR-013, FR-014, FR-015, FR-017)
   - Tests first in `code/management/tests/integration/test_judging.py`: the 50 newest finished conversations across runs, none of them failed; an unsaved judge is tried and the store stays unchanged; an invalid judge names the field and asks nobody; the 11th try in a minute is refused, another editor isn't; a try goes before waiting background work; a try whose answers are slow ends after 65 seconds with a refusal; a tester and a person without a role are refused.
   - Check: `uv run --locked pytest tests/integration/test_judging.py` passes in `code/management`.
 - [ ] T008 [US2] Add the card in `code/management/management_app/state/judge_try.py` and `code/management/management_app/components/judge_try.py`, place it in `code/management/management_app/pages/judges.py`, and describe it in `docs/management-frontend.md` (FR-013, FR-014, FR-015, FR-017, FR-019)

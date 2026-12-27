@@ -34,6 +34,8 @@ RefusalCode = Literal[
     "archived",
     "limit_reached",
     "audit_pending",
+    "busy",
+    "time_limit",
     "unavailable",
 ]
 Problem = tuple[str, str]

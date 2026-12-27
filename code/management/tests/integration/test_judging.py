@@ -2,9 +2,11 @@
 
 import asyncio
 import copy
+import dataclasses
 import hashlib
 import json
 from contextlib import asynccontextmanager
+from functools import partial
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
@@ -13,8 +15,9 @@ import pytest
 
 from management_app.adapters.evaluation_run_store import EvaluationRunStore
 from management_app.adapters.judge_client import JudgeClient
-from management_app.models.evaluation import EvaluationRefused
+from management_app.models.evaluation import EvaluationRefused, parse
 from management_app.models.judging import Result
+from management_app.services.evaluation import EvaluationService
 from management_app.services.judging import Judging, JudgingTask
 from tests.evaluation_double import (
     DATASET,
@@ -110,7 +113,7 @@ class Bench(Queue):
     def __init__(self):
         super().__init__()
         self.asked, self.replies, self.revisions = [], [], []
-        self.busy, self.full, self.seen = 0, False, lambda: None
+        self.busy, self.full, self.pause, self.seen = 0, False, 2, lambda: None
         client = JudgeClient(
             origin="runtime.example",
             audience="made-up-audience",
@@ -120,7 +123,8 @@ class Bench(Queue):
             permits=SimpleNamespace(sign=lambda _body, **who: json.dumps(who)),
             transport=httpx.MockTransport(self.judge),
         )
-        self.parts = self.service, client, self.read_revision
+        judges = EvaluationService(self.datasets, SimpleNamespace(text=lambda _text, _path: None))
+        self.parts = self.service, client, self.read_revision, judges.checked
         self.judging = Judging(*self.parts)
 
     @asynccontextmanager
@@ -157,7 +161,7 @@ class Bench(Queue):
         )
         self.busy += 1
         self.seen()
-        await asyncio.sleep(2)
+        await asyncio.sleep(self.pause)
         self.busy -= 1
         reply = BUSY if self.full else self.replies.pop(0) if self.replies else PASS
         return reply if isinstance(reply, httpx.Response) else httpx.Response(200, json=reply)
@@ -416,4 +420,100 @@ def test_scoring_writes_no_content_to_logs_or_audit_records(caplog):
         assert (line["conversations"], line["judges"]) == (1, 1)
 
     caplog.set_level("INFO", "management.evaluation")
+    play(scenario)
+
+
+def test_the_50_newest_finished_conversations_can_be_tried():
+    async def scenario():
+        bench = Bench()
+        assert await bench.judging.conversations(EDITOR) == []
+        await bench.started(items=30, runs=2)
+        bench.runtime.answer = lambda sent: (
+            RuntimeError() if sent is bench.runtime.requests[0] else None
+        )
+        async with bench.working():
+            await bench.ended(2)
+        found = await bench.judging.conversations(EDITOR)
+        failed = {item["position"] for item in bench.run()["items"] if item["state"] == "failed"}
+        assert failed and [choice.run for choice in found] == [2] * 30 + [1] * 20
+        assert not failed & {choice.item for choice in found if choice.run == 1}
+        assert len({(choice.run, choice.item) for choice in found}) == 50
+        assert found[0].name == DATASET["cases"][0]["name"]
+
+    play(scenario)
+
+
+def test_an_unsaved_judge_is_tried_and_nothing_is_stored():
+    async def scenario():
+        bench = Bench()
+        await bench.talked()
+        before = copy.deepcopy((bench.records.documents, bench.audit.documents))
+        changed = JUDGE | {"rubric": "Pass if the made-up card is blue."}
+        finding, seconds = await bench.judging.attempt(EDITOR, 1, 0, changed)
+        assert (finding.outcome, finding.reason, seconds) == ("pass", PASS["reason"], 2)
+        assert bench.asked[0][0]["rubric"] == changed["rubric"]
+        assert (bench.records.documents, bench.audit.documents) == before
+
+        with pytest.raises(EvaluationRefused) as refusal:
+            await bench.judging.attempt(EDITOR, 1, 0, JUDGE | {"rubric": " "})
+        assert refusal.value.problems == (("rubric", "too_short"),)
+        for run, item in ((1, 1), (2, 0)):
+            await refused(bench.judging.attempt(EDITOR, run, item, JUDGE), "not_found")
+        for actor in (TESTER, NOBODY):
+            await refused(bench.judging.attempt(actor, 1, 0, JUDGE), "forbidden")
+            await refused(bench.judging.conversations(actor), "forbidden")
+        bench.full = True
+        await refused(bench.judging.attempt(EDITOR, 1, 0, JUDGE), "busy")
+        assert len(bench.asked) == 2, "only the valid tries of an editor reach the runtime"
+
+    play(scenario)
+
+
+def test_an_editor_has_10_tries_a_minute():
+    async def scenario():
+        bench = Bench()
+        await bench.talked()
+        for _ in range(10):
+            await bench.judging.attempt(EDITOR, 1, 0, JUDGE)
+        await refused(bench.judging.attempt(EDITOR, 1, 0, JUDGE), "limit_reached")
+        other = dataclasses.replace(EDITOR, key="another-made-up-editor")
+        await bench.judging.attempt(other, 1, 0, JUDGE)
+        await asyncio.sleep(60)
+        await bench.judging.attempt(EDITOR, 1, 0, JUDGE)
+
+    play(scenario)
+
+
+def test_a_try_goes_before_waiting_background_work():
+    async def scenario():
+        bench = Bench()
+        await bench.talked()
+        run, _ = await bench.store.run(1)
+        talk = await bench.judging.conversation(run, run.items[0])
+        ask = partial(bench.judging._ask, run.items[0], talk.request(parse("judge", JUDGE)))
+        background = [asyncio.create_task(ask()) for _ in range(4)]
+        await asyncio.sleep(1)
+        changed = JUDGE | {"rubric": "The try."}
+        await bench.judging.attempt(EDITOR, 1, 0, changed)
+        assert [body["rubric"] == "The try." for body, _ in bench.asked][:3] == [False, False, True]
+        await asyncio.gather(*background)
+        assert len(bench.asked) == 5
+
+    play(scenario)
+
+
+def test_a_slow_try_ends_after_65_seconds_and_frees_its_place():
+    async def scenario():
+        bench, loop = Bench(), asyncio.get_running_loop()
+        await bench.talked()
+        bench.pause, began = 30, loop.time()
+        bench.replies = [UNUSABLE] * 6
+        tries = [bench.judging.attempt(EDITOR, 1, 0, JUDGE) for _ in range(3)]
+        found = await asyncio.gather(*tries, return_exceptions=True)
+        assert [cause.cause for cause, _ in found[:2]] == ["no_usable_answer"] * 2
+        assert str(found[2]) == "time_limit", "it waited half a minute or more for a place"
+        assert loop.time() - began == 65
+        bench.pause, bench.replies = 2, []
+        assert (await bench.judging.attempt(EDITOR, 1, 0, JUDGE))[0].outcome == "pass"
+
     play(scenario)
