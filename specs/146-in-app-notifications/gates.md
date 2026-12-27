@@ -1,7 +1,7 @@
 ---
 feature: 146-in-app-notifications
 issue: 146
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 1
 plan: done
@@ -9,8 +9,8 @@ tasks: done
 analyze: passed
 analyze_passes: 2
 accepted_risks: 0
-approval: pending
-approved_by:
+approval: approved
+approved_by: marvinbuss
 implement: pending
 converge: pending
 converge_passes: 0
@@ -38,8 +38,9 @@ as a person's answer or approval.
 
 ## Enhanced review decision — proposed
 
-**Constitution X:** proposed, and granted only with the approval to implement.
-It follows [P146-C1 Q3 A](https://github.com/PerfectThymeTech/allegro/pull/420#issuecomment-8109597664).
+**Constitution X:** granted with the [approval](https://github.com/PerfectThymeTech/allegro/pull/420#issuecomment-8109926497),
+decided by Copilot under the standing instruction and posted from @marvinbuss's
+account, not his personal decision. It follows [P146-C1 Q3 A](https://github.com/PerfectThymeTech/allegro/pull/420#issuecomment-8109597664).
 
 - **Rationale:** the change is a reversible increment that no environment uses.
 - **Why it is inactive everywhere:** it needs the Console v2 and the setting
@@ -52,8 +53,9 @@ It follows [P146-C1 Q3 A](https://github.com/PerfectThymeTech/allegro/pull/420#i
   names for 30 days plus the backup period, and what a person has read).
 - **Owner and activation issue:** @marvinbuss, who names other people as
   reviewers, in [#297](https://github.com/PerfectThymeTech/allegro/issues/297),
-  before v2 or notifications are switched on in any environment. #297 has no
-  entry for this yet; the owner is asked to add one.
+  before v2 or notifications are switched on in any environment. The
+  approval says that the owner adds the entry there, with the check against a real
+  Cosmos DB account.
 - **Planned proof before merge (not deferred):** tests with the setting absent and
   invalid, in the older console and after switching off again, and Terraform tests
   that show no change with the value absent. Pull request reviews are not deferred.
@@ -86,3 +88,5 @@ It follows [P146-C1 Q3 A](https://github.com/PerfectThymeTech/allegro/pull/420#i
 - 2026-12-27 — agent decision Q11 (plan): a notification that can't be stored isn't retried — publishing comes first, and Releases still shows the revision
 - 2026-12-27 — analyze passed after 2 pass(es) on 2d70017: no findings; 15 of 15 requirements and 4 of 4 success criteria have tasks, 6 tasks in 3 phases; waiting for approval
 - 2026-12-27 — approval question Q12 posted, with the proposed Constitution X deferral to #297
+- 2026-12-27 — approval of Q12 on 2d70017, with agent decisions Q4 to Q11 and the review deferral to #297: decided by Copilot under the standing instruction (https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685) and posted from the account of marvinbuss (https://github.com/PerfectThymeTech/allegro/pull/420#issuecomment-8109926497), not a personal decision of his; merging and switching on are not covered
+- 2026-12-27 — scope compared on resume: issue, approved design at 2d70017 and artifacts unchanged, no code yet; the approval sets the task checks to ci.py quick, changed tests and the page's browser tests, CI runs the rest

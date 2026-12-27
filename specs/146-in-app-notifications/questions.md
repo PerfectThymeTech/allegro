@@ -2,7 +2,7 @@
 feature: 146-in-app-notifications
 gate: analyze
 round: 1
-status: open
+status: answered
 ---
 
 # Open question: approval
@@ -29,4 +29,7 @@ Why it matters: implementation starts automatically once you approve. Two effect
 | A | Approve: start implementation |
 | B | Request changes (describe them, or name an agent decision to overturn) |
 
-**Answer:** _pending_
+**Answer:** A, approved in [this comment](https://github.com/PerfectThymeTech/allegro/pull/420#issuecomment-8109926497),
+decided by Copilot under the [standing instruction](https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685) and posted from
+@marvinbuss's account. It covers Q4 to Q11 and the deferral of the reviews to
+#297, but not merging or switching anything on.
