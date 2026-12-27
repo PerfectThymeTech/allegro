@@ -1261,6 +1261,47 @@ def test_lab_timing_after_stop_still_counts_and_clearing_removes_it(text_clock):
     assert thread_rows(page) == ["New"]
 
 
+def test_lab_chips_name_agents_and_tools_of_the_running_revision_only(text_clock):
+    page = text_clock
+    names = {
+        "revisionId": "revision-1",
+        "agents": {"routing": "Routing", "billing": "<b>Billing</b> Desk"},
+        "tools": {"invoice-lookup": "Invoice lookup"},
+    }
+    page.evaluate(
+        """timing => {
+        lab.snapshot.revisionId = 'revision-1';
+        lab.submit('First'); delta('reply-1', 'One'); timed(timing);
+    }""",
+        turn_timing(),
+    )
+
+    def chips(**changes):
+        page.evaluate("names => lab.rename(names)", names | changes)
+        return thread_rows(page)[1]
+
+    neutral = [*HANDOVERS_AND_TOOLS, "Reply in 0.9 s"]
+    # Another revision was published during the session.
+    assert chips(revisionId="revision-2") == neutral
+    # The names arrive after the chips, and the revision has no name for one tool.
+    assert chips() == [
+        "Routing → <b>Billing</b> Desk",
+        "<b>Billing</b> Desk → Routing, refused",
+        "Invoice lookup 0.3 s",
+        "Tool 0.1 s, failed",
+        "Reply in 0.9 s",
+    ]
+    page.evaluate(
+        """timing => {
+        complete('reply-1'); lab.submit('Second'); delta('reply-2', 'Two'); timed(timing);
+    }""",
+        turn_timing(messageId="reply-2"),
+    )
+    assert thread_rows(page)[4][2:4] == ["Invoice lookup 0.3 s", "Tool 0.1 s, failed"]
+    # The editor role was taken away.
+    assert chips(agents={}, tools={}) == neutral
+
+
 def voice_timing(end_of_turn=700, agents=None, speech_starts=900, **changes):
     """A voice turn. Without agents the voice model answered itself."""
     parts = {"end_of_turn": end_of_turn, "agents": agents, "speech_starts": speech_starts}

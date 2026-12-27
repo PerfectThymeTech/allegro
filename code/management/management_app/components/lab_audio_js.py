@@ -37,17 +37,19 @@ const createLabBudget = () => new class extends CallerAudioBudget {
 // Display names come only from data the caller is already authorized to see,
 // pinned to one revision. Without a name, the label stays neutral.
 const labNames = authorized => {
-    const names = new Map();
     const revision = typeof authorized?.revisionId === "string" ? authorized.revisionId : null;
-    const agents = authorized?.agents;
-    if (revision && agents && typeof agents === "object" && !Array.isArray(agents))
-        for (const [agent, value] of Object.entries(agents)) {
-            const name = typeof value === "string" ? value.trim() : "";
-            const length = [...name].length;
-            if (length && length <= 128 && name !== agent && name !== revision &&
-                !/[\p{C}\p{Zl}\p{Zp}]/u.test(name)) names.set(agent, name);
-        }
-    return {revision, names};
+    const known = named => {
+        const names = new Map();
+        if (revision && named && typeof named === "object" && !Array.isArray(named))
+            for (const [id, value] of Object.entries(named)) {
+                const name = typeof value === "string" ? value.trim() : "";
+                const length = [...name].length;
+                if (length && length <= 128 && name !== id && name !== revision &&
+                    !/[\p{C}\p{Zl}\p{Zp}]/u.test(name)) names.set(id, name);
+            }
+        return names;
+    };
+    return {revision, agents: known(authorized?.agents), tools: known(authorized?.tools)};
 };
 
 const createLabEngine = (events, authorized = null) =>
@@ -170,8 +172,13 @@ const createLabEngine = (events, authorized = null) =>
     }
 
     label(agent = this.snapshot.agentId) {
-        const {revision, names} = this.attribution;
-        return revision === this.snapshot.revisionId && names.get(agent) || "Agent";
+        const {revision, agents} = this.attribution;
+        return revision === this.snapshot.revisionId && agents.get(agent) || "Agent";
+    }
+
+    tool(id) {
+        const {revision, tools} = this.attribution;
+        return revision === this.snapshot.revisionId && tools.get(id) || "Tool";
     }
 
     // Names can arrive after the first reply, and leave with the editor role.
@@ -180,7 +187,8 @@ const createLabEngine = (events, authorized = null) =>
         for (const turn of this.element("messages")?.querySelectorAll(
             'article[data-turn="assistant"]') || []) this.title(turn, this.label(turn.agent));
         this.write("agent-label", this.label());
-        if (!this.attribution.names.size) this.element("completion")?.replaceChildren();
+        this.turns.rename();
+        if (!this.attribution.agents.size) this.element("completion")?.replaceChildren();
     }
 
     // Admission and handover re-evaluate the name. An unfinished reply may

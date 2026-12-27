@@ -15,7 +15,7 @@ implement: in-progress
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
-updated: 2026-12-26
+updated: 2026-12-27
 ---
 
 # Gate ledger: 141-test-lab-turn-trace
@@ -69,3 +69,6 @@ as a person's answer or approval.
 - 2026-12-26 — T002 done: scope compared with the approved design at 5f73cab7 and unchanged. The eight new voice cases failed first for missing chips and joined messages. The management quick tests and the Test Lab, legacy test page and formatting browser tests pass
 - 2026-12-26 — backend quick tests passed in full, 1654 tests. The chips were also checked by eye on the page at 1280 and 320 pixels without overflow. CodeQL has no alerts. Convergence follows after T005, because it needs every task done
 - 2026-12-26 — paused after T002: Phase 1 done; T003 to T005 change the side panel and need pull request 389 on main, which is still open
+- 2026-12-27 — resumed: T003. Main with 389 is merged; one import conflict, both sides kept
+- 2026-12-27 — scope unchanged: issue text, spec, plan, data model and tasks equal the design approved at 5f73cab7; the diff holds T001 and T002, and T003 adds only tool names next to the agent names of 389, for editors
+- 2026-12-27 — T003 done: both new tests failed first for the missing names. The four Test Lab files, the quick management tests, ruff and mypy pass on the staged files

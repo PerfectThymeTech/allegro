@@ -44,7 +44,7 @@ call, and compare the chips with the event.
 **Independent test**: read what the server sends to an editor and to a tester without
 that role.
 
-- [ ] T003 [US3] Show agent and tool names to editors (FR-009; data-model.md *Names*).
+- [X] T003 [US3] Show agent and tool names to editors (FR-009; data-model.md *Names*).
   Tests first: in `tests/unit/test_test_session_state.py`, tools of the session's
   revision for an editor and none for a tester without that role; in
   `tests/browser/test_test_lab.py`, chips with names, a missing name, names that arrive

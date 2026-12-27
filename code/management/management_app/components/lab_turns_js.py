@@ -77,29 +77,41 @@ class LabTurns {
 
     chips(timing) {
         const {handovers, phases} = timing;
-        const chips = handovers.map(({result}) => result === "applied" ?
-            ["agent", "Agent → Agent"] : ["warn", "Agent → Agent, refused"]);
-        for (const {kind, durationMs, ok} of phases)
-            if (kind === "tool") chips.push([ok ? "tool" : "danger",
-                "Tool " + labSeconds(durationMs) + (ok ? "" : ", failed")]);
+        const chips = handovers.map(({from, to, result}) => {
+            const path = this.engine.label(from) + " → " + this.engine.label(to);
+            return result === "applied" ? ["agent", path] : ["warn", path + ", refused"];
+        });
+        for (const {kind, id, durationMs, ok} of phases)
+            if (kind === "tool") chips.push([ok ? "tool" : "danger", this.engine.tool(id) + " " +
+                labSeconds(durationMs) + (ok ? "" : ", failed")]);
         return [...chips, this.answer(timing)];
     }
 
     row(turn) {
-        const row = document.createElement("div"), list = document.createElement("ul");
-        const samples = this.engine.element("turn-samples");
+        const row = document.createElement("div");
+        turn.list = document.createElement("ul");
         row.dataset.kind = "turn";
-        list.role = "list";
-        list.ariaLabel = "Turn " + turn.number;
-        for (const [family, text] of this.chips(turn.timing)) {
+        turn.list.role = "list";
+        turn.list.ariaLabel = "Turn " + turn.number;
+        this.fill(turn);
+        row.append(turn.list);
+        return row;
+    }
+
+    fill({list, timing}) {
+        const samples = this.engine.element("turn-samples");
+        list.replaceChildren(...this.chips(timing).map(([family, text]) => {
             const item = document.createElement("li");
             const chip = samples.querySelector(".allegro-family-" + family).cloneNode();
             chip.textContent = text;
             item.append(chip);
-            list.append(item);
-        }
-        row.append(list);
-        return row;
+            return item;
+        }));
+    }
+
+    // Names can arrive after the chips, and leave with the editor role.
+    rename() {
+        for (const turn of this.turns) if (turn.list) this.fill(turn);
     }
 }
 """

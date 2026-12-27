@@ -832,9 +832,9 @@ One browser engine owns the channel, clock, draft, media and thread. Reflex
 receives only the mode and bounded control metadata. Without a display name
 already authorized for the pinned revision and current agent, the bar,
 bubbles and announcements say “Agent”, never an ID. The server sends the names
-of the running revision's agents to editors only; other testers get none. A name
-that arrives late is added to earlier bubbles, and all names go with the editor
-role. A handover updates **Now with** and turns an unfinished reply's earlier name
+of the running revision's agents and tools to editors only; other testers get none. A
+name that arrives late is added to earlier bubbles and chips, and all names go with the
+editor role. A handover updates **Now with** and turns an unfinished reply's earlier name
 neutral, without a handover row. The streaming region is not live; a separate
 polite region announces each completed turn once. For example, “Your balance”
 at 0 ms and “is zero” at 500 ms produce one announcement at 1500 ms unless
@@ -851,8 +851,8 @@ it started. The browser measures nothing: `components/lab_turns_js.py` only matc
 event to its turn and keeps it as long as the conversation. A text event names its
 reply and can come late. A voice event belongs to the newest turn and ends the caller's
 message, so words that follow start a new one. A turn that failed, or whose numbers
-contradict each other, has no chips. Agents and tools
-read “Agent” and “Tool”. The chips are ordinary text outside the announcements, so
+contradict each other, has no chips. Without a
+name, an agent reads “Agent” and a tool “Tool”. The chips are ordinary text outside the announcements, so
 they don't interrupt a reply being read. See the
 [measured moments](conversation-endpoints.md#turn-timing) for what the numbers mean.
 
