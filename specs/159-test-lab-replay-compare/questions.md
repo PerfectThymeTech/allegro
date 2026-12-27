@@ -8,7 +8,7 @@ presentation_id: P159-1
 
 # Open questions: clarify round 1
 
-Two decisions for [the spec](https://github.com/PerfectThymeTech/allegro/blob/__REV__/specs/159-test-lab-replay-compare/spec.md).
+Two decisions for [the spec](https://github.com/PerfectThymeTech/allegro/blob/5fb7d8fb61bac7eadc4d46809a6f12ca196706d5/specs/159-test-lab-replay-compare/spec.md).
 Answer both in one pull request comment, for example
 `@copilot P159-1 Q1: A, Q2: yes`. "yes" accepts the recommendation. A short answer of
 up to five words is also fine. A question without an answer stays open.
@@ -80,5 +80,5 @@ These follow from the issue or from how Test Lab works today. Say so if one is w
 The presentation of this round, kept unchanged while answers come in:
 
 ```json
-{"gate": "clarify", "revision": "commit:__REV__", "presentation_id": "P159-1", "ready_ids": ["Q1", "Q2"], "prior_ids": []}
+{"gate": "clarify", "revision": "commit:5fb7d8fb61bac7eadc4d46809a6f12ca196706d5", "presentation_id": "P159-1", "ready_ids": ["Q1", "Q2"], "prior_ids": []}
 ```

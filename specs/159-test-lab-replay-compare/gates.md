@@ -1,7 +1,7 @@
 ---
 feature: 159-test-lab-replay-compare
 issue: 159
-awaiting: agent
+awaiting: human
 clarify: in-progress
 clarify_rounds: 0
 plan: pending
@@ -44,3 +44,4 @@ as a person's answer or approval.
 
 - 2026-12-27 — specification created from issue #159
 - 2026-12-27 — agent decision (visual): buttons at the end of the Trace tab, comparison in place of the conversation, original left and replay right, one below the other when narrow — the issue's image shows the buttons there, and two columns need the wide card
+- 2026-12-27 — clarify round 1: 2 question(s) posted (presentation P159-1)
