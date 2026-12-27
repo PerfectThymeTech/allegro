@@ -371,9 +371,9 @@ def test_only_the_saved_current_text_caller_starts():
         tries = Tries()
         async with tries.working():
             await refused(tries.start(), "not_found")
-            await tries.add_caller(channel="voice")
-            await refused(tries.start(), "invalid", (("channel", "voice"),))
-            await tries.add_caller(number=2)
+            for number, channel in enumerate(("voice", "both"), 1):
+                await tries.add_caller(number=number, channel=channel)
+                await refused(tries.start(version=number), "invalid", (("channel", "voice"),))
             await refused(tries.start(version=1), "conflict")
             await tries.add_caller(number=3, archived=True)
             await refused(tries.start(version=3), "archived")

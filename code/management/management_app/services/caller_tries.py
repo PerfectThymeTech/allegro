@@ -210,7 +210,8 @@ class CallerTries:
         if found[0].latest_version != version:
             raise EvaluationRefused("conflict")
         content = await self._version(caller_id, version)
-        if content.channel == "voice":
+        # Old callers can have both channels.
+        if content.channel != "text":
             raise EvaluationRefused("invalid", (("channel", "voice"),))
         return content
 

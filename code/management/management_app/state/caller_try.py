@@ -150,7 +150,7 @@ class CallerTryState(CallersState):
         """Why no conversation can start. One that runs can always be ended."""
         if not self.draft or self.action == "end":
             return ""
-        if self.draft["channel"] == "voice":
+        if self.draft["channel"] != "text":
             return VOICE_LATER
         return SAVE_FIRST if self.dirty or not self.version else ""
 

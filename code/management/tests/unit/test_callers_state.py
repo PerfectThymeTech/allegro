@@ -548,10 +548,11 @@ def test_the_button_says_why_it_is_off_and_starts_the_saved_version_only(library
     page.draft = page.draft | {"summary": "Another summary"}
     assert panel.off == SAVE_FIRST
     asyncio.run(act(panel, "start"))
-    page.draft = page.draft | {"channel": "voice"}
-    assert panel.off == VOICE_LATER
-    asyncio.run(act(panel, "start"))
-    assert started == []
+    for channel in ("voice", "both"):
+        page.draft = page.draft | {"channel": channel}
+        assert panel.off == VOICE_LATER
+        asyncio.run(act(panel, "start"))
+        assert started == []
 
     page.draft = page.saved
     assert panel.off == "" and panel.action_label == "Try one call"
