@@ -52,7 +52,7 @@ def test_references_include_decoded_links_images_and_duplicate_fragments(verify_
     first = docs / "first.md"
     first.write_text(
         "# First\n\n[one](second%20file.md#again) [two](second%20file.md#again-1)\n"
-        "![image](../image.png) [self](#first) [external](https://example.org)\n",
+        "![image](../image.png) [self](#first) [external](https://example.org) [folder](.)\n",
         encoding="utf-8",
     )
     (tmp_path / "image.png").touch()
@@ -72,6 +72,8 @@ def test_references_include_decoded_links_images_and_duplicate_fragments(verify_
         ("# First\n\n# Second", "document_requires_one_title"),
         ("# Title\n\n[link](missing.md)", "invalid_local_document_link"),
         ("# Title\n\n![image](missing.png)", "invalid_local_document_link"),
+        ("# Title\n\n[folder](missing/)", "invalid_local_document_link"),
+        ("# Title\n\n![folder](.)", "invalid_local_document_link"),
         ("# Title\n\n[missing](#title-1)", "invalid_local_document_fragment"),
         ("# Title\n\n```mermaid\n  \n```", "empty_mermaid_diagram"),
     ],

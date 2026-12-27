@@ -421,6 +421,42 @@ deployment/version/quota/identity/residency/retention, supported physical browse
 audible timing and real-duration capacity gates remain pending. The qualification driver defaults
 to pending and cannot turn a manifest into live approval.
 
+## Test of a draft
+
+An editor can test their own draft in Test Lab without publishing it. The runtime never reads the
+draft: it reads a frozen copy that exists for one test session. Published revisions are tested the
+same way, without the copy. Both are off with Console v2, and drafts exist only in the test host
+until [#298](https://github.com/PerfectThymeTech/allegro/issues/298).
+
+```mermaid
+sequenceDiagram
+    accTitle: Test of the editor's own draft
+    accDescr: Management checks the draft, writes the audit record, stores a frozen copy and signs a permit that names it. The runtime reads the copy, compares its fingerprint and uses it for this session only. Management deletes the copy when the session ends.
+    participant E as Editor in Test Lab
+    participant M as Management
+    participant S as Configuration store
+    participant R as Conversation runtime
+    E->>M: Ticket request with the choice "draft"
+    M->>S: Read the caller's own draft and the live revision
+    M->>M: Same checks as a publish
+    M->>S: Audit record, then the frozen copy
+    M-->>E: Single-use permit with the copy's id and fingerprint
+    E->>M: Start the session with the permit
+    M->>R: Permit
+    R->>M: Read this id with its own identity
+    M->>S: Read the copy, check hash and expiry
+    M-->>R: Content
+    R->>R: Compare id and fingerprint, pin for this session
+    R-->>E: Conversation
+    E->>M: Session ends or breaks
+    M->>S: Delete the copy
+```
+
+If a step before the conversation fails, no test starts, and the live revision never takes the
+draft's place. A copy can't be read after 15 minutes: ten for the longest session and five for its
+start and end. Storage then removes it, also after a crash. The threats and their controls are in
+[Tests of a draft or an earlier revision](security.md#tests-of-a-draft-or-an-earlier-revision).
+
 ## Text Conversation History
 
 Text conversations are stored by the backend runtime so a follow-up turn can continue on any
