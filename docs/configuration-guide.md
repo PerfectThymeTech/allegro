@@ -1282,8 +1282,10 @@ system-default routing, not a claim that the UI has selected physical headset ha
 
 Input credits cover every reserved/unacknowledged frame within 250ms/12000 PCM bytes; playback
 is at most 500ms/24000 PCM bytes, with acknowledgements only after worklet consumption. Frames
-carry the actual generation and sequence. **Mute input** stops capture in the browser and
-flushes it immediately; nothing is sent to the runtime. **Mute output** sets the playback volume
+carry the actual generation and sequence. **Mute input** stops capture in the browser
+immediately and sends no message to the runtime. Audio recorded before the press that is still
+waiting to be sent leaves in order; audio recorded after it is never sent. If the waiting audio
+has not left after 2 seconds, the test ends as unavailable. **Mute output** sets the playback volume
 to zero in the browser only; the voice assistant keeps speaking and its transcript is still
 shown. There is no Interrupt button: the caller interrupts the voice assistant by speaking. An
 agent change updates the agent in the metadata and adds no conversation row. Stop clears local
@@ -1292,7 +1294,7 @@ documents, device loss and socket failure also fence locally. None proves an ext
 succeeded or a provider closed.
 
 Capture grants and worklet flush acknowledgements carry a bounded local capture identity.
-Mute input and unmute invalidate older queued capture and grants; fresh grants wait
+Mute input and unmute invalidate older grants and capture not yet queued; fresh grants wait
 for the matching flush acknowledgement. These local identifiers never replace the runtime's
 wire generation or create credit. Socket callbacks are bound to their actual socket/epoch,
 so a delayed close/error from a completed test cannot stop a later explicit start. The current
