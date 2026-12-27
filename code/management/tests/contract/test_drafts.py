@@ -3,6 +3,7 @@
 import asyncio
 import contextlib
 import copy
+import json
 from dataclasses import replace
 from datetime import timedelta
 
@@ -249,6 +250,101 @@ def test_publish_requires_exact_review_and_explicit_sensitive_confirmation(draft
     )
 
 
+def saved_review(client, auth):
+    base = client.get("/draft/v1", headers=auth).json()
+    save = command(base, conversationSettings={"idleTimeoutSeconds": 45})
+    assert client.put("/draft/v1", headers=auth, json=save).status_code == 200
+    return client.get("/draft/v1/review", headers=auth).json()
+
+
+@pytest.mark.parametrize(
+    ("note", "stored"),
+    [
+        (None, None),
+        (" \r\n\t\n ", None),
+        (
+            "  Clearer answers\r\n\r\nThe desk asks first.\r\n",
+            "Clearer answers\n\nThe desk asks first.",
+        ),
+        # 1,000 characters outside the BMP: neither bytes nor UTF-16 units count.
+        (" " + "\U0001f4de" * 1000 + "\n", "\U0001f4de" * 1000),
+    ],
+    ids=["without", "blank", "lines", "longest"],
+)
+def test_a_release_note_is_stored_only_when_there_is_one(draft_api, note, stored):
+    client, access, _sink = draft_api
+    auth = headers(access)
+    review = saved_review(client, auth)
+    extra = {} if note is None else {"note": note}
+    assert publish(client, auth, review, **extra).status_code == 200
+    items = access.authority.container.items
+    record = items[items["active"]["revisionId"]]["publication"]
+    assert record.get("releaseNote") == stored
+    assert ("releaseNote" in record) == (stored is not None)
+
+
+@pytest.mark.parametrize(
+    ("note", "rules"),
+    [
+        ("n" * 1001, {"text_limit"}),
+        ("Uses Bearer " + "synthetic-sensitive-candidate", {"bearer_token"}),
+        ("n" * 1000 + " Bearer " + "synthetic-sensitive-candidate", {"text_limit", "bearer_token"}),
+        ("before\x00after", {"schema"}),
+        (["not text"], set()),
+        (None, set()),
+    ],
+    ids=["too-long", "secret", "both", "nul", "list", "null"],
+)
+def test_a_refused_release_note_publishes_nothing_and_is_never_repeated(
+    draft_api, note, rules, caplog
+):
+    client, access, sink = draft_api
+    auth = headers(access)
+    review = saved_review(client, auth)
+    store = access.authority.container
+    before = copy.deepcopy(store.items)
+    result = publish(client, auth, review, note=note)
+    assert result.status_code == 422
+    errors = result.json().get("errors", [])
+    assert {(error["path"], error["rule_id"]) for error in errors} == {
+        ("releaseNote", rule) for rule in rules
+    }
+    assert store.items == before and len(sink.documents) == 1
+    for text in ("synthetic-sensitive", "nnnn", "before", "not text"):
+        assert text not in result.text + caplog.text
+    # The refusal used nothing up: the same check still publishes.
+    assert publish(client, auth, review, note="Corrected").status_code == 200
+
+
+def test_a_release_note_that_no_store_can_encode_is_refused(draft_api):
+    client, access, _sink = draft_api
+    auth = headers(access)
+    review = saved_review(client, auth)
+    before = copy.deepcopy(access.authority.container.items)
+    # The JSON escape is valid input, although the text it stands for can't be encoded.
+    body = json.dumps(command(review, action="publish", note="before\ud800after"))
+    sent = {"If-Match": review["liveEtag"], "Content-Type": "application/json"} | auth
+    result = client.put("/draft/v1", headers=sent, content=body)
+    assert result.status_code == 422 and "after" not in result.text
+    assert access.authority.container.items == before
+
+
+@pytest.mark.parametrize("action", ["save", "discard"])
+def test_only_publishing_accepts_a_release_note(draft_api, action):
+    client, access, _sink = draft_api
+    auth = headers(access)
+    saved_review(client, auth)
+    base = client.get("/draft/v1", headers=auth).json()
+    before = copy.deepcopy(access.authority.container.items)
+    extra = {
+        "save": {"conversationSettings": {"idleTimeoutSeconds": 50}},
+        "discard": {"target": "all", "confirm": "all"},
+    }[action]
+    body = command(base, action=action, note="Synthetic note", **extra)
+    assert client.put("/draft/v1", headers=auth, json=body).status_code == 422
+    assert access.authority.container.items == before
+
+
 def test_publish_rechecks_entitlement_at_commit_and_retains_draft(draft_api, monkeypatch):
     client, access, _ = draft_api
     auth = headers(access)
@@ -264,6 +360,22 @@ def test_publish_rechecks_entitlement_at_commit_and_retains_draft(draft_api, mon
     assert [len(batch) for batch in batches] == [4, 4, 1]
     assert batches[-1][0][1][0] == "draft-command-v1-" + save["operation"]
     assert batches[-1][0][1][1]["acknowledged"] is True
+
+
+def test_a_role_lost_after_the_check_refuses_check_and_publish(draft_api, monkeypatch):
+    client, access, sink = draft_api
+    auth = headers(access)
+    path = "/draft/v1"
+    empty = client.get(path, headers=auth).json()
+    save = command(empty, conversationSettings={"idleTimeoutSeconds": 45})
+    assert client.put(path, headers=auth, json=save).status_code == 200
+    review = client.get(path + "/review", headers=auth).json()
+    audited = len(sink.documents)
+    with monkeypatch.context() as lost:
+        lost.setattr(access.authority, "authorized", lambda _: False)
+        assert publish(client, auth, review).status_code in (401, 403)
+        assert client.get(path + "/review", headers=auth).status_code in (401, 403)
+    assert len(sink.documents) == audited
 
 
 def test_later_save_invalidates_review_without_losing_newer_work(draft_api):
@@ -621,7 +733,9 @@ def test_draft_response_is_not_retained_when_authorization_ends_during_an_await(
     from management_app.security import SESSION_SECONDS
     from management_app.state import configuration_editor, drafts, settings
     from management_app.state.configuration_editor import ConfigurationEditorState
+    from management_app.state.draft_review import DraftReviewState
     from management_app.state.drafts import DraftState
+    from management_app.state.release_card import ReleaseCardState
     from management_app.state.settings import SettingsState
     from tests.contract.test_status_api import RUNTIME_BODY
 
@@ -738,8 +852,18 @@ def test_draft_response_is_not_retained_when_authorization_ends_during_an_await(
         asyncio.run(draft_state.refresh())
         retained = bool(draft_state.markers)
     else:
-        asyncio.run(draft_state.review("studio", "pill"))
-        retained = not draft_state.blockers
+        review = DraftReviewState(_reflex_internal_init=True)
+        review.selected, review.own, review.live = "a" * 32, True, "R1"
+        states = {DraftState: draft_state, DraftReviewState: review}
+
+        async def review_get_state(self, owner):
+            return states.get(owner, editor)
+
+        for owner in (DraftReviewState, ReleaseCardState):
+            monkeypatch.setattr(owner, "get_state", review_get_state)
+        card = ReleaseCardState(_reflex_internal_init=True)
+        asyncio.run(drain(card.check()))
+        retained = bool(card.result and card._versions) and not card.error
     if cause == "current":
         assert retained and draft_state.markers and draft_state.revision
         return

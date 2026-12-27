@@ -831,12 +831,12 @@ def frame(
     review: tuple[rx.Component, ...] = ()
     revision = None
     if personal and registry.v2:
-        from management_app.components.draft_review import review_panel, triggers
+        from management_app.components.draft_review import draft_status, triggers
         from management_app.state.drafts import DraftState
 
         draft, publish = triggers(page)
         slots = replace(slots, draft=draft, publish=publish)
-        review = (review_panel(page),)
+        review = (draft_status(page),)
         revision = DraftState.revision
     chrome = (
         (_shell_sidebar(registry, page, revision), _shell_header(current, slots))

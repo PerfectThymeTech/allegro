@@ -59,6 +59,15 @@ def test_row_without_a_publication_record_never_shows_the_account(configuration_
     assert revision_row(first, "revision-13")["title"] == "First revision"
 
 
+@pytest.mark.parametrize("number", [1, 12])
+def test_the_first_line_of_a_release_note_is_the_title(configuration_graph, number):
+    revision = stamped(configuration_graph, "agent-alpha", number=number)
+    revision["publication"]["releaseNote"] = "Clearer answers \nThe desk asks first."
+    row = revision_row(revision, "revision-13")
+    assert row["title"] == "Clearer answers"
+    assert "The desk" not in str(row)
+
+
 def edited(graph, path, value):
     result = copy.deepcopy(graph)
     *parents, last = path
