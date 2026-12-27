@@ -1,7 +1,7 @@
 ---
 feature: 372-judge-turn
 issue: 372
-awaiting: agent
+awaiting: human
 clarify: in-progress
 clarify_rounds: 0
 plan: pending
@@ -44,3 +44,4 @@ as a person's answer or approval.
 
 - 2026-12-27 — specification created from issue #372
 - 2026-12-27 — agent decision (visual): results are the last section of the turn, above Replay as text and Compare with, with the summary beside the heading, then the button and one row per judge — the issue's image shows this order
+- 2026-12-27 — clarify round 1: 3 question(s) posted
