@@ -16,7 +16,7 @@ from management_app.components.icons import IconName, icon, icon_tile
 from management_app.components.states import empty_state, error_state, loading_state
 from management_app.components.time_display import time_display
 from management_app.state.notifications import NotificationsState
-from management_app.theme import var
+from management_app.theme import NARROW_BREAKPOINT_PX, var
 
 CHECK_SECONDS = 15
 ROW_ICONS: tuple[IconName, ...] = ("i-release",)
@@ -65,6 +65,10 @@ BELL_CSS = f"""
   box-shadow: 0 0 0 2px {var("surface")}; }}
 .rt-PopoverContent.caller-bell-panel {{ padding: 14px 8px 8px;
   max-height: min(480px, var(--radix-popover-content-available-height)); }}
+@media (width < {NARROW_BREAKPOINT_PX}px) {{
+  .caller-shell .caller-topbar:has(.caller-bell) {{ gap: 4px; }}
+  .caller-topbar:has(.caller-bell) > .caller-separator {{ display: none; }}
+}}
 @media (forced-colors: active) {{
   .caller-bell-dot {{ forced-color-adjust: none; background: Highlight; }}
 }}

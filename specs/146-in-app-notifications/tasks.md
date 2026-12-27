@@ -25,7 +25,7 @@ all `components/frame.py`, to a few lines.
 
 ## Phase 3: US3 — one journey with the keyboard (P2)
 
-- [ ] T006 [US3] Prove the whole path once (FR-001, FR-003, FR-006, FR-015, SC-001, SC-002, SC-004). Add `tests/browser/test_notifications.py`: one keyboard-only journey in both themes that hears the number in the bell's name, opens the panel, closes it with Escape, opens a row to Releases with the revision selected, marks the rest as read while a second person keeps theirs, and works at 320 px, with the existing contrast and axe checks. It waits for what the page shows, never for a time. Fix what it finds in the modules from T003 and T004.
+- [X] T006 [US3] Prove the whole path once (FR-001, FR-003, FR-006, FR-015, SC-001, SC-002, SC-004). Add `tests/browser/test_notifications.py`: one keyboard-only journey in both themes that hears the number in the bell's name, opens the panel, closes it with Escape, opens a row to Releases with the revision selected, marks the rest as read while a second person keeps theirs, and works at 320 px, with the existing contrast and axe checks. It waits for what the page shows, never for a time. Fix what it finds in the modules from T003 and T004.
   Check: the quickstart browser tests and `ci.py check` pass; attach pictures of both themes to the pull request.
 
 ## Dependencies and implementation strategy
