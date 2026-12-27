@@ -603,6 +603,9 @@ class MadeUpRuns:
         return Overview([TextCaller(self.caller, 60)], 1, open_run, False, latest)
 
     async def start(self, actor, conversations, total):
+        self.begin(actor, conversations, total)
+
+    def begin(self, actor, conversations, total):
         if not actor.editor or total != conversations:
             raise EvaluationRefused("forbidden")
         number, caller = len(self.runs) + 1, {"id": self.caller.id, "version": 1}
@@ -724,7 +727,7 @@ class MadeUpQuality(MadeUpRuns):
         )
 
     async def start(self, actor, _target, total):
-        await super().start(actor, 3, total)
+        self.begin(actor, 3, total)
 
 
 @api.get("/_test/quality/{step}")

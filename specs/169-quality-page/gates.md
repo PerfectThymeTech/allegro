@@ -83,3 +83,5 @@ as a person's answer or approval.
 - 2026-12-27 — T005 in part: the testing guide names the tests of the page, the search of infra and workflows for the storage setting has no hits, and a complete ci.py check passes with exit code 0 before the merge of main. Open in T005: the remaining tests of quickstart.md, with test_callers.py and test_frame.py complete, which were cut off by a time limit in T004
 - 2026-12-27 — main merged with #459, and 141 tests of the draft, the Quality runs and the summary pass after it
 - 2026-12-27 — paused after the documentation of T005: session time budget
+- 2026-12-27 — resumed: T005, asked for in https://github.com/PerfectThymeTech/allegro/pull/466#issuecomment-8130387655
+- 2026-12-27 — scope check on resume: the issue, the approved design at d3e10d9 with Q7 removed and the full diff agree, no new impact. main has nothing new and doesn't hold #457 yet, so SDD gates on this pull request still find the directory of #457 beside this one
