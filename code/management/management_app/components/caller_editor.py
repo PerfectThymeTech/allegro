@@ -19,12 +19,21 @@ from management_app.state.callers import (
 )
 from management_app.theme import var
 
-STACK = {"display": "grid", "grid_template_columns": "minmax(0, 1fr)", "gap": var("sp-14")}
-GROUP = {"display": "grid", "justify_items": "start", "gap": var("sp-8"), "min_width": "0"}
+STACK = {
+    "display": "grid",
+    "grid_template_columns": "minmax(0, 1fr)",
+    "gap": f"{var('v-14')} {var('sp-14')}",
+}
+GROUP = {
+    "display": "grid",
+    "justify_items": "start",
+    "gap": f"{var('v-8')} {var('sp-8')}",
+    "min_width": "0",
+}
 COLUMNS = {
     "display": "grid",
     "grid_template_columns": "repeat(auto-fit, minmax(min(100%, 220px), 1fr))",
-    "gap": var("sp-14"),
+    "gap": f"{var('v-14')} {var('sp-14')}",
 }
 MUTED = {"margin": "0", "font_size": var("fs-12"), "color": var("fg-muted")}
 INPUT = "allegro-control allegro-editor allegro-input"
@@ -200,7 +209,7 @@ def _criterion(text: Any, index: Any) -> rx.Component:
                 display="grid",
                 grid_template_columns="minmax(0, 1fr) auto",
                 align_items="center",
-                gap=var("sp-10"),
+                gap=f"{var('v-10')} {var('sp-10')}",
             ),
             rx.el.span(problem, id=f"{control}-problem", class_name="allegro-error"),
             key=f"{CallersState.criteria_id}-{index}",
@@ -222,7 +231,7 @@ def _criteria() -> rx.Component:
                 list_style="none",
                 display="grid",
                 width="100%",
-                gap=var("sp-8"),
+                gap=f"{var('v-8')} {var('sp-8')}",
             ),
             button(
                 "Add criterion",
@@ -336,7 +345,7 @@ def _editing() -> rx.Component:
                 display="flex",
                 flex_wrap="wrap",
                 align_items="center",
-                gap=var("sp-10"),
+                gap=f"{var('v-10')} {var('sp-10')}",
             ),
             style=STACK,
         ),

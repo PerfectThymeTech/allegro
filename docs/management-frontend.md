@@ -573,7 +573,7 @@ arguments or results, or who called. Times are in the
   conversations and those without a timed turn show "—".
 - **A selected row** shows its timeline in the panel beside the table, or below it when the
   content is narrow. Select by click, or with the arrow keys and Enter; the focus stays in the
-  table. The panel shows start, length, channel, p50, p95, interruptions and tool calls, then every
+  table. The panel names the zone of its times and shows start, length, channel, p50, p95, interruptions and tool calls, then every
   handover, tool call, interruption and failed turn in order. A refused handover and a failed or
   denied tool call say so in words. It doesn't update by itself; select the row again to read it
   again. A selection survives new rows while its conversation is still listed.

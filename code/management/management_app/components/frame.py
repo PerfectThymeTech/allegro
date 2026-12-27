@@ -781,7 +781,8 @@ def _shell_header(page: Page, slots: HeaderSlots) -> rx.Component:
             rx.spacer(),
             *before,
             rx.el.span(class_name="caller-separator", aria_hidden="true") if before else None,
-            theme_toggle(),
+            # The padding and negative margins of a ghost button put it over its neighbours.
+            theme_toggle(margin="0", padding="0"),
             slots.help,
             slots.notifications,
             class_name="caller-topbar",

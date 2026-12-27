@@ -20,7 +20,11 @@ ALLOWED = {
     "state/configuration_editor.py": "legacy editor only",
 }
 # None of these copies a time. A copied or exported time stays in UTC.
-COPIES = {"components/lab_session.py", "pages/studio_inspector/instructions.py"}
+COPIES = {
+    "components/conversation_panel.py",
+    "components/lab_session.py",
+    "pages/studio_inspector/instructions.py",
+}
 
 
 def _lines(pattern: re.Pattern[str]) -> dict[str, list[str]]:

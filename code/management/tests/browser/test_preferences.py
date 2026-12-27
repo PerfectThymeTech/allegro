@@ -3,12 +3,16 @@
 import re
 from collections.abc import Iterator
 from contextlib import contextmanager
+from datetime import datetime
+from zoneinfo import ZoneInfo
 
 import pytest
 from playwright.sync_api import Browser, Locator, Page, expect
 
+from tests.browser.test_configuration_editor import api_client, publish_graph
 from tests.browser.test_frame import DISPLAY
 from tests.browser.test_releases import check_axe
+from tests.browser.test_studio import node
 from tests.browser.test_theme import SWITCH, expect_theme, tab_to
 
 pytestmark = pytest.mark.browser
@@ -228,7 +232,7 @@ def test_keyboard_journey_through_the_three_choices(browser: Browser, host, them
 
 def test_a_new_zone_changes_every_time_on_an_open_page(browser: Browser, host):
     with console(browser, host) as page:
-        table = page.get_by_role("table", name="Conversations")
+        table = page.get_by_role("grid", name="Conversations")
         times = table.locator("tbody time")
         expect(table).to_contain_text("Started · Europe/Stockholm")
         utc = times.evaluate_all("items => items.map(item => item.dateTime.slice(11, 16))")
@@ -273,7 +277,7 @@ def test_the_overview_chart_follows_the_zone_and_keeps_utc_days(browser: Browser
 
 def test_compact_shows_more_rows_of_the_same_size(browser: Browser, host):
     with console(browser, host) as page:
-        row = page.get_by_role("table", name="Conversations").locator("tbody tr").first
+        row = page.get_by_role("grid", name="Conversations").locator("tbody tr").first
         cell = row.locator("td").first
 
         def measure() -> tuple[dict, dict]:
@@ -295,7 +299,6 @@ def test_compact_shows_more_rows_of_the_same_size(browser: Browser, host):
 
 
 # Controls that overlap or are smaller than 24 px, and boxes that cut off their content.
-# The click area of the theme button reaches 2 px over its neighbours in both densities.
 PROBLEMS = """() => {
     const shown = item => item.checkVisibility({visibilityProperty: true, opacityProperty: true})
         && !item.closest(".allegro-sr-only, [aria-hidden=true], .react-flow");
@@ -311,8 +314,8 @@ PROBLEMS = """() => {
         for (const other of controls.slice(index + 1)) {
             const b = other.getBoundingClientRect();
             if (!item.contains(other) && item.closest("main") === other.closest("main")
-                && Math.min(a.right, b.right) - Math.max(a.left, b.left) > 2
-                && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 2)
+                && Math.min(a.right, b.right) - Math.max(a.left, b.left) > 0.5
+                && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 0.5)
                 found.push(`overlap: ${name(item)} / ${name(other)}`);
         }
     });
@@ -325,6 +328,20 @@ PROBLEMS = """() => {
 }"""
 
 
+# What a page shows once it is loaded, by its route in the sidebar.
+CONTENT = {
+    "/": "Times in Europe/Stockholm · checked",
+    "/studio": "agent-alpha",
+    "/channels": "Voice global prompt",
+    "/test": "No messages yet",
+    "/callers": "No simulated callers yet",
+    "/datasets": "No datasets yet",
+    "/judges": "No judges yet",
+    "/conversations": "Started · Europe/Stockholm",
+    "/releases": "Times in Europe/Stockholm",
+}
+
+
 def test_no_page_overlaps_or_hides_anything_in_compact_at_320_px(browser: Browser, host):
     size = {"width": 320, "height": 640}
     with console(browser, host, "/", stored={"caller-density": "compact"}, viewport=size) as page:
@@ -334,7 +351,104 @@ def test_no_page_overlaps_or_hides_anything_in_compact_at_320_px(browser: Browse
         found = {}
         for route in routes:
             page.goto(host["ui"] + route, wait_until="networkidle")
-            expect(page.locator("main")).to_be_visible()
+            main = page.locator("main")
+            expect(main.get_by_text(CONTENT[route]).first).to_be_visible()
+            expect(main.get_by_test_id("page-loading")).to_have_count(0)
             if problems := page.evaluate(PROBLEMS):
                 found[route] = problems
         assert not found
+
+
+def card(page: Page, title: str) -> Locator:
+    """The smallest box with this heading and a time."""
+    heading = page.get_by_role("heading", name=title, exact=True)
+    boxes = page.locator("main div").filter(has=heading)
+    return boxes.filter(has=page.locator("time")).last
+
+
+def open_history(page: Page) -> Locator:
+    node(page, "a-agent-alpha").click()
+    page.get_by_role("tab", name="History", exact=True).click()
+    return page.get_by_role("tabpanel", name="History", exact=True)
+
+
+def open_versions(page: Page) -> Locator:
+    page.get_by_role("button", name="Versions", exact=True).click()
+    return page.get_by_role("dialog", name="Versions", exact=True)
+
+
+def open_timeline(page: Page) -> Locator:
+    page.get_by_role("grid", name="Conversations").locator("tbody tr").first.click()
+    return page.get_by_role("region", name="Selected conversation", exact=True)
+
+
+def open_revisions(page: Page) -> Locator:
+    page.get_by_role("group", name="Revision choice").get_by_role("combobox").press("Enter")
+    return page.get_by_role("listbox")
+
+
+def open_notifications(page: Page) -> Locator:
+    page.get_by_role("button", name=re.compile("^Notifications")).click()
+    return page.get_by_role("dialog", name="Notifications")
+
+
+# Every place in v2 with times: its route, how it names the zone and how to get there. Judges and
+# Simulated callers show no time. In v2, Status is a card of the Overview.
+ZONED = {
+    "overview": ("/", "times in {}", lambda page: card(page, "Voice and text")),
+    "status": ("/", "Times in {} · checked", lambda page: card(page, "Service health")),
+    "studio-history": ("/studio", "Times in {}", open_history),
+    "test-lab": ("/test", "Times in {}", open_revisions),
+    "datasets": ("/datasets", "Saved · {}", open_versions),
+    "conversations": (
+        "/conversations",
+        "Started · {}",
+        lambda page: page.get_by_role("grid", name="Conversations"),
+    ),
+    "timeline": ("/conversations", "Times in {}", open_timeline),
+    "releases": ("/releases", "Times in {}", lambda page: page.locator("main")),
+    "notifications": ("/", "Times in {}", open_notifications),
+}
+
+
+@pytest.fixture(scope="module")
+def filled_host(host):
+    """The host with two datasets, and with a second revision and its notification."""
+    from tests.conftest import configuration_graph_document
+
+    graph = configuration_graph_document()
+    graph["agents"][3]["prompt"] = "Another approved prompt"
+    publish_graph(host, graph, "frame-one")
+    with api_client(host, "frame-one") as client:
+        client.get("/_test/datasets").raise_for_status()
+    return host
+
+
+@pytest.mark.parametrize("place", ZONED)
+def test_every_page_shows_its_times_in_the_chosen_zone(browser: Browser, filled_host, place):
+    route, naming, reach = ZONED[place]
+    stockholm, utc = "Europe/Stockholm", "UTC"
+    with console(browser, filled_host, route) as page:
+        area = reach(page)
+        expect(area).to_contain_text(naming.format(stockholm))
+        clocks = page.locator("time").filter(has_text=re.compile(r"\d\d:\d\d"))
+        time = area.locator(clocks).first
+        instant = time.get_attribute("datetime")
+        assert instant
+        at = datetime.fromisoformat(instant)
+
+        def clock(zone: str) -> re.Pattern[str]:
+            return re.compile(f"{at.astimezone(ZoneInfo(zone)):%H:%M}")
+
+        expect(time).to_have_text(clock(stockholm))
+        # A list or dialog closes for the menu.
+        page.keyboard.press("Escape")
+        open_menu(page)
+        choice(page, "Time zone", utc).click()
+        page.keyboard.press("Escape")
+        area = reach(page)
+        expect(area).to_contain_text(naming.format(utc))
+        expect(area).not_to_contain_text(stockholm)
+        expect(
+            area.locator(clocks).and_(page.locator(f"time[datetime='{instant}']")).first
+        ).to_have_text(clock(utc))
