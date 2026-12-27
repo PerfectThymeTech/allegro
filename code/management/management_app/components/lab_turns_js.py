@@ -40,12 +40,15 @@ class LabTurns {
     }
 
     // A text message starts a turn. The runtime answers one message after the other.
-    asked(message) { this.turns.push({number: this.turns.length + 1, message}); }
+    asked(message) {
+        this.turns.push({number: this.turns.length + 1, message, messages: [message], answers: []});
+    }
 
     // Voice: the caller's messages in a row are one turn until an answer or an event.
     heard(message) {
         const turn = this.turns.at(-1);
         if (turn && !turn.replied && !turn.reported) {
+            if (turn.message !== message) turn.messages.push(message);
             turn.message = message;
             return;
         }
@@ -53,27 +56,34 @@ class LabTurns {
         this.asked(message);
     }
 
-    spoken() {
+    spoken(answer) {
         const turn = this.turns.at(-1);
-        if (turn) turn.replied = true;
+        if (!turn) return;
+        turn.replied = true;
+        if (!turn.answers.includes(answer)) turn.answers.push(answer);
     }
 
     waiting() { return this.turns.find(turn => !turn.ended); }
 
-    answered(reply) {
+    answered(reply, answer) {
         if (!this.opened) return;
-        const turn = this.waiting();
-        if (turn && !this.turns.some(other => other.reply === reply)) turn.reply ??= reply;
+        const turn = this.turns.find(other => other.reply === reply) || this.waiting();
+        if (!turn) return;
+        turn.reply ??= reply;
+        if (!turn.answers.includes(answer)) turn.answers.push(answer);
     }
 
     // The greeting, then the oldest message, got its whole reply or failed.
-    ended() {
+    ended(failed = false) {
         if (!this.opened) {
             this.opened = true;
             return;
         }
         const turn = this.waiting();
-        if (turn) this.end(turn);
+        if (turn) {
+            turn.failed = failed;
+            this.end(turn);
+        }
         this.engine.trace.update();
     }
 
