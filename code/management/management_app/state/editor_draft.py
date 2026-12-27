@@ -24,7 +24,9 @@ from management_app.models.capabilities import ApprovedCapabilities
 from management_app.models.configuration import SCHEMA_VERSION, GraphPosition
 from management_app.reflex_security import DraftEventGuard, ReflexEventGuard
 from management_app.services.configuration_validation import (
+    ACTION_LIMIT,
     GRAPH_FIELDS,
+    TOOL_LIMIT,
     invalid_schema,
     relationship_rule,
     required_relationship_pairs,
@@ -485,6 +487,20 @@ class EditorDraft:
         if assignment is None:
             raise ValueError("assignment_required")
         assignment["allowedInputConstraints"] = constraints
+
+    def assign_tool(self, agent_id: str, tool_id: str, action: str) -> None:
+        """Give a reviewed tool to an agent, and turn on one that wasn't configured yet."""
+        assignments = self._agent(agent_id)["capabilityAssignments"]
+        if sum(len(item["permittedActionNames"]) for item in assignments) >= ACTION_LIMIT:
+            raise ValueError("effective_tool_count")
+        if action not in self.reviewed.actions(tool_id):
+            raise ValueError("unreviewed_capability")
+        if all(tool["toolId"] != tool_id for tool in self.graph["tools"]):
+            if len(self.graph["tools"]) >= TOOL_LIMIT:
+                raise ValueError("too_many_tools")
+            self.add_tool(tool_id)
+            self.edit_tool(tool_id, "enabled", True)
+        self.set_action(agent_id, tool_id, action, True)
 
     def remove_assignment(self, agent_id: str, tool_id: str) -> None:
         """Take a tool from one agent, also when it left the reviewed catalog."""

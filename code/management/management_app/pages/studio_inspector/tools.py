@@ -9,8 +9,8 @@ from management_app.components.controls import button, chip
 from management_app.components.display import row_group
 from management_app.components.icons import icon, icon_tile
 from management_app.components.states import error_state, inline_notice
-from management_app.pages.tools import INPUT, assignment_group
-from management_app.state.agent_tools import CHECKING
+from management_app.pages.tools import INPUT
+from management_app.state.agent_tools import ADD_BUTTON, ADD_FILTER, CHECKING, PENDING
 from management_app.state.agent_tools import AgentToolsState as Tools
 from management_app.state.configuration_editor import ConfigurationEditorState as Editor
 from management_app.theme import var
@@ -181,7 +181,7 @@ def _editor(row: Any) -> rx.Component:
                 padding="0",
                 min_width="0",
             ),
-            rx.el.span(Tools.action_message, role="alert", color=var("danger-ink")),
+            rx.el.span(Tools.action_message, role="status", color=var("danger-ink")),
             _constraints(row),
             rx.cond(
                 row["published"].to(bool),
@@ -219,6 +219,120 @@ def _row(row: Any) -> rx.Component:
     )
 
 
+def _offered(tool: Any) -> rx.Component:
+    refusal, identifier = tool["refusal"].to(str), tool["id"].to(str)
+    return cast(
+        rx.Component,
+        rx.el.li(
+            rx.el.button(
+                rx.el.strong(tool["name"].to(str), display="block"),
+                rx.el.span(
+                    rx.cond(refusal != "", refusal, tool["description"].to(str)),
+                    color=var("fg-muted"),
+                ),
+                type="button",
+                # Stays reachable by keyboard, so that everyone learns the reason.
+                aria_disabled=refusal != "",
+                on_click=cast(Any, Tools.choose_tool)(identifier),
+                width="100%",
+                padding="0",
+                border="0",
+                background="none",
+                color="inherit",
+                font="inherit",
+                font_size=var("fs-13"),
+                text_align="left",
+                overflow_wrap="anywhere",
+                cursor=rx.cond(refusal != "", "not-allowed", "pointer"),
+            ),
+            key=identifier,
+        ),
+    )
+
+
+def _pending() -> rx.Component:
+    tool = cast(Any, Tools.pending)
+    return cast(
+        rx.Component,
+        rx.el.fieldset(
+            rx.el.legend(tool["name"].to(str), font_weight=var("fw-600")),
+            rx.text("Choose at least one action to add this tool.", size="2"),
+            rx.foreach(
+                tool["actions"].to(list[str]),
+                lambda action: rx.el.label(
+                    rx.el.input(
+                        type="checkbox",
+                        checked=False,
+                        on_change=cast(Any, Tools.choose_action)(action),
+                    ),
+                    rx.el.span(action, overflow_wrap="anywhere"),
+                    display="flex",
+                    gap=var("sp-8"),
+                ),
+            ),
+            button("Cancel", on_click=Tools.toggle_adding, size="sm"),
+            id=PENDING,
+            # Reflex would turn `tab_index` of a fieldset into a style.
+            custom_attrs={"tabIndex": -1},
+            min_width="0",
+            margin="0",
+            padding=var("sp-12"),
+            border=f"1px solid {var('line')}",
+            border_radius=var("r-legacy-4"),
+            display="grid",
+            justify_items="start",
+            gap=var("sp-8"),
+        ),
+    )
+
+
+def _add() -> tuple[rx.Component, ...]:
+    refusal = Tools.add_refusal
+    return (
+        rx.cond(Tools.pending_tool != "", _pending()),
+        rx.cond(
+            Tools.adding,
+            rx.el.div(
+                rx.el.label("Filter tools", html_for=ADD_FILTER),
+                rx.el.input(id=ADD_FILTER, type="search", on_change=Tools.filter_tools, **INPUT),
+                rx.cond(
+                    cast(Any, Tools.offered_tools).length() > 0,
+                    row_group(
+                        "Reviewed tools",
+                        rx.foreach(Tools.offered_tools, _offered),
+                        variant="bordered",
+                    ),
+                    rx.text("No reviewed tool to add.", color=var("fg-muted")),
+                ),
+                display="grid",
+                grid_template_columns="minmax(0, 1fr)",
+                gap=var("sp-8"),
+            ),
+        ),
+        rx.el.div(
+            button(
+                "Add a reviewed tool",
+                on_click=Tools.toggle_adding,
+                size="sm",
+                icon="i-plus",
+                disabled=refusal != "",
+                pressed=Tools.adding,
+                element_id=ADD_BUTTON,
+            ),
+            rx.cond(
+                refusal != "",
+                rx.text(refusal, id="agent-tools-refusal", size="2", color=var("fg-muted")),
+            ),
+            role="group",
+            aria_label="Add",
+            aria_describedby=rx.cond(refusal != "", "agent-tools-refusal", ""),
+            display="grid",
+            justify_items="start",
+            gap=var("sp-8"),
+        ),
+    )
+
+
 def tools_tab() -> rx.Component:
     load = cast(Any, Tools.load_states)(_agent_id())
     return cast(
@@ -246,10 +360,7 @@ def tools_tab() -> rx.Component:
                     ),
                     rx.text("This agent has no tools yet.", color=var("fg-muted")),
                 ),
-                rx.cond(
-                    cast(Any, Tools.other_tools)["tools"].to(list[dict[str, Any]]).length() > 0,
-                    assignment_group(cast(Any, Tools.other_tools)),
-                ),
+                *_add(),
                 display="grid",
                 grid_template_columns="minmax(0, 1fr)",
                 gap=var("sp-12"),

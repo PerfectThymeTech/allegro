@@ -321,6 +321,100 @@ def test_only_published_tools_warn_and_all_while_a_personal_draft_changes_the_ag
     assert asyncio.run(editor._published()) == {"tool-old", "tool-public"}
 
 
+def catalog(graph, **tools):
+    """A catalog of the fixture tool plus others: name -> connection."""
+    from management_app.models.capabilities import ApprovedCapabilities
+
+    graph = two_actions(graph)
+    tool, connection = graph["tools"][0], graph["mcpConnections"][0]
+    single = connection["reviewedCapabilityCatalog"][:1]
+    for name, link in tools.items():
+        graph["tools"].append({**tool, "toolId": name, "name": name, "mcpConnectionId": link})
+        if link not in {item["connectionId"] for item in graph["mcpConnections"]}:
+            graph["mcpConnections"].append(
+                {
+                    **connection,
+                    "connectionId": link,
+                    "name": f"The {link}",
+                    "reviewedCapabilityCatalog": single,
+                }
+            )
+    return graph, ApprovedCapabilities.from_reviewed(graph)
+
+
+def test_an_added_tool_is_on_and_a_configured_one_that_is_off_stays_off(
+    editor, allowed, capability_graph
+):
+    graph, editor._draft.reviewed = catalog(capability_graph, solo="extra")
+    editor._draft.graph["mcpConnections"].append(graph["mcpConnections"][1])
+    change(editor, "toggle_adding")
+    change(editor, "choose_tool", "solo")
+    added = editor._draft.graph["tools"][-1]
+    assert (added["toolId"], added["enabled"]) == ("solo", True)
+    assert editor._assignments()[-1]["permittedActionNames"] == ["lookup"]
+    assert (editor.open_tool, editor.adding) == ("solo", False)
+    assert editor.focus.endswith(":agent-tool-solo")
+
+    added["enabled"] = False
+    change(editor, "remove_tool", "solo")
+    change(editor, "choose_tool", "solo")
+    assert editor._assignments()[-1]["toolId"] == "solo"
+    assert editor._draft.graph["tools"][-1]["enabled"] is False
+
+
+def test_a_tool_with_several_actions_waits_for_a_choice(editor, allowed):
+    change(editor, "remove_tool", "tool-public")
+    change(editor, "toggle_adding")
+    change(editor, "choose_tool", "tool-public")
+    assert editor._assignments() == []
+    assert editor.pending == {"name": "Public lookup", "actions": ["lookup", "search"]}
+    change(editor, "close_tools")
+    assert editor.pending_tool == ""
+    change(editor, "choose_tool", "tool-public")
+    change(editor, "choose_action", "search", True)
+    assert editor._assignments()[0]["permittedActionNames"] == ["search"]
+
+
+def test_a_tool_that_cannot_be_added_says_why_and_is_refused(editor, allowed, capability_graph):
+    _, editor._draft.reviewed = catalog(capability_graph, solo="extra", other="connection-one")
+    change(editor, "toggle_adding")
+    assert {item["id"]: item["refusal"] for item in editor.offered_tools} == {
+        "solo": "Add the connection The extra first.",
+        "other": "",
+    }
+    change(editor, "filter_tools", "SOL")
+    assert [item["id"] for item in editor.offered_tools] == ["solo"]
+    before = copy.deepcopy(editor._draft.graph)
+    for shown in (True, False):
+        editor.adding = shown
+        change(editor, "choose_tool", "solo")
+        change(editor, "choose_tool", "unknown")
+        assert editor._draft.graph == before
+
+    # A full configuration has no room for a tool that isn't configured yet.
+    editor.adding, editor.tool_filter = True, "other"
+    given = editor._draft.graph["tools"]
+    given += [{**given[0], "toolId": f"filler-{number}"} for number in range(255)]
+    assert "limit of 256" in editor.offered_tools[0]["refusal"]
+    with pytest.raises(ValueError, match="too_many_tools"):
+        editor._draft.assign_tool("agent-alpha", "other", "lookup")
+
+    # An agent at its limit gets nothing.
+    del given[1:]
+    assignment(editor._draft.graph)["permittedActionNames"] = [f"a{n}" for n in range(128)]
+    assert "limit of 128" in editor.add_refusal
+    with pytest.raises(ValueError, match="effective_tool_count"):
+        editor._draft.assign_tool("agent-alpha", "other", "lookup")
+
+
+def test_the_tool_limit_is_the_one_of_publishing():
+    from management_app.models.configuration import ConfigurationGraph
+    from management_app.services.configuration_validation import TOOL_LIMIT
+
+    [limit] = ConfigurationGraph.model_fields["tools"].metadata
+    assert limit.max_length == TOOL_LIMIT
+
+
 def test_refused_constraints_keep_the_previous_ones(editor, allowed):
     before = copy.deepcopy(assignment(editor._draft.graph))
     for text in ("no JSON", "[]", '{"type": "no-such-type"}', '{"title": "' + "x" * 4096 + '"}'):
@@ -356,6 +450,7 @@ def test_the_last_action_stays_and_the_limit_holds(editor, allowed):
     ("event", "arguments"),
     [
         ("change_action", ("tool-public", "search", False)),
+        ("choose_tool", ("tool-public",)),
         ("apply_constraints", ({"tool": "tool-public", "constraints": "{}"},)),
         ("remove_tool", ("tool-public",)),
     ],

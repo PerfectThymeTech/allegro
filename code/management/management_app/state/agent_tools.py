@@ -11,12 +11,14 @@ from reflex.istate.data import SessionData
 from reflex_base.registry import RegistrationContext
 
 from management_app.services import agent_tools, graph_view
-from management_app.services.configuration_validation import ACTION_LIMIT
+from management_app.services.configuration_validation import ACTION_LIMIT, TOOL_LIMIT
 from management_app.state.configuration_editor import ConfigurationEditorState as Editor
 from management_app.state.editor_draft import Document, EditorServices
 
 CHECKING = "Checking"
 ADD_BUTTON = "agent-tools-add"
+ADD_FILTER = "agent-tools-filter"
+PENDING = "agent-tools-pending"
 
 
 async def _read(session: SessionData, agent_id: str) -> tuple[Document, list[str]]:
@@ -39,6 +41,10 @@ class AgentToolsState(Editor):
     open_tool: str = ""
     action_message: str = ""
     constraints_error: str = ""
+    adding: bool = False
+    tool_filter: str = ""
+    # A chosen tool with several actions. It joins the draft with its first action.
+    pending_tool: str = ""
     # "<count>:<element>": the count moves the focus again to an element that had it before.
     focus: str = ""
     _blocked: Document = {}
@@ -93,12 +99,53 @@ class AgentToolsState(Editor):
         return rows if checked else [{**row, "state": CHECKING, "detail": ""} for row in rows]
 
     @rx.var(cache=False)
-    def other_tools(self) -> Document:
-        """Today's form for the configured tools that the agent doesn't have."""
-        agent = self.selected_assignment
-        return agent and {
-            **agent,
-            "tools": [tool for tool in agent["tools"] if not tool["assigned"]],
+    def add_refusal(self) -> str:
+        """Why the agent can't get another tool."""
+        used = sum(len(item["permittedActionNames"]) for item in self._assignments())
+        if used < ACTION_LIMIT:
+            return ""
+        return f"This agent reached the limit of {ACTION_LIMIT} tools and actions."
+
+    @rx.var(cache=False)
+    def offered_tools(self) -> list[Document]:
+        """The reviewed tools the agent doesn't have, each with why it can't be added."""
+        if not self.authorized or self._draft is None or not self.adding:
+            return []
+        draft = self._draft
+        assigned = {item["toolId"] for item in self._assignments()}
+        configured = {tool["toolId"] for tool in draft.graph["tools"]}
+        connections = {item["connectionId"] for item in draft.graph["mcpConnections"]}
+        words = self.tool_filter.casefold().split()
+        offered = []
+        for tool in draft.reviewed.tools:
+            identifier, connection, refusal = tool["toolId"], tool["mcpConnectionId"], ""
+            text = f"{tool['name']} {tool['description']}".casefold()
+            if identifier in assigned or not all(word in text for word in words):
+                continue
+            if connection is not None and connection not in connections:
+                name = draft.reviewed.connection(connection)["name"]
+                refusal = f"Add the connection {name} first."
+            elif identifier not in configured and len(configured) >= TOOL_LIMIT:
+                refusal = f"The configuration reached the limit of {TOOL_LIMIT} tools."
+            elif not draft.reviewed.actions(identifier):
+                refusal = "It has no reviewed action."
+            offered.append(
+                {
+                    "id": identifier,
+                    "name": tool["name"],
+                    "description": tool["description"],
+                    "refusal": refusal,
+                }
+            )
+        return offered
+
+    @rx.var(cache=False)
+    def pending(self) -> Document:
+        if not self.authorized or self._draft is None or not self.pending_tool:
+            return {"name": "", "actions": []}
+        return {
+            "name": self._draft.reviewed.tool(self.pending_tool)["name"],
+            "actions": self._draft.reviewed.actions(self.pending_tool),
         }
 
     def _assignments(self) -> list[Document]:
@@ -129,6 +176,53 @@ class AgentToolsState(Editor):
     @rx.event
     def close_tools(self) -> None:
         self._show("")
+        self._close_adding()
+
+    def _close_adding(self) -> None:
+        self.adding, self.tool_filter, self.pending_tool = False, "", ""
+
+    @rx.event
+    def toggle_adding(self) -> None:
+        opened = not self.adding and not self.pending_tool
+        self._close_adding()
+        self._show("")
+        self.adding = opened
+        self._focus(ADD_FILTER if opened else ADD_BUTTON)
+
+    @rx.event
+    def filter_tools(self, text: str) -> None:
+        self.tool_filter = text
+
+    @rx.event
+    def choose_tool(self, tool_id: str) -> None:
+        """Add a tool with a single action. Ask for the first action of another one."""
+        if not self._allowed():
+            return
+        if any(item["id"] == tool_id and item["refusal"] for item in self.offered_tools):
+            return
+        try:
+            actions = self._editing().reviewed.actions(tool_id)
+        except ValueError:
+            return
+        if len(actions) == 1:
+            self._add(tool_id, actions[0])
+        elif actions:
+            self._close_adding()
+            self.pending_tool = tool_id
+            self._focus(PENDING)
+
+    @rx.event
+    def choose_action(self, action: str, _permitted: bool) -> None:
+        if self._allowed() and self.pending_tool:
+            self._add(self.pending_tool, action)
+
+    def _add(self, tool_id: str, action: str) -> None:
+        draft, agent = self._editing(), self.selected_agent_id
+        self._capability_change(lambda: draft.assign_tool(agent, tool_id, action))
+        if any(item["toolId"] == tool_id for item in self._assignments()):
+            self._close_adding()
+            self._show(tool_id)
+            self._focus(f"agent-tool-{tool_id}")
 
     @rx.event
     def toggle_tool(self, tool_id: str) -> None:

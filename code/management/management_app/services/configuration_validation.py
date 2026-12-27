@@ -24,6 +24,8 @@ SNAPSHOT_LIMIT = 512 * 1024
 BATCH_LIMIT = 768 * 1024
 # The permitted actions of all tools of one agent.
 ACTION_LIMIT = 128
+# The configured tools of all agents, as `ConfigurationGraph` enforces it.
+TOOL_LIMIT = 256
 GRAPH_FIELDS = frozenset(
     {
         "schemaVersion",

@@ -190,7 +190,18 @@ def fixture_roles(value: str) -> list[str]:
 
 
 sessions = SessionStore(policy=policy)
-reviewed = ApprovedCapabilities.from_reviewed(capability_graph_document())
+catalog = capability_graph_document()
+catalog["tools"] += [
+    {**catalog["tools"][0], "toolId": "tool-remote", "name": "Remote"}
+    | {"mcpConnectionId": "connection-two"},
+    {**catalog["tools"][0], "toolId": "tool-records", "name": "Records", "mcpConnectionId": None},
+]
+catalog["mcpConnections"].append(
+    {**catalog["mcpConnections"][0], "connectionId": "connection-two", "name": "Second connection"}
+)
+reviewed = ApprovedCapabilities.from_reviewed(
+    catalog, direct_actions={"tool-records": [f"record-{number}" for number in range(128)]}
+)
 identity = IdentityService(
     policy=policy, verifier=TokenVerifier(policy=policy, keys=FixtureKeys()), sessions=sessions
 )

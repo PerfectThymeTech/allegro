@@ -15,7 +15,7 @@ implement: in-progress
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
-updated: 2026-12-26
+updated: 2026-12-27
 ---
 
 # Gate ledger: 165-studio-tools-tab
@@ -91,3 +91,4 @@ as a person's answer or approval.
 - 2026-12-26 — T001 done: the 11 tests of the state pass, among them the comparison with the runtime policy; the management quick tier passes, the backend half still runs; scope unchanged against 8739f7a8
 - 2026-12-26 — T002 done: the 9 contract cases, the composition tests and the management quick tier pass; the complete quick command passed for T001 with 1654 backend tests and takes over 8 minutes for the backend, which this feature does not touch, so later tasks run its management half; scope unchanged
 - 2026-12-26 — T003 and T004 done and committed together, because both change the same three files: the 42 browser tests of the Studio page and its inspector, the unit tests of the tab and the draft, and the management quick tier pass; the browser showed that Reflex wraps the draft in proxies the models refuse, so the tab reads a copy and a unit test covers it; scope unchanged
+- 2026-12-27 — T005 done: the unit tests, the 44 browser tests of the Studio page and its inspector (43 in one run, the last one after its fix) and the management quick tier pass; its new test found that the question for several actions never got the focus, which is fixed; scope unchanged

@@ -334,7 +334,7 @@ def test_an_open_tool_refuses_the_last_action_and_invalid_constraints(studio: Pa
     tool_button(studio).click()
     action = tools.get_by_role("checkbox", name="lookup", exact=True)
     action.click()
-    expect(tools.get_by_role("alert").filter(has_text="Remove the tool instead")).to_be_visible()
+    expect(tools.get_by_role("status").filter(has_text="Remove the tool instead")).to_be_visible()
     expect(action).to_be_checked()
     expect(tools.get_by_text("Each call checks its input")).to_be_visible()
     limits = tools.get_by_label("Input constraints", exact=True)
@@ -354,6 +354,70 @@ def test_an_open_tool_refuses_the_last_action_and_invalid_constraints(studio: Pa
     tool_button(studio).click()
     tools.get_by_role("button", name="Remove from agent", exact=True).click()
     expect(tool_rows(studio)).to_have_count(0)
+
+
+def test_adding_a_reviewed_tool_opens_its_row(studio: Page):
+    node(studio, "a-agent-alpha").click()
+    tools = open_tab(studio, "Tools")
+    add = tools.get_by_role("button", name="Add a reviewed tool", exact=True)
+    offered = tools.get_by_role("list", name="Reviewed tools").get_by_role("listitem")
+    tool_button(studio).click()
+    tools.get_by_role("button", name="Remove from agent", exact=True).click()
+    expect(tool_rows(studio)).to_have_count(0)
+    expect(add).to_be_focused()
+
+    add.click()
+    find = tools.get_by_label("Filter tools", exact=True)
+    expect(find).to_be_focused()
+    expect(offered).to_have_count(3)
+    find.fill("remote")
+    expect(offered).to_have_count(1)
+    remote = offered.get_by_role("button", name="Remote")
+    expect(remote).to_have_attribute("aria-disabled", "true")
+    expect(remote).to_contain_text("Add the connection Second connection first.")
+    remote.dispatch_event("click")
+    find.fill("lookup")
+    # A single action needs no question.
+    offered.get_by_role("button", name=re.compile("^Public lookup")).click()
+    expect(tool_button(studio)).to_be_focused()
+    expect(tool_button(studio)).to_have_attribute("aria-expanded", "true")
+    expect(tools.get_by_role("checkbox", name="lookup", exact=True)).to_be_checked()
+    expect(tool_rows(studio)).to_have_count(1)
+
+    # Several actions: the editor chooses, and another selection drops the question.
+    question = tools.get_by_role("group", name="Records", exact=True)
+    for agent in ("alpha", "third"):
+        node(studio, f"a-agent-{agent}").click()
+        expect(question).to_have_count(0)
+        add.click()
+        offered.get_by_role("button", name="Records").click()
+        expect(question).to_be_focused()
+    question.get_by_role("checkbox", name="record-1", exact=True).click()
+    expect(tool_rows(studio)).to_have_count(1)
+    expect(tools.get_by_role("checkbox", name="record-1", exact=True)).to_be_checked()
+    expect(tools.get_by_role("checkbox", name="record-2", exact=True)).not_to_be_checked()
+
+
+def test_a_full_agent_says_why_it_gets_no_other_tool(browser: Browser, inspector_host):
+    graph = tool_agent(
+        "Full",
+        toolId="tool-records",
+        permittedActionNames=[f"record-{number}" for number in range(128)],
+    )
+    records = {**graph["tools"][0], "toolId": "tool-records", "name": "Records"}
+    graph["tools"].append(records | {"mcpConnectionId": None})
+    publish_graph(inspector_host, graph, EDITOR)
+    context, page = signed_in(browser, inspector_host, user=EDITOR, target="/studio")
+    try:
+        page.set_viewport_size({"width": 1440, "height": 900})
+        node(page, "a-agent-full").click()
+        tools = open_tab(page, "Tools")
+        expect(tools.get_by_role("button", name="Add a reviewed tool")).to_be_disabled()
+        expect(tools.get_by_role("group", name="Add", exact=True)).to_have_accessible_description(
+            "This agent reached the limit of 128 tools and actions."
+        )
+    finally:
+        context.close()
 
 
 def set_history_fault(host: dict, agent_id: str, read: str = "revisions", **fault) -> None:
