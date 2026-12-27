@@ -694,6 +694,9 @@ def test_management_pytest_summary_excludes_parameter_ids_and_failure_text(gener
         "    check()\n"
         "def test_unknown():\n"
         "    raise type('PrivateValue', (Exception,), {})(value)\n"
+        "def test_moved(monkeypatch, tmp_path):\n"
+        "    monkeypatch.chdir(tmp_path)\n"
+        "    assert False\n"
     )
     subprocess.run(["git", "add", "code/management/tests"], cwd=ci.ROOT, check=True)
     monkeypatch.setenv("SYNTHETIC_SETTING", "registry=https://" + "feedproxy" + ".example.invalid")
@@ -739,6 +742,13 @@ def test_management_pytest_summary_excludes_parameter_ids_and_failure_text(gener
             "line": 8,
         },
         {"path": path, "function": "test_unknown", "outcome": "failed", "line": 10},
+        {
+            "path": path,
+            "function": "test_moved",
+            "outcome": "failed",
+            "exception": "AssertionError",
+            "line": 13,
+        },
     ]
 
 
