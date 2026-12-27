@@ -53,6 +53,16 @@ def test_test_route_shows_the_lab_only_in_v2(name):
         assert not any(marker in rendered for marker in hidden)
 
 
+def test_only_v2_reads_the_preferences_in_the_head():
+    from management_app.frontend_export import export_editor
+    from management_app.management_app import create_app
+    from management_app.page_registry import LEGACY, V2
+
+    for registry, scripts in ((LEGACY, 0), (V2, 1)):
+        head = create_app(editor=export_editor(), registry=registry).head_components
+        assert sum("caller-time-zone" in str(item) for item in head) == scripts
+
+
 def test_lab_guards_the_entire_workspace_and_keeps_the_composer_before_the_tabs():
     from management_app.pages.test_console import TEXT_RETENTION_NOTICE
     from management_app.pages.test_lab import lab_content

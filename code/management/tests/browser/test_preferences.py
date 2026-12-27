@@ -1,0 +1,226 @@
+"""Theme, time zone and density in the v2 account menu, and what they change on the pages."""
+
+from collections.abc import Iterator
+from contextlib import contextmanager
+
+import pytest
+from playwright.sync_api import Browser, Locator, Page, expect
+
+from tests.browser.test_frame import DISPLAY
+from tests.browser.test_releases import check_axe
+from tests.browser.test_theme import SWITCH, expect_theme, tab_to
+
+pytestmark = pytest.mark.browser
+
+DENIED = """Object.defineProperty(window, "localStorage", {
+    configurable: true, get() { throw new DOMException("denied", "SecurityError"); }
+});"""
+FULL = """Storage.prototype.setItem = () => {
+    throw new DOMException("full", "QuotaExceededError");
+};"""
+# The choices on `<html>` after parsing, before the page's own scripts run.
+FIRST_PAINT = """document.addEventListener("readystatechange", () => {
+    if (document.readyState === "interactive")
+        window.__first = {...document.documentElement.dataset,
+                          theme: document.documentElement.className};
+});"""
+
+
+@pytest.fixture(scope="module")
+def host(editor_host_factory):
+    from tests.conftest import configuration_graph_document
+
+    with editor_host_factory(
+        graph=configuration_graph_document(),
+        identities=("frame-one",),
+        mode="local",
+        shell_v2=DISPLAY,
+    ) as host:
+        yield host
+
+
+@contextmanager
+def console(
+    browser: Browser,
+    host: dict,
+    route: str = "/conversations",
+    *,
+    stored: dict[str, str] | None = None,
+    script: str = "",
+    **options,
+) -> Iterator[Page]:
+    entries = [{"name": name, "value": value} for name, value in (stored or {}).items()]
+    with browser.new_context(
+        **{"timezone_id": "Europe/Stockholm", "color_scheme": "light", **options},
+        ignore_https_errors=True,
+        storage_state={"cookies": [], "origins": [{"origin": host["ui"], "localStorage": entries}]},
+    ) as context:
+        if script:
+            context.add_init_script(script)
+        query = {"roles": "editor+tester", "target": route}
+        login = host["management"] + "/_test/login/frame-one"
+        assert context.request.get(login, params=query).ok
+        page = context.new_page()
+        page.goto(host["ui"] + route, wait_until="networkidle")
+        yield page
+
+
+def choice(page: Page, group: str, name: str) -> Locator:
+    return page.get_by_role("group", name=group, exact=True).get_by_role(
+        "menuitemradio", name=name
+    )
+
+
+def open_menu(page: Page) -> None:
+    page.get_by_role("button", name="Account menu").press("Enter")
+    expect(page.get_by_role("menu")).to_be_visible()
+
+
+def expect_choices(page: Page, theme: str, zone: str, density: str) -> None:
+    open_menu(page)
+    for group, name in (("Theme", theme), ("Time zone", zone), ("Density", density)):
+        expect(choice(page, group, name)).to_be_checked()
+        expect(page.get_by_role("group", name=group).get_by_role("menuitemradio", checked=True))\
+            .to_have_count(1)
+    page.keyboard.press("Escape")
+
+
+def find_zone(page: Page, text: str) -> Locator:
+    """Open the zone list from the open menu and search it."""
+    choice(page, "Time zone", "Choose from list").press("Enter")
+    dialog = page.get_by_role("dialog", name="Time zone")
+    expect(dialog.get_by_role("combobox", name="Search")).to_be_focused()
+    page.keyboard.type(text)
+    return dialog
+
+
+def test_choices_survive_a_reload_and_never_reach_the_server(browser: Browser, host):
+    sent: list[str] = []
+    with console(browser, host, script=FIRST_PAINT) as page:
+        page.on("request", lambda item: sent.append(f"{item.url} {item.post_data} {item.headers}"))
+        page.on(
+            "websocket",
+            lambda socket: socket.on("framesent", lambda payload: sent.append(str(payload))),
+        )
+        page.reload(wait_until="networkidle")
+        expect_choices(page, "Match system", "Browser", "Comfortable")
+        search = page.get_by_role("textbox", name="Search agent, tool or id")
+        search.fill("not sent yet")
+        open_menu(page)
+        choice(page, "Theme", "Dark").click()
+        expect_theme(page, "dark")
+        choice(page, "Density", "Compact").click()
+        expect(page.locator("html")).to_have_attribute("data-density", "compact")
+        find_zone(page, "kolk")
+        page.keyboard.press("Enter")
+        expect(page.locator("html")).to_have_attribute("data-time-zone", "Asia/Kolkata")
+        expect(search).to_have_value("not sent yet")
+
+        page.reload(wait_until="networkidle")
+        first = page.evaluate("window.__first")
+        assert (first["timeZone"], first["density"]) == ("Asia/Kolkata", "compact")
+        assert "dark" in first["theme"].split()
+        expect_choices(page, "Dark", "Asia/Kolkata", "Compact")
+        assert any("/_event" in item for item in sent)
+        assert not [item for item in sent if "Kolkata" in item]
+
+
+def test_a_damaged_entry_falls_back_alone(browser: Browser, host):
+    stored = {
+        "theme": "purple rain",
+        "last_compiled_theme": "system",
+        "caller-time-zone": "Mars/Base",
+        "caller-density": "compact",
+    }
+    with console(browser, host, stored=stored, script=FIRST_PAINT, color_scheme="dark") as page:
+        assert "timeZone" not in page.evaluate("window.__first")
+        assert page.evaluate("window.__first.theme.split(' ').includes('dark')")
+        expect_choices(page, "Match system", "Browser", "Compact")
+
+
+@pytest.mark.parametrize("script", [DENIED, FULL], ids=["denied", "full"])
+def test_without_usable_storage_a_choice_lasts_until_the_reload(browser: Browser, host, script):
+    stored = {
+        "theme": "dark",
+        "last_compiled_theme": "system",
+        "caller-time-zone": "UTC",
+        "caller-density": "compact",
+    }
+    # A full storage can still be read; a denied one can't.
+    before = (
+        ("Dark", "UTC", "Compact") if script == FULL else ("Match system", "Browser", "Comfortable")
+    )
+    with console(browser, host, stored=stored, script=script) as page:
+        expect_choices(page, *before)
+        open_menu(page)
+        for group, name in (("Theme", "Light"), ("Time zone", "Browser"), ("Density", "Comfort")):
+            choice(page, group, name).click()
+        page.keyboard.press("Escape")
+        expect_theme(page, "light")
+        expect_choices(page, "Light", "Browser", "Comfortable")
+        page.reload(wait_until="networkidle")
+        expect_choices(page, *before)
+
+
+def test_the_menu_follows_the_system_and_the_top_bar_button(browser: Browser, host):
+    with console(browser, host) as page:
+        page.emulate_media(color_scheme="dark")
+        expect_theme(page, "dark")
+        page.get_by_role("button", name=SWITCH["dark"]).click()
+        expect_theme(page, "light")
+        expect_choices(page, "Light", "Browser", "Comfortable")
+        open_menu(page)
+        choice(page, "Theme", "Match system").click()
+        expect_theme(page, "dark")
+
+
+@pytest.mark.parametrize("theme", ["light", "dark"])
+def test_keyboard_journey_through_the_three_choices(browser: Browser, host, theme):
+    with console(browser, host, "/", viewport={"width": 320, "height": 480}) as page:
+        page.keyboard.press("Tab")
+        menu = page.get_by_role("button", name="Menu", exact=True)
+        tab_to(page, menu)
+        page.keyboard.press("Enter")
+        account = page.get_by_role("button", name="Account menu")
+        tab_to(page, account, limit=60)
+        page.keyboard.press("Enter")
+        focused = page.locator("[role^=menuitem]:focus")
+
+        def pick(group: str, name: str) -> None:
+            target = choice(page, group, name)
+            for _ in range(12):
+                if target.evaluate("element => element === document.activeElement"):
+                    break
+                current = focused.inner_text()
+                page.keyboard.press("ArrowDown")
+                expect(focused).not_to_have_text(current)
+            expect(target).to_be_in_viewport(ratio=1)
+            page.keyboard.press("Enter")
+
+        expect(focused).to_have_text("Light")
+        pick("Theme", theme.capitalize())
+        expect_theme(page, theme)
+        expect(focused).to_be_checked()
+        check_axe(page, "[role=menu]")
+        pick("Density", "Compact")
+        expect(focused).to_be_checked()
+        page.keyboard.press("Home")
+        expect(focused).to_have_text("Light")
+
+        pick("Time zone", "Choose from list")
+        dialog = page.get_by_role("dialog", name="Time zone")
+        search = dialog.get_by_role("combobox", name="Search")
+        expect(search).to_be_focused()
+        page.keyboard.type("nowhere")
+        expect(dialog.get_by_role("status")).to_have_text("No matching time zone")
+        check_axe(page, "[role=dialog]")
+        search.fill("")
+        page.keyboard.type("new york")
+        expect(dialog.get_by_role("status")).to_have_text("1 time zone")
+        expect(dialog.get_by_role("option", selected=True)).to_have_text("America/New York")
+        check_axe(page, "[role=dialog]")
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        page.keyboard.press("Enter")
+        expect(dialog).to_have_count(0)
+        expect(account).to_be_focused()
+        expect_choices(page, theme.capitalize(), "America/New York", "Compact")

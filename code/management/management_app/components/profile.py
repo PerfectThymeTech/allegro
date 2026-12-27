@@ -1,16 +1,19 @@
 """Sidebar account menu and legacy top-bar profile controls.
 
 The profile shows the display name, sign-in account and management roles from `/auth/session`,
-read-only. User Settings has no controls in this release.
+read-only. The v2 menu also changes the choices of `preferences.py`; the legacy User Settings has
+no controls.
 """
 
 from typing import cast
 
 import reflex as rx
+from reflex_base.constants import Dirs
 from reflex_base.utils.imports import ImportDict, ImportVar
 
 from management_app.components.frame import SessionText, SignOut
 from management_app.components.icons import icon
+from management_app.components.preferences import PREFERENCE_CODE, ZONE_LIST_CODE
 from management_app.theme import var
 
 ACCOUNT_CODE = r"""
@@ -18,12 +21,40 @@ function CallerAccount({children}) {
     const session = useCallerSession();
     const trigger = useRef(null);
     const [profile, setProfile] = useState(false);
+    const [zones, setZones] = useState(false);
+    const {rawColorMode, setColorMode} = useContext(ColorModeContext);
+    const zone = useCallerPreference("timeZone");
+    const density = useCallerPreference("density");
     if (!session) return null;
     const words = session.displayName.trim().split(/\s+/);
     const initials = (words.length > 1 ? [words[0], words.at(-1)] : words)
         .map(word => Array.from(word)[0]).join("").toUpperCase();
-    const [more, fields] = children;
-    return createElement(AccountDialog.Root, {open: profile, onOpenChange: setProfile},
+    const [more, fields, search] = children;
+    const refocus = event => {
+        event.preventDefault();
+        trigger.current?.focus();
+    };
+    const listed = !["default", "UTC"].includes(zone);
+    const group = (name, value, choices) => createElement(AccountMenu.RadioGroup, {
+        value, "aria-label": name
+    },
+        createElement(AccountMenu.Label, {
+            "aria-hidden": true, style: {color: "var(--fg-muted)"}
+        }, name),
+        choices.map(([value, label, choose]) => createElement(AccountMenu.RadioItem, {
+            key: value, value,
+            style: {height: "auto", minHeight: "var(--space-6)", overflowWrap: "anywhere"},
+            // Without a choice of its own, the entry closes the menu and opens the list.
+            onSelect: choose ? event => { event.preventDefault(); choose(); }
+                : () => setZones(true)
+        }, label)));
+    const choose = (name, value) => () => window.__callerChoose(name, value);
+    const theme = value => () => {
+        window.__callerChoose("theme", value);
+        setColorMode(value);
+    };
+    return createElement(Fragment, null,
+      createElement(AccountDialog.Root, {open: profile, onOpenChange: setProfile},
         createElement(AccountMenu.Root, null,
             createElement(AccountMenu.Trigger, null,
                 createElement("button", {
@@ -41,17 +72,44 @@ function CallerAccount({children}) {
                             "allegro-size-sm allegro-icon-button", "aria-hidden": true
                     }, more))),
             createElement(AccountMenu.Content, {align: "end", loop: true,
-                onCloseAutoFocus: event => { if (profile) event.preventDefault(); }
+                maxWidth: "min(320px, calc(100vw - 24px))",
+                onCloseAutoFocus: event => { if (profile || zones) event.preventDefault(); }
             },
+                group("Theme", rawColorMode, [
+                    ["light", "Light", theme("light")],
+                    ["dark", "Dark", theme("dark")],
+                    ["system", "Match system", theme("system")]]),
+                createElement(AccountMenu.Separator),
+                group("Time zone", zone, [
+                    ["default", `Browser (${callerZoneName("default")})`, choose("timeZone", "")],
+                    ["UTC", "UTC", choose("timeZone", "UTC")],
+                    [listed ? zone : "list",
+                        "Choose from list" + (listed ? ` (${callerZoneName(zone)})` : "")]]),
+                createElement(AccountMenu.Separator),
+                group("Density", density, [
+                    ["default", "Comfortable", choose("density", "")],
+                    ["compact", "Compact", choose("density", "compact")]]),
+                createElement(AccountMenu.Separator),
                 createElement(AccountMenu.Item, {onSelect: () => setProfile(true)}, "Profile"),
                 createElement(AccountMenu.Item, {onSelect: callerSignOut}, "Sign out"))),
         createElement(AccountDialog.Content, {
             maxWidth: "420px", "aria-describedby": undefined,
-            onCloseAutoFocus: event => {
-                event.preventDefault();
-                trigger.current?.focus();
-            }
-        }, fields));
+            onCloseAutoFocus: refocus
+        }, fields)),
+      createElement(AccountDialog.Root, {open: zones, onOpenChange: setZones},
+        createElement(AccountDialog.Content, {
+            className: "caller-palette", align: "start", maxWidth: "420px",
+            "aria-describedby": undefined, onCloseAutoFocus: refocus
+        },
+            createElement(AccountDialog.Title, {
+                size: "3", mb: "0", style: {padding: "14px 16px 0"}
+            }, "Time zone"),
+            createElement(CallerZoneList, {
+                chosen: callerZone(zone), onChoose: value => {
+                    choose("timeZone", value)();
+                    setZones(false);
+                }
+            }, search))));
 }
 """
 
@@ -61,7 +119,17 @@ class _Account(rx.Component):
 
     def add_imports(self) -> ImportDict:
         return {
-            "react": [ImportVar(tag="useRef")],
+            "react": [
+                ImportVar(tag=name)
+                for name in (
+                    "Fragment",
+                    "useContext",
+                    "useEffect",
+                    "useRef",
+                    "useSyncExternalStore",
+                )
+            ],
+            f"$/{Dirs.CONTEXTS_PATH}": [ImportVar(tag="ColorModeContext")],
             "@radix-ui/themes": [
                 ImportVar(tag="DropdownMenu", alias="AccountMenu", install=False),
                 ImportVar(tag="Dialog", alias="AccountDialog", install=False),
@@ -69,7 +137,7 @@ class _Account(rx.Component):
         }
 
     def add_custom_code(self) -> list[str]:
-        return [ACCOUNT_CODE]
+        return [PREFERENCE_CODE, ZONE_LIST_CODE, ACCOUNT_CODE]
 
 
 def _row(label: str, field: str, test_id: str, separator: str = ", ") -> rx.Component:
@@ -109,7 +177,7 @@ def _profile(title: str, separator: str) -> rx.Component:
 
 
 def account_card() -> rx.Component:
-    return _Account.create(icon("i-more", size=14), _profile("Profile", " · "))
+    return _Account.create(icon("i-more", size=14), _profile("Profile", " · "), icon("i-search", size=14))
 
 
 def profile_menu() -> rx.Component:
