@@ -12,7 +12,7 @@ prove them and change no code.
 
 **Independent test**: The two tests of T001.
 
-- [ ] T001 [US1] Reproduce `FR-012` with `code/management/tests/browser/test_studio.py::test_the_focused_button_and_all_cards_stay_clear_of_the_toolbar_and_the_minimap`; expected failure: the Collapse button has the focus behind the minimap and the canvas does not move; fix task T002
+- [X] T001 [US1] Reproduce `FR-012` with `code/management/tests/browser/test_studio.py::test_the_focused_button_and_all_cards_stay_clear_of_the_toolbar_and_the_minimap`; expected failure: the Collapse button has the focus behind the minimap and the canvas does not move; fix task T002
   This test covers FR-001 and FR-002. FR-003 has `code/management/tests/unit/test_handover_rows.py::test_only_the_confirmed_row_goes_when_a_handover_and_a_connection_share_an_id` (SC-001).
   Check: with only the application files of the fix taken out, both tests fail; show the wrong fit and the wrong removal separately if a test stops before it reaches them.
 - [ ] T002 [US1] Fix `FR-012` in `code/management/management_app/components/studio_view.py`, `code/management/management_app/components/studio.py` and `code/management/management_app/pages/studio_inspector/handovers.py`; rerun `code/management/tests/browser/test_studio.py::test_the_focused_button_and_all_cards_stay_clear_of_the_toolbar_and_the_minimap`

@@ -11,7 +11,7 @@ analyze_passes: 1
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: pending
+implement: in-progress
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -51,3 +51,5 @@ as a person's answer or approval.
 - 2026-12-27 — tasks created: T001 the tests that fail without the fix, T002 the fix. Both stay open until the approval.
 - 2026-12-27 — analyze passed after 1 pass(es) at 5f0271f9: no findings; FR-001 to FR-003 and SC-001 are covered by T001 and T002. Waiting for approval (Q1).
 - 2026-12-27 — approved for implementation by the account of @marvinbuss, Q1: A at https://github.com/PerfectThymeTech/allegro/pull/438#issuecomment-8117125685: spec, plan and tasks at 5f0271f9, including the visual agent decision. Decided by Copilot under the standing instruction https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685 and posted from the account of @marvinbuss, as principle XI allows since version 8.1.0. Not a personal decision of @marvinbuss. Merging is not covered. The same reply accepts showing the wrong fit and the wrong removal in scratch copies.
+- 2026-12-27 — scope compared before T001 and T002: issue #415 is unchanged since it was specified, spec, plan and tasks equal the design approved at 5f0271f9, and the diff to origin/main at 7f6e6833 outside this directory is the same six files the plan names. No impact was added, so the standard track and all its evidence stay. No checklist gained an open item.
+- 2026-12-27 — T001 done: the tests are byte-identical to those that failed at 038eb6e; the reproduction and the two results from scratch copies are recorded above and were accepted with the approval
