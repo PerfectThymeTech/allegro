@@ -107,6 +107,7 @@ def test_the_first_save_creates_the_dataset_with_the_turns_and_entries_only(page
     async def scenario():
         state = await page.opened("I lost\nmy card.", "Yes, please.")
         assert state.last_agent == "Cards" and state.form["agent"] == ""
+        page.fill(channel="voice")
         await page.save()
         found = await page.service.read(COLLEAGUE, "dataset", TEST_LAB_SAVES)
         assert found.content == NEW_DATASET | {"cases": [SAVED]}

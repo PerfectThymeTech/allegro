@@ -189,7 +189,8 @@ class SaveCaseState(CaseForm, rx.State):
             "turns": lines,
             "dataset": TEST_LAB_SAVES,
         }
-        self.edits = dict.fromkeys(self.form, 0)
+        # Only text cases are saved from here.
+        self.edits = dict.fromkeys(self.form.keys() - {"channel"}, 0)
         self.loading = True
         return SaveCaseState.read
 

@@ -183,10 +183,18 @@ def test_spoken_turns_are_taken_as_understood(voice_clock):
     page.evaluate("words('user', 'I lost', 100, 300); words('user', ' my card', 300, 500)")
     page.clock.run_for(2000)
     # Nobody answered in between, so this is still the same turn of the conversation.
-    page.evaluate("words('user', 'Lock it', 2500, 2900); words('assistant', 'Done', 3000, 3300)")
+    page.evaluate("words('user', 'Lock it', 2500, 2900)")
+    name_last = """name => {
+        const said = document.querySelectorAll('#test-messages article[data-turn="assistant"]');
+        said[said.length - 1].label = name;
+    }"""
+    page.evaluate(name_last, "Greeter")
+    assert page.evaluate("labCase(lab).agent") == ""
+    page.evaluate("words('assistant', 'Done', 3000, 3300)")
+    page.evaluate(name_last, "Cards")
     expect(button).to_be_enabled()
     expect(reason).to_be_hidden()
-    assert page.evaluate("labCase(lab)") == {"turns": ["I lost my card", "Lock it"], "agent": ""}
+    assert page.evaluate("labCase(lab)") == {"turns": ["I lost my card Lock it"], "agent": "Cards"}
     page.evaluate("lab.purge()")
     expect(button).to_be_disabled()
     expect(reason).to_be_visible()

@@ -1,13 +1,16 @@
 """Browser-only reading of the Test Lab conversation for the dialog that saves a test case."""
 
 SAVE_CASE_CODE = r"""
-// The caller's words in every turn, and who answered last. Replies stay in the browser.
+// The caller's words, one text for each turn, and who answered last. Replies stay in the browser.
 const labCase = engine => {
+    const {turns} = engine.turns;
     const answers = engine.element("messages")?.querySelectorAll('article[data-turn="assistant"]');
-    const agent = answers?.[answers.length - 1]?.label;
+    // The greeting is no answer.
+    const agent = turns.some(turn => turn.reply || turn.replied) &&
+        answers?.[answers.length - 1]?.label;
     return {
-        turns: engine.turns.turns.flatMap(turn => turn.messages)
-            .map(message => message.querySelector("[data-speaker]").textContent),
+        turns: turns.map(turn => turn.messages.map(
+            message => message.querySelector("[data-speaker]").textContent).join(" ")),
         agent: !agent || agent === "Agent" ? "" : agent
     };
 };
