@@ -21,10 +21,12 @@ from management_app.adapters.evaluation_run_store import (
     MESSAGES,
     OPEN_LONG_RUNS,
     OPEN_NUMBERS,
+    OPEN_SINGLE_RUN,
     RESULTS,
     REVISION_RUN,
     RUN_RESULTS,
     RUNS,
+    SINGLE_RUN,
     UNJUDGED,
     UNSETTLED,
     UNSETTLED_TRIES,
@@ -291,6 +293,14 @@ class BlobsDouble:
                 yield blob
 
 
+def _quality(run: dict[str, Any]) -> bool:
+    return "quality" in run or run.get("purpose") == "quality"
+
+
+def _marked(run: dict[str, Any]) -> bool:
+    return "quality" in run or "purpose" in run
+
+
 @dataclass
 class RecordsDouble(_Double):
     """`evaluation-records`: runs share one bucket, and the answers of a run have their own."""
@@ -347,19 +357,19 @@ class RecordsDouble(_Double):
                 if ("judges" in row or "callers" in row) and "judgedAt" not in row
             )
         elif query == CALLER_RUNS:
-            own = [row["number"] for row in runs if "callers" in row and "quality" not in row]
+            own = [row["number"] for row in runs if "callers" in row and not _marked(row)]
             found = sorted(own, reverse=True)[:2]
         elif query == OPEN_LONG_RUNS:
             found = sorted(
                 row["number"]
                 for row in runs
-                if row["endedAt"] is None and ("callers" in row or "quality" in row)
+                if row["endedAt"] is None and ("callers" in row or _quality(row))
             )
         elif query in {DRAFT_RUN, REVISION_RUN}:
             found = sorted(
                 row["number"]
                 for row in runs
-                if "quality" in row
+                if _quality(row)
                 and (
                     row["revisionId"] == values["@revision"]
                     if query == REVISION_RUN
@@ -370,11 +380,25 @@ class RecordsDouble(_Double):
             found = sorted(
                 row["number"]
                 for row in runs
-                if "quality" in row
+                if _quality(row)
                 and row["state"] == "finished"
                 and values["@dataset"] in {dataset["id"] for dataset in row["datasets"]}
                 and ("draft" not in row or row["startedBy"] == values["@reader"])
             )[-1:]
+        elif query in {SINGLE_RUN, OPEN_SINGLE_RUN}:
+            wanted = [values.get(f"@{name}") for name in ("dataset", "version", "case")]
+            found = [
+                row["number"]
+                for row in runs
+                if row.get("purpose") == "single"
+                and row["startedBy"] == values["@starter"]
+                and (
+                    row["endedAt"] is None
+                    if query == OPEN_SINGLE_RUN
+                    else [row["items"][0][name] for name in ("datasetId", "datasetVersion", "case")]
+                    == wanted
+                )
+            ][-1:]
         elif query == LAST_TRY:
             tries = [
                 row["number"]

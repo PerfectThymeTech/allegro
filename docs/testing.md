@@ -46,6 +46,14 @@ replace required CI, security checks, independent review or human acceptance.
 
   `uv run --directory code/management --no-sync python -m pytest -q tests/integration/test_quality_runs.py`
 
+- **[Runs with a single case](../code/management/tests/integration/test_single_runs.py)** — the answer of
+  the Quality page stays the same after a single run with the opposite result. Also a draft and the live
+  version, two starts at the same time, another person's draft, a changed dataset, draft or live version,
+  and no text in logs. What the dialog says has its own
+  [table](../code/management/tests/unit/test_single_run_state.py).
+
+  `uv run --directory code/management --no-sync python -m pytest -q tests/integration/test_single_runs.py tests/unit/test_single_run_state.py`
+
 - **[Quality result before publishing](../code/management/tests/integration/test_quality_gate.py)** — one
   table with every answer of the page against a publish that needs a passed result: only "passed" goes
   live. Also a draft that changed after its run, a publish without a draft, a result that can't be
@@ -642,7 +650,7 @@ responses and page-view telemetry. Neither suite is evidence of a live rollout.
 | `test_studio_inspector.py` | Inspector of the Agent Studio: header, tabs and history of agents and communities, adding and removing handovers with their list, dialog and focus, input kept across tabs, how often typing sends an edit, **Try in Test Lab** with and without the tester role, **Copy** with exact line endings, and one keyboard journey in both themes and in the narrow drawer, through the prompt stack, its preview and the standard system bar to Channels and back |
 | `test_test_page.py` | Text and voice console on `/test`, leaving during a test, role checks |
 | `test_test_lab.py`, `test_test_lab_replay.py`, `test_test_console_formatting.py` | [Test Lab page of Console v2](#test-lab-verification), its replay and comparison, published console controls, safe formatting, announcements and cleanup |
-| `test_datasets.py` | Datasets page of the v2 console: a linked dataset after sign-in, a read-only tester, and an editor's keyboard journey through adding a case, a conflict, removing a case, the Coverage card and an older version. Another one downloads the template and imports a file: too large, nearly 1 MB with a bad line, a conflict and one saved version. A third one adds two audio clips after a refused file, plays both and jumps. All three run in both themes and at 320 px |
+| `test_datasets.py` | Datasets page of the v2 console: a linked dataset after sign-in, a read-only tester, and an editor's keyboard journey through adding a case, a conflict, removing a case, the Coverage card and an older version. Another one downloads the template and imports a file: too large, nearly 1 MB with a bad line, a conflict and one saved version. A third one adds two audio clips after a refused file, plays both and jumps. A fourth one runs a single case, closes the dialog while the run goes on, reads the failed result and retries after an error. All four run in both themes and at 320 px |
 | `test_save_case.py` | Saving test cases: one keyboard journey in both themes and at 320 px, from a test session that goes on while its dialog is open to the case on the Datasets page, and from a recorded conversation to a second case in the same dataset; neither button for a tester or without the evaluation setting; turns that were spoken; and none of the text in the logs. `tests/unit/test_save_case.py` covers the save itself: first saves and changes at the same time, unclear answers and refusals |
 | `test_turn_judging.py` | Judging a turn: one keyboard journey in both themes and at 320 px, with no fitting judge, a pass, a fail and an error with **Retry**, another turn and back, a turn without an answer, and nothing left after a new session or a reload; no section for a tester or without the evaluation setting. `tests/integration/test_turn_judging.py` covers which judges are asked, the limits and refused requests |
 | `test_status_page.py` | Browser-local Status timestamps, changed and missing history, runtime down, loading and Retry |

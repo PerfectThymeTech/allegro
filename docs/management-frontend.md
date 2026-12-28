@@ -149,6 +149,33 @@ the dataset is added when there is a newer one. If the result can't be read, the
 the dataset still opens. Releases, the Overview and Datasets get their answer from
 `services/quality_result.py`, as the Quality page does; none of them counts again.
 
+#### Run one case
+
+An editor checks one text case without running everything. `components/single_run.py` shows the button
+and the dialog, and `state/single_run.py` holds them. The dialog is the one that shows failed
+conversations (`components/run_view.py`). The run itself is in the [evaluation
+module](architecture.md#evaluation-module).
+
+- **Run this case** is in the row of each text case. Testers, audio cases and older versions don't have
+  it, and it needs the [evaluation setting](configuration-guide.md#evaluation-storage).
+- The dialog starts with the editor's draft each time it opens, and the live version can be chosen.
+  Without a draft it names the live version.
+- It shows the run that goes on or the person's last single run of this case, with its target and time.
+  The case row shows nothing, so nobody takes it for the last result of the dataset.
+- Closing the dialog doesn't stop the run. **Cancel run** does, after a question.
+
+| Answer | When | Button |
+| --- | --- | --- |
+| Passed or Failed | the judges that can block a release have decided | **Run again** |
+| No verdict | no judge that can block a release applies to the case | **Run again** |
+| Scoring goes on, or Cancelled | the judges aren't done, or the run was cancelled | **Run again** |
+| Error or Stopped | the conversation broke off, a judge gave no result, or another version went live | **Retry** |
+
+An error never counts as passed or failed. If the dataset, the draft or the live version has changed
+since the dialog opened, nothing starts, and the dialog says which one it was.
+
+#### Import text cases
+
 The import of text cases has three files of its own. `components/datasets_import.py` shows the
 button and the dialog and sends the file, `state/datasets_import.py` collects and saves it, and
 `services/evaluation_import.py` checks it with the rules of saving and knows nothing about the page.

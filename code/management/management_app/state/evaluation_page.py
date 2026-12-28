@@ -8,6 +8,7 @@ from fastapi import FastAPI, HTTPException, Request
 from reflex_base.registry import RegistrationContext
 
 from management_app.models.evaluation import ITEM_LIMITS, EvaluationRefused
+from management_app.reflex_security import DraftEventGuard
 from management_app.services.evaluation import Actor, Change, EvaluationService, actor_for
 
 PROBLEMS = {
@@ -44,6 +45,14 @@ def actor_of(state: Any, session: Any, *, mutation: bool) -> Actor:
     if not (actor.editor or (actor.tester and not mutation)):
         raise EvaluationRefused("forbidden")
     return actor
+
+
+def drafting(state: Any, session: Any, *, mutation: bool) -> tuple[Actor, str]:
+    """The signed-in user with the digest that names their own draft. Only an editor has one."""
+    actor, guard = actor_of(state, session, mutation=mutation), state.overview_services.guard
+    if not actor.editor or not isinstance(guard, DraftEventGuard):
+        return actor, ""
+    return actor, guard.draft_scope(session.session_id, session.client_token).session_digest
 
 
 def service_of(state: Any) -> EvaluationService | None:
