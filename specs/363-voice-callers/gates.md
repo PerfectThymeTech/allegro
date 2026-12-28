@@ -1,8 +1,8 @@
 ---
 feature: 363-voice-callers
 issue: 363
-awaiting: agent
-clarify: pending
+awaiting: human
+clarify: in-progress
 clarify_rounds: 0
 plan: pending
 tasks: pending
@@ -43,3 +43,4 @@ as a person's answer or approval.
 ## History
 
 - 2026-12-28 — agent decision (visual): the panel of #156 stays, with a Listen in switch in its header and a note about what is kept — it follows the issue's image without the message field, microphone, channel switch and players, which nobody can use here
+- 2026-12-28 — clarify round 1: 3 question(s) posted (P363-C1)
