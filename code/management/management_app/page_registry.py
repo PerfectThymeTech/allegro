@@ -228,6 +228,7 @@ def _test(registry: Registry) -> Binding:
     if registry.v2:
         from management_app.pages.test_lab import lab_content
         from management_app.state.save_case import SaveCaseState
+        from management_app.state.session_caller import SessionCallerState
         from management_app.state.test_session import TestSessionState
         from management_app.state.turn_judging import TurnJudgingState
 
@@ -236,6 +237,7 @@ def _test(registry: Registry) -> Binding:
             TestSessionState.enter,
             SaveCaseState.offer,
             TurnJudgingState.enter_judging,
+            SessionCallerState.enter_writing,
         ]
 
     from management_app.pages.test_console import test_console_content

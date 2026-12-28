@@ -160,6 +160,38 @@ flowchart LR
   [who may judge a turn](security.md#judged-turns-of-test-lab).
 - The runtime reads stored traces only of runs and treats all text as data, never as orders. The
   [endpoint](conversation-endpoints.md#judge-a-test-conversation) describes both.
+
+**Making a simulated caller from a test**
+
+```mermaid
+sequenceDiagram
+    actor Editor
+    participant Lab as Test Lab
+    participant App as Management app
+    participant Runtime as Caller endpoint of the runtime
+    participant Form as Simulated callers page
+    Editor->>Lab: Make simulated caller
+    Lab->>App: Conversation of the open page
+    App->>App: Editor, own session, daily tries, free place
+    App->>Runtime: Last 50 turns as data
+    Runtime-->>App: Written caller
+    opt Doesn't fit the Caller model
+        App->>Runtime: Ask once more
+        Runtime-->>App: Written caller
+    end
+    alt Usable within 30 seconds
+        App->>Form: Filled form, in the page state on the server
+        Editor->>Form: Check, change and Save
+    else Error or too late
+        App-->>Lab: Reason and Try again, the test goes on
+    end
+```
+
+- The channel comes from the record of the session on the server, not from the page. The callers page
+  chooses the judges, as for every new caller.
+- Nothing is stored before **Save**. The rules are in
+  [callers made from a test](security.md#callers-made-from-a-test), and the
+  [endpoint](conversation-endpoints.md#write-a-simulated-caller-from-a-conversation) describes the request.
 - Results keep a reason of at most 300 characters. There is no expiry yet. Logs hold only numbers.
 
 **Trying a caller**
@@ -306,6 +338,30 @@ The module is off by default. Its
 [setting](configuration-guide.md#evaluation-storage) stays unset in every environment until both
 the privacy and security reviews in [#273](https://github.com/PerfectThymeTech/allegro/issues/273)
 are recorded.
+
+### What got worse in a draft
+
+The Quality page compares the failed conversations of a draft with the newest finished Quality run of
+the version that is live now, whoever started it. `services/quality_comparison.py` does it with the
+stored results of both runs. It stores nothing.
+
+```mermaid
+flowchart LR
+    D[Result of the draft:<br/>failed conversations] --> C{Same conversation<br/>and same judge<br/>in the live run?}
+    L[(Newest finished run<br/>of the live version)] --> C
+    C -->|judge passed it| N[New in your draft]
+    C -->|judge failed it| A[Also fails live]
+    C -->|not there, error<br/>or not applicable| X[Not compared]
+```
+
+- The same conversation is the same case in the same version of a dataset, or the same version of a
+  caller. The judge is the one that the row names, in the same version. Texts are never compared.
+- `passes` in `services/run_summary.py` decides what passed, as it does for the gate.
+- The live run is read together with the draft's result and kept while both runs stay the same. Until
+  a finished run with all its scores is there, it is read again with each update of the page.
+- Reading it takes at most 5 seconds. A slow, damaged or missing live run counts as no run to compare
+  with, and the rest of the page works. The judges' reasons in it are dropped.
+- Single runs, and runs that were cancelled or stopped, are never compared.
 
 ### Quality result before publishing
 

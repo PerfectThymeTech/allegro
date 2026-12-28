@@ -116,6 +116,7 @@ from management_app.services.quality_runs import QualityRuns
 from management_app.services.recording_expiry import Expiry
 from management_app.services.recordings import Recordings
 from management_app.services.release_approval import NO_APPROVAL, ApprovalPolicy
+from management_app.services.session_caller import SessionCaller
 from management_app.services.single_runs import SingleRuns
 from management_app.services.test_revisions import NamedRevisions, RevisionChoices
 from management_app.services.turn_judging import OwnSessions, TurnJudging
@@ -916,6 +917,9 @@ async def compose_management(
                 if own_sessions is not None:
                     api.state.turn_judging = TurnJudging(
                         api.state.judging, api.state.evaluation, own_sessions
+                    )
+                    api.state.session_callers = SessionCaller(
+                        api.state.judging, client, own_sessions
                     )
                 api.state.caller_tries = startup.tries = CallerTries(
                     api.state.evaluation_runs,

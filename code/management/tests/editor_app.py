@@ -34,6 +34,7 @@ from management_app.adapters.configuration_repository import (
     verified_revision,
 )
 from management_app.adapters.evaluation_store import EvaluationStore
+from management_app.adapters.judge_client import JudgeFailed
 from management_app.adapters.notification_store import NotificationStore
 from management_app.adapters.test_session_client import TestSessionClient, direct_socket
 from management_app.adapters.text_relay import ActiveRevision
@@ -77,13 +78,15 @@ from management_app.services.configuration_validation import ConfigurationValida
 from management_app.services.evaluation import Actor, EvaluationService
 from management_app.services.evaluation_clips import Clips
 from management_app.services.evaluation_runs import Estimate, TextCaller, details
-from management_app.services.judging import Choice
+from management_app.services.judging import Choice, ModelPlaces
 from management_app.services.notifications import Notifications
 from management_app.services.overview_kpis import OverviewKpis
 from management_app.services.overview_traffic import OverviewTraffic
+from management_app.services.quality_comparison import Comparison, LiveRun
 from management_app.services.quality_runs import Parts, QualityOverview
 from management_app.services.run_summary import summarize
 from management_app.services.run_target import Target
+from management_app.services.session_caller import SessionCaller
 from management_app.services.single_runs import SingleOverview
 from management_app.services.test_revisions import NamedRevisions, RevisionChoices
 from management_app.services.turn_judging import OwnSessions, TurnJudging
@@ -498,6 +501,7 @@ class JudgingDouble:
         self.found, self.asked = found, False
         self.hold: asyncio.Event | None = None
         self.started = self.cancelled = 0
+        self.places = ModelPlaces()
 
     async def conversations(self, _actor):
         found = [Choice(3, 0, "Made-up lost card"), Choice(2, 0, "Made-up new address")]
@@ -534,11 +538,49 @@ class JudgingDouble:
         return Finding(outcome="fail" if "strict" in judge.name else "pass", turn=1, reason=reason)
 
 
+class WriterDouble:
+    """Writes a caller that says how much it read, waits for a test, or can't be reached."""
+
+    def __init__(self) -> None:
+        self.failing, self.free = False, asyncio.Event()
+        self.task: asyncio.Task | None = None
+
+    async def written_caller(self, request, **_ids):
+        if self.failing:
+            raise JudgeFailed("unavailable")
+        self.task = asyncio.current_task()
+        await self.free.wait()
+        said = [message for message in request["transcript"] if message["speaker"] == "caller"]
+        words = {"instructions": f"Say {len(said)} things about your lost card."}
+        return {key: CALLER[key] for key in CALLER if key not in {"channel", "judges"}} | words
+
+
+writer = WriterDouble()
+
+
+@api.get("/_test/written/{mode}")
+async def fixture_written(mode: str, complete: bool = False):
+    """The runtime fails, holds the written caller back, or sends it."""
+    if mode not in {"fail", "hold", "send"}:
+        raise HTTPException(400, "unknown_fixture_written")
+    writer.failing = mode == "fail"
+    if mode == "send":
+        writer.free.set()
+        if complete:
+            # Wait for Reflex to handle the reply, not just for the double to return it.
+            assert writer.task is not None, "No caller is being written"
+            await asyncio.shield(writer.task)
+    else:
+        writer.free.clear()
+        writer.task = None
+    return {"mode": mode}
+
+
 @api.get("/_test/judges/{mode}")
 async def fixture_judges(mode: str):
     """Made-up judges in memory: none set up, an empty library, three judges, or a change.
 
-    With `gates` the three count for the release gate and can judge a turn.
+    With `gates` the three count for the release gate and can judge a turn and a caller.
     """
     if mode == "progress":
         judging = api.state.judging
@@ -553,18 +595,20 @@ async def fixture_judges(mode: str):
             EvaluationStore(control, AuditDouble()), validator.detector
         )
         api.state.turn_judging = TurnJudging(api.state.judging, api.state.evaluation, own_sessions)
+        api.state.session_callers = SessionCaller(api.state.judging, writer, own_sessions)
         if mode == "held":
             api.state.judging.hold = asyncio.Event()
         if mode != "empty":
             contents = (JUDGE | {"gate": False}, HANDOVER_JUDGE, TOOL_USE_JUDGE)
             if mode in {"gates", "held"}:
                 names = ("The calm one", "The strict one", "The busy one")
-                contents = tuple(TOOL_USE_JUDGE | {"name": name, "gate": True} for name in names)
+                gates = TOOL_USE_JUDGE | {"gate": True, "appliesTo": "both", "channels": "both"}
+                contents = tuple(gates | {"name": name} for name in names)
             for item_id, content in zip(JUDGE_IDS, contents, strict=True):
                 await api.state.evaluation.save(SOMEONE, "judge", item_id, content, 0)
     elif mode == "missing":
         del api.state.evaluation
-        api.state.turn_judging = None
+        api.state.turn_judging = api.state.session_callers = None
     elif mode in {"fail", "work"}:
         api.state.evaluation_control.failing = mode == "fail"
     elif mode == "change":
@@ -776,33 +820,84 @@ class MadeUpQuality(MadeUpRuns):
     """Runs on an editor's draft; a tester sees the same result as one of the live version."""
 
     changed = failing = passing = False
+    live_run = None
+
+    def wishing(self, wish):
+        """The same runs for the choice of one request."""
+        self.wish = wish
+        return self
 
     def results(self, run):
         found = super().results(run)
         if self.passing:
             good = {"outcome": "pass", "reason": "The date is right."}
-            found = [
+            return [
                 result.model_copy(update=good) if result.outcome == "fail" else result
                 for result in found
             ]
-        return found
+        failed = {"outcome": "fail", "reason": "Nobody confirmed the booking."}
+        return [
+            result.model_copy(update=failed)
+            if result.item == 1 and result.outcome == "pass"
+            else result
+            for result in found
+        ]
 
     async def overview(self, actor, _known=None):
         if self.failing:
             raise EvaluationRefused("unavailable")
         seen = await super().overview(actor)
+        draft = Target("draft", "", 14) if actor.editor else None
+        live = Target("live", "made-up", 13)
+        if draft and self.wish == "live":
+            return QualityOverview(
+                target=live,
+                draft=draft,
+                live=live,
+                parts=Parts([], seen.callers, 0, [], 1, Estimate(3, 180, 0)),
+                going_on=None,
+                busy=None,
+                latest=self.live_run,
+                outdated=False,
+                limited=[],
+            )
+        comparison = Comparison("missing") if draft else None
+        if draft and self.live_run:
+            comparison = Comparison("ready", LiveRun(self.live_run, []), {0: "new", 1: "new"})
         return QualityOverview(
-            target=Target("draft", "", 14) if actor.editor else Target("live", "made-up", 13),
+            target=draft or live,
+            draft=draft,
+            live=live,
             parts=Parts([], seen.callers, 0, [], 1, Estimate(3, 180, 0)),
             going_on=seen.going_on,
             busy="quality" if seen.going_on else None,
             latest=seen.latest,
             outdated=self.changed,
             limited=[],
+            comparison=comparison,
         )
 
-    async def start(self, actor, _target, total):
-        self.begin(actor, 3, total)
+    async def start(self, actor, target, total):
+        if target.kind == "draft":
+            self.begin(actor, 3, total)
+            return
+        # A run on the live version ends at once, and everything passes in it.
+        other, now = MadeUpQuality(), datetime.now(UTC)
+        other.passing = True
+        other.begin(actor, 3, total)
+        other.go_on("finished", 3, state="finished", ended_at=now, judged_at=now)
+        self.live_run = (await MadeUpRuns.overview(other, actor)).latest
+
+    async def conversation(self, actor, number, position):
+        found = await super().conversation(actor, number, position)
+        if position != 0:
+            return replace(found, caller_id=self.caller.id)
+        return replace(
+            found,
+            dataset="Made-up bookings",
+            expected="The caller hears the new date.",
+            dataset_id=f"dataset-{1:032x}",
+        )
 
 
 @api.get("/_test/quality/{step}")
@@ -810,7 +905,7 @@ async def fixture_quality(step: str):
     """Set the page up, let its run go on or end, change the draft, or let reading fail or work."""
     if step == "new":
         double = MadeUpQuality()
-        api.state.quality_runs = lambda _digest: double
+        api.state.quality_runs = lambda _digest, wish="draft": double.wishing(wish)
         return {"step": step}
     runs, now = api.state.quality_runs(""), datetime.now(UTC)
     if step == "next":

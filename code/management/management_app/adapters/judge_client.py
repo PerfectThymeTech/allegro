@@ -23,6 +23,7 @@ from management_app.models.judging import Cause, Finding
 
 PATH: Final = "/v1/evaluation/judge"
 CALLER_PATH: Final = "/v1/evaluation/caller-turn"
+WRITTEN_PATH: Final = "/v1/evaluation/written-caller"
 MAX_BYTES: Final = 1024 * 1024
 # The runtime gives the model 30 seconds.
 CALL_SECONDS: Final = 40
@@ -40,7 +41,7 @@ class JudgeFailed(Exception):
 
 
 class JudgePermits:
-    """Signs with the key of the start permits, for an audience that only one path accepts."""
+    """Signs with the key of the start permits, for an audience per purpose."""
 
     def __init__(
         self,
@@ -100,7 +101,7 @@ class JudgeClient:
     ) -> Finding:
         """The verdict, or `JudgeFailed`."""
         content = await self._asked(
-            "judge", request, actor_id=actor_id, conversation_id=conversation_id
+            PATH, request, actor_id=actor_id, conversation_id=conversation_id
         )
         try:
             return Finding.model_validate_json(content)
@@ -112,25 +113,38 @@ class JudgeClient:
     ) -> CallerTurn:
         """The next message of a simulated caller, or `JudgeFailed`."""
         content = await self._asked(
-            "caller", request, actor_id=actor_id, conversation_id=conversation_id
+            CALLER_PATH, request, actor_id=actor_id, conversation_id=conversation_id
         )
         try:
             return CallerTurn.model_validate_json(content)
         except ValueError:
             raise JudgeFailed("unusable_answer") from None
 
+    async def written_caller(
+        self, request: dict[str, Any], *, actor_id: str, conversation_id: str
+    ) -> dict[str, Any]:
+        """A caller written from a conversation, not checked yet, or `JudgeFailed`."""
+        content = await self._asked(
+            WRITTEN_PATH, request, actor_id=actor_id, conversation_id=conversation_id
+        )
+        try:
+            answer = json.loads(content)
+        except ValueError:
+            answer = None
+        if not isinstance(answer, dict):
+            raise JudgeFailed("unusable_answer")
+        return answer
+
     async def _asked(
         self,
-        purpose: Literal["judge", "caller"],
+        path: str,
         request: dict[str, Any],
         *,
         actor_id: str,
         conversation_id: str,
     ) -> bytes:
-        path, header = {
-            "judge": (PATH, "X-Judge-Permit"),
-            "caller": (CALLER_PATH, "X-Caller-Permit"),
-        }[purpose]
+        purpose: Literal["judge", "caller"] = "judge" if path == PATH else "caller"
+        header = f"X-{purpose.capitalize()}-Permit"
         body = json.dumps(request, ensure_ascii=False, separators=(",", ":")).encode()
         if len(body) > MAX_BYTES:
             raise JudgeFailed("too_long")
