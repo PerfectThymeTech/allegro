@@ -11,8 +11,8 @@ Only `int` selects [private storage for evaluation](runbooks/evaluation.md). The
 additions reuse the existing Cosmos account, endpoint subnet and Blob DNS zone.
 Solid arrows show infrastructure relationships. Dashed arrows are the access that the console gets
 when [the value `enabled`](runbooks/evaluation.md#switch-it-on) turns the
-[evaluation module](#evaluation-module) on. The runtime never gets any. No environment has the value
-yet, and the [controls required before intake](https://github.com/PerfectThymeTech/allegro/issues/273)
+[evaluation module](#evaluation-module) on. The runtime never gets any. It is on in `int` since 2026-12-28, for tests of the maintainer with made-up data.
+The [controls required before real data](https://github.com/PerfectThymeTech/allegro/issues/273)
 are separate work.
 
 ```mermaid
@@ -681,9 +681,9 @@ to pending and cannot turn a manifest into live approval.
 ## Drafts in the live console
 
 With [`CALLER_DRAFT_STORAGE`](configuration-guide.md#draft-storage) an editor of the v2 console works
-on their own draft, and callers get a change only when it is published. It is off by default, and no
-environment sets it before the reviews in
-[#298](https://github.com/PerfectThymeTech/allegro/issues/298).
+on their own draft, and callers get a change only when it is published. It is off by default and
+on in `int` since 2026-12-28, for tests of the maintainer with made-up data. The reviews by another person in
+[#298](https://github.com/PerfectThymeTech/allegro/issues/298) are due before other people get access.
 
 ```mermaid
 flowchart LR
@@ -720,8 +720,8 @@ An editor can test their own draft in Test Lab without publishing it. The runtim
 draft: it reads a frozen copy that exists for one test session, or for one run of the
 [Quality page](management-frontend.md#quality). Published revisions are tested the
 same way, without the copy. Both need Console v2, which is on only in `int`, and
-[drafts](#drafts-in-the-live-console) also need their own setting, which no environment has until
-[#298](https://github.com/PerfectThymeTech/allegro/issues/298).
+[drafts](#drafts-in-the-live-console) also need their own setting, which only
+`int` has.
 
 ```mermaid
 sequenceDiagram

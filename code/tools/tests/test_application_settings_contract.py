@@ -192,7 +192,7 @@ def test_the_runtime_tuning_settings_come_only_from_the_optional_tuning_object()
     ("value", "setting", "users"),
     [
         ("notifications_enabled", NOTIFICATION_STORAGE, {"int.tfvars.json"}),
-        ("drafts_enabled", DRAFT_STORAGE, set()),
+        ("drafts_enabled", DRAFT_STORAGE, {"int.tfvars.json"}),
     ],
 )
 def test_only_the_switch_sets_a_storage_and_no_other_environment_uses_it(
@@ -211,7 +211,7 @@ def test_only_the_switch_sets_a_storage_and_no_other_environment_uses_it(
         assert (value in text) == (path.name in users), path.name
 
 
-def test_only_the_switch_sets_the_evaluation_storage_and_no_environment_uses_it() -> None:
+def test_only_the_switch_sets_the_evaluation_storage_and_only_int_uses_it() -> None:
     text = TERRAFORM.read_text(encoding="utf-8")
     assert re.search(rf"local\.evaluation_enabled \? \{{\s+{EVALUATION_STORAGE} = ", text)
     assert text.count(EVALUATION_STORAGE) == 1
@@ -221,7 +221,8 @@ def test_only_the_switch_sets_the_evaluation_storage_and_no_environment_uses_it(
         assert EVALUATION_STORAGE not in path.read_text(encoding="utf-8"), path.name
         if path.name.endswith(".tfvars.json"):
             app = json.loads(path.read_text(encoding="utf-8"))["app_environment"]
-            assert "enabled" not in (app.get("evaluation") or {}), path.name
+            enabled = (app.get("evaluation") or {}).get("enabled", False)
+            assert enabled is (path.name == "int.tfvars.json"), path.name
 
 
 def test_the_drafts_switch_changes_one_setting_and_no_resource() -> None:

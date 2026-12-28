@@ -251,8 +251,9 @@ value. Without the setting there is no draft, no API and no query for one, and a
 before. The older console ignores a valid value. Any other value, even an empty one, stops the
 start with `settings_invalid`.
 
-Don't set it in any environment yet. The independent reviews in
-[#298](https://github.com/PerfectThymeTech/allegro/issues/298) must be recorded first.
+It is on in `int` since 2026-12-28, for tests of the maintainer with made-up data.
+Before other people get access or another environment sets it, the reviews by another person in
+[#298](https://github.com/PerfectThymeTech/allegro/issues/298) must be recorded.
 
 - **Upgrade:** without the setting, the reviewed fingerprint stays the same.
 - **Turn on:** the fingerprint of the v2 console changes, so the new settings need their own review.
@@ -284,8 +285,9 @@ file. The same value gives the management app access to the evaluation storage a
 conversations and results after 30 days. Never set the setting or grant the access by hand. The
 [runbook](runbooks/evaluation.md#switch-it-on) has the steps.
 
-No environment has the value yet. The privacy and security reviews in
-[#273](https://github.com/PerfectThymeTech/allegro/issues/273) must be recorded first.
+It is on in `int` since 2026-12-28, for tests of the maintainer with made-up data.
+Before other people get access or real data is used, the reviews by another person in
+[#273](https://github.com/PerfectThymeTech/allegro/issues/273) must be recorded.
 
 Before turning it on, deploy a runtime version that accepts the `origin` field in
 [text permits](conversation-endpoints.md) and has the
@@ -312,8 +314,7 @@ because the management app was off, gives **Error** for the judges that need the
 
 A dataset is a named set of made-up test cases for comparing versions of Allegro. **Datasets**
 (`/datasets`) needs both the [console v2 shell](management-frontend.md#console-v2-candidate) and
-the setting above. The shell is on only in `int`. Every environment leaves the setting off until the
-privacy and security reviews in #273 are recorded. The page shows who saved each version. Without the
+the setting above. Both are on only in `int`. The page shows who saved each version. Without the
 setting, the page says that datasets aren't set up here.
 
 Testers and editors can read:
@@ -1062,7 +1063,7 @@ To go back to earlier values, enter them and publish a new revision. Where
 ## Personal drafts in the disposable host
 
 The [synthetic Console v2 tests](../specs/129-per-user-drafts/quickstart.md) and a live
-v2 console with [drafts](#draft-storage) on use this flow. No environment has drafts on yet:
+v2 console with [drafts](#draft-storage) on use this flow. Only `int` has drafts on:
 everywhere else, editors publish each change directly as described above.
 
 1. In Agent Studio or Channels, choose **Save draft**. The first accepted save

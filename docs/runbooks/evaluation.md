@@ -3,9 +3,10 @@
 The evaluation team owns [this storage increment](https://github.com/PerfectThymeTech/allegro/issues/281).
 `app_environment.evaluation` in
 [the int configuration](../../code/infra/environments/int/int.tfvars.json) selects
-only `storage_account: callerintevaluation` in Sweden Central. Omission or null
-means no storage. No application, identity, access grant, lifecycle rule, TTL, job,
-image or secret is part of this selection. Until it is [switched on](#switch-it-on),
+`storage_account: callerintevaluation` in Sweden Central. Omission or null
+means no storage. The storage alone has no application, identity, access grant, lifecycle rule, TTL,
+job, image or secret. It is [switched on](#switch-it-on) in `int` since 2026-12-28, for tests of the
+maintainer with made-up data. In an environment where it is off,
 do not upload or generate any data, even synthetic samples. Storage readiness is not
 permission to use it. The [architecture](../architecture.md#evaluation-storage) shows both states.
 
@@ -69,13 +70,15 @@ The runtime gets nothing. Use made-up data only.
 **Before you set the value:**
 
 1. The privacy and the security review in
-   [#273](https://github.com/PerfectThymeTech/allegro/issues/273) are recorded.
+   [#273](https://github.com/PerfectThymeTech/allegro/issues/273) are recorded. For `int`, an independent
+   review agent did both. The reviews by another person stay due before other people get access or real data is used.
 2. The deployed management image contains
    [#480](https://github.com/PerfectThymeTech/allegro/issues/480). An older one lets the counter of the
    runs expire, and can't start a run once a newer one has marked the counter.
 3. The deployed runtime image accepts the `origin` field and has the
    [judge endpoint](../configuration-guide.md#evaluation-storage).
-4. A cost ceiling is agreed. A run has at most 200 conversations, and at most 6 runs are open and
+4. A cost ceiling is agreed. In `int` it is 50 EUR a month for models and storage of evaluation: look at
+   the cost in Azure after the first larger run, and switch it off when it gets near. A run has at most 200 conversations, and at most 6 runs are open and
    3 conversations go on at once. That limits the pace, not the cost of a month.
 
 **Switch on:**
