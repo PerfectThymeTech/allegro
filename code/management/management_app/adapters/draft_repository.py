@@ -598,6 +598,7 @@ class DraftRepository:
         *,
         recheck: Callable[[DraftScope], None],
         note: str = "",
+        quality_refusal: str | None = None,
     ) -> tuple[Document, str | None]:
         def check() -> None:
             recheck(view.scope)
@@ -635,6 +636,7 @@ class DraftRepository:
                 consume=consume,
                 note=note,
                 approved=view.approved,
+                quality_refusal=quality_refusal,
             )
         except DraftCapacityExceeded:
             raise

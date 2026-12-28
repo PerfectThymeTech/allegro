@@ -3,10 +3,13 @@
 import pytest
 
 from management_app.services.attention import (
+    OFF,
+    QUALITY,
     REACHABILITY,
     VOICE,
     Card,
     Check,
+    FailedQuality,
     Unreachable,
     card,
     checked,
@@ -89,3 +92,25 @@ def test_a_missing_answer_is_said_and_never_hides_the_others():
     assert card(BOTH, {REACHABILITY: failed, VOICE: failed}).error == "Checks unavailable"
     earlier = found._replace(problem="late")
     assert card(EDITOR, {REACHABILITY: earlier}) == Card([found.item], incomplete=True)
+
+
+@pytest.mark.parametrize(
+    ("failed", "title", "detail"),
+    [
+        (FailedQuality(live="R13"), "The live version fails the gate", "R13"),
+        (FailedQuality(draft="R14"), "Your draft fails the gate", "Draft R14"),
+        (
+            FailedQuality("R13", "R14"),
+            "The live version and your draft fail the gate",
+            "R13 · Draft R14",
+        ),
+    ],
+)
+def test_one_line_names_what_fails_the_gate(failed, title, detail):
+    item = checked(QUALITY, failed).item
+    assert (item["title"], item["detail"], item["key"]) == (title, detail, QUALITY)
+    assert checked(QUALITY, FailedQuality()).item is None
+
+
+def test_a_host_without_evaluation_has_no_quality_check():
+    assert card(["quality"], {QUALITY: OFF}) == Card([])

@@ -484,11 +484,14 @@ class JudgingTask:
         def judged(current: Run) -> Run:
             return current.changed(judged_at=self._runs.clock())
 
-        async def store() -> None:
+        async def store() -> Run:
             async with self._runs.changes:
-                await self._runs.store.change(number, judged)
+                return await self._runs.store.change(number, judged)
 
-        await until_stored(store)
+        scored = await until_stored(store)
+        # A stopped run was told about when it stopped.
+        if scored.state == "finished":
+            await self._runs.tell(scored)
         self._done = {key for key in self._done if key[0] != number}
         self._runs.log(
             "evaluation.judged",

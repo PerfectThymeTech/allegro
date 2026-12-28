@@ -2,7 +2,7 @@
 
 import asyncio
 from collections.abc import Awaitable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Final, Literal
 from uuid import uuid4
@@ -11,7 +11,7 @@ from fastapi import HTTPException
 
 from management_app.adapters.draft_repository import DraftView
 from management_app.adapters.test_copies import RUN_COPY_SECONDS
-from management_app.models.evaluation import EvaluationRefused
+from management_app.models.evaluation import Case, EvaluationDamaged, EvaluationRefused
 from management_app.models.evaluation_runs import (
     RUN_ITEMS,
     DatasetRef,
@@ -32,12 +32,8 @@ from management_app.services.evaluation_runs import (
     estimated,
 )
 from management_app.services.judging import agents_of
-from management_app.services.run_reading import (
-    CallerConversation,
-    Latest,
-    conversation_of,
-    latest_of,
-)
+from management_app.services.quality_result import TestedDraft, result_of
+from management_app.services.run_reading import CallerConversation, Latest, conversation_of
 from management_app.services.test_revisions import RevisionChoices, Verdict, limited_tools
 
 _DRAFT: Final = RevisionChoice(kind="draft")
@@ -64,6 +60,8 @@ class Parts:
     callers_left_out: int
     # Can be above the limit.
     estimate: Estimate
+    # The names of current datasets that can't be read. With one of them no run can start.
+    unread: list[str] = field(default_factory=list)
 
 
 @dataclass(frozen=True, slots=True)
@@ -121,25 +119,18 @@ class QualityRuns:
         """All that the page shows. A `known` result with all its scores isn't counted again."""
         self._runs.require_reader(actor)
         target, draft = await self._target(actor)
-        since = draft.created if draft else None
-        parts = await self._parts()
-        store = self._runs.store
-        going_on = await store.open_long_run()
-        newest = await (
-            store.draft_run(actor.key) if target.kind == "draft" else store.revision_run(target.id)
-        )
-        if newest is not None and since is not None and newest.started_at < since:
-            newest = None  # It tested an earlier draft.
+        # First what goes on and what came out, so that both show whatever the next run misses.
+        going_on = await self._runs.store.open_long_run()
+        tested = TestedDraft(actor.key, draft.created, target.fingerprint) if draft else target.id
+        result = await result_of(self._runs, tested, known)
         shown = going_on is not None and going_on.quality and self._runs.readable(actor, going_on)
         return QualityOverview(
             target=target,
-            parts=parts,
+            parts=await self._parts(),
             going_on=details(going_on) if going_on and shown else None,
             busy=None if going_on is None else "quality" if going_on.quality else "callers",
-            latest=await latest_of(self._runs, newest, known) if newest else None,
-            outdated=bool(
-                newest and newest.draft and newest.draft.fingerprint != target.fingerprint
-            ),
+            latest=result.latest,
+            outdated=result.outdated,
             limited=limited_tools(draft.graph, draft.live[0]) if draft else [],
         )
 
@@ -147,6 +138,8 @@ class QualityRuns:
         """Queue all of it, unless the target or the total isn't the one that the editor saw."""
         self._runs.require_editor(actor)
         parts = await self._parts()
+        if parts.unread:
+            raise EvaluationRefused("unavailable")
         # The store decides whether a run can start. Check here before preparing a copy.
         busy = await self._runs.store.open_long_run()
         current, snapshot = await self._target(actor)
@@ -203,17 +196,16 @@ class QualityRuns:
             if item.summary["intendedUse"] == "quality_gate" and not item.archived
         ]
         refs = [DatasetRef(id=item.id, version=item.latest_version) for item in gate]
-        read = await asyncio.gather(*(self._runs.read_cases(ref, quality=True) for ref in refs))
+        read = await asyncio.gather(*(self._cases(ref) for ref in refs))
         found: list[DatasetRef] = []
         excluded: list[str] = []
+        unread: list[str] = []
         seconds: list[int] = []
         for item, ref, cases in zip(gate, refs, read, strict=True):
             if isinstance(cases, str):
                 if cases == "archived":
                     continue
-                if cases != "empty":
-                    raise EvaluationRefused("unavailable")
-                excluded.append(item.summary["name"])
+                (excluded if cases == "empty" else unread).append(item.summary["name"])
                 continue
             text = [case for case in cases if case.channel != "voice"]
             if text:
@@ -229,7 +221,14 @@ class QualityRuns:
             datasets_left_out=excluded,
             callers_left_out=callers_left_out,
             estimate=estimated(seconds + [caller.seconds for caller in callers]),
+            unread=unread,
         )
+
+    async def _cases(self, dataset: DatasetRef) -> list[Case] | str:
+        try:
+            return await self._runs.read_cases(dataset, quality=True)
+        except EvaluationDamaged:
+            return "not_found"
 
     async def _freeze(self, actor: Actor, snapshot: DraftView) -> tuple[LiveRevision, RunDraft]:
         """Check the draft as Test Lab does, record the decision and store the copy."""

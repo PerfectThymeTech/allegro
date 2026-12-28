@@ -200,7 +200,7 @@ class StatusState(rx.State):
             overview = await self.get_state(OverviewState)
             overview._refresh_attention_pages(*who)
             check = attention.checked(VOICE, body) if overview._permits_check(VOICE) else None
-            if not overview._loses(VOICE, check):
+            if not overview._loses({VOICE: check}):
                 overview._look(VOICE, check, announce=True)
                 self._show(body)
                 return

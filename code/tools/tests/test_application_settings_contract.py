@@ -24,6 +24,8 @@ NOTIFICATION_STORAGE = "CALLER_NOTIFICATION_STORAGE"
 APPROVER_ROLE = "CALLER_APPROVER_ROLE"
 # Off in every environment until #297, so Terraform doesn't know it.
 DRAFT_APPROVAL = "CALLER_DRAFT_APPROVAL"
+# Off in every environment until the reviews in #273, so Terraform doesn't know it.
+QUALITY_GATE = "CALLER_QUALITY_GATE"
 INTERNAL = {
     "instance_id",
     "trace_destination",
@@ -103,7 +105,7 @@ def test_management_names_match_in_the_contract_terraform_and_application() -> N
     optional = RECORDING_STORE | SHELL_SETTINGS | {NOTIFICATION_STORAGE, APPROVER_ROLE}
     assert terraform_names("management_app") == expected | optional
     management = application_names(ROOT / "code/management/management_app/settings.py")
-    assert management == expected | optional | {EVALUATION_STORAGE, DRAFT_APPROVAL}
+    assert management == expected | optional | {EVALUATION_STORAGE, DRAFT_APPROVAL, QUALITY_GATE}
     assert RECORDING_FLAG not in management
 
 

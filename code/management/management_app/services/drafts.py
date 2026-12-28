@@ -20,6 +20,7 @@ from management_app.adapters.draft_repository import (
     StoredDraft,
     owner_key,
 )
+from management_app.adapters.test_copies import DraftCopies
 from management_app.observability import draft_alert
 from management_app.security import DraftAccess, DraftScope
 from management_app.services.configuration_publication import ConfigurationRejected
@@ -36,6 +37,8 @@ from management_app.services.notifications import (
     send_published,
     send_requested,
 )
+from management_app.services.quality_gate import QualityGate, refusal, told
+from management_app.services.quality_result import QualityResult, TestedDraft
 from management_app.services.release_approval import (
     NO_APPROVAL,
     OPEN,
@@ -119,6 +122,8 @@ class DraftService:
     audit: DraftAuditRepository
     notifications: Sender | None = None
     approval: ApprovalPolicy = NO_APPROVAL
+    # None without the evaluation setting.
+    quality: QualityGate | None = None
 
     async def _deliver(self, scope: DraftScope, operation: str) -> bool:
         correlation = None
@@ -204,6 +209,7 @@ class DraftService:
         blockers = self.repository.writer.validator.validate(
             view.graph, previous_revision=view.live[0], publishing=True
         )
+        quality = await self._quality(self.quality, view) if self.quality else None
         self.access.recheck(scope)
         self.repository.check_deadline(view)
         return (
@@ -218,7 +224,17 @@ class DraftService:
                 "confirmations": unconfirmed_platform_changes(view.graph, view.live[0]),
             }
             | ({"approval": status(view.approval)} if self.approval.required else {})
+            | ({"quality": told(quality, required=self.quality.required)} if self.quality else {})
         )
+
+    async def _quality(self, gate: QualityGate, view: DraftView) -> QualityResult | None:
+        """The result for exactly this content, or None if it can't be read now."""
+        # What is published can be written in a newer format, so only the draft is compared.
+        try:
+            content = DraftCopies(self.access, self.repository).fingerprint(view)
+        except Exception:
+            return None
+        return await gate.result(TestedDraft(view.scope.actor_id, view.created, content))
 
     async def request_review(self, scope: DraftScope, command: Document) -> tuple[Document, bool]:
         """Ask for the approval of a draft that could be published as it is."""
@@ -335,11 +351,15 @@ class DraftService:
             issues = self.repository.writer.validator.confirmation_issues(view.graph, view.live[0])
             if issues:
                 raise ConfigurationRejected(issues)
+        refused = None
+        if self.quality is not None and self.quality.required:
+            refused = refusal(await self._quality(self.quality, view))
         revision, etag = await self.repository.publish(
             replace(view, version=command["version"]),
             command["operation"],
             recheck=self.access.recheck,
             note=command.get("note", ""),
+            quality_refusal=refused,
         )
         send_published(self.notifications, revision, scope.author)
         pending = not await self._deliver(scope, command["operation"])

@@ -93,6 +93,7 @@ async def _main(policy: Document) -> str:
             container=clients.container("configuration"),
             validator=validator,
             approval_required=live.draft_approval is not None,
+            quality_required=live.quality_gate is not None,
         )
         audit = AuditService(
             repository=CosmosAuditRepository(

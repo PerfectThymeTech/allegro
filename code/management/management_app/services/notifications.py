@@ -13,6 +13,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any, Final, Literal, Protocol
 
 from management_app.adapters.notification_store import NotificationStore, NotificationsUnavailable
+from management_app.models.evaluation_runs import Run
 from management_app.models.notifications import Event, NewEvent, Role, row
 
 KEPT: Final = timedelta(days=30)
@@ -78,6 +79,22 @@ def send_decided(
             "draft": draft_id,
             "person": person,
             "onlyFor": owner,
+        }
+    )
+
+
+def send_quality_run(sender: Sender, run: Run, outcome: str) -> None:
+    """Tell who started a Quality run; one run is one event, however often it is sent."""
+    sender.send(
+        {
+            "type": "quality-run",
+            "subject": str(run.number),
+            "audience": ["editor"],
+            "revision": run.revision_number,
+            "person": "",
+            "onlyFor": run.started_by,
+            "tested": "live" if run.draft is None else "draft",
+            "outcome": outcome,
         }
     )
 

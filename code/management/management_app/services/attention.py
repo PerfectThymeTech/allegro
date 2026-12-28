@@ -53,6 +53,25 @@ def no_voice_call(status: Mapping[str, Any]) -> Item | None:
     return {"title": f"No voice call for {days} days", "detail": "Last call", "instant": called}
 
 
+class FailedQuality(NamedTuple):
+    """The number of the version and of the person's draft that fail the gate, or empty."""
+
+    live: str = ""
+    draft: str = ""
+
+
+def failed_quality(found: FailedQuality) -> Item | None:
+    """One line for both. What failed is decided by the Quality page's own reader."""
+    if not found.live and not found.draft:
+        return None
+    if found.live and found.draft:
+        title = "The live version and your draft fail the gate"
+    else:
+        title = f"{'The live version' if found.live else 'Your draft'} fails the gate"
+    names = [found.live, found.draft and f"Draft {found.draft}"]
+    return {"title": title, "detail": " · ".join(filter(None, names)), "instant": ""}
+
+
 class Rule(NamedTuple):
     page: str  # The page that the button opens, and that the person must be allowed to open.
     title: str
@@ -63,8 +82,10 @@ class Rule(NamedTuple):
 
 REACHABILITY: Final = "reachability"
 VOICE: Final = "voice"
+QUALITY: Final = "quality"
 RULES: Final[dict[str, Rule]] = {
     REACHABILITY: Rule("studio", "Agent Studio", "/studio", "Fix", unreachable_communities),
+    QUALITY: Rule("quality", "Quality", "/quality", "Open", failed_quality),
     VOICE: Rule("test", "Test Lab", "/test", "Test", no_voice_call),
 }
 
@@ -75,6 +96,10 @@ class Check(NamedTuple):
     answered: bool = False
     item: Item | None = None
     problem: str = ""
+
+
+# This host doesn't have what the rule is about, so it doesn't count at all.
+OFF: Final = Check(problem="off")
 
 
 class Card(NamedTuple):
@@ -99,6 +124,7 @@ def card(pages: Iterable[str], checks: Mapping[str, Check]) -> Card:
     """What a person who may open these pages sees; the other checks don't count at all."""
     allowed = set(pages)
     mine = [checks.get(key, Check()) for key, rule in RULES.items() if rule.page in allowed]
+    mine = [check for check in mine if check != OFF]
     if any(not check.answered and not check.problem for check in mine):
         return Card([], loading=True)
     if mine and not any(check.answered for check in mine):

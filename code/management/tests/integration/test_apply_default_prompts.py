@@ -168,16 +168,28 @@ def test_apply_default_prompts_refuses_an_uninitialized_store(validator):
         asyncio.run(apply_default_prompts(store, audit))
 
 
-def test_the_command_refuses_a_required_approval_before_it_opens_the_store(monkeypatch, capsys):
+def test_the_command_refuses_a_required_condition_before_it_opens_the_store(monkeypatch, capsys):
     from unittest.mock import Mock
 
     from management_app.services.apply_default_prompts import main
-    from tests.unit.test_live_settings import APPROVER, INT_SHELL, REQUIRED, complete, load
+    from tests.unit.test_live_settings import (
+        APPROVER,
+        EVALUATION,
+        GATE,
+        INT_SHELL,
+        REQUIRED,
+        complete,
+        load,
+    )
 
     clients = Mock()
     monkeypatch.setattr("management_app.adapters.azure_clients.AzureClients", clients)
-    load(monkeypatch, complete() | INT_SHELL | APPROVER | REQUIRED)
-    with pytest.raises(SystemExit, match="1"):
-        main()
-    assert capsys.readouterr().err == "approval_needs_drafts\n"
+    for change, code in (
+        (EVALUATION | GATE, "quality_gate_needs_drafts"),
+        (APPROVER | REQUIRED, "approval_needs_drafts"),
+    ):
+        load(monkeypatch, complete() | INT_SHELL | change)
+        with pytest.raises(SystemExit, match="1"):
+            main()
+        assert capsys.readouterr().err == f"{code}\n"
     clients.assert_not_called()
