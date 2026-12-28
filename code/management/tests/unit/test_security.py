@@ -526,6 +526,8 @@ def test_actual_msal_code_flow_uses_pkce_and_validates_nonce(
         assert query["code_challenge_method"] == ["S256"] and query["code_challenge"][0]
         assert query["response_mode"] == ["form_post"]
         expected_nonce[0] = query["nonce"][0]
+        # An unfinished sign-in keeps no application, only the data of its flow.
+        assert isinstance(flow.private, dict)
         if wrong_nonce:
             with pytest.raises(HTTPException) as denied:
                 await provider.finish(flow, {"state": flow.state, "code": str(uuid4())})
@@ -978,8 +980,93 @@ def test_an_expired_or_invalid_sign_in_secret_fails_closed_without_detail(result
         manager_scope="Configuration.ReadWrite",
     )
     flow = MsalCodeFlow(policy=policy, application_factory=Application)
-    login = LoginFlow(url="u", state="s", private=(Application(), {}))
+    login = LoginFlow(url="u", state="s", private={})
     with pytest.raises(HTTPException) as raised:
         asyncio.run(flow.finish(login, {"code": "c"}))
     assert raised.value.status_code == 401 and raised.value.detail == "invalid_identity_response"
     assert "AADSTS" not in repr(raised.value) and "synthetic" not in repr(raised.value)
+
+
+def test_a_full_list_of_unfinished_sign_ins_drops_only_the_oldest(
+    security, signing_key, caplog
+) -> None:
+    from urllib.parse import parse_qs, urlsplit
+
+    from management_app.security import LoginFlow, create_auth_router
+
+    identity, _keys = security
+    now = [0.0]
+
+    class Oidc:
+        async def begin(self, state):
+            url = f"https://login.microsoftonline.com/{TENANT}/oauth2/v2.0/authorize?state={state}"
+            return LoginFlow(url=url, state=state, private={})
+
+        async def finish(self, flow, response):
+            return signed(signing_key, aud=CLIENT, nonce="fixture-nonce", scp=None), "fixture-nonce"
+
+    router = create_auth_router(identity=identity, oidc=Oidc(), clock=lambda: now[0])
+    login = next(route.endpoint for route in router.routes if route.path == "/auth/login")
+    app = FastAPI()
+    app.include_router(router)
+
+    def start(client):
+        client.cookies.clear()
+        location = client.get("/auth/login", follow_redirects=False).headers["Location"]
+        cookie = client.cookies["__Host-caller-login"]
+        return cookie, parse_qs(urlsplit(location).query)["state"][0]
+
+    def finish(client, started):
+        cookie, state = started
+        client.cookies.clear()
+        return client.post(
+            "/auth/callback",
+            data={"state": state, "code": "fixture-code"},
+            headers={"Cookie": "__Host-caller-login=" + cookie},
+            follow_redirects=False,
+        ).headers["Location"]
+
+    async def flood(count):
+        for _ in range(count):
+            await login()
+
+    failed = "/login?signin=failed"
+    with TestClient(app, base_url=ORIGIN) as client:
+        first, second = start(client), start(client)
+        asyncio.run(flood(9_998))
+        last = start(client)
+        assert finish(client, first) == failed
+        assert finish(client, second) == "/" and finish(client, second) == failed
+        assert finish(client, last) == "/"
+        kept, expired = start(client), start(client)
+        now[0] = 299.9
+        assert finish(client, kept) == "/"
+        now[0] = 300
+        assert finish(client, expired) == failed
+    assert not any(value in caplog.text for value in (*first, ACTOR))
+
+
+def test_the_twenty_first_sign_in_of_an_account_ends_only_its_first_one(security) -> None:
+    from management_app.security import Principal, SessionStore
+
+    identity, _keys = security
+    sessions = SessionStore(policy=identity.policy, clock=lambda: 0.0, capacity=22)
+    person, other, third = (Principal(str(uuid4()), TENANT, 5000, ()) for _ in range(3))
+
+    def active(ticket):
+        try:
+            return bool(sessions.resolve(ticket.cookie))
+        except HTTPException:
+            return False
+
+    others = [sessions.issue(other)]
+    own = [sessions.issue(person) for _ in range(20)]
+    others.append(sessions.issue(other))
+    sessions.extend(own[0].cookie)
+    with pytest.raises(HTTPException) as refused:
+        sessions.issue(third)
+    assert refused.value.detail == "identity_capacity_unavailable"
+    # The total is reached, so this also works only because the first one makes room.
+    own.append(sessions.issue(person))
+    assert [active(ticket) for ticket in own] == [False] + [True] * 20
+    assert all(active(ticket) for ticket in others)

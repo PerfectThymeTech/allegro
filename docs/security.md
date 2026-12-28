@@ -510,6 +510,21 @@ Docker socket, delegated plan/publisher authority, immutable artifact binding, u
 and persistent independent-removal guards. Read [release gates](acceptance/release-gates.md),
 [conversation endpoints](conversation-endpoints.md) and [capacity](capacity.md).
 
+### Limits for sign-ins
+
+The console keeps sign-ins in memory. Its limits are set so that one person can't lock out the others:
+
+- **Unfinished sign-ins:** at most 10,000, each for 300 seconds and for one use. When the list is
+  full, a new one drops the oldest, whose owner gets back to the sign-in page. Nobody is refused
+  because the list is full. There is no limit by address, because the app can't tell a real address
+  from one that a client writes itself. An unfinished sign-in keeps only the data of its flow.
+- **Requests to the sign-in service:** at most 100 starts wait at the same time, and at most four
+  calls run. More are refused, and the person can try again.
+- **Finished sign-ins:** at most 20 for one account and 1,000 in total. Another sign-in ends the
+  one that the same account finished first, even if it is still in use. Only an account below its
+  limit is refused when the total is reached. The event `auth.sign_in` then has the reason
+  `capacity`.
+
 ### Malformed socket events
 
 Reflex writes an event that it can't run to the log together with its values, which can be

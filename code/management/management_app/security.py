@@ -39,6 +39,8 @@ from management_app.settings import Display
 COOKIE = "__Host-caller-session"
 OPAQUE = re.compile(r"^[A-Za-z0-9_-]{43}$")
 SESSION_SECONDS = 900
+ACCOUNT_SESSIONS = 20
+PENDING_SIGN_INS = 10_000
 # Tester-only test access; turned on only by a reviewed change that records the security review.
 TESTER_ONLY_TESTS: bool = False
 # Sidebar order; `returnTo` accepts exactly these paths.
@@ -352,6 +354,16 @@ class SessionStore:
         self._purge()
         if principal.tenant_id != self.policy.tenant_id or principal.expires_at <= self.clock():
             raise unauthorized()
+        account = (principal.tenant_id, principal.actor_id)
+        own = [
+            key
+            for key, session in self._sessions.items()
+            if (session.principal.tenant_id, session.principal.actor_id) == account
+        ]
+        # An account at its limit makes room itself, so it never takes the places of others.
+        for key in own[: -(ACCOUNT_SESSIONS - 1)]:
+            del self._sessions[key]
+        self._prune_revocations()
         if len(self._sessions) >= self.capacity:
             raise HTTPException(503, "identity_capacity_unavailable")
         cookie = secrets.token_urlsafe(32)
@@ -868,6 +880,7 @@ def create_auth_router(
     approver_role: str | None = None,
     telemetry: Telemetry | None = None,
     notifications: bool = False,
+    clock: Callable[[], float] = time.monotonic,
 ) -> APIRouter:
     if registry.v2 != (display is not None):
         raise ValueError("shell_display_mismatch")
@@ -883,15 +896,15 @@ def create_auth_router(
             telemetry.record(name, **fields)
 
     def purge() -> None:
-        for key, (expires, _flow, _target) in tuple(pending.items()):
-            if expires <= time.monotonic():
-                del pending[key]
+        # Every entry lives equally long, so the oldest one is also the first to expire.
+        while pending and pending[oldest := next(iter(pending))][0] <= clock():
+            del pending[oldest]
 
     @router.get("/auth/login")
     async def login(returnTo: str | None = None) -> Response:  # noqa: N803
         nonlocal inflight
         purge()
-        if len(pending) + inflight >= 100:
+        if inflight >= 100:
             raise HTTPException(503, "identity_capacity_unavailable")
         inflight += 1
         state, cookie = secrets.token_urlsafe(32), secrets.token_urlsafe(32)
@@ -912,8 +925,11 @@ def create_auth_router(
             raise HTTPException(503, "identity_authority_unavailable") from None
         finally:
             inflight -= 1
+        while len(pending) >= PENDING_SIGN_INS:
+            # Refusing here would let anyone lock everybody else out.
+            del pending[next(iter(pending))]
         pending[identity.sessions.digest(cookie)] = (
-            time.monotonic() + 300,
+            clock() + 300,
             flow,
             return_path(returnTo, registry=registry) or "/",
         )
