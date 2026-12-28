@@ -42,7 +42,7 @@ browser tests wait for what the page shows, never for a time. Each check below a
 
 ## Phase 4: Documentation and proof
 
-- [ ] T004 Describe the choice, the labels, their order and the dialog in `docs/management-frontend.md`, what is compared and when the live run is read in `docs/architecture.md`, and the new tests in `docs/testing.md`. Merge `main`, and run all checks and the tests of [quickstart.md](quickstart.md) (FR-013, FR-016)
+- [X] T004 Describe the choice, the labels, their order and the dialog in `docs/management-frontend.md`, what is compared and when the live run is read in `docs/architecture.md`, and the new tests in `docs/testing.md`. Merge `main`, and run all checks and the tests of [quickstart.md](quickstart.md) (FR-013, FR-016)
   - Search `code/infra` and `.github` for `CALLER_EVALUATION_STORAGE`, and compare with `main`. Expected: no environment sets it, and this change touches neither folder.
   - Check: the tests in [quickstart.md](quickstart.md) pass.
 

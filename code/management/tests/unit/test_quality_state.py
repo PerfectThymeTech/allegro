@@ -173,7 +173,8 @@ def test_there_is_nothing_to_choose(opened, why):
     asyncio.run(scenario())
 
 
-KINDS = ["also_live", "not_compared", "new", "also_live", "new"]
+# The second one has no label of its own, so it counts as not compared.
+KINDS = ["also_live", None, "new", "also_live", "new"]
 SAYS = {
     "new": "New in your draft",
     "not_compared": "Not compared",
@@ -182,7 +183,11 @@ SAYS = {
 
 
 def with_live(kinds=(), standings=("passed", "failed", "passed")):
-    return Comparison("ready", LiveRun(result(*standings, draft=False), []), dict(enumerate(kinds)))
+    return Comparison(
+        "ready",
+        LiveRun(result(*standings, draft=False), []),
+        {place: kind for place, kind in enumerate(kinds) if kind},
+    )
 
 
 def test_new_failures_come_first_in_the_short_and_in_the_full_list(opened):
@@ -194,7 +199,7 @@ def test_new_failures_come_first_in_the_short_and_in_the_full_list(opened):
         def rows():
             return [(row["position"], row.get("label")) for row in state.failures]
 
-        ranked = [(str(place), SAYS[KINDS[place]]) for place in (2, 4, 1, 0, 3)]
+        ranked = [(str(place), SAYS[KINDS[place] or "not_compared"]) for place in (2, 4, 1, 0, 3)]
         assert (rows(), state.failed_others) == (ranked[:3], "Show all 5")
         state.show_all()
         assert rows() == ranked

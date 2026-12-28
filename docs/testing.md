@@ -42,9 +42,13 @@ replace required CI, security checks, independent review or human acceptance.
   frozen draft keeps its copy while the draft and the live version change, and the copy is gone after
   every end. Only the owner reads and cancels such a run. Also what runs, the limit of 200, one long run
   at a time over both pages, an outdated result, one that ends with its draft, all failed
-  conversations, each sentence of the banner, and no text in logs.
+  conversations, each sentence of the banner, and no text in logs. The start on the live version with an
+  own draft, and a live run that is missing, damaged, not scored or cancelled. One
+  [table](../code/management/tests/unit/test_quality_comparison.py) has every label of the comparison
+  with the live version, and the [state of the page](../code/management/tests/unit/test_quality_state.py)
+  has the choice, the order and the live numbers.
 
-  `uv run --directory code/management --no-sync python -m pytest -q tests/integration/test_quality_runs.py`
+  `uv run --directory code/management --no-sync python -m pytest -q tests/integration/test_quality_runs.py tests/unit/test_quality_comparison.py tests/unit/test_quality_state.py`
 
 - **[Runs with a single case](../code/management/tests/integration/test_single_runs.py)** — the answer of
   the Quality page stays the same after a single run with the opposite result. Also a draft and the live
@@ -661,7 +665,7 @@ responses and page-view telemetry. Neither suite is evidence of a live rollout.
 | `test_display.py` | Fixture-only `/gallery`: layout, KPIs, collections, icons, tables and selection, meters, charts and audio visuals, events, area states, time and sample compositions in both themes, and repeating checks that stay on time while the page keeps rendering |
 | `test_judges.py` | The v2 Judges page: a link opened by a tester, the states without storage, with a failure and Retry, and an editor who saves, meets a conflict and leaves with unsaved changes. Where the focus goes when a dialog closes. With the keyboard only, in the light theme and in the dark theme at 320 px: the starter set, a new judge, a change, archiving, the release gate of a rule-based judge with its pass rate, and the release gate of a judge that asks a model: the question before it goes on, the note on the page and in the list, also for a tester, and switching it off without a question |
 | `test_callers.py` | The v2 Simulated callers page: a link opened by a tester who only reads, and the states without storage, without callers, with a failure and Retry. An editor saves, meets a conflict and never loses typed text without a question. One journey with the keyboard only adds, changes and archives a caller, in the light theme and in both themes at 320 px. Another one tries a caller, in the light theme and in the dark theme at 320 px: no free place, new messages in the polite log, a reload while it runs, the end, and a tester who only reads. With the same themes and widths, an editor runs all callers: progress, a cancel after the question, a second run, its result, a failed conversation, and a tester who only reads |
-| `test_quality.py` | The v2 Quality page with the keyboard only, in the light theme and in the dark theme at 320 px: an editor runs everything on a draft, sees the progress, cancels after the question, runs again, reads that the draft fails the gate and opens a failed conversation. A changed draft makes the result out of date, a failed read offers Try again, and a tester only reads |
+| `test_quality.py` | The v2 Quality page with the keyboard only, in the light theme and in the dark theme at 320 px: an editor runs everything on a draft, sees the progress, cancels after the question, runs again, reads that the draft fails the gate and opens a failed conversation. Then the editor chooses the live version, runs everything on it, goes back to the draft, reads that the failure is new and follows the link in the conversation to its dataset. A changed draft makes the result out of date, a failed read offers Try again, and a tester only reads |
 | `test_settings_page.py` | Voice drop-down, ranges, separate drafts, read-only when the runtime is down |
 | `test_channels_page.py` | The v2 Channels page: sections, voice cards and filter, voice samples (one at a time, stopping, failed and missing clips), change marks, confirmation, keyboard publishing, and Service health with one service down, a failed check and Retry, and a jump to Service during an outage |
 | `test_controls.py` | Fixture-only gallery, shared controls and sample compositions in both themes |

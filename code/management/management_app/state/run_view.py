@@ -114,6 +114,10 @@ def failure_rows(
 
     With labels by position the new ones come first, then those that weren't compared.
     """
+
+    def label(found: ConversationSummary) -> Label:
+        return (labels or {}).get(found.position, "not_compared")
+
     names = {caller.id: caller.name for caller in latest.callers}
     seen: Counter[str | None] = Counter()
     ranked: list[tuple[int, ConversationSummary]] = []
@@ -123,7 +127,7 @@ def failure_rows(
             seen[found.caller] += 1
     ranked.sort(key=lambda entry: entry[0])
     if labels is not None:
-        ranked.sort(key=lambda entry: [*LABELS].index(labels[entry[1].position]))
+        ranked.sort(key=lambda entry: [*LABELS].index(label(entry[1])))
     return [
         {
             "position": str(found.position),
@@ -133,7 +137,7 @@ def failure_rows(
             "judge": found.judge or "",
             "reason": found.reason or "",
         }
-        | ({"label": LABELS[labels[found.position]]} if labels is not None else {})
+        | ({"label": LABELS[label(found)]} if labels is not None else {})
         for _, found in ranked[:limit]
     ]
 
