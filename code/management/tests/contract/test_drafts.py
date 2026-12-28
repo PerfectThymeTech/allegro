@@ -825,6 +825,10 @@ def test_a_denied_person_leaves_no_page_while_an_old_one_is_forgotten(
     with pytest.raises(HTTPException):
         connect("old", roles=("Conversation.Tester",))
     assert pages() == old
+    environment.manual.advance(get_config().redis_token_expiration + 1)
+    with pytest.raises(HTTPException):
+        connect("old", roles=("Conversation.Tester",))
+    assert not pages()
 
 
 def test_draft_revocation_stays_in_its_environment_and_sign_out_stays_global(

@@ -159,6 +159,8 @@ class DraftEventGuard(ReflexEventGuard):
         return super().connect(sid, environ)
 
     def connect(self, sid: str, environ: dict[str, Any]) -> dict[str, Any]:
+        # A page that is forgotten now counts as new again, also when it is this one.
+        self._forget_closed_pages()
         known = frozenset(self._owners)
         cleaned = self._connect_securely(sid, environ)
         try:

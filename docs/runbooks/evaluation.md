@@ -142,14 +142,18 @@ the console and stored runs expect each of them. There is no way back except fro
 
 ### Before you start
 
-1. Get the approval and name the person who deletes. That person gets data access of their own, only to
-   the container `evaluation-control`, with an end date. Never use the identity of the console. The role
-   `Cosmos DB Built-in Data Contributor` with the scope `/dbs/<database>/colls/evaluation-control` is
-   enough for the data. Data Explorer also needs read access to the Cosmos DB account.
+1. Get the approval and name the person who deletes. That person gets data access of their own, with an
+   end date, and only these two roles. Never use the identity of the console.
+   - `Cosmos DB Built-in Data Contributor` with the scope `/dbs/<database>/colls/evaluation-control`, for
+     the deletion.
+   - `Cosmos DB Built-in Data Reader` with the scope `/dbs/<database>/colls/evaluation-records`, for the
+     query for open runs.
+
+   Data Explorer also needs read access to the Cosmos DB account.
 2. Open the account in the Azure portal from a host that reaches the private endpoint: Data Explorer →
-   `evaluation-control`. All queries below run there. Read all pages of a result. If a query fails or is
-   incomplete, stop and start it again.
-3. Ask the editors to leave the item alone until you are done.
+   `evaluation-control`. All queries below run there, except the one for open runs. Read all pages of a
+   result. If a query fails or is incomplete, stop and start it again.
+3. Ask the editors to leave the item alone and to start no run until you are done.
 
 ### Find it
 
@@ -171,16 +175,18 @@ the console and stored runs expect each of them. There is no way back except fro
 
    Note the result: it is the list to delete. It has one `evaluation-item-v1` and the versions from 1
    without a gap.
-3. Count everything else, and note the number:
-
-   ```sql
-   SELECT VALUE COUNT(1) FROM c
-   WHERE c.id != '<item ID>' AND (NOT IS_DEFINED(c.itemId) OR c.itemId != '<item ID>')
-   ```
 
 ### Delete it
 
-1. Wait until all runs with the item have ended, or cancel them in the console.
+1. Wait until all runs have ended, or cancel them in the console. A cancelled run can still have a
+   conversation that goes on, and the console doesn't show everybody's runs. So go on only when this query
+   on the container `evaluation-records` returns nothing:
+
+   ```sql
+   SELECT c.id, c.state FROM c
+   WHERE c.recordType IN ('evaluation-run-v1', 'evaluation-try-v1') AND IS_NULL(c.endedAt)
+   ```
+
 2. Only for a judge: remove it in the console from each simulated caller in this result. Otherwise these
    callers can't run any more.
 
@@ -189,9 +195,21 @@ the console and stored runs expect each of them. There is no way back except fro
    AND c.kind = 'caller' AND c.archived = false AND ARRAY_CONTAINS(c.summary.judges, '<item ID>')
    ```
 
-   Then count everything else again, because each change of a caller adds a version.
-3. Delete the document of the item first. The console then doesn't show it any more.
-4. Delete each version on the list. The partition key of all documents is `default`.
+   A caller needs at least one judge. If this is its only one, choose another judge for it first, or
+   archive the caller if nobody needs it. If neither is possible, stop. Go on when the query returns
+   nothing.
+3. Ask the editors to save and archive nothing until the result is checked. Then list all other documents,
+   and keep the result. It has only IDs and `_etag`, which changes with every write. Never copy content.
+
+   ```sql
+   SELECT c.id, c._etag FROM c
+   WHERE c.id != '<item ID>' AND (NOT IS_DEFINED(c.itemId) OR c.itemId != '<item ID>')
+   ORDER BY c.id
+   ```
+
+4. Delete the document of the item first. The console then doesn't show it any more.
+5. Delete each version on the list from [Find it](#find-it). The partition key of all documents is
+   `default`.
 
 If the work stops halfway, run the second query of [Find it](#find-it) again and delete what it still
 returns. The search by name also works as long as one version with that name is left.
@@ -200,8 +218,10 @@ returns. The search by name also works as long as one version with that name is 
 
 1. The second query of [Find it](#find-it) returns nothing. If it does, someone saved a version in the
    meantime: delete that too.
-2. The number of all other documents is the one you noted. If it is higher, someone saved another item.
-   If it is lower, stop and report it, because something else was deleted.
+2. List all other documents again, with the query from step 3 of [Delete it](#delete-it). Both lists must be
+   equal. If they differ, find out who changed what before you go on: an item has `changedAt` and
+   `changedByName`, and a version has `createdAt` and `createdByName`. If an ID is missing, stop and report
+   it, because something else was deleted.
 3. The list in the console no longer shows the item, and another item of the same kind opens.
 4. Remove the access, and record who deleted which item ID and when, without its name or content.
 
