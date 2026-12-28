@@ -5,14 +5,14 @@ awaiting: agent
 clarify: passed
 clarify_rounds: 1
 plan: done
-tasks: done
-analyze: passed
+tasks: pending
+analyze: pending
 analyze_passes: 6
 accepted_risks: 0
-approval: approved
-approved_by: marvinbuss
-implement: done
-converge: converged
+approval: pending
+approved_by:
+implement: pending
+converge: pending
 converge_passes: 1
 converge_gap_passes: 0
 updated: 2026-12-28
@@ -105,3 +105,4 @@ as a person's answer or approval.
 - 2026-12-28 — resumed: review round of comment 8161189157 on the finished code at 5e65b16; scope before the work: the issue, the approved design with its six changes and the diff match, all five tasks are ticked, no new impact
 - 2026-12-28 — review round, point 1: the voice model sends silence for the whole call, so the caller would never have answered. The stand-in now does the same on both sides, with the window of half a second of the runtime. Against the old code 25 of the 42 existing tests of the call failed, because the caller never answered; with the fix all pass. The runtime sends only audible sound of the caller and up to two seconds of the silence after it, sound_left counts only audible frames, and the app skips silence after two seconds without speech, so that a slow moment does not delay the rest of the call. Pauses and measured times stay exact
 - 2026-12-28 — review round, points 2 and 3: tests show that neither side may record, that the caller side sends no delegation update with the setting on, and that a cancel between the two sides and a stop of the console close every connection. A connection refused with 401, 403 or 404 ends the start as failed and refused, not as busy; that test failed before the fix
+- 2026-12-28 — review round, point 4: plan.md and data-model.md said that stored calls have no expiry. With evaluation switched on through Terraform they expire after 30 days since issue 482, so an expiry is no longer an open condition in issue 273. This also corrects the earlier line here that the design needs no change. Removing older calls stays a condition. The change of plan.md reopens tasks, analyze and approval, and with them implement and converge

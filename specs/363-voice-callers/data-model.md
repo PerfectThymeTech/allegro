@@ -18,8 +18,9 @@ Transition: nothing is migrated. Stored tries stay valid and unchanged, because 
 
 ## Kept and deleted
 
-The transcript and the times are kept without an expiry, as for tries. An expiry and removing older
-calls are conditions for giving other people access (#273). The sound is
-never stored: it is only in memory, at most one second for each side and listener. The runtime keeps
-its own record of Allegro's side with the origin `simulated_caller`, as for every voice conversation,
-and none of the caller's side. Audit records hold the run, the caller's version, who and when.
+With evaluation switched on through Terraform, the transcript and the times expire after 30 days, as
+for tries (#482). Removing older calls stays a condition for giving other people access (#273). The
+sound is never stored: it is only in memory, at most one second for each side and listener. The
+runtime keeps its own record of Allegro's side with the origin `simulated_caller`, as for every
+voice conversation, and none of the caller's side. Audit records hold the run, the caller's version,
+who and when.

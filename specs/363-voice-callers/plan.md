@@ -162,7 +162,7 @@ Diagram index: The flow goes under "Evaluation Module" in `docs/architecture.md`
 | The words of an interrupted part can be a few words off | The times come from the sound and stay exact. The documents say it |
 | If the voice model sends a long answer faster than real time, its words run ahead of the sound, and an interrupted part shows more than was heard, and an interruption at a number comes early | The last measurement showed real time, older ones didn't. Accepted for `int`, where the first call measures it |
 | A call slows down people | It takes two of five conversations and two of the evaluation's three places. So two conversations always stay free for people |
-| Stored calls have no expiry | Accepted for `int` with made-up data. An expiry and removing older calls are conditions for access for other people |
+| Stored calls are kept too long | With evaluation switched on through Terraform, they expire after 30 days (#482). Removing older calls stays a condition for access for other people |
 | After **End call**, the runtime cleans up for up to 10 seconds | The call is over within two seconds. A new one can be refused in that time |
 | Cost: two voice sessions for up to 10 minutes and at most 200 short text requests | Only an editor starts a call, and nothing repeats |
 
@@ -170,9 +170,9 @@ Diagram index: The flow goes under "Evaluation Module" in `docs/architecture.md`
 to `int`. There, one person uses it with made-up data only.
 
 **Before other people get access**: the security review of the new path, its permit and Listen in, and
-the privacy review of the stored calls, both by another person, plus an expiry for stored calls and
-removing older calls. All of them are in #273, which @marvinbuss owns. Reviews of the pull request
-aren't deferred.
+the privacy review of the stored calls, both by another person, plus removing older calls. All of them
+are in #273, which @marvinbuss owns. Stored calls already expire after 30 days (#482). Reviews of the
+pull request aren't deferred.
 
 **Where the setting is missing**: no call can start and no permit is signed. The new paths refuse every
 request before they open a voice session or send sound.
