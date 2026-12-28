@@ -237,16 +237,21 @@ together. The clock and control-plane observations are simulated. Functional and
 are **not run**. A pass proves neither a live deployment nor a working user journey or private
 connection. It does not replace the deployment checks above.
 
-## Empty evaluation storage
+## Evaluation storage
 
-Only `int` selects `app_environment.evaluation` in Sweden Central. Its sole
-field is `storage_account`, a name of 3–24 lowercase letters or digits
+Only `int` selects `app_environment.evaluation` in Sweden Central. Its field
+`storage_account` is a name of 3–24 lowercase letters or digits
 distinct from every configured state and recording account. The selection
 adds seven empty storage and networking resources on first introduction.
 Omit the object or set it to null for zero additions. Do not
 remove a provisioned selection as a rollback shortcut. See the
 [storage boundary and recovery procedure](runbooks/evaluation.md).
 This does not enable recording, grant access or deploy a service.
+
+The optional boolean `enabled` gives the console access to this storage and turns its evaluation pages
+on. It is `false` by default, and no environment sets it until the reviews in
+[#273](https://github.com/PerfectThymeTech/allegro/issues/273) are recorded. The runbook describes
+[switching it on](runbooks/evaluation.md#switch-it-on) and [off](runbooks/evaluation.md#switch-it-off).
 
 ## Private evaluation services
 

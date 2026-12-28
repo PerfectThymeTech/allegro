@@ -482,6 +482,10 @@ pieces of a file that someone is importing to the log, even if the setting is of
 has the check, search `code/management/management_app/reflex_security.py` for `reflex_event_refused` in the commit
 that the image was built from. Until the setting has been switched on once, every earlier image is safe.
 
+While the setting is on, also don't go back to a management image from before
+[#480](https://github.com/PerfectThymeTech/allegro/issues/480). It can't read the marked counter of the runs, so it
+shows runs but can't start one. If you have to, [switch evaluation off](evaluation.md#switch-it-off) first.
+
 1. Select the complete image reference (repository and tag or digest) independently for each app:
    - **If the target is available under the new path**, select the app's organization repository from the address
      table above and the target tag or digest. Select that repository even if an earlier rollback left the app

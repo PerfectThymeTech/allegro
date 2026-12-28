@@ -46,7 +46,7 @@ flowchart TD
     resource. A subset of them, a replacement of one of them, or any other change in the same plan stays
     blocked with `terraform_destructive_plan_blocked`. Plan and apply both check it;
   - the console's four grants on the evaluation storage: removing `app_environment.evaluation.enabled`
-    [switches it off](evaluation.md) and deletes
+    [switches it off](evaluation.md#switch-it-off) and deletes
     `module.data_store.azurerm_cosmosdb_sql_role_assignment.this` for `management/evaluation-control`,
     `management/evaluation-records` and `management/evaluation-audit`, and
     `azurerm_role_assignment.evaluation[0]`. All or some of them may go, also next to creates and updates.

@@ -259,10 +259,13 @@ evaluation runs and for judging.
 After changing the address back to `enabled` or removing it, delete the unused clips by hand within
 24 hours, as the [runbook](runbooks/evaluation.md#after-switching-audio-off) describes.
 
-Don't set it in any environment yet, and don't grant access to the evaluation containers or store
-data in them. The privacy and security reviews in
-[#273](https://github.com/PerfectThymeTech/allegro/issues/273) must be recorded first. Terraform
-doesn't set it.
+Terraform sets the address while `app_environment.evaluation.enabled` is `true` in the environment
+file. The same value gives the management app access to the evaluation storage and deletes runs, their
+conversations and results after 30 days. Never set the setting or grant the access by hand. The
+[runbook](runbooks/evaluation.md#switch-it-on) has the steps.
+
+No environment has the value yet. The privacy and security reviews in
+[#273](https://github.com/PerfectThymeTech/allegro/issues/273) must be recorded first.
 
 Before turning it on, deploy a runtime version that accepts the `origin` field in
 [text permits](conversation-endpoints.md) and has the
@@ -279,10 +282,11 @@ because the management app was off, gives **Error** for the judges that need the
 
 - **Upgrade:** without the setting, the reviewed fingerprint stays the same.
 - **Turn on:** the fingerprint changes, so the new settings need their own review.
-- **Turn off or roll back:** remove the setting and restore the earlier reviewed fingerprint
-  together. Stored items stay unchanged and can be read again after turning it back on. Items that
-  were running then fail, and waiting ones continue. Missing results are made up. Remove the setting
-  before you roll the runtime back to a version without the judge endpoint.
+- **Turn off or roll back:** remove `app_environment.evaluation.enabled` and restore the earlier
+  reviewed fingerprint together. Stored items stay unchanged and can be read again after turning it
+  back on, apart from runs older than 30 days, which are deleted then. Items that were running then
+  fail, and waiting ones continue. Missing results are made up. Remove the setting before you roll
+  the runtime back to a version without the judge endpoint.
 
 ### Read and change datasets (console v2)
 

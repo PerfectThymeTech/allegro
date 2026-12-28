@@ -61,3 +61,5 @@ as a person's answer or approval.
 - 2026-12-28 — scope compared before T001 with issue 480, the approval, the design at a137a63 and the full diff: unchanged. main has no new commit; 485 isn't merged yet
 - 2026-12-28 — T001 done: the new counter test failed first because the counter had no mark, then all 89 tests of test_evaluation_runs.py passed. The checks passed too; only one wrong assertion in that test was corrected after them
 - 2026-12-28 — T002: scope compared with issue 480, the approved design at a137a63 and the full diff, unchanged. The switch, its validation, the three containers, the Blob grant, the setting, the expiry and the third exception of the delivery check are built. Tests were written first and failed for the missing switch. verify_terraform check and ci check pass, 1989 passed and 9 skipped
+- 2026-12-28 — scope compared after T003: issue 480, the approved design at a137a63 and the full diff including uncommitted documents agree; no new requirement, interface or impact; no environment file is changed
+- 2026-12-28 — T003 done: the documents describe the switch, its expiry and the way back; ci.py check passed with 1989 tests and 9 skipped

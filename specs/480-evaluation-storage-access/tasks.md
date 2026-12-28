@@ -30,7 +30,7 @@ All three stories are one switch, so they are built together.
 
 ## Phase 3: Documents and proof
 
-- [ ] T003 Describe the switch, its expiry, the way back and the reviews that are due in #273 first, as listed under "Documents" in [plan.md](plan.md): `docs/configuration-guide.md`, `docs/runbooks/evaluation.md`, `docs/environments.md`, `docs/runbooks/platform-security.md`, `docs/runbooks/image-publishing.md`, `docs/security.md`, and `docs/architecture.md` with the diagram of the plan and a link to it from the evaluation runbook. Merge `main` and run all checks (FR-008, FR-010, FR-012, FR-013)
+- [X] T003 Describe the switch, its expiry, the way back and the reviews that are due in #273 first, as listed under "Documents" in [plan.md](plan.md): `docs/configuration-guide.md`, `docs/runbooks/evaluation.md`, `docs/environments.md`, `docs/runbooks/platform-security.md`, `docs/runbooks/image-publishing.md`, `docs/security.md`, and `docs/architecture.md` with the diagram of the plan and a link to it from the evaluation runbook. Merge `main` and run all checks (FR-008, FR-010, FR-012, FR-013)
   - Search `docs` for sentences that say the evaluation storage has no access, setting or expiry. Expected: none is left that is wrong with the switch.
   - `git diff origin/main -- code/infra/environments` is empty.
   - Check: `uv run --project code/tools --locked python code/tools/scripts/ci.py check` (`docs/testing.md`) and the tests of [quickstart.md](quickstart.md) pass.

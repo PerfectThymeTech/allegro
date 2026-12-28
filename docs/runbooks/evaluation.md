@@ -1,12 +1,13 @@
-# Empty evaluation storage
+# Evaluation storage
 
 The evaluation team owns [this storage increment](https://github.com/PerfectThymeTech/allegro/issues/281).
 `app_environment.evaluation` in
 [the int configuration](../../code/infra/environments/int/int.tfvars.json) selects
 only `storage_account: callerintevaluation` in Sweden Central. Omission or null
-means off. No application, identity, access grant, lifecycle rule, TTL, job,
-image or secret is part of this selection. Do not upload or generate any data,
-even synthetic samples. Storage readiness is not permission to use it.
+means no storage. No application, identity, access grant, lifecycle rule, TTL, job,
+image or secret is part of this selection. Until it is [switched on](#switch-it-on),
+do not upload or generate any data, even synthetic samples. Storage readiness is not
+permission to use it. The [architecture](../architecture.md#evaluation-storage) shows both states.
 
 ## Verify the boundary
 
@@ -46,6 +47,69 @@ revision, reviewed inputs and target:
   isolation or unbounded cost. Return affected decisions for independent
   review and renewed approval. Never use a targeted operation to hide drift.
 
+## Switch it on
+
+`"enabled": true` beside `storage_account` lets the console use the storage, so that Datasets, Judges,
+Simulated callers and Quality work. It adds only this:
+
+- the setting [`CALLER_EVALUATION_STORAGE`](../configuration-guide.md#evaluation-storage) with the
+  address of the account,
+- data access for the management identity to `evaluation-control`, `evaluation-records` and
+  `evaluation-audit`, and `Storage Blob Data Contributor` on the Blob container `evaluation`,
+- an expiry of 30 days on `evaluation-records` and `evaluation-audit`.
+
+The runtime gets nothing. Use made-up data only.
+
+**Before you set the value:**
+
+1. The privacy and the security review in
+   [#273](https://github.com/PerfectThymeTech/allegro/issues/273) are recorded.
+2. The deployed management image contains
+   [#480](https://github.com/PerfectThymeTech/allegro/issues/480). An older one lets the counter of the
+   runs expire, and can't start a run once a newer one has marked the counter.
+3. The deployed runtime image accepts the `origin` field and has the
+   [judge endpoint](../configuration-guide.md#evaluation-storage).
+4. A cost ceiling is agreed. A run has at most 200 conversations, and at most 6 runs are open and
+   3 conversations go on at once. That limits the pace, not the cost of a month.
+
+**Switch on:**
+
+1. In one reviewed change, add `"enabled": true` and the new
+   [reviewed fingerprint](application-live-mode.md#compute-the-management-fingerprint) to
+   `int.tfvars.json`. With the old fingerprint, the console doesn't start. A test refuses the value
+   in every environment file, so the same change adapts it.
+2. Run the plan as in [Terraform delivery](terraform-delivery.md). With the storage in place, it shows 4 to
+   create, 3 to change and 0 to destroy. Stop if a container would be replaced.
+3. After the apply, create a dataset, a judge and a simulated caller, run them and open **Quality**.
+   New access can take some minutes. If a page reports an error at first, wait and try again.
+
+## What expires
+
+| Container | Content | Kept |
+| --- | --- | --- |
+| `evaluation-control` | Datasets, judges, simulated callers | No expiry |
+| `evaluation-records` | Runs, tries, their conversations and results | 30 days after the last change |
+| `evaluation-records` | The counter that numbers the runs | No expiry, by its own `ttl` of `-1` |
+| `evaluation-audit` | Who changed what, without content | 30 days |
+| `evaluation` (Blob) | Audio clips | Until [no dataset uses them](#audio-clips) |
+
+- The conversations of a run can go shortly before the run itself, because they were written earlier.
+- An expired audit record can come back: before each change of a dataset, judge or caller, the console
+  writes the record of the previous change again if it is missing. It then stays for another 30 days.
+- The continuous backup of the Cosmos DB account still contains expired records for as long as it goes back.
+
+## Switch it off
+
+1. Remove `enabled` and restore the earlier fingerprint in one change. Keep `storage_account`:
+   without it, the plan proposes deleting the storage.
+2. The plan shows 3 to change and 4 to destroy, and all four are the access of the console. The
+   [delivery check](terraform-delivery.md#what-a-run-does) allows exactly these without `destroy`.
+3. After the apply, the pages say that they aren't set up. Delete the
+   [unused audio clips](#after-switching-audio-off) within 24 hours.
+
+Everything stored stays, and nothing expires while it is off. Switched on again, the pages show it
+again, and whatever is older than 30 days is then deleted.
+
 ## Failure and rollback
 
 Revert unapplied configuration only. After partial or completed provisioning,
@@ -59,7 +123,7 @@ or weakening existing safeguards.
 
 ## Separately authorized release checks
 
-The former service release checks do not apply to empty storage. The
+The former service release checks do not apply to this storage. The
 [parent](https://github.com/PerfectThymeTech/allegro/issues/119) remains
 open for application work. [Controls](https://github.com/PerfectThymeTech/allegro/issues/273)
 including restricted tagging, isolated cleanup metadata, permissions, retention
