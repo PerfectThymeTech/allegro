@@ -4,7 +4,7 @@ issue: 160
 awaiting: agent
 clarify: passed
 clarify_rounds: 1
-plan: pending
+plan: done
 tasks: pending
 analyze: pending
 analyze_passes: 0
@@ -47,3 +47,4 @@ as a person's answer or approval.
 - 2026-12-28 — clarify round 1: 2 answered (Q1: A, Q2: A), 0 deferred, and one correction to the issue (judges as for every new caller) — https://github.com/PerfectThymeTech/allegro/pull/474#issuecomment-8136920823 from @marvinbuss's account; decided by Copilot under the standing instruction https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685 (Principle XI), not personal decisions of the maintainer
 - 2026-12-28 — agent decision Q3 (clarify, LOW): Keep editing on the callers page drops the filled text — no hidden copy of a conversation waits there, and it hardly happens because leaving that page already asks about unsaved changes
 - 2026-12-28 — clarify passed after 1 round(s); fresh scan found no remaining questions
+- 2026-12-28 — plan created: a second runtime path beside caller-turn, OwnSessions of #372 for owner and channel, one 30-second limit, and a one-time hand-over to the callers form

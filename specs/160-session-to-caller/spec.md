@@ -200,8 +200,8 @@ from recorded calls or real customer conversations, and changes to the editor it
 
 - Decided in the issue and the answers: a second path beside the runtime's endpoint for
   the next message, with its permit, limits and queue, the answer format, the last 50
-  turns, the way to the form in the page state on the server, the channel, and no new model deployment, role, setting, dependency or
-  Terraform.
+  turns, the way to the form in the page state on the server, the channel, and no new
+  model deployment, role, setting, dependency or Terraform.
 - "Save test case" in the issue is the button that is now called **Save to dataset**.
 - The form requires a summary, so the model writes it too, although the issue doesn't
   name it.
