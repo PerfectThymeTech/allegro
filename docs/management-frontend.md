@@ -353,7 +353,8 @@ Both change only the person's own list.
 The browser never calls these routes. `state/notifications.py` reads the list for it when the
 person opens the bell, so the panel also shows what they have just published. New pages and the
 timer in `components/notifications.py` ask as well, the timer every 15 seconds while the browser
-tab is visible, but then the state reads only if the last read is a minute old. After a failed read the bell keeps its last number, and the panel offers **Retry**.
+tab is visible, but then the state reads only if the last read is a minute old. After a failed read
+the bell keeps its last number, and the panel offers **Retry**.
 
 ```mermaid
 sequenceDiagram
