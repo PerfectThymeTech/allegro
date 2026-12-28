@@ -113,9 +113,10 @@ SELECT VALUE COUNT(1) FROM c
 WHERE STARTSWITH(c.id, "draft-command-v1-") AND NOT IS_DEFINED(c.acknowledged)
 ```
 
-The console delivers waiting records by itself, at the latest after six minutes when the audit
-container answers. Wait until the result is 0. A record that still waits when drafts are switched off
-is delivered only if they are switched on again before it expires.
+The console attempts delivery every five minutes, at most 24 records per pass. It prioritizes
+records that may expire before the next pass can deliver them. A backlog can take several passes
+to clear even when the audit container answers. Wait until the result is 0. A record that still
+waits when drafts are switched off is delivered only if they are switched on again before it expires.
 
 **To switch off**, remove the value and restore the earlier fingerprint. The live version isn't
 affected. Stored drafts are neither shown nor used, and expire by themselves.

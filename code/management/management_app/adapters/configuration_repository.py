@@ -766,7 +766,9 @@ class DraftStore(ABC):
         """Operations of an owner whose audit record still waits, and whether there are more."""
 
     @abstractmethod
-    async def pending_snapshot(self, limit: int = PENDING_CAPACITY) -> list[PendingEntry]:
+    async def pending_snapshot(
+        self, limit: int = PENDING_CAPACITY, *, urgent_window: tuple[int, int] | None = None
+    ) -> list[PendingEntry]:
         """Waiting receipts of all owners, the oldest deadline first."""
 
     @abstractmethod
@@ -853,7 +855,9 @@ class SyntheticPartition(DraftStore):
             self._prune()
             return sum(len(pending) for pending in self.pending_receipts.values())
 
-    async def pending_snapshot(self, limit: int = PENDING_CAPACITY) -> list[PendingEntry]:
+    async def pending_snapshot(
+        self, limit: int = PENDING_CAPACITY, *, urgent_window: tuple[int, int] | None = None
+    ) -> list[PendingEntry]:
         async with self._lock:
             self._prune()
             entries = [

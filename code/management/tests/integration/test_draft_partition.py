@@ -255,6 +255,31 @@ def test_a_damaged_receipt_does_not_hold_up_those_behind_the_first_pass(recovery
     asyncio.run(scenario())
 
 
+@pytest.mark.parametrize("recovery_store", ["container"], indirect=True)
+def test_recovery_reaches_the_earliest_deadline_beyond_the_first_id_page(recovery_host):
+    recovery, repo, env, scopes, _ = recovery_host
+
+    async def scenario():
+        view = await repo.load(scopes[0])
+        first = f"{env.now.date()}-{'f' * 32}"
+        receipt = await repo.commit(view, edit(view), first, "draft.save")
+        env.advance(repo.audit_seconds - 60)
+        later = await fill(repo, scopes, env, PENDING_CAPACITY)
+        assert all(operation < first for operation in later)
+
+        result = await recovery.run_pass()
+        assert result.outcomes == ("delivered",) * PENDING_CAPACITY
+        assert acknowledged(repo, first)
+        assert sum(acknowledged(repo, operation) for operation in later) == PENDING_CAPACITY - 1
+
+        env.advance(recovery.parameters.interval)
+        assert env.now > receipt.audit_deadline
+        assert (await recovery.run_pass()).outcomes == ("delivered",)
+        assert all(acknowledged(repo, operation) for operation in later)
+
+    asyncio.run(scenario())
+
+
 @CONTAINER
 def test_readers_of_revisions_never_return_an_item_of_a_draft(host, validator, configuration_graph):
     client, access, ada, ben = host

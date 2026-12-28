@@ -179,7 +179,14 @@ class DraftRecovery:
         try:
             async with self.clock.timeout(self.parameters.budget):
                 try:
-                    entries = await self.partition.pending_snapshot(self.parameters.capacity)
+                    earliest = self.clock.now() + self.parameters.attempt
+                    entries = await self.partition.pending_snapshot(
+                        self.parameters.capacity,
+                        urgent_window=(
+                            math.ceil(earliest),
+                            math.ceil(earliest + self.parameters.gap),
+                        ),
+                    )
                 except Exception:
                     draft_alert("unavailable")
                     return PassReport(unavailable=True)

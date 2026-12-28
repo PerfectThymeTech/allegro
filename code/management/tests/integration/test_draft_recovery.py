@@ -613,9 +613,9 @@ def test_pass_overrun_is_cut_at_the_budget_and_skipped_ticks_alert(
         attempts = record_attempts(repo, env, monkeypatch)
         original = container.pending_snapshot
 
-        async def slow_snapshot(limit):
+        async def slow_snapshot(limit, **kwargs):
             await env.manual.sleep(13)
-            return await original(limit)
+            return await original(limit, **kwargs)
 
         monkeypatch.setattr(container, "pending_snapshot", slow_snapshot)
         origin = env.clock()
@@ -750,7 +750,7 @@ def test_outage_for_the_whole_window_never_claims_delivery_after_the_cutoff(
             assert len(at_risk) >= 2 and all(event["count"] == 1 for event in at_risk)
             assert all("correlation_id" not in event for event in at_risk)
 
-            async def unavailable(limit):
+            async def unavailable(limit, **kwargs):
                 raise RuntimeError("synthetic index outage")
 
             with monkeypatch.context() as patch:
@@ -1176,10 +1176,10 @@ def test_teardown_outcome_fails_unless_expected_and_always_disposes(
     container = repo.writer.container
     harness, sink = teardown_host(recovery_store, draft_access, expect_pending=marked)
 
-    async def unavailable(*args):
+    async def unavailable(*args, **kwargs):
         raise RuntimeError("synthetic index outage")
 
-    async def stalled(*args):
+    async def stalled(*args, **kwargs):
         await env.manual.sleep(10 * TEARDOWN_CLOCK_SECONDS)
         return []
 

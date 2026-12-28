@@ -41,15 +41,18 @@ OVERLAPS_QUERY = (
     f"{OPEN_FILTER} AND c.owner != @own"
 )
 RECEIPTS_BY_DRAFT = (
-    f'SELECT TOP @limit * FROM c WHERE STARTSWITH(c.id, "{COMMAND_PREFIX}") '
-    "AND c.draftId = @draft"
+    f'SELECT TOP @limit * FROM c WHERE STARTSWITH(c.id, "{COMMAND_PREFIX}") AND c.draftId = @draft'
 )
 RECEIPTS_QUERY = RECEIPTS_BY_DRAFT + " ORDER BY c.receipt.timestamp DESC"
 ENDED_QUERY = RECEIPTS_BY_DRAFT + " AND c.ended = true"
-WAITING_QUERY = (
+WAITING_RECEIPTS = (
     "SELECT TOP @limit c.id, c.owner, c.receipt.audit_deadline AS deadline FROM c "
-    f'WHERE STARTSWITH(c.id, "{COMMAND_PREFIX}") AND c.id > @after '
-    "AND NOT IS_DEFINED(c.acknowledged) ORDER BY c.id"
+    f'WHERE STARTSWITH(c.id, "{COMMAND_PREFIX}") AND NOT IS_DEFINED(c.acknowledged)'
+)
+WAITING_QUERY = WAITING_RECEIPTS + " AND c.id > @after ORDER BY c.id"
+URGENT_QUERY = (
+    WAITING_RECEIPTS + " AND c.receipt.audit_deadline >= @start AND c.receipt.audit_deadline < @end"
+    " ORDER BY c.receipt.audit_deadline"
 )
 OWNER_WAITING_QUERY = WAITING_QUERY.replace(" ORDER BY", " AND c.owner = @owner ORDER BY")
 
@@ -220,9 +223,12 @@ class DraftPartition(DraftStore):
         more = len(rows) > limit
         if more:
             self._after[owner] = rows[limit - 1]["id"]
+        return self._pending_entries(rows[:limit]), more
+
+    def _pending_entries(self, rows: list[Document]) -> list[PendingEntry]:
         now = self.clock()
         entries = []
-        for row in rows[:limit]:
+        for row in rows:
             try:
                 deadline = datetime.fromisoformat(row["deadline"]).timestamp()
             except KeyError, TypeError, ValueError:
@@ -232,14 +238,34 @@ class DraftPartition(DraftStore):
             if int(deadline) > now:
                 operation = row["id"].removeprefix(COMMAND_PREFIX)
                 entries.append(PendingEntry(str(row.get("owner")), operation, deadline))
-        return entries, more
+        return entries
 
     async def owner_pending(self, owner: str, limit: int) -> tuple[list[str], bool]:
         entries, more = await self._waiting(limit, owner)
         return [entry.operation for entry in entries], more
 
-    async def pending_snapshot(self, limit: int = PENDING_CAPACITY) -> list[PendingEntry]:
-        entries, _ = await self._waiting(limit, None)
+    async def pending_snapshot(
+        self, limit: int = PENDING_CAPACITY, *, urgent_window: tuple[int, int] | None = None
+    ) -> list[PendingEntry]:
+        async with asyncio.timeout(STORE_SECONDS):
+            entries, more = await self._waiting(limit, None)
+            if more and urgent_window is not None:
+                start, end = urgent_window
+                # Whole UTC second prefixes match with or without fractional seconds or a suffix.
+                values: dict[str, object] = {
+                    key: datetime.fromtimestamp(bound, UTC).isoformat(timespec="seconds")[:19]
+                    for key, bound in (("start", start), ("end", end))
+                }
+                rows = await self._query(URGENT_QUERY, limit, values)
+                urgent = {
+                    entry.operation: entry
+                    for entry in self._pending_entries(rows)
+                    if start <= int(entry.deadline) < end
+                }
+                # Keep the ID cursor moving for the rest, including receipts with damaged dates.
+                for entry in sorted(entries, key=lambda entry: (entry.deadline, entry.operation)):
+                    urgent.setdefault(entry.operation, entry)
+                entries = list(urgent.values())[:limit]
         return sorted(entries, key=lambda entry: (entry.deadline, entry.operation))
 
     async def pending_count(self) -> int:

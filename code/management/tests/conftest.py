@@ -463,6 +463,17 @@ class CosmosStandIn:
                     and row.get("owner") == values.get("owner", row.get("owner"))
                 )
                 rows = list(deadlines)
+            elif query == draft_partition.URGENT_QUERY:
+                rows = sorted(
+                    (
+                        {"id": row["id"], "owner": row.get("owner"), "deadline": deadline}
+                        for row in rows
+                        if "acknowledged" not in row
+                        and isinstance(deadline := row["receipt"].get("audit_deadline"), str)
+                        and values["start"] <= deadline < values["end"]
+                    ),
+                    key=lambda row: row["deadline"],
+                )
             else:
                 raise AssertionError("unknown_query")
         for row in rows[:limit]:
