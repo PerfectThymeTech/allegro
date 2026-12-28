@@ -1,7 +1,7 @@
 ---
 feature: 160-session-to-caller
 issue: 160
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 1
 plan: done
@@ -9,8 +9,8 @@ tasks: done
 analyze: passed
 analyze_passes: 5
 accepted_risks: 1
-approval: pending
-approved_by:
+approval: approved
+approved_by: marvinbuss
 implement: pending
 converge: pending
 converge_passes: 0
@@ -89,3 +89,6 @@ as a person's answer or approval.
 - 2026-12-28 — analyze pass 5, own full pass at be0db3ae, without an independent reviewer as the answer to Q17 asks: every requirement and success criterion has a task, no due evidence is missing, the size is within the limits. One finding, L1 (LOW), only about a lost connection: accepted under Accepted risks as that answer says
 - 2026-12-28 — analyze passed after 5 pass(es); waiting for approval
 - 2026-12-28 — approval asked in Q18, with the deferral of the independent security and privacy reviews to #273, the accepted risk L1 and all current agent decisions
+- 2026-12-28 — approved for implementation (Q18: A, design be0db3ae, with accepted risk L1 and the agent decisions of Q18): https://github.com/PerfectThymeTech/allegro/pull/474#issuecomment-8138153511 from the account of marvinbuss; decided by Copilot in the maintainer's local Allegro Project under the standing instruction https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685 (Principle XI since 8.1.0), not a personal decision of the maintainer
+- 2026-12-28 — constitution X record approved with Q18: merged switched off; the independent security review of the runtime path and of the session check, and the independent privacy review of the conversation sent to the model, are listed in issue 273 and due before the evaluation setting is switched on. It covers neither merging nor switching on
+- 2026-12-28 — scope compared before T001: issue 160, the comments on the pull request, the design at be0db3ae and the diff (feature artifacts only) agree; scope unchanged. main has 471 and is merged
