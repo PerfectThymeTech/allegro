@@ -1,13 +1,13 @@
 ---
 feature: 505-cancelled-greeting-cleanup
 issue: 505
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 1
 plan: done
 tasks: done
-analyze: in-progress
-analyze_passes: 1
+analyze: passed
+analyze_passes: 2
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -51,3 +51,4 @@ as a person's answer or approval.
 - 2026-12-28 — tasks created: T001 reproduces both gaps, T002 fixes them
 - 2026-12-28 — analyze pass 1 at 1b871ca: 1 finding, F1 (MEDIUM): FR-003 was checked only by a temporary change that isn't committed, although the dropped first design broke it
 - 2026-12-28 — agent decision Q4 (F1, MEDIUM): the gap A test in T001 also requires that the cancel doesn't wait for the later read — this mistake then fails in CI; seen in a scratch copy to fail with the dropped design and to pass with the final one
+- 2026-12-28 — analyze passed after 2 pass(es) at 5b0bc4b; waiting for approval (Q5)
