@@ -336,8 +336,35 @@ if fixture.get("synthetic_drafts") is True:
 else:
     if registry.v2:
         notifications = Notifications(NotificationStore(notification_storage), Log())
-    repository = LocalConfigurationRepository(validator=validator)
-    guard, copies = ReflexEventGuard(identity=identity), None
+    if fixture.get("live_drafts") is True:
+        from management_app.adapters.configuration_repository import CosmosConfigurationRepository
+        from management_app.composition import compose_live_drafts, live_draft_store
+        from management_app.services.draft_recovery import SystemClock
+        from tests.conftest import CosmosStandIn
+        from tests.unit.test_configuration_bootstrap_audit import AuditContainerDouble
+
+        # As in the live composition: only the drafts write through the partition.
+        store = CosmosStandIn(time.time)
+        repository = CosmosConfigurationRepository(container=store, validator=validator)
+        # Its recovery never starts here; `test_live_composition.py` covers that.
+        live_drafts = compose_live_drafts(
+            api,
+            *live_draft_store(
+                identity,
+                store,
+                validator,
+                environment_ref="live-fixture",
+                signing_key=identity_key,
+                audit_seconds=86400,
+            ),
+            AuditContainerDouble(),
+            SystemClock(),
+            notifications=notifications,
+        )
+        guard, copies = live_drafts.guard, live_drafts.copies
+    else:
+        repository = LocalConfigurationRepository(validator=validator)
+        guard, copies = ReflexEventGuard(identity=identity), None
     api.include_router(
         create_router(
             repository=repository,

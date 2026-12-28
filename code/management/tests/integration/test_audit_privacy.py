@@ -64,7 +64,12 @@ def test_draft_ack_requires_exact_duplicate_and_keeps_deadline(
 
 
 @pytest.mark.teardown_pending
-@pytest.mark.parametrize("fault", ["expired", "foreign", "malformed"])
+@pytest.mark.parametrize(
+    ("draft_api", "fault"),
+    [("memory", fault) for fault in ("expired", "foreign", "malformed")]
+    + [("container", fault) for fault in ("foreign", "malformed")],
+    indirect=["draft_api"],
+)
 def test_pending_receipts_fail_closed_without_logging_content(
     draft_api, monkeypatch, caplog, validator, fault
 ):
