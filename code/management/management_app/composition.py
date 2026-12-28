@@ -77,6 +77,7 @@ from management_app.api.runtime_configuration import create_router as runtime_ro
 from management_app.api.runtime_test_revision import create_router as named_revision_router
 from management_app.api.status import create_router as status_router
 from management_app.api.voice_samples import create_router as voice_samples_router
+from management_app.clock import SteadyClock
 from management_app.health import create_health_api
 from management_app.metrics import ManagementMetrics
 from management_app.models.capabilities import ApprovedCapabilities
@@ -677,6 +678,12 @@ async def compose_management(
                 copies = DraftCopies(*stored_drafts)
             revisions = NamedRevisions(repository, copies)
             signer: TestPermitSigner | None = None
+            test_clock = SteadyClock(
+                lambda: datetime.now(UTC),
+                time.monotonic,
+                request.tests.max_clock_skew_seconds if request.tests is not None else 0,
+                partial(telemetry.diagnostic, "test.clock.refused", code="test_clock_unavailable"),
+            )
             record_client = None
             own_sessions = None
             if request.tests is not None and resolved.tests is not None:
@@ -686,7 +693,7 @@ async def compose_management(
                     key_id=resolved.tests.key_id,
                     signing_key=resolved.tests.signing_key,
                     verification_keys=resolved.tests.verification_keys,
-                    utc_now=lambda: datetime.now(UTC),
+                    utc_now=test_clock,
                     max_clock_skew_seconds=request.tests.max_clock_skew_seconds,
                 )
 
@@ -729,11 +736,11 @@ async def compose_management(
                     audience=request.tests.runtime_audience,
                     approved_hosts=runtime_hosts,
                     credential=resolved.tests.credential,
-                    utc_now=lambda: datetime.now(UTC),
+                    utc_now=test_clock,
                     monotonic=time.monotonic,
                     max_clock_skew_seconds=request.tests.max_clock_skew_seconds,
                     telemetry=telemetry,
-                    permits=TurnPermits(signer, lambda: datetime.now(UTC)),
+                    permits=TurnPermits(signer, test_clock),
                     active_revision=active_revision,
                     http_transport=resolved.tests.transport,
                     v2=registry.v2,
@@ -928,6 +935,7 @@ async def compose_management(
                         signer=signer,
                         test_role=request.tests.test_role,
                         telemetry=telemetry,
+                        utc_now=test_clock,
                         monotonic=time.monotonic,
                         max_clock_skew_seconds=request.tests.max_clock_skew_seconds,
                         relay=startup.test_relay,
@@ -989,7 +997,7 @@ async def compose_management(
                         tenant_id=request.policy.tenant_id,
                         key_id=signer.key_id,
                         signing_key=resolved.tests.signing_key,
-                        utc_now=lambda: datetime.now(UTC),
+                        utc_now=test_clock,
                     ),
                     transport=resolved.tests.transport,
                 )
@@ -1006,7 +1014,7 @@ async def compose_management(
                         origin=urlsplit(request.tests.runtime_endpoint).netloc,
                         audience=request.tests.runtime_audience,
                         credential=resolved.tests.credential,
-                        permits=TurnPermits(signer, lambda: datetime.now(UTC)),
+                        permits=TurnPermits(signer, test_clock),
                         transport=resolved.tests.transport,
                     ),
                     # As background work, so that tries go first.

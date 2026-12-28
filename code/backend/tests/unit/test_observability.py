@@ -503,8 +503,13 @@ def test_diagnostic_events_follow_the_event_schema_and_drop_free_text(caplog):
         ):
             with pytest.raises(ValueError, match="unsafe_diagnostic"):
                 telemetry.diagnostic(name, mode="speech", **keywords)
-        with pytest.raises(ValueError, match="unsafe_diagnostic"):
-            telemetry.diagnostic("test.work.failure", mode="video")
+        for name, mode in (
+            ("test.work.failure", "video"),
+            ("test.work.failure", None),
+            ("test.clock.refused", "text"),
+        ):
+            with pytest.raises(ValueError, match="unsafe_diagnostic"):
+                telemetry.diagnostic(name, mode=mode)
     finally:
         telemetry.close()
 

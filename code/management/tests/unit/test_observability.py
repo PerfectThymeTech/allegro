@@ -296,6 +296,9 @@ def test_relay_failure_diagnostic_carries_class_and_close_codes_only(caplog):
         assert json.loads(caplog.records[-1].message) == event
         with pytest.raises(ValueError, match="unsafe_diagnostic"):
             telemetry.diagnostic("test.relay.failure", mode="speech", numbers={"reason": 1})
+        for name, mode in (("test.relay.failure", None), ("test.clock.refused", "text")):
+            with pytest.raises(ValueError, match="unsafe_diagnostic"):
+                telemetry.diagnostic(name, mode=mode)
     finally:
         telemetry.close()
 

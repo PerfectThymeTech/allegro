@@ -125,6 +125,7 @@ class TestSessionClient:
                 permits=permits,
                 active_revision=active_revision,
                 utc_now=utc_now,
+                monotonic=monotonic,
                 skew=max_clock_skew_seconds,
                 transport=http_transport,
                 telemetry=telemetry,
