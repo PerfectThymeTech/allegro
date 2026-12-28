@@ -34,9 +34,7 @@ def lab(request, draft_access, capability_graph, validator, signing_key):
     access, env = draft_access, draft_access.authority
     if request.param == "container":
         env.container = live_partition(env)
-    app, sink, harness = draft_host(
-        access, capability_graph, validator, expect_pending=False
-    )
+    app, sink, harness = draft_host(access, capability_graph, validator, expect_pending=False)
     store = GuardedConfigurationRepository(env.container, validator)
     copies = DraftCopies(access, DraftRepository(store, env.clock, 3600, 86400))
     telemetry = Telemetry("management", "local")
