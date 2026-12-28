@@ -33,3 +33,11 @@ audit record, the export, and the button with its documentation.
   @marvinbuss's account. Copilot decided them under his [standing instruction](https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685).
   The [questions and options](https://github.com/PerfectThymeTech/allegro/blob/8d48a68/specs/349-export-events/questions.md) are unchanged.
 - Agent decisions Q4 to Q14 with their findings are in the [ledger](gates.md).
+
+## Later decision
+
+- The [comment after the independent review](https://github.com/PerfectThymeTech/allegro/pull/496#issuecomment-8158946426), posted from
+  @marvinbuss's account, changed the approved design: names of tests on drafts, the limit of 10 MB
+  with its message, and the reason of the deferral in Q3. It is recorded as the approval of the
+  design at 828c87d, although it doesn't use the word. Agent decision Q16 in the
+  [ledger](gates.md): 10 MB means 10,000,000 bytes for the lines of the conversations.
