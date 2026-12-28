@@ -11,7 +11,7 @@ before the last push.
 Independent test: an export record is stored with exactly its fields, and all other audit
 records stay as they are.
 
-- [ ] T001 [US2] Add the export record to `management_app/services/audit.py` with
+- [X] T001 [US2] Add the export record to `management_app/services/audit.py` with
   `data-model.md` `ExportAudit.action`, `ExportAudit.reason_code`,
   `ExportAudit.filter_names` and `ExportAudit.conversation_count` (FR-007), and the log event
   to `management_app/observability.py` with `data-model.md` `ExportEvent.outcome`,
