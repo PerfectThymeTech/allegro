@@ -2,7 +2,7 @@
 feature: 513-voice-caller-runs
 gate: clarify
 round: 1
-status: open
+status: answered
 presentation_id: P513-1
 ---
 
@@ -60,4 +60,5 @@ None.
 
 ## Settled
 
-None.
+- Q1: A, only the Quality page. Answered by [@marvinbuss](https://github.com/PerfectThymeTech/allegro/pull/517#issuecomment-8167717297) for `P513-1`. Covers: [FR-001](spec.md#functional-requirements).
+- Q2: A, 20 calls, and the page says how many voice callers to switch off. Answered by [@marvinbuss](https://github.com/PerfectThymeTech/allegro/pull/517#issuecomment-8167717297) for `P513-1`. Covers: [FR-004](spec.md#functional-requirements).

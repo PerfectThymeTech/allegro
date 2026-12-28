@@ -1,9 +1,9 @@
 ---
 feature: 513-voice-caller-runs
 issue: 513
-awaiting: human
-clarify: in-progress
-clarify_rounds: 0
+awaiting: agent
+clarify: passed
+clarify_rounds: 1
 plan: pending
 tasks: pending
 analyze: pending
@@ -44,3 +44,6 @@ as a person's answer or approval.
 
 - 2026-12-28 — agent decision (visual): keep page, question and dialog; one sentence about calls, a Voice mark and times — the issue asks for no new part
 - 2026-12-28 — clarify round 1: 2 question(s) posted
+- 2026-12-28 — scope compared with issue #513, the answers and the full diff on resume: unchanged, only feature documents so far
+- 2026-12-28 — clarify round 1: 2 answered, 0 deferred (@marvinbuss, https://github.com/PerfectThymeTech/allegro/pull/517#issuecomment-8167717297)
+- 2026-12-28 — clarify passed after 1 round(s); fresh scan found no remaining questions

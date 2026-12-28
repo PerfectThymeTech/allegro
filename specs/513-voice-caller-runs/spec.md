@@ -37,6 +37,13 @@ Visual decision: the Quality page, the question before the start and the dialog 
 
 Diagram decision: required
 
+## Clarifications
+
+### Session 2026-12-28
+
+- Q: Should **Run all callers** on the Simulated callers page also make calls, or only a run on the Quality page? → A: Only the runs of the Quality page make calls. **Run all callers** still leaves voice callers out and says so. (Q1, covers FR-001; [@marvinbuss](https://github.com/PerfectThymeTech/allegro/pull/517#issuecomment-8167717297))
+- Q: How many calls may one run make at most? → A: 20. With more voice callers on, the run doesn't start, and the page says how many to switch off. (Q2, covers FR-004; [@marvinbuss](https://github.com/PerfectThymeTech/allegro/pull/517#issuecomment-8167717297))
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - Test a draft with calls (Priority: P1)
@@ -54,6 +61,8 @@ An editor starts a run and sees whether the draft also passes when customers cal
 3. **Given** a run with text conversations and calls, **When** it starts, **Then** all text conversations start before the first call, and the calls follow one after another.
 4. **Given** a finished call, **When** its judges have read the transcript, **Then** its result counts for the pass rate and the release gate like that of a text caller.
 5. **Given** only voice callers and no text conversation, **When** an editor opens the Quality page, **Then** a run can start.
+6. **Given** 23 voice callers that are on, **When** an editor wants to start a run on the Quality page, **Then** it doesn't start, and the page says that a run makes at most 20 calls and that 3 voice callers have to be switched off.
+7. **Given** a voice caller that is on, **When** an editor chooses **Run all callers** on the Simulated callers page, **Then** no call is made, and the page says that voice callers are left out.
 
 ---
 
@@ -97,6 +106,7 @@ A call never holds up a run or its places longer than needed.
 - Another version goes live during a run on the live version: the run stops as today, and its call ends.
 - A voice caller is changed or switched off after the start: the run uses the version from the start.
 - A voice caller has no judge that can score a call: its conversation has no verdict, as for a text caller.
+- Another person switches a voice caller on while the question is open, so that there are more than 20: the start is refused with the same reason, and nothing is stored.
 - An old caller still has both channels: it is left out, and the question says so.
 - The live run used for comparison has no calls: failed calls of the draft are "Not compared", as today.
 
@@ -106,10 +116,10 @@ A call never holds up a run or its places longer than needed.
 
 **Start**
 
-- **FR-001 Calls in a run**: A run of the Quality page makes one call for each voice caller that is on, the same way as **Try one call**, with the draft or live version that the run tests. There is no extra switch. Old callers with both channels stay left out. [NEEDS CLARIFICATION: does this also apply to **Run all callers** on the Simulated callers page?]
+- **FR-001 Calls in a run**: A run of the Quality page makes one call for each voice caller that is on, the same way as **Try one call**, with the draft or live version that the run tests. There is no extra switch. Old callers with both channels stay left out. **Run all callers** on the Simulated callers page makes no calls: it still leaves voice callers out and says so.
 - **FR-002 Question before the start**: It says how many calls there are and how many minutes they take at most, which is the sum of the callers' limits because calls never overlap. The time of the whole run includes them. It no longer says that runs can't call.
 - **FR-003 Only voice callers**: A run can start with only voice callers. "Nothing to run" appears only if there is neither a text conversation nor a call.
-- **FR-004 Length**: The limit of 200 conversations for a run includes its calls. [NEEDS CLARIFICATION: is there a lower limit for calls, which run one after another?]
+- **FR-004 Length**: A run makes at most 20 calls. With more voice callers on, it doesn't start, and the page says how many of them to switch off. The limit of 200 conversations for a run includes its calls.
 
 **Order and places**
 
@@ -145,7 +155,7 @@ A call never holds up a run or its places longer than needed.
 
 ### Measurable Outcomes
 
-- **SC-001**: With N voice callers that are on, a finished run has exactly N calls, and no two of them overlap.
+- **SC-001**: With N voice callers that are on, up to 20, a finished run of the Quality page has exactly N calls, and no two of them overlap.
 - **SC-002**: When only a call misses the threshold of a judge that can block a release, the run fails in every test.
 - **SC-003**: **Cancel run** ends a call within two seconds in every test.
 - **SC-004**: After every ending of a call, both of its places are free again.
