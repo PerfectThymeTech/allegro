@@ -1,7 +1,7 @@
 ---
 feature: 521-play-delete-recording
 issue: 521
-awaiting: agent
+awaiting: human
 clarify: in-progress
 clarify_rounds: 0
 plan: pending
@@ -43,3 +43,4 @@ as a person's answer or approval.
 ## History
 
 - 2026-12-28 — agent decision (visual): a Recording part at the top of the Session tab, then Earlier recordings, newest first — the issue asks for a small part in the panel of the ended session and no new page
+- 2026-12-28 — clarify round 1: 3 question(s) posted
