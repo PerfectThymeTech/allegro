@@ -7,10 +7,12 @@ From the repository root:
 ```bash
 uv run --project code/tools --locked python code/tools/scripts/ci.py prepare
 uv run --project code/tools --locked python code/tools/scripts/ci.py check
+uv run --project code/tools --locked python code/tools/scripts/ci.py frontend
 uv run --project code/tools --locked python code/tools/scripts/ci.py test
 ```
 
-The tests use a stand-in for the model. They cover the rules of the
+`frontend` builds the pages and installs the browser for the browser tests. The tests use a stand-in
+for the model. They cover the rules of the
 [contract](contracts/written-caller-endpoint.md) and the [data model](data-model.md).
 
 ## By hand

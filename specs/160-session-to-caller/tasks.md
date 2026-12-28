@@ -3,7 +3,9 @@
 After approval, merge `main` and run T001 → T002 → T003 → T004. Each is one commit that leaves every
 check green. Paths are under `code/` unless they start with `docs/`; write each task's tests first.
 For every task, `uv run --project code/tools --locked python code/tools/scripts/ci.py check` passes
-too. Merge `main` again before the last push. No task runs in parallel with another.
+too. Browser tests first need `uv run --project code/tools --locked python code/tools/scripts/ci.py
+frontend` once, which installs the browser. Merge `main` again before the last push. No task
+runs in parallel with another.
 
 ## Phase 1: US1 - Repeat the conversation I just had (P1)
 
@@ -81,7 +83,8 @@ Independent test: hold a text test, choose **Make simulated caller**, check the 
   in `management/tests/editor_app.py`. Add one keyboard journey in the new
   `management/tests/browser/test_session_caller.py`, in both themes and at 320 px: the button without an
   answer; an error, then **Try again** while the test goes on; the waiting text; the filled form with
-  the notice; leaving it with the usual question; and **Save** after a second try. One more browser
+  the notice; leaving it with the usual question; then a second try from a test that has ended, with
+  the **New session** dialog open when the form arrives, which closes it; and **Save**. One more browser
   test holds back the server's answer and moves the browser's clock on: the error appears, and the late
   answer opens no form (SC-001). A tester and a
   console without the setting have no button, and the pull request changes nothing under `code/infra`

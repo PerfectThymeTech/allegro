@@ -7,7 +7,7 @@ clarify_rounds: 1
 plan: done
 tasks: done
 analyze: in-progress
-analyze_passes: 2
+analyze_passes: 3
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -71,3 +71,7 @@ as a person's answer or approval.
 - 2026-12-28 — planned disabled increment (constitution X), not yet approved: the button needs the v2 shell (#297) and the evaluation setting (#273), both off everywhere, so merging activates nothing. Proof: no change under code/infra or in a setting; no button and no call to the runtime without the shell or the setting (T003, T004); the runtime path refuses every request without a permit (T001); an older runtime answers 404. Undo: revert the pull request; nothing is stored. Deferred: the independent security and privacy reviews of the written-caller path and of sending a test conversation to the model, due in #273 before the evaluation setting is first switched on. Owner: @marvinbuss
 - 2026-12-28 — plan updated: plan, data model and quickstart follow Q13 and Q14; the spec is unchanged
 - 2026-12-28 — tasks updated: T003 and T004 cover the page's clock and late answers
+- 2026-12-28 — analyze pass 3, own full pass and an independent agent reviewer at 5cc7f946: 3 findings. U1 came back after its fix Q13 (reviewer HIGH, agent MEDIUM, because it needs a lost connection in the moment between the confirmation and the opening), so a person decides it; V1 and V2 are MEDIUM for both
+- 2026-12-28 — agent decision Q15 (V1, MEDIUM): the browser journey of T004 makes the second caller from a test that has ended, with a dialog open when the form arrives — the spec names both cases and no check covered them; no extra test is needed
+- 2026-12-28 — agent decision Q16 (V2, MEDIUM): the quickstart and the tasks run ci.py frontend before browser tests — only that command installs the browser
+- 2026-12-28 — tasks updated: the journey of T004 and the preparation of browser tests follow Q15 and Q16
