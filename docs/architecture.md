@@ -292,7 +292,7 @@ flowchart LR
 | --- | --- | --- |
 | **Runs** | every text case for the gate and every text caller | one text case of one dataset version |
 | **Counts for** | the gate, the pass rate and the last result of a dataset | nothing outside its dialog |
-| **Read by** | everyone on the live version, only its starter on a draft | only its starter |
+| **Read by** | everyone on the live version, only its starter on a draft | only its starter in the dialog. Editors can also try a judge on a conversation with the live version |
 | **At a time** | one, shared with runs of callers | one for each person |
 
 - A run stores what it is for in `purpose`: `quality`, `single` or nothing. Quality runs that were
