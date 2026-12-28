@@ -1,42 +1,34 @@
 ---
 feature: 491-console-account-limits
 gate: analyze
-round: 2
-status: answered
+round: 3
+status: open
 ---
 
-# Implementation approval
+# Approval of the changed plan
 
-The analysis found four small gaps in the tests and the wording. They are fixed, and a second look found nothing left.
-Answer in one pull request comment, for example `@copilot Q6: A`. The answered first round is in
-[`ab16808`](https://github.com/PerfectThymeTech/allegro/blob/ab168082c487282b794cf13f1a5f163adea1c0a2/specs/491-console-account-limits/questions.md).
+The plan now names the read access to `evaluation-records`. A plan change that touches access needs a new approval, and
+the comment that decided the access doesn't give it in words. Answer in one pull request comment, for example
+`@copilot Q7: A`. The first approval, Q6, is in
+[`235ce6d`](https://github.com/PerfectThymeTech/allegro/blob/235ce6da04cc1b976144756909b579eb808705e6/specs/491-console-account-limits/questions.md).
 
-## Q6: Implementation approval
+## Q7: Implementation approval
 
-**Question:** Do you approve the spec, plan and tasks at `03a8f76` for implementation, rated as Standard under principle X? Approving also confirms these agent decisions: Look: no page changes, and a page over the limit is refused as at today's total limit; Q2: the oldest sign-in of an account is the one that was finished first, even if it is still in use; Q3: a closed page is forgotten when the next page connects, once its time is over and Reflex no longer has its state (no timer); Q4: an unfinished sign-in keeps only its flow data, so 10,000 need about 16 MB instead of 100 MB, for one more request to the sign-in service per finished sign-in; Q5: four small gaps in the tests and the wording are closed.
+**Question:** Do you approve the plan at `f3d411f`, with the spec and tasks unchanged, still rated as Standard under principle X? New in the plan: the person who deletes also gets read access to `evaluation-records`, only for the query for open runs and with an end date; the deletion waits until runs are scored too; and a list of ID and `_etag` of all other documents replaces their number. The agent decisions confirmed with Q6 stay.
 
 Why it matters:
 
-- **Approving starts the implementation.** It begins once #483 is merged, and the runbook section once #482 is merged.
-- **It is active for everyone with the next deployment.** There is no switch, because the issue asks for no
-  setting. Going back means the previous image or a revert.
-- **Standard means that there is no separate security or privacy review of the design before the code.** The code
-  only adds limits and stores nothing. The runbook describes a deletion that can't be undone, but each use
-  needs its own approval and access. If you see this as Enhanced, choose B. The reviews of the pull request
-  happen in both cases.
-- **One limit stays that all people share:** at most 4 requests talk to the sign-in service at the same moment, and
-  more are refused, as today. The person can try again. With Q4, finishing a sign-in holds such a place a little longer.
-- **An account with 500 remembered pages has to wait** until the state of one has expired, an hour after its last
-  use. Making room earlier could give a page to somebody else.
+- **The access is wider than its use.** The role covers all of `evaluation-records`, so the person could also read
+  conversations, results and runs on other people's drafts. Only the approval, the name and the end date limit that.
+- **Q6 kept Standard because the change gives nobody new access or data.** Merging still grants nothing, but the
+  runbook now asks for this access. Principle X puts changed permissions and sensitive data under Enhanced, with a
+  review of the design by the domain owner before the approval. An open review thread asks for that review.
+- **No code changes with this answer.** After it, only the last comparison and its record are left.
 
-**Recommended:** Option A: it follows the issue and the answer to Q1, was checked against the installed Reflex and MSAL, and needs three tasks without a new dependency, setting or service.
+**Recommended:** Option A: the access is decided, merging grants nothing, and each use needs its own approval.
 
 | Option | Description |
 | --- | --- |
-| A | Approve: start implementation |
-| B | Request changes: describe them, or name an agent decision to overturn |
-
-**Answer:** A, in [this comment](https://github.com/PerfectThymeTech/allegro/pull/493#issuecomment-8156885522), with the agent
-decisions above. The change stays Standard. Decided by Copilot under the
-[standing instruction](https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685), posted from the account of
-marvinbuss, and not a personal decision of his. It doesn't cover merging.
+| A | Approve the plan as Standard |
+| B | Treat it as Enhanced: a domain owner reviews the access first, then the approval |
+| C | Request changes: describe them |

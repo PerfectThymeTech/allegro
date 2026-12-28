@@ -1,13 +1,13 @@
 ---
 feature: 491-console-account-limits
 issue: 491
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 1
 plan: done
-tasks: pending
-analyze: pending
-analyze_passes: 2
+tasks: done
+analyze: passed
+analyze_passes: 4
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -72,3 +72,6 @@ as a person's answer or approval.
 - 2026-12-28 — decision in https://github.com/PerfectThymeTech/allegro/pull/493#issuecomment-8160019021: the person who deletes gets read access to evaluation-records, only for the query for open runs and with an end date, because without it nobody could check that no run needs the item. Each use still needs its own approval. Decided by Copilot under the standing instruction (https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685), posted from the account of marvinbuss, not a personal decision of his
 - 2026-12-28 — scope compared with issue 491, spec.md, the approval at 03a8f76 and the full diff to main at 46f3699, which is merged: spec, tasks and code are unchanged, but the access in the plan grows. The plan now names this access. Its steps 3 and 5 follow the runbook as the maintainer decided in 8160019021 and 8158386561: scoring has finished too, and a list of ID and _etag replaces the number. A plan change that touches access needs a new approval, so tasks and the later gates are reopened
 - 2026-12-28 — walk on paper through the changed step of the runbook, with a made-up dataset and a run with judges that has ended and has no judgedAt yet. The query before returned nothing for it, so the deletion could start while the worker still read the dataset. The new one returns it until the worker sets judgedAt, and then nothing. A cancelled run with an item that still runs is returned until it has ended and is scored, a try until it has ended, and a run without judges and callers only until it has ended, because nothing scores it. The conditions are the ones of UNJUDGED in adapters/evaluation_run_store.py, and services/judging.py sets judgedAt for every ended run, also a cancelled one. Not run against a real Cosmos DB
+- 2026-12-28 — analyze pass 3 on the plan before its commit: 1 finding. A5 (LOW): the threats in plan.md didn't say that the read access covers all of evaluation-records, not only the query. Fixed with one row, no choice to make
+- 2026-12-28 — analyze passed after 4 pass(es) at f3d411f, no accepted risk; waiting for approval
+- 2026-12-28 — approval requested as Q7 for the plan at f3d411f, because comment 8160019021 decides the access and asks for the correction, but doesn't approve the changed plan. The question also asks whether it stays Standard
