@@ -16,6 +16,8 @@ SPARKLE = "M41 3l1 4 4 1-4 1-1 4-1-4-4-1 4-1z"
 BARS = ((15, 22, 4), (20, 19, 10), (25, 17, 14), (30, 20, 8))
 # The logo keeps the former artwork's 196 x 48 proportions at 240 px wide.
 LOGO_HEIGHT = "calc(240px * 48 / 196)"
+# The drawing area of the wordmark ends with the word, so that the logo can be centered.
+WORD_WIDTH = 95
 
 
 def _glyphs() -> rx.Component:
@@ -85,16 +87,17 @@ def brand_logo() -> rx.Component:
                         "letter_spacing": "0",
                     },
                 ),
-                view_box="48 0 148 48",
+                view_box=f"48 0 {WORD_WIDTH} 48",
+                width=f"calc(240px * {WORD_WIDTH} / 196)",
                 height="100%",
-                flex="1",
-                min_width="0",
+                flex_shrink="0",
                 aria_hidden="true",
                 focusable="false",
                 display="block",
                 overflow="visible",
             ),
             display="flex",
+            justify_content="center",
             width="240px",
             height=LOGO_HEIGHT,
             role="img",

@@ -1,7 +1,8 @@
 """The bell in the top bar of Console v2 and its panel with recent events.
 
-Reflex runs a request only when `NotificationsState` finds the last one a minute old. The timer asks
-more often than that, so a new event shows about a minute after it happened.
+Opening the panel reads the list at once. For the timer and new pages, Reflex runs a request only
+when `NotificationsState` finds the last one a minute old. The timer asks more often than that, so
+the dot shows a new event about a minute after it happened.
 """
 
 from typing import Any, cast
@@ -22,7 +23,7 @@ CHECK_SECONDS = 15
 ROW_ICONS: tuple[IconName, ...] = ("i-release", "i-quality")
 
 BELL_CODE = """
-function CallerNotificationBell({unread, symbol, onAsk, children}) {
+function CallerNotificationBell({unread, symbol, onAsk, onOpen, children}) {
     const [open, setOpen] = useState(false);
     const opened = useRef(false);
     useEffect(() => { if (!document.hidden) onAsk(); }, []);
@@ -41,7 +42,8 @@ function CallerNotificationBell({unread, symbol, onAsk, children}) {
         event.preventDefault();
         document.getElementById("caller-content")?.focus();
     };
-    return createElement(BellPopover.Root, {open, onOpenChange: setOpen},
+    const change = next => { setOpen(next); if (next) onOpen(); };
+    return createElement(BellPopover.Root, {open, onOpenChange: change},
         createElement(BellPopover.Trigger, null,
             createElement("button", {
                 type: "button", className: "caller-help caller-bell", title: "Notifications",
@@ -82,6 +84,7 @@ class NotificationBell(rx.Component):
     unread: rx.Var[int]
     symbol: rx.Var[rx.Component]
     on_ask: rx.EventHandler
+    on_open: rx.EventHandler
 
     def add_imports(self) -> ImportDict:
         react = ("createElement", "useEffect", "useRef", "useState")
@@ -95,7 +98,7 @@ class NotificationBell(rx.Component):
 
     @classmethod
     def get_event_triggers(cls) -> dict[str, Any]:
-        return super().get_event_triggers() | {"on_ask": lambda: []}
+        return super().get_event_triggers() | {"on_ask": lambda: [], "on_open": lambda: []}
 
 
 def _row(row: Any) -> rx.Component:
@@ -173,7 +176,11 @@ def notification_bell() -> rx.Component:
             rx.el.style(BELL_CSS),
             Interval.create(seconds=CHECK_SECONDS, visible_only=True, on_tick=ask),
             NotificationBell.create(
-                *_panel(), unread=NotificationsState.unread, symbol=icon("i-bell"), on_ask=ask
+                *_panel(),
+                unread=NotificationsState.unread,
+                symbol=icon("i-bell"),
+                on_ask=ask,
+                on_open=NotificationsState.retry,
             ),
         ),
     )

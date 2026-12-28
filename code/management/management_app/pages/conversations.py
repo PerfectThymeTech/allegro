@@ -360,7 +360,8 @@ def _table() -> rx.Component:
                 rx.el.p(
                     rx.el.span(icon("i-shield", size=14), color=var("ok-ink")),
                     "Events, timings and outcomes only. Production transcripts are not stored. "
-                    "Test transcripts stay with their owner for 30 days.",
+                    "Only their owner can see test transcripts, "
+                    "and they are deleted automatically.",
                     display="grid",
                     grid_template_columns="auto minmax(0, 1fr)",
                     align_items="center",

@@ -70,7 +70,7 @@ def test_a_tester_looks_back_and_recovers_from_failed_reads(browser: Browser, ho
         expect(rows(page)).to_have_count(50)
         privacy = page.get_by_text(
             "Production transcripts are not stored. "
-            "Test transcripts stay with their owner for 30 days."
+            "Only their owner can see test transcripts, and they are deleted automatically."
         )
         expect(privacy).to_be_visible()
         above = privacy.bounding_box()
