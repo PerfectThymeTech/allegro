@@ -74,7 +74,8 @@ In the legacy shell:
   again and returns to the same page. Open drafts live in the server-side state of this tab,
   which is bound to the signed-in user, so they come back for that user only. When the session
   has ended, the tab's state is dropped and the login page says unpublished changes were
-  discarded.
+  discarded. If the warning would cover the keyboard focus, the page scrolls just enough to show
+  the focused control.
 - Leaving the Test page during a running test stops it like an explicit stop; the next page
   shows a notice.
 - Below 768 px the sidebar collapses behind a **Menu** button. Every interactive element has a
@@ -1212,7 +1213,7 @@ To add a token, put it in `GLOBAL_TOKENS` when both themes share it, or in both 
 of `THEME_TOKENS`. Register each text or graphic pair it forms in `TEXT_PAIRS` or `GRAPHIC_PAIRS`,
 and use it through `theme.var()`.
 
-Every text pair in `TEXT_PAIRS` meets WCAG 2.1 AA for normal text (4.5:1) and every graphic pair in
+Every text pair in `TEXT_PAIRS` meets WCAG 2.2 AA for normal text (4.5:1) and every graphic pair in
 `GRAPHIC_PAIRS` the 3:1 non-text minimum, in both themes. Translucent tokens are blended over the
 surface they sit on before measuring. Text on a graph node is measured on the node's fill
 (`NODE_FILLS`), including a default agent's translucent fill over its default community's.
@@ -1368,8 +1369,8 @@ graph state:
 | Default community or pre-defined agent | `--grp-def` | dashed `--node-line` | lock | Default |
 | Custom community or agent | `--node-bg` | solid `--node-line` | pencil | Custom |
 | Entry agent | as its kind | as its kind | flag in `--agent-ink` | Entry |
-| Community nothing routes to | `--warn-soft` | as its kind | warning in `--warn-ink` | Unreachable |
-| Community without an enabled entry | `--danger-soft` | as its kind | error in `--danger-ink` | Invalid |
+| Community nothing routes to | as its kind | as its kind | badge with ⚠ in `--warn-ink` | Unreachable |
+| Community without an enabled entry | as its kind | as its kind | badge with ⚠ in `--danger-ink` | Invalid |
 | Disabled community or agent | as its kind | as its kind, fully opaque | as its kind | note "Disabled" |
 
 Links between communities are 2 px `--edge` lines. Fixed links use `--edge-soft` with a dashed
