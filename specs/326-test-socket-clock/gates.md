@@ -7,7 +7,7 @@ clarify_rounds: 1
 plan: done
 tasks: done
 analyze: in-progress
-analyze_passes: 0
+analyze_passes: 1
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -55,3 +55,6 @@ as a person's answer or approval.
 - 2026-12-28 — spec probe table corrected with later measurements; fresh scan after Q7 found no remaining questions
 - 2026-12-28 — plan created or updated
 - 2026-12-28 — tasks created or updated
+- 2026-12-28 — analyze pass 1 at c6bc474: 3 finding(s) (C1 MEDIUM, I1 LOW, C2 LOW), all in tasks.md, settled as agent decisions
+- 2026-12-28 — agent decision Q8 (C1, MEDIUM): scenario 4 is also tested at the existing checks — a test of the new class alone can't pass before the fix, as SC-001 wants
+- 2026-12-28 — agent decision Q9 (I1, C2, LOW): T001 names the first failure of its runtime cases, and T002 cites the data model fields itself — each task then stands on its own
