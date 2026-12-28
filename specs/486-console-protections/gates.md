@@ -7,7 +7,7 @@ clarify_rounds: 1
 plan: done
 tasks: done
 analyze: in-progress
-analyze_passes: 0
+analyze_passes: 1
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -49,3 +49,6 @@ as a person's answer or approval.
 - 2026-12-28 — plan created or updated
 - 2026-12-28 — tasks created or updated
 - 2026-12-28 — analysis started
+- 2026-12-28 — analyze pass 1 at 11481c5: no CRITICAL or HIGH finding, 3 LOW (E1, F1, F2)
+- 2026-12-28 — agent decision Q2 (E1, LOW): the refusal before the start and a long address at 320 px are checked inside the planned tests — same proof without more tests
+- 2026-12-28 — agent decision Q3 (F1, F2, LOW): T001 says that two startup tests change only their way into the app, and the quickstart names ci.py test — wording only
