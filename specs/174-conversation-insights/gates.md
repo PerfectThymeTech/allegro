@@ -5,7 +5,7 @@ awaiting: agent
 clarify: passed
 clarify_rounds: 1
 plan: done
-tasks: pending
+tasks: done
 analyze: pending
 analyze_passes: 0
 accepted_risks: 0
@@ -50,3 +50,4 @@ as a person's answer or approval.
 - 2026-12-28 — agent decision Q4: a result with a skipped rule is kept for the hour and only Retry, which shows without a finding, calculates it again, because the week won't have fewer records a minute later
 - 2026-12-28 — clarify passed after 1 round(s); fresh scan found no remaining questions
 - 2026-12-28 — plan done: one shared calculation in the management app, read page by page within one of the runtime's four places; standard evidence
+- 2026-12-28 — tasks done: 3 tasks, tests first in each; every requirement has a task
