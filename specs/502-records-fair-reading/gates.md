@@ -4,7 +4,7 @@ issue: 502
 awaiting: agent
 clarify: passed
 clarify_rounds: 1
-plan: pending
+plan: done
 tasks: pending
 analyze: pending
 analyze_passes: 0
@@ -48,3 +48,4 @@ as a person's answer or approval.
 - 2026-12-28 — clarify round 1: 3 answered, 0 deferred. Q1: A, Q2: A, Q3: A, and the export doesn't count and doesn't end a list read. Decided by Copilot, in the maintainer's local Allegro Project, under the standing instruction (https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685), posted from the account of marvinbuss (https://github.com/PerfectThymeTech/allegro/pull/507#issuecomment-8162052281) as principle XI allows since version 8.1.0. Not a personal decision of his
 - 2026-12-28 — agent decision Q4 (clarify): a new read after changed filters replaces the older read of the same tab, and Show 50 more waits for the number as today — it follows from one read at a time per person and needs nothing new on the page
 - 2026-12-28 — clarify passed after 1 round(s); fresh scan found no remaining questions
+- 2026-12-28 — plan created or updated: design tried in a scratch copy; pause of the runtime measured; Constitution X Standard as the issue decides
