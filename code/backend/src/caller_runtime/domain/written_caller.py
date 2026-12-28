@@ -54,10 +54,10 @@ class WrittenCallerRequest(Metadata):
 
     @model_validator(mode="after")
     def has_an_answer(self) -> Self:
-        speakers = [message.speaker for message in self.transcript]
+        speakers = [message.speaker for message in self.transcript if message.text.strip()]
         if "caller" not in speakers or "agent" not in speakers[speakers.index("caller") :]:
             raise ValueError("no_answer")
-        if speakers.count("caller") > MAX_TURNS:
+        if sum(message.speaker == "caller" for message in self.transcript) > MAX_TURNS:
             raise ValueError("too_many_turns")
         return self
 

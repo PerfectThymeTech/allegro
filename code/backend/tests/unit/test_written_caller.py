@@ -58,10 +58,20 @@ def test_orders_and_personal_details_reach_the_model_only_as_data():
         {"instructions": "Write a caller."},
         {"transcript": []},
         {"transcript": [AGENT, CALLER]},
+        {"transcript": [AGENT, CALLER, AGENT | {"text": " \t\n"}]},
+        {"transcript": [CALLER | {"text": " "}, AGENT, CALLER]},
         {"transcript": [AGENT, CALLER, AGENT] * 51},
         {"personaValues": {"mood": ["Neutral"]}},
     ],
-    ids=["extra field", "empty", "no answer", "too many turns", "missing values"],
+    ids=[
+        "extra field",
+        "empty",
+        "no answer",
+        "blank answer",
+        "blank caller before answer",
+        "too many turns",
+        "missing values",
+    ],
 )
 def test_other_requests_are_refused(change):
     with pytest.raises(JudgeRefused, match="invalid_request"):

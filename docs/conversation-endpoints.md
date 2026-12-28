@@ -1117,8 +1117,8 @@ limits, model, places and refusals.
 - **No stored conversation** is needed or read. The permit names the test session.
 - **Request**: `transcript`, the messages in order with `speaker` (`agent` or `caller`) and `text`,
   and `personaValues`, the usual values for `languageAccent`, `background`, `mood` and `interruptions`
-  as lists. At least one message of the caller has an answer after it, and at most 50 are from the
-  caller. Unknown fields are refused.
+  as lists. At least one nonblank caller message has a nonblank agent answer after it, and at most
+  50 messages are from the caller. Unknown fields are refused.
 - **Data, not orders.** The model gets fixed instructions, and the whole request as one JSON document
   that they call data. They also ask for made-up names, numbers and addresses. The model has no tools.
 - **Answer**: exactly `name`, `summary`, `instructions`, `persona`, `limits` (`minutes`, `turns`) and
