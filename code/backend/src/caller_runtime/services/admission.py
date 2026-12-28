@@ -13,7 +13,6 @@ import asyncio
 import math
 import time
 from collections.abc import Awaitable, Callable
-from contextlib import suppress
 from datetime import UTC, datetime, timedelta
 from typing import Final, Protocol, Self, TypeVar
 from uuid import uuid4
@@ -487,8 +486,9 @@ class TestAdmissionService:
     ) -> AttemptIntent:
         """Record an attempt before it is dispatched.
 
-        If the caller is cancelled once the attempt may be stored, nobody else knows it. It is
-        then confirmed within its deadline and settled as unsent before the cancellation goes on.
+        If the caller is cancelled or the call ends once the attempt may be stored, nobody else
+        knows it. It is then confirmed within its deadline and settled as unsent before the
+        cancellation or the refusal goes on.
         """
         if session_id not in self._locks or session_id not in self._startup:
             raise AdmissionError("stale_owner")
@@ -548,19 +548,22 @@ class TestAdmissionService:
             recording = asyncio.create_task(self._change(session_id, owner_epoch, deadline, mutate))
             try:
                 await asyncio.wait({recording})
-            except asyncio.CancelledError:
+                result = recording.result()
+                terminal = self._terminal.get(session_id)
+                if terminal is None or terminal.is_set():
+                    raise AdmissionError("terminal")
+            except (asyncio.CancelledError, AdmissionError) as error:
+                reason: BaseException = error
                 # Only a closure receipt or the release of the session settles a Live attempt.
                 if not writing or kind == "live":
                     recording.cancel()
                 withdrawal = asyncio.create_task(self._withdraw(recording, kind, attempt_id))
                 while not withdrawal.done():
-                    with suppress(asyncio.CancelledError):
+                    try:
                         await asyncio.wait({withdrawal})
-                raise
-            result = recording.result()
-            terminal = self._terminal.get(session_id)
-            if terminal is None or terminal.is_set():
-                raise AdmissionError("terminal")
+                    except asyncio.CancelledError as cancelled:
+                        reason = cancelled
+                raise reason from None
             intent = result.resources[kind].attempt
             if intent is None or intent.attempt_id != attempt_id:
                 raise AdmissionError("authority_unavailable")
@@ -569,7 +572,7 @@ class TestAdmissionService:
     async def _withdraw(
         self, recording: asyncio.Task[TestSlot], kind: ResourceKind, attempt_id: str
     ) -> None:
-        """Settle an attempt whose caller was cancelled; the caller holds the session's lock.
+        """Settle an attempt that no caller got; the caller holds the session's lock.
 
         An attempt that can't be confirmed or settled in time stays recorded.
         """

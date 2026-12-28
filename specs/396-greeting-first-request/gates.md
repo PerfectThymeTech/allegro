@@ -12,7 +12,7 @@ accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
 implement: done
-converge: pending
+converge: in-progress
 converge_passes: 1
 converge_gap_passes: 0
 updated: 2026-12-28
@@ -77,3 +77,5 @@ as a person's answer or approval.
 - 2026-12-28 — reproduction {"requirement":"specs/006-modality-aware-agents/contracts/voice-live.md#L42","test":"code/backend/tests/contract/test_voice_endpoint.py::test_a_request_during_the_greeting_waits_for_its_place","revision":"snapshot:1be2265e464c7295f8b5c3a2a1c076dc0bada41a647cedbf7e563a25ec6e94c1","expected":"A voice request that arrives while the greeting's request still runs waits for it within its own 30-second budget and is then answered.","actual":"With the greeting skipped between the write and the confirmation of its attempt, the caller hears the failure line instead of an answer in all five fixture variants; the unit test of begin_attempt gets work_busy for the next attempt.","result":"fail"}
 - 2026-12-28 — regression {"requirement":"specs/006-modality-aware-agents/contracts/voice-live.md#L42","test":"code/backend/tests/contract/test_voice_endpoint.py::test_a_request_during_the_greeting_waits_for_its_place","revision":"snapshot:dfe3b3a3abc4dba42e682e8be9d4f0b7e1b331aaef1deabbe3a7dd598fccaf4d","expected":"A voice request that arrives while the greeting's request still runs waits for it within its own 30-second budget and is then answered.","actual":"A voice request that arrives while the greeting's request still runs waits for it within its own 30-second budget and is then answered.","result":"pass"}
 - 2026-12-28 — T005 done: both new tests failed before the fix and pass with it; 467 tests in the two named files, ruff, mypy and ci.py check passed. A probe that wasn't kept: the caller speaks while the attempt is recorded and then hangs up; cleanup ends complete with the observer passed in composition.py, and pending without it and before the fix. The two tests don't cover that line
+- 2026-12-28 — scope reassessed before convergence pass 2: issue 396, its comment, spec.md and the design approved again at b4ae6ec are unchanged; the full diff to main at fb88d140 has no uncommitted work and nothing outside the approved change 3
+- 2026-12-28 — convergence pass 2 found one gap, fixed in the same pass within change 3: when the call ended while its attempt was being recorded, begin_attempt refused with terminal and left the attempt unsettled, so the slot of the ended call stayed in cleanup. That exit existed before, but c617a94 made it much more frequent. ci.py quick showed it in test_a_picked_voice_reaches_only_its_own_session. Under the same load that test failed in 40 of 60 runs at c617a94, in 0 of 60 before it and in 0 of 36 with the correction. No new test, because the decision allows two
