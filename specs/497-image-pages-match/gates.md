@@ -11,8 +11,8 @@ analyze_passes: 2
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: in-progress
-converge: pending
+implement: done
+converge: in-progress
 converge_passes: 0
 converge_gap_passes: 0
 updated: 2026-12-28
@@ -63,3 +63,5 @@ as a person's answer or approval.
 - 2026-12-28 — reproduction {"requirement":"specs/295-activate-int-shell/spec.md#FR-001","test":"code/tools/tests/test_management_image.py::test_the_pages_of_the_image_connect_as_the_same_version","revision":"snapshot:6d7e30c919a543a5410d56a8618368390c52624941e0679fd9da9d96889cc5f6","expected":"A page from the image connects to the console of the same image without the update notice, and the image serves the pages with drafts when drafts are switched on.","actual":"The image built from the merged main has no pages with drafts: the case v2-drafts fails because /app/frontends/v2-drafts does not exist, while legacy and v2 pass","result":"fail"}
 - 2026-12-28 — regression {"requirement":"specs/295-activate-int-shell/spec.md#FR-001","test":"code/tools/tests/test_management_image.py::test_the_pages_of_the_image_connect_as_the_same_version","revision":"snapshot:949cf02f225be1d33d819fd66365f513f4eb6c869a079b8f4372d7a32251f5c1","expected":"A page from the image connects to the console of the same image without the update notice, and the image serves the pages with drafts when drafts are switched on.","actual":"A page from the image connects to the console of the same image without the update notice, and the image serves the pages with drafts when drafts are switched on.","result":"pass"}
 - 2026-12-28 — T002, second part: the image has a third set of pages with drafts, chosen for v2 with the drafts setting; all 9 image tests pass, a start with drafts on for only one step and a damaged file in the third set are refused, and 227 named management tests pass
+- 2026-12-28 — implementation complete
+- 2026-12-28 — scope compared before converge pass 1: issue 497, the design approved at d5f6d719 and the full diff to main at dde52b5 agree; only the two task ticks changed in the design; docs/management-frontend.md is one more document with the same fact; scope unchanged
