@@ -1,56 +1,31 @@
 ---
 feature: 160-session-to-caller
 gate: analyze
-round: 4
-status: answered
-presentation_id: P160-2
+round: 5
+status: open
 ---
 
-# Open questions: analyze pass 4
+# Implementation approval
 
-One question is left before the approval. It comes separately because the problem came back after
-the agent's own fix, and then a person has to decide. After the answer, the agent changes the plan,
-checks everything once more and asks for the approval.
+## Q18: Implementation approval
 
-```json
-{"presentation": {"gate": "analyze", "revision": "commit:0aceed7f3bde2d181c9f51e54706f0e82c18c9a5", "presentation_id": "P160-2", "ready_ids": ["Q17"], "prior_ids": ["P160-1"]}}
-```
+**Question:** Do you approve the spec, plan, and tasks at `be0db3ae` for implementation? Approving also confirms that the feature is merged switched off, with its independent security and privacy reviews postponed to #273 and due before the evaluation setting is first switched on. It also confirms one accepted risk, L1 (LOW): after a lost connection, a caller that is still being written can be dropped without an error, and a new click is enough. And it confirms these agent decisions: Look: the button stands directly after "Save to dataset", with waiting and errors beside it and the notice above the filled form (the issue's image); Persona: the model may write its own short text when no suggestion fits (for example for a French conversation); Q3: "Keep editing" on the callers page drops the filled text (no hidden text waits there); Q4: T003 and T004 name the checks that prove that the merged feature is off (the constitution asks for proof); Q5: `saved` is the empty new caller, as for a typed one, not an empty document (otherwise choosing a judge and discarding break); Q6: the waiting text itself triggers the question about unsaved changes (an unsaved new caller has the same address); Q7: before the form opens only an empty list of judges is tolerated, and Save checks everything; Q8: the 30 seconds cover waiting for a place, both attempts and the checks, not loading the callers page or the question about unsaved changes; Q9: T003 connects the page state, not T004 (otherwise the checks fail after T003); Q10: T001 names the route list, metrics, log codes and the existing tests of the old path, and the quickstart describes the switched-off state; Q12: a dialog that is open in Test Lab closes when the form opens (it belongs to the test that ends); Q14: the check with the real model comes after the independent reviews, in one test environment that #273 allows (it needs the setting); Q15: the browser journey also covers an ended test and an open dialog (the spec names both); Q16: `ci.py frontend` runs before the browser tests (it installs the browser).
 
-### Analysis scan
+**Recommended:** A, approve. The fifth full pass found nothing else.
 
-```json
-{"revision": "commit:0aceed7f3bde2d181c9f51e54706f0e82c18c9a5", "pass": 4, "finding_ids": ["U1"]}
-```
+Why it matters: implementation starts automatically once you approve. Approval doesn't authorize a
+merge.
 
-## Ready
+Review the [spec](spec.md), [plan](plan.md), [contract](contracts/written-caller-endpoint.md) and
+[tasks](tasks.md). An independent agent reviewer read the design in passes 1 to 4. It rated the gap
+behind Q4 CRITICAL and those behind Q5 to Q9 HIGH. The agent rated them MEDIUM, because the wanted
+result was already in the design and only a mechanism, a check or a wording was missing. All of them
+are fixed in the design, and the reviewer found nothing left of them. As asked, pass 5 was the
+agent's own, so nobody else has read the changes for Q17 yet.
 
-## Q17: Who opens the form
-
-**Question:** Who should open the form when the caller is written, so that it never opens after Test Lab has already shown the 30-second error? (U1, HIGH; reappeared after remediation)
-
-Why it matters: today's plan lets the page confirm that it still waits, and then the server opens the form. If the connection is lost between the two, Test Lab shows the error after 30 seconds, but the form still opens later and ends the test that should go on.
-
-**Recommended:** Option A: nothing can come between the check and the opening, and the extra confirmation goes away. The console's command palette already opens pages this way.
+#273 doesn't list the two reviews for #160 yet. Agents can't edit that issue, so please add them.
 
 | Option | Description |
 | --- | --- |
-| A | The open page opens the form itself, in the same step in which it checks its clock and the click. The server only says that the caller is ready and keeps the text for the Simulated callers page. When the 30 seconds are over, the page shows the error, opens nothing and tells the server to remove the text. |
-| B | Keep the design. The page stops its clock when it confirms, and Test Lab says that the form is opening. If the connection is lost at exactly that moment, the form can open later than 30 seconds after the click, without an error before it. |
-| Short | Your own solution (10 words or fewer) |
-
-Depends on: none. Covers: U1, [FR-008 and FR-011](spec.md#functional-requirements), [SC-001](spec.md#measurable-outcomes).
-Scope, premises and consequences: Console v2 only. The answer decides the last step in Test Lab, how the text reaches the form, and the test with a delayed answer in T004. The [plan](https://github.com/PerfectThymeTech/allegro/blob/0aceed7f3bde2d181c9f51e54706f0e82c18c9a5/specs/160-session-to-caller/plan.md#decisions-left-to-the-plan) has the current design. The independent reviewer rates it HIGH; the agent rates it MEDIUM, because the moment is very short.
-
-## Blocked
-
-None.
-
-## Settled
-
-- Q1 and Q2 were [answered in clarify](https://github.com/PerfectThymeTech/allegro/pull/474#issuecomment-8136920823).
-- Q3 to Q16 are agent decisions, listed with their reasons in the [ledger](gates.md). The approval
-  question will name each one, so that you can overturn it.
-
-## How to answer
-
-Comment on the pull request, for example `@copilot P160-2 Q17: A`.
+| A | Approve: comment `@copilot Q18: A` on the pull request. |
+| B | Request changes: comment `@copilot Q18: B` and describe them, or name the agent decision to overturn. |

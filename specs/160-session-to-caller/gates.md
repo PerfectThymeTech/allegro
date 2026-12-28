@@ -1,14 +1,14 @@
 ---
 feature: 160-session-to-caller
 issue: 160
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 1
 plan: done
 tasks: done
-analyze: in-progress
-analyze_passes: 4
-accepted_risks: 0
+analyze: passed
+analyze_passes: 5
+accepted_risks: 1
 approval: pending
 approved_by:
 implement: pending
@@ -39,6 +39,8 @@ as a person's answer or approval.
 ## Accepted risks
 
 <!-- One bullet per accepted finding: `- <ID> (<SEVERITY>) <summary> — accepted by @user on YYYY-MM-DD: <reason>` -->
+
+- L1 (LOW) After a lost connection, Test Lab can drop a caller that is still being written and show the button as ready, with neither the form nor an error (data-model.md, *Request in Test Lab*) — accepted on 2026-12-28 under the instruction in https://github.com/PerfectThymeTech/allegro/pull/474#issuecomment-8137754436 from @marvinbuss's account: it only concerns a lost connection, and a new click is enough. Copilot decided that instruction, the agent applied it to L1, and the approval question names it
 
 ## History
 
@@ -84,3 +86,6 @@ as a person's answer or approval.
 - 2026-12-28 — clarify passed again: fresh scan of the whole spec after the answer to Q17 found no remaining question
 - 2026-12-28 — plan created or updated: one clock on the server and no remembered page load; plan, data model, research and quickstart follow Q17
 - 2026-12-28 — tasks updated: T002, T003 and T004 are shorter per Q17, and T004 names who tells the server that Test Lab was left
+- 2026-12-28 — analyze pass 5, own full pass at be0db3ae, without an independent reviewer as the answer to Q17 asks: every requirement and success criterion has a task, no due evidence is missing, the size is within the limits. One finding, L1 (LOW), only about a lost connection: accepted under Accepted risks as that answer says
+- 2026-12-28 — analyze passed after 5 pass(es); waiting for approval
+- 2026-12-28 — approval asked in Q18, with the deferral of the independent security and privacy reviews to #273, the accepted risk L1 and all current agent decisions
