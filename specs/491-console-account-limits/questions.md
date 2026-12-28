@@ -1,107 +1,39 @@
 ---
 feature: 491-console-account-limits
-gate: clarify
-round: 1
-status: answered
-presentation_id: P491-C1
+gate: analyze
+round: 2
+status: open
 ---
 
-# Open questions: clarify round 1
+# Implementation approval
 
-There is one question. Answer it in one pull request comment that starts with
-`@copilot`, for example `@copilot P491-C1 Q1: A`. `Q1: yes` accepts the recommendation.
+The analysis found four small gaps in the tests and the wording. They are fixed, and a second look found nothing left.
+Answer in one pull request comment, for example `@copilot Q6: A`. The answered first round is in
+[`ab16808`](https://github.com/PerfectThymeTech/allegro/blob/ab168082c487282b794cf13f1a5f163adea1c0a2/specs/491-console-account-limits/questions.md).
 
-**Presentation ID: P491-C1**
+## Q6: Implementation approval
 
-## Ready
+**Question:** Do you approve the spec, plan and tasks at `03a8f76` for implementation, rated as Standard under principle X? Approving also confirms these agent decisions: Look: no page changes, and a page over the limit is refused as at today's total limit; Q2: the oldest sign-in of an account is the one that was finished first, even if it is still in use; Q3: a closed page is forgotten when the next page connects, once its time is over and Reflex no longer has its state (no timer); Q4: an unfinished sign-in keeps only its flow data, so 10,000 need about 16 MB instead of 100 MB, for one more request to the sign-in service per finished sign-in; Q5: four small gaps in the tests and the wording are closed.
 
-## Q1: Finished sign-ins of one account
+Why it matters:
 
-**Question:** Should one account also have a limit for finished sign-ins, so that it can't use up the 1,000 places that all accounts share? (FR-010)
+- **Approving starts the implementation.** It begins once #483 is merged, and the runbook section once #482 is merged.
+- **It is active for everyone with the next deployment.** There is no switch, because the issue asks for no
+  setting. Going back means the previous image or a revert.
+- **Standard means that there is no separate security or privacy review of the design before the code.** The code
+  only adds limits and stores nothing. The runbook describes a deletion that can't be undone, but each use
+  needs its own approval and access. If you see this as Enhanced, choose B. The reviews of the pull request
+  happen in both cases.
+- **One limit stays that all people share:** at most 4 requests talk to the sign-in service at the same moment, and
+  more are refused, as today. The person can try again. With Q4, finishing a sign-in holds such a place a little longer.
+- **An account with 500 remembered pages has to wait** until the state of one has expired, an hour after its last
+  use. Making room earlier could give a page to somebody else.
 
-Why it matters: the issue wants people to sign in "no matter what others do". Its decisions cover
-sign-ins that were never finished, and open pages. But a sign-in that was finished also takes one of
-1,000 places, for 15 minutes or longer while it is used. When all are taken, nobody can sign in.
-One account can take them all by signing in again and again, for example with a script.
-
-**Recommended:** Option A: It closes the last way in which one account can lock out the others, in a place this issue changes anyway. 20 browsers at once is far more than one person needs, and nobody has to wait.
+**Recommended:** Option A: it follows the issue and the answer to Q1, was checked against the installed Reflex and MSAL, and needs three tasks without a new dependency, setting or service.
 
 | Option | Description |
 | --- | --- |
-| A | Yes, at most 20. Another sign-in ends the oldest one of the same account. |
-| B | Yes, at most 20. Another sign-in of this account is refused until one ends. |
-| C | No limit here. The gap is written down and gets its own issue. |
-| Short | Another number for A, for example: A with 50 |
+| A | Approve: start implementation |
+| B | Request changes: describe them, or name an agent decision to overturn |
 
-With A or B, the total of 1,000 stays, and tabs in the same browser count as one sign-in.
-
-Depends on: none. Covers: [FR-010](https://github.com/PerfectThymeTech/allegro/blob/aa2b5ac8e3ab01be513a53b41cbc2a9610b8a212/specs/491-console-account-limits/spec.md#functional-requirements).
-Scope, premises and consequences: Finished sign-ins of the console, for each running copy. A: the oldest browser of an account with more than 20 has to sign in again. B: that account waits. C: one account can still stop others from signing in.
-
-## Blocked
-
-None.
-
-## Settled
-
-- Q1: A, at most 20, and another sign-in ends the oldest one of the same account.
-  [Answer](https://github.com/PerfectThymeTech/allegro/pull/493#issuecomment-8156438796) from the
-  account of @marvinbuss, for the version of the spec shown above. Decided by Copilot under the
-  [standing instruction](https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685),
-  not a personal decision of the maintainer. Covers FR-010.
-
-## Record
-
-<details>
-<summary>For the agent: what was presented</summary>
-
-```json
-{
-  "presentation": {
-    "gate": "clarify",
-    "revision": "commit:aa2b5ac8e3ab01be513a53b41cbc2a9610b8a212",
-    "presentation_id": "P491-C1",
-    "ready_ids": [
-      "Q1"
-    ],
-    "prior_ids": []
-  },
-  "choices": [
-    {
-      "feature": "491-console-account-limits",
-      "id": "Q1",
-      "question": "Should one account also have a limit for finished sign-ins, so that it can't use up the 1,000 places that all accounts share?",
-      "decision": "limit for finished sign-ins of one account",
-      "scope": "Finished sign-ins of the console, for each running copy",
-      "premises": [
-        "All accounts share 1,000 places for finished sign-ins, and a sign-in is refused when they are full",
-        "A finished sign-in lasts 15 minutes and is renewed while a page is used",
-        "The issue decides limits for unfinished sign-ins and pages, but none for finished sign-ins"
-      ],
-      "consequences": "A: the oldest browser of an account with more than 20 has to sign in again. B: that account waits. C: one account can still stop others from signing in.",
-      "prerequisites": [],
-      "options": {
-        "A": "Yes, at most 20. Another sign-in ends the oldest one of the same account.",
-        "B": "Yes, at most 20. Another sign-in of this account is refused until one ends.",
-        "C": "No limit here. The gap is written down and gets its own issue.",
-        "Short": "Another number for A, for example: A with 50"
-      },
-      "recommendation": "A",
-      "rationale": "It closes the last way in which one account can lock out the others, in a place this issue changes anyway. 20 browsers at once is far more than one person needs, and nobody has to wait.",
-      "requirements": [
-        "https://github.com/PerfectThymeTech/allegro/blob/aa2b5ac8e3ab01be513a53b41cbc2a9610b8a212/specs/491-console-account-limits/spec.md#functional-requirements"
-      ],
-      "findings": [],
-      "evidence": [],
-      "presented": {
-        "gate": "clarify",
-        "revision": "commit:aa2b5ac8e3ab01be513a53b41cbc2a9610b8a212",
-        "presentation_id": "P491-C1",
-        "status": "ready"
-      }
-    }
-  ]
-}
-```
-
-</details>
+**Answer:** _pending_

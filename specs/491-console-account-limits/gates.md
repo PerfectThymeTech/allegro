@@ -1,13 +1,13 @@
 ---
 feature: 491-console-account-limits
 issue: 491
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 1
 plan: done
 tasks: done
-analyze: in-progress
-analyze_passes: 1
+analyze: passed
+analyze_passes: 2
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -56,3 +56,5 @@ as a person's answer or approval.
 - 2026-12-28 — analyze pass 1 at c6d51c6: no CRITICAL or HIGH finding, 1 MEDIUM (A1), 3 LOW (A2, A3, A4)
 - 2026-12-28 — agent decision Q5 (A1, MEDIUM; A2, A3, A4, LOW): the tests also cover where a dropped sign-in leads, that open pages keep working at the limit and that a forgotten page frees a place, and the plan names the unchanged limit of 4 requests to the sign-in service — wording and test cases only
 - 2026-12-28 — plan and tasks updated for Q5, no change to the design
+- 2026-12-28 — analyze passed after 2 pass(es) at 03a8f76, no accepted risk; waiting for approval
+- 2026-12-28 — approval requested as Q6 for the spec, plan and tasks at 03a8f76
