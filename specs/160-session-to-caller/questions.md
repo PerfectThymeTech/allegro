@@ -2,7 +2,7 @@
 feature: 160-session-to-caller
 gate: analyze
 round: 4
-status: open
+status: answered
 presentation_id: P160-2
 ---
 

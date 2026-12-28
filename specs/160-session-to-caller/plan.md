@@ -50,8 +50,8 @@ Rollout: merging activates nothing. The button needs the v2 shell (#297) and the
 (#273), which are off everywhere. The runtime is deployed first. The independent security and privacy
 reviews are due in #273, before the setting is first switched on.
 
-Success and failure checks: within 30 seconds every click leads to an error with its cause or starts
-to open the form. A new `evaluation.written_caller` log line of the runtime counts results and refusals by
+Success and failure checks: within 30 seconds on the server, every click opens the form or leads to an
+error with its cause. A new `evaluation.written_caller` log line of the runtime counts results and refusals by
 code and duration, without any text.
 
 Recovery: leave the evaluation setting off or revert the change. No data has to be repaired; a caller
@@ -73,13 +73,10 @@ Evidence: {"track": "high-risk", "reason": "intentChanged, interaction, interfac
 - **Two checks.** The runtime checks the structure and the size of the answer. The management app
   checks it with the existing `Caller` model, after it has added the channel and the judges. Only an
   empty list of judges is tolerated there; **Save** checks everything.
-- **30 seconds** cover waiting for a place, both attempts and the checks, until Test Lab opens the
-  callers page. That page keeps its own limit for loading. Only an unusable answer is asked for again.
-  Any other error is shown at once.
-- **The open page has its own clock.** It starts with the click, because a lost connection can delay
-  the server's answer. A ready caller waits in Test Lab's page state until the page confirms that this
-  click still waits; only then does the server hand it over and open the form. When the page's clock
-  runs out first, it shows the same error, and a late answer opens nothing.
+- **One clock, on the server.** Its 30 seconds cover waiting for a place, both attempts and the checks.
+  In time, the same event gives the text to the state of the callers page and opens that page, as other
+  pages of the console do. Too late or after an error, it sets the error and opens nothing. The callers
+  page keeps its own limit for loading. Only an unusable answer is asked for again.
 - **Persona values.** The model gets the suggestions of the form as a list. They move from the form
   to `models/evaluation.py`, so there is one place for them. The `Persona` model allows any short
   text, so the model may write its own when none fits, for example for a French conversation.
@@ -88,9 +85,8 @@ Evidence: {"track": "high-risk", "reason": "intentChanged, interaction, interfac
   Waiting text triggers the question about unsaved changes, also when the address stays the same.
   `saved` is the empty new caller, as for a typed one, so the form counts as unsaved and the rest of
   the form works unchanged.
-- **A reload empties the form, a connection loss doesn't.** The form remembers the page load that
-  opened it, see [the way to the form](data-model.md#way-to-the-form).
-- **A late answer changes nothing.** After a new session or after leaving Test Lab it is dropped.
+- **A late answer changes nothing.** The number of the click in the server's state decides, as for
+  **Judge this turn**. A new session, a new click or leaving Test Lab makes an older one worthless.
 
 ## Risks
 
@@ -102,7 +98,6 @@ Evidence: {"track": "high-risk", "reason": "intentChanged, interaction, interfac
 | Text in logs or the address | No new log field with text; the address is only `/callers?caller=new`; tests look for the text |
 | Writing takes capacity from conversations | Same places as the next message of a caller, and the runtime's check for a free slot stays |
 | The answer is cut off by the model's output limit | The instructions ask for short texts; a cut answer counts as unusable |
-| #471 changes `composition.py` and `page_registry.py` too | Own modules, a few lines in shared files, merge `main` first |
 
 ## Constitution Check
 
@@ -151,5 +146,7 @@ Paths are under `code/` unless they start with `docs/`.
 
 ## Other changes in flight
 
-Merge `main` before the first code change and before the last push. **#471** is in review and changes
-`composition.py` and `page_registry.py`; whichever is merged second takes both changes.
+Merge `main` before the first code change and before the last push. #471 is in `main` and in this
+branch. **#472** adds a few lines to `docs/conversation-endpoints.md`. **#475** plans changes to
+`management/tests/editor_app.py`, `docs/architecture.md`, `docs/management-frontend.md` and
+`docs/testing.md`. Whichever is merged second keeps both changes.

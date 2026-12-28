@@ -1,7 +1,7 @@
 ---
 feature: 160-session-to-caller
 issue: 160
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 1
 plan: done
@@ -77,3 +77,10 @@ as a person's answer or approval.
 - 2026-12-28 — tasks updated: the journey of T004 and the preparation of browser tests follow Q15 and Q16
 - 2026-12-28 — analyze pass 4, own full pass and an independent agent reviewer at 0aceed7f: Q15 and Q16 hold, nothing new; only U1 is open
 - 2026-12-28 — analyze pass 4: 1 finding posted as question (Q17, presentation P160-2)
+- 2026-12-28 — resumed: apply the answer to Q17; main with #471 (1a81fb8a) merged
+- 2026-12-28 — analyze: Q17 answered (presentation P160-2, U1): only the server's clock, and the server opens the form. The page's own clock, the confirmation of a click and the remembered page load go away — https://github.com/PerfectThymeTech/allegro/pull/474#issuecomment-8137754436 from @marvinbuss's account; decided by Copilot under the standing instruction https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685 (Principle XI), not a personal decision of the maintainer
+- 2026-12-28 — agent decisions Q11 and Q13 are superseded by the answer to Q17; Q8 stays, but its 30 seconds are measured on the server
+- 2026-12-28 — spec changed by the answer to Q17: clarify, plan, tasks and analyze reopened
+- 2026-12-28 — clarify passed again: fresh scan of the whole spec after the answer to Q17 found no remaining question
+- 2026-12-28 — plan created or updated: one clock on the server and no remembered page load; plan, data model, research and quickstart follow Q17
+- 2026-12-28 — tasks updated: T002, T003 and T004 are shorter per Q17, and T004 names who tells the server that Test Lab was left

@@ -62,13 +62,17 @@ they were posted from @marvinbuss's account in
 - Q: What happens to the filled text when the editor keeps the unsaved changes that are
   already on the Simulated callers page? → A: It is dropped, so no hidden text waits
   there. (agent decision Q3)
-- Q: What do the 30 seconds cover? → A: Everything until Test Lab shows an error or starts
-  to open the form. Loading the Simulated callers page and the question about unsaved
-  changes don't count. (agent decision Q8)
-- Q: Does a short connection loss empty the filled form as a reload does? → A: No. Only a
-  reload does. (agent decision Q11)
+- Q: What do the 30 seconds cover? → A: The time on the server: waiting for a place, both
+  attempts and the checks. Loading the Simulated callers page and the question about
+  unsaved changes don't count. (agent decision Q8, measured on the server since Q17)
 - Q: What happens to a dialog that is open in Test Lab when the form opens? → A: It closes,
   as when the editor leaves the page. (agent decision Q12)
+- Q: Who opens the form, so that it never opens after an error? → A: The server, which has
+  the only clock. In time it opens the form; too late or after an error it opens nothing.
+  After a lost connection the page shows what the server has by then. The filled form
+  behaves like a typed new caller, also after a reload. (P160-2 Q17,
+  [answer](https://github.com/PerfectThymeTech/allegro/pull/474#issuecomment-8137754436),
+  decided in the same way as the answers above)
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -127,8 +131,8 @@ form and save.
   the usual question comes first. After **Discard changes** the filled form opens; after
   **Keep editing** its text is dropped.
 - Another person signs in in the same tab: they never see the text.
-- The editor reloads the page with the filled form: the text is gone. After a short
-  connection loss it is still there.
+- The editor reloads the page with the filled form: the same happens as with a new caller
+  that was typed.
 - A dialog is open in Test Lab when the form opens: it closes with the test.
 
 ## Requirements *(mandatory)*
@@ -157,9 +161,9 @@ form and save.
   MUST count as an unsaved change, and its text MUST be gone after leaving without
   saving. The text MUST NOT be part of the page address.
 - **FR-008 - Time and errors**: An answer outside the format or the limits MUST be asked
-  for once more. At most 30 seconds after the click, Test Lab MUST show an error or start
-  to open the form. An error MUST name its cause in Test Lab, offer **Try again** and
-  leave the session running.
+  for once more. The server MUST open the form or report an error within 30 seconds. An
+  error MUST name its cause in Test Lab, offer **Try again**, open nothing and leave the
+  session running.
 - **FR-009 - Same limits**: Requests MUST use the sign-in, permit, limits and place in the
   queue of the simulated callers' next message, so that people's conversations keep their
   capacity. A click MUST count as one try in the limit that **Try it** and **Judge this
@@ -167,8 +171,9 @@ form and save.
 - **FR-010 - Own session, editors only**: The server MUST check that the person is an
   editor who may use Test Lab and that the session is their own. Testers without the
   editor role MUST NOT see the button.
-- **FR-011 - Running test**: The form MUST open by itself when the caller is written,
-  which ends a running test. While the caller is being written, Test Lab MUST say so.
+- **FR-011 - Running test**: The server MUST open the form when the caller is written,
+  which ends a running test. While the caller is being written, Test Lab MUST say so. A
+  new session, a new click or leaving Test Lab MUST make an older answer worthless.
 - **FR-012 - Way of the conversation**: The open page MUST send the conversation with the
   click. The server MUST pass it on without keeping it.
 - **FR-013 - Privacy**: Logs, metrics and audit records MUST NOT contain conversation
@@ -188,8 +193,8 @@ form and save.
 
 ### Measurable Outcomes
 
-- **SC-001**: Within 30 seconds of the click, Test Lab shows a clear error or starts to
-  open the filled form.
+- **SC-001**: Within 30 seconds of receiving the click, the server opens the filled form or
+  reports a clear error, never both.
 - **SC-002**: In all tests, nothing is stored before **Save**.
 - **SC-003**: In all tests, a request without the editor role or for another person's
   session is refused.

@@ -44,24 +44,18 @@ changes** and **Save** need no special case.
 | Another person, or no editor role any more | The content is removed |
 | The callers can't be read | The content waits for **Try again** on that page |
 | Leaving or discarding the form | The text is gone |
-| Reload | The text is gone, and an empty new caller is open |
-| Short connection loss | The form and its changes stay |
+| Reload or a lost connection | The same as for a typed new caller |
 | **Save** | The caller is stored as version 1, and the notice disappears |
-
-Reflex runs the same load event after a reload and after a connection loss. The filled form therefore
-remembers the page load that opened it (`performance.timeOrigin` of the browser, as text). After each
-load event the page reports its own; a different one empties the form. Typed callers keep today's
-behavior.
 
 ## Request in Test Lab
 
 `off → ready → writing → form opens`, or `writing → error → writing` with **Try again**. The page
-numbers its clicks and sends the number with the conversation.
+state on the server counts the clicks, as for **Judge this turn**.
 
 - `off`: no caller turn with an answer.
 - `writing`: a second click does nothing.
-- `form opens`: the server keeps the ready caller with the number of its click. The page confirms it
-  only while that click still waits; then the server hands the caller over and opens the form.
-- `error` comes from the server, or from the page's own clock 30 seconds after the click.
-- A new click, a new session, and entering or leaving Test Lab end `writing` and `error` and remove a
-  caller that wasn't confirmed; an answer that still arrives is dropped.
+- `form opens`: in time, the same event gives the caller to the state of the callers page and opens
+  that page.
+- `error`: after a problem or 30 seconds on the server, the event sets the error and opens nothing.
+- A new click, a new session, and entering or leaving Test Lab raise the count and end `writing` and
+  `error`. An answer for an older count is dropped.
