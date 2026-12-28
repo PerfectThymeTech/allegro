@@ -550,6 +550,13 @@ class Telemetry:
         """One read of a single conversation: how it went, never which one."""
         self._conversation_event("conversations.detail", outcome, seconds, {})
 
+    def conversations_export(self, *, outcome: str, seconds: float, count: int | None) -> None:
+        """One export: how it went and how many conversations, never which or by which filters."""
+        if count is not None and (type(count) is not int or not 1 <= count <= 1000):
+            raise ValueError("unsafe_conversations_export")
+        fields = {} if count is None else {"count": str(count)}
+        self._conversation_event("conversations.export", outcome, seconds, fields)
+
     def _conversation_event(
         self, name: str, outcome: str, seconds: float, fields: dict[str, str]
     ) -> None:

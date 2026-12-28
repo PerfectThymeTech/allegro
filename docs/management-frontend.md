@@ -350,10 +350,11 @@ The panel lists the newest 100 from the last 30 days, and only those sent to a r
 now. Opening a row marks it as read and opens its page; **Mark all read** marks the rows shown.
 Both change only the person's own list.
 
-The browser never calls these routes. `state/notifications.py` reads the list for it when a page
-opens and about once a minute, but not while the browser tab is hidden. The timer in
-`components/notifications.py` asks every 15 seconds, and the state reads only if the last read is
-a minute old. After a failed read the bell keeps its last number, and the panel offers **Retry**.
+The browser never calls these routes. `state/notifications.py` reads the list for it when the
+person opens the bell, so the panel also shows what they have just published. New pages and the
+timer in `components/notifications.py` ask as well, the timer every 15 seconds while the browser
+tab is visible, but then the state reads only if the last read is a minute old. After a failed read
+the bell keeps its last number, and the panel offers **Retry**.
 
 ```mermaid
 sequenceDiagram
@@ -373,6 +374,11 @@ sequenceDiagram
             State-->>Bell: Dot and number, not announced
         end
     end
+    Person->>Bell: Open the bell
+    Bell->>State: Read now
+    State->>Console: List
+    Console-->>State: Rows and number of unread
+    State-->>Bell: Rows, dot and number
     Person->>Bell: Open a row or Mark all read
     Bell->>State: IDs of the rows
     State->>Console: Mark as read
@@ -839,6 +845,38 @@ arguments or results, or who called. Times are in the
 - **Retry** starts a new period, up to now. If only **Show 50 more** fails, the rows stay and
   the button tries again for the same period.
 - "No conversations yet" appears only when the last 30 days hold none.
+
+**Export events** at the right of the header is for editors. It saves every conversation that
+matches the filters, not only the rows shown, as one JSON Lines file:
+
+- The first line holds the export time, the environment, the filters, the count and whether
+  conversations may be missing. Each further line is one conversation as the runtime returns it, with
+  the names of its agents and communities. It never holds what was said, tool arguments or results,
+  or who called.
+- It also holds what the page doesn't show: the origin, the end reason, the codes of failed turns, the
+  action names of tools, and the ids of agents, communities, tools and revisions. The id of a text
+  conversation is also the id of its stored transcript; an editor can't open the transcript with it.
+- A conversation that tested a draft reads "Unknown agent" and "Unknown community".
+- An export holds at most 1,000 conversations and 10 MB. With more, nothing is saved and the page says
+  "Too much for one export. Narrow the filters." The button is disabled while the rows load, without
+  rows and while an id is searched.
+- "Export ready: 128 conversations" confirms the file. "Some may be missing." follows when the
+  runtime reports that the result may be incomplete.
+- There is a whole file or none. If a read or the audit record fails, or the export takes longer than
+  60 seconds, the page says "Export failed" with **Retry**. Each server runs one export at a time,
+  and the wait for another one counts. Both limits cover reading and recording, not sending. Leaving
+  the page or losing the role ends the export.
+- The file reaches the browser over the page's own connection. Typical files are about 2 MB, the
+  largest about 10 MB. On a slow connection the largest may not arrive although the export is
+  recorded; narrow the filters and export again.
+- The audit record `conversations.export` names the editor, the time, the names of the filters used and
+  the count. It stays as long as `configuration_audit_ttl` of the environment says. Paging through the
+  list by hand writes no audit record.
+- The console keeps no copy. Its access rules and retention don't cover the saved file, so treat it as
+  sensitive and delete it when it is no longer needed. See [security](security.md).
+
+`state/conversation_export.py` reads, records and sends the file, and checks the role at the start,
+after every page and before the file is sent.
 
 `state/conversations.py` reads the conversation records and the agents' names on the server and
 checks the role on every read, for the rows and the selected conversation again right before they

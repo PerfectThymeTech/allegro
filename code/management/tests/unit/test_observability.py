@@ -420,6 +420,26 @@ def test_a_conversations_read_logs_only_closed_values(caplog):
         telemetry.close()
 
 
+def test_a_conversations_export_logs_only_outcome_duration_and_count(caplog):
+    caplog.set_level("INFO", logger="management.events")
+    telemetry = Telemetry("management", "local")
+    valid = {"outcome": "success", "seconds": 0.25, "count": 128}
+    try:
+        telemetry.conversations_export(**valid)
+        event = json.loads(caplog.records[-1].getMessage())
+        assert (event["event"], event["outcome"]) == ("conversations.export", "success")
+        assert (event["duration_ms"], event["count"]) == ("250", "128")
+        telemetry.conversations_export(outcome="failure", seconds=0.25, count=None)
+        assert "count" not in json.loads(caplog.records[-1].getMessage())
+        for unsafe in ({"outcome": "tool_timeout"}, {"count": "id"}, {"count": 1001}):
+            with pytest.raises(ValueError, match="unsafe_conversations"):
+                telemetry.conversations_export(**valid | unsafe)
+        with pytest.raises(TypeError):
+            telemetry.conversations_export(**valid, filters=("tool",))
+    finally:
+        telemetry.close()
+
+
 def test_a_conversation_detail_logs_only_outcome_and_duration(caplog):
     caplog.set_level("INFO", logger="management.events")
     telemetry = Telemetry("management", "local")

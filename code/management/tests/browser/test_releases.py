@@ -1,5 +1,6 @@
 """The Releases page in a real browser: history, access and failures."""
 
+import re
 import ssl
 
 import httpx
@@ -119,6 +120,7 @@ def test_selecting_a_revision_shows_what_it_changed(browser: Browser, releases_h
 
         rows(page).nth(1).click()
         expect(detail.get_by_role("heading")).to_have_text("R24 · agent-alpha")
+        expect(detail).to_contain_text(re.compile(r"Published \d{1,2} [A-Z][a-z]+, \d{2}:\d{2} "))
         expect(detail).to_contain_text("Changes since R23")
         change = detail.get_by_role("list", name="Changes", exact=True).get_by_role("button")
         expect(change).to_have_attribute("aria-pressed", "true")

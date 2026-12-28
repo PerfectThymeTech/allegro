@@ -43,8 +43,8 @@ The helper builds the normal Reflex frontend within a 300-second budget and star
 both owned apps under one 120-second readiness deadline. Open its emitted HTTPS URL, sign in
 through the fixture-only declared manager route and use the sidebar: Community and Agent, Test,
 Status and Settings. On the Test page, start is explicit;
-text acquires no microphone, shows a notice that text test conversations are stored for at most
-30 days and visible only to their owner, speech permission precedes tickets, and Ctrl+C disposes
+text acquires no microphone, shows a notice that only their owner can see text test conversations
+and that they are deleted automatically, speech permission precedes tickets, and Ctrl+C disposes
 owned processes and temporary test keys/trust. No actual provider, cloud identity/store or physical
 device qualification is performed by this controlled fixture. Do not load fixture logins or
 keys into the shipped app.

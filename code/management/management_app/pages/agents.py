@@ -165,7 +165,7 @@ def agent_fields(agent: ObjectVar[dict[str, Any]]) -> tuple[rx.Component, ...]:
             rx.el.div(
                 rx.el.label("Community", html_for=identifier + "-community"),
                 rx.el.select(
-                    rx.el.option("Lifecycle", value=""),
+                    rx.cond(agent["protected"].to(bool), rx.el.option("Lifecycle", value="")),
                     rx.foreach(
                         agent["communityOptions"].to(list[dict[str, str]]),
                         lambda community: rx.el.option(community["name"], value=community["id"]),

@@ -4,7 +4,7 @@ An `AuditRecord` allows only fixed fields, actions, outcomes and reason codes (n
 configuration or conversation content) and requires a timezone-aware timestamp. A security
 revocation record is rebuilt from the committed permission authority (policy version 2 or later),
 so a record lost after the commit can be appended again; the same id with the same content is a no-
-op.
+op. An export record also names the filters used and the number of conversations.
 """
 
 from __future__ import annotations
@@ -33,6 +33,7 @@ class AuditRecord(ConfigurationModel):
         "authorization.check",
         "capability.denied",
         "test.revision",
+        "conversations.export",
     ]
     outcome: Literal["success", "denied", "error"]
     actor_ref: Identifier
@@ -48,7 +49,15 @@ class AuditRecord(ConfigurationModel):
         "test_not_permitted",
         "test_not_found",
         "test_content_rejected",
+        "conversations_exported",
     ]
+    # Only on exports; other records stay without them. Names of filters, never their values.
+    filter_names: (
+        list[Literal["channel", "outcome", "community", "revision", "agent", "tool", "time"]] | None
+    ) = Field(default=None, exclude_if=lambda value: value is None)
+    conversation_count: Annotated[int, Field(ge=1, le=1000)] | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
 
     @field_validator("timestamp")
     @classmethod
@@ -56,6 +65,15 @@ class AuditRecord(ConfigurationModel):
         if value.tzinfo is None or value.utcoffset() is None:
             raise ValueError("aware_timestamp_required")
         return value.astimezone(UTC)
+
+    @model_validator(mode="after")
+    def check_export_fields(self) -> Self:
+        export = self.action == "conversations.export"
+        if any(
+            (value is not None) != export for value in (self.filter_names, self.conversation_count)
+        ):
+            raise ValueError("audit_export_fields_mismatch")
+        return self
 
 
 Guid = Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$")]
