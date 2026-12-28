@@ -3,6 +3,7 @@
 Messages and reasons stay in this state and go to nobody but the reader. No log repeats them.
 """
 
+from copy import copy
 from typing import Any, Literal, cast
 
 import reflex as rx
@@ -154,6 +155,13 @@ class QualityState(RunView, rx.State):
         state = evaluation_page.app_state()
         actor, digest = evaluation_page.drafting(state, session, mutation=mutation)
         return actor, state.quality_runs(digest)
+
+    def _known(self) -> QualityOverview | None:
+        return copy(self._seen)
+
+    def _scoring(self) -> bool:
+        comparison = self._seen.comparison if self._seen else None
+        return super()._scoring() or bool(comparison and comparison.state == "scoring")
 
     def _result(self) -> RunSummary | None:
         """The summary to show in numbers. A run without an answer has none."""

@@ -191,9 +191,7 @@ class RunView(rx.State, mixin=True):
         """Whether something can still change without the reader."""
         if self._seen is None:
             return False
-        latest = self._seen.latest
-        scoring = bool(latest and latest.summary and not latest.summary.scored)
-        return scoring or bool(self._seen.open_run)
+        return self._scoring() or bool(self._seen.open_run)
 
     @rx.var
     def run_judges(self) -> list[dict[str, Any]]:
@@ -211,6 +209,15 @@ class RunView(rx.State, mixin=True):
         """Without access nothing of a run stays on the page."""
         self._seen, self._reading = None, None
         self.dialog, self.transcript, self.scores = {}, [], []
+
+    def _known(self) -> Any:
+        """What the service gets of its last answer. A copy, so that it holds no proxy."""
+        return copy(self._seen.latest) if self._seen else None
+
+    def _scoring(self) -> bool:
+        """Whether scores of the shown result can still come in."""
+        latest = self._seen.latest
+        return bool(latest and latest.summary and not latest.summary.scored)
 
     def _conversation_to_show(self) -> tuple[int, int] | None:
         """The run and the position of a conversation that is read without being opened."""
@@ -305,8 +312,7 @@ async def _read(page: RunView) -> None:
         page._runs_asked += 1
         number, session = page._runs_asked, page.router.session
         visit, service_for = page._visit, page._service
-        # A copy, so that no proxy of this state gets into the next answer.
-        known = copy(page._seen.latest) if page._seen else None
+        known = page._known()
     seen, unread, denied = None, "", False
     try:
         actor, service = service_for(session, mutation=False)

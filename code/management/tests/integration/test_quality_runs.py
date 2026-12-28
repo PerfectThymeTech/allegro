@@ -22,7 +22,7 @@ from management_app.services.evaluation import Actor
 from management_app.services.quality_runs import QualityRuns
 from management_app.state.quality import QualityState, banner_of
 from tests.contract.test_drafts import command, draft_access, publish
-from tests.evaluation_double import DATASET, JUDGE, TOOL_USE_JUDGE
+from tests.evaluation_double import DATASET, JUDGE, JUDGE_ID, TOOL_USE_JUDGE
 from tests.integration.test_evaluation_runs import (
     DATASET_ID,
     EDITOR,
@@ -36,13 +36,14 @@ from tests.integration.test_evaluation_runs import (
     refused,
     says,
 )
-from tests.integration.test_judging import Bench
+from tests.integration.test_judging import PASS, Bench
 from tests.integration.test_test_copies import lab, rename
 from tests.unit.test_permission_ordering import attempt
 from tests.unit.test_security import security, signing_key
 
 __all__ = ["draft_access", "lab", "security", "signing_key"]
 COLLEAGUE = Actor(key="made-up-second-id", name="Made-up Colleague", editor=True, tester=True)
+FAIL = PASS | {"outcome": "fail", "reason": f"{PRIVATE} reason"}
 UNREADABLE = problem(503, "configuration_unavailable")
 
 
@@ -85,6 +86,17 @@ class Board(Bench):
         service = service or self.mine
         shown = await service.overview(actor)
         return await service.start(actor, shown.target, shown.parts.estimate.conversations)
+
+    async def scored(self, number, *replies, **who):
+        """Start a run and wait until its judges have given these answers."""
+        self.replies = [*replies]
+        assert (await self.started(**who)).number == number
+        await self.until(lambda: self.run(number).get("judgedAt"))
+
+    async def with_cases(self, channels=("text", "text")):
+        """Cases with a judge that can block, and nothing else."""
+        await self.add_judge(1, JUDGE | {"gate": True})
+        await self.add(channels=channels)
 
 
 def test_a_run_keeps_its_copy_while_the_draft_and_live_change(lab):
@@ -658,6 +670,104 @@ def test_every_failed_conversation_can_be_shown(lab):
         assert (len(state.failures), state.failed_others) == (3, "Show all 5")
         state.show_all()
         assert (len(state.failures), state.failed_others) == (5, "")
+
+    play(scenario)
+
+
+def test_failures_of_a_draft_are_compared_with_the_newest_finished_live_run(lab, monkeypatch):
+    async def scenario():
+        board = Board(lab)
+        await board.with_cases()
+        lab.save(board.cookies[0], rename("My draft"))
+        compared = []
+
+        async def look():
+            shown = await board.mine.overview(EDITOR)
+            compared.append((shown.comparison.state, shown.comparison.labels))
+            return shown.latest
+
+        async with board.working(), board.scoring():
+            await board.scored(1, FAIL, FAIL)
+            mine = await look()
+            await board.scored(2, FAIL, FAIL, service=board.theirs, actor=COLLEAGUE)
+            live = board.records.documents["run-2", f"run-2-item-0-{JUDGE_ID}"]
+            live["outcome"] = "pass"
+            # A later run that was cancelled doesn't count.
+            await board.started(board.theirs, COLLEAGUE)
+            await board.theirs.cancel(COLLEAGUE, 3)
+            await board.ended(3)
+        assert await look() == mine
+        kept = json.dumps(board.records.documents["runs", "run-2"])
+        del board.run(2)["judgedAt"]
+        assert await look() == mine
+        board.records.documents["runs", "run-2"] = json.loads(kept)
+        # The draft's own scores still come in.
+        judged = board.run(1).pop("judgedAt")
+        second = board.records.documents.pop(("run-1", f"run-1-item-1-{JUDGE_ID}"))
+        assert (await look()).summary.verdict == "scoring"
+        board.run(1)["judgedAt"] = judged
+        board.records.documents["run-1", f"run-1-item-1-{JUDGE_ID}"] = second
+        results, clock = board.store.results, asyncio.get_running_loop().time
+
+        async def slow(number, *position):
+            await asyncio.sleep(3600 if number == 2 else 0)
+            return await results(number, *position)
+
+        with monkeypatch.context() as patch:
+            patch.setattr(board.store, "results", slow)
+            before = clock()
+            assert await look() == mine and clock() - before < 10
+        live["score"] = 5
+        assert await look() == mine
+        labels = {0: "new", 1: "also_live"}
+        nothing = "missing", {}
+        assert compared == [
+            nothing,
+            ("ready", labels),
+            ("scoring", {}),
+            ("ready", {0: "new"}),
+            nothing,
+            nothing,
+        ]
+
+    play(scenario)
+
+
+def test_the_live_run_is_read_once_until_another_version_is_live(lab, monkeypatch, caplog):
+    caplog.set_level("INFO")
+
+    async def scenario():
+        board = Board(lab)
+        await board.with_cases()
+        async with board.working(), board.scoring():
+            await board.scored(1, PASS, FAIL)
+            shown = await board.mine.overview(EDITOR)
+            assert (shown.target.kind, shown.comparison) == ("live", None)
+            lab.save(board.cookies[0], rename("My draft"))
+            assert (await board.mine.overview(EDITOR)).comparison is None  # It isn't run yet.
+            await board.scored(2, FAIL, FAIL)
+        results, read = board.store.results, []
+
+        async def spied(number, *position):
+            read.append(number)
+            return await results(number, *position)
+
+        monkeypatch.setattr(board.store, "results", spied)
+        first = await board.mine.overview(EDITOR)
+        assert PRIVATE not in repr(first) and 1 in read
+        assert all(found.reason is None for found in first.comparison.live.results)
+        read.clear()
+        again = await board.mine.overview(EDITOR, first)
+        assert again == first and read == []
+        board.live = {"id": "made-up-next-revision", "revisionNumber": 5}
+        later = await board.mine.overview(EDITOR, again)
+        assert (later.comparison.state, later.latest) == ("missing", first.latest)
+        for text in (
+            PRIVATE,
+            *DATASET["cases"][0]["turns"],
+            DATASET["cases"][0]["expectedOutcome"],
+        ):
+            assert text not in caplog.text
 
     play(scenario)
 

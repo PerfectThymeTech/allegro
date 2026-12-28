@@ -61,14 +61,21 @@ class CallerConversation:
     dataset: str | None = None
 
 
-async def latest_of(runs: EvaluationRuns, run: Run, known: Latest | None) -> Latest:
-    """What came out of a run. A `known` result with all its scores isn't counted again."""
+async def latest_of(
+    runs: EvaluationRuns, run: Run, known: Latest | None, results: list[Result] | None = None
+) -> Latest:
+    """What came out of a run. A `known` result with all its scores isn't counted again.
+
+    Whoever has read the `results` of the run already passes them.
+    """
     if known and known.run.number == run.number and known.summary and known.summary.scored:
         return known
     try:
         refs = [ref for caller in run.callers or [] for ref in caller.judges]
         versions = await _judges(runs, refs + (run.judges or []))
-        summary = summarize(run, await runs.store.results(run.number), versions)
+        if results is None:
+            results = await runs.store.results(run.number)
+        summary = summarize(run, results, versions)
         datasets = {(ref.id, ref.version): await _dataset(runs, ref) for ref in run.datasets}
         cases = {
             item.position: datasets[item.dataset_id, item.dataset_version].cases[item.case].name
