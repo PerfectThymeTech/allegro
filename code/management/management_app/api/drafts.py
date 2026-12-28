@@ -5,8 +5,10 @@ import asyncio
 from fastapi import APIRouter, HTTPException, Request
 from starlette.responses import JSONResponse
 
-from management_app.adapters.configuration_repository import DraftCapacityExceeded
-from management_app.adapters.draft_repository import DraftConflict
+from management_app.adapters.configuration_repository import (
+    DraftCapacityExceeded,
+    DraftConflict,
+)
 from management_app.api.configuration import (
     CONFIRMATION_HEADER,
     ERROR_CODES,

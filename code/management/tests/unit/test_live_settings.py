@@ -20,6 +20,7 @@ DISPLAY = {
 }
 EVALUATION = {"CALLER_EVALUATION_STORAGE": "enabled"}
 NOTIFICATIONS = {"CALLER_NOTIFICATION_STORAGE": "enabled"}
+DRAFTS = {"CALLER_DRAFT_STORAGE": "enabled"}
 APPROVER = {"CALLER_APPROVER_ROLE": "Configuration.Approver"}
 REQUIRED = {"CALLER_DRAFT_APPROVAL": "required"}
 GATE = {"CALLER_QUALITY_GATE": "required"}
@@ -56,7 +57,8 @@ def complete() -> dict[str, str]:
 
 
 def load(monkeypatch: pytest.MonkeyPatch, values: dict[str, str]) -> Settings:
-    for name in complete() | INT_SHELL | EVALUATION | NOTIFICATIONS | APPROVER | REQUIRED:
+    optional = INT_SHELL | EVALUATION | NOTIFICATIONS | DRAFTS | APPROVER | REQUIRED
+    for name in complete() | optional:
         monkeypatch.delenv(name, raising=False)
     for name, value in values.items():
         monkeypatch.setenv(name, value)
@@ -123,7 +125,7 @@ def test_v2_rejects_invalid_labels_without_echoing_them(monkeypatch, bad):
             load(monkeypatch, values).live(registry=V2)
 
 
-@pytest.mark.parametrize("name", [*EVALUATION, *NOTIFICATIONS])
+@pytest.mark.parametrize("name", [*EVALUATION, *NOTIFICATIONS, *DRAFTS])
 @pytest.mark.parametrize("value", ["", " ", "true", "Enabled", "enabled ", "disabled", SENTINEL])
 def test_optional_storage_accepts_only_enabled(monkeypatch, name, value):
     from management_app.fingerprint import fingerprint_of
@@ -163,17 +165,21 @@ def test_a_storage_address_switches_on_audio_and_nothing_else(monkeypatch):
             start(name, value)
 
 
-def test_notification_storage_changes_the_review_only_in_the_v2_shell(monkeypatch):
+@pytest.mark.parametrize(
+    ("name", "setting"),
+    [("notification_storage", NOTIFICATIONS), ("draft_storage", DRAFTS)],
+)
+def test_optional_storage_changes_the_review_only_in_the_v2_shell(monkeypatch, name, setting):
     from management_app.live import reviewed_fingerprint
     from management_app.page_registry import LEGACY, V2
 
     def read(values, registry):
         live = load(monkeypatch, values).live(registry=registry)
-        return live.notification_storage, reviewed_fingerprint(live)
+        return getattr(live, name), reviewed_fingerprint(live)
 
     v2 = INT_SHELL | complete()
-    assert read(complete() | NOTIFICATIONS, LEGACY) == read(complete(), LEGACY)
-    enabled, off = read(v2 | NOTIFICATIONS, V2), read(v2, V2)
+    assert read(complete() | setting, LEGACY) == read(complete(), LEGACY)
+    enabled, off = read(v2 | setting, V2), read(v2, V2)
     assert enabled[0] == "enabled" and off[0] is None
     assert enabled[1] != off[1]
 
@@ -361,3 +367,17 @@ def test_a_public_origin_that_is_not_the_management_origin_is_refused(
     with pytest.raises(StartupError) as raised:
         load(monkeypatch, other).live()
     assert raised.value.code == "settings_invalid"
+
+
+@pytest.mark.parametrize(
+    ("change", "code"),
+    [
+        (REQUIRED | APPROVER, "approval_needs_drafts"),
+        (REQUIRED, "approval_needs_role"),
+        (GATE | EVALUATION, "quality_gate_needs_drafts"),
+    ],
+)
+def test_approval_and_the_quality_gate_still_stop_a_start_with_drafts(monkeypatch, change, code):
+    settings = load(monkeypatch, complete() | INT_SHELL | DRAFTS | change)
+    with pytest.raises(StartupError, match=f"^{code}$"):
+        settings.validate_startup()

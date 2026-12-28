@@ -326,6 +326,191 @@ class ManualClock:
         await self.run_until(self._now + seconds)
 
 
+class CosmosStandIn:
+    """One Cosmos container with one partition: ETags, batches, expiry and the known queries.
+
+    It returns the store's own fields with every item, as the real one does. `items` holds what was
+    written, so that tests can compare it.
+    """
+
+    def __init__(self, clock):
+        self.clock = clock
+        self.items = {}
+        self.written = {}
+        self.batches = []
+        self.reads = []
+        self.queries = []
+        self.sequence = 0
+        self.fail_operation = None
+        self.authority_conflict = False
+        self.concurrent_writes = []
+        self.pending_receipts = {}
+
+    def _stored(self, key):
+        """The item with the store's fields, or None if it is missing or its time is over."""
+        item = self.items.get(key)
+        if item is None:
+            return None
+        written = self.written.setdefault(key, int(self.clock()))
+        if (item.get("ttl") or -1) > 0 and written + item["ttl"] <= self.clock():
+            del self.items[key], self.written[key]
+            return None
+        own = {"_rid": "rid", "_self": "self", "_attachments": "attachments/", "_ts": written}
+        return copy.deepcopy(item) | own
+
+    async def read_item(self, *, item, partition_key, initial_headers):
+        from azure.cosmos.exceptions import CosmosResourceNotFoundError
+
+        assert partition_key == "default"
+        assert initial_headers == {"x-ms-consistency-level": "Strong"}
+        self.reads.append(item)
+        await asyncio.sleep(0)
+        if (stored := self._stored(item)) is None:
+            raise CosmosResourceNotFoundError(status_code=404, message="synthetic-private-details")
+        return stored
+
+    async def execute_item_batch(self, *, batch_operations, partition_key, retry_write):
+        from azure.cosmos.exceptions import CosmosBatchOperationError
+
+        assert partition_key == "default" and retry_write == 0
+        await asyncio.sleep(0)
+        if self.authority_conflict and "security-authority" in self.items:
+            self.authority_conflict = False
+            self.items["security-authority"]["admissionSequence"] += 1
+            self.items["security-authority"]["_etag"] = '"concurrent-admission"'
+            self.concurrent_writes.append("security-authority")
+        changed, results = {}, []
+        for index, (action, args, *options) in enumerate(batch_operations):
+            key = args[0]["id"] if action == "create" else args[0]
+            current = changed[key] if key in changed else self._stored(key)
+            status = 200
+            if index == self.fail_operation:
+                status = 500
+            elif action == "create":
+                status = 409 if current else 201
+            elif current is None:
+                status = 404
+            elif current["_etag"] != options[0]["if_match_etag"]:
+                status = 412
+            if status >= 400:
+                raise CosmosBatchOperationError(
+                    error_index=index, status_code=status, headers={}, message="synthetic-private"
+                )
+            if action == "delete":
+                changed[key] = None
+                results.append({"statusCode": 204})
+                continue
+            self.sequence += 1
+            changed[key] = copy.deepcopy(args[-1]) | {"_etag": f'"stored-{self.sequence}"'}
+            results.append(
+                {"statusCode": status, "eTag": changed[key]["_etag"], "resourceBody": changed[key]}
+            )
+        for key, item in changed.items():
+            self.items.pop(key, None)
+            self.written.pop(key, None)
+            if item is not None:
+                self.items[key] = item
+                self.written[key] = int(self.clock())
+        self.batches.append(copy.deepcopy(batch_operations))
+        return copy.deepcopy(results)
+
+    async def query_items(self, *, query, parameters, partition_key, max_item_count):
+        from management_app.adapters import draft_partition
+        from management_app.adapters.configuration_repository import (
+            COMMAND_PREFIX,
+            REVISIONS_QUERY,
+            listed_revisions,
+        )
+
+        assert partition_key == "default"
+        values = {item["name"].removeprefix("@"): item["value"] for item in parameters}
+        self.queries.append((query, values))
+        await asyncio.sleep(0)
+        rows = [row for key in list(self.items) if (row := self._stored(key)) is not None]
+        if query == REVISIONS_QUERY:
+            for row in listed_revisions(rows, **values):
+                yield row
+            return
+        limit = values["limit"]
+        assert max_item_count == limit
+        if query in (draft_partition.DRAFTS_QUERY, draft_partition.OVERLAPS_QUERY):
+            rows = [
+                row
+                for row in rows
+                if row.get("kind") == "draft-v1"
+                and row["namespace"] == values["group"]
+                and row["owner"] != values.get("own")
+                and row["expires"] > values["now"]
+            ]
+            if query == draft_partition.OVERLAPS_QUERY:
+                fields = ("kind", "namespace", "owner", "stamps", "expires")
+                rows = [{name: row[name] for name in fields} for row in rows]
+        else:
+            rows = [row for row in rows if row["id"].startswith(COMMAND_PREFIX)]
+            if query in (draft_partition.RECEIPTS_QUERY, draft_partition.ENDED_QUERY):
+                rows = [row for row in rows if row.get("draftId") == values["draft"]]
+                if query == draft_partition.ENDED_QUERY:
+                    rows = [row for row in rows if row.get("ended") is True]
+                else:
+                    rows.sort(key=lambda row: row["receipt"]["timestamp"], reverse=True)
+            elif query in (draft_partition.WAITING_QUERY, draft_partition.OWNER_WAITING_QUERY):
+                deadlines = (
+                    {"id": row["id"], "owner": row.get("owner")}
+                    | {"deadline": row["receipt"].get("audit_deadline")}
+                    for row in sorted(rows, key=lambda row: row["id"])
+                    if row["id"] > values["after"]
+                    and "acknowledged" not in row
+                    and row.get("owner") == values.get("owner", row.get("owner"))
+                )
+                rows = list(deadlines)
+            elif query == draft_partition.URGENT_QUERY:
+                rows = sorted(
+                    (
+                        {"id": row["id"], "owner": row.get("owner"), "deadline": deadline}
+                        for row in rows
+                        if "acknowledged" not in row
+                        and isinstance(deadline := row["receipt"].get("audit_deadline"), str)
+                        and values["start"] <= deadline < values["end"]
+                    ),
+                    key=lambda row: row["deadline"],
+                )
+            else:
+                raise AssertionError("unknown_query")
+        for row in rows[:limit]:
+            yield row
+
+
+def live_partition(env, store=None):
+    """The partition of the live console over a stand-in, which shows the stand-in's state."""
+    from management_app.adapters.draft_partition import DraftPartition
+
+    class Partition(DraftPartition):
+        def __getattr__(self, name):
+            return getattr(self.__dict__["_container"], name)
+
+        def __setattr__(self, name, value):
+            store = self.__dict__.get("_container")
+            shown = store is not None and name in vars(store) and name not in vars(self)
+            object.__setattr__(store if shown and name != "clock" else self, name, value)
+
+    return Partition(
+        CosmosStandIn(env.clock) if store is None else store,
+        environment_ref=env.environment_ref,
+        signing_key=b"synthetic signing key",
+        clock=env.clock,
+    )
+
+
+def compose_drafts(app, access, repository, sink, clock, **policies):
+    """The draft host over either partition; the builder of the test host takes only its own."""
+    from management_app import composition
+    from management_app.adapters.configuration_repository import SyntheticPartition
+
+    memory = isinstance(repository.writer.container, SyntheticPartition)
+    build = composition.compose_synthetic_drafts if memory else composition.compose_live_drafts
+    return build(app, access, repository, sink, clock, **policies)
+
+
 @pytest.fixture
 def draft_environments():
     from management_app.security import Principal

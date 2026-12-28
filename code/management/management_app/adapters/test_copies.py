@@ -15,12 +15,12 @@ from azure.cosmos.exceptions import CosmosBatchOperationError
 from pydantic import Field
 
 from management_app.adapters.configuration_repository import (
+    CONFLICTS,
     COPY_KIND,
     Document,
     verified_revision,
 )
 from management_app.adapters.draft_repository import (
-    CONFLICTS,
     DraftRepository,
     DraftView,
     namespace,
