@@ -11,8 +11,8 @@ analyze_passes: 3
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: in-progress
-converge: pending
+implement: done
+converge: in-progress
 converge_passes: 0
 converge_gap_passes: 0
 updated: 2026-12-28
@@ -71,3 +71,5 @@ as a person's answer or approval.
 - 2026-12-28 — scope compared before T002: issue 326, the contract of feature 002 and the design at 5e9097c are unchanged, and the runtime diff of T001 stays inside the plan. The console router was not given a clock by the composition and read its own default, so it also needs the shared one; it is one of the readers that the plan covers. Scope unchanged.
 - 2026-12-28 — T002 finished: all 19 end-to-end tests of the live journey pass, 314 tests pass in the management clock, console, observability, composition and ticket files, and the checks pass. A test of the composed app proves that a larger step is refused at the ticket and logged once
 - 2026-12-28 — regression {"requirement":"specs/002-multimodal-agent-management/contracts/conversation.md#L50-L54","test":"code/e2e/tests/test_live_journey.py::test_a_small_clock_step_keeps_the_test_session","revision":"snapshot:f51d62247113dddc2b990c38e777bd7c8609d5387605f0cb5605d087b724d879","expected":"A valid ticket opens its test session although the system clock steps back slightly, and a refused connection shows its close code and reason in the test output.","actual":"A valid ticket opens its test session although the system clock steps back slightly, and a refused connection shows its close code and reason in the test output.","result":"pass"}
+- 2026-12-28 — scope compared after T002: issue 326, the contract of feature 002 and the design at 5e9097c are unchanged, and main at dde52b5 is merged. The full diff holds the two clocks, their wiring, the shorter admission deadline, the log entry, tests and two documents, all named in the plan. The management clock is also built when no console tests are configured, and then nobody reads it. No identity, role, grant, signature or limit changes. Scope unchanged.
+- 2026-12-28 — implementation complete
