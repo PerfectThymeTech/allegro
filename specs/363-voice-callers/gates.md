@@ -7,7 +7,7 @@ clarify_rounds: 1
 plan: done
 tasks: done
 analyze: in-progress
-analyze_passes: 0
+analyze_passes: 1
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -54,3 +54,11 @@ as a person's answer or approval.
 - 2026-12-28 — clarify pass 2: fresh scan of scope, users, data, flow, limits, failures, roles, privacy and terms found nothing left to ask
 - 2026-12-28 — agent decision Q9: the words with which the caller reaches its goal or gives up are spoken, then the call ends without an answer, and they aren't a turn — same as #156, and a listener hears why it ended. Spec changed, clarify reopened
 - 2026-12-28 — clarify pass 3: fresh scan after Q9 found nothing left to ask
+- 2026-12-28 — analyze pass 1 at commit:ea06038dee565b5542ca9ce48114d44034152400: an independent agent read the design against the code. Inventory F1 to F9: F1 to F4 HIGH (words and sound, agent and sound, silence limit of the caller's side, ten minutes), F5 to F9 MEDIUM. F5 was reported as HIGH and is MEDIUM, because Terraform allows exactly one replica of the app (code/infra/terraform/modules/container-app/variables.tf:75-95). Size: 5 tasks, 3 stories, within the limits
+- 2026-12-28 — agent decision Q10 (F5, MEDIUM): the call checks every second whether another instance ended it, and listening works only where the call is held — a second instance exists only during a deployment
+- 2026-12-28 — agent decision Q11 (F6, MEDIUM): the clock catches up by at most 100 ms, then the call moves on later, and times are those of the real playing — stays within the runtime's credit and keeps the times true
+- 2026-12-28 — agent decision Q12 (F7, MEDIUM): turn takes up to 64 KiB with at most 48,000 bytes of heard words — a long answer always fits, and nothing is cut silently
+- 2026-12-28 — agent decision Q13 (F8, MEDIUM): a number counts when the transcript has it in digits; the third answer stays the fallback — works in every language without word lists and still gives exactly one interruption
+- 2026-12-28 — agent decision Q14 (F9, MEDIUM): T001 names observability.py and code/contracts/README.md — new log events are refused unless they are listed there, and the examples are described there
+- 2026-12-28 — clarify pass 4 after agent decision Q13: nothing left to ask in the spec; plan and tasks updated with it
+- 2026-12-28 — agent decision Q14 completed (F9, MEDIUM): T005 names the management app's observability.py for the new route, and the refusal on an instance that doesn't hold the call

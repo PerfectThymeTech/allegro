@@ -12,14 +12,14 @@
 ## `WS /v1/evaluation/caller-voice` (runtime)
 
 Only for the management app: `wss`, sub-protocol `caller.simulated.v1`, sign-in as for
-`/v1/conversations/voice`. The first message has at most 16 KiB, all others at most 8 KiB. Unknown
-fields are refused.
+`/v1/conversations/voice`. The first message has at most 16 KiB, `turn` at most 64 KiB and all others at
+most 8 KiB. Unknown fields are refused.
 
 | From | Message | Meaning |
 | --- | --- | --- |
 | App | `start` with `permit`, `caller` | `caller` is a JSON text with `instructions` (1 to 4,096 bytes), `mood`, `language` and `interruptions` (1 to 200 characters each) |
 | Runtime | `ready` with `sessionId`, `expiresAt` | the voice session is open |
-| App | `turn` with `id`, `heard`, `interrupting` | `heard` is what Allegro said since the last turn, up to 16 texts. It can be empty after silence. One turn at a time |
+| App | `turn` with `id`, `heard`, `interrupting` | `heard` is what Allegro said since the last turn: up to 64 texts, together at most 48,000 bytes, more than Allegro can say in ten minutes. It can be empty after silence. One turn at a time |
 | Runtime | `turn` with `id`, `next`, `interruptNext` | `next` is `go_on`, `goal_reached`, `gave_up` or `wait`. `interruptNext` is true or false. The sound of the words follows, except for `wait` |
 | Runtime | binary sound, `transcript.delta` | frames and fields as in `/v1/conversations/voice`; the speaker is always `assistant` |
 | App | `audio.played`, `ping`, `pong`, `stop` | as in `/v1/conversations/voice` |

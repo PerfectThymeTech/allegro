@@ -77,7 +77,9 @@ greeting and no agent work, and no conversation record or recording is made.
 1. Open the caller's side, then Allegro's side. If one is refused, close the other: the start is
    refused as in #156.
 2. A clock with steps of 20 ms plays each side's sound to the other one, and silence otherwise. It
-   counts samples, so a slow moment of the app doesn't change the measured times.
+   takes a step's time when it is really played. After a slow moment it catches up by at most 100 ms,
+   which fits the runtime's credit; beyond that the whole call moves on later. Sound is acknowledged
+   only when it was played.
 3. A side is speaking while its played sound isn't silent. After one second of silence its part is
    finished and is stored with its words, start and stop (Q5). Words are kept with the sound they
    came with, so words that weren't played are dropped.
@@ -85,7 +87,8 @@ greeting and no agent work, and no conversation record or recording is made.
    next part or 15 seconds of silence (Q6).
 5. End as in #156: the caller's goal or giving up after its last words (Q9), the limits, the Goodbye
    agent's finished part, another live version, **End call**, or an error of either side. The first
-   ending wins, both connections are closed, and nothing is stored afterwards.
+   ending wins, both connections are closed, and nothing is stored afterwards. The app checks every
+   second whether another instance has ended the call.
 
 | The runtime ends Allegro's side for | Ending |
 | --- | --- |
@@ -114,7 +117,8 @@ next answer is tried (Q4). How Allegro reacts is its own behavior and isn't chan
 and takes nothing. It has the sign-in and origin checks of the voice test, and checks the role at the
 start and every 5 seconds. Each listener has a buffer of one second; if the browser is slower, the
 oldest sound is dropped. At most five people listen to a call. Nothing a listener does reaches the
-call.
+call. Only the instance that holds the call has its sound. The app has exactly one replica, so another
+one exists only during a deployment; there the switch says that listening isn't possible.
 
 ## Page
 
@@ -137,6 +141,7 @@ Diagram index: The flow goes under "Evaluation Module" in `docs/architecture.md`
 | The voice model changes the caller's words or accent | The transcript shows what was really said. #273 checks it on the real model first |
 | Allegro's words talk the caller into another role | They are data, the caller has no tools, and the app counts turns and minutes |
 | Someone else uses the path to make speech | Sign-in of the management app and a permit for one start with exactly this caller |
+| During a deployment, two instances of the app exist | One voice call at a time still holds, and **End call** works from both |
 | A listener keeps hearing after losing the role | The role is checked every 5 seconds |
 | A call slows down people | It takes two of five conversations, for at most 10 minutes, one call at a time |
 | After **End call**, the runtime cleans up for up to 10 seconds | The call is over within two seconds. A new one can be refused in that time |
@@ -157,8 +162,8 @@ code/backend/src/caller_runtime/
 ├── api/caller_voice.py             new: the path
 ├── domain/caller_voice.py          new: messages, spoken rules, check of the answer
 ├── domain/conversation.py          the permit
-└── composition.py, metrics.py
-code/contracts/permit_vector.py     signed examples
+└── composition.py, metrics.py, observability.py
+code/contracts/permit_vector.py     signed examples, described in README.md
 code/management/management_app/
 ├── adapters/caller_voice_client.py new: the two connections
 ├── services/voice_conversation.py  new: clock, parts, turns, interruptions
