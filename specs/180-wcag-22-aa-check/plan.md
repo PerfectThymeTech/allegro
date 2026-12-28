@@ -36,15 +36,17 @@ Paths are below `code/management/`.
    test per theme, in compact density because it has the smallest controls. It loads each
    page once at 1440 px, measures, changes the width to 320 px and measures again. On
    Overview it also opens the account menu, the sidebar menu (320 px), the search and
-   the notifications. The sign-in page and Overview with a session that ends soon are
-   one more load each. On the canvas it sets 100 percent first.
+   the notifications. Overview starts with a session that ends soon: the test measures it with
+   the warning at both widths, presses **Stay signed in** and measures it without the warning.
+   On the canvas it sets 100 percent first.
    - *Focus*: Tab through the page. A control fails if no sampled point of it is on top.
    - *Size*: at least 24 × 24 px, or a circle of 24 px around the center that meets no
      other control and no circle of another small one, or a link inside a text.
    - *Reuse*: `console` and `CONTENT` of `test_preferences.py`, and the part of `PROBLEMS`
      that finds the shown controls becomes a constant for both checks. Overlaps and cut off
      content stay with the existing test.
-   - *Exceptions*, with their reasons, only in this file: the connection points of the canvas.
+   - *Exceptions*, with their reasons, only in this file: the connection points of the canvas,
+     and the zoom of 100 percent for its items.
 2. **Covered focus (FR-005)**, `management_app/components/`: `allegroProtectFocus` of
    `control_toast.py` takes the covering box as a parameter, and `session_warning.py` calls
    it while the warning is shown. It ignores a control inside the warning itself.
@@ -62,7 +64,7 @@ Paths are below `code/management/`.
    A moved card that shows nothing of itself is brought into view.
 7. **Outline (FR-003)**: the buttons in `pages/community_agent.py` carry the ID of their item. The
    canvas of Agent Studio listens for them and uses the placing of `studioUncover`, also for the same
-   item again. An agent in a collapsed community shows its community. The legacy page doesn't listen.
+   item again. The item is in view after the inspector has opened, which can make the canvas narrower. An agent in a collapsed community shows its community. The legacy page doesn't listen.
 8. **Kept places (FR-003)**, `components/configuration_graph.py`: today a dragged card jumps back when the
    next item is selected, until the page is loaded again. `useCallerGraphView` reads the saved places
    again after each move, which corrects dragging and the buttons, also on the legacy canvas.

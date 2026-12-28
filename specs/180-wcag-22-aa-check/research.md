@@ -25,7 +25,7 @@ warning at another place, because it would cover something else there.
 ## One check, compact density
 
 Compact has the smallest controls, so what passes there passes in both. Rejected: both densities,
-because it doubles the time. The trial took about 35 seconds per theme with three extra loads.
+because it doubles the time. The trial took about 35 seconds per theme.
 
 ## Browser event between the inspector and the canvas
 

@@ -6,7 +6,7 @@ Run from the repository root in the prepared
 1. The new and extended checks:
 
    ```bash
-   uv run --project code/management --locked python -m pytest -q -m browser code/management/tests/browser/test_wcag.py code/management/tests/browser/test_theme.py code/management/tests/browser/test_studio.py -k "wcag or first_paint or primary_actions or without_dragging or keeps_focus"
+   uv run --project code/management --locked python -m pytest -q -m browser code/management/tests/browser/test_wcag.py code/management/tests/browser/test_theme.py code/management/tests/browser/test_studio.py -k "wcag or first_paint or primary_actions or without_dragging or keeps_its_place or keeps_focus"
    ```
 
 2. Each check fails with its flaw put in on purpose. Undo each one afterwards:
