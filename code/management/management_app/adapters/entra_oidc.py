@@ -104,15 +104,15 @@ class MsalCodeFlow:
                 state=state,
                 response_mode="form_post",
             )
-            return LoginFlow(url=flow["auth_uri"], state=state, private=(application, flow))
+            return LoginFlow(url=flow["auth_uri"], state=state, private=flow)
 
         result: LoginFlow = await self._run(prepare)
         return result
 
     async def finish(self, flow: LoginFlow, response: dict[str, str]) -> tuple[str, str]:
         def exchange() -> tuple[str, str]:
-            application, original = flow.private
-            result = application.acquire_token_by_auth_code_flow(original, response)
+            # Up to 10,000 sign-ins wait, so each keeps its flow data but no application.
+            result = self.factory().acquire_token_by_auth_code_flow(flow.private, response)
             token = result.get("id_token")
             claims = result.get("id_token_claims")
             if (
