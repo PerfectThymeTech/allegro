@@ -24,6 +24,7 @@ LIVE_ROUTES = {
     ("WEBSOCKET", "/v1/conversations/voice"),
     ("POST", "/v1/evaluation/judge"),
     ("POST", "/v1/evaluation/caller-turn"),
+    ("POST", "/v1/evaluation/written-caller"),
     ("GET", "/v1/status"),
     ("GET", "/v1/conversation-records"),
     ("GET", "/v1/conversation-records/aggregates"),

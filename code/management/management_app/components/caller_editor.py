@@ -10,11 +10,14 @@ from management_app.components.controls import button, chip
 from management_app.components.display import card, facts, section_label
 from management_app.components.evaluation_page import archive_menu, refused
 from management_app.components.icons import icon
+from management_app.components.states import inline_notice
+from management_app.models.evaluation import PERSONA_SUGGESTIONS
 from management_app.state.callers import (
     CHANNELS,
     CURRENT_BUTTON,
     MENU_LABEL,
     MOST_CRITERIA,
+    WRITTEN_NOTICE,
     CallersState,
 )
 from management_app.theme import var
@@ -43,19 +46,10 @@ PERSONA = {
     "mood": "Mood",
     "interruptions": "Interruptions",
 }
-
-# Any other text is fine too.
-SUGGESTIONS = {
-    "languageAccent": (
-        "English, neutral",
-        "English, Scottish",
-        "English, Indian",
-        "German, neutral",
-    ),
-    "background": ("Quiet", "Train, light noise", "Street", "Busy office"),
-    "mood": ("Neutral", "Impatient", "Worried", "Friendly"),
-    "interruptions": ("None", "Once, during amounts", "Often"),
-}
+NOTICE = (
+    "A model wrote this text from your test. Check that no real names, numbers or addresses "
+    "stay in it. Nothing is stored until you choose Save."
+)
 
 
 def _marks(judge: Any) -> rx.Component:
@@ -148,7 +142,8 @@ def _trait(key: str, label: str) -> rx.Component:
                 class_name=INPUT,
             ),
             rx.el.datalist(
-                *(rx.el.option(value=text) for text in SUGGESTIONS[key]), id=f"{control}-options"
+                *(rx.el.option(value=text) for text in PERSONA_SUGGESTIONS[key]),
+                id=f"{control}-options",
             ),
             rx.el.span(problem, id=f"{control}-problem", class_name="allegro-error"),
             class_name="allegro-field",
@@ -290,6 +285,19 @@ def _editing() -> rx.Component:
     return cast(
         rx.Component,
         rx.el.div(
+            rx.cond(
+                CallersState.written,
+                rx.el.div(
+                    inline_notice("warning", NOTICE),
+                    id=WRITTEN_NOTICE,
+                    role="group",
+                    aria_label=NOTICE,
+                    tab_index=-1,
+                    on_mount=rx.call_script(
+                        f"document.getElementById('{WRITTEN_NOTICE}')?.focus()"
+                    ),
+                ),
+            ),
             _text("name", "Name"),
             rx.el.div(
                 section_label("Channel"),

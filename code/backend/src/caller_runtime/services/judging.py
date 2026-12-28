@@ -1,4 +1,4 @@
-"""Judge one stored test conversation, or write the next message of a simulated caller. People keep
+"""Judge one test conversation, or write a simulated caller or its next message. People keep
 their capacity: a model is asked only while a conversation slot is free, and at most two requests
 run at a time."""
 
@@ -30,6 +30,13 @@ from caller_runtime.domain.judging import (
     needs_trace,
 )
 from caller_runtime.domain.shared_history import HistoryEntry
+from caller_runtime.domain.written_caller import (
+    WrittenCaller,
+    WrittenCallerRequest,
+    check_written,
+    written_format,
+    written_input,
+)
 from caller_runtime.services.admission import TestAdmissionService
 
 MAX_REQUESTS = 2
@@ -73,6 +80,15 @@ class JudgeService:
             await self._require_free_slot()
             answer = await self._model.answer(*turn_input(request), turn_format())
             return check_turn(answer), self._model.deployment
+
+    async def written_caller(self, request: WrittenCallerRequest) -> WrittenCaller:
+        """A caller who repeats the conversation of the request. No stored one is read."""
+        if self._running.locked():
+            raise JudgeRefused("capacity_unavailable")
+        async with self._running:
+            await self._require_free_slot()
+            answer = await self._model.answer(*written_input(request), written_format())
+            return check_written(answer)
 
     async def _entries(self, permit: JudgePermit) -> Sequence[HistoryEntry]:
         history = self._history()
