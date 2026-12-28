@@ -11,11 +11,11 @@ analyze_passes: 3
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: in-progress
-converge: pending
+implement: done
+converge: in-progress
 converge_passes: 0
 converge_gap_passes: 0
-updated: 2026-12-27
+updated: 2026-12-28
 ---
 
 # Gate ledger: 465-release-quality-gate
@@ -70,3 +70,7 @@ as a person's answer or approval.
 - 2026-12-27 — scope check before T004: the issue, the approved design at f559527 and the diff of T001 to T003 match. T004 adds the notification, its diagram and docs as approved; main isn't merged again, as the maintainer asked.
 - 2026-12-27 — T004 done: 263 passed and 1 skipped in test_notifications, test_quality_gate, test_quality_runs, test_evaluation_runs and test_judging. The starter is told after a verdict or a stop, never for a cancelled run or a Simulated callers run. Not tested: that a Simulated callers run sends none
 - 2026-12-27 — paused after T004: session time budget. Next: scope check against the final diff, the converge pass, then ci.py quick once and CodeQL
+- 2026-12-28 — resumed: the missing test for the Simulated callers page, scope check against the final diff, then the converge pass. main with 466, 462 and 469 was merged by the maintainer in 35ec5fc6
+- 2026-12-28 — the missing test of T004: a finished and a stopped run of the Simulated callers page send nothing. It passes, and both cases fail when the rule for Quality runs is taken out
+- 2026-12-28 — scope check against the final diff: issue 465 and its comments, the approved design at f559527, the comment 8133977472 and the whole diff to main agree; no new impact and no change of the approved wording
+- 2026-12-28 — implementation complete

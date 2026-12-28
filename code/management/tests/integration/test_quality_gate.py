@@ -488,6 +488,23 @@ def test_a_run_without_judges_is_told_about_when_it_ends(lab):
 
 
 @pytest.mark.parametrize("lab", [OPTIONAL], indirect=True)
+@pytest.mark.parametrize("state", ["finished", "stopped"])
+def test_a_run_of_the_simulated_callers_page_sends_nothing(lab, state):
+    async def scenario():
+        gate = Gate(lab)
+        sent = told(gate)
+        await gate.prepared()
+        await gate.callers.start(gate.editor, 1, 1)
+        if state == "stopped":
+            gate.live = {"id": "made-up-next-revision", "revisionNumber": 5}
+        async with gate.working(), gate.scoring():
+            await gate.until(lambda: gate.run().get("judgedAt"))
+        assert gate.run()["state"] == state and sent == []
+
+    play(scenario)
+
+
+@pytest.mark.parametrize("lab", [OPTIONAL], indirect=True)
 def test_a_notification_that_fails_changes_nothing_of_the_run(lab, caplog):
     async def lost(*_arguments):
         raise RuntimeError(PRIVATE)
