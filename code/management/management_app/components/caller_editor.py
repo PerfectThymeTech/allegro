@@ -125,6 +125,7 @@ def _text(name: str, label: str) -> rx.Component:
 def _trait(key: str, label: str) -> rx.Component:
     """A text field that suggests common answers and also accepts any other."""
     control, problem = f"caller-{key}", _problem(key)
+    text = cast(Any, CallersState.draft)["persona"].to(dict)[key].to(str)
     return cast(
         rx.Component,
         rx.el.div(
@@ -134,7 +135,8 @@ def _trait(key: str, label: str) -> rx.Component:
                 id=control,
                 key=f"{key}-{CallersState.reset_id}",
                 list=f"{control}-options",
-                default_value=cast(Any, CallersState.draft)["persona"].to(dict)[key].to(str),
+                default_value=text,
+                data_server_text=text,
                 on_change=cast(Any, CallersState.describe)(key, CallersState.reset_id),
                 auto_complete="off",
                 aria_invalid=problem != "",
@@ -142,7 +144,7 @@ def _trait(key: str, label: str) -> rx.Component:
                 class_name=INPUT,
             ),
             rx.el.datalist(
-                *(rx.el.option(value=text) for text in PERSONA_SUGGESTIONS[key]),
+                *(rx.el.option(value=answer) for answer in PERSONA_SUGGESTIONS[key]),
                 id=f"{control}-options",
             ),
             rx.el.span(problem, id=f"{control}-problem", class_name="allegro-error"),
@@ -182,6 +184,7 @@ def _criterion(text: Any, index: Any) -> rx.Component:
                 rx.el.input(
                     id=control,
                     default_value=text,
+                    data_server_text=text,
                     on_change=cast(Any, CallersState.write_criterion)(
                         index, CallersState.criteria_id
                     ),

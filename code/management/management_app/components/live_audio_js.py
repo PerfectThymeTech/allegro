@@ -445,13 +445,13 @@ CONTROL_CODE = r"""
         container.scrollTop = container.scrollHeight;
     }
     format(row, tree) {
-        // Builds the allowlisted tree with createElement and textContent only. Links and images
-        // keep their URL only when it is https:. Anything unexpected keeps the plain-text row.
+        // Builds the allowlisted tree with createElement and textContent only. Links
+        // keep their URL only when it is https:, and images arrive as links, so nothing loads by
+        // itself. Anything unexpected keeps the plain-text row.
         const tags = new Set(["p", "h1", "h2", "h3", "ul", "ol", "li", "blockquote", "pre",
             "code", "table", "thead", "tbody", "tr", "th", "td", "strong", "em", "br", "hr",
-            "a", "img"]);
-        const keys = {a: ["type", "href", "children"], img: ["type", "src", "alt"],
-            br: ["type"], hr: ["type"]};
+            "a"]);
+        const keys = {a: ["type", "href", "children"], br: ["type"], hr: ["type"]};
         // The page's CSS reset removes list markers, heading sizes and table borders.
         const cell = {border: "1px solid", padding: "0.25em 0.5em"};
         const styles = {ul: {listStyleType: "disc", paddingInlineStart: "1.5em"},
@@ -479,15 +479,6 @@ CONTROL_CODE = r"""
             const expected = keys[node.type] || ["type", "children"];
             if (Object.keys(node).length !== expected.length ||
                 expected.some(key => !(key in node))) throw Error("invalid_format");
-            if (node.type === "img") {
-                if (typeof node.alt !== "string") throw Error("invalid_format");
-                const src = https(node.src);
-                if (!src) return text(node.alt);
-                const image = document.createElement("img");
-                image.src = src; image.alt = node.alt; image.referrerPolicy = "no-referrer";
-                image.loading = "lazy"; image.style.maxWidth = "100%";
-                return image;
-            }
             if (!("children" in node)) return document.createElement(node.type);
             if (!Array.isArray(node.children)) throw Error("invalid_format");
             const children = node.children.map(child => build(child, depth + 1));

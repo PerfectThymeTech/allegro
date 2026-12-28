@@ -63,6 +63,14 @@ endpoint.
 
 ## Console v2 preview in int
 
+**Status.** `int` selects Console v2 and notifications in its configuration since 2026-12-28. The
+maintainer decided this for tests with made-up data, although the independent reviews in
+[#297](https://github.com/PerfectThymeTech/allegro/issues/297) and
+[#299](https://github.com/PerfectThymeTech/allegro/issues/299) are still open. Their findings are
+fixed before other people get access. The change takes effect with the next deployment, which also
+updates the runtime image and adds the
+[notifications container and its role](platform.md#notifications-of-the-console).
+
 **Before merge — PR owner.** Keep [rollout and verification #297](https://github.com/PerfectThymeTech/allegro/issues/297)
 linked to [#295](https://github.com/PerfectThymeTech/allegro/issues/295) and
 [PR #296](https://github.com/PerfectThymeTech/allegro/pull/296). Record the implementation

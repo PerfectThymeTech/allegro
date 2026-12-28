@@ -146,7 +146,7 @@ def test_the_runtime_tuning_settings_come_only_from_the_optional_tuning_object()
         assert re.search(rf'{key}\s*=\s*local\.tuning\.{key} == null \? "" :', main)
 
 
-def test_only_the_switch_sets_the_notification_storage_and_no_environment_uses_it() -> None:
+def test_only_the_switch_sets_the_notification_storage_and_only_int_uses_it() -> None:
     switch = re.search(
         r"notifications_enabled \? \{\s+(\w+) = \"enabled\"\s+\} : \{\}",
         TERRAFORM.read_text(encoding="utf-8"),
@@ -156,7 +156,8 @@ def test_only_the_switch_sets_the_notification_storage_and_no_environment_uses_i
     assert files
     for path in files:
         text = path.read_text(encoding="utf-8")
-        assert "notifications_enabled" not in text and NOTIFICATION_STORAGE not in text, path.name
+        assert NOTIFICATION_STORAGE not in text, path.name
+        assert ("notifications_enabled" in text) == (path.name == "int.tfvars.json"), path.name
 
 
 def test_only_the_switch_sets_the_evaluation_storage_and_no_environment_uses_it() -> None:

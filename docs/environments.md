@@ -306,9 +306,12 @@ tear down first, then enable with the new name.
 
 ## Console v2 display settings
 
-Legacy remains the default everywhere, including `int`. Leave both
+Legacy remains the default. The checked-in `int` environment selects `v2` since 2026-12-28, for tests
+of the maintainer with made-up data; the independent reviews in
+[#297](https://github.com/PerfectThymeTech/allegro/issues/297) and
+[#299](https://github.com/PerfectThymeTech/allegro/issues/299) are still open. Leave both
 `app_environment.application.management_shell` and `app_environment.application.shell_v2`
-unset in the checked-in environments. The selector is separate from the display group:
+unset in every other environment. The selector is separate from the display group:
 
 | `management_shell` | Management release |
 | --- | --- |

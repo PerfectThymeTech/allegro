@@ -54,14 +54,19 @@ def test_repository_int_environment_is_valid():
     assert report.errors == []
 
 
-def test_no_checked_in_environment_binds_the_shell():
+def test_only_the_checked_in_int_environment_selects_the_shell():
     for path in validator.ENVIRONMENTS.glob("*/*.tfvars.json"):
         application = json.loads(path.read_text())["app_environment"]["application"]
-        assert not {"shell_v2", "management_shell"} & application.keys()
+        if path.name == "int.tfvars.json":
+            assert application["management_shell"] == "v2"
+            assert application["shell_v2"]
+        else:
+            assert not {"shell_v2", "management_shell"} & application.keys()
 
 
 def test_management_shell_requires_exact_selection_and_bound_int(base):
     selector = "app_environment.application.management_shell"
+    mutate(base, "app_environment.application.shell_v2", KeyError)
     mutate(base, selector, "legacy")
     assert not problems(base)
     for value in (None, False, {}, [], "", "V2", " v2", "other", "v2"):
@@ -131,9 +136,10 @@ def test_recordings_require_a_dedicated_account_and_explicit_int_only_enablement
         assert any(key.startswith(setting) for key, _ in problems(base))
 
 
-def test_notifications_stay_off_and_the_switch_is_a_valid_input(base):
-    assert "notifications_enabled" not in read(base)["app_environment"]["data_store"]
-    mutate(base, "app_environment.data_store.notifications_enabled", True)
+def test_notifications_are_on_in_int_and_the_switch_is_optional(base):
+    assert read(base)["app_environment"]["data_store"]["notifications_enabled"] is True
+    assert not problems(base)
+    mutate(base, "app_environment.data_store.notifications_enabled", KeyError)
     assert not problems(base)
 
 
@@ -321,6 +327,7 @@ def test_evaluation_mock_upgrade_adds_only_private_storage(evaluation_plans):
         "call-sessions": store["call_session_ttl"],
         "call-audit": store["call_audit_ttl"],
         "text-conversations": -1,
+        "notifications": 30 * 86400,
     }
     assert selected.keys() - original.keys() == additions
     assert all(selected[key]["actions"] == ["create"] for key in additions)
@@ -640,6 +647,8 @@ def clone(base: Path, name: str) -> None:
     (base / name / "int.tfvars.json").rename(base / name / f"{name}.tfvars.json")
     data = read(base, name)
     data["environment"]["name"] = name
+    for key in ("management_shell", "shell_v2"):  # Console v2 is selected in int only.
+        del data["app_environment"]["application"][key]
     write(base, data, name)
     for deployment in validator.DEPLOYMENTS:
         path = base / name / f"{deployment}.azurerm.tfbackend.json"

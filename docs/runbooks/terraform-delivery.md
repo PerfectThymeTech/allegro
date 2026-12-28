@@ -60,10 +60,9 @@ flowchart TD
 
 One GitHub environment exists per deployment environment, named exactly like it (`int`). The plan and apply
 jobs of every root run in it, so the deployment identity (a user-assigned managed identity) needs one federated
-credential with the subject `repo:marvinbuss@34542414/allegro@1430241032:environment:<env>`
-(`repo:marvinbuss@34542414/caller-ai@1430241032:environment:<env>` until the repository is renamed, see
-[Renaming the repository](#renaming-the-repository)). GitHub puts the owner ID (34542414) and the repository ID
-(1430241032) into the subject next to the names. `Set-DeploymentFederation.ps1` adds or
+credential with the subject `repo:PerfectThymeTech@98260977/allegro@1430241032:environment:<env>`
+(see [Move to the PerfectThymeTech organization](#move-to-the-perfectthymetech-organization)). GitHub puts the
+owner ID (98260977) and the repository ID (1430241032) into the subject next to the names. `Set-DeploymentFederation.ps1` adds or
 removes it. The environment requires reviewers who are not the author of the
 run, so a reviewer approves both the plan job and, after reading the plan, the apply job. The delivery script
 verifies that the environment exists and, for an apply, that review is
@@ -121,47 +120,46 @@ Neither kind is an alternative infrastructure-as-code tool. Each is listed below
 | Create the remote state storage (`terraform_delivery.py --operation state-create`) | Once per environment, before the first bootstrap; the only operation allowed to use local state | Platform owner | [Environment bring-up: state](environment-bring-up.md#3-state) |
 | Create the directory objects and sign-in secret (`Initialize-Identity.ps1`, preview with `-WhatIf` first) | Once per environment after the bootstrap, and with `-Phase redirect` after the app environment exists | Directory administrator | [Environment bring-up: bootstrap, then identity](environment-bring-up.md#4-bootstrap-then-identity) |
 | Delete the test authority item `browser-test-authority-v1` | Only to roll the runtime back past feature 008 (authority 1.1.0), with no test active | Platform owner | [Runtime rollback across authority 1.1.0](scaling.md#runtime-rollback-across-authority-110) |
-| Add or remove the deployment identity's federated credential (`Set-DeploymentFederation.ps1`) | Before and after a repository rename | Repository owner (Managed Identity Contributor on the deployment identity) | [Renaming the repository](#renaming-the-repository) |
+| Add or remove the deployment identity's federated credential (`Set-DeploymentFederation.ps1`) | Before and after a repository rename or move to another owner | Repository owner (Managed Identity Contributor on the deployment identity) | [Renaming the repository](#renaming-the-repository) |
 | Copy the int-pinned tags without changing digests. For a mirror, run `ci.py prepare` first, then use `--no-sync`; for CI or the public index, use `--locked`. Check Buildx in the temporary Docker session before running `copy_int_images.py`. | Once, after the first successful public publication under `ghcr.io/perfectthymetech/allegro/*` and before the next int deploy | Maintainer with read access to the sources and both destinations for preview. Only `--apply` also requires write access to both destination packages. | [One-time copy of the int tags](image-publishing.md#one-time-copy-of-the-int-tags) |
 
 ## Renaming the repository
 
-The product is called Allegro; the repository moves from `marvinbuss/caller-ai` to `marvinbuss/allegro`. The
-workflows and the delivery script are guarded by the repository ID, so they keep working. Since the repository
-moved to the `PerfectThymeTech` organization, container images are published under
-`ghcr.io/perfectthymetech/allegro/*` ([image publishing](image-publishing.md)); the path no longer depends on the
-repository name. Only the federated
-credential names the repository. The owner runs the steps in this order:
-
-1. Merge the change that guards by repository ID (feature 008).
-2. Add the credential for the new name (preview first without `-Apply`). The deployment identity of `int` is the
-   user-assigned managed identity whose client ID is `environment.client_id` in `int.tfvars.json`:
-
-   ```powershell
-   pwsh code/infra/scripts/identity/Set-DeploymentFederation.ps1 -IdentityName <identity> -ResourceGroup <identity resource group> -Subscription <subscription> -Repository marvinbuss/allegro -OwnerId 34542414 -RepositoryId 1430241032 -Environment int -Apply
-   ```
-
-3. Rename the repository to `allegro` in its GitHub settings. GitHub redirects the old address.
-4. Verify:
-   - CI runs on `main`;
-   - the `images` workflow publishes to `ghcr.io/perfectthymetech/allegro/*`;
-   - `terraform-deploy` plans and applies on `int` (re-enable public access of the state account right before,
-     see [Terraform state](terraform-state.md));
-   - the alert `runbook_url` (`https://github.com/marvinbuss/allegro/blob/main/docs/runbooks/monitoring.md`)
-     opens.
-5. Remove the credential of the old name:
-
-   ```powershell
-   pwsh code/infra/scripts/identity/Set-DeploymentFederation.ps1 -IdentityName <identity> -ResourceGroup <identity resource group> -Subscription <subscription> -Repository marvinbuss/caller-ai -OwnerId 34542414 -RepositoryId 1430241032 -Environment int -Remove -Apply
-   ```
-
-   The script removes only `marvinbuss-caller-ai-environment-int` with the old subject. A credential for the old
-   repository that was created by hand under another name is listed on the managed identity's "Federated
-   credentials" page; remove it there.
-6. Everyone updates their clone: `git remote set-url origin https://github.com/marvinbuss/allegro.git`.
+The workflows and the delivery script are guarded by the repository ID, so they keep working after a rename or a
+move to another owner. Container images are published under `ghcr.io/perfectthymetech/allegro/*`
+([image publishing](image-publishing.md)). Only the federated credential names the owner and the repository, so
+each rename or move needs a new one. Without it, a deployment can't sign in to Azure.
 
 The script previews without `-Apply`, changes nothing when the credential already matches (or is already gone),
 stops with exit code 1 when a credential of that name has another subject, and makes at most one change per run.
+
+### Move to the PerfectThymeTech organization
+
+The repository moved from `marvinbuss/allegro` to `PerfectThymeTech/allegro`. The repository ID (1430241032) is
+unchanged; the owner ID is now 98260977. The owner of the deployment identity runs these steps once for `int`,
+before the next deployment. The identity is the user-assigned managed identity whose client ID is
+`environment.client_id` in `int.tfvars.json`.
+
+1. Preview the new credential:
+
+   ```powershell
+   pwsh code/infra/scripts/identity/Set-DeploymentFederation.ps1 -IdentityName <identity> -ResourceGroup <identity resource group> -Subscription <subscription> -Repository PerfectThymeTech/allegro -OwnerId 98260977 -RepositoryId 1430241032 -Environment int
+   ```
+
+   Expect `Would create PerfectThymeTech-allegro-environment-int`.
+2. Run the same command with `-Apply`:
+
+   ```powershell
+   pwsh code/infra/scripts/identity/Set-DeploymentFederation.ps1 -IdentityName <identity> -ResourceGroup <identity resource group> -Subscription <subscription> -Repository PerfectThymeTech/allegro -OwnerId 98260977 -RepositoryId 1430241032 -Environment int -Apply
+   ```
+
+3. Start a `terraform-deploy` plan for `int` and check that it signs in to Azure (re-enable public access of the
+   state account right before, see [Terraform state](terraform-state.md)).
+4. Then remove the credential of the former owner. Preview first without `-Apply`:
+
+   ```powershell
+   pwsh code/infra/scripts/identity/Set-DeploymentFederation.ps1 -IdentityName <identity> -ResourceGroup <identity resource group> -Subscription <subscription> -Repository marvinbuss/allegro -OwnerId 34542414 -RepositoryId 1430241032 -Environment int -Remove -Apply
+   ```
 
 ## Offline verification and cost
 

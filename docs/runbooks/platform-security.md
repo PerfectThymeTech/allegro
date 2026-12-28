@@ -17,11 +17,11 @@ wherever the platform supports them.
 
 The deployment identity, a user-assigned managed identity, trusts one federated credential per GitHub
 environment: issuer `https://token.actions.githubusercontent.com`, subject
-`repo:marvinbuss@34542414/allegro@1430241032:environment:<env>` (GitHub adds the owner and repository IDs),
-audience `api://AzureADTokenExchange`, named `marvinbuss-allegro-environment-<env>`. Only a workflow job that
+`repo:PerfectThymeTech@98260977/allegro@1430241032:environment:<env>` (GitHub adds the owner and repository IDs),
+audience `api://AzureADTokenExchange`, named `PerfectThymeTech-allegro-environment-<env>`. Only a workflow job that
 runs in that protected environment of this repository gets a token. `Set-DeploymentFederation.ps1` adds and
-removes it (Managed Identity Contributor on the identity); during a repository rename the credentials of the old
-and the new name exist side by side for a short time (see
+removes it (Managed Identity Contributor on the identity); during a repository rename or move the credentials of the old
+and the new address exist side by side for a short time (see
 [Renaming the repository](terraform-delivery.md#renaming-the-repository)).
 
 ## Roles

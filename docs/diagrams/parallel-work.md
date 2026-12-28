@@ -23,7 +23,7 @@ flowchart LR
 | Collision risk | How the harness prevents it |
 | --- | --- |
 | Two features get the same number | The number is the issue number (`042`); without an issue, a timestamp |
-| Two agents edit the same spec | One directory per issue; `SDD gates` fails a PR that touches two feature directories, or that changes behavior under another issue's (already merged) feature directory |
+| Two agents edit the same spec | One directory per issue; `SDD gates` fails a PR that edits two feature directories, or that changes behavior under another issue's (already merged) feature directory |
 | Shared agent context file conflicts | The `agent-context` extension isn't installed; feature context stays inside `specs/<feature>/` |
 | Lost "current feature" pointer in a new session | `resolve-feature` rebuilds the gitignored `.specify/feature.json` from the issue, branch, or branch diff |
 | Constitution or tooling drift inside feature PRs | Shared assets change only in dedicated PRs (constitution principle IV) |

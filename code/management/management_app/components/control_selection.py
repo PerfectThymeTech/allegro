@@ -8,7 +8,16 @@ import reflex as rx
 from reflex_base.event import EventType, passthrough_event_spec
 from reflex_base.utils.imports import ImportDict, ImportVar
 
-from .controls import _DRAFT_CODE, ChipVariant, EditId, Flag, _require_text, _validate_order, chip
+from .controls import (
+    _DRAFT_CODE,
+    UNANSWERED_CODE,
+    ChipVariant,
+    EditId,
+    Flag,
+    _require_text,
+    _validate_order,
+    chip,
+)
 from .icons import IconName, icon
 
 type Selection = str | rx.Var[str]
@@ -99,8 +108,9 @@ def tabs(
 
 
 _NUMBER_CODE = """
-function useAllegroNumber({initialValue, editId, resetId, minimum, maximum, disabled, onValue}) {
-    const [value, edit] = useAllegroDraft(initialValue, editId, resetId, onValue);
+function useAllegroNumber({initialValue, editId, resetId, minimum, maximum, disabled, guarded,
+                           onValue}) {
+    const [value, edit] = useAllegroDraft(initialValue, editId, resetId, onValue, guarded);
     function commit(candidate) {
         const next = Math.max(minimum, Math.min(maximum, candidate));
         if (disabled || !Number.isFinite(next) || next === value) return;
@@ -199,6 +209,7 @@ class _NumericControl(rx.Component):
     edit_id: rx.Var[int]
     reset_id: rx.Var[int]
     disabled: rx.Var[bool]
+    guarded: rx.Var[bool]
     on_value: rx.EventHandler
 
     @classmethod
@@ -206,10 +217,14 @@ class _NumericControl(rx.Component):
         return super().get_event_triggers() | {"on_value": passthrough_event_spec(int, int, int)}
 
     def add_imports(self) -> ImportDict:
-        return {"react": [ImportVar(tag=name) for name in ("createElement", "useState")]}
+        return {
+            "react": [
+                ImportVar(tag=name) for name in ("createElement", "useLayoutEffect", "useState")
+            ]
+        }
 
     def add_custom_code(self) -> list[str]:
-        return [_DRAFT_CODE, _NUMBER_CODE]
+        return [UNANSWERED_CODE, _DRAFT_CODE, _NUMBER_CODE]
 
 
 class _Slider(_NumericControl):
@@ -229,7 +244,7 @@ class _Stepper(_NumericControl):
     increase: rx.Var[str]
 
     def add_imports(self) -> ImportDict:
-        return {"react": [ImportVar(tag="useRef"), ImportVar(tag="useLayoutEffect")]}
+        return {"react": [ImportVar(tag="useRef")]}
 
     def add_custom_code(self) -> list[str]:
         return [_STEPPER_CODE]
@@ -281,6 +296,7 @@ def slider(
         spoken_unit=spoken_unit or unit,
         fill=fill,
         disabled=disabled,
+        guarded=True,
     )
 
 
@@ -297,7 +313,9 @@ def stepper(
     reset_id: EditId = 0,
     step: int = 1,
     disabled: Flag = False,
+    guarded: bool = True,
 ) -> rx.Component:
+    """Set `guarded=False` if the number isn't an unsaved change that the page asks about."""
     _validate_number(name, minimum, maximum, step, value)
     _validate_order(edit_id, reset_id)
     _require_text(decrease)
@@ -316,6 +334,7 @@ def stepper(
         decrease=decrease,
         increase=increase,
         disabled=disabled,
+        guarded=guarded,
     )
 
 

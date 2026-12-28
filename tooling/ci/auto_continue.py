@@ -61,6 +61,7 @@ RELAY_RE = re.compile(r"<!-- sdd-auto-continue:relay((?: [a-z]+=\S*)*) -->")
 MANUAL_RE = re.compile(r"^ {0,3}@copilot(?:\+\S+)?\s+continue\b", re.I)
 MODEL_RE = re.compile(r"^ {0,3}@copilot(\+[\w.:/-]*\w)", re.I)
 FENCE_RE = re.compile(r"^ {0,3}(`{3,}|~{3,})")
+CLOSING_RE = re.compile(r"(?i)\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\s*:?\s+#(\d+)")
 LEDGER_PATH_RE = re.compile(r"^specs/[^/]+/gates\.md$")
 # gates.py's pause hint, which the status block replaces while continuation is on.
 MANUAL_HINT = ("To continue, comment `@copilot continue` on the pull request "
@@ -330,30 +331,48 @@ def gh_pages(path: str, *, deadline: float | None = None) -> list:
     return pages
 
 
-def run_started(repo: str) -> datetime:
+def run_started(repo: str, *, deadline: float | None = None) -> datetime:
     """When this workflow run was triggered, so that its wait for a runner doesn't count toward NO_START."""
     run_id = os.environ.get("GITHUB_RUN_ID")
     if not run_id:
         return datetime.now(timezone.utc)
     # GitHub sets this when the attempt is triggered, before a runner takes it. `created_at` stays at the first attempt.
-    return _stamp(gh_text(["api", f"repos/{repo}/actions/runs/{run_id}", "--jq", ".run_started_at"]).strip())
+    return _stamp(gh_text(["api", f"repos/{repo}/actions/runs/{run_id}", "--jq", ".run_started_at"],
+                          deadline=deadline).strip())
 
 
-def pr_comments(repo: str, number: int) -> list[dict]:
-    return [c for page in gh_pages(f"repos/{repo}/issues/{number}/comments?per_page=100") for c in page]
+def pr_comments(repo: str, number: int, *, deadline: float | None = None) -> list[dict]:
+    pages = gh_pages(f"repos/{repo}/issues/{number}/comments?per_page=100", deadline=deadline)
+    return [c for page in pages for c in page]
 
 
-def ledger_dir(repo: str, pr: dict) -> str:
-    """The pull request's one feature directory (the gates.md it adds or changes), or ''."""
+def closing_issues(body: str) -> set[int]:
+    return {int(n) for n in CLOSING_RE.findall(body or "")}
+
+
+def closes_feature(feature_dir: str, closes: set[int]) -> bool:
+    number = re.match(r"specs/(\d+)-", feature_dir)
+    return bool(number) and int(number[1]) in closes
+
+
+def own_features(dirs: list[str], closes: set[int]) -> list[str]:
+    """The directories of the issues the pull request closes, or all of them when it closes none of theirs."""
+    return [d for d in dirs if closes_feature(d, closes)] or dirs
+
+
+def ledger_dir(repo: str, pr: dict, *, deadline: float | None = None) -> str:
+    """The pull request's own feature directory (the gates.md it adds or changes), or ''. It can include the
+    directory of another pull request that it builds on."""
     def ledgers(files: list[dict]) -> set[str]:
         return {Path(f["filename"]).parent.as_posix() for f in files if LEDGER_PATH_RE.match(f.get("filename") or "")}
 
-    dirs = ledgers([f for page in gh_pages(f"repos/{repo}/pulls/{pr['number']}/files?per_page=100") for f in page])
+    pages = gh_pages(f"repos/{repo}/pulls/{pr['number']}/files?per_page=100", deadline=deadline)
+    dirs = ledgers([f for page in pages for f in page])
     if dirs:
         # GitHub lists the files since the base it stored at the last push. Leave out what the base branch has by now.
         head = pr["head"]["sha"]
         path = f"repos/{repo}/compare/{quote(pr['base']['ref'], safe='')}...{head}?per_page=1"
-        comparison = json.loads(gh_text(["api", path]))
+        comparison = json.loads(gh_text(["api", path], deadline=deadline))
         files = comparison["files"]
         changed = ledgers(files)
         # per_page limits commits; the first page carries at most 300 files for the whole comparison.
@@ -361,26 +380,29 @@ def ledger_dir(repo: str, pr: dict) -> str:
             merge_base = comparison["merge_base_commit"]["sha"]
             for directory in sorted(dirs - changed):
                 ledger = f"{directory}/gates.md"
-                if read_file(repo, ledger, merge_base) != read_file(repo, ledger, head):
+                if read_file(repo, ledger, merge_base, deadline=deadline) != read_file(
+                        repo, ledger, head, deadline=deadline):
                     changed.add(directory)
         dirs &= changed
-    return dirs.pop() if len(dirs) == 1 else ""
+    own = own_features(sorted(dirs), closing_issues(pr.get("body") or ""))
+    return own[0] if len(own) == 1 else ""
 
 
-def read_file(repo: str, path: str, ref: str) -> str:
+def read_file(repo: str, path: str, ref: str, *, deadline: float | None = None) -> str:
     """A file at `ref`, or '' when it doesn't exist."""
     try:
         return gh_text(["api", f"repos/{repo}/contents/{quote(path)}?ref={ref}",
-                        "-H", "Accept: application/vnd.github.raw"])
+                        "-H", "Accept: application/vnd.github.raw"], deadline=deadline)
     except subprocess.CalledProcessError as err:
         if "HTTP 404" in (err.stderr or ""):
             return ""
         raise
 
 
-def read_ledger(repo: str, directory: str, ref: str) -> dict:
-    return parse_ledger(read_file(repo, f"{directory}/gates.md", ref), read_file(repo, f"{directory}/tasks.md", ref),
-                        read_file(repo, f"{directory}/questions.md", ref))
+def read_ledger(repo: str, directory: str, ref: str, *, deadline: float | None = None) -> dict:
+    return parse_ledger(read_file(repo, f"{directory}/gates.md", ref, deadline=deadline),
+                        read_file(repo, f"{directory}/tasks.md", ref, deadline=deadline),
+                        read_file(repo, f"{directory}/questions.md", ref, deadline=deadline))
 
 
 def branch_runs(repo: str, branch: str, *, deadline: float | None = None) -> list[dict]:
@@ -418,7 +440,8 @@ def paused_work(ledger: dict) -> bool:
                 and (ledger["tasks_done"] < ledger["tasks_total"] or ledger["data"].get("converge") == "in-progress"))
 
 
-def assess(repo: str, pr: dict, trusted: Callable[[dict], bool], now: datetime) -> tuple[dict, dict, list[dict]]:
+def assess(repo: str, pr: dict, trusted: Callable[[dict], bool], now: datetime, *,
+           deadline: float | None = None) -> tuple[dict, dict, list[dict]]:
     """What the pull request needs now, with its ledger and Copilot's sessions: a `decide` result, or `wait`
     when a paused session still runs."""
     def skip(reason: str) -> tuple[dict, dict, list[dict]]:
@@ -427,14 +450,14 @@ def assess(repo: str, pr: dict, trusted: Callable[[dict], bool], now: datetime) 
     if reason := pr_skip_reason(repo, pr):
         return skip(reason)
     number = int(pr["number"])
-    directory = ledger_dir(repo, pr)
+    directory = ledger_dir(repo, pr, deadline=deadline)
     if not directory:
         return skip("no single feature ledger in the pull request")
-    ledger = read_ledger(repo, directory, pr["head"]["sha"])
+    ledger = read_ledger(repo, directory, pr["head"]["sha"], deadline=deadline)
     if reason := waiting_reason(ledger):
         return skip(reason)
-    sessions = agent_sessions(branch_runs(repo, pr["head"]["ref"]))
-    comments = pr_comments(repo, number)
+    sessions = agent_sessions(branch_runs(repo, pr["head"]["ref"], deadline=deadline))
+    comments = pr_comments(repo, number, deadline=deadline)
     if sessions and manual_resume(comments, trusted, sessions[-1]):
         return skip("a maintainer already requested continuation")
     earlier = relays(comments, trusted)

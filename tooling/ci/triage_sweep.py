@@ -96,7 +96,7 @@ MAX_FAILED_DISPATCHES = 3
 # (`triage: explain <question>` asks for more detail).
 # A reply that lists finding IDs (`triage: apply E12 E34`) decides nothing: one reply decides one thread.
 # Capture the verb on the same line, so a pasted list can't turn a later explanation into an apply.
-DECISION = re.compile(r"^[ \t]*triage:(?![ \t]*(?:apply|resolve|reject)[ \t]+(?:E[0-9]+\b|all\b|\*)"
+DECISION = re.compile(r"^[ \t]*triage:(?![ \t]*(?:apply|resolve|reject|fixed)[ \t]+(?:E[0-9]+\b|all\b|\*)"
                       r"(?:[^\r\n]*@|[ \t]*(?:[-,;.*]|E[0-9]+\b|\r?$)))[ \t]*(\w*)", re.I | re.M)
 # Triage runs created this long before a pending reply may still be going.
 ACTIVE_RUN_WINDOW = timedelta(hours=3)
@@ -299,14 +299,15 @@ def untriaged_copilot_threads(threads: list[dict]) -> int:
 
 
 def _kind(comment: dict) -> str:
-    """The kind of a `triage:` reply, as the triage workflow's thread snapshot names it: apply, reject,
-    explain, or instructions."""
+    """The kind of a `triage:` reply: apply, reject, fixed, explain, or instructions."""
     found = DECISION.search(comment.get("body") or "")
     word = found.group(1).lower() if found else ""
-    return word if word in ("apply", "reject", "explain") else "instructions"
+    return word if word in ("apply", "reject", "fixed", "explain") else "instructions"
 
 
-# --- The direct decision rule (specs/283-direct-review-decisions/contracts/decision-rule.md, changed by #335 and #385) ---
+# --- The direct decision rule ---
+# The original #283 contract is in specs/283-direct-review-decisions/contracts/decision-rule.md.
+# Later changes: #335, #385, and #401 (`triage: fixed`; see "Answer an escalation" in docs/process.md).
 
 PR_URL = re.compile(r"https://[^#\s]+/pull/[1-9][0-9]*")
 
@@ -314,7 +315,7 @@ PR_URL = re.compile(r"https://[^#\s]+/pull/[1-9][0-9]*")
 class Decision(NamedTuple):
     """A person's decision on one finding: an inline `triage:` reply."""
     url: str
-    action: str  # apply, reject, explain, instructions
+    action: str  # apply, reject, explain, instructions; finding_state turns an unsettled `fixed` into apply
     login: str
     created: str
     edited: str = ""
@@ -417,7 +418,7 @@ def finding_state(thread: dict, decides: Callable[[str], bool]) -> FindingState:
 
         return any(i > position and c["createdAt"] >= decision.edited and reports(c) for i, c in trusted)
 
-    if settled and (not change or change[1].action == "reject" or carried_out(*change)):
+    if settled and (not change or change[1].action in ("reject", "fixed") or carried_out(*change)):
         return FindingState(entry, "handled", receipt=trusted[-1][1] if trusted else None)
 
     if newest:
@@ -449,10 +450,13 @@ def finding_state(thread: dict, decides: Callable[[str], bool]) -> FindingState:
                      and (_unmodified_reply(c) or (c.get("lastEditedAt") or "") > decision.created)), {})
     if any((c.get("lastEditedAt") or "") > decision.created for c in (root, latest, answered)):
         return FindingState(entry, "human", "stale")
-    # A rejection in a resolved thread leaves nothing to do, whoever resolved it (#385). A later triage reply
-    # may not have known it, so there the steps below decide.
-    if decision.action == "reject" and thread["isResolved"] and not any(i > position for i, _ in replies):
+    # A rejection or "fixed" in a resolved thread leaves nothing to do, whoever resolved it (#385, #401). A later
+    # triage reply may not have known it, so there the steps below decide.
+    if decision.action in ("reject", "fixed") and thread["isResolved"] and not any(i > position for i, _ in replies):
         return FindingState(entry, "handled", receipt=trusted[-1][1] if trusted else None)
+    # Anywhere else, "fixed" is only a claim: triage checks it like an apply, which needs a verified fix.
+    if decision.action == "fixed":
+        decision = decision._replace(action="apply")
     later = [(i, c, links(c)) for i, c in trusted if i > position]
     if any(found and found.conflict for _, _, found in later):
         return FindingState(entry, "human", "conflict")

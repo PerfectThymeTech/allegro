@@ -44,6 +44,7 @@ def _before_the_start(shown: Any) -> rx.Component:
                         increase="One conversation more",
                         on_change=cast(Any, CallerRunsState.choose_conversations),
                         reset_id=cast(rx.Var[int], CallerRunsState.number_id),
+                        guarded=False,
                     ),
                     style=STACK,
                 ),

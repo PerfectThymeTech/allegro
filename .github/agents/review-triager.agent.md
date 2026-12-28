@@ -192,8 +192,11 @@ hold:
      Put `**Recommended:** <option and why>` and `**Evidence:** <finding or
      verification limit>` on separate short lines.
    - How to answer: reply in this thread with `triage: apply`,
-     `triage: reject <reason>` (resolve the thread first, then it's done), or
-     `triage: <instructions>`, or ask `triage: explain <question>` first.
+     `triage: reject <reason>`, `triage: <instructions>`, or, when it's
+     already fixed, `triage: fixed <commit>`. Resolve the thread before you
+     reply `reject`, or `fixed` for a fix that you've verified, then it's done.
+     Leave it open if triage should verify the fix. Or ask
+     `triage: explain <question>`.
    - If a maintainer must push the fix, or it's on the branch but no check
      of the pull request passed at that head: the `Maintainer:` line of **Original-branch
      handoff**, so the first `triage: apply` can already carry the proof.
@@ -206,6 +209,9 @@ hold:
      suggestion, for example a maintainer's own fix), verify it under
      **What verifies a fix**. Cite the landed commit and matching evidence
      and resolve; don't apply the change again.
+   - `triage: fixed <commit or reason>` in a thread that isn't settled: the
+     person says that the finding was right and is fixed. The snapshot names it
+     `apply`. Handle it like that, because the reply proves nothing.
    - `triage: reject <reason>`: reply `Not applied: <reason>` and resolve
      the thread. Never escalate it again.
    - `triage: <instructions>`: follow the instructions.
