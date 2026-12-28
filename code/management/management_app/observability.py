@@ -167,6 +167,7 @@ UI_EVENTS: dict[str, dict[str, frozenset[str]]] = {
 CONVERSATION_FILTERS = frozenset(
     {"channel", "outcome", "community", "revision", "agent", "tool", "id", "time"}
 )
+INSIGHT_RULES = frozenset({"interruptions", "moves"})
 VALUES = {
     "http.method": frozenset({"GET", "HEAD", "POST", "PUT", "DELETE", "WEBSOCKET"}),
     "http.route": RECORDING_ROUTES
@@ -557,14 +558,26 @@ class Telemetry:
         fields = {} if count is None else {"count": str(count)}
         self._conversation_event("conversations.export", outcome, seconds, fields)
 
-    def _conversation_event(
-        self, name: str, outcome: str, seconds: float, fields: dict[str, str]
+    def conversations_insights(
+        self, *, rule: str, outcome: str, seconds: float, findings: int
     ) -> None:
-        if (
-            outcome not in {"success", "failure"}
-            or not math.isfinite(seconds)
-            or not 0 <= seconds <= 600
-        ):
+        """One rule over many conversations: how it went and how much it found, never what."""
+        if rule not in INSIGHT_RULES or type(findings) is not int or findings < 0:
+            raise ValueError("unsafe_conversations_insights")
+        fields = {"rule": rule, "findings": str(findings)}
+        self._conversation_event(
+            "conversations.insights", outcome, seconds, fields, {"success", "failure", "skipped"}
+        )
+
+    def _conversation_event(
+        self,
+        name: str,
+        outcome: str,
+        seconds: float,
+        fields: dict[str, str],
+        outcomes: Collection[str] = ("success", "failure"),
+    ) -> None:
+        if outcome not in outcomes or not math.isfinite(seconds) or not 0 <= seconds <= 600:
             raise ValueError("unsafe_conversations_read")
         if self._closed:
             return

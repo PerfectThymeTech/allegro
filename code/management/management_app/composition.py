@@ -105,6 +105,7 @@ from management_app.services.caller_tries import CallerTries
 from management_app.services.capability_gateway import CapabilityGateway
 from management_app.services.capability_policy import CapabilityPolicy
 from management_app.services.configuration_validation import ConfigurationValidator
+from management_app.services.conversation_insights import ConversationInsights
 from management_app.services.draft_review import DraftReview
 from management_app.services.drafts import DraftService
 from management_app.services.evaluation import EvaluationService
@@ -913,6 +914,13 @@ async def compose_management(
                     authorize=api.state.overview_services.authorize,
                     records=api.state.record_client,
                     read_revision=repository.read_revision,
+                    read_active=repository.read_active,
+                    list_revisions=repository.list_revisions,
+                    telemetry=telemetry,
+                )
+                api.state.conversation_insights = ConversationInsights(
+                    authorize=api.state.overview_services.authorize,
+                    list_records=record_client.list_records if record_client is not None else None,
                     read_active=repository.read_active,
                     list_revisions=repository.list_revisions,
                     telemetry=telemetry,

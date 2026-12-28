@@ -11,7 +11,7 @@ analyze_passes: 2
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: pending
+implement: in-progress
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -60,3 +60,5 @@ as a person's answer or approval.
 - 2026-12-28 — asked Q6 for implementation approval of the design at b9582c6
 - 2026-12-28 — approved for implementation: Q6 A for the spec, plan and tasks at b9582c6, with the agent decisions on the look, Q4 and Q5. Decided by Copilot in the maintainer's local Allegro Project under the standing instruction (https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685), posted from the account of marvinbuss in https://github.com/PerfectThymeTech/allegro/pull/508#issuecomment-8163253985 as principle XI allows since version 8.1.0; not a personal decision of his. This doesn't cover merging
 - 2026-12-28 — scope compared before T001: issue unchanged, spec, plan and tasks as approved, main still at 9f52e33 and 507 not merged; screenshots of the card in the light and the dark theme are enough, as the approval says
+- 2026-12-28 — scope before T001: main has nothing new since the merge base, the approved design is unchanged and the task stays within it
+- 2026-12-28 — T001 done: the new unit file failed first because the module was missing. Now 78 unit tests of insights and observability pass and ci.py check passes. The service is wired in composition.py in this task because the check rejects a module that nothing imports.

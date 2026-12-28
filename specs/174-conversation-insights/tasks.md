@@ -9,7 +9,7 @@ T001.
 
 ## Phase 1: User Stories 1, 2 and 3 — Rules and calculation (P1, P2)
 
-- [ ] T001 [US1] [US2] [US3] Both rules and the shared calculation in `code/management/management_app/services/conversation_insights.py`, with its log event in `code/management/management_app/observability.py`
+- [X] T001 [US1] [US2] [US3] Both rules and the shared calculation in `code/management/management_app/services/conversation_insights.py`, with its log event in `code/management/management_app/observability.py`
   - Tests first in `code/management/tests/unit/test_conversation_insights.py`:
     - Interruptions: exactly 10 % and just below it, 50 and 49 conversations on each side, no revision before, no
       interruptions before, and an interruption before and after a handover.
