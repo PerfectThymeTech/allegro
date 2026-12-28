@@ -217,7 +217,7 @@ class VoiceCall:
         self._over: asyncio.Future[CallerEnding] = asyncio.get_running_loop().create_future()
         self._parts: asyncio.Queue[Part] = asyncio.Queue()
         self._ready, self._spoken = asyncio.Event(), asyncio.Event()
-        self._turn = 0
+        self._turn, self._finishing = 0, False
         # The caller decided to speak, and its sound hasn't started.
         self._expected = False
         # What the caller heard since it was asked last, and until when.
@@ -260,6 +260,7 @@ class VoiceCall:
 
     async def _finish(self, ending: CallerEnding) -> None:
         """A natural ending, once everything that was said is stored."""
+        self._finishing = True
         await self._parts.join()
         if not self._over.done():
             self._over.set_result(ending)
@@ -297,7 +298,7 @@ class VoiceCall:
     async def _play(self) -> None:
         loop = asyncio.get_running_loop()
         due = self._start
-        while True:
+        while not self._finishing:
             now = loop.time()
             if now < due:
                 await asyncio.sleep(due - now)

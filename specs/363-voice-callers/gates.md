@@ -11,7 +11,7 @@ analyze_passes: 6
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: in-progress
+implement: done
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -97,3 +97,6 @@ as a person's answer or approval.
 - 2026-12-28 — T004 done: the caller interrupts by its setting. The named check with test_caller_tries passed with 69 tests, ci.py check passed with 1534 tests and 9 skipped, the secret scan found nothing. The integration tests found that the setting was read from the wrong place of the saved caller, which would have failed every call; fixed, and the unit test now uses the real shape. The stand-in now drops sound from before an interruption, as the runtime does
 - 2026-12-28 — scope before T005: issue, linked decisions, approved design and full diff compared, no new impact; all approved evidence kept
 - 2026-12-28 — T005 done: Listen in with a stand-in for the voice model. The named check passed (77 tests, also in the browser in both themes and at 320 px) and ci.py check passed (1534 tests). A listener needs one of the two roles, and doubled origin or cookie headers are refused before the number is looked up.
+- 2026-12-28 — implementation complete: 5 of 5 tasks. Merged main with #498. A composition test shows that active storage for recordings requests none for a call; without the evaluation setting the existing test shows that no try service exists
+- 2026-12-28 — scope before converge pass 1: issue, linked decisions, approved design and full diff compared after the merge of main, no new impact; all approved evidence kept
+- 2026-12-28 — before converge pass 1: the first quick run failed in the older tests of the written caller, because T001 built the shared model client too early for their stand-in; it is built with the routes again. A separate review agent found that a call ended by Allegro itself was kept as failed when storage was slower than one step of sound; fixed, with a stand-in that closes like the runtime, and a test that failed before the fix

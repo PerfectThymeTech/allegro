@@ -86,6 +86,7 @@ async def call(voices, *, turns=3, minutes=5, setting="None", keep=None, go_on=N
         pass
 
     async def stored(turn, speaker, agent, text, times):
+        await asyncio.sleep(0.1)
         begun, ended = ((moment - NOW).total_seconds() for moment in times)
         kept.append((turn, speaker, agent, text, begun, ended))
 

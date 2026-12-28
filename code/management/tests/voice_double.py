@@ -6,6 +6,8 @@ import struct
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
+from websockets.exceptions import ConnectionClosedOK
+
 from management_app.adapters.backend_connection import TurnPermits
 from management_app.adapters.caller_voice_client import CallerVoiceClient
 
@@ -21,6 +23,7 @@ class Session:
         self.waiting, self.sequence, self.frames = asyncio.Queue(), 0, 0
         self.generation = 1
         self.controls, self.heard, self.played, self.closed_at = [], 0, 0, None
+        self.ended = False
         self.id = "session-caller" if self.simulated else "session-allegro"
 
     async def recv(self):
@@ -31,6 +34,8 @@ class Session:
 
     async def send(self, data):
         assert self.closed_at is None
+        if self.ended:
+            raise ConnectionClosedOK(None, None)
         if isinstance(data, bytes):
             assert not self.simulated, "the caller's side gets no sound"
             self.heard += data[9:] == LOUD
@@ -70,6 +75,8 @@ class Session:
                 | fields
             )
         )
+        # The runtime closes the connection right after its last message.
+        self.ended = self.ended or kind in {"ended", "error"}
 
     def words(self, text):
         self.put("transcript.delta", speaker="assistant", fragment=text)

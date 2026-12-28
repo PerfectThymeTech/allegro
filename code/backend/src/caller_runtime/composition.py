@@ -280,15 +280,7 @@ class ConversationRuntime:
         self._configuration_transport = configuration_transport
         self._capability_transport, self._text_transport = capability_transport, text_transport
         self._live_socket_factory = live_socket_factory
-        # Judges finished conversations and writes the words of simulated callers.
-        self.caller_model = FoundryJudge(
-            endpoint=options.text_endpoint,
-            deployment=options.text_deployment,
-            credential=lambda: self._credential,
-            max_input_tokens=options.max_input_tokens,
-            reasoning_effort=options.reasoning_effort,
-            transport=text_transport,
-        )
+        self.caller_model: FoundryJudge | None = None
         self._history_scripts = history_scripts if options.records_enabled else None
         self._credential: CredentialPort | None = None
         self._configuration: ConfigurationClient | None = None
@@ -379,6 +371,15 @@ class ConversationRuntime:
                 repository=self._record_store if self.options.records_enabled else None,
                 utc_now=self._utc_now,
             )
+        )
+        # Judges finished conversations and writes the words of simulated callers.
+        self.caller_model = FoundryJudge(
+            endpoint=self.options.text_endpoint,
+            deployment=self.options.text_deployment,
+            credential=lambda: self._credential,
+            max_input_tokens=self.options.max_input_tokens,
+            reasoning_effort=self.options.reasoning_effort,
+            transport=self._text_transport,
         )
         router.include_router(
             create_judge_router(

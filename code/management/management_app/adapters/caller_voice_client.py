@@ -173,7 +173,7 @@ class Side:
                 + pcm
             )
             self._frames.from_browser(frame)
-            await self._socket.send(frame)
+            await self._put(frame)
 
     async def played(self, sequence: int) -> None:
         await self.send("audio.played", audioSequence=sequence, generation=self._frames.generation)
@@ -187,7 +187,12 @@ class Side:
                 self._frames.client_sequence = sequence
             else:
                 self._frames.from_browser(raw)
-            await self._socket.send(raw)
+            await self._put(raw)
+
+    async def _put(self, data: str | bytes) -> None:
+        # The runtime closes right after its last message, and only `read` knows why.
+        with suppress(ConnectionClosed):
+            await self._socket.send(data)
 
 
 class CallerVoiceClient:
