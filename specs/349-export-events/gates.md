@@ -4,7 +4,7 @@ issue: 349
 awaiting: agent
 clarify: passed
 clarify_rounds: 1
-plan: pending
+plan: done
 tasks: pending
 analyze: pending
 analyze_passes: 0
@@ -53,3 +53,5 @@ as a person's answer or approval.
 - 2026-12-28 — agent decision Q6: an export fails after 60 seconds and each server runs one at a time — 1,000 long conversations take about 43 MB of a 1 GiB container, and page loads keep most of the runtime's parallel reads
 - 2026-12-28 — agent decision Q7: the message adds 'Some may be missing.' — Q2 asks for it but gives no words
 - 2026-12-28 — clarify passed after 1 round(s); fresh scan found no remaining questions
+- 2026-12-28 — plan created or updated
+- 2026-12-28 — corrected the size behind agent decision Q6: a stored conversation is at most 32 KiB, so 1,000 make about 33 MB plus names, not 43 MB; the decision stays
