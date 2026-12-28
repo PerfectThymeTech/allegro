@@ -70,3 +70,7 @@ as a person's answer or approval.
 - 2026-12-28 — agent decision Q19: the app sends a ping every 3 seconds on the caller's side, and the runtime gives its voice model silence as input — that side gets no sound, and the runtime drops a connection after 10 seconds without a message
 - 2026-12-28 — agent decision Q20: a change of the agent ends a part at the next pause of 0.3 seconds — each part names one agent, and the Goodbye agent's part can end the call
 - 2026-12-28 — clarify pass 5: fresh scan of scope, users, data, flow, limits, failures, roles, privacy and terms after Q15 to Q20 found nothing left to ask
+- 2026-12-28 — analyze pass 3 at commit:abceedeb08d6a9383e512401fcd8968a8e49293b: an independent agent read the design against the code. F1 to F4 are fixed. New: A1 and A2 MEDIUM, A3 and A4 LOW; no CRITICAL or HIGH
+- 2026-12-28 — agent decision Q21 (A1, MEDIUM): Q15 stays, and the design says that words run ahead of the sound if the voice model sends faster than real time; #273 measures it before switching on — times aren't affected, and the measurements in specs/004 disagree. The approval question names it
+- 2026-12-28 — agent decision Q22 (A2 MEDIUM, A3 and A4 LOW): the new path picks the caller's voice from the runtime's list as in Q8, the runtime's own goodbye names the Goodbye agent, and T002 names evaluation_talk.py — each closes a gap without a new message or task
+- 2026-12-28 — plan and tasks changed with Q21 and Q22: plan and later gates reopened; the spec is unchanged

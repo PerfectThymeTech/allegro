@@ -60,7 +60,8 @@ greeting, goodbye or agent work, and no conversation record or recording is made
 
 - **Words and voice**: the text model writes what the caller says, with the rules of #156 in a spoken
   form. The voice model speaks these words, as it already does for the agents' answers. So turns,
-  goals and interruptions can be counted.
+  goals and interruptions can be counted. The path takes the first voice of `domain/voices.py` that the
+  live version doesn't use (Q8).
 - **One turn**: the app sends what Allegro has said since the last turn and whether the caller is
   interrupting. The answer is `go_on`, `goal_reached`, `gave_up` or `wait`, and for a free-text
   setting whether the caller interrupts the next answer. Then the sound follows.
@@ -96,7 +97,8 @@ greeting, goodbye or agent work, and no conversation record or recording is made
    part of the Goodbye agent that started after the change to it, another live version, **End call**,
    or an error of either side. The first ending wins, both connections are closed, and nothing is
    stored afterwards. A goodbye that the runtime played to its end is stored with the ending (Q18).
-   The app checks every second whether another instance has ended the call.
+   It names the Goodbye agent, because the runtime doesn't report this change of the agent. The app
+   checks every second whether another instance has ended the call.
 
 | The runtime ends | Ending |
 | --- | --- |
@@ -151,7 +153,8 @@ Diagram index: The flow goes under "Evaluation Module" in `docs/architecture.md`
 | Someone else uses the path to make speech | Sign-in of the management app and a permit for one start with exactly this caller |
 | During a deployment, two instances of the app exist | One voice call at a time still holds, and **End call** works from both |
 | A listener keeps hearing after losing the role | The role is checked every 5 seconds |
-| The words of an interrupted part can be a few words off | The times come from the sound and stay exact. The documents say it, and #273 tries it on the real model |
+| The words of an interrupted part can be a few words off | The times come from the sound and stay exact. The documents say it |
+| If the voice model sends a long answer faster than real time, its words run ahead of the sound, and an interrupted part shows more than was heard, and an interruption at a number comes early | The last measurement showed real time, older ones didn't. #273 measures it on the real model before switching on |
 | A call slows down people | It takes two of five conversations, for at most 10 minutes, one call at a time |
 | After **End call**, the runtime cleans up for up to 10 seconds | The call is over within two seconds. A new one can be refused in that time |
 | Cost: two voice sessions for up to 10 minutes and at most 200 short text requests | Only an editor starts a call, and nothing repeats |
@@ -176,7 +179,7 @@ code/contracts/permit_vector.py     signed examples, described in README.md
 code/management/management_app/
 ├── adapters/caller_voice_client.py new: the two connections
 ├── services/voice_conversation.py  new: clock, parts, turns, interruptions
-├── services/caller_tries.py, composition.py
+├── services/caller_tries.py, evaluation_talk.py, composition.py
 ├── api/caller_audio.py             new: Listen in
 ├── models/evaluation_runs.py, models/test_session.py
 ├── state/caller_try.py

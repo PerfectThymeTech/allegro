@@ -10,7 +10,7 @@ Checked in the code on 2026-12-28.
 | One fixed technical name for the caller's side | Admission refuses a second conversation of the same name, so "one voice call at a time" holds with two instances too | A lock in one instance only |
 | One optional field in the start permit binds it to the caller | Every start checks it in one place, so a permit works only on its own path | A third kind of permit |
 | The model request is made inside the new path | `/v1/evaluation/caller-turn` needs a stored text conversation, which a call doesn't have | Changing its rules for judges and text callers |
-| The app plays both sides on one clock | The runtime sends sound faster than it is heard. Interruptions and times only make sense in heard time | Times from the arrival of the sound |
+| The app plays both sides on one clock | Sound can arrive earlier than it is heard. Interruptions and times only make sense in heard time | Times from the arrival of the sound |
 | Mixed sound for Listen in | One stream to play, and overlaps are heard as in the call | Two streams that the browser must keep together |
 | Parts appear when they are finished, with the 2-second timer of #156 | The stop time is known then, and no second way to update the page is needed | Words that grow live |
 
@@ -26,8 +26,11 @@ Checked in the code on 2026-12-28.
 - The idle clock counts only while a side listens, and `renew_idle` in `admission.py` restarts it. The
   new path can call it every 10 seconds, so no limit of other conversations changes.
 - The sound of the voice model has no time, and its words come separately with times that drift by
-  seconds. So words can only be placed by order of arrival. A sample of 256 or more counts as
-  speaking, as the runtime does today.
+  seconds. So words can only be placed by order of arrival. That is close only while
+  the voice model sends in real time. The last measurement showed that
+  (`specs/004-int-environment-setup/research.md`), but older ones there showed a long answer within
+  seconds. The runtime passes words on at once and holds back sound, so words would then run ahead.
+- A sample of 256 or more counts as speaking, as the runtime does today.
 - Today every voice session gets constant sound from a microphone. Whether the voice model also speaks
   without any input isn't documented, so the caller's side gets silence.
 - `append_context` takes at most 500 bytes per part; `split_reply` splits longer words.
