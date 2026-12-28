@@ -249,9 +249,14 @@ remove a provisioned selection as a rollback shortcut. See the
 This does not enable recording, grant access or deploy a service.
 
 The optional boolean `enabled` gives the console access to this storage and turns its evaluation pages
-on. It is `false` by default, and no environment sets it until the reviews in
-[#273](https://github.com/PerfectThymeTech/allegro/issues/273) are recorded. The runbook describes
+on. It is `false` by default and on in `int` since 2026-12-28, for tests of the maintainer with made-up data.
+The reviews by another person in
+[#273](https://github.com/PerfectThymeTech/allegro/issues/273) are due before other people get access. The runbook describes
 [switching it on](runbooks/evaluation.md#switch-it-on) and [off](runbooks/evaluation.md#switch-it-off).
+
+Conversation records are on in `int` since 2026-12-28, for tests of the maintainer with made-up data. See
+[the two values](runbooks/conversation-records.md#the-two-values). The reviews by another person in
+[#287](https://github.com/PerfectThymeTech/allegro/issues/287) are due before other people get access.
 
 ## Private evaluation services
 

@@ -77,10 +77,13 @@ Backups can keep the deleted items for up to the account's backup period.
 ## Drafts of the console
 
 One value, `app_environment.data_store.drafts_enabled`, adds the console's setting
-`CALLER_DRAFT_STORAGE`. It is `false` by default, and no environment sets it. Drafts use the
+`CALLER_DRAFT_STORAGE`. It is `false` by default and on in `int` since 2026-12-28, for tests of the maintainer with made-up data. Drafts use the
 `configuration` container and the access that the console already has.
 
-**Before first activation or any affected live operation, whichever comes first**, record the
+For `int`, an independent review agent has read the design and the code, as recorded in
+[#298](https://github.com/PerfectThymeTech/allegro/issues/298). The reviews by another person stay due before other people get access or real data is used.
+
+**Before the first activation in another environment, or before other people use `int`**, record the
 independent security, privacy and platform decisions against the exact revision in
 [#298](https://github.com/PerfectThymeTech/allegro/issues/298). These include independent security
 and privacy decisions on the release note and publishing from the card. The environment also needs

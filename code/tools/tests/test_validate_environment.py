@@ -136,16 +136,17 @@ def test_recordings_require_a_dedicated_account_and_explicit_int_only_enablement
         assert any(key.startswith(setting) for key, _ in problems(base))
 
 
-def test_notifications_are_on_in_int_and_the_switch_is_optional(base):
-    assert read(base)["app_environment"]["data_store"]["notifications_enabled"] is True
+@pytest.mark.parametrize("switch", ["notifications_enabled", "drafts_enabled"])
+def test_an_optional_part_of_the_console_is_on_in_int(base, switch):
+    assert read(base)["app_environment"]["data_store"][switch] is True
     assert not problems(base)
-    mutate(base, "app_environment.data_store.notifications_enabled", KeyError)
+    mutate(base, f"app_environment.data_store.{switch}", KeyError)
     assert not problems(base)
 
 
-def test_evaluation_selects_empty_storage_only(base):
+def test_evaluation_is_on_in_int_without_recordings(base):
     app = read(base)["app_environment"]
-    assert app["evaluation"] == {"storage_account": "callerintevaluation"}
+    assert app["evaluation"] == {"storage_account": "callerintevaluation", "enabled": True}
     assert "recordings" not in app
     mutate(base, "environment.location", "eastus2")
     assert ("environment.location", "invalid_format") in problems(base)

@@ -935,7 +935,7 @@ the audit record, sign the permit.
 | The id isn't a published revision, or the editor has no draft | `422 test_revision_not_found` | `denied`, `test_not_found` |
 | The revision no longer passes today's checks, or the draft fails the publish checks | `422 test_revision_rejected` | `denied`, `test_content_rejected` |
 | The same request ID with another choice, or already used | `409 test_request_conflict` | `denied`, `request_rejected` |
-| The store can't be read, or [drafts](configuration-guide.md#draft-storage) are off, as in every environment until the reviews in #298 | `503 test_unavailable` | `error`, `dependency_unavailable` |
+| The store can't be read, or [drafts](configuration-guide.md#draft-storage) are off, as in every environment except `int` | `503 test_unavailable` | `error`, `dependency_unavailable` |
 
 `draft` always means the caller's own draft; no field can name another one. The record then names
 the [frozen copy](architecture.md#test-of-a-draft), which is stored after the record and before the
