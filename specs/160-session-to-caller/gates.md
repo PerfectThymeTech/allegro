@@ -1,9 +1,9 @@
 ---
 feature: 160-session-to-caller
 issue: 160
-awaiting: human
-clarify: in-progress
-clarify_rounds: 0
+awaiting: agent
+clarify: passed
+clarify_rounds: 1
 plan: pending
 tasks: pending
 analyze: pending
@@ -44,3 +44,6 @@ as a person's answer or approval.
 
 - 2026-12-28 — agent decision (visual): the button directly after Save to dataset, waiting and errors beside it, and the notice above the filled form — follows the image of the issue and reuses v2 components
 - 2026-12-28 — clarify round 1: 2 question(s) posted
+- 2026-12-28 — clarify round 1: 2 answered (Q1: A, Q2: A), 0 deferred, and one correction to the issue (judges as for every new caller) — https://github.com/PerfectThymeTech/allegro/pull/474#issuecomment-8136920823 from @marvinbuss's account; decided by Copilot under the standing instruction https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685 (Principle XI), not personal decisions of the maintainer
+- 2026-12-28 — agent decision Q3 (clarify, LOW): Keep editing on the callers page drops the filled text — no hidden copy of a conversation waits there, and it hardly happens because leaving that page already asks about unsaved changes
+- 2026-12-28 — clarify passed after 1 round(s); fresh scan found no remaining questions

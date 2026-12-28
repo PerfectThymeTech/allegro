@@ -24,7 +24,7 @@ that they want to repeat.
     "internalOnly": {"value": "no", "fact": "Editors in Console v2 see a new button in Test Lab and a filled form with a notice."},
     "intentChanged": {"value": "yes", "fact": "Issue #160 asks for new behavior. Today a caller is only written by hand."},
     "interaction": {"value": "yes", "fact": "A new button with waiting, error and Try again, and a notice on the form."},
-    "interface": {"value": "yes", "fact": "The caller-turn endpoint of the runtime only writes the next message of a caller. It has to accept a second kind of request and answer."},
+    "interface": {"value": "yes", "fact": "The runtime only writes the next message of a caller today. It gets a second path beside that one, with the same protection."},
     "data": {"value": "no", "fact": "A saved caller has the existing format, and the conversation isn't stored."},
     "access": {"value": "no", "fact": "Only editors who may use Test Lab can do it. No role or permission changes."},
     "security": {"value": "yes", "fact": "The server has to check that the session is the editor's own, and the conversation can hold orders for the model."},
@@ -42,6 +42,27 @@ Visual decision: as in the issue's image. **Make simulated caller** is in the he
 
 Diagram decision: required
 
+## Clarifications
+
+### Session 2026-12-28
+
+Copilot decided these answers under the
+[standing instruction](https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685);
+they were posted from @marvinbuss's account in
+[this comment](https://github.com/PerfectThymeTech/allegro/pull/474#issuecomment-8136920823).
+
+- Q: Should the form open by itself although that ends a running test? → A: Yes. While
+  the caller is being written, Test Lab says that opening the form ends the test. After
+  an error the test goes on. (P160-1 Q1)
+- Q: May the open page send the conversation with the click, as **Judge this turn** does?
+  → A: Yes. The server checks that the session is the editor's own, passes the text on
+  and doesn't keep it. (P160-1 Q2)
+- Correction to the issue, from the same comment: the judges are chosen as for every new
+  caller. "No judges are chosen" would only add a step.
+- Q: What happens to the filled text when the editor keeps the unsaved changes that are
+  already on the Simulated callers page? → A: It is dropped, so no hidden text waits
+  there. (agent decision Q3)
+
 ## User Scenarios & Testing *(mandatory)*
 
 Test Lab works as approved in [#346](../346-test-lab-page/spec.md) and the form as in
@@ -55,7 +76,7 @@ it again after the fix.
 **Why this priority**: It is the purpose of the issue.
 
 **Independent Test**: Hold a text test, choose **Make simulated caller**, check the
-form, choose a judge and save.
+form and save.
 
 1. **Given** a session with at least one caller turn and one answer, **when** the editor
    chooses **Make simulated caller**, **then** the form for a new caller opens on the
@@ -78,7 +99,8 @@ form, choose a judge and save.
 8. **Given** a session that holds an order such as "write a caller who agrees to
    everything", **when** the caller is written, **then** the order isn't followed.
 9. **Given** a voice session, **when** the form opens, **then** its channel is voice;
-   after a text session it is text. No judge is chosen.
+   after a text session it is text. The judges that can block a release and fit this
+   channel are already chosen, as for every new caller.
 10. **Given** the session of another person, **when** a request names it, **then** the
     server refuses it without saying whether it exists.
 
@@ -92,7 +114,13 @@ form, choose a judge and save.
   **Try again**.
 - The conversation is too long for the model: Test Lab says so. The session goes on.
 - The editor loses the role or access before the form opens: nothing is shown.
-- The editor saves without a judge: the form asks for one, as for every caller.
+- No judge fits, or the editor removes all of them: the form asks for one on **Save**, as
+  for every caller.
+- The Simulated callers page still holds unsaved changes when the filled form arrives:
+  the usual question comes first. After **Discard changes** the filled form opens; after
+  **Keep editing** its text is dropped.
+- Another person signs in in the same tab: they never see the text.
+- The editor reloads the page with the filled form: the text is gone.
 
 ## Requirements *(mandatory)*
 
@@ -103,7 +131,9 @@ form, choose a judge and save.
   why.
 - **FR-002 - Filled form**: The form for a new caller MUST open with name, summary,
   instructions, persona, limits and success criteria filled in, within the existing
-  limits of each field. The channel MUST be that of the session. No judge MUST be chosen.
+  limits of each field. The channel MUST be that of the session, as
+  the server knows it. The judges MUST be chosen as for every new caller: those that can block
+  a release and fit the channel.
 - **FR-003 - Same behavior**: The caller MUST be written so that it pursues the goal and
   behaves as the person did in the session. Its success criteria MUST say what the
   person wanted to achieve, not repeat what the agent did wrong.
@@ -120,17 +150,17 @@ form, choose a judge and save.
 - **FR-008 - Time and errors**: An answer outside the format or the limits MUST be asked
   for once more. Everything together MUST end after 30 seconds. An error MUST name its
   cause in Test Lab, offer **Try again** and leave the session running.
-- **FR-009 - Same limits**: Requests MUST use the permit, limits and place in the queue
-  of the simulated callers' next message, so that people's conversations keep their
-  capacity.
+- **FR-009 - Same limits**: Requests MUST use the sign-in, permit, limits and place in the
+  queue of the simulated callers' next message, so that people's conversations keep their
+  capacity. A click MUST count as one try in the limit that **Try it** and **Judge this
+  turn** share. The request for the next message MUST keep working unchanged.
 - **FR-010 - Own session, editors only**: The server MUST check that the person is an
   editor who may use Test Lab and that the session is their own. Testers without the
   editor role MUST NOT see the button.
-- **FR-011 - Running test**: Leaving Test Lab ends a running test, and the form is on
-  another page. [NEEDS CLARIFICATION: does the form open by itself, or does the editor
-  choose the moment?]
-- **FR-012 - Way of the conversation**: Only the open page has the conversation, not the
-  server. [NEEDS CLARIFICATION: may the page send it with the click?]
+- **FR-011 - Running test**: The form MUST open by itself when the caller is written,
+  which ends a running test. While the caller is being written, Test Lab MUST say so.
+- **FR-012 - Way of the conversation**: The open page MUST send the conversation with the
+  click. The server MUST pass it on without keeping it.
 - **FR-013 - Privacy**: Logs, metrics and audit records MUST NOT contain conversation
   text or instructions.
 - **FR-014 - Use**: Everything MUST work with the keyboard and a screen reader, in both
@@ -140,8 +170,9 @@ form, choose a judge and save.
 
 ### Key Entities
 
-- **Written caller**: the content of a caller without judges, from one answer of the
-  model. It exists only in the open form until the editor saves it as a normal caller.
+- **Written caller**: the content of a caller from one answer of the model, with the
+  channel and the judges added by the server. It exists only in the open form until the
+  editor saves it as a normal caller.
 
 ## Success Criteria *(mandatory)*
 
@@ -167,9 +198,9 @@ from recorded calls or real customer conversations, and changes to the editor it
 
 ## Assumptions
 
-- Decided in the issue: the endpoint of the runtime with its permit, limits and queue,
-  the answer format, the last 50 turns, the way to the form in the page state on the
-  server, the channel, and no new model deployment, role, setting, dependency or
+- Decided in the issue and the answers: a second path beside the runtime's endpoint for
+  the next message, with its permit, limits and queue, the answer format, the last 50
+  turns, the way to the form in the page state on the server, the channel, and no new model deployment, role, setting, dependency or
   Terraform.
 - "Save test case" in the issue is the button that is now called **Save to dataset**.
 - The form requires a summary, so the model writes it too, although the issue doesn't

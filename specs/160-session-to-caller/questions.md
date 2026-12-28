@@ -2,19 +2,17 @@
 feature: 160-session-to-caller
 gate: clarify
 round: 1
-status: open
+status: answered
 presentation_id: P160-1
 ---
 
 # Open questions: clarify round 1
 
-The agent paused because these two decisions need a person. Answer both in one comment
-on the pull request, for example:
-
-`@copilot P160-1 Q1: yes, Q2: yes`
-
-`yes` accepts the recommendation, a letter chooses an option. A question that you leave
-out stays open.
+Both are answered: Q1: A, Q2: A, in
+[this comment](https://github.com/PerfectThymeTech/allegro/pull/474#issuecomment-8136920823)
+from @marvinbuss's account. Copilot decided them under the
+[standing instruction](https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685).
+They are recorded in the [spec](spec.md#clarifications).
 
 ```json
 {"presentation": {"gate": "clarify", "revision": "commit:2caa226a28e6cd8a15bd2d9d8d52c8525a275b4f", "presentation_id": "P160-1", "ready_ids": ["Q1", "Q2"], "prior_ids": []}}
