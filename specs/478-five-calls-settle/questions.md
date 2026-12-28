@@ -1,87 +1,27 @@
 ---
 feature: 478-five-calls-settle
-gate: clarify
-round: 1
-status: answered
-presentation_id: P478C1
+gate: analyze
+round: 2
+status: open
 ---
 
-# Two decisions for @marvinbuss
+# Implementation approval
 
-The notes on the issue say that everything is decided. The reproduction showed
-two things they didn't know. Both are answered, see *Settled*.
+Q1 and Q2 are answered, see the [clarifications](spec.md#clarifications) and the
+[first round](https://github.com/PerfectThymeTech/allegro/blob/557bdf317ccff4153ff8587927d7ebe34bc7b483/specs/478-five-calls-settle/questions.md).
 
-**What was found**
+## Q5: Implementation approval
 
-- **The defect is real.** If five calls write in step in every round, one of
-  them gives up after four tries. If only their first read is in step, as the
-  notes describe, all five succeed.
-- **It didn't cause the failed run.** In that test the calls can't get between
-  each other's read and write, and no conflict was measured. The test releases
-  the five model answers and waits a fixed 0.2 seconds before it ends the calls.
-  When the fifth answer was settled after 0.25 seconds, the test failed with the
-  same result as in the merge queue: four calls `stopped`, the fifth
-  `cleanup_pending`. A busy runner probably caused the delay, but the log
-  doesn't prove it.
+**Question:** Do you approve the spec, plan, and tasks at `4439f198` for implementation? Approving also confirms these agent decisions: Q3: T002 checks that only the constant, its comment and the five loop lines change (this proves that time limits and waiting stay as they are); Q4: T002 also runs the repository check before its push (a style error would otherwise show only in T003).
 
-## Ready
+**Recommended:** A, approve. In a scratch copy, the new test failed with 4 tries and passed with 10, and the corrected load test passed 20 of 20.
 
-## Q1: The failed load test
+Review the [spec](spec.md), [plan](plan.md) and [tasks](tasks.md) at `4439f198`.
 
-**Question:** Should the failed load test be handled in its own issue? (SC-001)
-
-Why it matters: this repair isn't expected to stop that test from failing, so it can block the merge queue again.
-
-**Recommended:** Option A: The two have different causes, and the notes ask to leave the load test as it is.
+Why it matters: implementation starts automatically once you approve. Approval
+doesn't authorize a merge.
 
 | Option | Description |
 | --- | --- |
-| A | Own issue, which you or a maintainer opens. This one repairs only the retry limit. |
-| B | Also correct the load test here: it waits until all five requests are settled instead of 0.2 seconds. |
-| C | Handle the load test first and pause this repair. |
-| Short | Provide a different short answer (5 words) |
-
-Depends on: none. Covers: [issue #478](https://github.com/PerfectThymeTech/allegro/issues/478), [spec](spec.md).
-Scope, premises and consequences: the retry limit is a defect on its own, but five calls are rarely that much in step.
-
-## Q2: Number of tries
-
-**Question:** Should the number of tries be 10 instead of 8, so that five calls can also end in step? (FR-001)
-
-Why it matters: a call that ends writes twice to free its slot. With 8 tries, one of five calls that end in step still fails.
-
-**Recommended:** Option A: Only 10 tries meet the expected outcome for every change that was tested. The time limit of each operation stays.
-
-| Option | Description |
-| --- | --- |
-| A | 10 tries: two writes for each of five calls. |
-| B | 8 tries, as in the notes. Five calls that end in step can still leave one slot taken for a while. |
-| Short | Provide a different short answer (5 words) |
-
-Depends on: none. Covers: [FR-001](spec.md#functional-requirements).
-Scope, premises and consequences: measured in a scratch copy for settling,
-fencing, the heartbeat and the release. The reservation of a slot wasn't
-measured. With either number, the existing test that expects exactly four tries
-has to change too.
-
-## Blocked
-
-None.
-
-## Settled
-
-Answered in one [comment](https://github.com/PerfectThymeTech/allegro/pull/479#issuecomment-8144975670)
-on 2026-12-28. Copilot decided both under @marvinbuss's
-[standing instruction](https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685)
-and posted them from his account. They aren't personal decisions of his.
-
-- Q1: B. The load test is corrected here: it waits until all five requests are
-  settled, and still fails if one never is. Covers: FR-004, SC-002.
-- Q2: A. 10 tries for all five loops, through one constant with the reason next
-  to it. Covers: FR-001, SC-001.
-
-## Presentation record
-
-```json
-{"gate": "clarify", "revision": "commit:16ddd57d5f4ee0f3b18eb5e069aa87ae68625ac4", "presentation_id": "P478C1", "ready_ids": ["Q1", "Q2"], "prior_ids": []}
-```
+| A | Approve: comment `@copilot Q5: A` on the pull request. |
+| B | Request changes: comment `@copilot Q5: B` and describe them, or name the agent decision to overturn. |
