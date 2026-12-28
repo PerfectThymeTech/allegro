@@ -10,11 +10,14 @@ from uuid import uuid4
 from fastapi import HTTPException
 
 from management_app.adapters.audit_repository import AuditIdentityConflict, DraftAuditRepository
-from management_app.adapters.configuration_repository import Document, graph_document
+from management_app.adapters.configuration_repository import (
+    Document,
+    DraftConflict,
+    graph_document,
+)
 from management_app.adapters.draft_reader import DraftReader
 from management_app.adapters.draft_repository import (
     DecisionCommand,
-    DraftConflict,
     DraftRepository,
     DraftView,
     StoredDraft,
@@ -153,14 +156,15 @@ class DraftService:
         return False
 
     async def _recover(self, scope: DraftScope) -> bool:
-        operations, pending = self.repository.pending(scope, RECOVERY_LIMIT)
+        pending = False
         try:
             async with asyncio.timeout(1):
+                operations, pending = await self.repository.pending(scope, RECOVERY_LIMIT)
                 for operation in operations:
                     self.access.recheck(scope)
                     if not await self._deliver(scope, operation):
                         pending = True
-        except TimeoutError:
+        except TimeoutError, RuntimeError:
             pending = True
         if pending:
             draft_alert("backlog")
@@ -203,7 +207,7 @@ class DraftService:
         if body["updateRequired"]:
             _, conflicts = reconcile(view.base, view.graph, view.live[0])
         try:
-            overlaps = self.repository.overlaps(view)
+            overlaps = await self.repository.overlaps(view)
         except Exception:
             overlaps = None
         blockers = self.repository.writer.validator.validate(
@@ -295,20 +299,21 @@ class DraftService:
         command = DecisionCommand(body["decision"], body["operation"], body["request"], reason)
         reader = DraftReader(self.repository)
 
-        def find() -> StoredDraft:
-            stored = next((d for d in reader.drafts(scope) if d.draftId == draft_id), None)
+        async def find() -> StoredDraft:
+            drafts = await reader.drafts(scope)
+            stored = next((draft for draft in drafts if draft.draftId == draft_id), None)
             if stored is None:
                 raise DraftConflict
             return stored
 
-        stored = find()
+        stored = await find()
         if stored.owner == owner_key(scope):
             raise HTTPException(403, "draft_permission_denied")
         if not await self.repository.was_decided(scope, draft_id, command):
             await self.repository.decide(scope, stored, command, recheck=recheck)
         await self._notify_owner(stored, command, scope.author)
         pending = not await self._deliver(scope, command.operation)
-        stored = find()
+        stored = await find()
         self.access.recheck(scope)
         return {"approval": status(stored.approval)}, pending
 

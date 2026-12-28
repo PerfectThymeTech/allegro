@@ -29,6 +29,7 @@ from tests.unit.test_backend_connection import reply, run_text_session
 from tests.unit.test_live_settings import (
     APPROVER,
     DISPLAY,
+    DRAFTS,
     EVALUATION,
     INT_SHELL,
     NOTIFICATIONS,
@@ -58,7 +59,8 @@ def settings_for(
     monkeypatch: pytest.MonkeyPatch, changes: dict[str, str] | None = None
 ) -> Settings:
     entries = {**values(), **(changes or {})}
-    for name in values() | INT_SHELL | EVALUATION | NOTIFICATIONS | APPROVER | REQUIRED:
+    optional = INT_SHELL | EVALUATION | NOTIFICATIONS | DRAFTS | APPROVER | REQUIRED
+    for name in values() | optional:
         monkeypatch.delenv(name, raising=False)
     for name, value in entries.items():
         monkeypatch.setenv(name, value)
