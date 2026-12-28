@@ -1,7 +1,7 @@
 ---
 feature: 349-export-events
 issue: 349
-awaiting: agent
+awaiting: human
 clarify: in-progress
 clarify_rounds: 0
 plan: pending
@@ -44,3 +44,4 @@ as a person's answer or approval.
 
 - 2026-12-28 — specified from issue #349
 - 2026-12-28 — agent decision (visual): button at the right of the header as in the images of #133; short confirmation for success; limit and failure stay below the header — they ask the editor to act
+- 2026-12-28 — clarify round 1: 3 question(s) posted as P349-C1
