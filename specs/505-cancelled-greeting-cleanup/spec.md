@@ -30,7 +30,7 @@ takes care of it. The stop finds the note and reports `pending` at once.
   "expected": "A voice call that is stopped shortly after its greeting was cancelled reports cleanup complete once everything is closed, also when the greeting's time ended while its request was being recorded. No time limit gets longer.",
   "source": {
     "kind": "manual",
-    "revision": "26101564d76efcef17a8408ca0c6f03b25364087",
+    "revision": "65c1d83a59ee358bbe1a8e03afa1b7c2ad946d61",
     "reference": "docs/conversation-endpoints.md#voice-endpoint",
     "authority": "Maintained description of the voice endpoint: a normal end sends ended, and cleanupStatus is complete once the slot is released. Issue #505 asks for this after a cancelled greeting."
   },

@@ -2,17 +2,17 @@
 feature: 505-cancelled-greeting-cleanup
 issue: 505
 awaiting: agent
-clarify: passed
+clarify: pending
 clarify_rounds: 1
-plan: done
-tasks: done
-analyze: passed
+plan: pending
+tasks: pending
+analyze: pending
 analyze_passes: 2
 accepted_risks: 0
-approval: approved
-approved_by: marvinbuss
-implement: done
-converge: converged
+approval: pending
+approved_by:
+implement: pending
+converge: pending
 converge_passes: 1
 converge_gap_passes: 0
 updated: 2026-12-28
@@ -71,3 +71,4 @@ as a person's answer or approval.
 - 2026-12-28 — review fixes observed: before the fix the six new cases fail (attempt settled zero times instead of once; pending instead of complete in all five record variants) and the seven old ones pass. The three named test files pass (498 tests) and so does the repository check (1561 passed, 12 skipped), both on this code and on a local trial merge with main at 5f81a56. With the in-memory store a stop takes 10.0 seconds and reports pending when the record refuses every read at once (0.15 before), and 2.0 seconds and complete when the record is back after 2 seconds. Nothing ran against Cosmos DB
 - 2026-12-28 — regression {"requirement":"docs/conversation-endpoints.md#voice-endpoint","test":"code/backend/tests/unit/test_admission.py::test_an_attempt_whose_own_time_ends_while_it_is_recorded_is_settled","revision":"snapshot:69e9c70562029457530d4da3921da627499c4b0ab1edb4d24568014d017217d7","expected":"A voice call that is stopped shortly after its greeting was cancelled reports cleanup complete once everything is closed, also when the greeting's time ended while its request was being recorded. No time limit gets longer.","actual":"A voice call that is stopped shortly after its greeting was cancelled reports cleanup complete once everything is closed, also when the greeting's time ended while its request was being recorded. No time limit gets longer.","result":"pass"}
 - 2026-12-28 — main is not merged in this round. Since 5f81a56 (pull request 494) main has a new chapter in docs/conversation-endpoints.md, which spec.md cites at a fixed revision. The cited chapter Voice endpoint is unchanged, but the gate compares the whole file and then reports an unverified requirement source. Moving the revision in spec.md needs a new approval, so a maintainer decides. The branch merges with main at e63dd69 without conflicts
+- 2026-12-28 — main merged at 65c1d83 (pull requests 494, 507, 508 and 512, no conflicts). The revision of the requirement link in spec.md moves from 2610156 to 65c1d83, because main added a chapter to docs/conversation-endpoints.md. The cited chapter Voice endpoint is identical at both revisions. A spec change resets every gate; nothing else in spec.md, plan.md or tasks.md changes
