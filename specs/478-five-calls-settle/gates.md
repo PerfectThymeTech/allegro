@@ -1,7 +1,7 @@
 ---
 feature: 478-five-calls-settle
 issue: 478
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 1
 plan: done
@@ -9,9 +9,9 @@ tasks: done
 analyze: passed
 analyze_passes: 2
 accepted_risks: 0
-approval: pending
-approved_by:
-implement: pending
+approval: approved
+approved_by: marvinbuss
+implement: in-progress
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -58,3 +58,5 @@ as a person's answer or approval.
 - 2026-12-28 — agent decision Q4 (F2, LOW): T002 also runs the repository check before its push — otherwise a style error would show only in T003
 - 2026-12-28 — analyze passed after 2 pass(es); waiting for approval
 - 2026-12-28 — approval requested as Q5 for the design at 4439f198
+- 2026-12-28 — approved for implementation in https://github.com/PerfectThymeTech/allegro/pull/479#issuecomment-8146190463 (Q5: A) at 4439f198: spec, plan and T001 to T003, including agent decisions Q3 and Q4. Decided by Copilot in the maintainer's local Allegro Project under the standing instruction https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685, posted from the account of marvinbuss; not a personal decision of his. No merge approval
+- 2026-12-28 — scope reassessed before T001: issue 478, the contract of 008 and the design at 4439f198 are unchanged; main has no new commits; the diff holds only this feature directory
