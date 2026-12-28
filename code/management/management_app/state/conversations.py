@@ -4,7 +4,8 @@ import asyncio
 import re
 import time
 from collections import OrderedDict
-from collections.abc import Awaitable, Callable, Iterable, Mapping
+from collections.abc import AsyncIterator, Awaitable, Callable, Iterable, Iterator, Mapping
+from contextlib import ExitStack, asynccontextmanager, contextmanager, suppress
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import Any, Literal
@@ -188,11 +189,37 @@ def _numbered(labels: Iterable[str]) -> list[Option]:
     return [Option(str(index), label) for index, label in enumerate(labels)]
 
 
+class Turn:
+    """The one longer read of a person: a load of the page, or its next rows."""
+
+    def __init__(self) -> None:
+        self._over = False
+        self._running: asyncio.Timeout | None = None
+
+    def end(self) -> None:
+        if self._running is not None and not self._over:
+            self._running.reschedule(asyncio.get_running_loop().time())
+        self._over = True
+
+    @asynccontextmanager
+    async def reading(self) -> AsyncIterator[None]:
+        """Fail once the turn is over: before the read, during it, or with a late answer."""
+        if not self._over:
+            try:
+                async with asyncio.timeout(None) as self._running:
+                    yield
+            finally:
+                self._running = None
+        if self._over:
+            raise TimeoutError
+
+
 @dataclass(frozen=True, slots=True)
 class ConversationsServices:
     """Checks the role on every read and returns names, never ids or content."""
 
     authorize: Callable[[str, str], object] = field(repr=False)
+    person: Callable[[str, str], str] = field(repr=False)
     records: RecordClient | None = field(repr=False)
     read_revision: Callable[[str], Awaitable[Document | None]] = field(repr=False)
     read_active: Callable[[], Awaitable[tuple[Document, str] | None]] = field(repr=False)
@@ -200,6 +227,23 @@ class ConversationsServices:
     telemetry: Telemetry = field(repr=False)
     _names: OrderedDict[str, Names] = field(default_factory=OrderedDict, init=False, repr=False)
     _reads: dict[str, asyncio.Task[Names]] = field(default_factory=dict, init=False, repr=False)
+    _turns: dict[str, Turn] = field(default_factory=dict, init=False, repr=False)
+
+    def end_turn(self, person: str) -> None:
+        if person in self._turns:
+            self._turns[person].end()
+
+    @contextmanager
+    def turn(self, sid: str, token: str) -> Iterator[Turn]:
+        """A person's newest longer read ends their older one, in every tab of this server."""
+        person = self.person(sid, token)
+        self.end_turn(person)
+        turn = self._turns[person] = Turn()
+        try:
+            yield turn
+        finally:
+            if self._turns.get(person) is turn:
+                del self._turns[person]
 
     async def _read_names(self, revision: str) -> Names:
         try:
@@ -536,6 +580,10 @@ class ConversationsState(ConversationPanel, rx.State):
             self._wanted += 1
             self._reset()
             if self._reading:
+                # The running read ends, and its loop reads again with the new filters.
+                with suppress(Exception):
+                    services, sid, token = self._connection()
+                    services.end_turn(services.person(sid, token))
                 return None
             self._reading = True
         return await self._read_waiting()
@@ -561,13 +609,14 @@ class ConversationsState(ConversationPanel, rx.State):
                         self._reading = False
                         return event
                     newer = self._loaded != self._wanted
-                event = await (self._load_latest() if newer else self._load_next())
+                with ExitStack() as held:
+                    event = await (self._load_latest(held) if newer else self._load_next(held))
         except BaseException:
             async with self:
                 self._reading = False
             raise
 
-    async def _load_latest(self) -> None:
+    async def _load_latest(self, held: ExitStack) -> None:
         """Read the rows, then the number, unless a newer load replaces this one."""
         async with self:
             wanted = self._loaded = self._wanted
@@ -578,12 +627,15 @@ class ConversationsState(ConversationPanel, rx.State):
         try:
             async with self:
                 services, sid, token = self._connection()
-            page = await services.page(sid, token, query, first=first)
-            if not page.rows:
-                recent = page
-                if not everything:
-                    recent = await services.page(sid, token, Query.of(LONGEST_PERIOD, {}), size=1)
-                empty = "no_match" if recent.rows else "none"
+            turn = held.enter_context(services.turn(sid, token))
+            async with turn.reading():
+                page = await services.page(sid, token, query, first=first)
+                if not page.rows:
+                    recent = page
+                    if not everything:
+                        everywhere = Query.of(LONGEST_PERIOD, {})
+                        recent = await services.page(sid, token, everywhere, size=1)
+                    empty = "no_match" if recent.rows else "none"
         except Exception:
             page = None
         async with self:
@@ -599,7 +651,8 @@ class ConversationsState(ConversationPanel, rx.State):
         try:
             async with self:
                 services, sid, token = self._connection()
-            number = await services.number(sid, token, query)
+            async with turn.reading():
+                number = await services.number(sid, token, query)
         except Exception:
             number = None
         async with self:
@@ -612,7 +665,7 @@ class ConversationsState(ConversationPanel, rx.State):
                 self.incomplete = self.incomplete or number.incomplete
             self._show_count()
 
-    async def _load_next(self) -> Any:
+    async def _load_next(self, held: ExitStack) -> Any:
         async with self:
             query, cursor, wanted = self._query, self._cursor, self._wanted
             first = self._next_key
@@ -621,7 +674,9 @@ class ConversationsState(ConversationPanel, rx.State):
                 services, sid, token = self._connection()
             if query is None:
                 raise RuntimeError("conversations_unavailable")
-            page = await services.page(sid, token, query, cursor=cursor, first=first)
+            turn = held.enter_context(services.turn(sid, token))
+            async with turn.reading():
+                page = await services.page(sid, token, query, cursor=cursor, first=first)
         except Exception:
             page = None
         async with self:

@@ -58,3 +58,4 @@ as a person's answer or approval.
 - 2026-12-28 — approval asked as Q6 for the design at e94808c
 - 2026-12-28 — Q6 answered A in pull request comment 8162487454: spec, plan and tasks at e94808c approved with the listed agent decisions; decided by Copilot under the standing instruction, posted from the account of marvinbuss, not his personal decision; merging is not covered
 - 2026-12-28 — scope compared before implementation: issue 502, the design at e94808c and main with the export (#496) and #501 merged; the export has its own lock and reads the record client directly, so it takes no turn; no obligation added or lost
+- 2026-12-28 — T001 done, scope compared and unchanged: before the change five tabs of one person took all four places and 35 records were read without a pause; afterwards the named unit tests pass and other work gets a turn after at most 10 records; a late answer that arrives after the newer read finished is dropped too

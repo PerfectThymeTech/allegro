@@ -845,6 +845,11 @@ arguments or results, or who called. Times are in the
 - **Retry** starts a new period, up to now. If only **Show 50 more** fails, the rows stay and
   the button tries again for the same period.
 - "No conversations yet" appears only when the last 30 days hold none.
+- **One longer read per person:** the rows with their number, or the next 50 rows, are one read. A newer
+  one ends the older one of the same person, also in another tab, so that one person can't keep the
+  records from others. The older tab then shows the message of a failed read with its button and
+  doesn't repeat it by itself. The Overview, a selected conversation and an export don't count. Each
+  console server counts for itself.
 
 **Export events** at the right of the header is for editors. It saves every conversation that
 matches the filters, not only the rows shown, as one JSON Lines file:
