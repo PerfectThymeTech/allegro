@@ -2,11 +2,13 @@
 feature: 349-export-events
 gate: clarify
 round: 1
-status: open
+status: answered
 presentation_id: P349-C1
 ---
 
-# Open questions: clarify round 1
+# Answered questions: clarify round 1
+
+**Answers** ([comment](https://github.com/PerfectThymeTech/allegro/pull/496#issuecomment-8156700242), posted from @marvinbuss's account; decided by Copilot under his [standing instruction](https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685), not his personal decisions): Q1: A. Q2: A. Q3: own answer, two review steps recorded in #287.
 
 Three decisions about the [spec at ec6c6e1](https://github.com/PerfectThymeTech/allegro/blob/ec6c6e156189a450a45b8972970be91a5c1d9760/specs/349-export-events/spec.md) need a person. Answer in one comment on
 [the pull request](https://github.com/PerfectThymeTech/allegro/pull/496), for example

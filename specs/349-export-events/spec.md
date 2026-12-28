@@ -33,9 +33,33 @@ their own tool.
 }
 ```
 
-Acceptance scenarios: US1 1-5, US2 1-3 and US3 1-3 below are new cases.
+Acceptance scenarios: US1 1-7, US2 1-3 and US3 1-3 below are new cases.
 
 ## Clarifications
+
+### Session 2026-12-28
+
+[Round 1 answers](https://github.com/PerfectThymeTech/allegro/pull/496#issuecomment-8156700242), posted from @marvinbuss's account.
+Copilot decided them under his [standing instruction](https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685);
+they aren't his personal decisions.
+
+- Q: May an editor export while a complete conversation id is in the search field? → A: No,
+  the button is disabled while an id is searched (Q1 A).
+- Q: What happens when the page can't be sure that the filters found every matching
+  conversation? → A: Export, and say in the message and in the file's first line that
+  conversations may be missing (Q2 A).
+- Q: Can the independent security and privacy reviews wait? → A: Yes, in two steps. An
+  independent review agent that had no part in the design reviews both before records are on
+  in `int`. Another person does so before other people or real callers use an environment
+  with records. Both are recorded in #287 (Q3, own answer).
+- Q: Which environment name does the file hold? → A: The one in the page's sidebar, for
+  example "Integration" (agent decision Q4).
+- Q: How does the file hold the names? → A: Each conversation keeps its stored fields and
+  gets one more field with the names by agent and community id (agent decision Q5).
+- Q: May an export take any time? → A: No, it fails after 60 seconds, and each server runs
+  one export at a time while others wait (agent decision Q6).
+- Q: What does the message say when conversations may be missing? → A: "Export ready: 128
+  conversations. Some may be missing." (agent decision Q7).
 
 Visual decision: like the images of #133, a default button with the dataset icon at the right of the page header. "Export ready" uses the console's usual short confirmation. The limit and "Export failed" with **Retry** stay in a line below the header until the next export or filter change, because they ask the editor to act. Read heading, button, message, then filters. On narrow screens the button wraps below the heading.
 
@@ -64,6 +88,11 @@ and compare the file with it. Try no, 1, 1,000 and 1,001 matches.
 4. **Given** more than 1,000 conversations match, **Then** nothing downloads and the
    message says "Exports hold at most 1,000 conversations. Narrow the filters."
 5. **Given** no conversation matches, **Then** the button is disabled.
+6. **Given** a complete conversation id is searched, **Then** the button is disabled, also
+   when the page lists that conversation.
+7. **Given** the filters may not have found every matching conversation, **When** the
+   editor exports, **Then** the file downloads, its first line says that conversations may
+   be missing, and the message adds "Some may be missing."
 
 ### User Story 2 - Never get half a file (Priority: P1)
 
@@ -101,6 +130,8 @@ directly. Remove an editor's role during an export.
   conversations that were actually read, not that number.
 - When the page can't list conversations, for example because records are switched
   off, the button is disabled.
+- An export that takes longer than 60 seconds fails like any other. While another export
+  runs on the same server, a new one waits, and the wait counts.
 - When the last matching conversations expire between the list and the export, nothing
   downloads and the page says "No conversations match these filters".
 - While an export runs, the button shows that it is busy and can't start a second one.
@@ -119,13 +150,15 @@ directly. Remove an editor's role during an export.
 - **FR-001**: The v2 Conversations page MUST offer **Export events** to editors at the
   right of its header. The legacy console MUST NOT change.
 - **FR-002**: An export MUST hold every conversation that matches the page's filters and
-  period, once each, newest first. The button MUST be disabled while the page lists none.
+  period, once each, newest first. The button MUST be disabled while the page lists none and
+  while a complete conversation id is searched.
 - **FR-003**: An export MUST hold at most 1,000 conversations. If more match, nothing may
   download and the page MUST say "Exports hold at most 1,000 conversations. Narrow the
   filters."
 - **FR-004**: The file MUST be JSON Lines. Its first line MUST hold the export time, the
-  environment, the filters with their chosen values and the count. Each further line MUST
-  hold one conversation as it is stored, with the names of its agents and communities.
+  name of the environment, the filters with their chosen values, the count and whether
+  conversations may be missing. Each further line MUST hold one conversation as it is
+  stored, with the names of its agents and communities.
 - **FR-005**: The file MUST NOT hold what was said, tool arguments or results, or who
   called.
 - **FR-006**: The browser MUST get the file only when it is complete. Any failure MUST
@@ -137,7 +170,7 @@ directly. Remove an editor's role during an export.
 - **FR-008**: The server MUST check the editor role when an export starts, for each read
   and before the file is offered. It MUST refuse everyone else.
 - **FR-009**: A finished export MUST say "Export ready: N conversations", with N as in
-  the file.
+  the file, and add "Some may be missing." if the first line says so.
 - **FR-010**: Logs MUST hold only outcome, duration and count of an export.
 - **FR-011**: The button and its messages MUST work with the keyboard and a screen
   reader, in both themes and on narrow screens.
@@ -171,6 +204,7 @@ directly. Remove an editor's role during an export.
 - What happens to a downloaded file is the editor's responsibility. The documentation
   says that the console's access rules and retention no longer apply to it.
 - Conversation records are switched off in every environment, so nothing can be exported
-  yet. This feature switches nothing on.
+  yet. This feature switches nothing on. #488 prepares records in `int`; the reviews of Q3
+  are due as answered there.
 - Out of scope: CSV, scheduled exports, sending the file anywhere, exporting single
   conversations, and any change to the runtime.
