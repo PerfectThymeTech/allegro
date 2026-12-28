@@ -1,118 +1,35 @@
 ---
 feature: 520-speech-model-gate-switch
-gate: clarify
-round: 1
-status: answered
-presentation_id: P520-1
+gate: analyze
+round: 2
+status: open
 ---
 
-# Open questions: clarify round 1
+# Implementation approval
 
-Presentation ID: **P520-1**
+The analysis took three passes, and the last one found nothing left to fix. Answer in one pull request comment:
+`@copilot Q8: A`. The answered first round is in
+[`27244e2`](https://github.com/PerfectThymeTech/allegro/blob/27244e2aad0498f592cef55b1a9c5dcb3986ee93/specs/520-speech-model-gate-switch/questions.md).
 
-Three points in the issue don't match what the code does today. Answer in one pull request comment, on any device.
-To accept all recommendations: `@copilot P520-1 Q1: A, Q2: A, Q3: A`
+## Q8: Implementation approval
 
-You can also answer only some of them; the others stay open. After your answer I update the spec and check it again.
-Your answer doesn't approve the implementation; I ask for that separately.
+**Question:** Do you approve the spec, plan and tasks at `6acfb49` for implementation, and defer two independent reviews to #273, with you as owner who names other people as reviewers: the security review of the gate in the real console (due before the gate is selected), and the platform review of the new deployment, its cost and its allowed deletion (due before the model is selected)? Approving also confirms these agent decisions: Look: no new visuals and no diagram (no page changes); Q4: the gate is also refused with the older console (it has no drafts and wouldn't start); Q5: the contract also names the refusal of a gate value other than true or false (as for every other switch); Q6: the first task links the right document for the Terraform check (wording only); Q7: the runbook names the platform review before the model is switched on (the plan makes it due). It also confirms the fix of I1, the only finding rated HIGH: the plan now has one validation for each condition of the gate, so its sentence names exactly what is missing, as you asked in Q2.
 
-## Ready
+Why it matters:
 
-## Q1: The gate in the real console
+- **The reviews come before the change that selects the values in `int`.** The model waits only for the platform
+  review, the gate only for its own. #273 already lists a security and a privacy review of the gate from #465.
+- **Update the console before the model is switched on.** An older console refuses the new entry in the status and
+  shows the runtime as unreachable.
+- **With the gate on, the default prompts command can't publish,** because it publishes without a draft. It writes
+  nothing, and the change is made in a draft instead.
 
-**Question:** Should this change also let the real console start with the release gate? (FR-008)
+The work is two tasks: [the speech model, then the gate](https://github.com/PerfectThymeTech/allegro/blob/6acfb499117757694cc97bece787f56be452401c/specs/520-speech-model-gate-switch/tasks.md).
 
-Why it matters: The issue calls the gate built, but only the test host enforces it. [The real console always refuses to start with it](https://github.com/PerfectThymeTech/allegro/blob/f782a5182b7e5e781fd00b495b7e991812e8dadf/code/management/management_app/settings.py#L248-L256), even with evaluation and drafts on. With only the Terraform value, an operator who sets it gets a console that doesn't start. The issue's scope doesn't name the console.
-
-**Recommended:** Option A: Without it, the value can't do what the issue asks for: deploy, and the part is on.
-
-| Option | Description |
-| --- | --- |
-| A | Yes. With evaluation and drafts on, the console starts and enforces the gate as the test host does. This is a small change to the console's start, with tests |
-| B | No. Add only the Terraform value. The console keeps refusing to start with it until a separate issue changes that |
-| Short | Your own answer (5 words or fewer) |
-
-Depends on: nothing. Covers: FR-008 in the [spec](https://github.com/PerfectThymeTech/allegro/blob/f782a5182b7e5e781fd00b495b7e991812e8dadf/specs/520-speech-model-gate-switch/spec.md#functional-requirements).
-
-Scope: Start of the real console and its enforcement of the gate. Premises: The real console refuses to start with CALLER_QUALITY_GATE=required, also with drafts and evaluation on; The issue expects a part to be on after the deployment. Consequences: Decides whether the gate can be used in a deployed environment after this change.
-
-## Q2: The gate without drafts
-
-**Question:** Should the validation also refuse the gate when personal drafts are off? (FR-007)
-
-Why it matters: The issue names only `evaluation.enabled` as a condition. The gate checks drafts, so [it can't work without them](https://github.com/PerfectThymeTech/allegro/blob/f782a5182b7e5e781fd00b495b7e991812e8dadf/docs/configuration-guide.md#quality-result-before-publishing), and the console then doesn't start. `int` has both on.
-
-**Recommended:** Option A: The mistake shows up before a deployment instead of as a console that doesn't start.
+**Recommended:** Option A: no environment gets a value here, and taking the lines out undoes each one.
 
 | Option | Description |
 | --- | --- |
-| A | Yes. The check of the files and the plan refuse it without `evaluation.enabled` or `data_store.drafts_enabled`, and the sentence names what is missing |
-| B | No. They refuse it only without evaluation. Without drafts, the console refuses at its start, after the deployment |
-| Short | Your own answer (5 words or fewer) |
-
-Depends on: nothing. Covers: FR-007 in the [spec](https://github.com/PerfectThymeTech/allegro/blob/f782a5182b7e5e781fd00b495b7e991812e8dadf/specs/520-speech-model-gate-switch/spec.md#functional-requirements).
-
-Scope: Conditions of the gate in the validation of the environment files and the plan. Premises: The gate applies only to drafts; The issue names only evaluation as a condition. Consequences: Decides when an operator learns that the gate can't work without drafts.
-
-## Q3: Taking the model out again
-
-**Question:** May the protected delivery delete the new model deployment when its lines are taken out? (FR-005)
-
-Why it matters: Your second scenario says that the environment is then as before. But [the delivery blocks every plan that deletes a model deployment](https://github.com/PerfectThymeTech/allegro/blob/f782a5182b7e5e781fd00b495b7e991812e8dadf/code/tools/scripts/terraform_delivery.py#L328-L360), so taking the lines out would stop the next deployment. Your constraint names only replacing, which stays blocked either way.
-
-**Recommended:** Option A: Your second scenario needs it, and the deployment holds no data and can be created again.
-
-| Option | Description |
-| --- | --- |
-| A | Yes. Allow only this deletion, as for the console's grants when evaluation is switched off. The plan still shows it and needs the usual approval |
-| B | No. The deletion stays blocked, and the documents say that the lines can't simply be taken out again |
-| Short | Your own answer (5 words or fewer) |
-
-Depends on: nothing. Covers: FR-005 in the [spec](https://github.com/PerfectThymeTech/allegro/blob/f782a5182b7e5e781fd00b495b7e991812e8dadf/specs/520-speech-model-gate-switch/spec.md#functional-requirements).
-
-Scope: Deletion of the speech model's deployment by the protected delivery. Premises: The delivery blocks every plan that deletes a model deployment; The issue expects the environment to be as before once the lines are out; Replacing the new deployment stays blocked. Consequences: Decides whether the model can be switched off through the normal deployment.
-
-## Blocked
-
-None.
-
-## Settled
-
-All three were answered with A by [@marvinbuss](https://github.com/PerfectThymeTech/allegro/pull/522#issuecomment-8167718406) and are recorded in the [spec](spec.md#clarifications).
-
-<!-- Frozen record of this presentation; don't edit. -->
-
-```json
-{
-  "presentation": {
-    "gate": "clarify",
-    "revision": "commit:f782a5182b7e5e781fd00b495b7e991812e8dadf",
-    "presentation_id": "P520-1",
-    "ready_ids": [
-      "Q1",
-      "Q2",
-      "Q3"
-    ],
-    "prior_ids": []
-  },
-  "status": {
-    "Q1": "ready",
-    "Q2": "ready",
-    "Q3": "ready"
-  },
-  "options": {
-    "Q1": {
-      "A": "Yes. With evaluation and drafts on, the console starts and enforces the gate as the test host does. This is a small change to the console's start, with tests",
-      "B": "No. Add only the Terraform value. The console keeps refusing to start with it until a separate issue changes that"
-    },
-    "Q2": {
-      "A": "Yes. The check of the files and the plan refuse it without `evaluation.enabled` or `data_store.drafts_enabled`, and the sentence names what is missing",
-      "B": "No. They refuse it only without evaluation. Without drafts, the console refuses at its start, after the deployment"
-    },
-    "Q3": {
-      "A": "Yes. Allow only this deletion, as for the console's grants when evaluation is switched off. The plan still shows it and needs the usual approval",
-      "B": "No. The deletion stays blocked, and the documents say that the lines can't simply be taken out again"
-    }
-  }
-}
-```
+| A | Approve: start implementation, and defer both reviews to #273 |
+| B | Request changes: describe them, or name an agent decision to overturn |
+| C | Do both reviews first, then start implementation |

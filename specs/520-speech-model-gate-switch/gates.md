@@ -1,13 +1,13 @@
 ---
 feature: 520-speech-model-gate-switch
 issue: 520
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 1
 plan: done
 tasks: done
-analyze: in-progress
-analyze_passes: 2
+analyze: passed
+analyze_passes: 3
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -57,3 +57,6 @@ as a person's answer or approval.
 - 2026-12-28 — plan and tasks updated with the fixes of pass 1
 - 2026-12-28 — agent decision Q7 (I2, LOW): the rollout and the documents of T001 also name the platform review before the model is switched on — the plan makes it due, and the operator reads the runbook
 - 2026-12-28 — analyze pass 2: 1 finding, fixed; plan and tasks updated
+- 2026-12-28 — analyze pass 3: no findings, on design revision 6acfb49; 2 tasks, no size limit exceeded
+- 2026-12-28 — analyze passed after 3 pass(es); waiting for approval
+- 2026-12-28 — approval requested for design revision 6acfb49 (Q8), with the deferral of a security and a platform review to #273
