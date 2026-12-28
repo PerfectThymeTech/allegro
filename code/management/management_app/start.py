@@ -47,6 +47,13 @@ SERVER = (
 )
 
 
+def _export_name(registry: Registry, drafts: bool) -> str:
+    """The legacy look has no pages with drafts, so it ignores that setting."""
+    if not registry.v2:
+        return "legacy"
+    return "v2-drafts" if drafts else "v2"
+
+
 def _manifest(root: Path, name: str) -> str:
     files = {}
     if root.is_symlink():
@@ -66,7 +73,9 @@ def _manifest(root: Path, name: str) -> str:
     return json.dumps({"registry": name, "files": files}, sort_keys=True)
 
 
-def package_frontend(registry: Registry, web: Path = WEB, exports: Path = EXPORTS) -> None:
+def package_frontend(
+    registry: Registry, web: Path = WEB, exports: Path = EXPORTS, *, drafts: bool = False
+) -> None:
     """Build only: check Reflex's actual route inventory, including aliases and its 404."""
     expected = {"404", "login"}
     for route in (*registry.routes.values(), *registry.redirects):
@@ -74,7 +83,7 @@ def package_frontend(registry: Registry, web: Path = WEB, exports: Path = EXPORT
     routes = json.loads((web / "routes.json").read_text(encoding="utf-8"))
     if not isinstance(routes, list) or sorted(routes) != sorted(expected):
         raise ValueError("frontend_routes_invalid")
-    name = "v2" if registry.v2 else "legacy"
+    name = _export_name(registry, drafts)
     root = exports / name
     root.mkdir(parents=True)
     shutil.copytree(web / "build", root / "build", symlinks=True)
@@ -83,9 +92,11 @@ def package_frontend(registry: Registry, web: Path = WEB, exports: Path = EXPORT
     (exports / f"{name}.json").write_text(_manifest(root, name), encoding="utf-8")
 
 
-def prepare_frontend(registry: Registry, exports: Path = EXPORTS, web: Path = WEB) -> None:
+def prepare_frontend(
+    registry: Registry, exports: Path = EXPORTS, web: Path = WEB, *, drafts: bool = False
+) -> None:
     """Verify the immutable export before replacing the entire writable Reflex tree."""
-    name = "v2" if registry.v2 else "legacy"
+    name = _export_name(registry, drafts)
     root = exports / name
     manifest = (exports / f"{name}.json").read_text(encoding="utf-8")
     if web.is_symlink() or _manifest(root, name) != manifest:
@@ -99,19 +110,19 @@ def prepare_frontend(registry: Registry, exports: Path = EXPORTS, web: Path = WE
     shutil.copytree(root, web, dirs_exist_ok=True)
 
 
-def _active_identity(registry: Registry) -> str:
-    manifest = _manifest(WEB, "v2" if registry.v2 else "legacy")
+def _active_identity(registry: Registry, drafts: bool = False) -> str:
+    manifest = _manifest(WEB, _export_name(registry, drafts))
     return hashlib.sha256(manifest.encode()).hexdigest()
 
 
-def require_frontend(registry: Registry) -> None:
+def require_frontend(registry: Registry, *, drafts: bool = False) -> None:
     """Bind the factory to the verified, origin-rewritten tree across the server exec."""
     prepared = os.environ.get(PREPARED)
     if prepared is None and not registry.v2 and not EXPORTS.exists():
         return  # Native legacy development has no packaged frontend.
     try:
         if os.environ.get("REFLEX_WEB_WORKDIR") == str(WEB) and prepared == _active_identity(
-            registry
+            registry, drafts
         ):
             return
     except OSError, ValueError:
@@ -165,18 +176,20 @@ def main() -> None:
     os.environ.pop("CALLER_FRONTEND_EXPORT", None)
     os.environ["REFLEX_WEB_WORKDIR"] = str(WEB)
     try:
-        registry = Settings().release_registry()
+        settings = Settings()
+        registry = settings.release_registry()
     except StartupError, ValidationError:
         print("settings_invalid", file=sys.stderr)
         raise SystemExit(2) from None
+    drafts = settings.draft_storage == "enabled"
     try:
-        prepare_frontend(registry)
+        prepare_frontend(registry, drafts=drafts)
     except OSError, ValueError:
         print("frontend_export_invalid", file=sys.stderr)
         raise SystemExit(2) from None
     try:
         apply()
-        os.environ[PREPARED] = _active_identity(registry)
+        os.environ[PREPARED] = _active_identity(registry, drafts)
     except Exception:
         print("frontend_origin_invalid", file=sys.stderr)
         raise SystemExit(2) from None
