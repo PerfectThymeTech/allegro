@@ -146,23 +146,17 @@ def test_the_export_contains_the_editor_and_test_console_pages(image: str) -> No
         docker("run", "--rm", "--entrypoint", "cat", image, "/app/.web/routes.json")
     )
     assert set(routes) == legacy
-    for name, expected in (
-        ("legacy", legacy),
-        (
-            "v2",
-            legacy
-            | {
-                "studio",
-                "channels",
-                "quality",
-                "callers",
-                "datasets",
-                "judges",
-                "conversations",
-                "releases",
-            },
-        ),
-    ):
+    console = legacy | {
+        "studio",
+        "channels",
+        "quality",
+        "callers",
+        "datasets",
+        "judges",
+        "conversations",
+        "releases",
+    }
+    for name, expected in (("legacy", legacy), ("v2", console), ("v2-drafts", console)):
         root = f"/app/frontends/{name}"
         generated = docker("run", "--rm", "--entrypoint", "cat", image, f"{root}/routes.json")
         assert set(json.loads(generated)) == expected
@@ -220,14 +214,14 @@ print(json.dumps(inactive))
         docker("rm", "--force", container)
 
 
-def reviewed_releases() -> tuple[dict[str, str], dict[str, str]]:
+def reviewed_releases() -> dict[str, dict[str, str]]:
     """Reuse the management fixtures and offline review tool outside the runtime image."""
     management = ROOT / "code/management"
     script = """
 import json
 from management_app.fingerprint import fingerprint_of
 from management_app.page_registry import V2
-from tests.unit.test_live_settings import INT_SHELL, complete
+from tests.unit.test_live_settings import DRAFTS, INT_SHELL, complete
 
 legacy = complete()
 legacy.pop("CALLER_SIGNING_KEY_PEM")
@@ -235,25 +229,29 @@ legacy.pop("CALLER_ENTRA_CLIENT_SECRET")
 legacy["CALLER_REVIEWED_FINGERPRINT"] = fingerprint_of(legacy)
 preview = legacy | INT_SHELL
 preview["CALLER_REVIEWED_FINGERPRINT"] = fingerprint_of(preview, registry=V2)
-print(json.dumps([legacy, preview]))
+drafts = preview | DRAFTS
+drafts["CALLER_REVIEWED_FINGERPRINT"] = fingerprint_of(drafts, registry=V2)
+print(json.dumps({"legacy": legacy, "v2": preview, "v2-drafts": drafts}))
 """
     releases = subprocess.check_output(
         [management / ".venv/bin/python", "-c", script], cwd=management, timeout=30
     )
-    legacy, preview = json.loads(releases)
-    return legacy, preview
+    return json.loads(releases)
 
 
 # Run inside the non-root image without a network. Stop at the exec boundary so the
 # packaged ASGI factory can run with synthetic external services over a TestClient.
 IMAGE_PROBE = """
-import asyncio, gzip, os, sys, time
+import asyncio, gzip, json, os, re, sys, time
 from unittest.mock import AsyncMock, Mock, patch
 from urllib.parse import parse_qs, unquote_plus, urlsplit
 from uuid import uuid4
 
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
+from reflex.constants import Reflex
+from reflex.state import State
+from reflex_base.registry import RegistrationContext
 from starlette.testclient import TestClient
 from management_app import start
 
@@ -269,13 +267,16 @@ assert start.SERVER[-2:] == (
     "--factory", "management_app.management_app:create_app_from_environment"
 )
 
-from management_app import composition, live, security
+from management_app import composition, live, management_app, security
 from management_app.adapters.configuration_repository import LocalConfigurationRepository
 from management_app.management_app import create_app_from_environment
 from management_app.settings import StartupError
 
 if fault == "mixed":
-    os.environ["CALLER_MANAGEMENT_SHELL"] = "legacy"
+    if selection == "v2-drafts":
+        del os.environ["CALLER_DRAFT_STORAGE"]
+    else:
+        os.environ["CALLER_MANAGEMENT_SHELL"] = "legacy"
     try:
         create_app_from_environment()
     except StartupError as error:
@@ -319,7 +320,8 @@ security.TokenVerifier.verify_identity = AsyncMock(return_value=security.Princip
 ))
 
 active = start.EXPORTS / selection
-inactive = "legacy" if selection == "v2" else "v2"
+v2 = selection != "legacy"
+inactive = "legacy" if v2 else "v2"
 for metadata in ("routes.json", "reflex.json"):
     assert (start.WEB / metadata).read_bytes() == (active / metadata).read_bytes()
 
@@ -349,7 +351,7 @@ def check_export(client):
                   "configuration/test", "test", "status"):
         paths["/" + route] = route + "/index.html"
     paths["/configuration/communities/example"] = "404.html"
-    for name in ("legacy", "v2"):
+    for name in ("legacy", "v2", "v2-drafts"):
         paths[f"/frontends/{name}.json"] = None
         for private in ("routes.json", "reflex.json", "build/client/index.html"):
             paths[f"/frontends/{name}/{private}"] = None
@@ -373,14 +375,42 @@ def check_export(client):
             assert body == data, url
             assert not any(label and label in body for label in labels), url
 
-with TestClient(app, base_url=origin) as client:
+def connect(client, version):
+    with client.websocket_connect(
+        f"{start.socket_origin(origin)}/_event/?EIO=4&transport=websocket&token={uuid4()}",
+        headers={"Origin": origin, "Upgrade": "websocket", "X-Forwarded-Proto": "https",
+                 "X-Forwarded-For": "203.0.113.7"},
+        subprotocols=[Reflex.VERSION],
+    ) as socket:
+        socket.receive_text()
+        socket.send_text("40/_event," + json.dumps({"state_schema": version}))
+        return socket.receive_text()
+
+def check_version(client, application):
+    scripts = [p.read_text() for p in (start.WEB / "build/client").rglob("*.js")]
+    pages = {version for text in scripts if "stateSchema" in text
+             for version in re.findall("\\\\b[0-9a-f]{32}\\\\b", text)}
+    assert len(pages) == 1, pages
+    page = pages.pop()
+    answer = connect(client, page)
+    assert "state_mismatch" not in answer and '"sid"' in answer, answer
+    assert "state_mismatch" in connect(client, "0" * 32)
+    RegistrationContext.set(application._registration_context)
+    assert page == State._to_frontend_schema()
+    if v2:
+        [studio] = (start.WEB / "build/client/assets").glob("_studio_._index-*.js")
+        assert ("Save draft" in studio.read_text()) == (selection == "v2-drafts")
+
+composed = patch.object(management_app, "editor_asgi", wraps=management_app.editor_asgi)
+with composed as compose, TestClient(app, base_url=origin) as client:
     assert client.get("/readyz").json()["status"] == "ready"
     anonymous = client.get("/auth/session")
     assert anonymous.status_code == 401
     check_frame(anonymous)
     assert not any(label and label in anonymous.content for label in labels)
-    check_export(client)
-    target = "/channels" if selection == "v2" else "/settings"
+    if fault != "version":
+        check_export(client)
+    target = "/channels" if v2 else "/settings"
     login = client.get("/auth/login", params={"returnTo": target}, follow_redirects=False)
     assert login.status_code == 303
     check_frame(login)
@@ -391,7 +421,7 @@ with TestClient(app, base_url=origin) as client:
                            follow_redirects=False)
     assert callback.status_code == 303 and callback.headers["location"] == target
     profile = client.get("/auth/session").json()
-    if selection == "v2":
+    if v2:
         assert profile["pages"] == ["overview", "studio", "channels", "test", "quality", "callers",
                                     "datasets", "judges", "conversations", "releases"]
         assert profile["environmentCode"] == "INT"
@@ -399,7 +429,10 @@ with TestClient(app, base_url=origin) as client:
     else:
         assert profile["pages"] == ["dashboard", "communities", "test", "status", "settings"]
         assert "tenantDisplayName" not in profile
-    check_export(client)
+    if fault == "version":
+        check_version(client, compose.call_args.args[0])
+    else:
+        check_export(client)
 """
 
 
@@ -408,6 +441,8 @@ def probe(image: str, settings: dict[str, str], tmp_path: Path, fault: str = "")
     for name, value in settings.items():
         arguments.extend(("--env", f"{name}={value}"))
     selection = settings.get("CALLER_MANAGEMENT_SHELL", "legacy")
+    if "CALLER_DRAFT_STORAGE" in settings:
+        selection += "-drafts"
     container = docker(
         *arguments, image, "/app/.venv/bin/python", "-c", IMAGE_PROBE, selection, fault
     )
@@ -421,7 +456,7 @@ def probe(image: str, settings: dict[str, str], tmp_path: Path, fault: str = "")
                 docker("cp", f"{container}:/app/frontends/legacy/{filename}", str(replacement))
             else:
                 replacement.write_text("damaged", encoding="utf-8")
-            docker("cp", str(replacement), f"{container}:/app/frontends/v2/{filename}")
+            docker("cp", str(replacement), f"{container}:/app/frontends/{selection}/{filename}")
         elif fault == "settings":
             expected = "settings_invalid"
         try:
@@ -437,7 +472,7 @@ def probe(image: str, settings: dict[str, str], tmp_path: Path, fault: str = "")
 
 
 def test_packaged_release_isolation_and_rollback(image: str, tmp_path: Path) -> None:
-    legacy, preview = reviewed_releases()
+    legacy, preview, drafts = reviewed_releases().values()
     probe(image, legacy, tmp_path)
     container, port = start(image, None)
     try:
@@ -451,6 +486,8 @@ def test_packaged_release_isolation_and_rollback(image: str, tmp_path: Path) -> 
                 ("swapped", preview),
                 ("damaged", preview),
                 ("mixed", preview),
+                ("damaged", drafts),
+                ("mixed", drafts),
                 ("review", preview | {review: legacy[review]}),
                 ("review", legacy | {review: preview[review]}),
             ):
@@ -462,3 +499,10 @@ def test_packaged_release_isolation_and_rollback(image: str, tmp_path: Path) -> 
         docker("rm", "--force", container)
     probe(image, preview, tmp_path)
     probe(image, legacy, tmp_path)
+
+
+@pytest.mark.parametrize("selection", ["legacy", "v2", "v2-drafts"])
+def test_the_pages_of_the_image_connect_as_the_same_version(
+    image: str, tmp_path: Path, selection: str
+) -> None:
+    probe(image, reviewed_releases()[selection], tmp_path, "version")

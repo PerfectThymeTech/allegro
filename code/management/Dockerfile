@@ -32,10 +32,15 @@ FROM prepared AS preview
 RUN CALLER_FRONTEND_EXPORT=v2 uv run --locked --no-dev reflex export --frontend-only --no-zip
 RUN .venv/bin/python -c "from management_app.start import package_frontend; from management_app.page_registry import V2; package_frontend(V2)"
 
+FROM prepared AS drafts
+RUN CALLER_FRONTEND_EXPORT=v2-drafts uv run --locked --no-dev reflex export --frontend-only --no-zip
+RUN .venv/bin/python -c "from management_app.start import package_frontend; from management_app.page_registry import V2; package_frontend(V2, drafts=True)"
+
 FROM prepared AS build
 RUN CALLER_FRONTEND_EXPORT=1 uv run --locked --no-dev reflex export --frontend-only --no-zip
 RUN .venv/bin/python -c "from management_app.start import package_frontend; from management_app.page_registry import LEGACY; package_frontend(LEGACY)"
 COPY --from=preview /app/frontends /app/frontends
+COPY --from=drafts /app/frontends /app/frontends
 RUN printf '%s' "$PUBLIC_API_URL" > /app/baked-api-url
 
 FROM python:3.15.2-alpine3.24@sha256:0f9552bb28711333da16915ec146f5e6bb44a7fdac9ced15dc17c2e0206346dd
