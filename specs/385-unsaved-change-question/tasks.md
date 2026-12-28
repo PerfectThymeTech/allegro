@@ -21,7 +21,7 @@ answered yet.
 
 ## Phase 2: Verification
 
-- [ ] T003 Verify the four pages and the fields that don't count (FR-003, FR-005): run `uv run --project code/management --locked python -m pytest code/management/tests/unit/test_configuration_draft.py code/management/tests/unit/test_studio_toolbar.py -q`, and then, in a second process, `uv run --project code/management --locked python -m pytest code/management/tests/browser/test_judges.py code/management/tests/browser/test_callers.py code/management/tests/browser/test_session_caller.py code/management/tests/browser/test_studio.py code/management/tests/browser/test_configuration_editor.py -q`.
+- [X] T003 Verify the four pages and the fields that don't count (FR-003, FR-005): run `uv run --project code/management --locked python -m pytest code/management/tests/unit/test_configuration_draft.py code/management/tests/unit/test_studio_toolbar.py -q`, and then, in a second process, `uv run --project code/management --locked python -m pytest code/management/tests/browser/test_judges.py code/management/tests/browser/test_callers.py code/management/tests/browser/test_session_caller.py code/management/tests/browser/test_studio.py code/management/tests/browser/test_configuration_editor.py -q`.
   Then hold back the server's messages in a browser and try by hand what the regression test leaves out: a caller's trait, a reload and **Test agent** in Agent Studio, text typed back to the server's value, a refused change, a lost connection, and the name in **New judge**, which must not ask. Add no test for these.
   Check: all tests pass with no existing test changed, each manual try matches the spec, and Project checks are green before merge.
 
