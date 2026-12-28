@@ -7,7 +7,6 @@ import re
 
 import httpx
 import pytest
-import reflex as rx
 
 from management_app.page_registry import LEGACY, V2
 from management_app.state import conversation_export
@@ -17,6 +16,7 @@ from tests.contract.test_record_client import PAGE, RECORD, client
 from tests.conversation_records import handover, record
 from tests.unit.test_conversations_state import PUBLISHED, Tab, tab  # noqa: F401  (fixture)
 from tests.unit.test_overview_state import (  # noqa: F401  (fixture and helpers)
+    EDITOR,
     TESTER,
     composed,
     connect,
@@ -247,7 +247,8 @@ def test_only_an_editor_is_offered_an_export_and_gets_one(desk, roles):
 @pytest.mark.parametrize("ending", ["role", "page"])
 @pytest.mark.parametrize("moment", ["read", "audit"])
 def test_a_lost_role_or_a_left_page_ends_the_export_without_a_file(desk, ending, moment):
-    desk.list(record(1))
+    desk.list(*(record(number) for number in range(120)))
+    reads = len(desk.tab.records.of("list"))
 
     async def end(*_):
         if ending == "role":
@@ -262,8 +263,40 @@ def test_a_lost_role_or_a_left_page_ends_the_export_without_a_file(desk, ending,
         desk.during = end
     assert desk.run() is None
     assert desk.silent() and desk.state.export_offered is (ending == "page")
+    # A role lost while the first page is read stops the second read.
+    assert len(desk.tab.records.of("list")) - reads == (1 if moment == "read" else 2)
     # A record without a file is possible, a file without a record is not.
     assert len(desk.audited) == (moment == "audit") and desk.logged == [("success", None)]
+
+
+@pytest.mark.parametrize("back", [True, False])
+def test_a_dropped_connection_ends_an_export_only_if_it_stays_away(desk, back):
+    desk.list(record(1))
+
+    async def drop(*_):
+        desk.tab.app.overview_services.guard.disconnect(desk.tab.session[0])
+        if back:
+            desk.tab.sign_in(EDITOR)
+
+    desk.tab.records.during = drop
+    assert (desk.run() is not None) is back
+    assert desk.state.export_problem == ("" if back else "Export failed")
+    assert desk.state.export_offered and len(desk.audited) == back
+
+
+@pytest.mark.parametrize(("count", "message"), [(1001, ""), (0, ""), (1, "Export failed")])
+def test_after_a_filter_change_only_a_failure_is_still_reported(desk, count, message):
+    desk.list(record(1))
+
+    async def change(*_):
+        desk.tab.records.during = None
+        await desk.tab.run(ConversationsState.load)
+        if message:
+            raise RuntimeError("record_store_unavailable")
+
+    desk.tab.records.items = [record(number) for number in range(count)]
+    desk.tab.records.during = change
+    assert desk.run() is None and desk.state.export_problem == message
 
 
 def test_a_second_click_and_other_filters_change_nothing_about_a_running_export(desk):
@@ -299,4 +332,3 @@ def test_an_answer_with_content_or_a_caller_gives_no_file(desk, extra):
 def test_only_v2_has_the_export(monkeypatch, reflex_environment):  # noqa: F811
     assert isinstance(composed(monkeypatch, V2).conversation_export, ConversationExport)
     assert not hasattr(composed(monkeypatch, LEGACY), "conversation_export")
-    assert issubclass(ConversationExportState, rx.State)

@@ -236,7 +236,8 @@ class ConversationExportState(ConversationsState):
     @rx.event(background=True)
     async def export(self) -> Any:
         async with self:
-            query, picked, visit = self._listed_query(), dict(self._picked), self._visit
+            query, picked = self._listed_query(), dict(self._picked)
+            visit, load = self._visit, self._wanted
             service = getattr(app_state(), "conversation_export", None)
             if self.exporting or query is None or not isinstance(service, ConversationExport):
                 return None
@@ -252,9 +253,11 @@ class ConversationExportState(ConversationsState):
             async with self:
                 if self._visit != visit:
                     raise ExportEnded
+                # A new connection of the same tab replaces the one that started the export.
+                _, sid, token = self._connection()
             try:
                 return editor_of(sid, token)
-            except HTTPException, EvaluationRefused:
+            except EvaluationRefused:
                 raise ExportEnded from None
 
         export = None
@@ -272,7 +275,9 @@ class ConversationExportState(ConversationsState):
                 self.export_offered = False
                 return None
             if not export.data:
-                self._problem, self._problem_load = export.message, self._wanted
+                # The other messages are about the filters that the export started with.
+                self._problem = export.message
+                self._problem_load = self._wanted if export.message == FAILED else load
                 return None
             self.export_ready, self.export_id = export.message, self.export_id + 1
         return rx.download(data=export.data, filename=export.name, mime_type="application/jsonl")

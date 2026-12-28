@@ -11,8 +11,8 @@ analyze_passes: 3
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: in-progress
-converge: pending
+implement: done
+converge: in-progress
 converge_passes: 0
 converge_gap_passes: 0
 updated: 2026-12-28
@@ -76,3 +76,6 @@ as a person's answer or approval.
 - 2026-12-28 — T002 done: the new tests failed before the module existed (import error) and 24 pass with it; the conversations state tests pass with the state module unchanged; the settings contract test still proves that records are off in every environment. ci.py check passes
 - 2026-12-28 — scope reassessed for T003: issue #349, the approved design at 232b43a and the full diff agree; the page, its test application, browser cases and two documents, nothing added to the scope. Records are still off in every environment
 - 2026-12-28 — T003 done: the new browser cases failed against the old page; the browser and unit test files of the export pass (36), ci.py check passes. The header matches the light image of issue 133; the dark image was not compared yet. As the approval comment says, ci.py quick runs once at the end, so its part of the check is still open
+- 2026-12-28 — implementation complete: T001 to T003 pushed; ci.py quick follows in the converge pass
+- 2026-12-28 — converge pass 1: scope reassessed against issue #349, the approved design at 232b43a and the full diff, unchanged. My own reading and an independent read-only review agent found one MEDIUM and two LOW points, fixed in the same pass as the approval comment asks: a dropped and restored connection ended an export without a message and hid the button; a limit or no-match message could appear under other filters; the test of a role lost between two pages had only one page
+- 2026-12-28 — converge pass 1 fixes: four new cases in tests/unit/test_conversation_export.py failed against the module of T002 and pass with the fix; the role test now reads 120 conversations and stops after the first page. The file passes with 29 tests
