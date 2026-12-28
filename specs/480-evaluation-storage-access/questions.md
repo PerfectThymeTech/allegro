@@ -2,7 +2,7 @@
 feature: 480-evaluation-storage-access
 gate: clarify
 round: 1
-status: open
+status: answered
 presentation_id: P480-C1
 ---
 
@@ -28,6 +28,10 @@ asks for both reviews before the design is approved. You may defer them while th
 | A | Defer both to #273. You name the reviewers. Until both are recorded there, nobody sets the value, also not in `int`. |
 | B | Do both first. Planning goes on, but I can't start the code until they are recorded. |
 
+**Answer:** A, in [this comment](https://github.com/PerfectThymeTech/allegro/pull/482#issuecomment-8144974552): both are deferred to #273 and stay due before the value is first set.
+Decided by Copilot under the [standing instruction](https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685), posted from the account of marvinbuss, and not a
+personal decision of his.
+
 Depends on: none. Covers: [requirements](spec.md#functional-requirements).
 Scope, premises and consequences: covers the switch, its access and its expiry, and holds only while no
 environment sets the value. Once it is set, expired runs can't be restored. I ask for the approval of
@@ -46,6 +50,8 @@ If that one has expired, it comes back with its old date and the editor's ID, an
 | --- | --- |
 | A | Keep this behavior and document it. |
 | B | Change the console so that it doesn't write records older than 30 days again. This adds a small change with tests to the app. |
+
+**Answer:** A, in [this comment](https://github.com/PerfectThymeTech/allegro/pull/482#issuecomment-8144974552): keep the behavior and document it. Decided in the same way as Q1.
 
 Depends on: none. Covers: [requirements](spec.md#functional-requirements), [edge cases](spec.md#edge-cases).
 Scope, premises and consequences: only the records of datasets, judges and simulated callers. With A, a

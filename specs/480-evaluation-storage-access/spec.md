@@ -41,6 +41,15 @@ Visual decision: no page changes. The existing diagram "Empty evaluation storage
 
 Diagram decision: required
 
+## Clarifications
+
+### Session 2026-12-28
+
+Decided by Copilot under the [standing instruction](https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685), in [this comment](https://github.com/PerfectThymeTech/allegro/pull/482#issuecomment-8144974552). They aren't personal decisions of the maintainer.
+
+- Q: May the independent security and privacy reviews of this design wait until before the value is first set in `int`? → A: Yes. Both are deferred to #273 and stay due before the value is first set. Setting it is a separate change (Q1, FR-005, FR-008, FR-013)
+- Q: May an expired audit record be written again when the same dataset, judge or caller is next changed? → A: Yes. Keep the behavior and document it (Q2, FR-008)
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - Switch the pages on (Priority: P1)
@@ -113,7 +122,7 @@ As the owner, I take the value out again. The pages say that they aren't set up,
 - **A run counter without the exemption.** It is still readable, and the next start adds the exemption.
 - **An older version of the console.** It can't read a counter that has the exemption, so it can't start runs. The documentation names this limit.
 - **Audio clips after switching off.** The console no longer deletes unused clips. The existing manual steps in the runbook apply.
-- **An audit record that has expired.** See question Q2 in [questions.md](questions.md).
+- **An audit record that has expired.** The next change of the same dataset, judge or caller writes it again, with its old date and the editor's ID, and it stays for another 30 days. The documentation says so.
 
 ## Requirements *(mandatory)*
 
@@ -131,7 +140,7 @@ As the owner, I take the value out again. The pages say that they aren't set up,
 - **FR-005 Access**: The console's identity can read and write the three evaluation document containers and the one file container. Each grant covers one container. There is no account-wide role and no shared key.
 - **FR-006 Runtime**: The runtime gets neither access nor the setting.
 - **FR-007 Order**: The console's new version waits for the access and the private connection.
-- **FR-008 Expiry**: Runs, tries of simulated callers, their conversations and results, and the audit records of evaluation are deleted 30 days after they were last written.
+- **FR-008 Expiry**: Runs, tries of simulated callers, their conversations and results, and the audit records of evaluation are deleted 30 days after they were last written. An expired audit record may be written again when the same dataset, judge or caller is next changed.
 - **FR-009 No expiry**: Datasets, judges, simulated callers, their versions and the run counter never expire.
 
 **When switched off again**
@@ -165,7 +174,7 @@ As the owner, I take the value out again. The pages say that they aren't set up,
 
 ## Assumptions
 
-- The maintainer sets the value in `int` and updates the fingerprint in a separate change, after the reviews recorded in [#273](https://github.com/PerfectThymeTech/allegro/issues/273).
+- The maintainer sets the value in `int` and updates the fingerprint in a separate change, after the reviews recorded in [#273](https://github.com/PerfectThymeTech/allegro/issues/273). These include the security and the privacy review of this design.
 - Only made-up data is stored. `int` stays a test environment.
 - The run counter is the only record next to the runs that has to stay. All others there belong to one run or one try.
 - The 30 days count from the last time a record was written.

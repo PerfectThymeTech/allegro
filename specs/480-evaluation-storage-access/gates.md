@@ -1,9 +1,9 @@
 ---
 feature: 480-evaluation-storage-access
 issue: 480
-awaiting: human
-clarify: in-progress
-clarify_rounds: 0
+awaiting: agent
+clarify: passed
+clarify_rounds: 1
 plan: pending
 tasks: pending
 analyze: pending
@@ -44,3 +44,7 @@ as a person's answer or approval.
 
 - 2026-12-28 — agent decision (visual): update the existing architecture diagram with the console's access as a dashed part that exists only when switched on — no page changes, and the diagram says today that nothing has access
 - 2026-12-28 — clarify round 1: 2 question(s) posted
+- 2026-12-28 — scope compared with issue 480, the answers and the full diff: unchanged, feature artifacts only
+- 2026-12-28 — clarify round 1: 2 answered, 0 deferred. Q1 A (both reviews deferred to issue 273, due before the value is first set) and Q2 A (an expired audit record may be written again; documented), presentation P480-C1. Decided by Copilot under the standing instruction (https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685), posted from the account of marvinbuss in https://github.com/PerfectThymeTech/allegro/pull/482#issuecomment-8144974552; not personal decisions of his
+- 2026-12-28 — disabled increment: the independent security and privacy reviews of the switch, its access and its expiry are deferred to issue 273, which also tracks the activation. Rationale: off by default and in every environment, reversible while off. Planned proof: plan comparisons without the value and with false, and a test that no environment file sets it. Owner: the maintainer; the reviewers aren't named yet. Due before the value is first set anywhere
+- 2026-12-28 — clarify passed after 1 round(s); fresh scan found no remaining questions

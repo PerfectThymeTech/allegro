@@ -12,7 +12,7 @@
 
 ## Requirement Completeness
 
-- [ ] No open decisions remain (Q1 and Q2 wait for an answer)
+- [x] No open decisions remain
 - [x] Requirements are testable and unambiguous
 - [x] Success criteria are measurable and technology-agnostic
 - [x] Acceptance scenarios and edge cases are defined
