@@ -18,7 +18,7 @@ judges at the start.
 | running | finished, failed or cancelled. Waiting again only if nobody has spoken yet |
 | finished, failed, cancelled | none |
 
-Integrity: calls are behind all text items, at most 20 in a run, and at most one of a run is running. Positions stay without gaps. A message is written only while the call is running, so nothing follows an ending. A run on a draft names the copy in both permits. Judging and the summary use one function for whether a judge fits, so a result and its count can't disagree.
+Integrity: calls are behind all text items, at most 20 in a run, and at most one of a run is running. Positions stay without gaps. Before each part is stored, the call checks that its item is still running. Only a part that is written in the same moment as the end can follow it, and judges never read it. A run on a draft names the copy in both permits. Judging and the summary use one function for whether a judge fits, so a result and its count can't disagree.
 
 Transition: nothing is migrated. Stored runs stay valid and unchanged, because a missing `channel` means text. An older image can't read a run with a call or a result with `no_trace`, as described under *Recovery* in the [plan](plan.md). Everything else stays readable.
 

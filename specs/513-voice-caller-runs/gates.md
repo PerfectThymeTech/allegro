@@ -6,8 +6,8 @@ clarify: passed
 clarify_rounds: 1
 plan: done
 tasks: done
-analyze: pending
-analyze_passes: 0
+analyze: in-progress
+analyze_passes: 1
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -49,3 +49,11 @@ as a person's answer or approval.
 - 2026-12-28 — clarify passed after 1 round(s); fresh scan found no remaining questions
 - 2026-12-28 — plan created or updated
 - 2026-12-28 — tasks created or updated
+- 2026-12-28 — analyze pass 1 at commit:7bd03ae2de1d2def04b5b1120c96a476bc581ace: the implementing agent read all artifacts, and an independent review agent read the design against the code. 8 findings: F1 HIGH judges that read the trace can't score a call; F2 CRITICAL the plan doesn't say who reviews security and privacy before the approval (principle X); F3 LOW two edge cases have no test; F4 MEDIUM two seconds for cancelling leave no time for a slow read; F5 MEDIUM a new instance fails the call of the old one, which must notice; F6 MEDIUM two instances can hold four conversations for a moment; F7 MEDIUM the judged transcript would lose parts of a call; F8 LOW a part could be stored after the end. The review agent rated F4 to F7 HIGH and F8 MEDIUM; the implementing agent rates them lower, because the runtime refuses a second call by its name and the others are missing details of the design
+- 2026-12-28 — agent decision Q6 (F3, LOW): T001 also tests another live version and a changed caller during a run — both are edge cases of the spec
+- 2026-12-28 — agent decision Q7 (F4, MEDIUM): a call of a run checks for its end every half second, with half a second per read — with 0.8 seconds for closing it stays within two seconds
+- 2026-12-28 — agent decision Q8 (F5, MEDIUM): a call ends when its stored item isn't running any more, and T001 starts a second instance during a call — the old instance must not go on with a call that already counts as an error
+- 2026-12-28 — agent decision Q9 (F7, MEDIUM): judges get every part by turn and start time, also turns without an answer, except the caller's last words — a judge must read what was said
+- 2026-12-28 — agent decision Q10 (F8, LOW): a call checks its item before each part is stored — nothing follows an ending that was seen, and judges never read such a call
+- 2026-12-28 — plan and tasks changed with Q6 to Q10: tasks and later gates reopened; the spec is unchanged
+- 2026-12-28 — tasks updated: T001 and T002 have the tests of Q6 to Q10; still three tasks

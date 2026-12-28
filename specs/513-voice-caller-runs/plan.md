@@ -91,8 +91,11 @@ The queue still has one worker for each of the three places. These rules are new
    text conversation of the run can take a place from a waiting call.
 3. After each call, both places are given back and the queue is woken. If the runtime was full, both
    are also given back for the pause.
-4. The stored run is checked too: no call is taken while another one of the run is running. So the rule
-   also holds with two instances during a deployment.
+4. The stored run is checked too: no call is taken while another one of the run is running. During a
+   deployment, the new instance fails the running call of the old one at its start, as for text today.
+   The old instance sees within a second that its item isn't running any more and ends the call. Until
+   then the runtime refuses another one, because the caller's side always has the same name, and the
+   next call waits.
 
 ### Endings of a call
 
@@ -105,13 +108,23 @@ The queue still has one worker for each of the three places. These rules are new
 | The app stops | failed as interrupted at the next start |
 | **Cancel run**, or another version goes live | cancelled |
 
-The one-second check of `VoiceCall` reads the stored run, so a cancel from any instance is seen within a
-second. Closing takes at most 0.8 seconds. The same check runs while the connections open. Text
-conversations still end after their current turn.
+A call of a run has its own check in `caller_calls.py`, from the opening of the connections to the end.
+Every half second it reads the stored run, for at most half a second, and ends the call when the run
+is cancelled or the item isn't running any more. Closing takes at most 0.8 seconds, so a call ends
+within two seconds from any instance. A read that takes longer is repeated. While the storage doesn't
+answer at all, nobody can cancel either, and the call ends with the first answer. Text conversations
+still end after their current turn.
+
+Before each part is stored, the call checks that its item is still running, so nothing more is written
+once an ending was seen. A part that is written in the same moment as the end can stay. Judges never
+read it, because they only read finished conversations.
 
 ### Judges and results
 
-- The transcript goes to the judges in the order in which the sides started to speak.
+- The transcript goes to the judges by turn, as the runtime expects it, and within a turn by start time.
+  A caller can have several parts in one turn, and they are joined. A turn that Allegro didn't answer
+  stays, with an empty answer. Only the caller's last words without an answer are left out, as in a text
+  conversation. Today's code would keep the last part of a turn only and drop every turn without an answer.
 - `misfit` learns whether a conversation was spoken. A judge for voice or both channels fits a call, and
   one for text doesn't. Judging and the summary ask the same function, so they always agree.
 - **A judge that reads the trace** can't score a call: the runtime stores the handovers and tool calls

@@ -9,7 +9,7 @@ Checked in the code on 2026-12-28.
 | Calls are items behind all text items of the run | The queue takes the first waiting item, so the order follows from the position | A second queue for calls |
 | One worker makes all calls and keeps its place while it waits | Three workers with one place each would block each other, and a place that was given back could go to a text conversation | Taking two places at once and giving up otherwise: a call could wait for ever |
 | A call waits until every text conversation has begun, not only been taken | A conversation is put back when the runtime is full. It would then start after the call | Looking only at waiting items |
-| Cancel is read from the stored run every second | It works from every instance, as **End call** does | Only a signal inside one instance |
+| Cancel is read from the stored run every half second, for at most half a second | It works from every instance, and with 0.8 seconds for closing a call ends within two seconds | Only a signal inside one instance |
 | Both permits of a call on a draft name the copy | The runtime gives the caller the first voice that the named version doesn't use | Naming it only for Allegro's side: the caller could get the draft's own voice |
 | `channel` on the item, only for calls | The same field as for a try. Runs stored before keep their exact form | Reading the caller's version for each row |
 | "Not applicable" for judges that read the trace | See the first finding | An error for each call, or storing the trace of calls in the runtime |
