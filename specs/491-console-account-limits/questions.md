@@ -2,7 +2,7 @@
 feature: 491-console-account-limits
 gate: analyze
 round: 3
-status: open
+status: answered
 ---
 
 # Approval of the changed plan
@@ -32,3 +32,9 @@ Why it matters:
 | A | Approve the plan as Standard |
 | B | Treat it as Enhanced: a domain owner reviews the access first, then the approval |
 | C | Request changes: describe them |
+
+**Answer:** A, in [this comment](https://github.com/PerfectThymeTech/allegro/pull/493#issuecomment-8161764191). The plan is
+approved with the spec and tasks unchanged and stays Standard: merging grants nothing, and the access comes from Azure by
+hand, needs its own approval for each use, belongs to a named person and has an end date. Decided by Copilot under the
+[standing instruction](https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685), posted from the account of
+marvinbuss, and not a personal decision of his. It doesn't cover merging.

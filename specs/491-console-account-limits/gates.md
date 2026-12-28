@@ -1,7 +1,7 @@
 ---
 feature: 491-console-account-limits
 issue: 491
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 1
 plan: done
@@ -9,8 +9,8 @@ tasks: done
 analyze: passed
 analyze_passes: 4
 accepted_risks: 0
-approval: pending
-approved_by:
+approval: approved
+approved_by: marvinbuss
 implement: pending
 converge: pending
 converge_passes: 1
@@ -75,3 +75,4 @@ as a person's answer or approval.
 - 2026-12-28 — analyze pass 3 on the plan before its commit: 1 finding. A5 (LOW): the threats in plan.md didn't say that the read access covers all of evaluation-records, not only the query. Fixed with one row, no choice to make
 - 2026-12-28 — analyze passed after 4 pass(es) at f3d411f, no accepted risk; waiting for approval
 - 2026-12-28 — approval requested as Q7 for the plan at f3d411f, because comment 8160019021 decides the access and asks for the correction, but doesn't approve the changed plan. The question also asks whether it stays Standard
+- 2026-12-28 — approved: Q7 A for the plan at f3d411f, with the spec and tasks unchanged (https://github.com/PerfectThymeTech/allegro/pull/493#issuecomment-8161764191). It stays Standard, because merging grants nothing and the access comes from Azure by hand, needs its own approval for each use, belongs to a named person and has an end date. Decided by Copilot under the standing instruction (https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685), posted from the account of marvinbuss, not a personal decision of his. It does not cover merging
