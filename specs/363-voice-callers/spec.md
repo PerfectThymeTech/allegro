@@ -51,6 +51,7 @@ Q1 to Q3 were decided by Copilot, in the maintainer's local Allegro Project, und
 - Q: What if Allegro asks the caller to wait? → A: The caller stays silent, and that isn't a turn. After 15 seconds of silence it decides again (agent decision Q6).
 - Q: How does the page show a call that the runtime ends because both sides are silent? → A: As "Ended by Allegro", because Allegro says goodbye (agent decision Q7).
 - Q: Which voice does the caller get? → A: The first generated voice that the live version doesn't use, so that a listener can tell the two sides apart (agent decision Q8).
+- Q: Are the words with which the caller reaches its goal or gives up spoken? → A: Yes. The caller says them, and then the call ends without an answer. They don't count as a turn, as in #156 (agent decision Q9).
 
 ## User Scenarios & Testing *(mandatory)*
 

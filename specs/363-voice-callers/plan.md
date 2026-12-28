@@ -1,0 +1,171 @@
+# Implementation Plan: Console v2 · Simulated callers: voice callers
+
+**Branch**: `copilot/voice-callers-console-v2` | **Date**: 2026-12-28 | **Spec**: [spec.md](spec.md)
+
+## Summary
+
+A voice call is a try as in #156 whose two sides speak. The management app holds two connections to
+the runtime: the existing voice path for Allegro, and a new one that speaks as the caller. It passes
+the sound on in real time, decides when the caller speaks, measures the times, keeps the parts and
+lets people listen. Start, storage, endings and the panel of #156 are extended, not copied.
+See [decisions](research.md), [data](data-model.md), [the contract](contracts/caller-voice.md) and
+[checks](quickstart.md).
+
+Evidence: {"track": "high-risk", "reason": "intentChanged, interaction, interface, data, security, privacy", "required": ["spec", "ledger", "scope", "expected outcome", "visual decision", "acceptance scenarios", "plan", "rationale", "checks", "research", "data model", "quickstart", "flow", "layout", "reading order", "accessible use", "contract", "compatibility", "integrity", "transition", "impact", "rollout", "success and failure checks", "recovery", "diagram", "diagram index", "tasks", "current scope"]}
+
+Rationale: Enhanced (high-risk in the harness), because a new path speaks with a caller's instructions, and live sound goes to a browser. No role, grant, setting, dependency, model deployment or Terraform is added. It is reversible: nothing uses it until #273 switches the evaluation setting on.
+
+Checks: the targeted tests in [quickstart.md](quickstart.md) for endings, interruptions, a full runtime, no recordings, roles and logs with a stand-in for the voice model, then `ci.py check`, one browser journey and the required CI jobs.
+
+Impact: on merge, the runtime has one more path, which refuses everyone, because nobody signs a permit for it. Once switched on, a call takes two of the runtime's five conversations and one of the engine's three places for up to 10 minutes.
+
+Rollout: deploy the runtime first, then the management app. #273 switches the setting on after the reviews below. With an older runtime a voice call is refused at the start.
+
+Success and failure checks: tests prove that without the setting no call can start and no permit is signed; that each permit works only on its own path; that no recording is requested, also with active storage; and that today's permits, tries and voice tests keep their exact form.
+
+Recovery: remove the setting and restore the reviewed fingerprint from before. Stored calls stay unused. A call that runs while the app stops ends as Error at the next start and isn't repeated; the runtime frees both conversations by itself.
+
+## Technical Context
+
+Python 3.15, FastAPI, Pydantic, Reflex and `websockets`, all in use already. Tests use pytest,
+in-memory containers, a stand-in for the voice and text model, a fake clock and Playwright.
+
+## Constitution Check
+
+Checked before and after design; no violation.
+
+- **I, IV, VIII**: existing apps, containers and model deployments. No Terraform and no new service.
+- **II**: the server checks the role before each start, end and read and while someone listens. The
+  new path needs the app's sign-in and a permit bound to this caller. Logs hold no content.
+- **III**: the documents and the diagram change with the code.
+- **VI**: calls, minutes, turns, model requests, listeners, buffers and waits have fixed limits.
+- **VII**: one log line per call, with codes, counts and durations only.
+- **IX**: tests come first in each task, for what can break.
+- **X**: Enhanced, with the disabled-increment exception under *Risks and deferred reviews*.
+- **XI**: the clarify answers name who decided them. Implementation waits for approval.
+- **XVI**: the voice start, frames, places, storage and playback are reused. Nothing is built for
+  noise, many callers, scores or playing a call again.
+- **XVII**: native controls, words instead of color alone, checked with axe and the keyboard.
+- **XVIII**: no agent changes. The spoken caller is new model behavior, so #273 tries it on the real
+  models before switching on and links the results.
+
+## Design
+
+### The caller's voice (runtime)
+
+`WS /v1/evaluation/caller-voice` starts a normal voice conversation with `ConversationRuntime.start`,
+so admission, limits and cleanup are the existing ones. It differs in three points: the voice model
+gets fixed rules with the caller's language and mood instead of those of the agents, there is no
+greeting and no agent work, and no conversation record or recording is made.
+
+- **Words and voice**: the text model writes what the caller says, with the rules of #156 in a spoken
+  form. The voice model speaks these words, as it already does for the agents' answers. So turns,
+  goals and interruptions can be counted.
+- **One turn**: the app sends what Allegro has said since the last turn and whether the caller is
+  interrupting. The answer is `go_on`, `goal_reached`, `gave_up` or `wait`, and for a free-text
+  setting whether the caller interrupts the next answer. Then the sound follows.
+- **One call at a time**: the caller's side always has the same technical name, and the runtime
+  allows one conversation for each name. So the limit also holds with two instances of the app.
+- **Model requests**: one at a time, apart from the two places for judges and text callers, and at
+  most 200 in a call.
+
+### The call (management app)
+
+`services/voice_conversation.py` holds one call. It knows neither page nor storage, like
+`caller_conversation.py`.
+
+1. Open the caller's side, then Allegro's side. If one is refused, close the other: the start is
+   refused as in #156.
+2. A clock with steps of 20 ms plays each side's sound to the other one, and silence otherwise. It
+   counts samples, so a slow moment of the app doesn't change the measured times.
+3. A side is speaking while its played sound isn't silent. After one second of silence its part is
+   finished and is stored with its words, start and stop (Q5). Words are kept with the sound they
+   came with, so words that weren't played are dropped.
+4. When Allegro has finished, the caller takes its turn. On `wait` it asks again after Allegro's
+   next part or 15 seconds of silence (Q6).
+5. End as in #156: the caller's goal or giving up after its last words (Q9), the limits, the Goodbye
+   agent's finished part, another live version, **End call**, or an error of either side. The first
+   ending wins, both connections are closed, and nothing is stored afterwards.
+
+| The runtime ends Allegro's side for | Ending |
+| --- | --- |
+| Silence, or a goodbye of its own | Ended by Allegro (Q7) |
+| Its limit of time | Limit of minutes |
+| Anything else, or a lost connection | Error |
+
+### Interruptions
+
+Allegro's answer is all that it says between two turns of the caller. The greeting is the first one.
+
+| Setting | The caller interrupts |
+| --- | --- |
+| None | never |
+| Once, during amounts | once: in the first answer after the greeting with a digit in its words, at the latest in the third |
+| Often | every second answer |
+| Any other text | when the model said so in the turn before |
+
+For an interruption the app asks for the words once Allegro has spoken for 1.5 seconds, or at the
+number, and plays them at once. If Allegro has finished by then, the caller simply speaks, and the
+next answer is tried (Q4). How Allegro reacts is its own behavior and isn't changed.
+
+### Listen in
+
+`WS /v1/console/caller-calls/{number}/audio` sends the mixed sound of both sides in steps of 20 ms
+and takes nothing. It has the sign-in and origin checks of the voice test, and checks the role at the
+start and every 5 seconds. Each listener has a buffer of one second; if the browser is slower, the
+oldest sound is dropped. At most five people listen to a call. Nothing a listener does reaches the
+call.
+
+## Page
+
+Flow: Open Simulated callers → choose a voice caller → **Try one call** → "Starting" → the parts appear one after the other, **Listen in** can be switched on and off → the caller, a limit, Allegro or **End call** ends it → the result stays as the last conversation.
+
+Layout: The panel of #156. For a voice call, **Listen in** is in the row of the button, the note "Only the transcript is kept" is under it, and **End call** replaces **End conversation**. At 320 px the switch goes below the button.
+
+Reading order: As in #156, with **Listen in** and the note after the button and before the result and the messages.
+
+Accessible use: **Listen in** is a native switch whose label says on or off in words. That the sound stopped or the browser blocks it is an alert beside it. While someone listens, new messages aren't announced, so a screen reader doesn't talk over the call. Testers get the switch, but no start or end button.
+
+Diagram: One Mermaid flow for a voice call: panel, call engine, the two connections, the two voice sessions with the text model, stored parts with times, and listeners. It shows that nothing goes to the recording service.
+
+Diagram index: The flow goes under "Evaluation Module" in `docs/architecture.md`, next to the flow of a try, and `docs/conversation-endpoints.md` and `docs/management-frontend.md` link to it. The repository has no separate index for product diagrams.
+
+## Risks and deferred reviews
+
+| Risk | Answer |
+| --- | --- |
+| The voice model changes the caller's words or accent | The transcript shows what was really said. #273 checks it on the real model first |
+| Allegro's words talk the caller into another role | They are data, the caller has no tools, and the app counts turns and minutes |
+| Someone else uses the path to make speech | Sign-in of the management app and a permit for one start with exactly this caller |
+| A listener keeps hearing after losing the role | The role is checked every 5 seconds |
+| A call slows down people | It takes two of five conversations, for at most 10 minutes, one call at a time |
+| After **End call**, the runtime cleans up for up to 10 seconds | The call is over within two seconds. A new one can be refused in that time |
+| Cost: two voice sessions for up to 10 minutes and at most 200 short text requests | Only an editor starts a call, and nothing repeats |
+
+**Deferral, asked with the approval**: the independent security review of the new path, its permit and
+Listen in, and the independent privacy review of the stored calls, both to #273, which @marvinbuss
+owns. Until both are recorded there, nobody sets `CALLER_EVALUATION_STORAGE` in an environment.
+Reviews of the pull request aren't deferred.
+
+**Why it is inactive everywhere**: without the setting no call can start and no permit is signed. The
+new paths refuse every request before they open a voice session or send sound.
+
+## Project Structure
+
+```text
+code/backend/src/caller_runtime/
+├── api/caller_voice.py             new: the path
+├── domain/caller_voice.py          new: messages, spoken rules, check of the answer
+├── domain/conversation.py          the permit
+└── composition.py, metrics.py
+code/contracts/permit_vector.py     signed examples
+code/management/management_app/
+├── adapters/caller_voice_client.py new: the two connections
+├── services/voice_conversation.py  new: clock, parts, turns, interruptions
+├── services/caller_tries.py, composition.py
+├── api/caller_audio.py             new: Listen in
+├── models/evaluation_runs.py, models/test_session.py
+├── state/caller_try.py
+└── components/caller_try.py, components/caller_listen_js.py (new)
+docs/architecture.md, conversation-endpoints.md, management-frontend.md, testing.md
+```

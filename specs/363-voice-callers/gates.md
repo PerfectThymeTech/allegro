@@ -4,8 +4,8 @@ issue: 363
 awaiting: agent
 clarify: passed
 clarify_rounds: 1
-plan: pending
-tasks: pending
+plan: done
+tasks: done
 analyze: pending
 analyze_passes: 0
 accepted_risks: 0
@@ -52,3 +52,5 @@ as a person's answer or approval.
 - 2026-12-28 — agent decision Q7: the runtime's limit for silence shows as Ended by Allegro — Allegro says goodbye, and #156's endings stay the same
 - 2026-12-28 — agent decision Q8: the caller gets the first generated voice that the live version doesn't use — a listener can tell the sides apart, and no field is added
 - 2026-12-28 — clarify pass 2: fresh scan of scope, users, data, flow, limits, failures, roles, privacy and terms found nothing left to ask
+- 2026-12-28 — agent decision Q9: the words with which the caller reaches its goal or gives up are spoken, then the call ends without an answer, and they aren't a turn — same as #156, and a listener hears why it ended. Spec changed, clarify reopened
+- 2026-12-28 — clarify pass 3: fresh scan after Q9 found nothing left to ask

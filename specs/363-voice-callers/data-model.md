@@ -1,0 +1,24 @@
+# Data Model: Console v2 · Simulated callers: voice callers
+
+A voice call is stored as a try of #156: the same container, IDs, states, endings and rules. Only
+these optional fields are new.
+
+| Record | New field | Meaning |
+| --- | --- | --- |
+| Item of a try | `channel` | `voice` for a call. Missing for text |
+| Message | `startedAt`, `stoppedAt` | when its speaker started and stopped to speak, in UTC with milliseconds. Both or neither. Missing for text |
+
+A message of a call is one part. It is stored once, when it is finished, and `at` equals `startedAt`.
+`position` counts finished parts, so the page sorts a call by `startedAt`. `turn` is 0 for the
+greeting. A part of the caller that starts before the agent's part stops is an interruption.
+
+Integrity: `stoppedAt` is after `startedAt`. A message is written in one batch with its run, only while the run is active, so nothing follows an ending. A part that the end cuts isn't stored (Q5). The app counts turns: each time the caller speaks is one, except its last words (Q9).
+
+Transition: nothing is migrated. Stored tries stay valid and unchanged, because missing fields mean text. An older app can't read a voice call. No environment has the evaluation setting, so none has stored calls.
+
+## Kept and deleted
+
+The transcript and the times are kept without an expiry, as for tries; #273 sets one. The sound is
+never stored: it is only in memory, at most one second for each side and listener. The runtime keeps
+its own record of Allegro's side with the origin `simulated_caller`, as for every voice conversation,
+and none of the caller's side. Audit records hold the run, the caller's version, who and when.
