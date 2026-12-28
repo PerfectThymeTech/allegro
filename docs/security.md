@@ -528,8 +528,9 @@ applies to the disposable test host and to a live console with
 [`CALLER_DRAFT_STORAGE`](configuration-guide.md#draft-storage), which no
 environment sets before the reviews in
 [#298](https://github.com/PerfectThymeTech/allegro/issues/298). It binds
-environment, tenant and actor on the server. Every request and socket event requires a current authorized
-editor session; writes also require same-origin and CSRF checks. Role loss
+environment, tenant and actor on the server. Every request and socket event for a draft requires a
+current authorized editor session; writes also require same-origin and CSRF checks. In a live console,
+testers use their pages as without drafts and get nothing from one. Role loss
 revokes access without deleting work: at once in the test host, and in the live
 console when the sign-in ends, as for all its other rights. Draft revocation is local to
 the environment whose authority denied the owner: it ends the owner's current

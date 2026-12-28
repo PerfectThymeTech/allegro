@@ -1050,20 +1050,19 @@ reads: nothing on the page publishes, restores or changes a revision.
 - **Compare revisions** shows the changes between any two revisions in the list, from **From** to
   **To**. **Close** returns to the selected revision.
 
-To go back to earlier values, enter them in the draft and publish a new revision. Only the
-disposable host can [load an earlier revision](#personal-drafts-in-the-disposable-host) into a
-draft for you.
+To go back to earlier values, enter them and publish a new revision. Where
+[drafts](#draft-storage) are on, you can
+[load an earlier revision](#personal-drafts-in-the-disposable-host) into your draft instead.
 
 ## Personal drafts in the disposable host
 
-Only the [synthetic Console v2 tests](../specs/129-per-user-drafts/quickstart.md)
-use this flow. Shipped editors still publish separately as described above.
-Neither selecting the v2 shell nor setting an environment variable enables it.
+The [synthetic Console v2 tests](../specs/129-per-user-drafts/quickstart.md) and a live
+v2 console with [drafts](#draft-storage) on use this flow. No environment has drafts on yet:
+everywhere else, editors publish each change directly as described above.
 
 1. In Agent Studio or Channels, choose **Save draft**. The first accepted save
    pins the live base. Later saves replace only the edited section. Sign in as
-   the same editor in the same environment to resume from either page while
-   the fixture exists. Unsaved typing does not follow you. Every editor of the
+   the same editor in the same environment to resume from either page. Unsaved typing does not follow you. Every editor of the
    environment can read your saved draft, including its prompts, but only you
    can change, discard, replace or publish it. Your sign-in name is stored with
    the draft, shown to those editors and deleted with the draft. Each change of

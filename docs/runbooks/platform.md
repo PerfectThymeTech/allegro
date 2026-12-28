@@ -96,6 +96,8 @@ console with tests, and one replica of it.
 | Item | Deleted |
 | --- | --- |
 | Draft, with its content and its editor's sign-in name | 30 days after its last change, or when it is published or discarded |
+| Marker of an editor's last write (`draft-owner-v1-`), without content | 30 days and 15 minutes after that write |
+| Marker of the live version (`draft-publication-v1`), without content | Never |
 | Record of a save, discard or publish, without content | With its audit record (`CALLER_AUDIT_RETENTION_SECONDS`) |
 | Frozen copy for a test | After the test, at the latest after 15 minutes; for a run after one day |
 
