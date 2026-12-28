@@ -6,6 +6,8 @@ Everything runs locally with a stand-in for the runtime. No Azure access is need
 cd code/management
 uv run --locked pytest tests/unit/test_caller_background.py tests/unit/test_voice_conversation.py \
   tests/integration/test_voice_calls.py tests/contract/test_caller_audio.py tests/browser/test_callers.py
+cd ../backend
+uv run --locked pytest tests/unit/test_conversation.py -k refreshes_idle
 cd ../..
 uv run --project code/tools --locked python code/tools/scripts/ci.py check
 ```
@@ -17,7 +19,8 @@ uv run --project code/tools --locked python code/tools/scripts/ci.py check
 | "Quiet" and "Street, loud" send the caller's voice byte for byte | FR-004, FR-007, SC-003 |
 | The same call with and without noise has the same parts, times, turns, interruptions and ending | FR-006, SC-004 |
 | During the last words Allegro gets only the noise, and a listener hears both | FR-005 |
-| A noisy call ends for silence and at the limit of minutes like a quiet one | FR-011, SC-006 |
+| A noisy call ends like a quiet one when the runtime ends it for silence, and at the limit of minutes | FR-011, SC-006 |
+| In the runtime, only written words of the caller restart the clock for silence, not sound (existing test) | FR-011 |
 | A fresh run of the script gives the three files in the repository | FR-008 |
 | Known test sound is in no log, trace or audit record | FR-009, SC-005 |
 | The field's line of help is visible and read with the field | FR-007 |
