@@ -15,16 +15,16 @@ Today an editor has to test both and compare by hand.
 ```sdd-scope
 {
   "repair": false,
-  "expected": "On the Quality page, each failed conversation of a draft says whether it is new in the draft, also fails live or wasn't compared, new failures come first, the live version's pass rate is shown beside the draft's, and the dialog of a failed conversation shows what was expected and links to its dataset or caller",
+  "expected": "On the Quality page, each failed conversation of a draft says whether it is new in the draft, also fails live or wasn't compared, new failures come first, the live version's pass rate is shown beside the draft's, an editor with a draft can choose whether the page shows and runs the draft or the live version, and the dialog of a failed conversation shows what was expected and links to its dataset or caller",
   "source": null,
   "impact": {
     "internalOnly": {"value": "no", "fact": "Editors see new labels, another order and a second pass rate on the Quality page"},
     "intentChanged": {"value": "yes", "fact": "The page shows the result of one run today; now it also compares it with a run of the live version"},
-    "interaction": {"value": "yes", "fact": "Adds a label to each failed conversation, a sentence about the comparison, and the expected outcome with a link to the dialog"},
+    "interaction": {"value": "yes", "fact": "Adds the choice between draft and live version, a label to each failed conversation, a sentence about the comparison, and the expected outcome with a link to the dialog"},
     "interface": {"value": "no", "fact": "No route, setting or request between services changes"},
     "data": {"value": "no", "fact": "The comparison is worked out from two stored runs, and nothing new is stored"},
-    "access": {"value": "no", "fact": "Editors and testers may already read every run of the live version, and drafts stay with their owner"},
-    "security": {"value": "no", "fact": "No new input, permission or trust boundary; both runs are read through the existing checks"},
+    "access": {"value": "no", "fact": "Editors may already run everything on the live version when they have no draft, and editors and testers may already read those runs; now a draft no longer hides that choice. No role gets more, and drafts stay with their owner"},
+    "security": {"value": "no", "fact": "The only new input is the wish for the draft or the live version; the server finds the target itself and checks role and target at the start as today"},
     "privacy": {"value": "no", "fact": "Shows only stored results and dataset content that the same people can open today, and logs none of it"},
     "breaking": {"value": "no", "fact": "Stored runs keep their form, and without a run of the live version the list stays as it is"},
     "destructive": {"value": "no", "fact": "The comparison only reads"},
@@ -33,9 +33,9 @@ Today an editor has to test both and compare by hand.
 }
 ```
 
-Acceptance scenarios: new cases for new, old and not compared failures, their order, the live pass rate, a missing live run, the live version itself, and the dialog for a case and a caller, listed under the user stories below.
+Acceptance scenarios: new cases for new, old and not compared failures, their order, the live pass rate, a missing live run, the live version itself, and the choice between draft and live version, and the dialog for a case and a caller, listed under the user stories below.
 
-Visual decision: today's list and dialog stay. Each row of a draft's failed conversations gets one small label: "New in your draft" stands out, "Not compared" and "Also fails live" are neutral. The live version's pass rate and the time of its test are next to the draft's numbers at the top. Without a run to compare with, one sentence above the list replaces the labels. In the dialog, the expected outcome and the link are above the conversation. On a narrow screen the label moves below the name. The table in the issue's image shows only the idea.
+Visual decision: today's list and dialog stay. An editor with a draft gets the same choice as in **Run this case**, "Draft R14" or "Live R13", above the run button. Each row of a draft's failed conversations gets one small label: "New in your draft" stands out, "Not compared" and "Also fails live" are neutral. The live version's pass rate and the time of its test are next to the draft's numbers at the top. Without a run to compare with, one sentence above the list replaces the labels. In the dialog, the expected outcome and the link are above the conversation. On a narrow screen the label moves below the name. The table in the issue's image shows only the idea.
 
 Diagram decision: not required
 
@@ -43,7 +43,15 @@ The page reads one more stored run through the path that the existing diagrams s
 
 ## Clarifications
 
-Round 1 is open in [questions.md](questions.md).
+### Session 2026-12-28
+
+Copilot decided the answer to Q1 in the maintainer's local Allegro Project, under his
+[standing instruction](https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685). His account
+posted it in [this comment](https://github.com/PerfectThymeTech/allegro/pull/475#issuecomment-8137325301). It isn't a
+personal decision of the maintainer.
+
+- Q: How does an editor who has a draft test the live version, so that there is something to compare with? → A: The Quality page gets the same choice as **Run this case**, "Draft R14" or "Live R13". It decides whose result the page shows and what the button runs. The page starts with the draft each time it opens. Without a draft there is no choice. (Q1, FR-007, FR-008)
+- Q: Does the sentence about the comparison also show when no conversation failed? → A: No. It belongs to the list of failures, and without a failure there is nothing to compare. (agent decision Q2)
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -64,7 +72,7 @@ An editor changes a prompt, runs everything and sees first what fails now and pa
 
 ### User Story 2 - Get the comparison (Priority: P2)
 
-An editor whose live version wasn't tested yet learns how to get the comparison.
+An editor whose live version wasn't tested yet learns how to get the comparison, and gets it on the same page.
 
 **Why this priority**: After each publication there is a new live version without a run, so the comparison starts empty.
 
@@ -73,8 +81,9 @@ An editor whose live version wasn't tested yet learns how to get the comparison.
 **Acceptance Scenarios**:
 
 1. **Given** no finished run of the current live version, **When** the editor opens the page, **Then** the list is as today, without labels, and one sentence says to choose the live version and run everything once.
-2. **Given** a run of the live version has finished since, **When** the editor sees the draft's result again, **Then** it is compared.
-3. **Given** the page shows the live version itself, **When** an editor or a tester reads it, **Then** nothing is compared, and there is no such sentence.
+2. **Given** an editor with a draft, **When** they choose the live version, **Then** the page shows its result and the button runs everything on it.
+3. **Given** that run has finished, **When** the editor chooses the draft again, **Then** its result is compared.
+4. **Given** the page shows the live version itself, **When** an editor or a tester reads it, **Then** nothing is compared, and there is no such sentence.
 
 ### User Story 3 - Understand one failure (Priority: P2)
 
@@ -98,6 +107,10 @@ An editor opens a failed conversation and sees what was expected and where the c
 - The live run can't be read: the page works as without a live run.
 - Another version goes live: only runs of the new version count from then on.
 - The draft has changed since its run: the labels stay, and the page says as today that the result is of an earlier state of the draft.
+- The draft is gone while the page is open: the page shows the live version without a choice, as today.
+- The draft or the live version changes between the choice and the start: nothing starts, and the page shows what is there now, as today.
+- The answer for the earlier choice arrives late: it is never shown under the other name.
+- A run goes on: there is nothing to choose until it has ended.
 - The two runs hold different cases: each pass rate covers its own run.
 - The dataset has changed since the run: the dialog shows what was expected in the tested version.
 
@@ -112,9 +125,9 @@ An editor opens a failed conversation and sees what was expected and where the c
 - **FR-003 Label**: Each failed conversation of the draft has exactly one label. It depends on the judge that the row names, in the same version: "New in your draft" if that judge passed the same conversation in the live run, "Also fails live" if it failed it there, and "Not compared" in every other case, including an error.
 - **FR-004 Order**: New failures come first, then those not compared, then those that also fail live. Within each group today's order stays. The short list and **Show all** follow this order.
 - **FR-005 Live numbers**: With both runs, the numbers at the top also show the pass rate of the live version, counted by the same rules, and when it was tested.
-- **FR-006 No live run**: Without a finished run that can be read, the list has no labels and keeps today's order. One sentence says how to get the comparison.
+- **FR-006 No live run**: Without a finished run that can be read, the list has no labels and keeps today's order. If a conversation failed, one sentence says how to get the comparison: choose the live version and run everything once.
 - **FR-007 Live version**: When the page shows the live version, nothing is compared.
-- **FR-008 Testing the live version**: The sentence of FR-006 names a way that an editor with a draft really has. [NEEDS CLARIFICATION: today the page always uses the draft while there is one, so the live version can't be chosen; see Q1]
+- **FR-008 Choice**: An editor with a draft chooses between it and the live version. The choice decides whose result the page shows and what the button runs. It is the control of **Run this case**, starts with the draft each time the page opens, and isn't there without a draft or for a tester. The server checks the chosen target at the start as today.
 
 **Dialog**
 
@@ -124,7 +137,7 @@ An editor opens a failed conversation and sees what was expected and where the c
 
 **Operation**
 
-- **FR-012 Reading**: The live run is read once for each result that the page shows, not again on every update. If that fails, the rest of the page still works.
+- **FR-012 Reading**: The live run is read once for each pair of the shown result and the live version, not again on every update. It is read again only while there is no finished run or while that run is still being scored. If reading fails, the rest of the page still works.
 - **FR-013 Availability**: All of this exists only in v2 and only with the evaluation setting. It adds no route or setting and stores nothing.
 - **FR-014 No content in logs**: Logs, traces and audit records hold no conversation text, expected outcomes or reasons.
 - **FR-015 Accessibility**: Everything works with the keyboard, in both themes and at 320 px. The labels are text and never rely on color alone.
@@ -138,7 +151,8 @@ An editor opens a failed conversation and sees what was expected and where the c
 - **SC-002**: In every tested combination of the two results, each failed conversation has the one label that FR-003 names.
 - **SC-003**: No tested error, missing score or other version is shown as "New in your draft" or "Also fails live".
 - **SC-004**: Without a live run, or when it can't be read, the list is exactly today's list plus one sentence.
-- **SC-005**: One journey with the keyboard alone reads the labels, opens a failure and reaches its link, in both themes.
+- **SC-005**: One journey with the keyboard alone uses the choice, reads the labels, opens a failure and reaches its link, in both themes.
+- **SC-006**: An editor with a draft gets from the sentence to a compared result without leaving the page.
 
 ## Assumptions
 

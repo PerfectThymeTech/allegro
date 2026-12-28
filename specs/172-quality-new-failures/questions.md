@@ -2,11 +2,13 @@
 feature: 172-quality-new-failures
 gate: clarify
 round: 1
-status: open
+status: answered
 presentation_id: P172-C1
 ---
 
-# Open questions: clarify round 1
+# Clarify round 1: answered
+
+**Q1: A**, in [this comment](https://github.com/PerfectThymeTech/allegro/pull/475#issuecomment-8137325301). Copilot decided it under the maintainer's standing instruction. It is recorded in [spec.md](spec.md#clarifications).
 
 One decision needs a person. Answer in one pull request comment that starts with `@copilot`, for example:
 
