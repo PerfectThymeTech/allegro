@@ -1648,8 +1648,6 @@ receive('text.formatted', {messageId: 'formatted', tree: {type: 'root', children
         {type: 'a', href: 'https://example.com/a', children: ['safe']},
         {type: 'a', href: 'javascript:alert(1)', children: ['script']},
         {type: 'a', href: 'http://example.com/', children: ['plain']},
-        {type: 'img', src: 'https://example.com/i.png', alt: 'chart'},
-        {type: 'img', src: 'data:image/png;base64,AAAA', alt: 'inline'},
         {type: 'code', children: ['<b>x</b>']}, {type: 'br'}]}]}});
 const row = messages.children[0];
 check(row !== plain && row.tag === 'div' && row.dataset.formatted === 'true', 'not_replaced');
@@ -1658,16 +1656,12 @@ const [, heading, list, paragraph] = row.children;
 check(heading.tag === 'h2' && heading.children[0].textContent === 'Plan', 'heading');
 check(list.children[0].children[0].tag === 'strong' && list.style.listStyleType === 'disc',
     'list');
-const [safe, script, http, image, inline, code, line] = paragraph.children;
+const [safe, script, http, code, line] = paragraph.children;
 check(safe.tag === 'a' && safe.href === 'https://example.com/a' && safe.target === '_blank' &&
     safe.rel === 'noopener noreferrer' && safe.referrerPolicy === 'no-referrer', 'safe_link');
 check(script.tag === 'span' && !('href' in script) &&
     script.children[0].textContent === 'script', 'script_link');
 check(http.tag === 'span' && !('href' in http), 'http_link');
-check(image.tag === 'img' && image.src === 'https://example.com/i.png' && image.alt === 'chart' &&
-    image.referrerPolicy === 'no-referrer' && image.loading === 'lazy' &&
-    image.style.maxWidth === '100%', 'image');
-check(inline.tag === 'span' && inline.textContent === 'inline', 'inline_image');
 check(code.children[0].textContent === '<b>x</b>' && line.tag === 'br', 'code');
 for (const [id, tree] of [
     ['unknown-tag', {type: 'root', children: [{type: 'script', children: ['x']}]}],

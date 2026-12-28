@@ -53,23 +53,38 @@ def test_markdown_becomes_the_allowlisted_tree():
         "pre",
         "hr",
         "a",
-        "img",
     }
     encoded = json.dumps(tree)
     assert '"href": "https://example.com/docs"' in encoded
-    assert '"src": "https://example.com/logo.png"' in encoded and '"alt": "Logo"' in encoded
     # Tight list items hold their text directly, without a paragraph.
     first_list = next(node for node in tree["children"] if node["type"] == "ul")
     assert first_list["children"][0] == {"type": "li", "children": ["First item"]}
 
 
-def test_only_href_src_and_alt_attributes_are_produced():
+@pytest.mark.parametrize(
+    ("markdown", "href", "text"),
+    [
+        ("![Logo](https://a.example/i.png)", "https://a.example/i.png", "Logo"),
+        ("![](https://a.example/i.png)", "https://a.example/i.png", "https://a.example/i.png"),
+        ("![ ](https://a.example/i.png)", "https://a.example/i.png", "https://a.example/i.png"),
+        ("[![Logo](https://a.example/i.png)](https://b.example)", "https://b.example", "Logo"),
+        ("[**![](/i.png)**](https://b.example)", "https://b.example", "https://b.example"),
+        ("[See ![Logo](/i.png)](https://b.example)", "https://b.example", "See Logo"),
+        ("[](https://b.example)", "https://b.example", ""),
+    ],
+)
+def test_an_image_becomes_a_link(markdown, href, text):
+    link = {"type": "a", "href": href, "children": [text]}
+    assert to_tree(markdown) == {"type": "root", "children": [{"type": "p", "children": [link]}]}
+
+
+def test_href_is_the_only_attribute():
     tree = to_tree("[a](https://example.com) ![b](https://example.com/b.png)")
 
     def walk(node):
         if isinstance(node, str):
             return
-        assert set(node) <= {"type", "children", "href", "src", "alt"}
+        assert set(node) <= {"type", "children", "href"}
         for child in node.get("children", []):
             walk(child)
 

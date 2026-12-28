@@ -80,6 +80,24 @@ In the legacy shell:
 - Below 768 px the sidebar collapses behind a **Menu** button. Every interactive element has a
   visible focus outline: 2 px `--focus`, 2 px offset, 6 px radius.
 
+## Browser protections
+
+These apply to both consoles, without a setting (feature 486):
+
+- **Frames:** no page can show the console in a frame. `create_app_from_environment` puts
+  `FrameProtection` (`management_app/frame_protection.py`) around the whole app, so pages, exported
+  files, API answers, errors and redirects all carry the headers. Don't set them on single routes.
+  A route may send its own content security policy; the browser applies both. A local start without
+  this entry point, such as `reflex run`, sends no such headers.
+- **Images in replies:** the Test page shows an image as a link with its description, or with its
+  address if there is none, and loads nothing until the person opens it. `services/formatted_text.py`
+  makes the link, and `format()` in `components/live_audio_js.py` has no image element. This replaces
+  the https images that FR-011 of `specs/006-modality-aware-agents` allows.
+- **Errors from the browser:** `create_app` gives Reflex its own `frontend_exception_handler`. An
+  error that a page reports leaves one
+  [`browser_error_reported`](runbooks/monitoring.md#frontend-and-status-events) in the log, without
+  any text from the browser. While you develop, read the error in the browser's console.
+
 ## Console v2 candidate
 
 `management_app/page_registry.py` defines the pages once. Each entry binds existing content
