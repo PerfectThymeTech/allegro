@@ -32,9 +32,13 @@ def lab(request, draft_access, capability_graph, validator, signing_key):
     from management_app.services.test_revisions import NamedRevisions, RevisionChoices
 
     access, env = draft_access, draft_access.authority
+    # Other suites give options of the host instead of a store, and then use the one in memory.
+    options = request.param if isinstance(request.param, dict) else {}
     if request.param == "container":
         env.container = live_partition(env)
-    app, sink, harness = draft_host(access, capability_graph, validator, expect_pending=False)
+    app, sink, harness = draft_host(
+        access, capability_graph, validator, expect_pending=False, **options
+    )
     store = GuardedConfigurationRepository(env.container, validator)
     copies = DraftCopies(access, DraftRepository(store, env.clock, 3600, 86400))
     telemetry = Telemetry("management", "local")
