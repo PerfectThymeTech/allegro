@@ -563,21 +563,27 @@ a page failed, but not why: reproduce the error and read the browser's own conso
 ### Personal draft isolation
 
 The [private draft contract](../specs/129-per-user-drafts/contracts/drafts.md)
-exists only in a disposable test host. It binds environment, tenant and actor
-on the server. Every request and socket event requires a current authorized
-editor session; writes also require same-origin and CSRF checks. Role loss
-revokes access immediately without deleting work. Draft revocation is local to
+applies to the disposable test host and to a live console with
+[`CALLER_DRAFT_STORAGE`](configuration-guide.md#draft-storage), which no
+environment sets before the reviews in
+[#298](https://github.com/PerfectThymeTech/allegro/issues/298). It binds
+environment, tenant and actor on the server. Every request and socket event for a draft requires a
+current authorized editor session; writes also require same-origin and CSRF checks. In a live console,
+testers use their pages as without drafts and get nothing from one. Role loss
+revokes access without deleting work: at once in the test host, and in the live
+console when the sign-in ends, as for all its other rights. Draft revocation is local to
 the environment whose authority denied the owner: it ends the owner's current
 sessions and sockets there, and a later regrant requires a fresh session, but
 it leaves the owner's sessions for other environments intact. Sign-out and
 actor-wide revocation stay global.
 
-Every editor of the host can read every open draft in its environment and
+Every editor can read every open draft in its environment and
 tenant, including unpublished prompts, and sees the author's sign-in name
 ([decision](../specs/154-release-draft-review/spec.md#replaced-rules)). Testers,
 the runtime and anyone without an editor session cannot. The name is stored
 with the draft and deleted with it; it never enters receipts, audit records or
-logs. Overlap checks return only intersections with the draft's changed
+logs. A draft is deleted when its lifetime ends, counted from the last change of its
+content. The server refuses it from that moment, also if the store still returns it. Overlap checks return only intersections with the draft's changed
 targets, never who else changed them.
 
 The main threat is that reading turns into changing. The
@@ -661,7 +667,7 @@ approved it for the synthetic host only, together with the
 
 Committed receipts can outlive their owner's access, so the disposable host
 also delivers them itself (FR-009). One recovery task per fixture runs a pass at
-start and then every 300 seconds. Only `compose_synthetic_drafts` builds it, over
+start and then every 300 seconds. There, `compose_synthetic_drafts` builds it, over
 a `SyntheticPartition` and an audit sink marked disposable, and it is returned
 unstarted. Before mounting any route, the builder requires the host's draft
 authority, the partition and the audit sink to carry the same fixture-owned
@@ -670,8 +676,12 @@ the draft access. A lookalike binding with the same reference, an unbound
 component or one from another host is refused, so one host's authority can
 never be composed with another host's partition or sink. The builder also
 refuses an app that already serves `/v2/configuration`, anything at or
-beneath `/draft/v1`, or a mount that covers that namespace. The live
-composition never imports the task, and the browser host never starts it.
+beneath `/draft/v1`, or a mount that covers that namespace. The
+browser host never starts it.
+
+The live console builds the same task with `compose_live_drafts`, over a
+`DraftPartition` and the real audit container, and only while drafts are on. It
+starts and stops with the app. Without the setting it isn't imported.
 
 - **Identity binding.** The task takes the environment and tenant that the
   host's draft access binds at build time. Each attempt rereads the receipt and
@@ -735,14 +745,29 @@ verify accessibility against WCAG 2.2 AA and measure representative read and
 count latency against the proposed 300 ms p95 target. Separate environment
 authorization is required; this change grants no live access or rollout.
 
+The live console can [store drafts](architecture.md#drafts-in-the-live-console) since #481. The
+[full comparison](../specs/481-live-console-drafts/research.md#open-points-of-298) separates what is
+implemented from the independent decisions due before first activation or any affected live operation,
+whichever comes first, and the checks due before exposure.
+
+| Due | What to decide or measure |
+| --- | --- |
+| Security review | A removed role counts until the sign-in ends. The runtime gets a frozen copy of the draft for a test |
+| Privacy review | Drafts stay for 30 days after the last change and up to 7 more in backups. Every editor reads colleagues' drafts, with the name |
+| Security and privacy reviews (#166) | Record independent decisions against the exact revision for the release note (kept with the revision and readable by every editor) and for publishing from the card |
+| Platform review | Cost and capacity. The recovery logs fixed codes, but no alert uses them |
+| First environment | Reads and counts against the 300 ms p95 target, and accessibility against WCAG 2.2 AA |
+| Maintainer | The approval of the exact release and environment |
+
 ### Tests of a draft or an earlier revision
 
 Test Lab can run one test session on the editor's own draft or on an earlier revision (see
 [Test of a draft](architecture.md#test-of-a-draft)). Both need Console v2, and so does the endpoint that
 gives the runtime their content. In `int`, tests of an earlier revision are on with Console v2 since
 2026-12-28, for the maintainer with made-up data; their independent review in
-[#299](https://github.com/PerfectThymeTech/allegro/issues/299) is still open. Drafts stay off until the
-review in [#298](https://github.com/PerfectThymeTech/allegro/issues/298) is done.
+[#299](https://github.com/PerfectThymeTech/allegro/issues/299) is still open. Drafts also need their
+[own setting](configuration-guide.md#draft-storage) and stay off until the review in
+[#298](https://github.com/PerfectThymeTech/allegro/issues/298) is done.
 
 | Threat | Control |
 | --- | --- |

@@ -1,7 +1,8 @@
-"""Read every editor's drafts of one disposable host. Nothing here writes.
+"""Read every editor's drafts of one environment. Nothing here writes.
 
 Unlike `DraftRepository.load`, an expired draft is left for its owner or for storage expiry to
-remove. The scans suit only the disposable in-memory partition: a live store needs a query.
+remove. The disposable partition gives all its items, so its scan has a limit here; the live
+partition answers with queries that have their own.
 """
 
 from collections.abc import Iterable, Iterator
@@ -57,18 +58,21 @@ class DraftReader:
     def expired(self, stored: StoredDraft) -> bool:
         return stored.expires.timestamp() <= self._repository.clock()
 
-    def is_open(self, stored: StoredDraft) -> bool:
+    def _rows(self, rows: Iterable[Document]) -> Iterable[Document]:
+        return _bounded_scan(rows) if self._repository.writer.container.scans else rows
+
+    async def is_open(self, stored: StoredDraft) -> bool:
         """Whether a draft read earlier still exists: not published, discarded or expired since."""
-        item = self._repository.writer.container.items.get(stored.id)
+        item = await self._repository.writer._read(stored.id)
         return (
             item is not None and item.get("draftId") == stored.draftId and not self.expired(stored)
         )
 
-    def drafts(self, scope: DraftScope) -> list[StoredDraft]:
+    async def drafts(self, scope: DraftScope) -> list[StoredDraft]:
         """The unexpired drafts of the caller's environment and tenant: own first, then newest."""
         group, own = namespace(scope), owner_key(scope)
         found = []
-        for item in _bounded_scan(self._repository.writer.container.items.values()):
+        for item in self._rows(await self._repository.writer.container.draft_rows(group)):
             if item.get("kind") != "draft-v1" or item.get("namespace") != group:
                 continue
             try:
@@ -85,7 +89,8 @@ class DraftReader:
 
     async def read(self, scope: DraftScope, draft_id: str) -> OpenDraft | None:
         live, _ = await self._repository.writer.observe()
-        stored = next((item for item in self.drafts(scope) if item.draftId == draft_id), None)
+        drafts = await self.drafts(scope)
+        stored = next((item for item in drafts if item.draftId == draft_id), None)
         if stored is None:
             return None
         try:
@@ -94,14 +99,21 @@ class DraftReader:
             raise RuntimeError("invalid_draft") from None
         return OpenDraft(stored, live, base, graph)
 
-    def overlaps(self, stored: StoredDraft) -> list[str]:
-        return self._repository.overlapping(stored.owner, stored.namespace, stored.stamps.keys())
+    async def overlaps(self, stored: StoredDraft) -> list[str]:
+        return await self._repository.overlapping(
+            stored.owner, stored.namespace, stored.stamps.keys()
+        )
 
-    def _commands(self, scope: DraftScope, draft_id: str) -> list[StoredCommand]:
+    async def _commands(
+        self, scope: DraftScope, draft_id: str, *, ended_only: bool = False
+    ) -> list[StoredCommand]:
         """The draft's unexpired command records, newest first."""
         found = []
-        for key, item in _bounded_scan(self._repository.writer.container.items.items()):
-            if not key.startswith(COMMAND_PREFIX) or item.get("draftId") != draft_id:
+        rows = await self._repository.writer.container.receipt_rows(draft_id, ended_only=ended_only)
+        for item in self._rows(rows):
+            if not item["id"].startswith(COMMAND_PREFIX) or item.get("draftId") != draft_id:
+                continue
+            if ended_only and item.get("ended") is not True:
                 continue
             try:
                 stored = StoredCommand.model_validate_json(encoded(item))
@@ -112,17 +124,14 @@ class DraftReader:
                 found.append(stored)
         now = self._repository.clock()
         found = [item for item in found if item.receipt.audit_deadline.timestamp() > now]
-        # The store keeps the order of writing, which decides between equal times.
-        return sorted(reversed(found), key=lambda item: item.receipt.timestamp, reverse=True)
+        return sorted(found, key=lambda item: item.receipt.timestamp, reverse=True)
 
-    def history(self, scope: DraftScope, draft_id: str) -> list[DraftReceipt]:
-        return [stored.receipt for stored in self._commands(scope, draft_id)]
+    async def history(self, scope: DraftScope, draft_id: str) -> list[DraftReceipt]:
+        return [stored.receipt for stored in await self._commands(scope, draft_id)]
 
     async def outcome(self, scope: DraftScope, draft_id: str) -> Document:
         """How a draft that isn't open any more ended, and as which revision it was published."""
-        for stored in self._commands(scope, draft_id):
-            if not stored.ended:
-                continue
+        for stored in await self._commands(scope, draft_id, ended_only=True):
             if stored.receipt.action != "draft.publish":
                 return {"state": "discarded"}
             answer: Document = {"state": "published"}
