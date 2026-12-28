@@ -7,7 +7,7 @@ clarify_rounds: 1
 plan: done
 tasks: done
 analyze: in-progress
-analyze_passes: 2
+analyze_passes: 3
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -76,3 +76,6 @@ as a person's answer or approval.
 - 2026-12-28 — clarify rescanned after Q13: nothing open
 - 2026-12-28 — plan updated and checked against the spec: Q13 to Q17 included, constitution check unchanged
 - 2026-12-28 — tasks updated: still five, same order; Q13 to Q17 added
+- 2026-12-28 — analyze pass 3 at a6e61b0, with a second read-only review: the six fixes of pass 2 hold; 1 new finding, I4 MEDIUM, a consequence of the extra second of Q17 for one existing test and the order of the tasks
+- 2026-12-28 — agent decision Q18 (I4, MEDIUM): T001 instead of T002 brings the extra second, and names what the test of the exact deadline expects on the new partition — the shared test would fail otherwise
+- 2026-12-28 — tasks updated: still five, same order; Q18 added
