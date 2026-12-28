@@ -115,7 +115,7 @@ def test_container_mount_is_bound_to_the_prepared_tree(
     monkeypatch.setattr(start, "WEB", tmp_path)
     compiled(tmp_path, LEGACY)
     selected = []
-    monkeypatch.setattr(start, "prepare_frontend", selected.append)
+    monkeypatch.setattr(start, "prepare_frontend", lambda registry, **_: selected.append(registry))
     monkeypatch.setattr(start, "apply", lambda: 0)
     monkeypatch.setattr(start.os, "execv", lambda *_: None)
     start.main()

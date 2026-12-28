@@ -170,7 +170,7 @@ def create_app_from_environment() -> ASGIApp:
     from management_app.start import require_frontend
 
     settings = Settings()
-    require_frontend(settings.release_registry())
+    require_frontend(settings.release_registry(), drafts=settings.draft_storage == "enabled")
     if settings.mode != "live":
         return FrameProtection(app())
     from granian.utils.proxies import wrap_asgi_with_proxy_headers
@@ -186,13 +186,13 @@ def create_app_from_environment() -> ASGIApp:
     )
 
 
-def export_app(*, registry: Registry = RELEASE) -> rx.App:
+def export_app(*, registry: Registry = RELEASE, drafts: bool = False) -> rx.App:
     """The frontend export registers every page through a build-only stub (research R-12)."""
     # The live console also registers these states, and the version of a page covers all of them.
     import management_app.live  # noqa: F401
     from management_app.frontend_export import export_editor
 
-    return create_app(editor=export_editor(), registry=registry)
+    return create_app(editor=export_editor(drafts=drafts), registry=registry)
 
 
 match os.environ.get("CALLER_FRONTEND_EXPORT"):
@@ -200,5 +200,7 @@ match os.environ.get("CALLER_FRONTEND_EXPORT"):
         app = export_app()
     case "v2":
         app = export_app(registry=V2)
+    case "v2-drafts":
+        app = export_app(registry=V2, drafts=True)
     case _:
         app = create_app()
