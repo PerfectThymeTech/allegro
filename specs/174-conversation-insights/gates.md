@@ -11,7 +11,7 @@ analyze_passes: 2
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: in-progress
+implement: done
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -66,3 +66,5 @@ as a person's answer or approval.
 - 2026-12-28 — T002 done: 135 unit tests of the three named files and all 15 browser tests of the Conversations page passed, ci.py check passed. A computed link had broken the start of the application in the tests; the link is now literal with the quoted agent ID. Commit 9d1f83f (T001) lacks its Refs line, because two commits ran at the same time
 - 2026-12-28 — scope before T003: issue 174, the approved design at b9582c6 and the diff agree; documents and proof only, no new impact
 - 2026-12-28 — T003 done: documents written and compared with the code. All five quickstart steps passed in the test host, by the browser tests in both themes with the keyboard and at 320 px, and by looking at the screenshots. The two screenshots of the card go to the pull request; the maintainer needs none at 320 px (comment 8163253985)
+- 2026-12-28 — scope of the finished work: issue 174, its links, the approved design at b9582c6 and the full diff against main agree; no obligation was lost and no new impact was found
+- 2026-12-28 — implementation complete

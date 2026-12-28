@@ -520,7 +520,7 @@ def _insights() -> Any:
                 ),
             ),
             title="Insights",
-            subtext="Last 7 days",
+            right=rx.el.span("Last 7 days", font_size=var("fs-12"), color=var("fg-subtle")),
         ),
         id=INSIGHTS,
         aria_label="Insights",
