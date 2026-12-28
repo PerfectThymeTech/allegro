@@ -1,7 +1,7 @@
 ---
 feature: 521-play-delete-recording
 issue: 521
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 1
 plan: done
@@ -9,8 +9,8 @@ tasks: done
 analyze: passed
 analyze_passes: 3
 accepted_risks: 0
-approval: pending
-approved_by:
+approval: approved
+approved_by: marvinbuss
 implement: pending
 converge: pending
 converge_passes: 0
@@ -65,3 +65,5 @@ as a person's answer or approval.
 - 2026-12-28 — plan sentence corrected; the three tasks still match and stay unchanged
 - 2026-12-28 — analyze passed after 3 pass(es); waiting for approval
 - 2026-12-28 — approval question Q11 posted for the design at e96bbf4
+- 2026-12-28 — Q11: A, spec, plan and tasks at e96bbf4 approved with the agent decisions Q4 to Q10 in https://github.com/PerfectThymeTech/allegro/pull/523#issuecomment-8168013601: decided by Copilot under the standing instruction https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685, posted from the account of marvinbuss as principle XI allows since version 8.1.0, not a personal decision of his. Merging is not covered
+- 2026-12-28 — scope compared before T001: issue 521, the approved design at e96bbf4 and the diff agree; the design is unchanged since the approval; main has nothing new
