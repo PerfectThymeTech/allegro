@@ -2,13 +2,18 @@
 feature: 180-wcag-22-aa-check
 gate: clarify
 round: 1
-status: open
+status: answered
 presentation_id: P180-C1
 ---
 
 # Open questions: clarify round 1
 
 Presentation ID: **P180-C1**
+
+**Answered** on 2026-12-28 in [one comment](https://github.com/PerfectThymeTech/allegro/pull/509#issuecomment-8162999294).
+Copilot decided the answers under @marvinbuss's
+[standing instruction](https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685)
+and posted them from his account. They aren't personal decisions by him.
 
 Five decisions need a person before I can plan. Answer them in one comment on the pull request. To accept
 all recommendations: `@copilot P180-C1 Q1: A, Q2: A, Q3: A, Q4: A, Q5: A`
@@ -34,6 +39,8 @@ Why it matters: Today a card moves only by dragging, not with clicks and not wit
 | C | Leave it as a named exception in the test, and open a separate issue. The criterion stays unmet until then |
 | Short | Provide a different short answer (5 words or fewer) |
 
+**Answer:** [A](https://github.com/PerfectThymeTech/allegro/pull/509#issuecomment-8162999294). One step is one distance of the canvas grid. This is the third task.
+
 Depends on: nothing. Covers: FR-003, SC-003 in the [spec](https://github.com/PerfectThymeTech/allegro/blob/1b6dad5e91bce2b6db16804fb19d3fb91fdb0e83/specs/180-wcag-22-aa-check/spec.md#functional-requirements).
 
 Scope: Cards on the Agent Studio canvas in v2; the legacy page stays. Premises: Measured on 28 December: arrow keys don't move a card; Positions are personal and stay in the browser; WCAG 2.5.7 asks for a way with single clicks, so the keyboard alone wouldn't be enough. Consequences: A and B need a third task beside the one or two that the issue plans; C needs none.
@@ -52,6 +59,8 @@ Why it matters: The minimap moves the view with a click, but it is hidden when t
 | B | Add four buttons to the canvas toolbar that move the view |
 | C | Nothing: Fit to screen, then zooming in again, is enough |
 | Short | Provide a different short answer (5 words or fewer) |
+
+**Answer:** [A](https://github.com/PerfectThymeTech/allegro/pull/509#issuecomment-8162999294).
 
 Depends on: nothing. Covers: FR-003, SC-003 in the [spec](https://github.com/PerfectThymeTech/allegro/blob/1b6dad5e91bce2b6db16804fb19d3fb91fdb0e83/specs/180-wcag-22-aa-check/spec.md#functional-requirements).
 
@@ -72,6 +81,8 @@ Why it matters: Everything on the canvas shrinks with the zoom. The page opened 
 | C | No: the page opens at 100 percent, so that only a part of a larger configuration is visible |
 | Short | Provide a different short answer (5 words or fewer) |
 
+**Answer:** [A](https://github.com/PerfectThymeTech/allegro/pull/509#issuecomment-8162999294). The reason is an exception in the test.
+
 Depends on: nothing. Covers: FR-002, FR-005, SC-002 in the [spec](https://github.com/PerfectThymeTech/allegro/blob/1b6dad5e91bce2b6db16804fb19d3fb91fdb0e83/specs/180-wcag-22-aa-check/spec.md#functional-requirements).
 
 Scope: Cards, their buttons and their connection points on the canvas. Premises: At 100 percent the button on a card is exactly 24 x 24 px; The connection points are 10 px, and the dialog for a new connection does the same, so A names them as an exception too. Consequences: Decides whether the size rule holds for the canvas at every zoom or at 100 percent.
@@ -90,6 +101,8 @@ Why it matters: The issue rules such tests out, but your later comment asks for 
 | B | After the merge, in a separate issue. This pull request then doesn't cover that comment |
 | C | Not at all: an automated check that the name changes and the focus stays is enough |
 | Short | Provide a different short answer (5 words or fewer) |
+
+**Answer:** [B](https://github.com/PerfectThymeTech/allegro/pull/509#issuecomment-8162999294), but as an open point of [#297](https://github.com/PerfectThymeTech/allegro/issues/297), not a separate issue. One automatic check here shows that the theme button's name changes and the focus stays.
 
 Depends on: nothing. Covers: FR-008, SC-007 in the [spec](https://github.com/PerfectThymeTech/allegro/blob/1b6dad5e91bce2b6db16804fb19d3fb91fdb0e83/specs/180-wcag-22-aa-check/spec.md#functional-requirements).
 
@@ -110,6 +123,8 @@ Why it matters: The issue says that a menu or a dialog must not cover the focus,
 | C | Also each page's own menus and dialogs |
 | Short | Provide a different short answer (5 words or fewer) |
 
+**Answer:** [A](https://github.com/PerfectThymeTech/allegro/pull/509#issuecomment-8162999294).
+
 Depends on: nothing. Covers: FR-001, FR-002, FR-004 in the [spec](https://github.com/PerfectThymeTech/allegro/blob/1b6dad5e91bce2b6db16804fb19d3fb91fdb0e83/specs/180-wcag-22-aa-check/spec.md#functional-requirements).
 
 Scope: The one browser check of all pages. Premises: Measured on 28 December in the light theme: on the ten pages as loaded, Tab reached no control that was completely covered; The session warning is fixed at the bottom right, so it can cover controls. Consequences: Decides what the check proves and how long it runs.
@@ -120,7 +135,7 @@ None.
 
 ## Settled
 
-None.
+Q1 to Q5, as answered above.
 
 <!-- Frozen record of this presentation; don't edit. -->
 

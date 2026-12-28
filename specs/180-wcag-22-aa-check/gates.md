@@ -1,9 +1,9 @@
 ---
 feature: 180-wcag-22-aa-check
 issue: 180
-awaiting: human
+awaiting: agent
 clarify: in-progress
-clarify_rounds: 0
+clarify_rounds: 1
 plan: pending
 tasks: pending
 analyze: pending
@@ -46,3 +46,4 @@ as a person's answer or approval.
 - 2026-12-28 — agent decision (visual): keep the look; only size, distance and scroll margin change in shared parts — the issue allows nothing else, and Q1 asks about the one possible new control
 - 2026-12-28 — clarify scan 1: measured the ten pages as loaded at 1440 and 320 px in the light theme; no focused control completely covered, small controls close to others only on the Studio canvas
 - 2026-12-28 — clarify round 1: 5 question(s) posted
+- 2026-12-28 — clarify round 1: 5 answered (Q1 A, Q2 A, Q3 A, Q4 B as an open point of #297, Q5 A), 0 deferred; source: PR #509 comment 8162999294, posted from marvinbuss's account, decided by Copilot under the standing instruction on #176
