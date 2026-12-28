@@ -1,7 +1,7 @@
 ---
 feature: 385-unsaved-change-question
 issue: 385
-awaiting: agent
+awaiting: human
 clarify: in-progress
 clarify_rounds: 0
 plan: pending
@@ -43,3 +43,4 @@ as a person's answer or approval.
 ## History
 
 - 2026-12-28 — agent decision (visual): no visible change, existing questions reused — the issue notes ask for no new question, text or look
+- 2026-12-28 — clarify round 1: 3 question(s) posted
