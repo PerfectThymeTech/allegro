@@ -23,7 +23,7 @@ Evidence: {"track":"standard","reason":"No proven internal repair","required":["
 Python 3.15, Reflex 0.11, FastAPI and Granian in `code/management`; pytest and
 Docker in `code/tools`. No new dependency, setting, stored field, page, event or
 log entry. Language, framework, hosting and storage stay as they are. The third
-set of pages adds about 7 MB to an image of 210 MB.
+set of pages takes 8 MB in an image of about 210 MB.
 
 Drafts need the setting and the guard of
 [#483](https://github.com/PerfectThymeTech/allegro/pull/483), which isn't on `main`

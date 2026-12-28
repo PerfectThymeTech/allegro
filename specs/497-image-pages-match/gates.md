@@ -7,7 +7,7 @@ clarify_rounds: 0
 plan: done
 tasks: done
 analyze: in-progress
-analyze_passes: 0
+analyze_passes: 1
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -48,3 +48,8 @@ as a person's answer or approval.
 - 2026-12-28 — plan created: both causes confirmed on the real image, and both corrections and the pages with drafts tried outside the repository, the drafts on the queued commit of #483
 - 2026-12-28 — tasks created: 2 tasks, the failing test first
 - 2026-12-28 — analyze started
+- 2026-12-28 — analyze pass 1 on 93d1b6f: 4 findings, F1 and C1 MEDIUM, I1 and I2 LOW, none higher
+- 2026-12-28 — agent decision Q1 (F1, MEDIUM): the drafts cases get their own commit and a new failing run before their fix — the evidence gate compares the whole test file of the failing and the passing run
+- 2026-12-28 — agent decision Q2 (C1, MEDIUM; I2, LOW): T002 also runs the composition and connection tests, all from code/management — editor_asgi changes, and the plan had two ways to run the tests
+- 2026-12-28 — agent decision Q3 (I1, LOW): the plan names 8 MB for the third set, as measured — the plan and the research had different sizes
+- 2026-12-28 — tasks updated after analyze pass 1

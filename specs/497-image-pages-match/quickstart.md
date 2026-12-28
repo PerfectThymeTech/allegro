@@ -21,7 +21,7 @@ containers have no network and use synthetic data.
 3. The tests of the start, the guard and the factory, from `code/management`:
 
    ```bash
-   uv run --locked python -m pytest -q tests/unit/test_start.py tests/unit/test_security.py tests/contract/test_entrypoint.py
+   uv run --locked python -m pytest -q tests/unit/test_start.py tests/unit/test_security.py tests/contract/test_entrypoint.py tests/integration/test_management_composition.py tests/integration/test_console_protections.py
    ```
 
 4. The repository check:
