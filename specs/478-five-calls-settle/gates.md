@@ -1,9 +1,9 @@
 ---
 feature: 478-five-calls-settle
 issue: 478
-awaiting: human
-clarify: pending
-clarify_rounds: 0
+awaiting: agent
+clarify: passed
+clarify_rounds: 1
 plan: pending
 tasks: pending
 analyze: pending
@@ -46,3 +46,7 @@ as a person's answer or approval.
 - 2026-12-28 — tries needed in step for five calls: 5 for settle, fence and heartbeat; release writes twice, so with 8 one of five fails and with 10 all succeed; reserve not probed
 - 2026-12-28 — failed run 52235843761: not the retry limit. The calls of that test share one event loop and its store never yields; 0 version conflicts measured. A fifth settlement 0.25 s late gives the same result (four stopped, fifth cleanup_pending in about 1 ms); 0.18 s late passes. Why it was late in CI is not proven
 - 2026-12-28 — clarify round 1 published as P478C1: Q1 failed load test, Q2 number of tries
+- 2026-12-28 — clarify round 1 answered in https://github.com/PerfectThymeTech/allegro/pull/479#issuecomment-8144975670 (Q1: B, Q2: A). Decided by Copilot in the maintainer's local Allegro Project under the standing instruction https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685, posted from @marvinbuss's account; not personal decisions of his
+- 2026-12-28 — measured in a scratch copy, five calls in step in every round: with 4 tries one reservation and one settlement of five fail; with 8 one release of five fails; with 9 and 10 every change succeeds
+- 2026-12-28 — scope reassessed after the answers: the load test correction is added to the spec and sdd-scope; no other impact changes; nothing was approved before
+- 2026-12-28 — clarify scan after round 1: no remaining questions

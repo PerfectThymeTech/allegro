@@ -2,16 +2,14 @@
 feature: 478-five-calls-settle
 gate: clarify
 round: 1
-status: open
+status: answered
 presentation_id: P478C1
 ---
 
 # Two decisions for @marvinbuss
 
 The notes on the issue say that everything is decided. The reproduction showed
-two things they didn't know, so nothing is implemented yet. Answer in one
-comment on the pull request, for example: `@copilot P478C1 Q1: A, Q2: A`.
-Questions you leave out stay open.
+two things they didn't know. Both are answered, see *Settled*.
 
 **What was found**
 
@@ -72,7 +70,15 @@ None.
 
 ## Settled
 
-None.
+Answered in one [comment](https://github.com/PerfectThymeTech/allegro/pull/479#issuecomment-8144975670)
+on 2026-12-28. Copilot decided both under @marvinbuss's
+[standing instruction](https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685)
+and posted them from his account. They aren't personal decisions of his.
+
+- Q1: B. The load test is corrected here: it waits until all five requests are
+  settled, and still fails if one never is. Covers: FR-004, SC-002.
+- Q2: A. 10 tries for all five loops, through one constant with the reason next
+  to it. Covers: FR-001, SC-001.
 
 ## Presentation record
 
