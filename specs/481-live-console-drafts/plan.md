@@ -12,7 +12,7 @@ Evidence: {"track": "high-risk", "reason": "intentChanged, interaction, interfac
 
 Rationale: Enhanced (high-risk in the harness), because unpublished content and names are stored durably, the server decides who may change them, and publishing goes through a new writer. It adds no container, role, account, dependency or page. It is off by default, and removing the setting ends it.
 
-Checks: the existing draft tests on both partitions, and new tests only for what the real container does differently, all listed in [quickstart.md](quickstart.md); then `ci.py check`, `terraform test`, one keyboard journey through the live composition and the required CI jobs.
+Checks: the existing draft tests on both partitions, and new tests only for what the real container does differently, all listed in [quickstart.md](quickstart.md); then `ci.py check`, `terraform test`, one keyboard journey in the browser with the live builder and partition, and the required CI jobs.
 
 Impact: on merge nothing changes for anyone, because no environment has the setting. The disposable test host changes in two points: the lifetime counts from the last change, and the history names who published a draft.
 
@@ -151,7 +151,7 @@ Layout: No change. The pages show what they already show in the test host.
 
 Reading order: No change. The order of the finished pages stays, and no element is added.
 
-Accessible use: No new control or text. The journey goes through the live composition with the keyboard alone and checks the pages with axe in both themes.
+Accessible use: No new control or text. The journey runs with the keyboard alone, with the live builder and partition behind the pages, and checks them with axe in both themes.
 
 Diagram: The flow above, from the people over the draft service and the guarded writer to the two groups of items in one partition. It shows why a publish can be one transaction, which writers stay as they are, and what the runtime reads.
 

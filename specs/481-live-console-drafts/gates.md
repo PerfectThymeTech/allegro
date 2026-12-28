@@ -4,8 +4,8 @@ issue: 481
 awaiting: agent
 clarify: passed
 clarify_rounds: 1
-plan: pending
-tasks: pending
+plan: done
+tasks: done
 analyze: pending
 analyze_passes: 0
 accepted_risks: 0
@@ -50,3 +50,5 @@ as a person's answer or approval.
 - 2026-12-28 — clarify passed after 1 round(s); fresh scan found no remaining questions
 - 2026-12-28 — clarify reopened: the entity Draft record named a wrong lifetime; corrected to what the test host does (kept as long as its audit record). No requirement or answer changes
 - 2026-12-28 — clarify scan of the corrected spec: no open or ambiguous point; answers Q1 to Q4 still apply
+- 2026-12-28 — plan created or updated
+- 2026-12-28 — tasks created or updated

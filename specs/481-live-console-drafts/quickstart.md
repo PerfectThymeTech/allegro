@@ -20,7 +20,7 @@ uv run --project code/tools --locked python code/tools/scripts/ci.py check
 | Expect | Proves |
 | --- | --- |
 | The existing draft tests pass with the memory partition and with `DraftPartition` | FR-004, FR-008, FR-009, SC-005, SC-006 |
-| A fresh partition, key and repository on the same container find the draft; a page from before stays valid; a waiting receipt is delivered | FR-005, FR-011, SC-002 |
+| The real live composition is started again on the same container: a fresh partition, key and repository find the draft; a page from before stays valid; a waiting receipt is delivered | FR-005, FR-011, SC-002 |
 | A stop before the batch, after it and with a lost answer leaves a whole state for save, discard and publish | FR-005, FR-007, SC-002 |
 | A draft is there one second before 30 days from its last change and gone after them, also if the store still returns it; a change on day 29 renews it, opening doesn't | FR-006, SC-004 |
 | Two consoles on one container: one of two writes succeeds, for a save, a publish and a publish against a direct request | FR-007, FR-008, SC-003 |
@@ -36,11 +36,13 @@ uv run --project code/tools --locked python code/tools/scripts/ci.py check
 
 ## The keyboard journey
 
-`tests/browser/test_live_drafts.py` runs the live composition with the setting and does this with the keyboard
-alone, in both themes, with axe on each page (FR-003, FR-004, SC-001):
+`tests/browser/test_live_drafts.py` does this with the keyboard alone, in both themes, with axe on each page
+(FR-003, FR-004, SC-001). It uses the existing browser host, with the live builder, the live guard and
+`DraftPartition` instead of those of the test host. The host has its own sign-in and keeps its store in the
+process, so the integration tests prove the real composition and the restart.
 
 1. An editor changes a prompt and saves it as a draft. The live version stays.
-2. The console restarts. The editor signs in and finds the draft.
+2. They leave, sign in again and find the draft.
 3. They test it in Test Lab, run Quality on it and publish it with a note. The new version is live, the
    draft is gone, and the history names them.
 
