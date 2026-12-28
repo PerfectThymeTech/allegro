@@ -1,54 +1,36 @@
 ---
 feature: 486-console-protections
-gate: clarify
-round: 1
-status: answered
-presentation_id: P486-1
+gate: analyze
+round: 2
+status: open
 ---
 
-# Open questions: clarify round 1
+# Implementation approval
 
-The one question of this round is answered.
+The analysis found three small gaps in the tasks and the quickstart. They are fixed, and a second look found nothing left.
+Answer in one pull request comment, for example `@copilot Q4: A`. The answered first round is in
+[`458915e`](https://github.com/PerfectThymeTech/allegro/blob/458915ea20139ce35f03bcc14ed8daced12251f9/specs/486-console-protections/questions.md).
 
-## Ready
+## Q4: Implementation approval
 
-## Q1: Image inside a link
+**Question:** Do you approve the spec, plan and tasks at `258e68d` for implementation? Approving also confirms these agent decisions: Look: the link stands in the text where the image stood and looks like the other links in a reply, without an icon or a label (as decided in the issue); Q2: the refusal before the app has started and a long address at 320 px are checked inside the planned tests (same proof without more tests); Q3: T001 says that two startup tests change only their way into the app, and the quickstart names `ci.py test` (wording only).
 
-**Question:** When an image in a reply is itself inside a link, which address does the link open? (FR-005)
+Why it matters:
 
-Why it matters: Such an image has two addresses, its own and that of the link around it, and the issue doesn't say which one the person gets.
+- **It is active for everyone with the next deployment.** There is no switch, because the issue asks for no
+  setting. Going back means the previous image or a revert.
+- **There is no separate security or privacy review of the design before the code.** The plan rates the change
+  as Standard under principle X, because it only refuses more and gives nobody new access or data. If you
+  see it as Enhanced, choose B. The reviews of the pull request happen in both cases.
+- **The log no longer says what went wrong in a browser,** only that something did. To learn more, someone has
+  to repeat the error in a browser.
+- **A response that has a content security policy already gets a second one** with the rule against framing,
+  instead of a longer first one. Browsers follow both, and a rule added to a policy that has one already
+  would be ignored.
 
-**Recommended:** Option A: this is where the link leads today, and its text never names a different address from the one that opens.
+**Recommended:** Option A: it follows your decisions, was checked against the installed Reflex, and needs three tasks without a new dependency, setting or service.
 
 | Option | Description |
 | --- | --- |
-| A | The address of the link around the image. The text is the image's description, or that same address if there is none (today such a link has no text). |
-| B | The image's address. The address of the link around it is dropped. |
-| C | Both, as two links next to each other. |
-| Short | Provide a different short answer (at most 5 words) |
-
-Depends on: none. Covers: [FR-005](spec.md#functional-requirements).
-Scope, premises and consequences: images inside a link in a reply, in both
-consoles. In every option the browser loads nothing until a link is opened.
-A plain image isn't affected: it links to its own address (FR-003).
-
-**Answer:** A, in [this comment](https://github.com/PerfectThymeTech/allegro/pull/487#issuecomment-8146608637).
-Decided by Copilot under the
-[standing instruction](https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685),
-posted from the account of marvinbuss, and not a personal decision of his.
-
-## Blocked
-
-None.
-
-## Settled
-
-- Q1: Option A (see above).
-
-## Record
-
-Decision `image-inside-link-target`, no prerequisites, no earlier evidence.
-
-```json
-{"presentation": {"gate": "clarify", "revision": "commit:aa4aff1c443d054b98f7bc9c07d5efb2d5d0c062", "presentation_id": "P486-1", "ready_ids": ["Q1"], "prior_ids": []}}
-```
+| A | Approve: start implementation |
+| B | Request changes: describe them, or name an agent decision to overturn |
