@@ -6,11 +6,11 @@ clarify: passed
 clarify_rounds: 1
 plan: done
 tasks: done
-analyze: in-progress
-analyze_passes: 5
+analyze: passed
+analyze_passes: 6
 accepted_risks: 0
-approval: pending
-approved_by:
+approval: approved
+approved_by: marvinbuss
 implement: pending
 converge: pending
 converge_passes: 0
@@ -86,3 +86,6 @@ as a person's answer or approval.
 - 2026-12-28 — Q20 answered A by marvinbuss in https://github.com/PerfectThymeTech/allegro/pull/483#issuecomment-8146189863 for P481-5: the publisher's name is not kept, it goes with the draft. Plan, research, quickstart and T002 changed
 - 2026-12-28 — Q21 answered A by marvinbuss in https://github.com/PerfectThymeTech/allegro/pull/483#issuecomment-8146189863 for P481-5: one rule for expired items in T001 replaces the list of tests
 - 2026-12-28 — scope compared on resume: issue, spec and impacts unchanged; plan and tasks changed only by Q20 and Q21, so tasks, analyze and approval were reset
+- 2026-12-28 — analyze pass 6 at 685622a, the one check the maintainer asked for: no findings. T001 now also runs the tests of the frozen copies, fixed before the pass
+- 2026-12-28 — approved for implementation by marvinbuss in https://github.com/PerfectThymeTech/allegro/pull/483#issuecomment-8146189863, on condition that this pass finds nothing HIGH or CRITICAL: the design at 685622a, agent decisions Q5 to Q19 and the visual decision. Decided by Copilot in the maintainer's Allegro Project under the standing instruction https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685, posted from his account as Principle XI allows, not a personal decision of his. It covers neither merging nor switching drafts on
+- 2026-12-28 — deferral granted with the approval: the independent security, privacy and platform reviews move to https://github.com/PerfectThymeTech/allegro/issues/298, owner marvinbuss, who names the reviewers. Reason: nothing is switched on here. It stays off because no environment has the setting, and removing the setting undoes it. Proof: tests without the setting in T004. Until the reviews are recorded there, nobody sets CALLER_DRAFT_STORAGE
