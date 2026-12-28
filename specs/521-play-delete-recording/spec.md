@@ -50,6 +50,7 @@ Round 1, presentation P521C1, [answer](https://github.com/PerfectThymeTech/alleg
 - Q: May the browser remember when each recording started, next to its ID? → A: Yes, the ID and the start time, nothing else. (Q1: FR-001, FR-006, FR-007)
 - Q: How long after the end of a session should the page wait before it says that the recording couldn't be stored? → A: One minute. The sentence says that the recording couldn't be found, and that it may still show up after a reload. (Q2: FR-002, FR-003)
 - Q: Should the page check the earlier recordings only when the tester opens the Session tab? → A: Yes, only then. (Q3: FR-007, FR-009)
+- Q: What does the page say when the server knows that it stored no sound? → A: At once and in one sentence that the recording couldn't be stored, without a hint about a reload. (FR-003) (agent decision Q4)
 
 The same comment adds one rule for FR-012: if finishing a recording needs the wider right, for example for its metadata, the role stays as it is and one sentence says so.
 
@@ -103,6 +104,7 @@ A tester comes back to Test Lab in the same browser and plays an earlier recordi
 ### Edge Cases
 
 - The session had no sound at all, so nothing was stored: after one minute the page says that the recording couldn't be found.
+- The server knows that it stored no sound of the session: the page says at once that the recording couldn't be stored, without a player and without a hint about a reload.
 - The server refuses the request to record: the page says "This session is not recorded.", as today, and nothing is remembered.
 - The tester leaves the page while the session runs: the recording appears in the list the next time, if it was stored.
 - The server gives the same answer for "not ready", "not stored", "deleted" and "somebody else's". Only time tells the first two apart, so the page says "couldn't be found" and never guesses the reason.
@@ -119,7 +121,7 @@ A tester comes back to Test Lab in the same browser and plays an earlier recordi
 
 - **FR-001**: After a recorded voice session ends, the Session tab MUST show its recording with play and pause, a position to jump to, the length and the day of deletion.
 - **FR-002**: While the recording isn't ready, the tab MUST say so and MUST show the recording as soon as it is there, without a reload.
-- **FR-003**: If the recording isn't there one minute after the session ended, the tab MUST say in one sentence that it couldn't be found and may still show up after a reload.
+- **FR-003**: If the recording isn't there one minute after the session ended, the tab MUST say in one sentence that it couldn't be found and may still show up after a reload. If the server knows that no sound was stored, the tab MUST say in one sentence that it couldn't be stored.
 - **FR-004**: The stored part of an incomplete recording MUST be playable, and one sentence MUST say that it is incomplete.
 - **FR-005**: **Delete** MUST ask first. After confirmation the recording MUST be gone, also after a reload. If deleting fails, the page MUST say so and keep the recording.
 - **FR-006**: The browser MUST remember only the last ten recordings, separately for each user. It MUST keep the ID and the start time of each one and nothing else: no audio, no storage address and no conversation content.

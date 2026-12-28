@@ -4,7 +4,7 @@ issue: 521
 awaiting: agent
 clarify: passed
 clarify_rounds: 1
-plan: pending
+plan: done
 tasks: pending
 analyze: pending
 analyze_passes: 0
@@ -47,3 +47,8 @@ as a person's answer or approval.
 - 2026-12-28 — scope compared on resume: issue #521 unchanged, no new comments, diff holds feature artifacts only; impacts unchanged
 - 2026-12-28 — clarify round 1: 3 answered, 0 deferred (https://github.com/PerfectThymeTech/allegro/pull/523#issuecomment-8167717840, @marvinbuss)
 - 2026-12-28 — clarify passed after 1 round(s); fresh scan found no remaining questions
+- 2026-12-28 — clarify reopened: the server also reports a recording without any sound as failed, which the issue covers (couldn't be stored) and the spec didn't
+- 2026-12-28 — agent decision (failed recording): FR-003 says at once that it couldn't be stored — the answer to Q2 covers only a recording that isn't there, and a hint about a reload would be wrong here
+- 2026-12-28 — clarify passed again after a full rescan; no remaining questions
+- 2026-12-28 — plan created or updated
+- 2026-12-28 — agent decision Q4 (clarify): the failed-recording choice above is numbered Q4 in the spec's Clarifications

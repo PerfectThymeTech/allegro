@@ -1,0 +1,34 @@
+# How to verify
+
+Run from the repository root after the setup in `docs/development-setup.md`.
+
+## Automated
+
+```bash
+cd code/management
+uv run --locked pytest tests/browser/test_lab_recordings.py
+uv run --locked pytest tests/browser/test_test_lab.py tests/browser/test_test_page.py tests/contract/test_recordings.py
+cd ../infra/terraform/app_environment && terraform init -backend=false && terraform test
+```
+
+The new browser test answers for the recordings API with the same codes and fields as the
+[contract tests](../../code/management/tests/contract/test_recordings.py). It expects:
+
+| Case | Result |
+|---|---|
+| Session runs | "Recording is on" |
+| Ended, 404, then an answer | the page says that it waits, then shows the player with the length and the day |
+| 404 for one minute | "couldn't be found", no player |
+| Incomplete; length 0 | the player and one sentence; one sentence without a player |
+| Delete: cancel, 503, 204 | kept, kept with a sentence, gone also after a reload |
+| Twelve remembered, then a reload | ten entries; no request before the tab opens |
+| Second tester, same browser | nothing of the first tester |
+| 404 or 503 for an earlier one | not shown; one line with **Try again** |
+
+The test also checks both themes at 320 px, the focus after the question and
+accessibility. Its clock is simulated, so no test waits a minute.
+
+## By hand, after #267
+
+1. Check the right of the runtime as the [runbook](../../docs/runbooks/recordings.md) says.
+2. Record a short session in `int`, end it, play it, jump to its middle, delete it and reload.
