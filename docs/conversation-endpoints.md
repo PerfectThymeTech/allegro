@@ -395,8 +395,10 @@ working agents get those (see [configuration guide](configuration-guide.md#setti
 - **Greeting.** After `ready` the Welcome agent writes the greeting text (low reasoning effort,
   at most 256 output tokens, no tools). The runtime sends it as `session.commentary.append` with
   `delegation_id: null`, in parts of at most 500 bytes. If no text arrives within 5 seconds the
-  request is cancelled and nothing is spoken late; `session.input` stays empty. If the caller
-  speaks or a delegation arrives first, the greeting is skipped.
+  runtime stops waiting for it and nothing is spoken late; `session.input` stays empty. If the
+  caller speaks or a delegation arrives first, the greeting is skipped. In both cases a request
+  that was already sent keeps the session's one place for model requests until it ends, and the
+  caller's request [waits for it](#waits).
 - **Delegation scope.** The speaking model only decides whether to delegate. It is told what the
   backend can do: one line per community it may delegate for (its routing description, which
   management requires, cut to 160 characters). With `CALLER_VOICE_DELEGATION_UPDATES=false`
@@ -482,6 +484,10 @@ While a delegated request is being worked on, the caller hears that the work goe
   speaking a remark. An answer that comes within 2 seconds of a remark therefore waits until the
   remark's words have ended (0.5 seconds without a transcript delta), or until 2 seconds passed
   without any words; it never waits more than 8 seconds after the remark or past the work budget.
+- **A request during the greeting.** A delegation that arrives while the greeting's model request
+  still runs waits until that request has ended, within its own work budget and with the same
+  remarks, and is then answered. If the budget runs out first, the caller hears the failure line
+  and the call goes on. A greeting request that was not sent yet gives its place back at once.
 - **No waiting sound.** Between remarks the caller hears silence, at most 10 seconds. A sentence in
   the voice instructions asking GPT-Live for a background sound was tried on int in feature 008
   and removed: GPT-Live made no audible sound, and a more specific version stopped it from hearing

@@ -785,6 +785,7 @@ class ConversationRuntime:
                     cleanup_verifier=ResourceCleanupVerifier(
                         observe=self.observations.observe, utc_now=self._utc_now
                     ),
+                    settlement_observer=self.observations,
                 )
                 self._telemetry = telemetry
                 for retained in initial_authority.authority.slots:
