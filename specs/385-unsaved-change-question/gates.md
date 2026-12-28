@@ -1,13 +1,13 @@
 ---
 feature: 385-unsaved-change-question
 issue: 385
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 1
 plan: done
 tasks: done
-analyze: in-progress
-analyze_passes: 0
+analyze: passed
+analyze_passes: 1
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -51,3 +51,4 @@ as a person's answer or approval.
 - 2026-12-28 — plan created: one mark in the browser, no page left out; the test order was tried with a discarded prototype
 - 2026-12-28 — tasks created: T001 failing test, T002 fix, T003 verification
 - 2026-12-28 — merged main (#474 changed the shared leave question); trial repeated on the merged code and discarded: 23 browser tests of Judges, callers and the new regression order pass, 144 unit tests pass in their own process; scope compared, unchanged
+- 2026-12-28 — analyze passed after 1 pass(es) at 6031ffe9: no findings, FR-001 to FR-005, SC-001 and SC-002 each have a task; waiting for approval (Q5)
