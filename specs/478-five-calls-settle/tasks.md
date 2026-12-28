@@ -11,7 +11,7 @@ ledger, not here.
 
 **Independent test**: The regression test of T001.
 
-- [ ] T001 [US1] Reproduce `guarantees` G1 (FR-015 of feature 008) with `code/backend/tests/unit/test_admission.py::test_five_calls_in_step_each_settle_and_release`; expected failure: one of five settlements ends with `authority_conflict`; fix task T002
+- [X] T001 [US1] Reproduce `guarantees` G1 (FR-015 of feature 008) with `code/backend/tests/unit/test_admission.py::test_five_calls_in_step_each_settle_and_release`; expected failure: one of five settlements ends with `authority_conflict`; fix task T002
   Add only this test. It holds each write on an event until every unfinished call waits with one, settles five requests in step, then frees five slots in step (SC-001).
   Check: `uv run --project code/backend --locked python -m pytest code/backend/tests/unit/test_admission.py -k five_calls_in_step -q` fails at the settlement.
 - [ ] T002 [US1] Fix `guarantees` G1 in `code/backend/src/caller_runtime/services/admission.py`; rerun `code/backend/tests/unit/test_admission.py::test_five_calls_in_step_each_settle_and_release`
