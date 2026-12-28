@@ -25,10 +25,12 @@ from management_app.components.lab_turns import TURN_ROW_STYLE, turn_samples
 from management_app.components.lab_voice import restart_dialog, voice_picker
 from management_app.components.live_audio import LiveAudio, recording_controls
 from management_app.components.save_case import save_case_dialog, save_case_result
+from management_app.components.session_caller import session_caller
 from management_app.components.states import empty_state, inline_notice
 from management_app.components.turn_judging import turn_judging
 from management_app.pages.test_console import TEXT_RETENTION_NOTICE, device_control, icon_control
 from management_app.state.save_case import SaveCaseState
+from management_app.state.session_caller import SessionCallerState
 from management_app.state.test_console import TestConsoleState as Console
 from management_app.state.test_replay import Replay
 from management_app.state.test_replay import TestReplayState as Replays
@@ -64,6 +66,14 @@ def _judge_args(
     return turn, judge, transcript, timing
 
 
+def _conversation_args(answered: rx.Var[bool]) -> tuple[rx.Var[bool]]:
+    return (answered,)
+
+
+def _write_args(transcript: rx.Var[list[list[str]]]) -> tuple[rx.Var[list[list[str]]]]:
+    return (transcript,)
+
+
 class LabAudio(LiveAudio):
     tag = "CallerLabAudio"
     voice: rx.Var[str]
@@ -82,10 +92,12 @@ class LabAudio(LiveAudio):
     @classmethod
     def get_event_triggers(cls) -> dict[str, Any]:
         return super().get_event_triggers() | {
+            "on_conversation": _conversation_args,
             "on_judge_turn": _judge_args,
             "on_replay": _replay_args,
             "on_save_case": save_case_args,
             "on_turn": _shown_args,
+            "on_write_caller": _write_args,
         }
 
 
@@ -446,6 +458,8 @@ def _conversation() -> rx.Component:
             on_replay=Replays.ask_replay,
             on_turn=TurnJudgingState.select_turn,
             on_judge_turn=TurnJudgingState.judge_turn,
+            on_conversation=SessionCallerState.follow_conversation,
+            on_write_caller=SessionCallerState.write_caller,
         ),
     )
 
@@ -514,6 +528,7 @@ def lab_content() -> rx.Component:
                             revision_picker(),
                             voice_picker(),
                             _save_case_action(),
+                            session_caller(),
                             rx.el.span(
                                 button(
                                     "New session",

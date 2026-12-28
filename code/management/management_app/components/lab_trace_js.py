@@ -48,6 +48,7 @@ class LabTrace {
 
     show(turn) {
         tellTurn(this.engine, turn);
+        tellConversation(this.engine);
         const root = this.part("turn");
         if (!root) return;
         const timing = turn?.timing;

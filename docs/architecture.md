@@ -160,6 +160,38 @@ flowchart LR
   [who may judge a turn](security.md#judged-turns-of-test-lab).
 - The runtime reads stored traces only of runs and treats all text as data, never as orders. The
   [endpoint](conversation-endpoints.md#judge-a-test-conversation) describes both.
+
+**Making a simulated caller from a test**
+
+```mermaid
+sequenceDiagram
+    actor Editor
+    participant Lab as Test Lab
+    participant App as Management app
+    participant Runtime as Caller endpoint of the runtime
+    participant Form as Simulated callers page
+    Editor->>Lab: Make simulated caller
+    Lab->>App: Conversation of the open page
+    App->>App: Editor, own session, daily tries, free place
+    App->>Runtime: Last 50 turns as data
+    Runtime-->>App: Written caller
+    opt Doesn't fit the Caller model
+        App->>Runtime: Ask once more
+        Runtime-->>App: Written caller
+    end
+    alt Usable within 30 seconds
+        App->>Form: Filled form, in the page state on the server
+        Editor->>Form: Check, change and Save
+    else Error or too late
+        App-->>Lab: Reason and Try again, the test goes on
+    end
+```
+
+- The channel comes from the record of the session on the server, not from the page. The callers page
+  chooses the judges, as for every new caller.
+- Nothing is stored before **Save**. The rules are in
+  [callers made from a test](security.md#callers-made-from-a-test), and the
+  [endpoint](conversation-endpoints.md#write-a-simulated-caller-from-a-conversation) describes the request.
 - Results keep a reason of at most 300 characters. There is no expiry yet. Logs hold only numbers.
 
 **Trying a caller**
