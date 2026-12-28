@@ -66,8 +66,9 @@ Paths are below `code/management/management_app/` unless they start with `code/`
      earlier one. Any state except `complete`: the player and "This recording is incomplete."
    - 429, a server error or no connection: "The recording can't be loaded right now." and
      **Try again**. For earlier ones, this is one line for all of them.
-   - Every other answer counts like a 404. Where recording is off, the addresses don't
-     exist, and the answer may be a page instead of JSON. So nothing shows there (FR-009).
+   - Every other answer counts like a 404, also one that isn't JSON. An environment without
+     storage for recordings doesn't have the addresses, and nothing shows there. If only the
+     choice is off, the addresses still answer for recordings that exist (FR-009).
 5. **Play (FR-001, FR-014)**: an `audio` element with controls, `preload="none"` and
    no download entry, on `GET …/audio`. The length stands next to it as text, because the
    element knows it only after the start. Starting one pauses the others, and a

@@ -6,8 +6,8 @@ clarify: passed
 clarify_rounds: 1
 plan: done
 tasks: done
-analyze: in-progress
-analyze_passes: 1
+analyze: passed
+analyze_passes: 3
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -60,3 +60,7 @@ as a person's answer or approval.
 - 2026-12-28 — agent decision Q8 (F4, LOW): T003 isn't marked as parallel — it edits docs/security.md like T001
 - 2026-12-28 — agent decision Q9 (F5, LOW): the tasks name FR-015, FR-016 and the two remembered fields — so each requirement has a task
 - 2026-12-28 — plan and tasks updated from pass 1
+- 2026-12-28 — analyze pass 2: 1 LOW (F6, a new one; F1 to F5 are resolved)
+- 2026-12-28 — agent decision Q10 (F6, LOW): the plan says that the addresses are missing only without storage for recordings — with storage and the choice off, existing recordings must still play
+- 2026-12-28 — plan sentence corrected; the three tasks still match and stay unchanged
+- 2026-12-28 — analyze passed after 3 pass(es); waiting for approval
