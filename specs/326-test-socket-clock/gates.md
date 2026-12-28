@@ -1,13 +1,13 @@
 ---
 feature: 326-test-socket-clock
 issue: 326
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 1
 plan: done
 tasks: done
-analyze: in-progress
-analyze_passes: 2
+analyze: passed
+analyze_passes: 3
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -62,3 +62,5 @@ as a person's answer or approval.
 - 2026-12-28 — agent decision Q10 (A1, MEDIUM): the plan proposes Standard, says why, and names the threats — principle X asks for the track before implementation, and the approver decides whether it is Enhanced
 - 2026-12-28 — plan updated for A1; tasks, analysis and approval reset
 - 2026-12-28 — tasks checked against the updated plan: no change needed
+- 2026-12-28 — analyze passed after 3 pass(es); waiting for approval. Pass 3 at 5e9097c: 5 FR and 4 SC covered by 2 tasks, 0 findings, 0 accepted risks, checklist complete
+- 2026-12-28 — approval of 5e9097c asked as Q11, with the track of principle X and agent decisions Q3 to Q10
