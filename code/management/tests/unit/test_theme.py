@@ -1,4 +1,4 @@
-"""Both themes meet WCAG 2.1 AA, and default and custom nodes differ in more than color."""
+"""Both themes meet WCAG 2.2 AA, and default and custom nodes differ in more than color."""
 
 import re
 

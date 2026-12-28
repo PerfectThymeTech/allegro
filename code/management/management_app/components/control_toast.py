@@ -7,18 +7,18 @@ from reflex_base.utils.imports import ImportDict, ImportVar
 
 from .controls import _require_text
 
-_TOAST_CODE = """
-function allegroProtectFocus(toast) {
+# Moves the focused control out from under a fixed `cover`. `region` has the final top and bottom.
+PROTECT_FOCUS_CODE = """
+function allegroProtectFocus(cover, region = cover) {
     const padding = new Map();
     function reveal() {
         const target = document.activeElement;
-        if (!target?.matches(":focus-visible")) return;
+        if (!target?.matches(":focus-visible") || cover.contains(target)) return;
         const box = target.getBoundingClientRect();
         const style = getComputedStyle(target);
         const ring = parseFloat(style.outlineWidth) + parseFloat(style.outlineOffset);
-        const {left, right} = toast.getBoundingClientRect();
-        // The fixed region already has the final position during the slide-in.
-        const {top, bottom} = toast.parentElement.getBoundingClientRect();
+        const {left, right} = cover.getBoundingClientRect();
+        const {top, bottom} = region.getBoundingClientRect();
         if (box.right + ring <= left || box.left - ring >= right ||
             box.bottom + ring <= top || box.top - ring >= bottom) return;
 
@@ -50,7 +50,7 @@ function allegroProtectFocus(toast) {
     }
     reveal();
     const observer = new ResizeObserver(reveal);
-    observer.observe(toast);
+    observer.observe(cover);
     document.addEventListener("focusin", reveal);
     window.addEventListener("resize", reveal);
     return () => {
@@ -60,7 +60,9 @@ function allegroProtectFocus(toast) {
         for (const [port, original] of padding) port.style.paddingBottom = original;
     };
 }
+"""
 
+_TOAST_CODE = """
 function AllegroConfirmation({resultId, message}) {
     const [current, setCurrent] = useState(null);
     const [hovered, setHovered] = useState(false);
@@ -72,7 +74,8 @@ function AllegroConfirmation({resultId, message}) {
     }, [resultId, message]);
 
     useLayoutEffect(() => {
-        if (current) return allegroProtectFocus(toast.current);
+        // The fixed region already has the final position during the slide-in.
+        if (current) return allegroProtectFocus(toast.current, toast.current.parentElement);
     }, [current]);
 
     useLayoutEffect(() => {
@@ -108,7 +111,7 @@ class _Confirmation(rx.Component):
         }
 
     def add_custom_code(self) -> list[str]:
-        return [_TOAST_CODE]
+        return [PROTECT_FOCUS_CODE, _TOAST_CODE]
 
 
 def toast_region(
