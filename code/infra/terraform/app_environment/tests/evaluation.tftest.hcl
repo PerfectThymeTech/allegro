@@ -110,6 +110,17 @@ variables {
   state                    = jsondecode(file("../../environments/int/int.tfvars.json")).state
   management_signin_secret = "mock-signin" # pragma: allowlist secret
   app_environment          = jsondecode(file("../../environments/int/int.tfvars.json")).app_environment
+  dev_app_environment = merge(
+    { for key, value in jsondecode(file("../../environments/int/int.tfvars.json")).app_environment :
+      key => value if !contains(["evaluation", "synthetic_evaluation", "recordings"], key)
+    },
+    {
+      application = merge(jsondecode(file("../../environments/int/int.tfvars.json")).app_environment.application, {
+        management_shell = "legacy"
+        shell_v2         = null
+      })
+    }
+  )
 }
 
 run "evaluation_omitted" {
@@ -252,10 +263,21 @@ run "reject_other_region" {
   expect_failures = [var.app_environment]
 }
 
+run "dev_without_evaluation" {
+  command = plan
+  variables {
+    environment     = merge(var.environment, { name = "dev" })
+    app_environment = var.dev_app_environment
+  }
+}
+
 run "reject_non_int_environment" {
   command = plan
   variables {
     environment = merge(var.environment, { name = "dev" })
+    app_environment = merge(var.dev_app_environment, {
+      evaluation = { storage_account = var.app_environment.evaluation.storage_account }
+    })
   }
   expect_failures = [var.app_environment]
 }
@@ -398,8 +420,10 @@ run "reject_unknown_key_beside_the_switch" {
 run "reject_switch_outside_int" {
   command = plan
   variables {
-    environment     = merge(var.environment, { name = "dev" })
-    app_environment = merge(var.app_environment, { evaluation = merge(var.app_environment.evaluation, { enabled = true }) })
+    environment = merge(var.environment, { name = "dev" })
+    app_environment = merge(var.dev_app_environment, {
+      evaluation = { storage_account = var.app_environment.evaluation.storage_account, enabled = true }
+    })
   }
   expect_failures = [var.app_environment]
 }
