@@ -50,8 +50,8 @@ Rollout: merging activates nothing. The button needs the v2 shell (#297) and the
 (#273), which are off everywhere. The runtime is deployed first. The independent security and privacy
 reviews are due in #273, before the setting is first switched on.
 
-Success and failure checks: every click ends with a filled form or an error with its cause within 30
-seconds. A new `evaluation.written_caller` log line of the runtime counts results and refusals by
+Success and failure checks: within 30 seconds every click leads to an error with its cause or starts
+to open the form. A new `evaluation.written_caller` log line of the runtime counts results and refusals by
 code and duration, without any text.
 
 Recovery: leave the evaluation setting off or revert the change. No data has to be repaired; a caller
@@ -71,16 +71,21 @@ Evidence: {"track": "high-risk", "reason": "intentChanged, interaction, interfac
   limits and place come from the code that both existing paths share. See the
   [contract](contracts/written-caller-endpoint.md).
 - **Two checks.** The runtime checks the structure and the size of the answer. The management app
-  checks it with the existing `Caller` model, after it has added the channel and the judges.
-- **30 seconds for everything**: waiting for a place, both attempts and the checks. Only an unusable
+  checks it with the existing `Caller` model, after it has added the channel and the judges. Only an
+  empty list of judges is tolerated there; **Save** checks everything.
+- **30 seconds** cover waiting for a place, both attempts and the checks, until Test Lab opens the
+  callers page. That page keeps its own limit for loading. Only an unusable
   answer is asked for again. Any other error is shown at once.
 - **Persona values.** The model gets the suggestions of the form as a list. They move from the form
   to `models/evaluation.py`, so there is one place for them. The `Persona` model allows any short
   text, so the model may write its own when none fits, for example for a French conversation.
 - **The form takes the text once.** It waits in the callers page state on the server, with the key of
   the person. Opening the form takes it; **Keep editing**, another person or a lost role removes it.
-  `saved` stays empty, so the form counts as unsaved. Discarding or leaving clears the form as a
-  whole, because there is no earlier state to go back to.
+  Waiting text triggers the question about unsaved changes, also when the address stays the same.
+  `saved` is the empty new caller, as for a typed one, so the form counts as unsaved and the rest of
+  the form works unchanged.
+- **A reload empties the form, a connection loss doesn't.** The form remembers the page load that
+  opened it, see [the way to the form](data-model.md#way-to-the-form).
 - **A late answer changes nothing.** After a new session or after leaving Test Lab it is dropped.
 
 ## Risks
@@ -104,8 +109,8 @@ Passes before and after design, without an exception.
   code (III).
 - The runtime keeps the model call, the management app the form and its rules (IV). People's
   conversations keep their capacity (VI). No text is logged (VII). Tests come first (IX).
-- Merged but switched off, with the independent reviews deferred to #273; the [ledger](gates.md) has
-  the record that needs approval (X). Approval precedes code (XI).
+- Merged but switched off, with the independent reviews deferred to #273. The [ledger](gates.md) has
+  the record that needs approval, and T003 and T004 have the checks that prove it (X). Approval precedes code (XI).
 - No second scoring, reader, form or list of values (XVI). The journey meets WCAG 2.2 AA in both
   themes (XVII).
 - No agent that talks to people changes. The new instructions get a manual Test Lab check with the
@@ -118,6 +123,8 @@ Paths are under `code/` unless they start with `docs/`.
 - `backend/src/caller_runtime/domain/written_caller.py` (new): request, fixed instructions and answer
   format. `backend/src/caller_runtime/services/judging.py` and
   `backend/src/caller_runtime/api/judge.py`: one method and one path.
+  `backend/src/caller_runtime/metrics.py` and `backend/src/caller_runtime/observability.py`: the
+  path and the codes of the log line.
 - `management/management_app/services/session_caller.py` (new): checks, limits, both attempts and the
   finished form content. `management/management_app/adapters/judge_client.py`: the request.
 - `management/management_app/models/evaluation.py`,
@@ -130,7 +137,7 @@ Paths are under `code/` unless they start with `docs/`.
   `management/management_app/composition.py`, `management/management_app/page_registry.py`: a few lines
   that connect them.
 - Tests: `backend/tests/unit/test_written_caller.py` (new),
-  `backend/tests/contract/test_judge_endpoint.py`,
+  `backend/tests/contract/test_judge_endpoint.py`, `backend/tests/contract/test_route_inventory.py`,
   `management/tests/integration/test_session_caller.py` (new),
   `management/tests/browser/test_session_caller.py` (new), and the stand-in in
   `management/tests/editor_app.py`.

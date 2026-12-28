@@ -62,6 +62,13 @@ they were posted from @marvinbuss's account in
 - Q: What happens to the filled text when the editor keeps the unsaved changes that are
   already on the Simulated callers page? → A: It is dropped, so no hidden text waits
   there. (agent decision Q3)
+- Q: What do the 30 seconds cover? → A: Everything until Test Lab shows an error or starts
+  to open the form. Loading the Simulated callers page and the question about unsaved
+  changes don't count. (agent decision Q8)
+- Q: Does a short connection loss empty the filled form as a reload does? → A: No. Only a
+  reload does. (agent decision Q11)
+- Q: What happens to a dialog that is open in Test Lab when the form opens? → A: It closes,
+  as when the editor leaves the page. (agent decision Q12)
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -120,7 +127,9 @@ form and save.
   the usual question comes first. After **Discard changes** the filled form opens; after
   **Keep editing** its text is dropped.
 - Another person signs in in the same tab: they never see the text.
-- The editor reloads the page with the filled form: the text is gone.
+- The editor reloads the page with the filled form: the text is gone. After a short
+  connection loss it is still there.
+- A dialog is open in Test Lab when the form opens: it closes with the test.
 
 ## Requirements *(mandatory)*
 
@@ -131,9 +140,9 @@ form and save.
   why.
 - **FR-002 - Filled form**: The form for a new caller MUST open with name, summary,
   instructions, persona, limits and success criteria filled in, within the existing
-  limits of each field. The channel MUST be that of the session, as
-  the server knows it. The judges MUST be chosen as for every new caller: those that can block
-  a release and fit the channel.
+  limits of each field. The channel MUST be that of the session, as the server knows it.
+  The judges MUST be chosen as for every new caller: those that can block a release and
+  fit the channel.
 - **FR-003 - Same behavior**: The caller MUST be written so that it pursues the goal and
   behaves as the person did in the session. Its success criteria MUST say what the
   person wanted to achieve, not repeat what the agent did wrong.
@@ -148,7 +157,8 @@ form and save.
   MUST count as an unsaved change, and its text MUST be gone after leaving without
   saving. The text MUST NOT be part of the page address.
 - **FR-008 - Time and errors**: An answer outside the format or the limits MUST be asked
-  for once more. Everything together MUST end after 30 seconds. An error MUST name its
+  for once more. At most 30 seconds after the click, Test Lab MUST show an error or start to
+  open the form. An error MUST name its
   cause in Test Lab, offer **Try again** and leave the session running.
 - **FR-009 - Same limits**: Requests MUST use the sign-in, permit, limits and place in the
   queue of the simulated callers' next message, so that people's conversations keep their
@@ -178,8 +188,8 @@ form and save.
 
 ### Measurable Outcomes
 
-- **SC-001**: From a conversation with an answer, an editor reaches a filled form or a
-  clear error within 30 seconds of the click.
+- **SC-001**: Within 30 seconds of the click, Test Lab shows a clear error or starts to
+  open the filled form.
 - **SC-002**: In all tests, nothing is stored before **Save**.
 - **SC-003**: In all tests, a request without the editor role or for another person's
   session is refused.

@@ -24,22 +24,34 @@ Sent by the page with the click, read by the server, never kept.
 | `channel` | server | `voice` for a voice session, otherwise `text` |
 | `judges` | server | those that can block a release and fit the channel, as for every new caller |
 
-It is checked with `Caller`. Without a fitting judge, everything else is checked and the form asks for
-a judge on **Save**.
+It is checked with `Caller` before the form opens. Only an empty list of judges is tolerated there:
+everything else is still checked, and the form asks for a judge on **Save**, which checks everything.
 
 ## Way to the form
 
 In the page state of the callers page on the server: the content and the key of the person who made
-it.
+it. They have a place of their own, because the page forgets another person's text only when its form
+has unsaved changes.
+
+The open form works as for a typed new caller: `draft` is the written content, and `saved` is the
+empty new caller with the same judges. So it counts as unsaved, and choosing a judge, **Discard
+changes** and **Save** need no special case.
 
 | Event | What happens |
 | --- | --- |
 | The form for a new caller opens for this editor | The form takes the content; the state forgets it |
-| The page has unsaved changes | The usual question; **Discard changes** opens the form, **Keep editing** removes the content |
+| The page has unsaved changes, also of a new caller with the same address | The waiting content triggers the usual question; **Discard changes** opens the form, **Keep editing** removes the content |
 | Another person, or no editor role any more | The content is removed |
 | The callers can't be read | The content waits for **Try again** on that page |
-| Reload, leaving or discarding the form | The text is gone |
+| Leaving or discarding the form | The text is gone |
+| Reload | The text is gone, and an empty new caller is open |
+| Short connection loss | The form and its changes stay |
 | **Save** | The caller is stored as version 1, and the notice disappears |
+
+Reflex runs the same load event after a reload and after a connection loss. The filled form therefore
+remembers the page load that opened it (`performance.timeOrigin` of the browser, as text). After each
+load event the page reports its own; a different one empties the form. Typed callers keep today's
+behavior.
 
 ## Request in Test Lab
 
