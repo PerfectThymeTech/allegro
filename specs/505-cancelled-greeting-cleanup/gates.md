@@ -6,8 +6,8 @@ clarify: passed
 clarify_rounds: 1
 plan: done
 tasks: done
-analyze: pending
-analyze_passes: 0
+analyze: in-progress
+analyze_passes: 1
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -49,3 +49,5 @@ as a person's answer or approval.
 - 2026-12-28 — clarify passed after 1 round(s); decisions.py settled Q1 to Q3 and a fresh scan found no remaining questions
 - 2026-12-28 — plan created or updated: settlements of never sent requests run in own tasks, the stop repeats its end mark. A first design was dropped because a stop with an unreachable record took 19.3 instead of 10.0 s (research.md)
 - 2026-12-28 — tasks created: T001 reproduces both gaps, T002 fixes them
+- 2026-12-28 — analyze pass 1 at 1b871ca: 1 finding, F1 (MEDIUM): FR-003 was checked only by a temporary change that isn't committed, although the dropped first design broke it
+- 2026-12-28 — agent decision Q4 (F1, MEDIUM): the gap A test in T001 also requires that the cancel doesn't wait for the later read — this mistake then fails in CI; seen in a scratch copy to fail with the dropped design and to pass with the final one

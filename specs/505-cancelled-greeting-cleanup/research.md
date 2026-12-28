@@ -13,6 +13,13 @@ the failed CI run is very likely, not proven: its log doesn't name the open item
 | Gap B, stop while the settlement holds the lock for 0.3, 2 and 6 s | `pending` at once (15 of 15) | `complete` after 0.3, 2 and 6 s (15 of 15) |
 | Record can't be reached from the note on | `pending` after 10.0 s, GPT-Live closed after 1.0 s | the same |
 
+The gap A test also holds the later read back for up to a second. The dropped
+first design fails there, because its cancel waits for that read.
+
+On the final version, 1131 unit, 57 integration and 358 voice and load tests
+passed, including scratch tests. 20 tests of `test_create_voice_samples.py` could
+not run, because the scratch copy lacks the script they load.
+
 The gap B test fails again without the settlement's own task, and also without
 the second try to mark the end. A greeting that was never noted didn't occur in
 the runs; the load test counts it by its number of attempts.
