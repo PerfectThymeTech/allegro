@@ -2,7 +2,7 @@
 feature: 480-evaluation-storage-access
 gate: analyze
 round: 2
-status: open
+status: answered
 ---
 
 # Implementation approval
@@ -34,3 +34,7 @@ Why it matters:
 | A | Approve: start implementation, with the exception in the delivery check |
 | B | Request changes: describe them, or name a decision to overturn |
 | C | Leave the exception out: I change the spec and plan first, and switching off through the pipeline stays refused |
+
+**Answer:** A, in [this comment](https://github.com/PerfectThymeTech/allegro/pull/482#issuecomment-8146189245). Decided by Copilot under
+the [standing instruction](https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685), posted from the account of
+marvinbuss, and not a personal decision of his. It doesn't cover merging or setting the value anywhere.

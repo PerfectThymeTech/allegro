@@ -1,7 +1,7 @@
 ---
 feature: 480-evaluation-storage-access
 issue: 480
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 1
 plan: done
@@ -9,8 +9,8 @@ tasks: done
 analyze: passed
 analyze_passes: 3
 accepted_risks: 0
-approval: pending
-approved_by:
+approval: approved
+approved_by: marvinbuss
 implement: pending
 converge: pending
 converge_passes: 0
@@ -57,3 +57,5 @@ as a person's answer or approval.
 - 2026-12-28 — analyze pass 2, one more: U3 LOW, T002 asked for no enabled key anywhere in the environment files, but int uses that key for public_access; it now means the evaluation object only, as in the quickstart. No choice in it. Tasks checked again against the changed plan
 - 2026-12-28 — analyze passed after 3 pass(es) at a137a63; waiting for approval. One pass was asked for; the second and third were needed because pass 1 missed findings
 - 2026-12-28 — approval asked as Q3, with the third exception in the delivery check, the deferral of both reviews to issue 273, the agent decision (visual) and the fix of the CRITICAL finding D1
+- 2026-12-28 — approved for implementation: Q3 A for the spec, plan and tasks at a137a63, with the exception in the delivery check, the decisions listed under Q3 and the deferral of both reviews to issue 273. Decided by Copilot under the standing instruction (https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685), posted from the account of marvinbuss in https://github.com/PerfectThymeTech/allegro/pull/482#issuecomment-8146189245 as principle XI allows since version 8.1.0; not a personal decision of his. It doesn't cover merging or setting the value
+- 2026-12-28 — scope compared before T001 with issue 480, the approval, the design at a137a63 and the full diff: unchanged. main has no new commit; 485 isn't merged yet
