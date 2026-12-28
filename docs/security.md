@@ -511,6 +511,35 @@ Docker socket, delegated plan/publisher authority, immutable artifact binding, u
 and persistent independent-removal guards. Read [release gates](acceptance/release-gates.md),
 [conversation endpoints](conversation-endpoints.md) and [capacity](capacity.md).
 
+### Limits for sign-ins
+
+The console keeps sign-ins in memory. Its limits are set so that one person can't lock out the others:
+
+- **Unfinished sign-ins:** at most 10,000, each for 300 seconds and for one use. When the list is
+  full, a new one drops the oldest, whose owner gets back to the sign-in page. Nobody is refused
+  because the list is full. There is no limit by address, because the app can't tell a real address
+  from one that a client writes itself. An unfinished sign-in keeps only the data of its flow.
+- **Requests to the sign-in service:** at most 100 starts wait at the same time, and at most four
+  calls run. More are refused, and the person can try again.
+- **Finished sign-ins:** at most 20 for one account and 1,000 in total. Another sign-in ends the
+  one that the same account finished first, even if it is still in use. Only an account below its
+  limit is refused when the total is reached. The event `auth.sign_in` then has the reason
+  `capacity`.
+
+### Limits for open pages
+
+A page is a browser tab with its own client token. `ReflexEventGuard` in `reflex_security.py`
+remembers which account a page belongs to:
+
+- **One account:** at most 100 connections at the same time and 500 remembered pages. At a limit,
+  this account can't open another page. Its open pages keep working, and so do all others.
+- **All accounts together:** at most 2,000 connections and 5,000 remembered pages.
+- **Ownership:** another account can't use the token of a remembered page.
+- **Forgetting:** a page is forgotten when it has no connection, its last use is longer ago than
+  Reflex keeps a state (`redis_token_expiration`), and Reflex no longer has its state. This is
+  checked when the next page connects. If the app can't see the states of Reflex, it forgets
+  nothing, because whoever connects with such a token would get the other person's state.
+
 ### Malformed socket events
 
 Reflex writes an event that it can't run to the log together with its values, which can be
