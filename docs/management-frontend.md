@@ -547,11 +547,16 @@ caller then leaves the list and the count. This can't be undone, but its version
 **Last conversation**, next to the form, starts one conversation between the saved caller and the live
 version and shows it turn by turn. `components/caller_try.py` draws the panel and
 `state/caller_try.py` holds it; the [try service](architecture.md#evaluation-module) runs the
-conversation, with its limits, model calls and storage.
+conversation, with its limits, model calls and storage. A caller with the channel voice
+[speaks](architecture.md#evaluation-module) with the live version, and a caller with text writes.
 
-- Only editors see the button. It says **Try one call**, **End conversation** or, after an error,
-  **Try again**, and keeps the focus when it changes. Testers can read the conversation.
-- The button is off with a reason while the caller has unsaved changes or uses voice.
+- Only editors see the button. It says **Try one call**, then **End conversation** or, for a voice
+  call, **End call**, and after an error **Try again**. It keeps the focus when it changes. Testers
+  can read the conversation.
+- The button is off with a reason while the caller has unsaved changes, or while a caller from an
+  earlier version still has both channels.
+- For a voice call the panel says "Only the transcript is kept", because no call is recorded. What
+  each side says appears once it has finished, in the order in which the sides started to speak.
 - While a conversation runs, the page asks for new messages every 2 seconds. A screen reader
   announces the new ones politely. The conversation goes on without the page, and every editor can
   end it.

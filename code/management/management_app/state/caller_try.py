@@ -20,7 +20,8 @@ from management_app.state.callers import SECONDS, CallersState
 # The greeting takes at most a minute. The service then says so itself.
 START_SECONDS = 75
 SAVE_FIRST = "Save the caller first."
-VOICE_LATER = "Voice calls come later. Only text callers can be tried now."
+ONE_CHANNEL = "This caller uses voice and text. Choose one of them and save first."
+CALLING = "The caller and Allegro are speaking with each other."
 # How a conversation ended: in one word, and as a sentence.
 RESULTS = {
     "running": ("Running", "The caller and Allegro are writing to each other."),
@@ -38,7 +39,7 @@ REFUSED_START = {
     "not_found": "This caller doesn't exist any more.",
     "archived": "This caller was archived.",
     "conflict": "This caller changed in the meantime. Reload the page to see what is stored.",
-    "invalid": VOICE_LATER,
+    "invalid": ONE_CHANNEL,
     "busy": "All test slots are in use. Try again in a minute.",
 }
 REFUSED_END = {
@@ -84,7 +85,8 @@ def _shown(talk: Conversation) -> dict[str, Any]:
         "number": talk.number,
         "result": talk.result,
         "label": label,
-        "sentence": sentence,
+        "sentence": CALLING if talk.spoken and talk.result == "running" else sentence,
+        "channel": "voice" if talk.spoken else "text",
         "agent": talk.answering or (agents[-1] if agents else None) or "Allegro",
         "length": _length(talk),
         "version": f"Version {talk.version}",
@@ -145,17 +147,23 @@ class CallerTryState(CallersState):
     @rx.var
     def action_label(self) -> str:
         if self.action == "end":
-            return "End conversation"
+            return "End call" if self.panel["channel"] == "voice" else "End conversation"
         again = self.panel.get("refused") or self.panel.get("result") == "error"
         return "Try again" if again else "Try one call"
+
+    @rx.var
+    def spoken(self) -> bool:
+        """Whether the panel is about a voice call: the shown one, or else the next one."""
+        channel = self.panel.get("channel") or (self.draft or {}).get("channel")
+        return channel == "voice"
 
     @rx.var
     def off(self) -> str:
         """Why no conversation can start. One that runs can always be ended."""
         if not self.draft or self.action == "end":
             return ""
-        if self.draft["channel"] != "text":
-            return VOICE_LATER
+        if self.draft["channel"] == "both":
+            return ONE_CHANNEL
         return SAVE_FIRST if self.dirty or not self.version else ""
 
     @rx.event(background=True)

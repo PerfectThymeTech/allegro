@@ -99,6 +99,9 @@ def caller_try() -> rx.Component:
             card(
                 rx.el.div(
                     rx.cond(CallerTryState.can_edit, _controls()),
+                    rx.cond(
+                        CallerTryState.spoken, rx.el.p("Only the transcript is kept.", style=NOTE)
+                    ),
                     rx.el.div(
                         rx.cond(refused, inline_notice("danger", refused)),
                         role="alert",
@@ -119,7 +122,14 @@ def caller_try() -> rx.Component:
                     rx.el.p(
                         rx.match(
                             state,
-                            ("starting", "Starting the conversation…"),
+                            (
+                                "starting",
+                                rx.cond(
+                                    CallerTryState.spoken,
+                                    "Starting the call…",
+                                    "Starting the conversation…",
+                                ),
+                            ),
                             ("none", "This caller has had no conversation yet."),
                             ("loading", rx.cond(unread, "", "Loading…")),
                             panel["sentence"].to(str),

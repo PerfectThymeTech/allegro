@@ -58,6 +58,7 @@ class Conversation:
     # `running`, how it ended, `cancelled`, `revision_changed` or `error`.
     result: str
     messages: list[Message] = field(repr=False)
+    spoken: bool = False
     # The agent that answers next, as far as this instance knows.
     answering: str | None = None
 
@@ -193,6 +194,7 @@ class CallerTries:
                 await self._store.messages(run.number),
                 key=lambda said: (said.started_at or run.started_at, said.position),
             ),
+            spoken=run.item.channel == "voice",
             answering=held.agents.names.get(held.talk.agent or "") if held else None,
         )
 

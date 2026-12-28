@@ -667,7 +667,7 @@ class MadeUpTries:
         number = len(self.talks) + 1
         now = datetime.now(UTC)
         self.talks[caller_id] = Conversation(
-            number, version, 7, now, actor.name, None, "running", []
+            number, version, 7, now, actor.name, None, "running", [], caller_id == CALLER_ID
         )
         self.say("agent", "Welcome to the made-up hotel line.")
         return number

@@ -291,6 +291,21 @@ def test_an_editor_tries_a_caller_with_the_keyboard_and_a_tester_reads_it(
         expect(panel(tester).get_by_role("button")).to_have_count(0)
         check(tester)
         reading.close()
+
+        page.goto(callers_host["ui"] + "/callers?caller=" + LOST_CARD)
+        kept = panel(page).get_by_text("Only the transcript is kept.", exact=True)
+        expect(kept).to_be_visible()
+        reach(page, button("Try one call")).press("Enter")
+        expect(button("End call")).to_be_focused()
+        speaking = "The caller and Allegro are speaking with each other."
+        expect(panel(page).get_by_role("status")).to_have_text(speaking)
+        prepare(callers_host, "tries/caller")
+        expect(messages).to_have_count(2)
+        check(page)
+        page.keyboard.press("Enter")
+        expect(panel(page).get_by_role("status")).to_have_text(ended)
+        expect(button("Try one call")).to_be_focused()
+        expect(kept).to_be_visible()
     finally:
         context.close()
 

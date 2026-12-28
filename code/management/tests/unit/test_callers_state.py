@@ -32,9 +32,11 @@ from management_app.state.caller_runs import (
     _failures,
 )
 from management_app.state.caller_try import (
+    CALLING,
     FAILED_START,
+    ONE_CHANNEL,
+    REFUSED_END,
     SAVE_FIRST,
-    VOICE_LATER,
     CallerTryState,
 )
 from management_app.state.callers import CallersState, callers_badge
@@ -569,11 +571,10 @@ def test_the_button_says_why_it_is_off_and_starts_the_saved_version_only(library
     page.draft = page.draft | {"summary": "Another summary"}
     assert panel.off == SAVE_FIRST
     asyncio.run(act(panel, "start"))
-    for channel in ("voice", "both"):
-        page.draft = page.draft | {"channel": channel}
-        assert panel.off == VOICE_LATER
-        asyncio.run(act(panel, "start"))
-        assert started == []
+    page.draft = page.draft | {"channel": "both"}
+    assert panel.off == ONE_CHANNEL
+    asyncio.run(act(panel, "start"))
+    assert started == []
 
     page.draft = page.saved
     assert panel.off == "" and panel.action_label == "Try one call"
@@ -581,6 +582,47 @@ def test_the_button_says_why_it_is_off_and_starts_the_saved_version_only(library
     assert started == [(HOTEL_ID, 1)] and not panel.busy
     assert panel.panel["refused"].startswith("All test slots are in use.")
     assert panel.panel["state"] == "ended" and panel.action_label == "Try again"
+
+
+@pytest.mark.parametrize("roles", [EDITOR, TESTER])
+def test_a_voice_caller_can_be_called_and_only_an_editor_starts_and_ends(library, roles):
+    calls, answer = [], asyncio.Event()
+
+    async def start(_actor, caller_id, _version):
+        calls.append(caller_id)
+        await answer.wait()
+
+    async def end(_actor, number):
+        calls.append(number)
+
+    async def last(_actor, _caller_id):
+        return replace(talk(), spoken=True) if calls or roles == TESTER else None
+
+    library.app.caller_tries = SimpleNamespace(start=start, end=end, last=last)
+    panel = Panel(library.page(roles, link=CARD_ID))
+    act = CallerTryState.act.fn
+
+    async def scenario():
+        await CallerTryState.open_panel.fn(panel)
+        assert panel.spoken
+        if roles == TESTER:
+            # The page has no button for a tester, and the server refuses both.
+            await act(panel, "end")
+            assert calls == [] and panel.panel["refused"] == REFUSED_END["forbidden"]
+            assert panel.messages[0]["text"] == PRIVATE
+            return
+        assert (panel.panel["state"], panel.off) == ("none", "")
+        starting = asyncio.create_task(act(panel, "start"))
+        await asyncio.sleep(0.01)
+        assert panel.panel["state"] == "starting" and panel.busy
+        answer.set()
+        await starting
+        assert (panel.panel["state"], panel.panel["sentence"]) == ("running", CALLING)
+        assert (panel.action, panel.action_label) == ("end", "End call")
+        await act(panel, "end")
+        assert calls == [CARD_ID, 1]
+
+    asyncio.run(scenario())
 
 
 def test_a_start_that_fails_before_the_greeting_says_so_and_keeps_the_last_conversation(library):
