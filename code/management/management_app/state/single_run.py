@@ -125,7 +125,7 @@ class SingleRunState(RunView, rx.State):
         draft = self._seen.draft
         return {
             "draft": target_name(draft) if draft else "",
-            "live": f"Live version {target_name(self._seen.live)}",
+            "live": f"Live {target_name(self._seen.live)}",
         }
 
     @rx.var

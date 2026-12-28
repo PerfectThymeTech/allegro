@@ -196,7 +196,7 @@ def test_the_draft_is_chosen_each_time_and_the_choice_stays_after_an_error(dialo
     async def scenario():
         state, runs = dialog.state, dialog.runs[0]
         await dialog.open()
-        assert state.choices == {"draft": "Draft R14", "live": "Live version R13"}
+        assert state.choices == {"draft": "Draft R14", "live": "Live R13"}
         state.choose("live")
         runs.shown = seen(ended("error", item="failed", draft=False))
         await dialog.press()
