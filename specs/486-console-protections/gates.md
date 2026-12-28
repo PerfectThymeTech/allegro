@@ -1,8 +1,8 @@
 ---
 feature: 486-console-protections
 issue: 486
-awaiting: agent
-clarify: pending
+awaiting: human
+clarify: in-progress
 clarify_rounds: 0
 plan: pending
 tasks: pending
@@ -41,3 +41,6 @@ as a person's answer or approval.
 <!-- One bullet per accepted finding: `- <ID> (<SEVERITY>) <summary> — accepted by @user on YYYY-MM-DD: <reason>` -->
 
 ## History
+
+- 2026-12-28 — agent decision (visual): a plain link in the place of the image, with the look of the other links in a reply — the issue asks for a link like every other one
+- 2026-12-28 — clarify round 1: 1 question(s) posted
