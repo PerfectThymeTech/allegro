@@ -1,9 +1,9 @@
 ---
 feature: 488-records-switch
 issue: 488
-awaiting: human
-clarify: in-progress
-clarify_rounds: 0
+awaiting: agent
+clarify: passed
+clarify_rounds: 1
 plan: pending
 tasks: pending
 analyze: pending
@@ -44,3 +44,8 @@ as a person's answer or approval.
 
 - 2026-12-28 — agent decision (visual): the runbook starts with one table of the four combinations of the two values — one look shows what each value does
 - 2026-12-28 — clarify round 1: 2 question(s) posted (R488-1)
+- 2026-12-28 — resumed: main merged (1c8f62e, framework 2.4.0). Scope compared with issue #488, constitution X and the published spec: unchanged, high-risk
+- 2026-12-28 — correction: the published text of Q1 offered another answer in up to five words, but its record left the option out; added as Short
+- 2026-12-28 — clarify round 1: 2 answered, 0 deferred. Q1: agent review before int, another person's review before other people or real callers. Q2: A. Decided by Copilot, in the maintainer's local Allegro Project, under the standing instruction (https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685), posted from the account of marvinbuss (https://github.com/PerfectThymeTech/allegro/pull/489#issuecomment-8155890972). Not a personal decision of his
+- 2026-12-28 — agent decision Q3 (clarify): the agent's review comes before the first of the two values — the storage value already grants access and can't be taken back
+- 2026-12-28 — clarify passed after 1 round(s); fresh scan found no remaining questions

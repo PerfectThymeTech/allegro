@@ -37,6 +37,16 @@ Visual decision: no page changes. The runbook reads in the order switch on, chec
 
 Diagram decision: not required
 
+## Clarifications
+
+### Session 2026-12-28
+
+Q1 and Q2 were decided by Copilot, in the maintainer's local Allegro Project, under the [standing instruction](https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685), and [posted from the account of @marvinbuss](https://github.com/PerfectThymeTech/allegro/pull/489#issuecomment-8155890972). They aren't his personal decisions.
+
+- Q: When must another person have done the independent privacy and security reviews of conversation records? → A: Before `int` is switched on, an independent review agent that had no part in the design does both reviews. The result is recorded in [#287](https://github.com/PerfectThymeTech/allegro/issues/287) against the exact revision. The reviews by another person are due before other people or real callers use an environment with records. (Q1, [source](https://github.com/PerfectThymeTech/allegro/pull/489#issuecomment-8155890972))
+- Q: May an environment other than `int` have the storage for records while recording is off? → A: No. The check refuses both values outside `int`. (Q2, [source](https://github.com/PerfectThymeTech/allegro/pull/489#issuecomment-8155890972))
+- Q: Does the agent's review come before the storage value or before the recording value? → A: Before the first of the two, because the storage value already grants access and can't be taken back. (agent decision Q3)
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - Switch records on (Priority: P1)
@@ -71,17 +81,17 @@ The owner stops recording with one value, and later continues.
 
 ### User Story 3 - Keep the other environments off (Priority: P1)
 
-Only `int` may record.
+Only `int` may have the storage or record.
 
-**Why this priority**: Real callers need the latency comparison and the independent reviews first.
+**Why this priority**: Real callers need the latency comparison and the reviews by another person first. The storage can't be taken back, so nobody should create it by accident.
 
-**Independent Test**: Run the check of the environment files with recording on in `int` and in another environment.
+**Independent Test**: Run the check of the environment files with each value on, in `int` and in another environment.
 
 **Acceptance Scenarios**:
 
-1. **Given** an environment other than `int`, **When** its file sets recording to `true`, **Then** the check of the environment files fails and names the file.
+1. **Given** an environment other than `int`, **When** its file sets either value to `true`, **Then** the check of the environment files fails and names the file.
 2. **Given** `int`, **When** its file sets both values to `true`, **Then** the check passes.
-3. **Given** a deployed environment, **When** the check after the deployment finds a value of the wrong kind, recording without storage, or a runtime setting that differs from the file, **Then** it fails.
+3. **Given** a deployed environment, **When** the check after the deployment finds a value of the wrong kind, recording without storage, either value on outside `int`, or a runtime setting that differs from the file, **Then** it fails.
 
 ### Edge Cases
 
@@ -103,11 +113,12 @@ Only `int` may record.
 - **FR-005**: Switching recording off MUST change only the runtime app and delete nothing. Switching it on again MUST show the stored records that haven't expired.
 - **FR-006**: With both values missing or `false`, the plan MUST be the same as today.
 - **FR-007**: The storage, its access and the alert MUST stay protected against deletion. The runtime's access MUST stay limited to the one container, with the same permitted actions.
-- **FR-008**: The check of the environment files MUST allow recording in `int` and refuse it in every other environment.
-- **FR-009**: The check after a deployment MUST fail for values of the wrong kind, for recording without storage, and for a runtime that doesn't match the file.
+- **FR-008**: The check of the environment files MUST allow both values in `int` and refuse each of them in every other environment.
+- **FR-009**: The check after a deployment MUST fail for values of the wrong kind, for recording without storage, for either value on outside `int`, and for a runtime that doesn't match the file.
 - **FR-010**: The runbook MUST say, in this order, how to switch on, check, switch off and go back. It MUST name the oldest runtime image to go back to, and keep the parts on errors and restoring. Every other document that says that no environment can have records on MUST be corrected.
 - **FR-011**: The runbook MUST say that the latency comparison is due before real callers use an environment with records, and not before `int` with made-up data. See [Changed commitments](#changed-commitments).
-- **FR-012**: This change MUST NOT switch anything on: no environment file sets either value, and nothing is deployed.
+- **FR-012**: The runbook MUST name both rounds of independent privacy and security reviews with their due dates, and say openly that an agent does the first one. The first round MUST be the first step of switching on, before either value is set.
+- **FR-013**: This change MUST NOT switch anything on: no environment file sets either value, and nothing is deployed.
 
 ### Changed commitments
 
@@ -115,7 +126,7 @@ Only `int` may record.
 | --- | --- | --- | --- |
 | Latency comparison on Windows and Linux and with two replicas (SC-003 of [118](../118-conversation-records/spec.md)) | Before records are first switched on anywhere | For `int` with made-up data and one person: not needed first. Everywhere else: unchanged | @marvinbuss, in [#287](https://github.com/PerfectThymeTech/allegro/issues/287), before real callers |
 | Records are off in every checked-in environment (FR-036 of 118) | Includes `int` | `int` may have them on. Every other environment stays off | @marvinbuss switches `int` on in a separate change |
-| Independent privacy and security reviews (SC-011 of 118, and the deferral in [350](../350-record-turn-latency/gates.md)) | Before records are first switched on anywhere | [NEEDS CLARIFICATION: Q1, the issue moves them to later, but constitution X has them before the first activation] | @marvinbuss names another person as reviewer |
+| Independent privacy and security reviews (SC-011 of 118, and the deferral in [350](../350-record-turn-latency/gates.md)) | Before records are first switched on anywhere | For `int` with made-up data and one person: an independent review agent that had no part in the design reviews privacy and security before either value is set. Everywhere else: another person, before other people or real callers use an environment with records | @marvinbuss, in [#287](https://github.com/PerfectThymeTech/allegro/issues/287). He records the agent's result against the exact revision, and names the other person |
 
 ### Key Entities
 
@@ -136,7 +147,7 @@ Only `int` may record.
 
 - Any change of the runtime, the console, or the stored records.
 - The values in the file of `int`. The maintainer sets them in a separate change.
-- The latency comparison and its enforcement ([#287](https://github.com/PerfectThymeTech/allegro/issues/287)).
+- The independent reviews themselves, the latency comparison and its enforcement ([#287](https://github.com/PerfectThymeTech/allegro/issues/287)).
 - Any deployment.
 - Removing the storage again.
 

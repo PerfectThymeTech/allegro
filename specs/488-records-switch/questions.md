@@ -2,11 +2,13 @@
 feature: 488-records-switch
 gate: clarify
 round: 1
-status: open
+status: answered
 presentation_id: R488-1
 ---
 
 # Open questions: clarify round 1
+
+> Answered on 2026-12-28 in [this comment](https://github.com/PerfectThymeTech/allegro/pull/489#issuecomment-8155890972): Q1 with its own answer (an agent's review before `int`, another person's before other people or real callers), Q2 with A. The spec's [Clarifications](spec.md#clarifications) have both.
 
 Two decisions need a person. Answer both in one pull request comment, for example
 `@copilot R488-1 Q1: A, Q2: A`. `Q1: yes` accepts the recommendation. For another answer, write up to
@@ -82,7 +84,8 @@ None.
       "prerequisites": [],
       "options": {
         "A": "Before int is switched on. This pull request can merge without them, and the runbook names them as the first step",
-        "B": "Before other people or real callers, as the issue says. The constitution is changed first, in its own pull request, and this one waits for it"
+        "B": "Before other people or real callers, as the issue says. The constitution is changed first, in its own pull request, and this one waits for it",
+        "Short": "Another answer in up to five words"
       },
       "recommendation": "A",
       "rationale": "It follows the constitution as it is and doesn't hold up this pull request. The cost: you can't try the two pages until another person has done both reviews.",
