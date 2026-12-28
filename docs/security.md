@@ -737,8 +737,8 @@ Test Lab can run one test session on the editor's own draft or on an earlier rev
 gives the runtime their content. In `int`, tests of an earlier revision are on with Console v2 since
 2026-12-28, for the maintainer with made-up data; their independent review in
 [#299](https://github.com/PerfectThymeTech/allegro/issues/299) is still open. Drafts also need their
-[own setting](configuration-guide.md#draft-storage) and stay off until the review in
-[#298](https://github.com/PerfectThymeTech/allegro/issues/298) is done.
+[own setting](configuration-guide.md#draft-storage), which is on in `int` for the same use. Their review by
+another person in [#298](https://github.com/PerfectThymeTech/allegro/issues/298) is still open.
 
 | Threat | Control |
 | --- | --- |
@@ -758,8 +758,8 @@ gives the runtime their content. In `int`, tests of an earlier revision are on w
 
 **Save to dataset** in Test Lab copies the caller's turns of a test session into a dataset. **Turn
 into test case** on the Conversations page copies nothing: it shows the agents, tools and outcome of
-the record, and the editor writes the caller's turns. Both need the evaluation setting, which is off everywhere until the independent privacy and security
-review in [#273](https://github.com/PerfectThymeTech/allegro/issues/273) is recorded.
+the record, and the editor writes the caller's turns. Both need the evaluation setting, which is on in `int` since 2026-12-28, for tests of the maintainer with made-up data. The
+reviews by another person in [#273](https://github.com/PerfectThymeTech/allegro/issues/273) are still open.
 
 | Risk | Control |
 | --- | --- |
@@ -772,8 +772,7 @@ review in [#273](https://github.com/PerfectThymeTech/allegro/issues/273) is reco
 ### Judged turns of Test Lab
 
 **Judge this turn** sends a test conversation up to one turn to the judges. It needs the same
-evaluation setting, which stays off until the review in
-[#273](https://github.com/PerfectThymeTech/allegro/issues/273) is recorded.
+evaluation setting.
 Test Lab only records who owns a ready session when turn judging is enabled.
 
 | Risk | Control |
@@ -788,8 +787,7 @@ Test Lab only records who owns a ready session when turn judging is enabled.
 ### Callers made from a test
 
 **Make simulated caller** sends a test conversation to the model, which fills in the form for a new
-caller. It needs the same evaluation setting, which stays off until the reviews in
-[#273](https://github.com/PerfectThymeTech/allegro/issues/273) are recorded.
+caller. It needs the same evaluation setting.
 
 | Risk | Control |
 | --- | --- |
@@ -803,11 +801,16 @@ caller. It needs the same evaluation setting, which stays off until the reviews 
 
 ## Conversation records and model last calls
 
-Metadata is disabled by default and in all reviewed inputs. A fresh disabled installation
-creates no record-specific resources or grants. The following access and retention requirements
-describe the enabled design, not evidence of deployed access.
+Off by default. Only `int` may switch it on, for tests of the maintainer with made-up data, after an independent
+agent has reviewed privacy and security. The review by another person and the latency comparison are due before
+other people or real callers use an environment with records
+([#287](https://github.com/PerfectThymeTech/allegro/issues/287)).
 
-When enabled, the runtime collects [operational metadata](architecture.md#conversation-records) from admitted
+The storage value creates the container and grants the runtime access to it, also while recording is off. Without
+that value there are no record-specific resources or grants. Switching recording off keeps the stored records, their
+expiry and the access. The following requirements describe the design, not evidence of deployed access.
+
+While recording is on, the runtime collects [operational metadata](architecture.md#conversation-records) from admitted
 text conversations and ready voice sessions. **This is not an audit trail.** Writes can drop,
 detail can truncate and items expire. A tool outcome cannot prove an action occurred or was
 authorized. Future write-capable tools require a separate audit of attempted, refused and

@@ -139,6 +139,8 @@ variable "app_environment" {
       call_audit_ttl          = number
       # Adds the notifications container, the console's access to it and its setting together.
       notifications_enabled = optional(bool, false)
+      # Creates the conversation records storage, its access and alert. It can't be taken back with this value.
+      records_storage_enabled = optional(bool, false)
       # Adds only the console's setting. Drafts use the configuration container and its access.
       drafts_enabled = optional(bool, false)
     })
@@ -280,6 +282,11 @@ variable "app_environment" {
       ttl >= 1 && ttl <= 2147483647 && floor(ttl) == ttl
     ])
     error_message = "Record TTLs must be positive whole seconds supported by Cosmos DB."
+  }
+
+  validation {
+    condition     = var.app_environment.data_store.records_storage_enabled || !var.app_environment.application.records_enabled
+    error_message = "application.records_enabled requires data_store.records_storage_enabled."
   }
 
   validation {

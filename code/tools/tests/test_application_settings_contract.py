@@ -2,6 +2,7 @@
 
 import json
 import re
+from contextlib import nullcontext
 from pathlib import Path
 
 import pytest
@@ -79,12 +80,49 @@ def application_names(path: Path) -> set[str]:
     return names
 
 
+def require_records_only_in_int(path: Path) -> None:
+    settings = json.loads(path.read_text(encoding="utf-8"))["app_environment"]
+    storage = settings["data_store"].get("records_storage_enabled")
+    recording = settings["application"].get("records_enabled")
+    assert all(value is None or type(value) is bool for value in (storage, recording)), path.name
+    assert storage or not recording, path.name
+    assert path.name == "int.tfvars.json" or not storage, path.name
+
+
 def test_all_reviewed_environments_leave_conversation_metadata_off() -> None:
     environments = list((ROOT / "code/infra/environments").glob("*/*.tfvars.json"))
     assert environments
     for path in environments:
-        application = json.loads(path.read_text(encoding="utf-8"))["app_environment"]["application"]
-        assert application.get("records_enabled", False) is False, path.name
+        require_records_only_in_int(path)
+
+
+@pytest.mark.parametrize(
+    ("environment", "storage", "recording", "allowed"),
+    [
+        ("int", True, True, True),
+        ("int", True, None, True),
+        ("prd", None, False, True),
+        ("int", None, True, False),
+        ("prd", True, True, False),
+        ("prd", True, False, False),
+        ("prd", None, True, False),
+        ("int", "true", False, False),
+        ("int", 1, False, False),
+        ("int", True, "true", False),
+        ("int", True, 1, False),
+    ],
+)
+def test_only_int_may_switch_conversation_metadata_on(
+    tmp_path, environment, storage, recording, allowed
+) -> None:
+    path = tmp_path / f"{environment}.tfvars.json"
+    settings = {
+        "data_store": {"records_storage_enabled": storage},
+        "application": {"records_enabled": recording},
+    }
+    path.write_text(json.dumps({"app_environment": settings}), encoding="utf-8")
+    with nullcontext() if allowed else pytest.raises(AssertionError, match=path.name):
+        require_records_only_in_int(path)
 
 
 def test_runtime_names_match_in_the_contract_terraform_and_application() -> None:
@@ -154,7 +192,7 @@ def test_the_runtime_tuning_settings_come_only_from_the_optional_tuning_object()
     ("value", "setting", "users"),
     [
         ("notifications_enabled", NOTIFICATION_STORAGE, {"int.tfvars.json"}),
-        ("drafts_enabled", DRAFT_STORAGE, set()),
+        ("drafts_enabled", DRAFT_STORAGE, {"int.tfvars.json"}),
     ],
 )
 def test_only_the_switch_sets_a_storage_and_no_other_environment_uses_it(
@@ -173,7 +211,7 @@ def test_only_the_switch_sets_a_storage_and_no_other_environment_uses_it(
         assert (value in text) == (path.name in users), path.name
 
 
-def test_only_the_switch_sets_the_evaluation_storage_and_no_environment_uses_it() -> None:
+def test_only_the_switch_sets_the_evaluation_storage_and_only_int_uses_it() -> None:
     text = TERRAFORM.read_text(encoding="utf-8")
     assert re.search(rf"local\.evaluation_enabled \? \{{\s+{EVALUATION_STORAGE} = ", text)
     assert text.count(EVALUATION_STORAGE) == 1
@@ -183,7 +221,8 @@ def test_only_the_switch_sets_the_evaluation_storage_and_no_environment_uses_it(
         assert EVALUATION_STORAGE not in path.read_text(encoding="utf-8"), path.name
         if path.name.endswith(".tfvars.json"):
             app = json.loads(path.read_text(encoding="utf-8"))["app_environment"]
-            assert "enabled" not in (app.get("evaluation") or {}), path.name
+            enabled = (app.get("evaluation") or {}).get("enabled", False)
+            assert enabled is (path.name == "int.tfvars.json"), path.name
 
 
 def test_the_drafts_switch_changes_one_setting_and_no_resource() -> None:

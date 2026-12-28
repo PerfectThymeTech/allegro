@@ -136,16 +136,17 @@ def test_recordings_require_a_dedicated_account_and_explicit_int_only_enablement
         assert any(key.startswith(setting) for key, _ in problems(base))
 
 
-def test_notifications_are_on_in_int_and_the_switch_is_optional(base):
-    assert read(base)["app_environment"]["data_store"]["notifications_enabled"] is True
+@pytest.mark.parametrize("switch", ["notifications_enabled", "drafts_enabled"])
+def test_an_optional_part_of_the_console_is_on_in_int(base, switch):
+    assert read(base)["app_environment"]["data_store"][switch] is True
     assert not problems(base)
-    mutate(base, "app_environment.data_store.notifications_enabled", KeyError)
+    mutate(base, f"app_environment.data_store.{switch}", KeyError)
     assert not problems(base)
 
 
-def test_evaluation_selects_empty_storage_only(base):
+def test_evaluation_is_on_in_int_without_recordings(base):
     app = read(base)["app_environment"]
-    assert app["evaluation"] == {"storage_account": "callerintevaluation"}
+    assert app["evaluation"] == {"storage_account": "callerintevaluation", "enabled": True}
     assert "recordings" not in app
     mutate(base, "environment.location", "eastus2")
     assert ("environment.location", "invalid_format") in problems(base)
@@ -249,14 +250,13 @@ def test_evaluation_cannot_reuse_recording_or_state_storage(base):
         assert (setting, "must_differ") in problems(base)
 
 
-@pytest.fixture(scope="module")
-def evaluation_plans(tmp_path_factory):
+def mocked_plans(name, tmp_path_factory):
     # Keep mock state in Terraform's test workspace; never print plan contents.
     result = terraform.execute(
         terraform.require_toolchain(),
-        ["test", "-json", "-verbose", f"-filter={Path('tests/evaluation.tftest.hcl')}"],
+        ["test", "-json", "-verbose", f"-filter={Path(f'tests/{name}.tftest.hcl')}"],
         directory=terraform.BASE / "app_environment",
-        values=terraform.verification_environment(tmp_path_factory.mktemp("evaluation")),
+        values=terraform.verification_environment(tmp_path_factory.mktemp(name)),
     )
     terraform.native_test_count(result.stdout)
     graphs = {}
@@ -264,14 +264,56 @@ def evaluation_plans(tmp_path_factory):
     for event in map(json.loads, result.stdout.splitlines()):
         if event["type"] != "test_plan" or "resource_changes" not in event["test_plan"]:
             continue
-        name = event["@testrun"]
+        run = event["@testrun"]
         plan = event["test_plan"]
-        graphs[name] = {
+        graphs[run] = {
             item["address"]: {"mode": item.get("mode"), **item["change"]}
             for item in plan["resource_changes"]
         }
-        outputs[name] = plan["output_changes"]
+        outputs[run] = plan["output_changes"]
     return graphs, outputs
+
+
+@pytest.fixture(scope="module")
+def evaluation_plans(tmp_path_factory):
+    return mocked_plans("evaluation", tmp_path_factory)
+
+
+@pytest.fixture(scope="module")
+def record_plans(tmp_path_factory):
+    return mocked_plans("records", tmp_path_factory)
+
+
+RECORD_STORAGE = {
+    "module.data_store.azurerm_cosmosdb_sql_container.records[0]",
+    "module.data_store.azurerm_cosmosdb_sql_stored_procedure.text_order[0]",
+    "module.data_store.azurerm_cosmosdb_sql_role_definition.records[0]",
+    "module.data_store.azurerm_cosmosdb_sql_role_assignment.records[0]",
+    "module.monitoring.azurerm_monitor_scheduled_query_rules_alert_v2.records[0]",
+}
+RUNTIME_APP = "module.runtime_app.azurerm_container_app.this"
+
+
+def test_records_storage_adds_five_objects_and_recording_changes_only_the_runtime(record_plans):
+    graphs, _ = record_plans
+    neither, storage, both = (graphs[run] for run in ("neither", "storage_only", "both"))
+    assert storage.keys() - neither.keys() == RECORD_STORAGE
+    assert all(storage[address] == change for address, change in neither.items())
+    assert storage.keys() == both.keys()
+    assert {address for address in both if both[address] != storage[address]} == {RUNTIME_APP}
+
+
+@pytest.mark.parametrize("run", ["switched_off", "switched_on_again"])
+def test_switching_recording_after_an_apply_updates_only_the_runtime(record_plans, run):
+    graphs, outputs = record_plans
+    changed = {
+        address: change["actions"]
+        for address, change in graphs[run].items()
+        if change["mode"] == "managed" and change["actions"] != ["no-op"]
+    }
+    assert changed == {RUNTIME_APP: ["update"]}
+    assert RECORD_STORAGE <= graphs[run].keys()
+    assert all(change["actions"] == ["no-op"] for change in outputs[run].values())
 
 
 def test_evaluation_mock_repeat_after_apply_has_no_managed_changes(evaluation_plans):

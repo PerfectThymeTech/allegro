@@ -375,6 +375,7 @@ def test_metadata_settings_match_only_the_reviewed_runtime_values(case):
         "records_enabled": True,
         "record_test_ttl": 60,
     }
+    context.files["app_environment"]["data_store"] = {"records_storage_enabled": True}
     assert module.settings_complete(context).status == "fail"
     for item in metadata:
         if item["name"] == "CALLER_RECORDS_ENABLED":
@@ -382,6 +383,38 @@ def test_metadata_settings_match_only_the_reviewed_runtime_values(case):
         if item["name"] == "CALLER_RECORD_TEST_TTL_SECONDS":
             item["value"] = "60"
     assert module.settings_complete(context).status == "pass"
+
+
+@pytest.mark.parametrize(
+    ("environment", "storage", "recording", "status"),
+    [
+        ("int", True, True, "pass"),
+        ("int", True, False, "pass"),
+        ("int", None, None, "pass"),
+        ("int", False, True, "fail"),
+        ("int", None, True, "fail"),
+        ("prd", True, True, "fail"),
+        ("prd", True, False, "fail"),
+        ("prd", None, None, "pass"),
+        ("int", SENTINEL, False, "fail"),
+        ("int", 1, False, "fail"),
+        ("int", True, SENTINEL, "fail"),
+        ("int", True, 1, "fail"),
+    ],
+)
+def test_record_values_need_storage_and_int(case, environment, storage, recording, status):
+    module, world, _, build = case
+    context = build()
+    context.environment = environment
+    context.files["app_environment"]["data_store"] = {"records_storage_enabled": storage}
+    context.files["app_environment"]["application"] = {"records_enabled": recording}
+    for item in world[RUNTIME_ID]["properties"]["template"]["containers"][0]["env"]:
+        if item["name"] == "CALLER_RECORDS_ENABLED":
+            item["value"] = str(recording is True).lower()
+    check = module.settings_complete(context)
+    assert check.status == status
+    if status == "fail":
+        assert check.detail == "invalid conversation record settings"
 
 
 def test_recording_bindings_are_checked_even_while_capture_is_off(case):
