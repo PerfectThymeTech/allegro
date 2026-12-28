@@ -4,7 +4,7 @@ issue: 174
 awaiting: agent
 clarify: passed
 clarify_rounds: 1
-plan: pending
+plan: done
 tasks: pending
 analyze: pending
 analyze_passes: 0
@@ -49,3 +49,4 @@ as a person's answer or approval.
 - 2026-12-28 — clarify round 1: 3 answered, 0 deferred; Q1 A, Q2 A, Q3 A and the rule for reading, decided by Copilot in the maintainer's local Allegro Project under his standing instruction (issue 176, comment 8077649685) and posted by his account in pull request 508, comment 8162916443; Principle XI 8.1.0 counts it, and it isn't a personal decision of his
 - 2026-12-28 — agent decision Q4: a result with a skipped rule is kept for the hour and only Retry, which shows without a finding, calculates it again, because the week won't have fewer records a minute later
 - 2026-12-28 — clarify passed after 1 round(s); fresh scan found no remaining questions
+- 2026-12-28 — plan done: one shared calculation in the management app, read page by page within one of the runtime's four places; standard evidence
