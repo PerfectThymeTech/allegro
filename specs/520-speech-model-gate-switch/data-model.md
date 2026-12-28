@@ -2,7 +2,7 @@
 
 Nothing is stored, and no stored item changes. These are the values of the environment file and what they become.
 
-## Speech model (`app_environment.model.audio`)
+## `app_environment.model.audio`: the speech model
 
 Optional. When it is there, all fields are required, as for `text`.
 
@@ -16,7 +16,7 @@ Optional. When it is there, all fields are required, as for `text`.
 It becomes one deployment in the existing account, the runtime setting `CALLER_AUDIO_DEPLOYMENT` and the status
 entry `audio`.
 
-## Release gate (`app_environment.application.quality_gate_required`)
+## `app_environment.application.quality_gate_required`: the release gate
 
 Optional, `true` or `false`, `false` by default. `true` needs all of these:
 
