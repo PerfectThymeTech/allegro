@@ -11,7 +11,7 @@ analyze_passes: 2
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: pending
+implement: in-progress
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -64,3 +64,4 @@ as a person's answer or approval.
 - 2026-12-28 — analyze passed after 2 pass(es); waiting for approval
 - 2026-12-28 — asked Q7 for implementation approval of the design at 63be0b5
 - 2026-12-28 — approved for implementation: Q7 A for the spec, plan and tasks at 63be0b5, with the agent decisions on the look and Q2 to Q6. Decided by Copilot in the maintainer's local Allegro Project under the standing instruction (https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685), posted from the account of marvinbuss in https://github.com/PerfectThymeTech/allegro/pull/475#issuecomment-8137753992 as principle XI allows since version 8.1.0; not a personal decision of his. This doesn't cover merging or switching anything on
+- 2026-12-28 — merged main at 1a81fb8, which has 471; T001 scope: issue, approval 8137753992, approved design at 63be0b5 and full diff compared; unchanged, all evidence items kept
