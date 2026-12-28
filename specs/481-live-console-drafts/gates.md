@@ -7,7 +7,7 @@ clarify_rounds: 1
 plan: done
 tasks: done
 analyze: in-progress
-analyze_passes: 1
+analyze_passes: 2
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -66,3 +66,13 @@ as a person's answer or approval.
 - 2026-12-28 — clarify scan of the spec after Q5: only the exception in SC-006 is new; no open or ambiguous point, answers Q1 to Q4 still apply
 - 2026-12-28 — plan updated and checked against the spec: Q7, Q9, Q10 and Q11 included, constitution check unchanged
 - 2026-12-28 — tasks updated: still five, same order; checks for Q6 to Q12 added
+- 2026-12-28 — analyze pass 2 at 1b94a4d, with an independent read-only review against the code: 6 findings, no CRITICAL. U5, U6, G2, I3 and U7 MEDIUM, U8 LOW. The reviewer rated U5, U6, G2 and U7 HIGH; rated MEDIUM here, because the required behavior was already written and only the way or an edge case was missing. The approval question names this
+- 2026-12-28 — agent decision Q13 (U5, MEDIUM): a save that crosses a direct update counts as saved just before it; the draft stays, callers get nothing of it, and the next step gives the known message — same result as in that order, and no change to the direct request (Q3)
+- 2026-12-28 — agent decision Q14 (U6, MEDIUM): DraftPartition removes the store's own fields except the ETag before the existing strict checks, and the stand-in adds them — otherwise every stored draft would be refused
+- 2026-12-28 — agent decision Q15 (G2, MEDIUM): is_open, pending_count and revision_metadata are answered by both partitions too, and api/draft_review.py awaits the list — they read the memory or are synchronous today
+- 2026-12-28 — agent decision Q16 (I3, MEDIUM): a test helper assembles service, routes and recovery for DraftPartition — the builder of the test host refuses it and mustn't change
+- 2026-12-28 — agent decision Q17 (U7, MEDIUM; U8, LOW): the loaded draft carries expires for every deadline check, and the ttl in the store has one second more — a renewed draft would end at the old date, or a fraction of a second early
+- 2026-12-28 — clarify, plan and tasks reopened for the fixes of analyze pass 2; the design wasn't approved yet
+- 2026-12-28 — clarify rescanned after Q13: nothing open
+- 2026-12-28 — plan updated and checked against the spec: Q13 to Q17 included, constitution check unchanged
+- 2026-12-28 — tasks updated: still five, same order; Q13 to Q17 added

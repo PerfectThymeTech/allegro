@@ -15,8 +15,10 @@ own `ttl`. Their fields are those of the test host.
 
 ## Rules
 
+- **Fields**: exactly those of the test host. The store's own fields except `_etag` are removed when an item is read.
 - **Expiry**: `expires` is the last change of the content plus 2 592 000 seconds. A stored draft is valid only if
-  `created + lifetime <= expires <= now + lifetime`. Every read refuses it from `expires` on, also if the
+  `created + lifetime <= expires <= now + lifetime`. `ttl` is at most the lifetime plus one second, because the
+  store counts whole seconds. Every read refuses it from `expires` on, also if the
   store still returns it.
 - **What counts as a change**: save, discard a part, update to a new live version, load a version. Opening,
   testing, checking and asking for approval don't.

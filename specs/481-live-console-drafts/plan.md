@@ -59,12 +59,17 @@ today becomes an async method of both:
 | Which items do colleagues' drafts change? | scan with a limit | one query for owner, stamps and expiry, never content; at most 100 drafts and 1 second |
 | Which drafts are open? | scan with a limit | one query, at most 100; more counts as a failed read |
 | What happened to this draft? | scan, in the order of writing | one query by draft, newest first, one more than the 1000 that a page can ask for |
-| Which audit records are still to deliver? | index in memory | one query for receipts that aren't acknowledged |
+| Is this draft still there? | look into the memory | one read by ID |
+| Which audit records are still to deliver, and how many? | index in memory | one query for receipts that aren't acknowledged |
+| When and by whom was this version published? | look into the memory | one read by ID, with the same checks and never the configuration |
 | Key for the versions of a view | random at each start | derived with HMAC from the console's signing key and a fixed label |
 
 - Every query stays in the partition `default`, has a limit and gives up after 5 seconds, or 1 second for
   the overlaps. If the overlaps fail, `DraftService.review` leaves out the hint, as today. Saving never asks
   for them.
+- The service adds fields of its own to every item (`_rid`, `_self`, `_attachments`, `_ts`). The marker, the
+  drafts, the receipts and the copies are checked for exactly the fields they should have, so `DraftPartition` removes these
+  from all it reads, except `_etag`. The checks don't change.
 - The recovery takes at most 24 receipts in a pass and goes on behind the last one in the next pass, so
   a damaged receipt can't hold up the others.
 - The limit of 24 waiting receipts for the whole host stays only in the test host. In the live console the
@@ -81,6 +86,9 @@ direct request and the default prompts. Only the draft builder gets a `GuardedCo
   receipt. It needs the ETags of the live pointer, the marker and the draft that were read.
 - **A direct publish** doesn't know the marker. It changes the live pointer, so a draft publish that read
   before it is refused. An open draft keeps the ETag it started from, so its owner gets the known message.
+- **A save that crosses a direct publish** can still succeed, because it depends on the marker and not on the live
+  pointer. The result is the same as with the save just before the publish: the draft is stored on the older
+  version, callers get nothing of it, and the next step gives the known message.
 - **The marker** can be missing or behind: at the first start, after such a publish, or after a time without
   the setting. The guarded reader then sets it to the live version with a conditional write and reads again, at most
   three times, and then answers with the known conflict. The test host keeps its strict check.
@@ -92,6 +100,11 @@ direct request and the default prompts. Only the draft builder gets a `GuardedCo
 `expires` becomes the truth. Each change of the content sets it to now plus the lifetime: save, discard a part,
 update, load. A request for approval doesn't. Reads refuse a draft past `expires`, also if the store still
 returns it. In the live console the lifetime is 2 592 000 seconds. Both hosts use the same rule.
+
+Today a loaded draft carries only `created`, and the check before testing, checking and publishing adds the
+lifetime to it. A draft that was renewed on day 29 would end on day 30. So the loaded draft carries `expires`,
+and every check of the deadline uses it. The store counts whole seconds, so `ttl` gets one second more, and the
+read decides the exact end.
 
 The owner's marker must live as long as the draft. Today it ends after 900 seconds, and in a real container
 that would turn an open page into a false conflict. It gets the lifetime plus 900 seconds, renewed with each

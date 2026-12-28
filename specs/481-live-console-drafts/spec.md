@@ -55,6 +55,7 @@ personal decisions of his.
 - Q4: Is it enough that a removed editor role ends draft access when the current sign-in expires? → A: Yes, as everywhere in the real console (FR-016)
 - Given for the plan in the same comment: a slow or failed overlap check only leaves out the hint and never blocks saving (FR-017)
 - Q: Which existing draft tests can't run against the real console's way of storing drafts? → A: Only those of parts that the test host alone has: its index and limit in memory, its disposal and its separate builder (SC-006) (agent decision Q5)
+- Q: What happens when a direct update goes live in the very moment of a save? → A: The save counts as done just before it. The draft is kept, callers get nothing of it, and the message for a changed live version comes at the next step (FR-008, FR-015) (agent decision Q13)
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -137,7 +138,7 @@ An environment that doesn't switch drafts on notices nothing.
 - The first start with drafts on, or a start after versions went live without drafts, works without a manual repair.
 - An old page that was opened before a draft was discarded, published or expired can't bring that draft back.
 - The list of revisions, history, restore, the runtime and the start of the console ignore stored draft items.
-- The live version changes through the direct request or the default prompts command: open drafts are kept, and their owners get the message for a changed live version.
+- The live version changes through the direct request or the default prompts command: open drafts are kept, and their owners get the message for a changed live version. A save in the same moment counts as done just before: the draft is stored, and its owner gets the message at the next step.
 - The store can't be reached: the existing message for unavailable drafts appears, and nothing is half done.
 - A stored draft that no longer passes today's checks behaves as in the test host.
 
