@@ -15,6 +15,17 @@ The trial didn't open the account menu, the sidebar menu, the search or the noti
 The new check does. What it finds there is fixed in the shared parts, with size, distance or
 scroll margin only.
 
+## Everything that can be dragged
+
+| What | Way without dragging |
+| --- | --- |
+| Card in Agent Studio | New: the **Move** buttons |
+| Canvas of Agent Studio, and its small map | New: a choice in the outline; the map also takes a click |
+| Line between two cards | Existing: the dialog for a new connection |
+| Slider on Channels and Judges | Existing: a click on the track |
+| Audio in Datasets | Existing: a click on the bar of the browser's player |
+| Height of a text field | Set by the browser; the text also scrolls |
+
 ## The warning moves the page, not itself
 
 The confirmation message already scrolls a covered control into view and adds space at the

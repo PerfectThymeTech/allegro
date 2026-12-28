@@ -17,12 +17,12 @@ Run from the repository root in the prepared
    | A shared small button is 20 px and has no distance | Check of all pages, size |
    | The page has the right theme class but the other background first | First background, all 12 cases |
    | **Stay signed in** has a plain background | Main button, both themes |
-   | The new place isn't read again after a move | **Move** test |
+   | The new place isn't read again after a move | The tests of moving and dragging a card |
 
 3. The other tests of the changed parts, and the repository check:
 
    ```bash
-   uv run --project code/management --locked python -m pytest -q code/management/tests -k "theme or preferences or frame or studio or configuration_editor or controls"
+   uv run --project code/management --locked python -m pytest -q code/management/tests/unit code/management/tests/browser/test_preferences.py code/management/tests/browser/test_frame.py code/management/tests/browser/test_studio.py code/management/tests/browser/test_studio_inspector.py code/management/tests/browser/test_configuration_editor.py
    uv run --project code/tools --locked python code/tools/scripts/ci.py check
    ```
 

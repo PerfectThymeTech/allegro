@@ -6,8 +6,8 @@ clarify: passed
 clarify_rounds: 1
 plan: done
 tasks: done
-analyze: pending
-analyze_passes: 0
+analyze: in-progress
+analyze_passes: 1
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -51,3 +51,7 @@ as a person's answer or approval.
 - 2026-12-28 — clarify passed after 1 round(s); fresh scan found no remaining questions. The status needs the full Git history: in a shallow clone it reports a malformed scope
 - 2026-12-28 — plan created: one shared check of all pages, the covered focus under the session warning, Move buttons and the outline; a trial found that a dragged card jumps back on the next selection, which the plan corrects
 - 2026-12-28 — tasks created: three tasks, one per pushed change
+- 2026-12-28 — agent decision Q6 (C1, MEDIUM): list everything that can be dragged, with its way without dragging, in research.md — SC-003 can't be checked without it
+- 2026-12-28 — agent decision Q7 (C2, MEDIUM): T003 also proves its test with the fifth flaw of the quickstart — SC-005 asks for it
+- 2026-12-28 — agent decision Q8 (U1, LOW): T001 and T003 name the test files of the changed parts — the first selectors picked 1365 and 707 tests; CI runs the complete suite
+- 2026-12-28 — analyze pass 1: 3 findings (2 MEDIUM, 1 LOW), all settled as agent decisions Q6 to Q8; no size limit exceeded
