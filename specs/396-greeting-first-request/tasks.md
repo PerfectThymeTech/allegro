@@ -28,7 +28,7 @@ spec's requirements.
 - [X] T004 Run the full backend tests and the repository check (FR-005, SC-002).
   Check: `uv run --locked python -m pytest -q` passes, and from the repository root `uv run --project code/tools --locked python code/tools/scripts/ci.py check` passes. Project checks must be green before merge.
 
-## Phase 3: Spec review
+## Phase 3: User Story 1 - Fix from the spec review
 
 - [ ] T005 [US1] Settle an attempt whose task is cancelled while it is being recorded, in `begin_attempt` of `code/backend/src/caller_runtime/services/admission.py` (change 3 of the plan, FR-001, FR-004)
   The approved change 3 replaces the limit of T002 on `admission.py`. First add two tests and see them fail for the stated reason: a row in `test_a_request_during_the_greeting_waits_for_its_place` where the greeting is skipped after its attempt was written and before it was confirmed (no greeting is sent, the caller gets an answer), and one test in `code/backend/tests/unit/test_admission.py` that is cancelled at the same point (the attempt is settled, the next one of the same kind is accepted). Then make the change and pass the cleanup observer in `code/backend/src/caller_runtime/composition.py`. Leave the adapters alone unless the greeting's event is still set too early. Use events to force the order, not sleeps.
