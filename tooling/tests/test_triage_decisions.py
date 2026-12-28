@@ -105,6 +105,15 @@ class DecisionTest(unittest.TestCase):
         self.assertIn("[E33](https://github.com/octo/repo/pull/14#discussion_r33)", text)
         self.assertEqual(text.count("  - "), 3)
 
+    def test_notices_keep_unverified_fixes_open_for_triage(self):
+        notices = {"thread list": self.guidance(),
+                   "summary": "\n".join(notify.waiting_reasons("", False, 1, False))}
+        for kind, text in notices.items():
+            with self.subTest(kind=kind):
+                self.assertIn("`triage: fixed <commit>`", text)
+                self.assertIn("Resolve the thread first only if you've verified the fix", text)
+                self.assertIn("leave it open for triage to verify", text)
+
     def test_notice_reports_pending_triage_and_resolution_without_requesting_replay(self):
         owner = {"__typename": "User", "login": "owner"}
         url = "https://github.com/octo/repo/pull/14#discussion_r77"
@@ -604,6 +613,11 @@ class FindingStateTest(unittest.TestCase):
                  [asked, outcome(4, f"{FIX}\nDecision E1: apply by `owner` ([source]({PR_URL}#issuecomment-4400))", 4)],
                  reviewer, done),
                 ("rejected", [asked, decide(3, "triage: reject -- fixed", 3)], reviewer, done),
+                ("said to be fixed", [asked, decide(3, "triage: fixed in `abc1234`", 3)], owner, done),
+                ("apply, then said to be fixed", [asked, apply, decide(4, "triage: Fixed", 4)], owner, done),
+                ("said to be fixed by someone without write access", [asked, apply, decide(4, "triage: fixed", 4, login="stranger")],
+                 owner, pending),
+                ("a list of findings settles none", [asked, apply, decide(4, "triage: fixed E1 E2", 4)], owner, pending),
                 ("asked", [asked, decide(3, "triage: explain why", 3)], owner, done),
                 ("apply is open", [asked, apply], owner, pending),
                 ("apply is open, then a question", [asked, apply, decide(4, "triage: explain why", 4)], owner, pending),
@@ -665,6 +679,27 @@ class FindingStateTest(unittest.TestCase):
             state, reason, decision = expected
             with self.subTest(why):
                 self.assertEqual(self.observed([item]), {("E1", state, reason, decision and self.r(decision))})
+
+    def test_fixed_settles_only_a_resolved_thread_and_is_checked_like_an_apply_elsewhere(self):
+        """#401: the finding was right and is fixed. In an open thread that's a claim, so triage verifies it."""
+        asked, fixed = escalate(2, 2), decide(3, "triage: fixed in `abc1234`", 3)
+        checked = outcome(4, f"{FIX}\n{linked(1, 3)}", 4)
+        for why, replies, resolved, expected in [
+                ("resolved by triage", [outcome(2, f"{FIX}\n{choices.none_line(1)}", 2), fixed], True, ("handled", None)),
+                ("open", [asked, fixed], False, ("follow", "apply")),
+                ("open, nobody answered yet", [fixed], False, ("follow", "apply")),
+                ("open, and triage found no fix", [asked, fixed, outcome(4, "Not applied: no." + "\n" + linked(1, 3), 4)],
+                 False, ("follow", "apply")),
+                ("open, and triage verified the fix", [asked, fixed, checked], False, ("handled", None)),
+                ("triage didn't know the reply", [fixed, outcome(4, f"{FIX}\n{choices.none_line(1)}", 4)], True,
+                 ("follow", "apply"))]:
+            item = dict(finding(1, *replies, resolved=resolved),
+                        resolvedBy={"login": "github-actions[bot]", "databaseId": 41898282} if resolved else None)
+            with self.subTest(why):
+                state = sweep.finding_state(item, self.decides)
+                self.assertEqual((state.state, state.decision and state.decision.action), expected)
+                self.assertEqual(self.precheck([item]), expected[0] == "follow")
+                self.check_readers([item])
 
     def test_a_superseded_decisions_access_is_never_looked_up(self):
         def decides(login):

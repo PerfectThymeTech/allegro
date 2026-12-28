@@ -253,24 +253,30 @@ until the next round. If that thread's answer was a fix, no fix of the round is
 pushed. If the branch moved, the whole round starts again on the new commit.
 
 **Answer an escalation** in its own thread. A comment on the pull request
-decides nothing. If nothing is left to do, for example because the finding is
-fixed, resolve the thread instead and rerun `SDD gates`.
+decides nothing. If you only resolve a thread, `SDD gates` doesn't notice it by
+itself, so add a reply.
 
 | Reply | Meaning |
 | --- | --- |
 | `triage: apply` | Make the recommended change, or check the fix that you pushed |
-| `triage: reject <reason>` | Don't change anything. This is final. Resolve the thread before you reply, and it's done without a triage round. A fix that triage already pushed stays until you revert it or ask for that with `triage: <instructions>` |
+| `triage: fixed <commit or reason>` | The finding was right and is fixed. Leave the thread open if you want triage to verify the fix, as for `apply`. If the thread is already resolved, the reply is handled without a triage round |
+| `triage: reject <reason>` | The finding is wrong or not wanted: don't change anything. This is final. Resolve the thread before you reply, and it's done without a triage round. A fix that triage already pushed stays until you revert it or ask for that with `triage: <instructions>` |
 | `triage: <instructions>` | Do this instead |
 | `triage: explain <question>` | Not a decision: triage answers in the thread, and it stays open |
 
 [Who decided](../REVIEW.md#who-decided) says whose replies count, also when an
 agent posts your decisions for you. The agent first resolves every thread that
-you rejected, then posts all replies in one review.
+you rejected or whose fix you've verified, then posts all replies in one
+review. It leaves threads open when triage still needs to verify the fix. The
+next spec-conformance review checks a fixed finding in the code and can report
+it again.
 
 If triage can't push a fix, for example in `.github/workflows/`, it says what
 to change. Push the change to the same branch and wait until the pull request's
-checks have passed. Then reply `triage: apply` in the thread, and triage
-closes it. To start another round yourself, add `sdd:re-triage`.
+checks have passed. To have triage verify the fix and close the thread, leave it
+open and reply `triage: fixed <commit>` or `triage: apply`. If you've verified
+the fix yourself, you can resolve the thread and reply `triage: fixed <commit>`
+without starting a round. To start another round yourself, add `sdd:re-triage`.
 
 You can also fix findings yourself, or ask with `@copilot`.
 
@@ -288,7 +294,8 @@ request to the queue.
 
 - The **merge queue** runs the required checks again on the latest default
   branch plus everything ahead in the queue, then squash-merges. A pull request
-  that fails there leaves the queue and stays open.
+  that fails there leaves the queue and stays open. A 🔔 names the failed check
+  and what to do.
 - You can select **Merge when ready** before the checks finish. GitHub then
   queues the pull request once they pass. **Disable auto-merge** or **Remove
   from queue** takes it back.
@@ -374,10 +381,11 @@ smaller. Fixes from review don't undo convergence.
 
 A thread also counts as handled when its own reviewer or a person with write
 access resolved it, with one exception: a `triage: apply` or
-`triage: <instructions>` in it still blocks until triage has carried it out.
+`triage: <instructions>` in it still blocks until triage has carried it out, or
+until you reply `triage: fixed` or `triage: reject`.
 Copilot closing its own valid finding as "won't fix" doesn't count, because
-accepting a risk is a person's decision. A person's `triage: reject` settles a
-resolved thread, whoever resolved it.
+accepting a risk is a person's decision. A person's `triage: fixed` or
+`triage: reject` settles a resolved thread, whoever resolved it.
 
 The newest `triage:` reply counts. Triage's answer links the decision that it
 carried out, for example:
@@ -408,16 +416,24 @@ the check. Another triage round doesn't help.
 
 Many features can move at once, because each has its own issue number,
 directory, branch, and pull request, and its requester answers there. `SDD
-gates` rejects a pull request that touches another feature's directory. Shared
+gates` rejects a pull request that edits another feature's directory. Shared
 files (the constitution, `.specify/`, `tooling/`, `.github/`) change only in
 their own pull requests, unless changing them is what the approved feature is
 about.
+
+A feature can build on another open pull request. Merge that one's branch into
+yours, don't edit its feature directory, and write `Builds on #123` in the
+description, so that reviewers leave its files alone. As long as yours is a
+draft, `SDD gates` only names the other pull request. A ready one stays blocked
+until the other has merged and you merge `main` into yours.
 
 When two pull requests change the same code, merge one first. The other then
 conflicts, and GitHub runs no checks on it until that's resolved. A 🔔 tells
 you what to do: comment
 `@copilot merge main into this branch and resolve the conflicts`, or resolve
-them yourself. If no 🔔 comes,
+them yourself. No 🔔 comes while a Copilot session runs, because the session
+merges `main` itself. If the conflict is still there when it ends, automatic
+continuation starts the next session, or the 🔔 comes then. If neither happens,
 [run the scan by hand](setup.md#conflict-scans-and-recovery).
 
 After an upgrade or another change to the review automation on `main`, merge

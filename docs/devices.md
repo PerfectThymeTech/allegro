@@ -105,8 +105,8 @@ everyone else, including you on your phone, sees the new state.
    thread is resolved.
 2. Tap **Merge when ready** (or **Enable auto-merge**). You can do this before
    the checks finish: GitHub waits for them, adds the pull request to the
-   merge queue, and squash-merges it after the queue's checks pass. You get a
-   notification when it merges or if a check fails in the queue.
+   merge queue, and squash-merges it after the queue's checks pass. If a check
+   fails there, a 🔔 on the pull request names it.
 3. Changed your mind? Tap **Disable auto-merge**, or **Remove from queue** on
    the web.
 
