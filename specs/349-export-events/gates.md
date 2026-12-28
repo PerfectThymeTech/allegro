@@ -5,7 +5,7 @@ awaiting: agent
 clarify: passed
 clarify_rounds: 1
 plan: done
-tasks: pending
+tasks: done
 analyze: pending
 analyze_passes: 0
 accepted_risks: 0
@@ -55,3 +55,4 @@ as a person's answer or approval.
 - 2026-12-28 — clarify passed after 1 round(s); fresh scan found no remaining questions
 - 2026-12-28 — plan created or updated
 - 2026-12-28 — corrected the size behind agent decision Q6: a stored conversation is at most 32 KiB, so 1,000 make about 33 MB plus names, not 43 MB; the decision stays
+- 2026-12-28 — tasks created or updated
