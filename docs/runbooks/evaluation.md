@@ -209,3 +209,111 @@ With `enabled` or without the setting, the clean-up doesn't run. Do this within 
 
 Don't go back to an image from before audio clips once a version has one: that image can't read the
 version.
+
+## Remove a dataset, judge or simulated caller
+
+Archiving hides an item, and a new version replaces its content, but every older version stays. When
+something was saved that must go, remove the item with all its versions. Don't remove single versions:
+the console and stored runs expect each of them. There is no way back except from a backup.
+
+### Before you start
+
+1. Get the approval and name the person who deletes. That person gets data access of their own, with an
+   end date, and only these two roles. Never use the identity of the console.
+   - `Cosmos DB Built-in Data Contributor` with the scope `/dbs/<database>/colls/evaluation-control`, for
+     the deletion.
+   - `Cosmos DB Built-in Data Reader` with the scope `/dbs/<database>/colls/evaluation-records`, only
+     for the query for open runs.
+
+   Data Explorer also needs read access to the Cosmos DB account.
+2. Open the account in the Azure portal from a host that reaches the private endpoint: Data Explorer →
+   `evaluation-control`. All queries below run there, except the one for open runs. Read all pages of a
+   result. If a query fails or is incomplete, stop and start it again.
+3. Ask the editors to leave the item alone and to start no run until you are done.
+
+### Find it
+
+1. Search by a part of the name. This also finds archived items and names from older versions:
+
+   ```sql
+   SELECT DISTINCT c.itemId, c.kind, c.content.name FROM c
+   WHERE c.recordType = 'evaluation-version-v1' AND CONTAINS(c.content.name, '<part of the name>', true)
+   ```
+
+   The item ID is `dataset-`, `judge-` or `caller-` and 32 hexadecimal digits. If several items match,
+   compare their content before you go on.
+2. List the item and all its versions. The item has the item ID as its `id`, and a version has
+   `<item ID>-v<number>`:
+
+   ```sql
+   SELECT c.id, c.recordType, c.version FROM c WHERE c.id = '<item ID>' OR c.itemId = '<item ID>'
+   ```
+
+   Note the result: it is the list to delete. It has one `evaluation-item-v1` and the versions from 1
+   without a gap.
+
+### Delete it
+
+1. Wait until all runs have ended, or cancel them in the console. A cancelled run can still have a
+   conversation that goes on, and the console doesn't show everybody's runs. An ended run counts as open
+   until it is scored, because scoring still reads the dataset, the caller and the judge. So go on only when
+   this query on the container `evaluation-records` returns nothing:
+
+   ```sql
+   SELECT c.id, c.state FROM c
+   WHERE (c.recordType IN ('evaluation-run-v1', 'evaluation-try-v1') AND IS_NULL(c.endedAt))
+   OR (c.recordType = 'evaluation-run-v1' AND (IS_DEFINED(c.judges) OR IS_DEFINED(c.callers))
+   AND NOT IS_DEFINED(c.judgedAt))
+   ```
+
+2. Only for a judge: remove it in the console from each simulated caller in this result. Otherwise these
+   callers can't run any more.
+
+   ```sql
+   SELECT c.id, c.summary.name FROM c WHERE c.recordType = 'evaluation-item-v1'
+   AND c.kind = 'caller' AND c.archived = false AND ARRAY_CONTAINS(c.summary.judges, '<item ID>')
+   ```
+
+   A caller needs at least one judge. If this is its only one, choose another judge for it first, or
+   archive the caller if nobody needs it. If neither is possible, stop. Go on when the query returns
+   nothing.
+3. Ask the editors to save and archive nothing until the result is checked. Then list all other documents,
+   and keep the result. It has only IDs and `_etag`, which changes with every write. Never copy content.
+
+   ```sql
+   SELECT c.id, c._etag FROM c
+   WHERE c.id != '<item ID>' AND (NOT IS_DEFINED(c.itemId) OR c.itemId != '<item ID>')
+   ORDER BY c.id
+   ```
+
+4. Delete the document of the item first. The console then doesn't show it any more.
+5. Delete each version on the list from [Find it](#find-it). The partition key of all documents is
+   `default`.
+
+If the work stops halfway, run the second query of [Find it](#find-it) again and delete what it still
+returns. The search by name also works as long as one version with that name is left.
+
+### Check the result
+
+1. The second query of [Find it](#find-it) returns nothing. If it does, someone saved a version in the
+   meantime: delete that too.
+2. List all other documents again, with the query from step 3 of [Delete it](#delete-it). Both lists must be
+   equal. If they differ, find out who changed what before you go on: an item has `changedAt` and
+   `changedByName`, and a version has `createdAt` and `createdByName`. If an ID is missing, stop and report
+   it, because something else was deleted.
+3. The list in the console no longer shows the item, and another item of the same kind opens.
+4. Remove the access, and record who deleted which item ID and when, without its name or content.
+
+### What stays
+
+| Place | What | Until |
+| --- | --- | --- |
+| `evaluation-audit` | Who changed the item and when, with its ID and without content | 30 days after the record was written |
+| `evaluation-records` | Runs with the item, their conversations and results. They can repeat its content | 30 days after the last change |
+| Blob container `evaluation` | Audio clips of a dataset | The hourly clean-up, once they are older than 22 hours |
+| Continuous backup of Cosmos DB | The item, its versions, runs and audit records, but no clips | 7 or 30 days, by `backup_tier` of the environment |
+
+- The 30 days and the clean-up count only while the evaluation storage is switched on.
+- Until they expire, runs with the item can show an error instead of their details.
+- A clip that can't wait is removed as in [Remove a clip that must go](#remove-a-clip-that-must-go).
+- A restored backup brings the item back. Remove it there again before anyone uses the restored data.
