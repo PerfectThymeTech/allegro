@@ -283,10 +283,13 @@ def test_an_editor_tries_a_caller_with_the_keyboard_and_a_tester_reads_it(
         ended = "An editor ended the conversation."
         expect(panel(page).get_by_role("status")).to_have_text(ended)
         expect(button("Try one call")).to_be_focused()
+        facts = ["Caller", "Live version", "Started"]
+        expect(panel(page).get_by_role("term")).to_have_text([*facts, "Started by"])
 
         reading, tester = open_callers(browser, callers_host, roles="tester", link=hotel, **look)
         expect(panel(tester).get_by_role("status")).to_have_text(ended)
         expect(panel(tester).get_by_role("listitem")).to_have_count(7)
+        expect(panel(tester).get_by_role("term")).to_have_text(facts)
         expect(panel(tester).get_by_role("log")).to_have_attribute("aria-live", "off")
         expect(panel(tester).get_by_role("button")).to_have_count(0)
         check(tester)

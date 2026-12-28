@@ -564,7 +564,8 @@ conversation, with its limits, model calls and storage.
 - "… is answering" names the agent that answers next, also right after a handover. A page that is
   served by another instance than the conversation names the last speaker.
 - The panel names how the conversation ended, the version of the caller, the live version that ran,
-  the start and who started it. Without an earlier conversation it says so.
+  and the start. Only editors also see who started it; the server doesn't send the name to a tester's
+  page. Without an earlier conversation it says so.
 - When all test slots are in use or something fails, the page says so and offers to try again.
   Nothing is repeated by itself. An answer for a caller that is no longer open is dropped.
 

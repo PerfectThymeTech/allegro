@@ -22,7 +22,7 @@ because several of them change the same documents. Merge `main` before T001 and 
 
 **Goal**: Testers don't get the starter's name. **Independent test**: read the same try as a tester and as an editor.
 
-- [ ] T002 [US2] Fill in the starter's name only for editors in `code/management/management_app/state/caller_try.py`, and leave the fact out in `components/caller_try.py` when it is empty, by the plan's section "Console: the starter's name".
+- [X] T002 [US2] Fill in the starter's name only for editors in `code/management/management_app/state/caller_try.py`, and leave the fact out in `components/caller_try.py` when it is empty, by the plan's section "Console: the starter's name".
   - Tests first in `code/management/tests/unit/test_callers_state.py`: the state of a tester's page holds the name nowhere; an editor's and that of a person with both roles hold it; after the editor role is lost, the next read leaves it out.
   - Tests first in `code/management/tests/browser/test_callers.py`: a tester sees Caller, Live version and Started, and no "Started by"; an editor sees all four in this order.
   - Documents: the section "Simulated callers" of `docs/management-frontend.md` says that only editors see who started a conversation.
