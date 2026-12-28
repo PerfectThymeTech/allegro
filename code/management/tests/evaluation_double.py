@@ -13,6 +13,7 @@ from azure.cosmos.exceptions import CosmosBatchOperationError, CosmosHttpRespons
 from management_app.adapters.evaluation_run_store import (
     ANSWERS,
     CALLER_RUNS,
+    DATASET_RUN,
     DATASET_RUNS,
     DRAFT_RUN,
     ITEM_MESSAGES,
@@ -364,6 +365,15 @@ class RecordsDouble(_Double):
                     if query == REVISION_RUN
                     else "draft" in row and row["startedBy"] == values["@reader"]
                 )
+            )[-1:]
+        elif query == DATASET_RUN:
+            found = sorted(
+                row["number"]
+                for row in runs
+                if "quality" in row
+                and row["state"] == "finished"
+                and values["@dataset"] in {dataset["id"] for dataset in row["datasets"]}
+                and ("draft" not in row or row["startedBy"] == values["@reader"])
             )[-1:]
         elif query == LAST_TRY:
             tries = [

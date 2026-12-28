@@ -32,6 +32,8 @@ REASON_CODES = (
     "key_invalid",
     "approval_needs_role",
     "approval_needs_drafts",
+    "quality_gate_needs_evaluation",
+    "quality_gate_needs_drafts",
 )
 GUID = re.compile(r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}")
 ORIGIN = re.compile(r"https://[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?(:[0-9]{1,5})?/?")
@@ -104,6 +106,7 @@ class LiveSettings:
     notification_storage: str | None = None
     approver_role: str | None = None
     draft_approval: str | None = None
+    quality_gate: str | None = None
     display: Display | None = field(default=None, repr=False)
 
     @property
@@ -194,6 +197,7 @@ class Settings(BaseSettings):
     notification_storage: str | None = Field(default=None, repr=False)
     approver_role: str | None = Field(default=None, repr=False)
     draft_approval: str | None = Field(default=None, repr=False)
+    quality_gate: str | None = Field(default=None, repr=False)
     management_shell: str = Field(default="legacy", repr=False)
     environment_code: str | None = Field(default=None, repr=False)
     environment_name: str | None = Field(default=None, repr=False)
@@ -233,6 +237,16 @@ class Settings(BaseSettings):
         if self.draft_approval is not None:
             # Only the disposable test host serves drafts, so no console could publish.
             raise StartupError("approval_needs_drafts" if role else "approval_needs_role")
+
+    def _check_quality_gate(self) -> None:
+        if self.quality_gate is None:
+            return
+        if self.quality_gate != "required":
+            raise StartupError("settings_invalid")
+        if self.evaluation_storage is None:
+            raise StartupError("quality_gate_needs_evaluation")
+        # Only the disposable test host serves drafts, so no console could publish.
+        raise StartupError("quality_gate_needs_drafts")
 
     def _display(self) -> Display:
         return Display(
@@ -278,6 +292,7 @@ class Settings(BaseSettings):
                 raise StartupError("settings_invalid")
         self._check_optional_storage()
         self._check_approval()
+        self._check_quality_gate()
         selected = registry if registry is not None else self.release_registry()
         return LiveSettings(
             azure_client_id=client,
@@ -310,6 +325,7 @@ class Settings(BaseSettings):
             notification_storage=self.notification_storage if selected.v2 else None,
             approver_role=self.approver_role if selected.v2 else None,
             draft_approval=self.draft_approval,
+            quality_gate=self.quality_gate,
             display=self._display() if selected.v2 else None,
         )
 
@@ -325,6 +341,7 @@ class Settings(BaseSettings):
         else:
             self._check_optional_storage()
             self._check_approval()
+            self._check_quality_gate()
             self.release_registry()
 
     def composition_fingerprint(self, manifest: Mapping[str, Any]) -> str:

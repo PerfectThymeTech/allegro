@@ -571,6 +571,22 @@ The independent security and privacy reviews are part of
 [#298](https://github.com/PerfectThymeTech/allegro/issues/298) and must be finished before
 drafts are switched on.
 
+An environment can also [require a passed quality result](configuration-guide.md#quality-result-before-publishing):
+
+- **What it covers:** exactly the content being published. The server compares the fingerprint
+  of the draft with the one of its run, and the store's version check refuses a draft that
+  changes in between.
+- **Where it is enforced:** at the same place as the approval. Only a pass allows a publish. A
+  result that can't be read refuses it, and so does a publish without a draft.
+- **Whose result counts:** only a run by the draft's owner on this draft. Roles, session and
+  version are checked first, and no result is read for anyone without the editor role.
+- **What is logged:** the usual audit record of a refused publish. The answer has only a fixed
+  code. Conversations and judges' reasons never enter it, audit records or logs.
+
+The independent security and privacy reviews are part of
+[#273](https://github.com/PerfectThymeTech/allegro/issues/273) and must be finished before the
+result is required or the evaluation setting is switched on anywhere.
+
 A release note is content. It is checked for secrets and stored only in the
 published revision, which only editors can read. It never enters drafts,
 receipts, audit records, logs, the runtime projection or a tester's answer, and

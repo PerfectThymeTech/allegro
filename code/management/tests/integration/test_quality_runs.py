@@ -521,9 +521,29 @@ def test_the_dialog_names_excluded_datasets_but_a_missing_version_refuses_the_ru
         assert DATASET["name"] in state.start["left_out"]
 
         del board.control.documents[f"{OTHER_ID}-v2"]
-        await refused(board.mine.overview(EDITOR), "unavailable")
+        state._seen = await board.mine.overview(EDITOR)
+        assert "Can't be read: Empty set." in state.start["off"]
         await refused(board.mine.start(EDITOR, state._seen.target, 1), "unavailable")
         assert not board.records.documents
+
+    play(scenario)
+
+
+def test_a_run_and_a_result_are_shown_while_a_dataset_is_missing(lab):
+    async def scenario():
+        board = Board(lab)
+        await board.filled()
+        await board.started()
+        await board.mine.cancel(EDITOR, 1)
+        await board.started()
+        await board.add(number=2)
+        del board.control.documents[f"{DATASET_ID}-v2"]
+        state = QualityState(_reflex_internal_init=True)
+        state._seen = await board.mine.overview(EDITOR)
+        assert state.banner["title"] == "Run 2 on Draft R2 is going on" and not state.off
+        await board.mine.cancel(EDITOR, 2)
+        state._seen = await board.mine.overview(EDITOR)
+        assert "cancelled" in state.banner["detail"] and DATASET["name"] in state.off
 
     play(scenario)
 

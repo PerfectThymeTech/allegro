@@ -163,6 +163,47 @@ Where drafts are on and approval is required, only an approved draft can be publ
 Only the first configuration of a new environment needs no approval. The
 [diagram](#personal-drafts-in-the-disposable-host) shows request, approval and publish.
 
+## Quality Result before Publishing
+
+An environment can require that a draft passed its run on the **Quality** page before it goes
+live. It is off by default, and no environment sets it. Without it, a missing or failed result
+is only a warning on **Releases**.
+
+| Setting | Value |
+| --- | --- |
+| `CALLER_QUALITY_GATE` | Absent, or `required`. Terraform doesn't know the setting yet. |
+
+The start is refused with `quality_gate_needs_evaluation` without `CALLER_EVALUATION_STORAGE`,
+with `quality_gate_needs_drafts` while drafts are off, and with `settings_invalid` for any other
+value. The default prompts command reads the same setting and refuses in the same way. Every
+deployed console has drafts off, so it can't require the result yet.
+
+Before an environment requires the result, it needs test cases, and callers with at least one
+judge that blocks a release. Without them no draft can pass, so nothing could be published. The
+independent security and privacy reviews in
+[#273](https://github.com/PerfectThymeTech/allegro/issues/273) come first too.
+
+Where the result is required, only a draft that passed with exactly its current content can be
+published. The newest run on the draft counts. If part of its result is missing, it is treated
+as damaged, even if the run was cancelled or stopped. If the result is readable and the run
+was cancelled or stopped, the draft is treated as not run. Neither case falls back to an
+earlier pass.
+
+| Refused publish | What to do |
+| --- | --- |
+| Failed (`quality_failed`) | Correct the draft and run it again |
+| Changed after its run (`quality_outdated`) | Run it again, or undo the change |
+| No run yet, or the newest run was cancelled or stopped and its result is readable (`quality_not_run`) | Run the draft on **Quality** |
+| Run or scoring not finished (`quality_pending`) | Wait for the result |
+| No judge that blocks a release (`quality_no_verdict`) | Turn on **Release gate** for a judge and run it again |
+| Part of the result is missing, even if the run was cancelled or stopped (`quality_damaged`) | Run it again |
+| Result can't be read within 5 seconds (`quality_unavailable`) | Try again |
+| Any publish without a draft, by session or access token (`quality_needs_draft`) | Save the change as a draft and run it |
+
+Only the first configuration of a new environment needs no result. If an approval is required
+too, the answer names each condition that isn't met. The new live version starts as "Not run",
+because publishing can write the same content in a newer format.
+
 ## Notification Storage
 
 `CALLER_NOTIFICATION_STORAGE` turns on the [notifications](architecture.md#notifications) of the

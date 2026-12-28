@@ -39,6 +39,16 @@ APPROVED = {
     "onlyFor": ALEX.person,
 }
 REJECTED = APPROVED | {"type": "draft-rejected"}
+QUALITY = {
+    "type": "quality-run",
+    "subject": "7",
+    "audience": ["editor"],
+    "revision": 14,
+    "person": "",
+    "onlyFor": ALEX.person,
+    "tested": "draft",
+    "outcome": "failed",
+}
 
 
 @pytest.fixture
@@ -311,3 +321,50 @@ def test_events_for_other_people_do_not_shorten_the_list(service, container):
         )
     )
     assert unread(asyncio.run(service.page(ALEX))) == ["1"]
+
+
+def test_a_quality_run_reaches_only_its_starter(service, container):
+    async def run():
+        for sent in (QUALITY, QUALITY, QUALITY | {"subject": "8", "outcome": "copy_expired"}):
+            service.send(sent)
+        await service.settle()
+        return [await service.page(reader) for reader in (ALEX, KIM, TESTER)]
+
+    mine, *others = asyncio.run(run())
+    assert {(row["title"], row["detail"], row["href"]) for row in mine["notifications"]} == {
+        ("Quality run finished", "Draft R14 fails the gate", "/quality"),
+        ("Quality run stopped", "Draft R14: the tested copy expired", "/quality"),
+    }
+    assert [page["notifications"] for page in others] == [[], []] and len(container.documents) == 2
+
+
+@pytest.mark.parametrize(
+    "event",
+    [
+        PUBLISHED | {"tested": "live"},
+        APPROVED | {"outcome": "passed"},
+        QUALITY | {"outcome": "made up"},
+        QUALITY | {"person": "Kim Lee"},
+        QUALITY | {"audience": ["editor", "tester"]},
+        QUALITY | {"subject": "one"},
+        {name: value for name, value in QUALITY.items() if name != "onlyFor"},
+    ],
+)
+def test_only_a_quality_run_has_a_result_and_never_a_name(service, container, log, event):
+    async def run():
+        service.send(event)
+        await service.settle()
+
+    asyncio.run(run())
+    assert log.events == [FAILED] and container.documents == {}
+
+
+def test_other_events_keep_their_form(service, container):
+    async def run():
+        service.send(PUBLISHED)
+        await service.settle()
+
+    asyncio.run(run())
+    [stored] = container.documents.values()
+    fields = {"id", "owner", "type", "audience", "at", "revision", "person", "_etag"}
+    assert stored.keys() == fields

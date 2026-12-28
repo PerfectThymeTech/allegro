@@ -236,6 +236,10 @@ def _loaded_details() -> rx.Component:
                 ("Used for", shown["use"].to(str)),
                 ("Version", shown["version"].to(str)),
             ),
+            rx.cond(
+                shown["lastResult"] != "",
+                facts(("Last result", shown["lastResult"].to(str))),
+            ),
             rx.el.div(
                 button(
                     "Versions",

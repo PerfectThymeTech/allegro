@@ -139,7 +139,9 @@ class EvaluationRuns:
         environment: str,
         clock: Callable[[], datetime] = _now,
         discard: Callable[[str], Awaitable[None]] | None = None,
+        tell_starter: Callable[[EvaluationRuns, Run], Awaitable[None]] | None = None,
     ) -> None:
+        self.tell_starter = tell_starter
         self.datasets, self.store, self._environment = datasets, store, environment
         self._read_active, self.clock, self._discard = read_active, clock, discard
         # Every change of a run takes it, so no turn starts after a cancel has returned.
@@ -360,8 +362,18 @@ class EvaluationRuns:
                     reason=run.reason,
                     counts=counts,
                 )
+                # A finished run with judges is told about once it has all its scores.
+                if run.state == "stopped" or (run.judges is None and run.callers is None):
+                    await self.tell(settled)
             return settled
         return run
+
+    async def tell(self, run: Run) -> None:
+        """Tell the starter how a Quality run ended. If that fails, the run stays as it is."""
+        if self.tell_starter is None or not run.quality or run.state == "cancelled":
+            return
+        with self.logged("evaluation.notification"):
+            await self.tell_starter(self, run)
 
     async def live_revision(self) -> LiveRevision:
         try:

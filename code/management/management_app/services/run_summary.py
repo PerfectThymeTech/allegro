@@ -64,6 +64,13 @@ class RunSummary:
     # The same for all dataset cases, and for the conversations of all callers.
     cases: tuple[int, int] = (0, 0)
     called: tuple[int, int] = (0, 0)
+    # The same for each version of a dataset.
+    datasets: dict[tuple[str, int], tuple[int, int]] = field(default_factory=dict)
+
+    @property
+    def share(self) -> tuple[int, int]:
+        """The same for all conversations."""
+        return self.cases[0] + self.called[0], self.cases[1] + self.called[1]
 
     def count(self, standing: Standing) -> int:
         return sum(found.standing == standing for found in self.conversations)
@@ -173,6 +180,15 @@ def summarize(
         callers,
         cases=share(shown for shown in conversations if shown.caller is None),
         called=share(shown for shown in conversations if shown.caller is not None),
+        datasets={
+            (ref.id, ref.version): share(
+                shown
+                for shown, item in zip(conversations, run.items, strict=True)
+                if isinstance(item, RunItem)
+                and (item.dataset_id, item.dataset_version) == (ref.id, ref.version)
+            )
+            for ref in run.datasets
+        },
     )
 
 

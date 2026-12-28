@@ -17,6 +17,7 @@ from pydantic import Field
 from management_app.adapters.configuration_repository import (
     COMMAND_PREFIX,
     COSMOS_METADATA,
+    NEEDS_DRAFT,
     BatchOperation,
     Document,
     DraftCapacityExceeded,
@@ -598,6 +599,7 @@ class DraftRepository:
         *,
         recheck: Callable[[DraftScope], None],
         note: str = "",
+        quality_refusal: str | None = NEEDS_DRAFT,
     ) -> tuple[Document, str | None]:
         def check() -> None:
             recheck(view.scope)
@@ -635,6 +637,7 @@ class DraftRepository:
                 consume=consume,
                 note=note,
                 approved=view.approved,
+                quality_refusal=quality_refusal,
             )
         except DraftCapacityExceeded:
             raise

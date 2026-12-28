@@ -37,6 +37,7 @@ PLACES = {
     "snapshot_bytes": ("configuration", None),
     "batch_bytes": ("configuration", None),
     "approval": ("configuration", None),
+    "quality_gate": ("configuration", None),
     "protected_role": ("agents", None),
     "protected_identity": ("agents", None),
     "unique_id": ("agents", None),
