@@ -109,12 +109,12 @@ Diagram index: The diagram stays under its section in `docs/architecture.md`, an
 | Document | Change |
 | --- | --- |
 | `docs/configuration-guide.md` | The setting comes from the switch. Reviews are due first |
-| `docs/runbooks/evaluation.md` | Switch on, check, expiry with the audit records that can come back, switch off, clips after that. Removing the whole selection still proposes deleting the storage |
+| `docs/runbooks/evaluation.md` | What is due before the value (reviews, a console image with this change), switch on, check, expiry with the audit records that can come back, switch off, clips after that. Removing the whole selection still proposes deleting the storage |
 | `docs/architecture.md` | Diagram and the sentences that say there is no expiry or access |
 | `docs/environments.md`, `docs/runbooks/platform-security.md` | The value and the four grants |
 | `docs/runbooks/terraform-delivery.md` | The third exception |
 | `docs/runbooks/image-publishing.md` | The limit for older console images |
-| `docs/security.md`, `code/infra/terraform/modules/data-store/README.md` | Only sentences that would be wrong |
+| `docs/security.md`, the READMEs of the modules `data-store` and `evaluation-storage` | Only sentences that would be wrong |
 
 ## Risks
 
@@ -146,6 +146,7 @@ code/infra/terraform/app_environment/
 code/infra/terraform/modules/data-store/
 ├── main.tf, variables.tf, README.md                                expiry, allowed names
 └── tests/data_store.tftest.hcl
+code/infra/terraform/modules/evaluation-storage/README.md           who gets access now
 code/tools/scripts/validate_environment.py, terraform_delivery.py   same rules, third exception
 code/tools/tests/                                                   plan comparison, validator, delivery,
                                                                     structure, settings contract
