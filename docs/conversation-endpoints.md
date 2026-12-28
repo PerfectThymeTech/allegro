@@ -14,6 +14,7 @@ development routes, and the earlier `/v1/internal/test-sessions` WebSocket) is n
 | [Conversation records](#conversation-record-reads) | `GET /v1/conversation-records`, `/{id}`, `/aggregates`, `/live` under that base | HTTP JSON, management workload only |
 | [Judge a test conversation](#judge-a-test-conversation) | `POST /v1/evaluation/judge` | HTTP JSON, management workload and a permit for judging |
 | [Write a caller's message](#write-the-next-message-of-a-simulated-caller) | `POST /v1/evaluation/caller-turn` | HTTP JSON, management workload and a permit for callers |
+| [Write a caller](#write-a-simulated-caller-from-a-conversation) | `POST /v1/evaluation/written-caller` | HTTP JSON, management workload and a permit for callers |
 | Liveness and readiness | `GET /healthz`, `GET /readyz` | HTTP, operational only |
 
 Both conversation endpoints require TLS, accept no query string and are reached by the
@@ -1103,4 +1104,24 @@ refusals with [judging](#judge-a-test-conversation); together, at most two reque
   goes apart from it, as one JSON document that the fixed instructions call data. The model has no tools.
 - **Answer**: `message`, `next` and `model`. `next` is `go_on` (a message of 1 to 1,000 characters),
   `goal_reached` or `gave_up` (the message can be empty). Anything else is `unusable_answer`.
+- Nothing is stored. The log has the code and the duration.
+
+## Write a simulated caller from a conversation
+
+`POST /v1/evaluation/written-caller` describes a new simulated caller who repeats one conversation.
+The management app calls it for [**Make simulated caller**](architecture.md#evaluation-module) in Test
+Lab, and only when its evaluation setting is present. It takes the same permit as the
+[next message of a caller](#write-the-next-message-of-a-simulated-caller) and shares its protection,
+limits, model, places and refusals.
+
+- **No stored conversation** is needed or read. The permit names the test session.
+- **Request**: `transcript`, the messages in order with `speaker` (`agent` or `caller`) and `text`,
+  and `personaValues`, the usual values for `languageAccent`, `background`, `mood` and `interruptions`
+  as lists. At least one message of the caller has an answer after it, and at most 50 are from the
+  caller. Unknown fields are refused.
+- **Data, not orders.** The model gets fixed instructions, and the whole request as one JSON document
+  that they call data. They also ask for made-up names, numbers and addresses. The model has no tools.
+- **Answer**: exactly `name`, `summary`, `instructions`, `persona`, `limits` (`minutes`, `turns`) and
+  `successCriteria`, at most 16 KiB. The runtime checks only this structure, and the management app
+  checks the limits of each field.
 - Nothing is stored. The log has the code and the duration.

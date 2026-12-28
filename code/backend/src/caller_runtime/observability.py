@@ -40,6 +40,7 @@ RECORD_REASONS = {
     ),
     "evaluation.judge": frozenset({"judged", *get_args(RefusalCode)}),
     "evaluation.caller_turn": frozenset({"written", *get_args(RefusalCode)}),
+    "evaluation.written_caller": frozenset({"written", *get_args(RefusalCode)}),
 }
 
 TEST_OPERATIONS = frozenset(

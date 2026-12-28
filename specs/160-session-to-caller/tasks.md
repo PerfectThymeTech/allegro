@@ -11,7 +11,7 @@ runs in parallel with another.
 
 Independent test: hold a text test, choose **Make simulated caller**, check the form and save.
 
-- [ ] T001 [US1] Let the runtime write a caller, per the
+- [X] T001 [US1] Let the runtime write a caller, per the
   [contract](contracts/written-caller-endpoint.md) and `WrittenCaller.name`, `WrittenCaller.summary`,
   `WrittenCaller.instructions`, `WrittenCaller.persona`, `WrittenCaller.limits` and
   `WrittenCaller.successCriteria` of [data-model.md](data-model.md#writtencaller) (FR-003 to FR-005,

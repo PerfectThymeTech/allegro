@@ -11,7 +11,7 @@ analyze_passes: 5
 accepted_risks: 1
 approval: approved
 approved_by: marvinbuss
-implement: pending
+implement: in-progress
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -92,3 +92,4 @@ as a person's answer or approval.
 - 2026-12-28 — approved for implementation (Q18: A, design be0db3ae, with accepted risk L1 and the agent decisions of Q18): https://github.com/PerfectThymeTech/allegro/pull/474#issuecomment-8138153511 from the account of marvinbuss; decided by Copilot in the maintainer's local Allegro Project under the standing instruction https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685 (Principle XI since 8.1.0), not a personal decision of the maintainer
 - 2026-12-28 — constitution X record approved with Q18: merged switched off; the independent security review of the runtime path and of the session check, and the independent privacy review of the conversation sent to the model, are listed in issue 273 and due before the evaluation setting is switched on. It covers neither merging nor switching on
 - 2026-12-28 — scope compared before T001: issue 160, the comments on the pull request, the design at be0db3ae and the diff (feature artifacts only) agree; scope unchanged. main has 471 and is merged
+- 2026-12-28 — T001 done: the five named test files pass (53), ci.py check passes (1959 passed, 9 skipped)
