@@ -1,7 +1,7 @@
 ---
 feature: 505-cancelled-greeting-cleanup
 issue: 505
-awaiting: agent
+awaiting: human
 clarify: pending
 clarify_rounds: 1
 plan: pending
@@ -72,3 +72,5 @@ as a person's answer or approval.
 - 2026-12-28 — regression {"requirement":"docs/conversation-endpoints.md#voice-endpoint","test":"code/backend/tests/unit/test_admission.py::test_an_attempt_whose_own_time_ends_while_it_is_recorded_is_settled","revision":"snapshot:69e9c70562029457530d4da3921da627499c4b0ab1edb4d24568014d017217d7","expected":"A voice call that is stopped shortly after its greeting was cancelled reports cleanup complete once everything is closed, also when the greeting's time ended while its request was being recorded. No time limit gets longer.","actual":"A voice call that is stopped shortly after its greeting was cancelled reports cleanup complete once everything is closed, also when the greeting's time ended while its request was being recorded. No time limit gets longer.","result":"pass"}
 - 2026-12-28 — main is not merged in this round. Since 5f81a56 (pull request 494) main has a new chapter in docs/conversation-endpoints.md, which spec.md cites at a fixed revision. The cited chapter Voice endpoint is unchanged, but the gate compares the whole file and then reports an unverified requirement source. Moving the revision in spec.md needs a new approval, so a maintainer decides. The branch merges with main at e63dd69 without conflicts
 - 2026-12-28 — main merged at 65c1d83 (pull requests 494, 507, 508 and 512, no conflicts). The revision of the requirement link in spec.md moves from 2610156 to 65c1d83, because main added a chapter to docs/conversation-endpoints.md. The cited chapter Voice endpoint is identical at both revisions. A spec change resets every gate; nothing else in spec.md, plan.md or tasks.md changes
+- 2026-12-28 — checks on the merged code (main at 65c1d83, which leaves the three source files of the fix alone): the three named test files pass (498 tests) and so does the repository check (1565 passed, 12 skipped)
+- 2026-12-28 — stopped before the approval: the advance approval in https://github.com/PerfectThymeTech/allegro/pull/506#issuecomment-8167727908 covers only the revision in spec.md, but the gate also requires another reason in the Evidence line of plan.md after a second approval. The rest of the sequence was rehearsed in local commits that were discarded: the merge check passes with that line and a newly recorded failure of the current regression test on the unfixed source (seen locally, 3 of 3 cases), and fails without that record
