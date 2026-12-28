@@ -10,7 +10,9 @@ change. The fix adds one mark in the browser for that time. The existing
 questions look at it beside `dirty`.
 
 A trial of this design worked on all four pages, so no page is left out. It
-changed about 65 lines in 10 files and was discarded before this plan.
+changed about 65 lines in 10 files and was discarded. After `main` changed the
+leave question for the callers (#474), the trial was repeated on Judges and
+today's page.
 
 Rationale: Only the browser knows about a change that the server hasn't answered, so the mark belongs there; every field already receives the server's value, so comparing with it shows the answer without a new message.
 
@@ -28,8 +30,8 @@ server event or stored value.
 
 - **The mark** (`components/controls.py`): a small helper keeps, for the page,
   one check per field that says whether the field still waits for the server.
-  `allegroMarkPending` adds a check and returns how to remove it;
-  `allegroHasPending` says whether any field waits. It keeps no text.
+  `allegroMarkUnanswered` adds a check and returns how to remove it;
+  `allegroHasUnanswered` says whether any field waits. It keeps no text.
 - **Shared text control** (`useAllegroDraft`): marks its field while the local
   text differs from the server's value. The mark goes away when both are equal
   again or the control disappears (FR-001, FR-003). This also covers the slider
@@ -47,7 +49,9 @@ server event or stored value.
   `CallerConfigurationLeaveGuard`, which only the four pages have. Judges and
   Simulated callers also ask on links inside the console, through
   `LeaveQuestion`. Agent Studio and today's page don't (FR-002). All texts stay
-  (FR-004).
+  (FR-004). `LeaveQuestion` also has a `pending` value since #474: a caller made
+  from a test session that hasn't opened yet is cleared without a question. That
+  stays; the mark counts like `dirty` there, not like `pending`.
 - **Fields that don't count today**: the name in **New judge** and the number of
   conversations per caller use the shared control but aren't unsaved changes.
   They switch the mark off with `guarded=False` (FR-005). Fields without the

@@ -6,7 +6,7 @@ clarify: passed
 clarify_rounds: 1
 plan: done
 tasks: done
-analyze: pending
+analyze: in-progress
 analyze_passes: 0
 accepted_risks: 0
 approval: pending
@@ -50,3 +50,4 @@ as a person's answer or approval.
 - 2026-12-28 — clarify passed after 1 round(s); fresh scan found no remaining questions
 - 2026-12-28 — plan created: one mark in the browser, no page left out; the test order was tried with a discarded prototype
 - 2026-12-28 — tasks created: T001 failing test, T002 fix, T003 verification
+- 2026-12-28 — merged main (#474 changed the shared leave question); trial repeated on the merged code and discarded: 23 browser tests of Judges, callers and the new regression order pass, 144 unit tests pass in their own process; scope compared, unchanged
