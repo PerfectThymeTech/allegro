@@ -80,9 +80,9 @@ The exact names, values and refusals are in [the contract](contracts/environment
 
 ### The release gate (US2)
 
-- **Terraform**: `true` gives the console `CALLER_QUALITY_GATE=required`. A validation refuses it without evaluation,
-  without drafts or without the v2 console, and names all three conditions. `validate_environment.py` names exactly
-  the missing one.
+- **Terraform**: `true` gives the console `CALLER_QUALITY_GATE=required`. Three validations refuse it: without evaluation,
+  without drafts and without the v2 console. Each has its own sentence, so the plan names exactly what is missing.
+  `validate_environment.py` does the same.
 - **Start**: the console's own check refuses the gate only when evaluation or drafts are missing, with the reasons
   of today. The older console counts as "without drafts". Local mode refuses the gate as today.
 - **Enforcement**: `composition.py` passes the requirement to the draft writer and to the gate, as the test host
@@ -119,8 +119,8 @@ Accessible use: No new control or text. The existing reasons at the publish butt
 | The model retires on 2027-08-24 | The runbook names the date |
 
 **Disabled increment** (constitution, Principle X). No environment gets a value here, and the tests of *Success and
-failure checks* prove that nothing changes without them. Taking the lines out undoes each. Two independent reviews are therefore asked
-to wait for [#273](https://github.com/PerfectThymeTech/allegro/issues/273), owner @marvinbuss, who names other people:
+failure checks* prove that nothing changes without them. Taking the lines out undoes each. Two independent reviews are
+therefore asked to wait for [#273](https://github.com/PerfectThymeTech/allegro/issues/273), owner @marvinbuss, who names other people:
 
 - **Security**: how the real console enforces the gate. Due before the gate is selected in any environment.
 - **Platform**: the deletion that the delivery accepts, and the cost of the deployment. Due before the model is

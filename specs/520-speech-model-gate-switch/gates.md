@@ -7,7 +7,7 @@ clarify_rounds: 1
 plan: done
 tasks: done
 analyze: in-progress
-analyze_passes: 0
+analyze_passes: 1
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -51,3 +51,7 @@ as a person's answer or approval.
 - 2026-12-28 — plan created or updated
 - 2026-12-28 — tasks created or updated
 - 2026-12-28 — plan updated before analysis: names the two deferred reviews and their owner; tasks updated: full field names and two more documents
+- 2026-12-28 — analyze pass 1: 3 findings. I1 HIGH, no choice in it: the plan must name exactly the missing condition of the gate, as FR-007 and the answer to Q2 say (https://github.com/PerfectThymeTech/allegro/pull/522#issuecomment-8167718406), so each condition gets its own validation
+- 2026-12-28 — agent decision Q5 (U1, LOW): the contract also names the refusal of a gate value other than true or false — the file check refuses it for every other switch
+- 2026-12-28 — agent decision Q6 (C1, LOW): T001 cites docs/development-setup.md for the Terraform check — docs/testing.md doesn't name that command
+- 2026-12-28 — plan and tasks updated with the fixes of pass 1

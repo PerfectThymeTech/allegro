@@ -23,11 +23,13 @@ The capacity is an example. The rules of each field are in [data-model.md](../da
 | --- | --- | --- |
 | Speech model without a field, with an unknown one or an invalid value | the field | refuses |
 | Speech model with the name of another deployment | `app_environment.model.audio.deployment` | refuses |
-| Gate without evaluation | `app_environment.evaluation.enabled` | one sentence that names the three conditions |
-| Gate without drafts | `app_environment.data_store.drafts_enabled` | the same sentence |
-| Gate with the older console | `app_environment.application.management_shell` | the same sentence |
+| Gate with something other than `true` or `false` | `app_environment.application.quality_gate_required` | refuses what it can't read as one of them |
+| Gate without evaluation | `app_environment.evaluation.enabled` | a sentence that names this value |
+| Gate without drafts | `app_environment.data_store.drafts_enabled` | a sentence that names this value |
+| Gate with the older console | `app_environment.application.management_shell` | a sentence that names this value |
 
-For the gate, the problem beside the named value is a sentence: it is needed because `quality_gate_required` is `true`.
+For a missing condition, both say in a sentence that the value is needed because `quality_gate_required` is `true`. If
+several are missing, each is named.
 
 ## Protected delivery
 
