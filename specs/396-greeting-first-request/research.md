@@ -50,10 +50,16 @@ script ran on the current code and on the copy:
 | 3, it wasn't sent yet | answer | answer |
 
 Scenario 4 wasn't part of the script. The trial isn't the test of T001 and
-nothing of it is in this branch.
+nothing of it is in this branch. With the wait in place, the voice contract
+tests, all integration tests and the conversation unit tests also passed
+(886 passed). The limit to voice sessions was added after that run; the three
+scenarios passed again with it.
 
 ## Limits that stay
 
+- Text conversations: when the greeting misses its deadline, its request may
+  still run, and the first text request can still get `work_busy`. That is out
+  of scope here.
 - A greeting's request without a clear result can hold its place for up to 60
   seconds, longer than the caller's 30-second budget.
 - How often the fault happens on `int` is unknown.

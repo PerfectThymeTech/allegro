@@ -42,7 +42,8 @@ back at once. This stays. The [research](research.md) has the sources.
    the state.
 2. **`services/conversation.py`**, `_execute`: after the transcript is there and
    before the first model request (the clarity check or the first step), the
-   work item waits for that event.
+   work item waits for that event. Only voice sessions wait: `_execute` also
+   serves text conversations, which are out of scope.
    - The limit is the rest of the item's budget. When it runs out, the item
      fails with the existing `work_deadline_exceeded`, which gives the failure
      line and keeps the call.
@@ -59,7 +60,7 @@ change. The refusal `work_busy` stays for every other case (FR-005).
 | FR-002 | The limit is the item's remaining budget |
 | FR-003 | The remarks already start with the delegation, not with the model request |
 | FR-004 | `services/admission.py` still decides; the event is only set after settlement |
-| FR-005 | Only the greeting's event is awaited, not other requests |
+| FR-005 | Only the greeting's event is awaited, not other requests, and only in voice sessions |
 
 The [data model](data-model.md) lists the states.
 

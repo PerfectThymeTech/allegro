@@ -2,6 +2,7 @@
 
 No stored data, message field or allowed value changes. The runtime keeps one
 signal in memory for each session: does the greeting's request hold the place?
+Only voice requests wait for it.
 
 | Greeting | Place held | Caller's request |
 | --- | --- | --- |

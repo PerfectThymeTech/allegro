@@ -6,8 +6,8 @@ clarify: passed
 clarify_rounds: 0
 plan: done
 tasks: done
-analyze: pending
-analyze_passes: 0
+analyze: in-progress
+analyze_passes: 1
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -46,3 +46,5 @@ as a person's answer or approval.
 - 2026-12-28 — maintainer decisions: the comment of @marvinbuss on https://github.com/PerfectThymeTech/allegro/issues/396 settles waiting, the skipped greeting, the scope, the test table and the size
 - 2026-12-28 — cause confirmed with a throwaway test outside the repository: a delegation during a held greeting request ended with work_busy after 8 ms and the failure line
 - 2026-12-28 — clarify scan 1: no open question; the maintainer's comment settles the behavior. The case of a later request while the greeting's request still runs is an assumption in spec.md and goes into the approval question
+- 2026-12-28 — analyze pass 1 at ab6c1bfd: 1 finding. A1 (MEDIUM): the wait in _execute would also change text conversations, against FR-005 and the scope of the spec
+- 2026-12-28 — agent decision Q1 (A1, MEDIUM): the wait applies only to voice sessions — the spec puts text out of scope and the maintainer limits the repair to this case
