@@ -24,6 +24,7 @@ pytestmark = pytest.mark.browser
 EDITOR = "inspector-one"
 ADDITION = "Added by keyboard."
 MINUTE = r"\d{1,2} \w{3,4}, \d\d:\d\d"
+MULTILINE_PROMPT = "First line\r\nSecond line\r\n\r\nLast line"
 
 ADD_TARGET = "Add a handover target"
 
@@ -693,7 +694,7 @@ def test_shared_layers_and_the_voice_part_open_their_section_of_channels(studio:
 def test_copy_keeps_the_exact_line_endings_of_the_full_prompt(browser: Browser, inspector_host):
     graph = inspector_graph()
     alpha = next(agent for agent in graph["agents"] if agent["agentId"] == "agent-alpha")
-    alpha["prompt"] = "First line\r\nSecond line\r\n\r\nLast line"
+    alpha["prompt"] = MULTILINE_PROMPT
     publish_graph(inspector_host, graph, EDITOR)
     context, page = signed_in(browser, inspector_host, user=EDITOR, target="/studio")
     try:
@@ -710,6 +711,32 @@ def test_copy_keeps_the_exact_line_endings_of_the_full_prompt(browser: Browser, 
         assert page.evaluate("navigator.clipboard.readText()") == full_prompt
     finally:
         context.close()
+
+
+@pytest.mark.parametrize("line_endings", ["\r\n", "\r"], ids=["crlf", "cr"])
+def test_undoing_an_unsent_multiline_prompt_edit_does_not_warn(page: Page, line_endings: str):
+    from management_app.components.configuration_graph import GUARD_CODE, LEAVE_CODE
+    from management_app.components.controls import UNANSWERED_CODE
+
+    page.set_content('<textarea aria-label="Agent prompt"></textarea>')
+    page.add_script_tag(content=LEAVE_CODE + UNANSWERED_CODE + GUARD_CODE)
+    page.evaluate(
+        """text => {
+            const prompt = document.querySelector("textarea");
+            prompt.value = prompt.dataset.serverText = text;
+            window.useEffect = effect => effect();
+            CallerConfigurationLeaveGuard({dirty: false});
+        }""",
+        MULTILINE_PROMPT.replace("\r\n", line_endings),
+    )
+    prompt = page.get_by_role("textbox", name="Agent prompt")
+    original = prompt.input_value()
+    can_leave = '() => window.dispatchEvent(new Event("beforeunload", {cancelable: true}))'
+
+    prompt.fill(original + "!")
+    assert not page.evaluate(can_leave)
+    prompt.fill(original)
+    assert page.evaluate(can_leave)
 
 
 def _keyboard_handovers(page: Page, handovers: Locator) -> None:

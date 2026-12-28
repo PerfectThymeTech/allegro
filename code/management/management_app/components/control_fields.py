@@ -7,7 +7,7 @@ import reflex as rx
 from reflex_base.event import EventType, passthrough_event_spec
 from reflex_base.utils.imports import ImportDict, ImportVar
 
-from .controls import _DRAFT_CODE, EditId, Flag, _validate_order
+from .controls import _DRAFT_CODE, UNANSWERED_CODE, EditId, Flag, _validate_order
 from .icons import IconName, icon
 
 type Text = str | rx.Var[str]
@@ -27,11 +27,11 @@ function AllegroByteCounter({id, feedback, value, limit, warning}) {
 
 _EDITOR_CODE = r"""
 function AllegroTextEditor({controlId, descriptionIds, ownerError, initialValue, editId, resetId,
-                            onValue, disabled, readOnly, mode, maxHeight, limit, warning,
-                            children}) {
+                            onValue, disabled, readOnly, guarded, mode, maxHeight, limit,
+                            warning, children}) {
     const multiline = mode !== "input";
     const initial = initialValue.replace(/\r\n?|\n/g, multiline ? "\n" : "");
-    const [value, edit] = useAllegroDraft(initial, editId, resetId, onValue);
+    const [value, edit] = useAllegroDraft(initial, editId, resetId, onValue, guarded);
     const feedback = limit ? allegroByteFeedback(value, limit, warning) : null;
     const overflow = feedback?.error || "";
     const [announcement, setAnnouncement] = useState("");
@@ -112,6 +112,7 @@ class _TextEditor(rx.Component):
     warning: rx.Var[int]
     disabled: rx.Var[bool]
     read_only: rx.Var[bool]
+    guarded: rx.Var[bool]
     on_value: rx.EventHandler
 
     @classmethod
@@ -122,12 +123,18 @@ class _TextEditor(rx.Component):
         return {
             "react": [
                 ImportVar(tag=name)
-                for name in ("createElement", "Fragment", "useEffect", "useState")
+                for name in (
+                    "createElement",
+                    "Fragment",
+                    "useEffect",
+                    "useLayoutEffect",
+                    "useState",
+                )
             ]
         }
 
     def add_custom_code(self) -> list[str]:
-        return [_DRAFT_CODE, _COUNTER_CODE, _EDITOR_CODE]
+        return [UNANSWERED_CODE, _DRAFT_CODE, _COUNTER_CODE, _EDITOR_CODE]
 
 
 @dataclass(frozen=True)
@@ -143,6 +150,7 @@ class TextControl:
     max_height: int = 240
     edit_id: EditId = 0
     reset_id: EditId = 0
+    guarded: bool = True
 
     def __post_init__(self) -> None:
         _validate_order(self.edit_id, self.reset_id)
@@ -157,7 +165,9 @@ def text_input(
     reset_id: EditId = 0,
     disabled: Flag = False,
     read_only: Flag = False,
+    guarded: bool = True,
 ) -> TextControl:
+    """Set `guarded=False` if the text isn't an unsaved change that the page asks about."""
     return TextControl(
         value,
         on_change,
@@ -167,6 +177,7 @@ def text_input(
         icon=icon,
         edit_id=edit_id,
         reset_id=reset_id,
+        guarded=guarded,
     )
 
 
@@ -239,6 +250,7 @@ def field(
         warning=_warning_threshold(byte_limit) if byte_limit is not None else None,
         disabled=control.disabled,
         read_only=control.read_only,
+        guarded=control.guarded,
         on_value=control.on_change,
     )
     result = rx.el.div(

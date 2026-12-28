@@ -29,8 +29,21 @@ def _validate_order(edit_id: EditId, reset_id: EditId) -> None:
             raise ValueError(f"Expected a nonnegative integer {name}")
 
 
+# Which fields hold a change that the server hasn't answered yet. The checks live on the window,
+# because each generated module has its own copy of this code.
+UNANSWERED_CODE = """
+function allegroMarkUnanswered(field, waits) {
+    const fields = (window.allegroUnanswered ??= new Map());
+    fields.set(field, waits);
+    return () => fields.delete(field);
+}
+function allegroHasUnanswered() {
+    return [...(window.allegroUnanswered?.values() ?? [])].some(waits => waits());
+}
+"""
+
 _DRAFT_CODE = """
-function useAllegroDraft(initial, editId, resetId, onValue) {
+function useAllegroDraft(initial, editId, resetId, onValue, guarded) {
     const [draft, setDraft] = useState({value: initial, editId, resetId});
     // Reconcile before rendering feedback or moving focus, never in a delayed effect.
     if (resetId > draft.resetId || (resetId === draft.resetId && (
@@ -38,6 +51,8 @@ function useAllegroDraft(initial, editId, resetId, onValue) {
     ))) {
         setDraft({value: initial, editId, resetId});
     }
+    const waits = guarded && draft.value !== initial;
+    useLayoutEffect(() => waits ? allegroMarkUnanswered({}, () => true) : undefined, [waits]);
     function edit(value) {
         const next = draft.editId + 1;
         setDraft({value, editId: next, resetId: draft.resetId});

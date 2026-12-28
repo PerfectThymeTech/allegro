@@ -351,6 +351,7 @@ def _text_field(
             rx.el.textarea(
                 id=identifier,
                 value=text,
+                data_server_text=text,
                 on_change=EDIT_AGENT(agent_id, field),
                 rows=rows,
                 aria_invalid=invalid,

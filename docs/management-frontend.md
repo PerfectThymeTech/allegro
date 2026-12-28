@@ -419,7 +419,8 @@ stores the next version, and a message names it. If someone else saved or archiv
 the meantime, nothing is stored, the typed text stays, and **Load current version** shows what is
 stored now. A refusal names the field and the problem, never the text. The page asks before
 unsaved changes are lost: on another judge, on **Load current version**, on another page of the
-console, and on closing or reloading the tab. When a dialog closes, the focus returns to the
+console, and on closing or reloading the tab. A change counts from the first key, also before the
+server has answered it. When a dialog closes, the focus returns to the
 control that opened it, or to **New judge** after that control is gone.
 
 A save or an archive can be stored although its answer never arrives. The page then reads the judge
@@ -505,7 +506,7 @@ same rules. Each save stores the next version, and earlier versions stay as they
 else saved first, nothing is stored, the typed text stays, and **Load current version** shows what
 is stored now. A lost answer is looked up once before the page calls it unclear. Opening another
 caller or page, loading the current version, and closing or reloading the tab ask first when there
-are unsaved changes.
+are unsaved changes. A change counts from the first key, also before the server has answered it.
 
 **New caller** (`/callers?caller=new`, editors only) opens an empty caller: Text, neutral English, a
 quiet background, a neutral mood, no interruptions, 5 minutes and 20 turns. The judges that can
