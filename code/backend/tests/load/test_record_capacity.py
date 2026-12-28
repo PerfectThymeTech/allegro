@@ -382,6 +382,7 @@ class VoiceSession:
             actor_key=raw,
             mode="speech",
             recording_requested=False,
+            caller_sha256=None,
             admission_deadline_utc=self.store.clock.utc_now() + timedelta(seconds=10),
         )
 
