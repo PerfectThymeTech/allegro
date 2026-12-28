@@ -578,7 +578,8 @@ conversation, with its limits, model calls and storage. A caller with the channe
 - "… is answering" names the agent that answers next, also right after a handover. A page that is
   served by another instance than the conversation names the last speaker.
 - The panel names how the conversation ended, the version of the caller, the live version that ran,
-  the start and who started it. Without an earlier conversation it says so.
+  and the start. Only editors also see who started it; the server doesn't send the name to a tester's
+  page. Without an earlier conversation it says so.
 - When all test slots are in use or something fails, the page says so and offers to try again.
   Nothing is repeated by itself. An answer for a caller that is no longer open is dropped.
 
@@ -859,6 +860,11 @@ arguments or results, or who called. Times are in the
 - **Retry** starts a new period, up to now. If only **Show 50 more** fails, the rows stay and
   the button tries again for the same period.
 - "No conversations yet" appears only when the last 30 days hold none.
+- **One longer read per person:** the rows with their number, or the next 50 rows, are one read. A newer
+  one ends the older one of the same person, also in another tab, so that one person can't keep the
+  records from others. The older tab then shows the message of a failed read with its button and
+  doesn't repeat it by itself. The Overview, a selected conversation and an export don't count. Each
+  console server counts for itself.
 
 **Export events** at the right of the header is for editors. It saves every conversation that
 matches the filters, not only the rows shown, as one JSON Lines file:

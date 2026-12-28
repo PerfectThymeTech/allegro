@@ -136,3 +136,72 @@ run "switched_on_again" {
     })
   }
 }
+
+run "longest_times" {
+  command = plan
+  variables {
+    app_environment = merge(var.app_environment, {
+      application = merge(var.app_environment.application, { record_production_ttl = 7776000, record_test_ttl = 2592000 })
+    })
+  }
+}
+
+run "production_too_long" {
+  command = plan
+  variables {
+    app_environment = merge(var.app_environment, {
+      application = merge(var.app_environment.application, { record_production_ttl = 7776001 })
+    })
+  }
+  expect_failures = [var.app_environment]
+}
+
+run "production_zero" {
+  command = plan
+  variables {
+    app_environment = merge(var.app_environment, {
+      application = merge(var.app_environment.application, { record_production_ttl = 0 })
+    })
+  }
+  expect_failures = [var.app_environment]
+}
+
+run "production_fraction" {
+  command = plan
+  variables {
+    app_environment = merge(var.app_environment, {
+      application = merge(var.app_environment.application, { record_production_ttl = 1.5 })
+    })
+  }
+  expect_failures = [var.app_environment]
+}
+
+run "test_too_long" {
+  command = plan
+  variables {
+    app_environment = merge(var.app_environment, {
+      application = merge(var.app_environment.application, { record_test_ttl = 2592001 })
+    })
+  }
+  expect_failures = [var.app_environment]
+}
+
+run "test_zero" {
+  command = plan
+  variables {
+    app_environment = merge(var.app_environment, {
+      application = merge(var.app_environment.application, { record_test_ttl = 0 })
+    })
+  }
+  expect_failures = [var.app_environment]
+}
+
+run "test_fraction" {
+  command = plan
+  variables {
+    app_environment = merge(var.app_environment, {
+      application = merge(var.app_environment.application, { record_test_ttl = 1.5 })
+    })
+  }
+  expect_failures = [var.app_environment]
+}

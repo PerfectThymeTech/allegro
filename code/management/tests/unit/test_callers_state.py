@@ -698,6 +698,30 @@ def test_someone_who_loses_the_role_no_longer_sees_the_messages(library):
     assert panel.messages == [] and PRIVATE not in str(panel.panel)
 
 
+def test_only_an_editor_gets_the_name_of_who_started_the_conversation(library):
+    async def last(_actor, _caller_id):
+        return talk(result="goal_reached")
+
+    def names(panel) -> tuple[str, bool]:
+        return panel.panel["by"], "Made-up Editor" in str(panel._talk)
+
+    library.app.caller_tries = SimpleNamespace(last=last)
+    for roles, shown in (
+        ((TESTER,), ("", False)),
+        ((EDITOR, TESTER), ("Made-up Editor", True)),
+        ((EDITOR,), ("Made-up Editor", True)),
+    ):
+        page = library.page(*roles, link=HOTEL_ID)
+        panel = Panel(page)
+        asyncio.run(CallerTryState.open_panel.fn(panel))
+        assert names(panel) == shown, roles
+
+    library.sid, library.token = connect(library.app, TESTER)
+    library.visit(page, HOTEL_ID)
+    asyncio.run(CallerTryState.read_again.fn(panel))
+    assert panel.panel["state"] == "ended" and names(panel) == ("", False)
+
+
 def test_without_the_evaluation_setting_there_is_no_panel(library):
     del library.app.evaluation
     page = library.page(EDITOR, link=HOTEL_ID)

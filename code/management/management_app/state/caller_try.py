@@ -78,7 +78,7 @@ def _length(talk: Conversation) -> str:
     return f"{seconds // 60}:{seconds % 60:02}"
 
 
-def _shown(talk: Conversation) -> dict[str, Any]:
+def _shown(talk: Conversation, *, editor: bool) -> dict[str, Any]:
     agents = [message.agent_name for message in talk.messages if message.speaker == "agent"]
     label, sentence = RESULTS[talk.result]
     return {
@@ -91,7 +91,7 @@ def _shown(talk: Conversation) -> dict[str, Any]:
         "length": _length(talk),
         "version": f"Version {talk.version}",
         "revision": f"R{talk.revision_number}",
-        "by": talk.started_by_name,
+        "by": talk.started_by_name if editor else "",
         "started": talk.started_at.isoformat(),
         "messages": shown_messages(talk.messages),
     }
@@ -220,12 +220,12 @@ class CallerTryState(CallersState):
                 self._doing, self._refused = "", refused
 
 
-async def _last(session: SessionData, caller: str) -> Conversation | None:
+async def _last(session: SessionData, caller: str) -> dict[str, Any]:
     state = callers._app_state()
     actor = callers._actor(state, session, mutation=False)
     async with asyncio.timeout(SECONDS):
         talk: Conversation | None = await state.caller_tries.last(actor, caller)
-    return talk
+    return _shown(talk, editor=actor.editor) if talk else {}
 
 
 async def _read(page: CallerTryState) -> None:
@@ -236,7 +236,8 @@ async def _read(page: CallerTryState) -> None:
             return
         page._asked += 1
         number = page._asked
-    talk, unread, denied = None, "", False
+    talk: dict[str, Any] = {}
+    unread, denied = "", False
     try:
         talk = await _last(session, caller)
     except Exception as error:
@@ -249,6 +250,6 @@ async def _read(page: CallerTryState) -> None:
         if denied:
             page._talk, page._known = {}, False
         elif not unread:
-            page._talk, page._known = _shown(talk) if talk else {}, True
-            if talk and talk.result == "running":
-                page._followed = talk.number
+            page._talk, page._known = talk, True
+            if talk and talk["result"] == "running":
+                page._followed = talk["number"]

@@ -94,6 +94,12 @@ def caller_try() -> rx.Component:
     running = state == "running"
     talked = running | (state == "ended")
     refused, unread = panel["refused"].to(str), panel["unread"].to(str)
+    started_by = panel["by"].to(str)
+    known = (
+        ("Caller", panel["version"].to(str)),
+        ("Live version", panel["revision"].to(str)),
+        ("Started", time_display(panel["started"].to(str), mode="stamp")),
+    )
     return cast(
         rx.Component,
         rx.el.section(
@@ -163,11 +169,10 @@ def caller_try() -> rx.Component:
                                     style=NOTE,
                                 ),
                             ),
-                            facts(
-                                ("Caller", panel["version"].to(str)),
-                                ("Live version", panel["revision"].to(str)),
-                                ("Started", time_display(panel["started"].to(str), mode="stamp")),
-                                ("Started by", panel["by"].to(str)),
+                            rx.cond(
+                                started_by,
+                                facts(*known, ("Started by", started_by)),
+                                facts(*known),
                             ),
                             _transcript(),
                         ),

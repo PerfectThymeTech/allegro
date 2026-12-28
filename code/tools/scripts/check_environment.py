@@ -290,7 +290,8 @@ def settings_complete(context: Context) -> Check:
         or (enabled and not storage)
         or (storage and context.environment != "int")
         or any(
-            type(ttl) is not int or not 1 <= ttl <= 2147483647 for ttl in (production_ttl, test_ttl)
+            type(ttl) is not int or not 1 <= ttl <= longest
+            for ttl, longest in ((production_ttl, 7776000), (test_ttl, 2592000))
         )
     ):
         return failed("settings-complete", "runtime", "invalid conversation record settings")

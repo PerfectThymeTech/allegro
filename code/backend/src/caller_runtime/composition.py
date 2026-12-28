@@ -157,8 +157,8 @@ class RuntimeOptions(Metadata):
     )
     text_history_ttl_seconds: int = Field(default=2_592_000, ge=1, le=2_592_000)
     records_enabled: bool = False
-    record_production_ttl_seconds: int = Field(default=7_776_000, ge=1, le=2_147_483_647)
-    record_test_ttl_seconds: int = Field(default=2_592_000, ge=1, le=2_147_483_647)
+    record_production_ttl_seconds: int = Field(default=7_776_000, ge=1, le=7_776_000)
+    record_test_ttl_seconds: int = Field(default=2_592_000, ge=1, le=2_592_000)
     speech_work_seconds: int = Field(
         default=SPEECH_WORK_SECONDS, ge=WORK_SECONDS, le=MAX_WORK_SECONDS
     )

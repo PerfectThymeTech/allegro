@@ -1186,6 +1186,7 @@ if registry.v2:
     )
     api.state.conversations_services = ConversationsServices(
         authorize=api.state.overview_services.authorize,
+        person=api.state.overview_services.person,
         records=conversations,
         read_revision=repository.read_revision,
         read_active=repository.read_active,

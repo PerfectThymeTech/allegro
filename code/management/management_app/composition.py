@@ -913,6 +913,7 @@ async def compose_management(
                 )
                 api.state.conversations_services = ConversationsServices(
                     authorize=api.state.overview_services.authorize,
+                    person=api.state.overview_services.person,
                     records=api.state.record_client,
                     read_revision=repository.read_revision,
                     read_active=repository.read_active,

@@ -340,7 +340,7 @@ class RecordRepository:
             count = 0
             async for row in rows:
                 count += 1
-                if count % 100 == 0:
+                if count % 10 == 0:
                     await asyncio.sleep(0)
                 if summary:
                     body = dict(row)

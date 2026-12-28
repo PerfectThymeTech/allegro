@@ -46,12 +46,13 @@ These are due before other people or real callers use an environment with record
 
 How long records stay, also under `app_environment.application`:
 
-| Input | Runtime variable | Default |
+| Input | Runtime variable | Default and longest time |
 | --- | --- | --- |
 | `record_production_ttl` | `CALLER_RECORD_PRODUCTION_TTL_SECONDS` | `7776000` (90 days) |
 | `record_test_ttl` | `CALLER_RECORD_TEST_TTL_SECONDS` | `2592000` (30 days) |
 
-Both are whole seconds from 1 to 2147483647 and apply to later writes only. Keep them at 14 days or more: the
+Both are whole seconds from 1 to the longest time and apply to later writes only. Terraform, the runtime and the
+check after a deployment refuse a longer time. Keep both at 14 days or more: the
 Overview compares the last 7 days with the 7 days before, and shorter ones would lower the earlier figures without
 any sign.
 
