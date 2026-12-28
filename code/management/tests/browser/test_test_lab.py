@@ -15,6 +15,7 @@ from tests.conftest import capability_graph_document, configuration_graph_docume
 
 pytestmark = pytest.mark.browser
 PRIVATE_MARKER = "synthetic-lab-private-132"
+ENDED = "This session ended. Start a new session."
 
 
 @pytest.fixture(scope="module")
@@ -339,7 +340,8 @@ def test_lab_end_keeps_only_read_only_thread_until_departure(browser, lab_host, 
         expect(page.locator("#test-session")).to_be_visible()
         expect(end).to_be_hidden()
         expect(message).to_have_value("")
-        expect(message).not_to_be_editable()
+        expect(message).to_be_disabled()
+        expect(message).to_have_attribute("placeholder", ENDED)
         expect(page.get_by_role("button", name="Start voice")).to_be_disabled()
         expect(page.locator("#test-completion")).to_contain_text("Synthetic shared reply")
         if departure == "hide":
@@ -362,6 +364,50 @@ def test_lab_end_keeps_only_read_only_thread_until_departure(browser, lab_host, 
             expect(message).to_have_count(0)
         expect(page.locator("body")).not_to_contain_text("Synthetic review")
         expect(page.locator("body")).not_to_contain_text("Synthetic shared reply")
+    finally:
+        context.close()
+
+
+def test_lab_ended_field_hands_over_the_focus_and_comes_back(browser, lab_host):
+    context, page = signed_in(browser, lab_host, user="lab-end", target="/test")
+    release = []
+
+    def relay(socket):
+        server = socket.connect_to_server()
+        socket.on_message(server.send)
+
+        def receive(event):
+            if json.loads(event)["type"] == "ended":
+                release.append(lambda: socket.send(event))
+            else:
+                socket.send(event)
+
+        server.on_message(receive)
+
+    page.route_web_socket(re.compile("/v1/console/sessions"), relay)
+    try:
+        page.reload(wait_until="networkidle")
+        message = page.get_by_label("Message", exact=True)
+        usual = message.get_attribute("placeholder")
+        message.fill("Synthetic review")
+        message.press("Enter")
+        expect(page.locator("#test-messages")).to_contain_text("Synthetic shared reply")
+        page.get_by_role("button", name="End", exact=True).click()
+        expect(page.locator("#test-status")).to_have_text("Stopping…")
+        # The person returns to the field before the end is confirmed.
+        message.focus()
+        expect(message).to_have_attribute("placeholder", usual)
+        release.pop()()
+        new = page.get_by_role("button", name="New session")
+        expect(new).to_be_focused()
+        expect(message).to_be_disabled()
+
+        new.press("Enter")
+        page.get_by_role("dialog").get_by_role("button", name="Start", exact=True).click()
+        expect(page.locator("#test-status")).to_have_text("Live")
+        expect(message).to_be_editable()
+        expect(message).to_have_attribute("placeholder", usual)
+        expect(message).to_be_focused()
     finally:
         context.close()
 
