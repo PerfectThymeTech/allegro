@@ -273,6 +273,58 @@ def test_removable_exception_refuses_every_other_deletion_plan(delivery_case):
             module.plan_changes(plan)
 
 
+EVALUATION_GRANTS = (
+    'module.data_store.azurerm_cosmosdb_sql_role_assignment.this["management/evaluation-control"]',
+    'module.data_store.azurerm_cosmosdb_sql_role_assignment.this["management/evaluation-records"]',
+    'module.data_store.azurerm_cosmosdb_sql_role_assignment.this["management/evaluation-audit"]',
+    "azurerm_role_assignment.evaluation[0]",
+)
+CONSOLE_UPDATE = {
+    "address": "module.management_app.azurerm_container_app.this",
+    "change": {"actions": ["update"]},
+}
+
+
+def deletions(*addresses):
+    return [{"address": address, "change": {"actions": ["delete"]}} for address in addresses]
+
+
+def test_the_evaluation_switch_may_delete_its_four_grants(delivery_case):
+    module, _directory, _backend, _variables = delivery_case
+    assert module.SWITCHED_GRANTS == frozenset(EVALUATION_GRANTS)
+    # Some are already gone after an apply that failed halfway.
+    for grants in (EVALUATION_GRANTS, EVALUATION_GRANTS[2:], EVALUATION_GRANTS[:1]):
+        plan = {"resource_changes": [*deletions(*grants), CONSOLE_UPDATE]}
+        assert module.plan_changes(plan) == len(grants) + 1
+        assert module.plan_changes(plan, allow_delete=True) == len(grants) + 1
+
+
+@pytest.mark.parametrize(
+    "others",
+    [
+        *[
+            [{"address": address, "change": {"actions": actions}}]
+            for address in EVALUATION_GRANTS
+            for actions in (["delete", "create"], ["create", "delete"])
+        ],
+        deletions('module.data_store.azurerm_cosmosdb_sql_container.this["evaluation-records"]'),
+        deletions(
+            'module.data_store.azurerm_cosmosdb_sql_role_assignment.this["management/configuration"]'
+        ),
+        deletions("azurerm_role_assignment.evaluation"),
+        deletions("module.evaluation_storage[0].azapi_resource.account"),
+        deletions(*EVALUATION),
+    ],
+)
+def test_the_evaluation_switch_excuses_no_other_deletion(delivery_case, others):
+    module, _directory, _backend, _variables = delivery_case
+    named = {item["address"] for item in others}
+    grants = deletions(*[address for address in EVALUATION_GRANTS if address not in named])
+    for changes in ([*grants, *others], [*others, *grants]):
+        with pytest.raises(ValueError, match="terraform_destructive_plan_blocked"):
+            module.plan_changes({"resource_changes": changes})
+
+
 def test_a_failure_names_only_the_fixed_code(delivery_case, capsys, monkeypatch):
     module, _directory, _backend, _variables = delivery_case
     arguments = ["--environment", "dev", "--plan-container", "tfplans", "--root"]

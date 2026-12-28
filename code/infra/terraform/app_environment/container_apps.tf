@@ -133,6 +133,8 @@ module "management_app" {
     CALLER_MANAGEMENT_SHELL = "v2"
     } : {}, var.app_environment.data_store.notifications_enabled ? {
     CALLER_NOTIFICATION_STORAGE = "enabled"
+    } : {}, local.evaluation_enabled ? {
+    CALLER_EVALUATION_STORAGE = "https://${var.app_environment.evaluation.storage_account}.blob.core.windows.net"
     } : {}, var.app_environment.identity.roles.approver != null ? {
     CALLER_APPROVER_ROLE = var.app_environment.identity.roles.approver
   } : {})
@@ -144,7 +146,8 @@ module "management_app" {
   }
 
   depends_on = [
-    module.secret_store, module.data_store,
+    module.secret_store, module.data_store, module.data_store_endpoint,
+    module.evaluation_endpoint, azurerm_role_assignment.evaluation,
     module.recording_endpoint, azurerm_role_assignment.recordings,
     azapi_resource.recording_policy, azurerm_monitor_diagnostic_setting.recordings,
     azurerm_monitor_scheduled_query_rules_alert_v2.recordings,

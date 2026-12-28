@@ -145,7 +145,7 @@ def test_the_repository_tree_is_valid():
     assert found == [] and (roots, modules) == (3, 14)
 
 
-def test_evaluation_storage_has_no_workload_grants_or_expiry():
+def test_evaluation_storage_has_one_blob_grant_and_no_other_role():
     import re
 
     root = Path(__file__).resolve().parents[2] / "infra/terraform"
@@ -154,6 +154,7 @@ def test_evaluation_storage_has_no_workload_grants_or_expiry():
     assert re.findall(r'^(?:resource|module) "([^"]+)"', app, re.MULTILINE) == [
         "evaluation_storage",
         "evaluation_endpoint",
+        "azurerm_role_assignment",
     ]
     assert re.findall(r'^resource "([^"]+)" "([^"]+)"', storage, re.MULTILINE) == [
         ("azapi_resource", "account"),
@@ -162,7 +163,7 @@ def test_evaluation_storage_has_no_workload_grants_or_expiry():
     ]
     assert "managementPolicies" not in storage
     cosmos = (root / "modules/data-store/main.tf").read_text(encoding="utf-8")
-    # Only the conversation-records role (feature 118) exists; no grant reaches evaluation data.
+    # Only the conversation-records role (feature 118) exists; data_roles alone names evaluation.
     definitions = r'^resource "azurerm_cosmosdb_sql_role_definition" "([^"]+)"'
     assert re.findall(definitions, cosmos, re.MULTILINE) == ["records"]
     grants = re.findall(
@@ -171,6 +172,27 @@ def test_evaluation_storage_has_no_workload_grants_or_expiry():
         re.MULTILINE | re.DOTALL,
     )
     assert len(grants) == 3 and not any("evaluation" in grant for grant in grants)
+
+
+def test_only_the_console_gets_the_evaluation_storage_and_waits_for_it():
+    app = Path(__file__).resolve().parents[2] / "infra/terraform/app_environment"
+    roles = (app / "data_store.tf").read_text(encoding="utf-8").partition("data_roles")[2]
+    runtime, _, management = roles.partition("management = {")
+    assert "evaluation" not in runtime
+    names = '["evaluation-control", "evaluation-records", "evaluation-audit"]'
+    assert management.count(f"local.evaluation_enabled ? {names} : []") == 1
+
+    apps = (app / "container_apps.tf").read_text(encoding="utf-8")
+    runtime, _, management = apps.partition('module "management_app" {')
+    assert "evaluation" not in runtime
+    waits = management.partition("depends_on = [")[2].partition("]")[0]
+    for dependency in (
+        "module.data_store,",
+        "module.data_store_endpoint,",
+        "module.evaluation_endpoint,",
+        "azurerm_role_assignment.evaluation,",
+    ):
+        assert dependency in waits
 
 
 def test_only_the_console_gets_the_notifications_container():
