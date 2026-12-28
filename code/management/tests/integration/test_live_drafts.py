@@ -383,6 +383,9 @@ def test_tests_and_runs_use_the_frozen_copy_and_show_what_got_worse(console, mon
             await single.start(app.actor, (await single.overview(app.actor)).draft)
             await scored(3)
             assert len(set(asked)) == 2 and all(name.startswith("test-copy-") for name in asked)
+            review = (await app.client.get(PATH + "/review")).json()
+            told = {"state": "failed", "required": False, "passed": 0, "total": 1}
+            assert review["quality"] == told
             body = {"mode": "text", "requestId": "chosen", "revision": {"kind": "draft"}}
             ticket = await app.client.post("/v1/console/tickets", json=body)
             assert ticket.status_code == 200, ticket.text
@@ -390,6 +393,12 @@ def test_tests_and_runs_use_the_frozen_copy_and_show_what_got_worse(console, mon
             assert "Draft desk" in await names(copy["id"])
             await save_agent_name(app.client, "Changed later")
             assert "Draft desk" in await names(copy["id"])
+            review = (await app.client.get(PATH + "/review")).json()
+            assert review["quality"]["state"] == "outdated"
+            (row,) = (await app.client.get(PATH + "/drafts")).json()["drafts"]
+            body = command(review, action="publish", draftId=row["id"])
+            sent = {"If-Match": review["liveEtag"]}
+            assert (await app.client.put(PATH, headers=sent, json=body)).status_code == 200
 
     asyncio.run(scenario())
 

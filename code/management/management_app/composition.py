@@ -780,6 +780,9 @@ async def compose_management(
                     resolved.audit_container,
                     SystemClock(),
                     notifications=startup.notifications,
+                    quality=QualityGate(lambda: api.state.evaluation_runs)
+                    if resolved.evaluation is not None and resolved.evaluation_runs is not None
+                    else None,
                 )
                 guard, startup.recovery = live_drafts.guard, live_drafts.recovery
             api.include_router(

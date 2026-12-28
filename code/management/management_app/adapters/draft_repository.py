@@ -51,9 +51,6 @@ OVERLAP_SCAN_LIMIT = 1024
 OVERLAP_SCAN_SECONDS = 0.1
 
 
-# Cosmos answers 404, not 412, when a conditional replace or delete finds the item gone.
-
-
 class DraftReceiptConflict(Exception):
     """A pending index entry does not bind to one valid, unexpired receipt of its owner."""
 
