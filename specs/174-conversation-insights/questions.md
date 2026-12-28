@@ -2,11 +2,13 @@
 feature: 174-conversation-insights
 gate: clarify
 round: 1
-status: open
+status: answered
 presentation_id: P174-C1
 ---
 
 # Open questions: clarify round 1
+
+**Q1: A, Q2: A, Q3: A**, in [this comment](https://github.com/PerfectThymeTech/allegro/pull/508#issuecomment-8162916443), which also decides how the card reads. Copilot decided them under the maintainer's [standing instruction](https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685). They aren't personal decisions of the maintainer.
 
 **Presentation ID: P174-C1.** Three questions on what the two rules calculate. The rest follows from the issue and
 is in the [spec](https://github.com/PerfectThymeTech/allegro/blob/4980542dc0f12c5e7e78d7f983097fe8f83a068d/specs/174-conversation-insights/spec.md).

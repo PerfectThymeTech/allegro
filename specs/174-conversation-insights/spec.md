@@ -35,11 +35,26 @@ An **Insights** card shows at most three findings. Two fixed rules calculate the
 
 Acceptance scenarios: new cases for both rules at their limits, too little data, the choice of three findings, nothing found, a failed calculation, a skipped rule and the roles, listed under the user stories below.
 
-Visual decision: one card over the full width between the page header and the filters, because the filters don't change it. It reads from top to bottom: the heading "Insights" with "Last 7 days", then one row per finding with a small icon for its rule, the sentence, and its action at the right. On a narrow screen the action is below the sentence. "Nothing unusual in this week's conversations." or "Insights unavailable" with **Retry** takes the place of the rows. The second lines of the issue's image are left out, because they say what callers talked about.
+Visual decision: one card over the full width between the page header and the filters, because the filters don't change it. It reads from top to bottom: the heading "Insights" with "Last 7 days", then one row per finding with a small icon for its rule, the sentence, and its action at the right. On a narrow screen the action is below the sentence. "Nothing unusual in this week's conversations." or "Insights unavailable" with **Retry** takes the place of the rows, and "Looking for patterns…" while the findings are calculated. The second lines of the issue's image are left out, because they say what callers talked about.
 
 Diagram decision: not required
 
 The card uses the reads of conversations and revisions that the existing diagrams show.
+
+## Clarifications
+
+### Session 2026-12-28
+
+Copilot decided the answers to Q1 to Q3 and the rule for reading in the maintainer's local Allegro Project, under his
+[standing instruction](https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685). His account
+posted them in [this comment](https://github.com/PerfectThymeTech/allegro/pull/508#issuecomment-8162916443). They aren't
+personal decisions of the maintainer.
+
+- Q: Which conversations of the revision before are compared with the last seven days of the live revision? → A: Those from the seven days before the live revision was published, as long as these records exist. (Q1, FR-001)
+- Q: Are an agent's interruptions divided by the voice conversations it took part in, or by all of the revision? → A: By those it took part in, with at least 50 of them on each side. (Q2, FR-001)
+- Q: How are findings of the two rules ranked? → A: By one number for both: the additional interruptions of this week, or the conversations that moved on. (Q3, FR-005)
+- The same comment decides how the card reads: in pages with pauses, as the export does, and never with more than one of the runtime's four places for reads. The read is shared by everybody and doesn't count for a person's limit (#502). If a week has more records than a rule can read in its time, the rule is skipped. (FR-012)
+- Q: Is a skipped rule tried again within the hour? → A: Not when the page opens, because the week won't have fewer records a minute later. Only **Retry** tries again, and it shows only when there is no finding. (agent decision Q4, FR-010, FR-011)
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -102,6 +117,8 @@ Users can tell "nothing found" from "not calculated", and the list never depends
 - An agent or community was renamed: the finding shows the name in the live revision. One that isn't in the live revision gives no finding.
 - A new revision goes live within the hour: the card never compares with a wrong "since" revision; the result is calculated again.
 - Many people open the page at once: the findings are calculated once.
+- The records of the revision before were deleted, because it was replaced long ago: there is too little data, so there is no finding.
+- The runtime is busy with other reads and refuses one: the numbers can't be read, and the card offers **Retry**.
 
 ## Requirements *(mandatory)*
 
@@ -110,12 +127,12 @@ Users can tell "nothing found" from "not calculated", and the list never depends
 **Rules**
 
 - **FR-001 Interruptions**: There is a finding for each agent whose interruptions per voice conversation on the live revision are at least 10 % higher than on the revision published before it, with at least 50 voice conversations on each side. It says "Interruptions on {agent} up {n}% since {live revision}".
-  - [NEEDS CLARIFICATION: Which conversations of the revision before are compared, when it was replaced more than a few days ago?]
-  - [NEEDS CLARIFICATION: Does "per voice conversation" cover every voice conversation or only those the agent took part in?]
+  - The live side is the last seven days. The other side is the seven days before the live revision was published.
+  - Only voice conversations the agent took part in count, both for the rate and for the 50. It took part if it started the conversation or got it by an applied handover.
 - **FR-002 Interrupted agent**: An interruption counts for the agent that had the conversation at that time, according to the applied handovers in the record.
 - **FR-003 Moves**: There is a finding for each pair of communities with at least 5 conversations in the last seven days that Routing sent to the first one and that then moved on to the second. It says "{n} conversations moved from {first} to {second}".
 - **FR-004 Which conversations**: As soon as the compared period holds a real conversation, test conversations are left out. Console tests, simulated callers and quality runs are test conversations. Conversations that tested a draft never count.
-- **FR-005 Selection**: At most three findings are shown, those with the largest effect first. [NEEDS CLARIFICATION: How is the effect of an increase in percent compared with a number of conversations?]
+- **FR-005 Selection**: At most three findings are shown, those with the largest effect first. The effect of an increase is the number of additional interruptions of this week: those on the live revision minus those expected at the rate before. The effect of a move is the number of conversations.
 - **FR-006 Limits**: The limits (10 %, 50, 5, three findings) are fixed, kept in one place and documented. They apply to the exact values; only the shown percentage is rounded.
 
 **Card**
@@ -127,8 +144,8 @@ Users can tell "nothing found" from "not calculated", and the list never depends
 
 **Operation**
 
-- **FR-011 Shared result**: The server calculates the findings at most once an hour for the same live revision and shares them between all users. A failure isn't kept, so **Retry** calculates again.
-- **FR-012 Too slow**: A rule that takes too long is skipped, and the other one still counts.
+- **FR-011 Shared result**: The server calculates the findings at most once an hour for the same live revision and shares them between all users. A failure isn't kept, so the next request calculates again. A result with a skipped rule is kept like any other; only **Retry** calculates it again before the hour is over.
+- **FR-012 Reading**: The calculation reads in pages with a pause after each and never has more than one read at the runtime at a time. Each rule has a time limit. A rule that can't read all its records in that time is skipped and never judges a part of them; the other one still counts.
 - **FR-013 Roles**: The roles of the Conversations page apply. The server checks them for each request, also when the result is already there.
 - **FR-014 Logs**: Logs hold the rule, the number of findings and the duration, and never conversation ids.
 - **FR-015 Availability**: The card exists only in v2.

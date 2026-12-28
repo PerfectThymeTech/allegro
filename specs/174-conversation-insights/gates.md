@@ -1,9 +1,9 @@
 ---
 feature: 174-conversation-insights
 issue: 174
-awaiting: human
-clarify: in-progress
-clarify_rounds: 0
+awaiting: agent
+clarify: passed
+clarify_rounds: 1
 plan: pending
 tasks: pending
 analyze: pending
@@ -45,3 +45,7 @@ as a person's answer or approval.
 - 2026-12-28 — scope: spec records the issue; its only comment is from the intake bot; read against the code of main at 9f52e33
 - 2026-12-28 — agent decision (visual): one full-width card between header and filters, one row per finding with icon, sentence and action — the issue's image shows this form, and the filters don't change the card
 - 2026-12-28 — clarify round 1: 3 question(s) posted (P174-C1)
+- 2026-12-28 — resumed with the answers to Q1 to Q3; scope compared: issue unchanged, branch holds only this feature's artifacts, main still at 9f52e33; the answers and the rule for reading narrow the two rules and the calculation, with the same impacts and evidence
+- 2026-12-28 — clarify round 1: 3 answered, 0 deferred; Q1 A, Q2 A, Q3 A and the rule for reading, decided by Copilot in the maintainer's local Allegro Project under his standing instruction (issue 176, comment 8077649685) and posted by his account in pull request 508, comment 8162916443; Principle XI 8.1.0 counts it, and it isn't a personal decision of his
+- 2026-12-28 — agent decision Q4: a result with a skipped rule is kept for the hour and only Retry, which shows without a finding, calculates it again, because the week won't have fewer records a minute later
+- 2026-12-28 — clarify passed after 1 round(s); fresh scan found no remaining questions
