@@ -70,7 +70,7 @@ Independent test: hold a text test, choose **Make simulated caller**, check the 
   tests/integration/test_turn_judging.py tests/integration/test_caller_tries.py
   tests/integration/test_live_composition.py tests/unit/test_frame_components.py
   tests/unit/test_security.py` passes in `code/management`; the new cases fail before the change.
-- [ ] T004 [US1] Place the button in Test Lab as the spec's visual decision says (FR-001, FR-010,
+- [X] T004 [US1] Place the button in Test Lab as the spec's visual decision says (FR-001, FR-010,
   FR-011, FR-014, FR-015). The new `management/management_app/components/session_caller.py` shows the
   button, its reason, waiting and errors, and the new
   `management/management_app/components/session_caller_js.py` turns it on, sends the conversation

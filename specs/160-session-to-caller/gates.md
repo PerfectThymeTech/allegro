@@ -11,7 +11,7 @@ analyze_passes: 5
 accepted_risks: 1
 approval: approved
 approved_by: marvinbuss
-implement: in-progress
+implement: done
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -98,3 +98,8 @@ as a person's answer or approval.
 - 2026-12-28 — T002: the callers page adds the judges when the form opens, from its own list, instead of getting them from Test Lab. The result is the same and there is one place that chooses judges
 - 2026-12-28 — scope comparison before T003: issue 160, the approved design at be0db3ae and the diff of T001 and T002 match; the task adds only the approved service, client method, page state and wiring; nothing new applies
 - 2026-12-28 — T003: the tests failed first because the service module was missing. After the change the 269 tests of the named files pass, and ci.py check passes (1959 passed, 9 skipped)
+- 2026-12-28 — scope compared before T004: issue 160, the approved design and the diff after T003 agree; the maintainer replaced ci.py test by the named browser tests and ci.py quick, CI runs the full suite
+- 2026-12-28 — T004 red run: the browser journey failed because the button Make simulated caller was not on the page. Green run on the final code: the journey in both themes at 320 px, the role and setting test, and the existing browser tests for judging a turn, 7 passed. The made-up judges that count for the gate now fit callers too, so that the filled form can be saved.
+- 2026-12-28 — T004 places code elsewhere than the task names: one line in lab_trace_js.py passes the conversation on, next to the line that does the same for judging a turn. Behavior and design are unchanged, so no gate reopens.
+- 2026-12-28 — Scope comparison after T004: the issue, the approved design at be0db3ae and the full diff against main agree. The diff holds the runtime path, the management service, the state, the button, the callers form, tests and docs. No new role, setting, container, dependency or Terraform.
+- 2026-12-28 — implementation complete

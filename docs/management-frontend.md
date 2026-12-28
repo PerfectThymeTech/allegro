@@ -495,6 +495,10 @@ An editor changes every value on one form:
 - **Scored by** needs at least one judge and offers only those that fit the channel and don't score
   datasets only. A chosen judge that stops fitting or was archived is marked, and has to be removed.
 
+**Make simulated caller** in Test Lab opens the form for a new caller already filled. A notice above
+the fields says that a model wrote the text and gets the focus. From then on the form works like one
+that was typed.
+
 A field with a problem says so, and **Save** waits until everything is right. The server checks the
 same rules. Each save stores the next version, and earlier versions stay as they were. When someone
 else saved first, nothing is stored, the typed text stays, and **Load current version** shows what
@@ -1694,6 +1698,14 @@ the page after **Judge this turn** or **Retry**, and no state keeps them. A new 
 page and a reload remove the results and cancel pending judging. The
 [flow of judging](architecture.md#evaluation-module) shows which judges are asked.
 
+**Make simulated caller** stands after **Save to dataset**, for editors and only with the evaluation
+setting. `components/session_caller.py` shows the button, why it is off, that the caller is being
+written, and an error with **Try again**. `SessionCallerState` in `state/session_caller.py` knows only
+whether the page has an answer. `components/session_caller_js.py` sends the conversation after a
+click, read in the same way as for the judges, and no state keeps it. The result goes to the state of
+the [Simulated callers](#simulated-callers) page, which then opens. A new session or leaving the page
+makes a late result worthless. The [flow](architecture.md#evaluation-module) shows each step.
+
 **Compare with…** and **Replay as text** below the trace are `components/lab_replay.py`. A
 replay is one more text test: it needs no endpoint, setting or data type of its own.
 `TestReplayState` in `state/test_replay.py` offers the versions, checks the chosen one when it
@@ -1753,6 +1765,7 @@ page (`test_settings_page.py`), the v2 Quality page (`test_quality.py`), the v2 
 (`test_channels_page.py`), the v2 Datasets
 page (`test_datasets.py`), the v2 Judges page (`test_judges.py`),
 the v2 Simulated callers page (`test_callers.py`), judging a turn (`test_turn_judging.py`),
+making a caller from a test (`test_session_caller.py`),
 the v2 Conversations page (`test_conversations.py`), the component gallery
 (`test_display.py` and `test_controls.py`) and the two themes (`test_theme.py`). They run
 against the owned fixture host in `tests/editor_app.py`, which provides role-switchable sessions,
