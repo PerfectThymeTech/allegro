@@ -1,4 +1,4 @@
-"""Owner-bound point reads and conditional writes on the disposable partition only."""
+"""Owner-bound reads and conditional writes in the partition of the live version."""
 
 import asyncio
 import hashlib
@@ -16,11 +16,13 @@ from pydantic import Field
 
 from management_app.adapters.configuration_repository import (
     COMMAND_PREFIX,
+    CONFLICTS,
     COSMOS_METADATA,
     NEEDS_DRAFT,
     BatchOperation,
     Document,
     DraftCapacityExceeded,
+    DraftConflict,
     GuardedConfigurationRepository,
     PendingEntry,
     Publication,
@@ -47,14 +49,6 @@ from management_app.services.release_approval import (
 VIEW_SECONDS = 900
 OVERLAP_SCAN_LIMIT = 1024
 OVERLAP_SCAN_SECONDS = 0.1
-
-
-# Cosmos answers 404, not 412, when a conditional replace or delete finds the item gone.
-CONFLICTS = (404, 409, 412)
-
-
-class DraftConflict(Exception):
-    """Reload before attempting another command."""
 
 
 class DraftReceiptConflict(Exception):
@@ -108,6 +102,7 @@ class DraftView:
     graph: Document
     stamps: dict[str, datetime]
     created: datetime | None
+    expires: datetime | None
     draft_id: str | None
     item_tag: str | None
     owner_tag: str | None
@@ -195,18 +190,22 @@ class DraftRepository:
         ):
             raise DraftConflict
 
-    def overlaps(self, view: DraftView) -> list[str]:
-        return self.overlapping(owner_key(view.scope), namespace(view.scope), view.stamps.keys())
+    async def overlaps(self, view: DraftView) -> list[str]:
+        return await self.overlapping(
+            owner_key(view.scope), namespace(view.scope), view.stamps.keys()
+        )
 
-    def overlapping(self, own: str, group: str, keys: Set[str]) -> list[str]:
+    async def overlapping(self, own: str, group: str, keys: Set[str]) -> list[str]:
         """The given items that an unexpired draft of another owner in the group also changes."""
         if not keys:
             return []
+        container = self.writer.container
+        rows = await container.overlap_rows(group, own)
         now = self.clock()
         matches: set[str] = set()
         deadline = monotonic() + OVERLAP_SCAN_SECONDS
-        for index, item in enumerate(self.writer.container.items.values()):
-            if index >= OVERLAP_SCAN_LIMIT or monotonic() >= deadline:
+        for index, item in enumerate(rows):
+            if container.scans and (index >= OVERLAP_SCAN_LIMIT or monotonic() >= deadline):
                 raise TimeoutError("draft_overlap_unavailable")
             if (
                 item.get("kind") == "draft-v1"
@@ -220,22 +219,26 @@ class DraftRepository:
         return sorted(matches)
 
     def check_deadline(self, view: DraftView) -> None:
-        """Refuse a saved draft past its absolute deadline, however long the reads took."""
-        if view.created is not None and view.created.timestamp() + self.lifetime <= self.clock():
+        """Refuse a saved draft from its expiry on, however long the reads took."""
+        if view.expires is not None and view.expires.timestamp() <= self.clock():
             raise DraftConflict
 
     def check_stored(self, item: Document, key: str, group: str) -> StoredDraft:
         """Validate a stored draft's own fields; its expiry is the caller's decision."""
         now = self.clock()
+        lifetime = timedelta(seconds=self.lifetime)
         stored = StoredDraft.model_validate_json(encoded(item))
         if (
             stored.id != "draft-v1-" + key
             or stored.owner != key
             or stored.namespace != group
             or stored.created.utcoffset() != timedelta(0)
-            or stored.expires != stored.created + timedelta(seconds=self.lifetime)
+            # Each change of the content renews the expiry, never beyond a whole lifetime from now.
+            or stored.expires.utcoffset() != timedelta(0)
+            or stored.expires < stored.created + lifetime
+            or stored.expires > datetime.fromtimestamp(now, UTC) + lifetime
             or stored.created.timestamp() > now
-            or stored.ttl > self.lifetime
+            or stored.ttl > self.lifetime + 1
             or len(encoded(item)) > SNAPSHOT_LIMIT
         ):
             raise ValueError("invalid_draft")
@@ -282,7 +285,7 @@ class DraftRepository:
                 != {
                     "id": "draft-owner-v1-" + key,
                     "organizationId": "default",
-                    "ttl": VIEW_SECONDS,
+                    "ttl": self.lifetime + VIEW_SECONDS,
                     "_etag": owner_tag,
                 }
             ):
@@ -296,6 +299,7 @@ class DraftRepository:
                 *live,
                 graph_document(live[0]),
                 {},
+                None,
                 None,
                 None,
                 None,
@@ -328,6 +332,7 @@ class DraftRepository:
             graph,
             stored.stamps,
             stored.created,
+            stored.expires,
             stored.draftId,
             stored.etag,
             owner_tag,
@@ -335,17 +340,8 @@ class DraftRepository:
             stored.approval,
         )
 
-    def pending(self, scope: DraftScope, limit: int) -> tuple[list[str], bool]:
-        index = self.writer.container.pending_receipts.get(owner_key(scope))
-        now = int(self.clock())
-        # Same `floor` cutoff as the index prune, without writing or pruning on a read.
-        due = [key for key, deadline in (index or {}).items() if int(deadline) > now]
-        if not index or not due:
-            return [], False
-        keys = due[:limit]
-        # Rotate even if the first delivery consumes the whole recovery budget.
-        index.move_to_end(keys[0])
-        return [key.removeprefix(COMMAND_PREFIX) for key in keys], len(due) > limit
+    async def pending(self, scope: DraftScope, limit: int) -> tuple[list[str], bool]:
+        return await self.writer.container.owner_pending(owner_key(scope), limit)
 
     async def command(self, scope: DraftScope, operation: str) -> StoredCommand:
         identifier = COMMAND_PREFIX + operation
@@ -458,7 +454,12 @@ class DraftRepository:
         self, view: DraftView, receipt: DraftReceipt, item: Document | None
     ) -> list[BatchOperation]:
         key = owner_key(view.scope)
-        owner = {"id": "draft-owner-v1-" + key, "organizationId": "default", "ttl": VIEW_SECONDS}
+        owner: Document = {
+            "id": "draft-owner-v1-" + key,
+            "organizationId": "default",
+            # Outlives every page that was open when the draft ended, so none can bring it back.
+            "ttl": self.lifetime + VIEW_SECONDS,
+        }
         operations = [conditional(owner, view.owner_tag)]
         if item is not None:
             operations.append(conditional(item, view.item_tag))
@@ -509,7 +510,7 @@ class DraftRepository:
         if ttl <= 0:
             raise DraftConflict
         item = {key: value for key, value in item.items() if key not in COSMOS_METADATA}
-        item |= {"approval": approval.document(), "ttl": ttl}
+        item |= {"approval": approval.document(), "ttl": ttl + 1}
         if len(encoded(item)) + 256 > SNAPSHOT_LIMIT:
             raise ValueError("draft_too_large")
         return item
@@ -679,10 +680,7 @@ class DraftRepository:
         graph = ConfigurationGraph.model_validate(graph).model_dump(mode="json", by_alias=True)
         now = datetime.fromtimestamp(self.clock(), UTC)
         created = view.created or now
-        expires = created + timedelta(seconds=self.lifetime)
-        ttl = int(expires.timestamp()) - int(now.timestamp())
-        if ttl <= 0:
-            raise DraftConflict
+        self.check_deadline(view)
         changes = compare(
             view.base,
             graph,
@@ -714,6 +712,11 @@ class DraftRepository:
                 )
         item: Document | None = None
         if changes:
+            expires = (
+                view.expires
+                if action == "draft.save" and graph == view.graph and view.expires is not None
+                else now + timedelta(seconds=self.lifetime)
+            )
             item = {
                 "id": identifier,
                 "organizationId": "default",
@@ -728,7 +731,8 @@ class DraftRepository:
                 "stamps": {c.key: c.edited_at.isoformat() for c in changes},
                 "created": created.isoformat(),
                 "expires": expires.isoformat(),
-                "ttl": ttl,
+                # The store counts whole seconds and must not delete it before the deadline.
+                "ttl": int(expires.timestamp()) - int(now.timestamp()) + 1,
             }
             if approval is not None:
                 item["approval"] = approval.document()

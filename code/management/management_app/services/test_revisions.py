@@ -18,10 +18,13 @@ from fastapi import HTTPException
 
 from management_app.adapters.configuration_repository import (
     Document,
+    DraftConflict,
     graph_document,
     verified_revision,
 )
-from management_app.adapters.draft_repository import DraftConflict, DraftView
+from management_app.adapters.draft_repository import (
+    DraftView,
+)
 from management_app.adapters.test_copies import COPY, COPY_SECONDS, DraftCopies
 from management_app.models.configuration import ConfigurationGraph
 from management_app.models.test_session import NamedRevision, RevisionChoice

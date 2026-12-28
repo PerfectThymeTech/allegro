@@ -1,6 +1,6 @@
-"""Bounded host recovery of committed draft receipts in the disposable synthetic host (FR-009).
+"""Bounded host recovery of committed draft receipts (FR-009).
 
-One task per fixture runs a pass at start and then every `interval` seconds on one injected
+One task per host runs a pass at start and then every `interval` seconds on one injected
 clock. A pass snapshots at most `capacity` pending receipts across owners, oldest deadline
 first, and attempts each in order under a hard per-attempt timeout and a hard pass budget. An
 attempt reads the receipt with the host's identity binding, reads only a publish's committed
@@ -8,9 +8,8 @@ revision metadata, appends create-or-read to the audit sink and acknowledges on 
 ETag. It never uses `access`, reads a draft, owner marker or configuration graph, or extends a
 session or TTL. Alerts carry fixed reason codes and at most a count.
 
-Only `compose_synthetic_drafts` builds this, over a `SyntheticPartition`; live composition never
-does, and nothing here starts the task. The in-process fixtures that start it, or that run only
-its teardown, end it through `teardown`.
+The builder of the host makes this over its `DraftStore`, and nothing here starts the task. The
+in-process fixtures that start it, or that run only its teardown, end it through `teardown`.
 """
 
 import asyncio
@@ -26,9 +25,9 @@ from azure.cosmos.exceptions import CosmosBatchOperationError
 from management_app.adapters.audit_repository import AuditIdentityConflict, DraftAuditRepository
 from management_app.adapters.configuration_repository import (
     PENDING_CAPACITY,
+    DraftStore,
     GuardedConfigurationRepository,
     PendingEntry,
-    SyntheticPartition,
 )
 from management_app.adapters.draft_repository import DraftReceiptConflict, DraftRepository
 from management_app.observability import draft_alert
@@ -111,7 +110,7 @@ class DraftRecovery:
         if (
             not isinstance(repository, DraftRepository)
             or not isinstance(writer, GuardedConfigurationRepository)
-            or not isinstance(writer.container, SyntheticPartition)
+            or not isinstance(writer.container, DraftStore)
             or not isinstance(audit, DraftAuditRepository)
             or not isinstance(parameters, RecoveryParameters)
             or not all(callable(getattr(clock, name, None)) for name in ("now", "sleep", "timeout"))
@@ -124,7 +123,7 @@ class DraftRecovery:
         ):
             raise ValueError("isolated_draft_host_required")
         self.repository = repository
-        self.partition: SyntheticPartition = writer.container
+        self.partition: DraftStore = writer.container
         self.audit = audit
         self.clock = clock
         self.environment_ref = environment_ref
@@ -180,7 +179,14 @@ class DraftRecovery:
         try:
             async with self.clock.timeout(self.parameters.budget):
                 try:
-                    entries = await self.partition.pending_snapshot(self.parameters.capacity)
+                    earliest = self.clock.now() + self.parameters.attempt
+                    entries = await self.partition.pending_snapshot(
+                        self.parameters.capacity,
+                        urgent_window=(
+                            math.ceil(earliest),
+                            math.ceil(earliest + self.parameters.gap),
+                        ),
+                    )
                 except Exception:
                     draft_alert("unavailable")
                     return PassReport(unavailable=True)
