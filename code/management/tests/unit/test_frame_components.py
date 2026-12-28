@@ -24,6 +24,7 @@ def test_test_route_shows_the_lab_only_in_v2(name):
     from management_app.pages.test_console import test_console_content
     from management_app.pages.test_lab import lab_content
     from management_app.state.save_case import SaveCaseState
+    from management_app.state.session_caller import SessionCallerState
     from management_app.state.test_console import TestConsoleState
     from management_app.state.test_session import TestSessionState
     from management_app.state.turn_judging import TurnJudgingState
@@ -38,6 +39,7 @@ def test_test_route_shows_the_lab_only_in_v2(name):
         TestSessionState.enter,
         SaveCaseState.offer,
         TurnJudgingState.enter_judging,
+        SessionCallerState.enter_writing,
     ]
     on_load = v2_enter if registry.v2 else enter
     assert page.bind(registry) == (content, on_load)

@@ -750,6 +750,22 @@ Test Lab only records who owns a ready session when turn judging is enabled.
 | The text or a reason reaches a log or an audit record | The event has exact types, so a malformed one is refused before it could be logged. Records hold no text and no reason. |
 | Clicks cause too many model calls | At most ten judges are asked, 20 turns of a session can be judged, and each click counts toward the limit of **Try it**. |
 
+### Callers made from a test
+
+**Make simulated caller** sends a test conversation to the model, which fills in the form for a new
+caller. It needs the same evaluation setting, which stays off until the reviews in
+[#273](https://github.com/PerfectThymeTech/allegro/issues/273) are recorded.
+
+| Risk | Control |
+| --- | --- |
+| Someone uses another person's session | The same record as for judged turns says who started a session. Someone else's session and an unknown one get the same refusal. |
+| Someone without the right makes a caller | The server checks the editor role when Test Lab opens, for each click and again before the form opens. |
+| A conversation contains orders for the model | The model gets the conversation as data, has no tools and can only fill in the fields of a caller. Their limits are checked before the form opens. |
+| Real names, numbers or addresses stay in the caller | The model is told to write made-up ones, but it can miss some. The form says so, and nothing is stored until the editor has checked it and chooses **Save**. |
+| The text reaches a log, an audit record or an address | The event has an exact type, so a malformed one is refused before it could be logged. The text goes to the form through the page state on the server. |
+| Another person in the same browser tab sees the text | The text belongs to the person who made it and is dropped for everyone else. |
+| Clicks cause too many model calls | A click asks the model at most twice, uses the places of the judges and counts toward the limit of **Try it**. |
+
 ## Conversation records and model last calls
 
 Metadata is disabled by default and in all reviewed inputs. A fresh disabled installation

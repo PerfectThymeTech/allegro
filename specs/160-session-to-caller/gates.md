@@ -96,3 +96,5 @@ as a person's answer or approval.
 - 2026-12-28 — scope compared before T002: issue 160, the maintainer's three comments, the approved design and the diff after T001 agree; nothing added or dropped
 - 2026-12-28 — T002: the 13 new cases failed before the change because take_written was missing. After it the 77 tests of the named files pass, and ci.py check passes. test_security needed the PostCSS skeleton that ci.py quick also creates
 - 2026-12-28 — T002: the callers page adds the judges when the form opens, from its own list, instead of getting them from Test Lab. The result is the same and there is one place that chooses judges
+- 2026-12-28 — scope comparison before T003: issue 160, the approved design at be0db3ae and the diff of T001 and T002 match; the task adds only the approved service, client method, page state and wiring; nothing new applies
+- 2026-12-28 — T003: the tests failed first because the service module was missing. After the change the 269 tests of the named files pass, and ci.py check passes (1959 passed, 9 skipped)

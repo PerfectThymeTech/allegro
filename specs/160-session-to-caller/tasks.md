@@ -47,7 +47,7 @@ Independent test: hold a text test, choose **Make simulated caller**, check the 
   role, which show nothing. Describe it in `docs/management-frontend.md`.
   Check: `uv run --locked pytest tests/integration/test_session_caller.py tests/unit/test_security.py
   tests/browser/test_callers.py` passes in `code/management`; the new cases fail before the change.
-- [ ] T003 [US1] Add the service and the page state of Test Lab, per [the conversation and the
+- [X] T003 [US1] Add the service and the page state of Test Lab, per [the conversation and the
   request](data-model.md) (FR-004, FR-008 to FR-013, FR-015, SC-001, SC-003). The new
   `management/management_app/services/session_caller.py` checks setting, role and session with
   `OwnSessions`, counts the click, takes a place, cuts the conversation, asks at most twice within 30

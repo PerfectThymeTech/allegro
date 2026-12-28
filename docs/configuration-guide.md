@@ -1228,6 +1228,13 @@ or tester alone when `TESTER_ONLY_TESTS` permits it.
   as neither passed nor failed; choose **Retry** to ask it again. You can judge 20 turns in a
   session, and each click also counts toward the limit of **Try it**. The results are never stored
   and are gone after a new session or a reload.
+- **Make simulated caller:** Editors can turn the session into a
+  [simulated caller](management-frontend.md#simulated-callers) that repeats it. The button is off
+  until the session has an answer. A model reads up to the last 50 turns and fills in the form for a
+  new caller within 30 seconds. Opening the form ends the test; after an error the test goes on, and
+  you can try again. Check the form before you choose **Save**, because real names, numbers and
+  addresses must not stay in it. Until then nothing is stored. Each click also counts toward the
+  limit of **Try it**.
 - **New session:** Choose Text or Voice. During a live test, Cancel or Escape
   returns to the same conversation. **End and start new** waits for confirmed
   cleanup, then starts fresh. For Voice, review the choice and press the mic

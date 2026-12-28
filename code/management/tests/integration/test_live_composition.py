@@ -1206,6 +1206,7 @@ def test_ready_sessions_have_owners_only_when_turn_judging_is_enabled(monkeypatc
         managed = asyncio.run(compose(settings, registry=V2 if v2 else RELEASE))
     enabled = v2 and evaluation
     assert hasattr(managed.api.state, "turn_judging") == enabled
+    assert hasattr(managed.api.state, "session_callers") == enabled
     note = relay.call_args.kwargs["note"]
 
     async def handler(_request):
