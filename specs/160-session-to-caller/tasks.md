@@ -33,7 +33,7 @@ Independent test: hold a text test, choose **Make simulated caller**, check the 
   tests/contract/test_judge_endpoint.py tests/contract/test_caller_turn_endpoint.py
   tests/contract/test_route_inventory.py` passes in `code/backend`; the new cases fail before the
   change.
-- [ ] T002 [US1] Let the callers page open its form with a written text once, per [the way to the
+- [X] T002 [US1] Let the callers page open its form with a written text once, per [the way to the
   form](data-model.md#way-to-the-form), `WrittenCaller.channel` and `WrittenCaller.judges` of
   [data-model.md](data-model.md#writtencaller) (FR-002, FR-006, FR-007).
   `management/management_app/state/callers.py` keeps the text with the person's key until the form takes

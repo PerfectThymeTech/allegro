@@ -67,6 +67,7 @@ NEW_CALLER: dict[str, Any] = {
 # Where the focus goes when a dialog closes.
 NEW_BUTTON, CURRENT_BUTTON = "callers-new", "callers-current"
 MENU_LABEL = "More for this caller"
+WRITTEN_NOTICE = "callers-written"
 
 # The number of callers at the last read in this process. The navigation shows it.
 _last_read: int | None = None
@@ -134,6 +135,11 @@ class CallersState(rx.State):
     unknown_link: bool = False
     # A new value makes the page read the session again, so the navigation shows the new number.
     count: str = ""
+    # A model wrote what the form of the new caller started with.
+    written: bool = False
+    # Such a text from Test Lab, until the form takes it, and the key of its editor.
+    _written: dict[str, Any] = {}
+    _writer: str = ""
     _owner: str = ""
     _target: str = ""
     # A selector for the control that gets the focus when the open dialog closes.
@@ -207,6 +213,7 @@ class CallersState(rx.State):
         self.criteria_id += 1
         self.focused = -1
         self.refusal, self.outdated, self.question = "", False, ""
+        self.written = False
 
     def _clear(self) -> None:
         self.selected, self.version, self.unknown_link = "", 0, False
@@ -216,6 +223,8 @@ class CallersState(rx.State):
         # Someone else can sign in in the same tab, or an editor can lose the role.
         if self.dirty and (actor.key != self._owner or not actor.editor):
             self._clear()
+        if actor.key != self._writer or not actor.editor:
+            self._written = {}
         self._owner = actor.key
 
     def _say(self, message: str, audit_pending: bool) -> None:
@@ -223,6 +232,11 @@ class CallersState(rx.State):
         if audit_pending:
             self.message += " The record of this change is still pending."
         self.message_id += 1
+
+    def take_written(self, content: dict[str, Any], key: str) -> Any:
+        """Open the form for a new caller with a text that a model wrote. Nothing is stored."""
+        self._written, self._writer = content, key
+        return rx.redirect(f"/callers?caller={NEW}")
 
     def _go(self, item_id: str) -> Any:
         """The address decides what is shown, so a click and a link take the same path."""
@@ -278,9 +292,14 @@ class CallersState(rx.State):
         """Show one caller, a new one, or the first one without a wish."""
         if wanted == NEW and actor.editor:
             self._clear()
-            gates = [j["id"] for j in self.judges if j["gate"] and judge_fits(j, "text")]
+            content, self._written = NEW_CALLER | self._written, {}
+            channel = content["channel"]
+            gates = [j["id"] for j in self.judges if j["gate"] and judge_fits(j, channel)]
             self.selected = new_item_id("caller")
             self._show(deepcopy(NEW_CALLER) | {"judges": gates})
+            if content != NEW_CALLER:
+                self.draft = deepcopy(content) | {"judges": gates}
+                self.written, self._opener = True, f"#{WRITTEN_NOTICE}"
             return
         known = [row["id"] for row in self.rows]
         item_id = wanted or (known[0] if known else "")
@@ -301,6 +320,8 @@ class CallersState(rx.State):
 
     async def _read(self, wanted: str) -> AsyncIterator[None]:
         self.status, self.error = "loading", ""
+        if wanted != NEW:
+            self._written = {}
         yield
         try:
             state = _app_state()
@@ -319,7 +340,7 @@ class CallersState(rx.State):
                     await self._open(service, actor, wanted)
                 else:
                     await self._name_gone(service, actor, list(self.draft["judges"]))
-                    if wanted not in ("", self._address()):
+                    if self._written or wanted not in ("", self._address()):
                         self._ask_to_discard(wanted)
             self.status = "ready"
         except Exception as error:
@@ -383,7 +404,7 @@ class CallersState(rx.State):
         # Closing the question after "Discard" also ends here.
         if not self.question:
             return None
-        self.question = ""
+        self.question, self._written = "", {}
         if self._link() not in ("", self._address()):
             return rx.redirect(f"/callers?caller={self._address()}", replace=True)
         return None
@@ -507,6 +528,7 @@ class CallersState(rx.State):
             change = service.save(actor, "caller", item_id, content, self.version)
             pending = await send(change, stored, SECONDS)
             self.version, self.saved, self.draft = number, content, deepcopy(content)
+            self.written = False
             changed = {
                 "name": content["name"],
                 "summary": content["summary"],

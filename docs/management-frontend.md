@@ -507,6 +507,14 @@ quiet background, a neutral mood, no interruptions, 5 minutes and 20 turns. The 
 block a release and fit are already chosen; if there is none, the editor picks one. Only the first
 save stores the caller. Repeating a save after a lost answer doesn't add a second one.
 
+Test Lab can open this form with a text that a model wrote from a test. The text waits in the
+page's state on the server until the form takes it once, and only for the editor who made it. A
+notice above the form gets the focus and says that a model wrote the text and that no real names,
+numbers or addresses may stay in it. The channel is that of the test, and the judges are chosen as
+above. From then on the form works like any new caller with unsaved changes. If the page already has
+unsaved changes, it asks first: **Discard changes** opens the written text, **Keep editing** drops it.
+If the callers can't be read, the text waits for **Retry**.
+
 **Archive** in the caller's menu asks first, and says so if unsaved changes would be lost. The
 caller then leaves the list and the count. This can't be undone, but its versions stay stored.
 

@@ -93,3 +93,6 @@ as a person's answer or approval.
 - 2026-12-28 — constitution X record approved with Q18: merged switched off; the independent security review of the runtime path and of the session check, and the independent privacy review of the conversation sent to the model, are listed in issue 273 and due before the evaluation setting is switched on. It covers neither merging nor switching on
 - 2026-12-28 — scope compared before T001: issue 160, the comments on the pull request, the design at be0db3ae and the diff (feature artifacts only) agree; scope unchanged. main has 471 and is merged
 - 2026-12-28 — T001 done: the five named test files pass (53), ci.py check passes (1959 passed, 9 skipped)
+- 2026-12-28 — scope compared before T002: issue 160, the maintainer's three comments, the approved design and the diff after T001 agree; nothing added or dropped
+- 2026-12-28 — T002: the 13 new cases failed before the change because take_written was missing. After it the 77 tests of the named files pass, and ci.py check passes. test_security needed the PostCSS skeleton that ci.py quick also creates
+- 2026-12-28 — T002: the callers page adds the judges when the form opens, from its own list, instead of getting them from Test Lab. The result is the same and there is one place that chooses judges
