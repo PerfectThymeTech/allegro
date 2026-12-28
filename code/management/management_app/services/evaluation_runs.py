@@ -54,6 +54,7 @@ from management_app.models.evaluation_runs import (
     RunDraft,
     RunInfo,
     RunItem,
+    RunPurpose,
 )
 from management_app.models.test_session import NamedRevision
 from management_app.observability import sanitize_correlation_id
@@ -201,17 +202,24 @@ class EvaluationRuns:
         *,
         conversations: int | None = None,
         total: int | None = None,
-        quality: bool = False,
+        purpose: RunPurpose | None = None,
+        case: int | None = None,
         revision: LiveRevision | None = None,
         draft: RunDraft | None = None,
     ) -> RunDetails:
         """Queue a run with one item per case and, if wanted, some per text caller.
 
         `total` is the number of conversations that the editor saw, and `revision` the live version.
-        Another one is a conflict. With a `draft`, `revision` is its frozen copy.
+        Another one is a conflict. With a `draft`, `revision` is its frozen copy. A `case` is the
+        place of the only one that runs.
         """
         self.require_editor(actor)
-        found, _, callers = await self._parts(datasets, conversations, quality=quality)
+        # A run with a purpose picks text cases, so a voice case without a clip is no problem.
+        found, _, callers = await self._parts(datasets, conversations, quality=purpose is not None)
+        if case is not None:
+            found = [(ref, [entry for entry in cases if entry[0] == case]) for ref, cases in found]
+            if not all(cases for _, cases in found):
+                raise EvaluationRefused("invalid", (("case", "not_found"),))
         chosen = [(dataset, case) for dataset, cases in found for case, _ in cases]
         items: list[RunItem | CallerItem] = [
             RunItem(
@@ -261,11 +269,15 @@ class EvaluationRuns:
                     counts=Counts.of(items),
                     items=items,
                     judges=judges or None,
-                    quality=quality or None,
+                    purpose=purpose,
                     draft=draft,
                 )
 
-            run = await self.store.start(build, long=quality or bool(callers))
+            run = await self.store.start(
+                build,
+                long=purpose == "quality" or bool(callers),
+                single=actor.key if purpose == "single" else None,
+            )
             self.wake()
             return details(await self.settled(run))
 

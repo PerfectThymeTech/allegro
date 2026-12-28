@@ -246,8 +246,9 @@ def _test(registry: Registry) -> Binding:
 def _datasets(registry: Registry) -> Binding:
     from management_app.pages.datasets import datasets_content
     from management_app.state.datasets import DatasetsState
+    from management_app.state.single_run import SingleRunState
 
-    return datasets_content, DatasetsState.load
+    return datasets_content, [DatasetsState.load, SingleRunState.load]
 
 
 def _datasets_badge(principal: Principal) -> Badge | None:

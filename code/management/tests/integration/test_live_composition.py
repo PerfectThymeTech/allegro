@@ -571,6 +571,7 @@ def test_evaluation_storage_is_opened_only_when_enabled_and_survives_being_switc
             assert hasattr(state, "caller_runs") == bool(changes)
             # The Quality page exists only in v2.
             assert not hasattr(state, "quality_runs")
+            assert not hasattr(state, "single_runs")
             return await use(getattr(state, "evaluation", None))
 
     async def save(service):
@@ -918,7 +919,9 @@ def test_only_the_v2_shell_composes_the_services_of_the_overview_cards(monkeypat
 
 
 def test_the_quality_page_offers_the_live_version_until_the_app_has_drafts(monkeypatch):
+    from management_app.models.evaluation_runs import DatasetRef
     from management_app.services.evaluation import Actor
+    from management_app.services.single_runs import DatasetCase
     from tests.evaluation_double import AuditDouble, ControlDouble, RecordsDouble
 
     Cosmos.shared = {
@@ -936,6 +939,14 @@ def test_the_quality_page_offers_the_live_version_until_the_app_has_drafts(monke
         async with lifecycle(managed.api, settings):
             shown = await managed.api.state.quality_runs("made-up-session").overview(editor)
             assert (shown.target.kind, shown.target.number) == ("live", 1)
+            case = DatasetCase(DatasetRef(id=f"dataset-{1:032x}", version=1), 0)
+            single = await managed.api.state.single_runs("made-up-session", case).overview(editor)
+            assert (single.draft, single.live) == (None, shown.target)
+
+        without = settings_for(monkeypatch, INT_SHELL)
+        managed = await compose(without, registry=V2)
+        async with lifecycle(managed.api, without):
+            assert not hasattr(managed.api.state, "single_runs")
 
     asyncio.run(scenario())
 

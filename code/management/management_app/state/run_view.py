@@ -172,6 +172,8 @@ class RunView(rx.State, mixin=True):
     # A read that began later is newer, also when it answers first.
     _runs_asked: int = 0
     _runs_answered: int = 0
+    # Changes when the page is about something else. An answer or a refusal from before is lost.
+    _visit: int = 0
 
     if TYPE_CHECKING:
         status: str
@@ -204,6 +206,15 @@ class RunView(rx.State, mixin=True):
         if latest is None or latest.summary is None:
             return []
         return failure_rows(latest, latest.summary, None if self.shows_all else SHOWN_FAILURES)
+
+    def _forget(self) -> None:
+        """Without access nothing of a run stays on the page."""
+        self._seen, self._reading = None, None
+        self.dialog, self.transcript, self.scores = {}, [], []
+
+    def _conversation_to_show(self) -> tuple[int, int] | None:
+        """The run and the position of a conversation that is read without being opened."""
+        return None
 
     @rx.event(background=True)
     async def read_runs(self) -> None:
@@ -245,23 +256,7 @@ class RunView(rx.State, mixin=True):
             wanted = latest.run.number, int(position)
             self._reading, self.transcript, self.scores = wanted, [], []
             self.dialog = {"state": "loading", "opener": f"run-failure-{position}"}
-            session = self.router.session
-        shown, unread = None, ""
-        try:
-            actor, service = self._service(session, mutation=False)
-            async with asyncio.timeout(SECONDS):
-                shown = await service.conversation(actor, *wanted)
-        except Exception as error:
-            unread = why(error, {"forbidden": DENIED}, FAILED_CONVERSATION)
-        async with self:
-            if self._reading != wanted:
-                return
-            if shown is None:
-                self.dialog |= {"state": "failed", "unread": unread}
-                return
-            self.dialog |= {"state": "shown"} | _heading(shown)
-            self.transcript = shown_messages(shown.messages)
-            self.scores = [_score(score) for score in shown.scores]
+        await _read_conversation(self, wanted)
 
     @rx.event
     def close_conversation(self, _open: bool = False) -> None:
@@ -285,16 +280,18 @@ async def change(
 ) -> None:
     """Start or cancel a run, then show what is stored, with the refusal if there was one."""
     async with page:
-        session = page.router.session
+        session, visit, service_for = page.router.session, page._visit, page._service
     refused = ""
     try:
-        actor, service = page._service(session, mutation=True)
+        actor, service = service_for(session, mutation=True)
         async with asyncio.timeout(SECONDS):
             await ask(actor, service)
     except Exception as error:
         refused = why(error, refusals, failed)
     await _read(page)
     async with page:
+        if visit != page._visit:
+            return
         page._runs_doing = ""
         # Without an answer it may have started all the same.
         started = refused == FAILED_START and page.run_action == "cancel"
@@ -307,22 +304,47 @@ async def _read(page: RunView) -> None:
             return
         page._runs_asked += 1
         number, session = page._runs_asked, page.router.session
+        visit, service_for = page._visit, page._service
         # A copy, so that no proxy of this state gets into the next answer.
         known = copy(page._seen.latest) if page._seen else None
     seen, unread, denied = None, "", False
     try:
-        actor, service = page._service(session, mutation=False)
+        actor, service = service_for(session, mutation=False)
         async with asyncio.timeout(SECONDS):
             seen = await service.overview(actor, known)
     except Exception as error:
         unread = why(error, {"forbidden": DENIED}, FAILED_READ)
         denied = unread in {SIGN_IN, DENIED}
     async with page:
-        if number < page._runs_answered:
+        if number < page._runs_answered or visit != page._visit:
             return
         page._runs_answered, page._runs_unread = number, unread
         if seen:
             page._seen = seen
         elif denied:
-            page._seen, page._reading = None, None
-            page.dialog, page.transcript, page.scores = {}, [], []
+            page._forget()
+        wanted = page._conversation_to_show()
+    if wanted:
+        await _read_conversation(page, wanted)
+
+
+async def _read_conversation(page: RunView, wanted: tuple[int, int]) -> None:
+    """Show this conversation in the dialog, unless it is about another one by then."""
+    async with page:
+        session, service_for = page.router.session, page._service
+    shown, unread = None, ""
+    try:
+        actor, service = service_for(session, mutation=False)
+        async with asyncio.timeout(SECONDS):
+            shown = await service.conversation(actor, *wanted)
+    except Exception as error:
+        unread = why(error, {"forbidden": DENIED}, FAILED_CONVERSATION)
+    async with page:
+        if page._reading != wanted:
+            return
+        if shown is None:
+            page.dialog |= {"state": "failed", "unread": unread}
+            return
+        page.dialog |= {"state": "shown", "unread": ""} | _heading(shown)
+        page.transcript = shown_messages(shown.messages)
+        page.scores = [_score(score) for score in shown.scores]
