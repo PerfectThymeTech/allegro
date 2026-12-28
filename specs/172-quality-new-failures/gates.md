@@ -11,7 +11,7 @@ analyze_passes: 2
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: in-progress
+implement: done
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -72,3 +72,4 @@ as a person's answer or approval.
 - 2026-12-28 — T003 done: labels, order, live numbers, the sentence and the origin of a conversation; following the link now also closes the dialog; 84 unit, integration and Quality browser tests, 18 other browser tests and the full check passed
 - 2026-12-28 — T004 scope: issue, approval 8137753992, approved design at 63be0b5 and full diff compared; unchanged, all evidence items kept
 - 2026-12-28 — T004 done: docs for the page, the comparison and the tests; no environment sets the evaluation storage, infra and workflows are untouched, main has no newer commit; quickstart tests 247 plus 11 in the browser and the full check passed; a failure without a named judge now counts as not compared
+- 2026-12-28 — implementation complete

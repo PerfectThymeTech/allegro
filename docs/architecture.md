@@ -326,7 +326,7 @@ flowchart LR
   caller. The judge is the one that the row names, in the same version. Texts are never compared.
 - `passes` in `services/run_summary.py` decides what passed, as it does for the gate.
 - The live run is read together with the draft's result and kept while both runs stay the same. Until
-  all its scores are there, it is read again with each update of the page.
+  a finished run with all its scores is there, it is read again with each update of the page.
 - Reading it takes at most 5 seconds. A slow, damaged or missing live run counts as no run to compare
   with, and the rest of the page works. The judges' reasons in it are dropped.
 - Single runs, and runs that were cancelled or stopped, are never compared.
