@@ -81,6 +81,7 @@ from management_app.services.judging import Choice
 from management_app.services.notifications import Notifications
 from management_app.services.overview_kpis import OverviewKpis
 from management_app.services.overview_traffic import OverviewTraffic
+from management_app.services.quality_comparison import Comparison, LiveRun
 from management_app.services.quality_runs import Parts, QualityOverview
 from management_app.services.run_summary import summarize
 from management_app.services.run_target import Target
@@ -776,6 +777,12 @@ class MadeUpQuality(MadeUpRuns):
     """Runs on an editor's draft; a tester sees the same result as one of the live version."""
 
     changed = failing = passing = False
+    live_run = None
+
+    def wishing(self, wish):
+        """The same runs for the choice of one request."""
+        self.wish = wish
+        return self
 
     def results(self, run):
         found = super().results(run)
@@ -793,6 +800,21 @@ class MadeUpQuality(MadeUpRuns):
         seen = await super().overview(actor)
         draft = Target("draft", "", 14) if actor.editor else None
         live = Target("live", "made-up", 13)
+        if draft and self.wish == "live":
+            return QualityOverview(
+                target=live,
+                draft=draft,
+                live=live,
+                parts=Parts([], seen.callers, 0, [], 1, Estimate(3, 180, 0)),
+                going_on=None,
+                busy=None,
+                latest=self.live_run,
+                outdated=False,
+                limited=[],
+            )
+        comparison = Comparison("missing") if draft else None
+        if draft and self.live_run:
+            comparison = Comparison("ready", LiveRun(self.live_run, []), {0: "new"})
         return QualityOverview(
             target=draft or live,
             draft=draft,
@@ -803,10 +825,28 @@ class MadeUpQuality(MadeUpRuns):
             latest=seen.latest,
             outdated=self.changed,
             limited=[],
+            comparison=comparison,
         )
 
-    async def start(self, actor, _target, total):
-        self.begin(actor, 3, total)
+    async def start(self, actor, target, total):
+        if target.kind == "draft":
+            self.begin(actor, 3, total)
+            return
+        # A run on the live version ends at once, and everything passes in it.
+        other, now = MadeUpQuality(), datetime.now(UTC)
+        other.passing = True
+        other.begin(actor, 3, total)
+        other.go_on("finished", 3, state="finished", ended_at=now, judged_at=now)
+        self.live_run = (await MadeUpRuns.overview(other, actor)).latest
+
+    async def conversation(self, actor, number, position):
+        found = await super().conversation(actor, number, position)
+        return replace(
+            found,
+            dataset="Made-up bookings",
+            expected="The caller hears the new date.",
+            dataset_id=f"dataset-{1:032x}",
+        )
 
 
 @api.get("/_test/quality/{step}")
@@ -814,7 +854,7 @@ async def fixture_quality(step: str):
     """Set the page up, let its run go on or end, change the draft, or let reading fail or work."""
     if step == "new":
         double = MadeUpQuality()
-        api.state.quality_runs = lambda _digest, _wish="draft": double
+        api.state.quality_runs = lambda _digest, wish="draft": double.wishing(wish)
         return {"step": step}
     runs, now = api.state.quality_runs(""), datetime.now(UTC)
     if step == "next":

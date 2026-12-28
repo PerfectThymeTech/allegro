@@ -68,3 +68,5 @@ as a person's answer or approval.
 - 2026-12-28 — T001 done: comparison on the server; tests written first and seen failing; 279 targeted tests passed, 1 skipped; ci.py check passed
 - 2026-12-28 — T002 scope: issue, approval 8137753992, approved design at 63be0b5 and full diff compared; unchanged, all evidence items kept
 - 2026-12-28 — T002 done: control moved unchanged first with the single run tests green (27 unit, 9 browser), then the choice on the Quality page; tests failed before the code, now unit, integration and browser files of the task pass and ci.py check passes
+- 2026-12-28 — T003 scope: issue, approval 8137753992, approved design at 63be0b5 and full diff compared; unchanged, all evidence items kept
+- 2026-12-28 — T003 done: labels, order, live numbers, the sentence and the origin of a conversation; following the link now also closes the dialog; 84 unit, integration and Quality browser tests, 18 other browser tests and the full check passed

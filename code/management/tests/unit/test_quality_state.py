@@ -8,6 +8,7 @@ from reflex.istate.data import RouterData
 
 from management_app.page_registry import V2
 from management_app.services.caller_runs import Estimate
+from management_app.services.quality_comparison import Comparison, LiveRun
 from management_app.services.quality_runs import Parts, QualityOverview
 from management_app.services.run_reading import Latest
 from management_app.services.run_summary import ConversationSummary, RunSummary
@@ -28,7 +29,8 @@ def result(*standings, draft=True, scored=True):
         for place, standing in enumerate(standings)
     ]
     verdict = "failed" if "failed" in standings else "passed"
-    summary = RunSummary(verdict if scored else "scoring", scored, found, [], {})
+    share = standings.count("passed"), len(standings)
+    summary = RunSummary(verdict if scored else "scoring", scored, found, [], {}, cases=share)
     return Latest(run_of(1 if draft else 2, draft=draft), [], summary)
 
 
@@ -169,3 +171,70 @@ def test_there_is_nothing_to_choose(opened, why):
             assert state.run_action == "cancel"
 
     asyncio.run(scenario())
+
+
+KINDS = ["also_live", "not_compared", "new", "also_live", "new"]
+SAYS = {
+    "new": "New in your draft",
+    "not_compared": "Not compared",
+    "also_live": "Also fails live",
+}
+
+
+def with_live(kinds=(), standings=("passed", "failed", "passed")):
+    return Comparison("ready", LiveRun(result(*standings, draft=False), []), dict(enumerate(kinds)))
+
+
+def test_new_failures_come_first_in_the_short_and_in_the_full_list(opened):
+    async def scenario():
+        state, failed = opened.state, result(*["failed"] * 5)
+        opened.answers["draft"] = seen(latest=failed, comparison=with_live(KINDS))
+        await opened.open()
+
+        def rows():
+            return [(row["position"], row.get("label")) for row in state.failures]
+
+        ranked = [(str(place), SAYS[KINDS[place]]) for place in (2, 4, 1, 0, 3)]
+        assert (rows(), state.failed_others) == (ranked[:3], "Show all 5")
+        state.show_all()
+        assert rows() == ranked
+        # Without a comparison the rows are the ones of today.
+        opened.answers["draft"] = seen(latest=failed, comparison=Comparison("missing"))
+        await opened.read()
+        assert rows() == [(str(place), None) for place in range(5)]
+
+    asyncio.run(scenario())
+
+
+@pytest.mark.parametrize(
+    ("shown", "sentence"),
+    [
+        (
+            seen(latest=result("failed"), comparison=Comparison("missing")),
+            "To see what is new, choose Live R13 and run all once.",
+        ),
+        (
+            seen(latest=result("failed"), comparison=Comparison("scoring")),
+            "The comparison with Live R13 follows when its run is scored.",
+        ),
+        (seen(latest=result("failed"), comparison=with_live(["new"])), ""),
+        (seen(latest=result("passed"), comparison=Comparison("missing")), ""),
+        (seen(LIVE, result("failed", draft=False)), ""),
+    ],
+)
+def test_one_sentence_says_how_to_get_the_comparison(opened, shown, sentence):
+    opened.answers["draft"] = shown
+    asyncio.run(opened.open())
+    assert opened.state.comparison_note == sentence
+
+
+@pytest.mark.parametrize("scored", [True, False])
+def test_the_numbers_of_the_live_version_wait_for_those_of_the_draft(opened, scored):
+    latest = result("failed", "passed", scored=scored)
+    opened.answers["draft"] = seen(latest=latest, comparison=with_live(["new"]))
+    asyncio.run(opened.open())
+    banner, [row] = opened.state.banner, opened.state.failures
+    assert row["label"] == "New in your draft"
+    found = [banner.get(name) for name in ("rate", "live", "live_rate", "live_ended")]
+    ended = opened.answers["draft"].comparison.live.latest.run.ended_at.isoformat()
+    assert found == (["50%", "Live R13", "66%", ended] if scored else [None] * 4)

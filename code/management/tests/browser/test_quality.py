@@ -1,5 +1,7 @@
 """The Quality page in a real browser: an editor runs everything, a tester reads the result."""
 
+import re
+
 import pytest
 from playwright.sync_api import Browser, Locator, Page, expect
 
@@ -81,6 +83,32 @@ def test_an_editor_runs_everything_with_the_keyboard_and_a_tester_reads_the_resu
         expect(transcript).to_contain_text("Nobody named the new date.")
         page.keyboard.press("Escape")
         expect(opener).to_be_focused()
+
+        # Without a run of the live version there is nothing to compare with yet.
+        how = "To see what is new, choose Live R13 and run all once."
+        expect(failed).to_contain_text(how)
+        reach(page, button("Live R13")).press("Enter")
+        expect(says).to_contain_text("R13 is not run")
+        expect(button("Live R13")).to_be_focused()
+        reach(page, button("Run all on R13")).press("Enter")
+        question = page.get_by_role("alertdialog", name="Run all on R13?")
+        reach(page, question.get_by_role("button", name="Start run")).press("Enter")
+        expect(says).to_contain_text("R13 passes the gate")
+        reach(page, button("Draft R14")).press("Enter")
+        expect(says).to_contain_text("Draft R14 fails the gate")
+        expect(result).to_contain_text("Pass rate of Live R13")
+        expect(result).to_contain_text("100%")
+        expect(failed).to_contain_text("New in your draft")
+        expect(failed).not_to_contain_text(how)
+        check(page)
+        named = "Open conversation with Booked hotel, New in your draft"
+        reach(page, failed.get_by_role("button", name=named, exact=True)).press("Enter")
+        expect(transcript).to_contain_text("The caller hears the new date.")
+        check_accessible(page)
+        assert transcript.evaluate("found => found.scrollWidth <= found.clientWidth")
+        reach(page, transcript.get_by_role("link", name="Open dataset")).press("Enter")
+        expect(page).to_have_url(re.compile(r"/datasets/?\?dataset=dataset-0+1$"))
+        page.goto(callers_host["ui"] + "/quality")
 
         reading, tester = open_quality(browser, callers_host, roles="tester", **look)
         expect(part(tester, "Result")).to_contain_text("R13 fails the gate")

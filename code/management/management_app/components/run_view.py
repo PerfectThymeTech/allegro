@@ -124,17 +124,23 @@ def failure_list(state: Any) -> rx.Component:
 
 def _failure(state: Any, row: Any) -> rx.Component:
     position = row["position"].to(str)
+    label = row["label"].to(str)
+    also = cast(Any, rx.cond(row["label"], f", {label}", ""))
     return cast(
         rx.Component,
         rx.el.li(
             rx.el.div(
-                rx.el.strong(row["caller"].to(str)), " · ", row["judge"].to(str), min_width="0"
+                rx.el.strong(row["caller"].to(str)),
+                " · ",
+                row["judge"].to(str),
+                rx.cond(row["label"], rx.fragment(" ", chip(label, size="sm"))),
+                min_width="0",
             ),
             rx.el.div(row["reason"].to(str), overflow_wrap="anywhere"),
             button(
                 "Open conversation",
                 size="sm",
-                accessible_name=f"Open conversation with {row['caller'].to(str)}",
+                accessible_name=f"Open conversation with {row['caller'].to(str)}{also}",
                 on_click=state.open_conversation(position),
                 element_id=f"run-failure-{position}",
             ),

@@ -12,6 +12,7 @@ import reflex as rx
 from management_app.models.evaluation import EvaluationRefused
 from management_app.models.evaluation_runs import COPY_ID, RUN_ITEMS, RunDetails
 from management_app.services.evaluation import Actor
+from management_app.services.quality_comparison import Label
 from management_app.services.quality_result import QualityResult
 from management_app.services.quality_runs import QualityOverview, QualityRuns
 from management_app.services.run_summary import RunSummary
@@ -53,6 +54,11 @@ REFUSED_START = {
     "Check the numbers, then start again.",
     "limit_reached": "Too many runs are waiting. Start again when one of them has ended.",
     "unavailable": "The draft, the live version or the storage can't be reached. Try again.",
+}
+# Why the failures of a draft have no labels.
+NOTES = {
+    "missing": "To see what is new, choose {} and run all once.",
+    "scoring": "The comparison with {} follows when its run is scored.",
 }
 # How the last result of a draft that has changed reads now.
 BEFORE = {"passed": "passed the gate", "failed": "failed the gate"}
@@ -127,13 +133,29 @@ def _numbers(seen: QualityOverview) -> dict[str, str]:
     summary = latest.summary
     if summary.verdict not in {"passed", "failed", "no_verdict"}:
         return {}
-    passed, ended = summary.share
     gates = [judge for judge in summary.judges if judge.gate and judge.counted]
     return {
-        "rate": f"{passed * 100 // ended}%" if ended else "–",
+        "rate": _rate(summary),
         "below": f"{sum(judge.below for judge in gates)} of {len(gates)}",
         "ended": latest.run.ended_at.isoformat(),
         "beside": " · ".join(beside(summary)),
+    } | _live_numbers(seen)
+
+
+def _rate(summary: RunSummary) -> str:
+    passed, ended = summary.share
+    return f"{passed * 100 // ended}%" if ended else "–"
+
+
+def _live_numbers(seen: QualityOverview) -> dict[str, str]:
+    """The pass rate of the live version and when it was tested, if it can be compared."""
+    live = seen.comparison.live if seen.comparison else None
+    if live is None or live.latest.summary is None or live.latest.run.ended_at is None:
+        return {}
+    return {
+        "live": choices_of(None, seen.live)["live"],
+        "live_rate": _rate(live.latest.summary),
+        "live_ended": live.latest.run.ended_at.isoformat(),
     }
 
 
@@ -179,6 +201,10 @@ class QualityState(RunView, rx.State):
     def _scoring(self) -> bool:
         comparison = self._seen.comparison if self._seen else None
         return super()._scoring() or bool(comparison and comparison.state == "scoring")
+
+    def _labels(self) -> dict[int, Label] | None:
+        comparison = self._seen.comparison if self._seen else None
+        return comparison.labels if comparison and comparison.state == "ready" else None
 
     def _result(self) -> RunSummary | None:
         """The summary to show in numbers. A run without an answer has none."""
@@ -275,6 +301,14 @@ class QualityState(RunView, rx.State):
         return f"Show all {others + SHOWN_FAILURES}" if others > 0 and not self.shows_all else ""
 
     @rx.var
+    def comparison_note(self) -> str:
+        """How to see what is new, if a conversation failed and nothing says it yet."""
+        comparison = self._seen.comparison if self._seen else None
+        if comparison is None or not self.failures:
+            return ""
+        return NOTES.get(comparison.state, "").format(self.choices["live"])
+
+    @rx.var
     def has_result(self) -> bool:
         return self._result() is not None
 
@@ -308,6 +342,8 @@ class QualityState(RunView, rx.State):
         self._runs_unread = self._runs_refused = self._runs_doing = ""
         self._visit += 1
         self.can_edit, self.target = False, "draft"
+        # The link in the dialog leaves the page, so coming back shows the list.
+        self._reading, self.dialog, self.transcript, self.scores = None, {}, [], []
         if self.status == "missing":
             return None
         try:

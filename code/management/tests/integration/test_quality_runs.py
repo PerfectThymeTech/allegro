@@ -13,7 +13,7 @@ from fastapi import FastAPI
 
 from management_app.api import runtime_test_revision
 from management_app.models.capabilities import ApprovedCapabilities
-from management_app.models.evaluation import EvaluationRefused
+from management_app.models.evaluation import EvaluationRefused, parse
 from management_app.observability import Telemetry
 from management_app.services.caller_runs import CallerRuns
 from management_app.services.capability_gateway import CapabilityGateway, GatewayError
@@ -820,6 +820,30 @@ def test_the_conversation_of_a_case_has_its_turns_between_the_answers(lab):
         said = [message.text for message in shown.messages if message.speaker == "caller"]
         assert said == case["turns"] and shown.messages[0].speaker == "agent"
         assert (await board.mine.overview(EDITOR)).latest.cases == {0: case["name"]}
+
+    play(scenario)
+
+
+def test_a_conversation_says_what_the_tested_version_expected_and_where_it_comes_from(lab):
+    async def scenario():
+        board = Board(lab)
+        await board.filled()
+        await board.started()
+        async with board.working():
+            await board.ended()
+        tested = board.run(1)
+        changed = DATASET["cases"][0] | {"channel": "text", "expectedOutcome": "Something else."}
+        content = parse("dataset", DATASET | {"cases": [changed]})
+        await board.store_item(DATASET_ID, "dataset", content, 1, 2, False)
+        case = await board.mine.conversation(EDITOR, 1, 0)
+        assert (case.expected, case.expected_agent) == (
+            DATASET["cases"][0]["expectedOutcome"],
+            DATASET["cases"][0].get("expectedAgent"),
+        )
+        assert (case.dataset_id, case.caller_id) == (DATASET_ID, None)
+        called = await board.mine.conversation(EDITOR, 1, 1)
+        assert called.caller_id == tested["items"][1]["simulatedCaller"]["id"]
+        assert (called.expected, called.dataset_id) == (None, None)
 
     play(scenario)
 
