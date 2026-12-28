@@ -1,7 +1,7 @@
 ---
 feature: 349-export-events
 issue: 349
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 1
 plan: done
@@ -9,8 +9,8 @@ tasks: done
 analyze: passed
 analyze_passes: 3
 accepted_risks: 0
-approval: pending
-approved_by:
+approval: approved
+approved_by: marvinbuss
 implement: pending
 converge: pending
 converge_passes: 0
@@ -69,3 +69,5 @@ as a person's answer or approval.
 - 2026-12-28 — analyze pass 3: no findings; 11 of 11 FRs covered by 3 tasks, every data model field cited, all links resolve, size within limits
 - 2026-12-28 — analyze passed after 3 pass(es); waiting for approval
 - 2026-12-28 — approval question Q15 posted for the design at 232b43a
+- 2026-12-28 — approved for implementation by @marvinbuss (Q15: A, design at 232b43a), with the clarify answers and agent decisions Q4 to Q14: https://github.com/PerfectThymeTech/allegro/pull/496#issuecomment-8157435053. Decided by Copilot, in the maintainer's local Allegro Project, under the standing instruction (https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685), and not as a personal decision of his. It doesn't cover merging. If a review objects that a person must decide, its thread is left to @marvinbuss
+- 2026-12-28 — scope reassessed before T001: issue #349 and the approved design at 232b43a are unchanged; the merge of main (#483) brings live console drafts and no change to this scope. If records are switched on in int before this merges, the maintainer records the independent review here instead of the proof that records are off, and work goes on

@@ -2,10 +2,10 @@
 feature: 349-export-events
 gate: analyze
 round: 2
-status: open
+status: answered
 ---
 
-# Open question: implementation approval
+# Answered question: implementation approval
 
 The third analysis of the [spec](https://github.com/PerfectThymeTech/allegro/blob/232b43a/specs/349-export-events/spec.md), [plan](https://github.com/PerfectThymeTech/allegro/blob/232b43a/specs/349-export-events/plan.md) and
 [tasks](https://github.com/PerfectThymeTech/allegro/blob/232b43a/specs/349-export-events/tasks.md) at 232b43a found nothing left to fix. Answer in one comment on
@@ -22,6 +22,10 @@ audit record, the export, and the button with its documentation.
 | --- | --- |
 | A | Approve: start implementation |
 | B | Request changes (describe them, or name an agent decision to overturn) |
+
+**Answer:** A, with the clarify answers and the agent decisions above. The
+[answer](https://github.com/PerfectThymeTech/allegro/pull/496#issuecomment-8157435053) came from @marvinbuss's account. Copilot decided it under his
+[standing instruction](https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685); it isn't his personal decision. It doesn't cover merging.
 
 ## Earlier decisions
 
