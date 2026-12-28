@@ -23,6 +23,7 @@ uv run --project code/tools --locked python code/tools/scripts/ci.py check
 | **End call** cuts a speaking side within two seconds | FR-008, SC-002 |
 | "None" gives no interruption, "Once" one, "Often" every second answer | FR-005, SC-004 |
 | Every finished part has times, and an interruption is visible in them | FR-006, SC-005 |
+| A long answer of Allegro doesn't end the call, and a time limit of either side shows as "Limit of minutes" | FR-007 |
 | A full runtime, or one that refuses the second side, starts nothing and keeps no conversation | FR-002 |
 | No recording is requested, also with active storage | FR-012, FR-013 |
 | Permits work only on their own path | FR-004, FR-011 |

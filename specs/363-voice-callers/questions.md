@@ -2,7 +2,7 @@
 feature: 363-voice-callers
 gate: analyze
 round: 1
-status: open
+status: answered
 presentation_id: P363-A1
 ---
 
@@ -38,6 +38,8 @@ Why it matters: The voice model sends words and sound separately, and sound with
 | C | Stay exact: wait with this feature until the voice model gives times for its sound |
 | Short | Your own resolution (10 words or fewer) |
 
+**Answer:** A, [posted from @marvinbuss's account](https://github.com/PerfectThymeTech/allegro/pull/494#issuecomment-8157436282) on 2026-12-28 and decided by Copilot under his standing instruction.
+
 Depends on: none. Covers: FR-006, FR-007, FR-009 in the [spec](https://github.com/PerfectThymeTech/allegro/blob/bc9117249b9da353dec2189822dd677ba20304d4/specs/363-voice-callers/spec.md#functional-requirements).
 Findings: F1 in plan.md, The call, step 3 ([code](https://github.com/PerfectThymeTech/allegro/blob/bc9117249b9da353dec2189822dd677ba20304d4/code/backend/src/caller_runtime/adapters/gpt_live.py#L231-L247)); F2 in plan.md, The call, step 5 ([code](https://github.com/PerfectThymeTech/allegro/blob/bc9117249b9da353dec2189822dd677ba20304d4/code/backend/src/caller_runtime/services/conversation.py#L434-L442)).
 
@@ -54,6 +56,8 @@ Why it matters: The runtime ends a conversation after 30 to 120 seconds without 
 | A | Yes: only on the new path. The caller's side still ends with the call, with the caller's minutes, after 10 seconds without a message from the app, and at the latest after 10 minutes |
 | B | No: the app tells the runtime every 15 seconds that Allegro is still busy, which counts as activity. One more message and one more rule for the same effect |
 | Short | Your own resolution (10 words or fewer) |
+
+**Answer:** A, [posted from @marvinbuss's account](https://github.com/PerfectThymeTech/allegro/pull/494#issuecomment-8157436282) on 2026-12-28 and decided by Copilot under his standing instruction.
 
 Depends on: none. Covers: FR-003, FR-007 in the [spec](https://github.com/PerfectThymeTech/allegro/blob/bc9117249b9da353dec2189822dd677ba20304d4/specs/363-voice-callers/spec.md#functional-requirements).
 Findings: F3 in contracts/caller-voice.md, runtime path ([code](https://github.com/PerfectThymeTech/allegro/blob/bc9117249b9da353dec2189822dd677ba20304d4/code/backend/src/caller_runtime/services/admission.py#L627-L640)).
@@ -72,6 +76,8 @@ Why it matters: The runtime ends every voice conversation at 10 minutes and star
 | B | Voice callers can have at most 9 minutes. Stored ones with 10 must be changed before a call |
 | C | The runtime allows calls of simulated callers 30 seconds more. This changes a limit that all conversations share |
 | Short | Your own resolution (10 words or fewer) |
+
+**Answer:** A, [posted from @marvinbuss's account](https://github.com/PerfectThymeTech/allegro/pull/494#issuecomment-8157436282) on 2026-12-28 and decided by Copilot under his standing instruction.
 
 Depends on: none. Covers: FR-007 in the [spec](https://github.com/PerfectThymeTech/allegro/blob/bc9117249b9da353dec2189822dd677ba20304d4/specs/363-voice-callers/spec.md#functional-requirements).
 Findings: F4 in plan.md, The call, table of endings ([code](https://github.com/PerfectThymeTech/allegro/blob/bc9117249b9da353dec2189822dd677ba20304d4/code/backend/src/caller_runtime/services/session_end.py#L44-L74)).

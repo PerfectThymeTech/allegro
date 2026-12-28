@@ -19,8 +19,17 @@ Checked in the code on 2026-12-28.
 - `StartPermit` allows `origin` only for text, in both apps. `simulated_caller` is already an allowed
   origin of voice conversation records.
 - A voice conversation lasts at most 600 seconds, as long as the longest caller limit of 10 minutes.
-- The runtime lets a voice connection go after 10 seconds without a message, so the clock's constant
-  sound also keeps it open.
+- The runtime starts its goodbye 25 seconds before that limit (`END_LEAD` in `session_end.py`), so a
+  call with 10 minutes ends early. The permits of a call are valid for 12 minutes and don't end it.
+- The runtime lets a voice connection go after 10 seconds without a message. The clock's constant
+  sound keeps Allegro's side open. The caller's side takes no sound, so it needs a regular `ping`.
+- The idle clock counts only while a side listens, and `renew_idle` in `admission.py` restarts it. The
+  new path can call it every 10 seconds, so no limit of other conversations changes.
+- The sound of the voice model has no time, and its words come separately with times that drift by
+  seconds. So words can only be placed by order of arrival. A sample of 256 or more counts as
+  speaking, as the runtime does today.
+- Today every voice session gets constant sound from a microphone. Whether the voice model also speaks
+  without any input isn't documented, so the caller's side gets silence.
 - `append_context` takes at most 500 bytes per part; `split_reply` splits longer words.
 - Without the `recording` field in the permit the runtime makes no recording.
 - #318 only stores clips, and #356 hasn't merged. There is no way to send generated speech to reuse.

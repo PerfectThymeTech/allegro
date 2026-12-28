@@ -26,8 +26,10 @@ most 8 KiB. Unknown fields are refused.
 | Runtime | `ping`, `pong`, `error`, `ended` | as there. An unusable answer of the model is the error `caller_failed` |
 
 Refusals at the start are those of `/v1/conversations/voice`. A full runtime and a running voice call
-both give the busy answer. Each `turn` counts as activity for the limit of silence. The path takes no
-sound: what the caller hears is only text. Success criteria, background and limits are never sent.
+both give the busy answer. This side has no limit of silence and never says goodbye. It ends with
+`stop`, 10 seconds after the last message from the app, or 10 minutes after its start with the `ended`
+code `time_limit`. So the app sends `ping` every 3 seconds. All other conversations keep their limits.
+The path takes no sound: what the caller hears is only text. Success criteria, background and limits are never sent.
 Every log line has codes, counts and durations only.
 
 ## `WS /v1/console/caller-calls/{number}/audio` (management app)

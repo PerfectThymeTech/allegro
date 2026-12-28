@@ -1,7 +1,7 @@
 ---
 feature: 363-voice-callers
 issue: 363
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 1
 plan: done
@@ -63,3 +63,10 @@ as a person's answer or approval.
 - 2026-12-28 — clarify pass 4 after agent decision Q13: nothing left to ask in the spec; plan and tasks updated with it
 - 2026-12-28 — agent decision Q14 completed (F9, MEDIUM): T005 names the management app's observability.py for the new route, and the refusal on an instance that doesn't hold the call
 - 2026-12-28 — analyze pass 2 at bc9117249b9da353dec2189822dd677ba20304d4: the implementing agent reread all artifacts. F5 to F9 are fixed and nothing new was found. F1 to F4 (HIGH) remain and need a person: Q15 to Q17, presentation P363-A1. Q1 to Q3 were checked against their comment and still apply
+- 2026-12-28 — resumed: answers to P363-A1 (https://github.com/PerfectThymeTech/allegro/pull/494#issuecomment-8157436282). Scope compared: issue 363 and its links unchanged, no approved design yet, diff to main holds only this feature's artifacts; no obligation added or lost. main merged with #483, which changes nothing in the design; #482 hasn't merged
+- 2026-12-28 — analyze round 1 answered: Q15 A, Q16 A, Q17 A (https://github.com/PerfectThymeTech/allegro/pull/494#issuecomment-8157436282). Decided by Copilot, in the maintainer's local Allegro Project, under the standing instruction (https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685), posted from the account of marvinbuss as principle XI allows since version 8.1.0. Not a personal decision of his
+- 2026-12-28 — spec, plan and tasks changed with Q15 to Q17 (F1 to F4, HIGH): clarify and all later gates reopened
+- 2026-12-28 — agent decision Q18: a goodbye that the runtime played to its end is kept as a finished part, also without a second of silence after it — the runtime closes the call half a second after the goodbye, so it would always be lost
+- 2026-12-28 — agent decision Q19: the app sends a ping every 3 seconds on the caller's side, and the runtime gives its voice model silence as input — that side gets no sound, and the runtime drops a connection after 10 seconds without a message
+- 2026-12-28 — agent decision Q20: a change of the agent ends a part at the next pause of 0.3 seconds — each part names one agent, and the Goodbye agent's part can end the call
+- 2026-12-28 — clarify pass 5: fresh scan of scope, users, data, flow, limits, failures, roles, privacy and terms after Q15 to Q20 found nothing left to ask

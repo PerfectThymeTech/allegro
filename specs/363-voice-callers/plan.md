@@ -56,7 +56,7 @@ Checked before and after design; no violation.
 `WS /v1/evaluation/caller-voice` starts a normal voice conversation with `ConversationRuntime.start`,
 so admission, limits and cleanup are the existing ones. It differs in three points: the voice model
 gets fixed rules with the caller's language and mood instead of those of the agents, there is no
-greeting and no agent work, and no conversation record or recording is made.
+greeting, goodbye or agent work, and no conversation record or recording is made.
 
 - **Words and voice**: the text model writes what the caller says, with the rules of #156 in a spoken
   form. The voice model speaks these words, as it already does for the agents' answers. So turns,
@@ -66,6 +66,10 @@ greeting and no agent work, and no conversation record or recording is made.
   setting whether the caller interrupts the next answer. Then the sound follows.
 - **One call at a time**: the caller's side always has the same technical name, and the runtime
   allows one conversation for each name. So the limit also holds with two instances of the app.
+- **Silence**: this side has no limit of silence (Q16). The path restarts the idle clock itself with the
+  existing renewal, so admission doesn't change. The app sends a `ping` every 3 seconds, because a
+  connection without a message is dropped after 10 seconds. The runtime gives the voice model silence
+  as its input, like a quiet microphone (Q19).
 - **Model requests**: one at a time, apart from the two places for judges and text callers, and at
   most 200 in a call.
 
@@ -81,20 +85,24 @@ greeting and no agent work, and no conversation record or recording is made.
    which fits the runtime's credit; beyond that the whole call moves on later. Sound is acknowledged
    only when it was played.
 3. A side is speaking while its played sound isn't silent. After one second of silence its part is
-   finished and is stored with its words, start and stop (Q5). Words are kept with the sound they
-   came with, so words that weren't played are dropped.
+   finished and is stored with its words, start and stop (Q5). Words and changes of the agent take
+   their place in the sound by order of arrival (Q15): they count once the sound that came before
+   them was played. Words up to one second late join the last part, and later ones are dropped. A
+   change of the agent also ends the part at the next pause of 0.3 seconds, so each part has one
+   agent (Q20). Start and stop come only from the sound.
 4. When Allegro has finished, the caller takes its turn. On `wait` it asks again after Allegro's
    next part or 15 seconds of silence (Q6).
-5. End as in #156: the caller's goal or giving up after its last words (Q9), the limits, the Goodbye
-   agent's finished part, another live version, **End call**, or an error of either side. The first
-   ending wins, both connections are closed, and nothing is stored afterwards. The app checks every
-   second whether another instance has ended the call.
+5. End as in #156: the caller's goal or giving up after its last words (Q9), the limits, a finished
+   part of the Goodbye agent that started after the change to it, another live version, **End call**,
+   or an error of either side. The first ending wins, both connections are closed, and nothing is
+   stored afterwards. A goodbye that the runtime played to its end is stored with the ending (Q18).
+   The app checks every second whether another instance has ended the call.
 
-| The runtime ends Allegro's side for | Ending |
+| The runtime ends | Ending |
 | --- | --- |
-| Silence, or a goodbye of its own | Ended by Allegro (Q7) |
-| Its limit of time | Limit of minutes |
-| Anything else, or a lost connection | Error |
+| Allegro's side for silence, or with another goodbye of its own | Ended by Allegro (Q7) |
+| Either side for its limit of time | Limit of minutes. With 10 minutes this is about 25 seconds early (Q17) |
+| Either side for anything else, or a connection is lost | Error |
 
 ### Interruptions
 
@@ -143,6 +151,7 @@ Diagram index: The flow goes under "Evaluation Module" in `docs/architecture.md`
 | Someone else uses the path to make speech | Sign-in of the management app and a permit for one start with exactly this caller |
 | During a deployment, two instances of the app exist | One voice call at a time still holds, and **End call** works from both |
 | A listener keeps hearing after losing the role | The role is checked every 5 seconds |
+| The words of an interrupted part can be a few words off | The times come from the sound and stay exact. The documents say it, and #273 tries it on the real model |
 | A call slows down people | It takes two of five conversations, for at most 10 minutes, one call at a time |
 | After **End call**, the runtime cleans up for up to 10 seconds | The call is over within two seconds. A new one can be refused in that time |
 | Cost: two voice sessions for up to 10 minutes and at most 200 short text requests | Only an editor starts a call, and nothing repeats |

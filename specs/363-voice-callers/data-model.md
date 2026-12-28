@@ -12,7 +12,7 @@ A message of a call is one part. It is stored once, when it is finished, and `at
 `position` counts finished parts, so the page sorts a call by `startedAt`. `turn` is 0 for the
 greeting. A part of the caller that starts before the agent's part stops is an interruption.
 
-Integrity: `stoppedAt` is after `startedAt`. A message is written in one batch with its run, only while the run is active, so nothing follows an ending. A part that the end cuts isn't stored (Q5). The app counts turns: each time the caller speaks is one, except its last words (Q9).
+Integrity: `stoppedAt` is after `startedAt`. A message is written in one batch with its run, only while the run is active, so nothing follows an ending. A part that the end cuts isn't stored (Q5); a goodbye that was played to its end is (Q18). The times come from the played sound and are exact. The words at the edge of an interrupted part can be a few words off (Q15), so #155 and #374 use the times. The app counts turns: each time the caller speaks is one, except its last words (Q9).
 
 Transition: nothing is migrated. Stored tries stay valid and unchanged, because missing fields mean text. An older app can't read a voice call. No environment has the evaluation setting, so none has stored calls.
 

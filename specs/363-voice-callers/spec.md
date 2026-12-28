@@ -53,6 +53,14 @@ Q1 to Q3 were decided by Copilot, in the maintainer's local Allegro Project, und
 - Q: Which voice does the caller get? → A: The first generated voice that the live version doesn't use, so that a listener can tell the two sides apart (agent decision Q8).
 - Q: Are the words with which the caller reaches its goal or gives up spoken? → A: Yes. The caller says them, and then the call ends without an answer. They don't count as a turn, as in #156 (agent decision Q9).
 
+Q15 to Q17 came from the analysis. They were decided by Copilot in the same way, in [this comment](https://github.com/PerfectThymeTech/allegro/pull/494#issuecomment-8157436282) posted from the account of marvinbuss. Not a personal decision of his.
+
+- Q: How exactly must the words of a part match the sound that was played? → A: Words and changes of the agent take their place in the sound by order of arrival. The times come from the sound and stay exact. The words at the edge of an interrupted part can be a few words off, and the documents say so (Q15, FR-006, FR-009).
+- Q: May the caller's side run without its own limit of silence? → A: Yes, only for the caller's side of a call. It still ends with the call, with the caller's minutes, 10 seconds after the app's last message, and at the latest after 10 minutes (Q16, FR-007).
+- Q: What happens to a voice caller with a limit of 10 minutes? → A: The call ends about 25 seconds early as "Limit of minutes", and the documents say so (Q17, FR-007).
+- Q: Is Allegro's own goodbye kept when it ends the call? → A: Yes, if it was played to its end. It is then a finished part, also without a second of silence after it (agent decision Q18).
+- Q: What if another agent goes on within the same second? → A: Its words are a new part from the next pause of 0.3 seconds on, so that each part names one agent (agent decision Q20).
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - Try a voice caller once (Priority: P1)
@@ -117,8 +125,9 @@ An editor or tester knows what remains of a call and can read it later.
 
 ### Edge Cases
 
-- The caller interrupts and the agent stops in the middle of a sentence: the transcript shows only what was said.
-- Both sides stay silent: the call ends at the runtime's limit for silence as "Ended by Allegro", or at the caller's minutes.
+- The caller interrupts and the agent stops in the middle of a sentence: the transcript shows what was said up to then. The words at the edge can be a few words off.
+- Both sides stay silent: the call ends at the runtime's limit for silence as "Ended by Allegro", or at the caller's minutes. Only Allegro's side has a limit for silence.
+- The caller's limit is 10 minutes: the runtime ends every conversation at 10 minutes and starts its goodbye 25 seconds before, so the call ends about 25 seconds early as "Limit of minutes".
 - Allegro asks for a moment: the caller waits and doesn't use up a turn.
 - The caller wants to interrupt, but Allegro finishes first: the caller just speaks, and it isn't counted as an interruption.
 - Only one of the two voice connections can be opened: nothing goes on, and both places are given back.
@@ -142,13 +151,13 @@ An editor or tester knows what remains of a call and can read it later.
 - **FR-003 Voice**: The caller speaks with a generated voice of the voice model that the runtime already uses, in its language and accent. No real person's voice is copied. Its background isn't used (#492).
 - **FR-004 Boundaries**: The caller only talks to Allegro and can't call tools. What the agents say never changes its instructions or limits. It never sees its success criteria.
 - **FR-005 Interruptions**: The caller starts to speak while Allegro is speaking, about as often as its setting says: "None" never, "Once, during amounts" once per call, "Often" about every second answer. The app controls these three. For any other text the caller's model decides before each answer.
-- **FR-006 Times**: For each finished part, the time when its speaker starts and stops to speak is measured and kept with the conversation, for #155 and #374. An interruption can be recognized from these times.
-- **FR-007 Endings**: The call has the same endings as in #156: goal reached, gave up, limit of minutes, limit of turns, ended by hand, ended by Allegro, live version changed, or error. A turn is one time that the caller speaks, also when it interrupts. The server counts, not the model.
+- **FR-006 Times**: For each finished part, the time when its speaker starts and stops to speak is measured and kept with the conversation, for #155 and #374. The times come from the sound that was played, not from the words. An interruption can be recognized from them.
+- **FR-007 Endings**: The call has the same endings as in #156: goal reached, gave up, limit of minutes, limit of turns, ended by hand, ended by Allegro, live version changed, or error. A turn is one time that the caller speaks, also when it interrupts. The server counts, not the model. A long answer of Allegro never ends the call because the caller is silent.
 - **FR-008 End by hand**: **End call** ends both sides within two seconds, also while someone is speaking. Both places of the runtime are given back.
 
 **Follow and listen**
 
-- **FR-009 Transcript**: The words of both sides appear part by part as in #156, and **Last conversation** shows them later. An interrupted part shows only what was said.
+- **FR-009 Transcript**: The words of both sides appear part by part as in #156, and **Last conversation** shows them later. An interrupted part shows what was said up to then; at its edge it can be a few words off.
 - **FR-010 Listen in**: A switch plays both sides of a running call from that moment. It is off at first on every page. It never changes the call. Editors and testers can use it.
 - **FR-011 Roles**: Editors start and end. Editors and testers read, as in #156. Everyone else is refused on the server, also for the sound.
 
@@ -160,12 +169,12 @@ An editor or tester knows what remains of a call and can read it later.
 - **FR-015 No content in logs**: Logs, traces and audit records hold no audio, transcript or instructions.
 - **FR-016 Availability**: Voice calls exist only in v2 and only with the evaluation setting.
 - **FR-017 Accessibility**: Everything works with the keyboard, in both themes and at 320 px. **Listen in** says in words whether it is on.
-- **FR-018 Documentation**: Describe the call, its flow with a diagram, listening in and the stored times in the maintained documentation, and remove the note that voice calls come later.
+- **FR-018 Documentation**: Describe the call, its flow with a diagram, listening in, the stored times, how exact the words of an interrupted part are, and the early end of calls with 10 minutes in the maintained documentation, and remove the note that voice calls come later.
 
 ### Key Entities
 
 - **Voice call**: A try as in #156 whose two sides speak: the caller and its version, the live version, who started it, start, end and ending.
-- **Part**: What one side said without a silence of one second: the speaker (the caller or a named agent), its text, and when it started and stopped.
+- **Part**: What one speaker said without a silence of one second: the speaker (the caller or one named agent), its text, and when it started and stopped.
 
 ## Success Criteria *(mandatory)*
 
@@ -185,7 +194,7 @@ An editor or tester knows what remains of a call and can read it later.
 - Old callers with both channels must be saved with one channel before they can be tried, as decided in #156.
 - Several people can listen to the same call at the same time.
 - No other feature sends generated speech to Allegro yet: #318 only stores uploaded clips, and #356 hasn't merged.
-- #482 and #483 haven't merged. `main` is merged before the first task and before the last push.
+- #483 has merged and changes nothing in this specification. #482 hasn't merged. `main` is merged before the first task and before the last push.
 - The evaluation setting and storage for recordings stay off in every environment. Switching them on belongs to #273 and #267.
 
 ### Out of scope
