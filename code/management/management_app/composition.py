@@ -21,6 +21,7 @@ import httpx
 import httpx2
 import reflex as rx
 from cryptography.hazmat.primitives.asymmetric.rsa import RSAPrivateKey, RSAPublicKey
+from cryptography.hazmat.primitives.serialization import Encoding, NoEncryption, PrivateFormat
 from fastapi import FastAPI
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 from starlette.routing import Mount
@@ -37,9 +38,11 @@ from management_app.adapters.clip_store import ClipStore
 from management_app.adapters.configuration_repository import (
     ContainerPort,
     CosmosConfigurationRepository,
+    GuardedConfigurationRepository,
     SyntheticBinding,
     SyntheticPartition,
 )
+from management_app.adapters.draft_partition import DraftPartition
 from management_app.adapters.draft_reader import DraftReader
 from management_app.adapters.draft_repository import DraftRepository
 from management_app.adapters.evaluation_run_store import EvaluationRunStore
@@ -79,7 +82,7 @@ from management_app.metrics import ManagementMetrics
 from management_app.models.capabilities import ApprovedCapabilities
 from management_app.observability import Telemetry
 from management_app.page_registry import RELEASE, Registry
-from management_app.reflex_security import DraftEventGuard, ReflexEventGuard
+from management_app.reflex_security import DraftEventGuard, LiveDraftGuard, ReflexEventGuard
 from management_app.security import (
     DraftAccess,
     EntraPolicy,
@@ -87,6 +90,7 @@ from management_app.security import (
     OidcFlow,
     RuntimeIdentity,
     SessionStore,
+    SignInAuthority,
     SigningKeys,
     TestPermitSigner,
     TokenVerifier,
@@ -145,7 +149,18 @@ class SyntheticDrafts:
     copies: DraftCopies
 
 
+@dataclass(frozen=True, slots=True)
+class LiveDrafts:
+    """The real console's event guard, recovery task and frozen copies for drafts."""
+
+    guard: LiveDraftGuard
+    recovery: DraftRecovery
+    copies: DraftCopies
+
+
 DRAFT_NAMESPACE = "/draft/v1"
+# A draft ends this long after its last change.
+DRAFT_SECONDS = 30 * 86400
 
 
 def _claims_draft_namespace(route: object) -> bool:
@@ -238,6 +253,64 @@ def compose_synthetic_drafts(
     )
 
 
+def live_draft_store(
+    identity: IdentityService,
+    container: ContainerPort,
+    validator: ConfigurationValidator,
+    *,
+    environment_ref: str,
+    signing_key: RSAPrivateKey,
+    audit_seconds: int,
+    clock: Callable[[], float] = time.time,
+) -> tuple[DraftAccess, DraftRepository]:
+    """Drafts beside the live version, for the editors that the sign-in names."""
+    partition = DraftPartition(
+        container,
+        environment_ref=environment_ref,
+        signing_key=signing_key.private_bytes(Encoding.DER, PrivateFormat.PKCS8, NoEncryption()),
+        clock=clock,
+    )
+    writer = GuardedConfigurationRepository(partition, validator)
+    return (
+        DraftAccess(identity, SignInAuthority(environment_ref)),
+        DraftRepository(writer, clock, DRAFT_SECONDS, audit_seconds),
+    )
+
+
+def compose_live_drafts(
+    api: FastAPI,
+    access: DraftAccess,
+    repository: DraftRepository,
+    sink: AuditContainer,
+    clock: RecoveryClock,
+    *,
+    notifications: Sender | None = None,
+    approval: ApprovalPolicy = NO_APPROVAL,
+    quality: QualityGate | None = None,
+) -> LiveDrafts:
+    """The draft service over the real container, with its recovery task returned unstarted."""
+    if not isinstance(repository.writer.container, DraftPartition):
+        raise ValueError("draft_partition_required")
+    # Imported here so that a composition without drafts never loads the recovery task.
+    from management_app.services.draft_recovery import DraftRecovery, RecoveryParameters
+
+    audit = DraftAuditRepository(
+        container=sink, retention_seconds=repository.audit_seconds, clock=repository.clock
+    )
+    recovery = DraftRecovery(
+        repository=repository,
+        audit=audit,
+        clock=clock,
+        environment_ref=access.environment_ref,
+        tenant_id=access.identity.policy.tenant_id,
+        parameters=RecoveryParameters(),
+    )
+    service = DraftService(access, repository, audit, notifications, approval, quality)
+    api.include_router(draft_router(service))
+    api.include_router(draft_review_router(DraftReview(access, DraftReader(repository), approval)))
+    return LiveDrafts(LiveDraftGuard(access=access), recovery, DraftCopies(access, repository))
+
+
 class ManagementTestRequest(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, strict=True, hide_input_in_errors=True)
 
@@ -298,6 +371,7 @@ class ManagementRequest(BaseModel):
     tests: ManagementTestRequest | None = None
     approval_required: bool = False
     quality_required: bool = False
+    drafts_enabled: bool = False
     approver_role: str | None = None
 
     @model_validator(mode="after")
@@ -435,6 +509,8 @@ class ManagedStartup:
         self.clips: Clips | None = None
         self.cleaning: asyncio.Task[None] | None = None
         self.notifications: Notifications | None = None
+        self.recovery: DraftRecovery | None = None
+        self.recovering: asyncio.Task[None] | None = None
 
     async def require(self, settings: Settings, *, deadline: float | None = None) -> None:
         if (
@@ -455,6 +531,8 @@ class ManagedStartup:
             self.trying = asyncio.create_task(self.tries.run(), name="evaluation-tries")
         if deadline is None and self.clips and self.cleaning is None:
             self.cleaning = asyncio.create_task(self.clips.run(), name="evaluation-clips")
+        if deadline is None and self.recovery and self.recovering is None:
+            self.recovering = self.recovery.start()
 
     async def shutdown(self) -> None:
         if not self.closed:
@@ -467,6 +545,7 @@ class ManagedStartup:
                         self.scoring,
                         self.trying,
                         self.cleaning,
+                        self.recovering,
                     )
                     tasks = [task for task in started if task]
                     for task in tasks:
@@ -582,6 +661,21 @@ async def compose_management(
                 ),
                 ManagementMetrics(mode=settings.mode),
             )
+            stored_drafts = None
+            copies = None
+            if request.drafts_enabled:
+                if not registry.v2 or resolved.tests is None:
+                    raise ValueError("drafts_need_the_v2_console_with_tests")
+                stored_drafts = live_draft_store(
+                    identity,
+                    resolved.configuration_container,
+                    validator,
+                    environment_ref=request.environment_ref,
+                    signing_key=resolved.tests.signing_key,
+                    audit_seconds=request.audit_retention_seconds,
+                )
+                copies = DraftCopies(*stored_drafts)
+            revisions = NamedRevisions(repository, copies)
             signer: TestPermitSigner | None = None
             record_client = None
             own_sessions = None
@@ -601,7 +695,7 @@ async def compose_management(
                         publication = await repository.read_active()
                         document = publication[0] if publication is not None else None
                     else:
-                        document = await NamedRevisions(repository).published(tested)
+                        document = await revisions.pinned(tested)
                     if document is None:
                         raise PermissionError("test_configuration_unavailable")
                     welcome = next(
@@ -655,6 +749,7 @@ async def compose_management(
                 transport=transport,
                 telemetry=telemetry,
                 metrics=metrics,
+                read_pinned=revisions.pinned if copies is not None else None,
             )
             await bootstrap(repository)
             await startup.require(settings, deadline=deadline)
@@ -675,6 +770,21 @@ async def compose_management(
                         audit=audit,
                     )
                 )
+            guard = ReflexEventGuard(identity=identity)
+            if stored_drafts is not None:
+                from management_app.services.draft_recovery import SystemClock
+
+                live_drafts = compose_live_drafts(
+                    api,
+                    *stored_drafts,
+                    resolved.audit_container,
+                    SystemClock(),
+                    notifications=startup.notifications,
+                    quality=QualityGate(lambda: api.state.evaluation_runs)
+                    if resolved.evaluation is not None and resolved.evaluation_runs is not None
+                    else None,
+                )
+                guard, startup.recovery = live_drafts.guard, live_drafts.recovery
             api.include_router(
                 configuration_router(
                     repository=repository,
@@ -704,7 +814,7 @@ async def compose_management(
             if registry.v2:
                 api.include_router(
                     named_revision_router(
-                        revisions=NamedRevisions(repository),
+                        revisions=revisions,
                         identity=runtime_identity,
                         telemetry=telemetry,
                     )
@@ -753,12 +863,12 @@ async def compose_management(
             )
             editor = EditorServices(
                 api=api,
-                guard=ReflexEventGuard(identity=identity),
+                guard=guard,
                 reviewed=resolved.reviewed,
                 v2=registry.v2,
                 destinations=frozenset(resolved.destinations),
             )
-            choices = RevisionChoices(repository, audit) if registry.v2 else None
+            choices = RevisionChoices(repository, audit, copies) if registry.v2 else None
             if registry.v2:
                 api.state.overview_services = OverviewServices(
                     guard=editor.guard,
@@ -773,6 +883,7 @@ async def compose_management(
                     list_revisions=repository.list_revisions,
                     validator=repository.validator,
                     fetch_status=status_client.fetch if status_client is not None else None,
+                    copies=copies,
                 )
                 api.state.overview_kpis = OverviewKpis(
                     authorize=api.state.overview_services.authorize,

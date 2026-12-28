@@ -731,6 +731,20 @@ class DraftAuthority(Protocol):
         ...
 
 
+@dataclass(slots=True)
+class SignInAuthority:
+    """The roles of the sign-in decide about drafts until it ends, as in the rest of the console."""
+
+    environment_ref: str
+
+    def authorized(self, principal: Principal, role: str | None = None) -> bool:
+        # `DraftAccess` has already asked for the editor role.
+        return role is None or role in principal.roles
+
+    def bind_revocation(self, listener: Callable[[Principal], None]) -> None:
+        """Nothing here learns of a withdrawn role before the sign-in ends."""
+
+
 @dataclass(frozen=True, slots=True)
 class DraftScope:
     environment_ref: str

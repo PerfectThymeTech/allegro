@@ -111,8 +111,8 @@ class DraftReview:
             return {}
         return {"state": stored.approval.state if stored.approval else "none"}
 
-    def list(self, scope: DraftScope) -> Document:
-        found = self.reader.drafts(scope)
+    async def list(self, scope: DraftScope) -> Document:
+        found = await self.reader.drafts(scope)
         rows = [
             _row(scope, stored) | self._state(stored)
             for stored in found
@@ -124,7 +124,7 @@ class DraftReview:
     async def read(self, scope: DraftScope, draft_id: str, *, limit: int) -> Document:
         draft = await self.reader.read(scope, draft_id)
         answer = await self._open(scope, draft, limit) if draft is not None else {}
-        if draft is None or not self.reader.is_open(draft.stored):
+        if draft is None or not await self.reader.is_open(draft.stored):
             answer = await self.reader.outcome(scope, draft_id)
         self.access.recheck(scope)
         return answer
@@ -132,10 +132,10 @@ class DraftReview:
     async def _open(self, scope: DraftScope, draft: OpenDraft, limit: int) -> Document:
         changes = await asyncio.to_thread(_changes, draft)
         try:
-            overlaps = self.reader.overlaps(draft.stored)
+            overlaps = await self.reader.overlaps(draft.stored)
         except Exception:
             overlaps = None
-        history = self.reader.history(scope, draft.stored.draftId)
+        history = await self.reader.history(scope, draft.stored.draftId)
         return {
             "state": "open",
             "draft": _row(scope, draft.stored),
