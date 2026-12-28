@@ -10,6 +10,7 @@ from datetime import timedelta
 import pytest
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.testclient import TestClient
+from reflex_base.config import get_config
 
 from management_app.reflex_security import DraftEventGuard
 from management_app.security import COOKIE, DraftAccess
@@ -788,6 +789,35 @@ def test_draft_socket_rechecks_entitlement_and_revokes_open_sessions(
         draft_access.require(other_tab)
     assert draft_access.require(peer_request).actor_id == peer.actor_id
     assert not environment.container.batches
+
+
+def test_a_denied_person_leaves_no_page_while_an_old_one_is_forgotten(
+    draft_access, draft_environments
+):
+    environment, _ = draft_environments
+    guard = DraftEventGuard(access=draft_access)
+    guard.states = tuple
+    owner = replace(environment.owners[0], expires_at=int(environment.clock()) + 86400)
+
+    def connect(page, **changes):
+        request = request_for(draft_access.identity.sessions.issue(replace(owner, **changes)))
+        guard.connect(page, {"QUERY_STRING": f"token={page}", "asgi.scope": request.scope})
+
+    def pages():
+        return set(guard._owners)
+
+    connect("old")
+    guard.disconnect("old")
+    old = pages()
+    environment.manual.advance(get_config().redis_token_expiration + 1)
+    with pytest.raises(HTTPException):
+        connect("new", roles=("Conversation.Tester",))
+    assert not pages()
+    connect("old")
+    guard.disconnect("old")
+    with pytest.raises(HTTPException):
+        connect("old", roles=("Conversation.Tester",))
+    assert pages() == old
 
 
 def test_draft_revocation_stays_in_its_environment_and_sign_out_stays_global(

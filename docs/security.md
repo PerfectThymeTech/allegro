@@ -525,6 +525,20 @@ The console keeps sign-ins in memory. Its limits are set so that one person can'
   limit is refused when the total is reached. The event `auth.sign_in` then has the reason
   `capacity`.
 
+### Limits for open pages
+
+A page is a browser tab with its own client token. `ReflexEventGuard` in `reflex_security.py`
+remembers which account a page belongs to:
+
+- **One account:** at most 100 connections at the same time and 500 remembered pages. At a limit,
+  this account can't open another page. Its open pages keep working, and so do all others.
+- **All accounts together:** at most 2,000 connections and 5,000 remembered pages.
+- **Ownership:** another account can't use the token of a remembered page.
+- **Forgetting:** a page is forgotten when it has no connection, its last use is longer ago than
+  Reflex keeps a state (`redis_token_expiration`), and Reflex no longer has its state. This is
+  checked when the next page connects. If the app can't see the states of Reflex, it forgets
+  nothing, because whoever connects with such a token would get the other person's state.
+
 ### Malformed socket events
 
 Reflex writes an event that it can't run to the log together with its values, which can be

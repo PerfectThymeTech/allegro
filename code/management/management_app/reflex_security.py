@@ -1,14 +1,16 @@
 """Reflex socket and event authorization plus the reviewed-ingress allow-list.
 
 `ReflexEventGuard` binds each Socket.IO connection to the browser session cookie and a client
-token when it connects (same origin only, bounded owner and connection tables) and re-checks that
-binding on every event, so a revoked or foreign session stops at once. `SecureEventNamespace` and
+token when it connects (same origin only, pages and connections bounded in total and per account)
+and re-checks that binding on every event, so a revoked or foreign session stops at once. It
+forgets a closed page once Reflex no longer has its state. `SecureEventNamespace` and
 `EventAuthorizationMiddleware` apply the guard to the socket and to event processing, and
 `ProtectedReflexBoundary` rejects any mutating HTTP route that was not reviewed, because Reflex
 mounts mutating routes of its own. Cookie and authorization headers never reach Reflex handlers.
 """
 
 import re
+from collections.abc import Callable, Collection
 from inspect import signature
 from typing import TYPE_CHECKING, Any
 from urllib.parse import parse_qs
@@ -16,8 +18,10 @@ from urllib.parse import parse_qs
 from fastapi import HTTPException, Request
 from reflex import constants
 from reflex.app import EventNamespace
+from reflex.istate.manager.memory import StateManagerMemory
 from reflex.middleware.middleware import Middleware
 from reflex.state import EventHandlerSetVar
+from reflex_base.config import get_config
 from reflex_base.event.processor.base_state_processor import _transform_event_payload
 from reflex_base.utils.types import _isinstance
 from starlette.datastructures import Headers
@@ -33,11 +37,17 @@ if TYPE_CHECKING:
 
     from management_app.observability import Telemetry
 
+ACCOUNT_PAGES, TOTAL_PAGES = 500, 5000
+ACCOUNT_CONNECTIONS, TOTAL_CONNECTIONS = 100, 2000
+
 
 class ReflexEventGuard:
     def __init__(self, *, identity: IdentityService) -> None:
         self.identity = identity
-        self._owners: dict[str, str] = {}
+        # Client tokens whose state Reflex still has, or None when nobody can tell.
+        self.states: Callable[[], Collection[str] | None] = lambda: None
+        # The account that a page belongs to, and when it was last used.
+        self._owners: dict[str, tuple[str, float]] = {}
         self._connections: dict[str, tuple[str, str]] = {}
         self._session_handles: dict[str, str] = {}
 
@@ -55,14 +65,23 @@ class ReflexEventGuard:
         if len(tokens) != 1 or not re.fullmatch(r"[A-Za-z0-9_-]{1,128}", tokens[0]):
             raise unauthorized()
         token_hash = self.identity.sessions.digest(tokens[0])
-        owner = self._owners.get(token_hash)
-        if owner is not None and owner != session.principal.actor_id:
-            # A client token belongs to its first actor for good; no other actor may reuse it.
+        actor = session.principal.actor_id
+        self._forget_closed_pages()
+        known = token_hash in self._owners
+        if known and self._owners[token_hash][0] != actor:
+            # A client token belongs to its first actor for as long as its state can exist.
             raise unauthorized()
-        if (owner is None and len(self._owners) >= 5000) or len(self._connections) >= 2000:
-            # Fixed caps keep a flood of sockets from growing server memory.
+        pages = [owner for owner, _ in self._owners.values()]
+        connections = [self._owners[page][0] for _, page in self._connections.values()]
+        if (
+            (not known and (len(pages) >= TOTAL_PAGES or pages.count(actor) >= ACCOUNT_PAGES))
+            or len(connections) >= TOTAL_CONNECTIONS
+            or connections.count(actor) >= ACCOUNT_CONNECTIONS
+        ):
+            # Fixed caps keep a flood of sockets from growing server memory, and one account
+            # from using up the places of the others.
             raise HTTPException(503, "identity_capacity_unavailable")
-        self._owners[token_hash] = session.principal.actor_id
+        self._owners[token_hash] = (actor, self.identity.sessions.clock())
         self._connections[sid] = (
             self.identity.sessions.digest(request.cookies[COOKIE]),
             token_hash,
@@ -79,19 +98,37 @@ class ReflexEventGuard:
         cleaned["asgi.scope"] = scope
         return cleaned
 
+    def _forget_closed_pages(self) -> None:
+        connected = {page for _, page in self._connections.values()}
+        oldest = self.identity.sessions.clock() - get_config().redis_token_expiration
+        due = {
+            page
+            for page, (_, used) in self._owners.items()
+            if used < oldest and page not in connected
+        }
+        states = self.states() if due else None
+        if states is None:
+            return
+        # Whoever connects with the token of a state that still exists would get that state.
+        for page in due - {self.identity.sessions.digest(token) for token in states}:
+            del self._owners[page]
+
     def authorize(self, sid: str, token: str) -> str:
         # Checked on every event, not just at connect, so a revoked session stops at once.
         binding = self._connections.get(sid)
         if binding is None or binding[1] != self.identity.sessions.digest(token):
             raise unauthorized()
         session = self.identity.sessions.resolve_digest(binding[0])
-        if self._owners.get(binding[1]) != session.principal.actor_id:
+        if self._owners[binding[1]][0] != session.principal.actor_id:
             raise unauthorized()
         return session.principal.actor_id
 
     def disconnect(self, sid: str) -> None:
-        self._connections.pop(sid, None)
         self._session_handles.pop(sid, None)
+        binding = self._connections.pop(sid, None)
+        if binding is not None:
+            actor, _ = self._owners[binding[1]]
+            self._owners[binding[1]] = (actor, self.identity.sessions.clock())
 
     def request_headers(self, sid: str, token: str, *, mutation: bool) -> dict[str, str]:
         self.authorize(sid, token)
@@ -119,14 +156,14 @@ class DraftEventGuard(ReflexEventGuard):
             or len(headers.getlist("origin")) != 1
         ):
             raise unauthorized()
-        owners = len(self._owners)
+        known = frozenset(self._owners)
         cleaned = super().connect(sid, environ)
         try:
             self.access.require_session(self._connections[sid][0])
         except Exception:
             token_hash = self._connections[sid][1]
             self.disconnect(sid)
-            if len(self._owners) > owners:
+            if token_hash not in known:
                 # A denied handshake must not keep one of the bounded owner slots.
                 self._owners.pop(token_hash, None)
             raise
@@ -263,6 +300,13 @@ def install_reflex_security(
     ]
     if len(delegates) != 1:
         raise RuntimeError("reflex_transport_unavailable")
+
+    def states() -> Collection[str] | None:
+        # Read on every call, because Reflex can replace its state manager.
+        manager = application.state_manager
+        return manager.states if isinstance(manager, StateManagerMemory) else None
+
+    guard.states = states
     application.sio.register_namespace(
         SecureEventNamespace(delegate=delegates[0], guard=guard, telemetry=telemetry)
     )

@@ -1070,3 +1070,119 @@ def test_the_twenty_first_sign_in_of_an_account_ends_only_its_first_one(security
     own.append(sessions.issue(person))
     assert [active(ticket) for ticket in own] == [False] + [True] * 20
     assert all(active(ticket) for ticket in others)
+
+
+@pytest.fixture
+def pages(security):
+    """A guard with a clock that the test sets, and what a person does with pages."""
+    from types import SimpleNamespace
+
+    from management_app.reflex_security import ReflexEventGuard
+    from management_app.security import Principal, SessionStore
+
+    identity, _keys = security
+    now = [0.0]
+    identity.sessions = SessionStore(policy=identity.policy, clock=lambda: now[0])
+    guard = ReflexEventGuard(identity=identity)
+
+    def sign_in(account=ACTOR):
+        return identity.sessions.issue(Principal(account, TENANT, 1e6, ("Fixture",))).cookie
+
+    def connect(cookie, page, sid=None):
+        headers = [
+            (b"origin", ORIGIN.encode()),
+            (b"cookie", f"{identity.cookie_name}={cookie}".encode()),
+        ]
+        environ = {"QUERY_STRING": "token=" + page, "asgi.scope": {"headers": headers}}
+        try:
+            guard.connect(sid or page, environ)
+        except HTTPException as refused:
+            return refused.status_code
+        return 200
+
+    return SimpleNamespace(guard=guard, now=now, sign_in=sign_in, connect=connect)
+
+
+def test_a_closed_page_is_forgotten_once_its_state_has_expired(pages) -> None:
+    from types import SimpleNamespace
+    from unittest.mock import Mock
+
+    from reflex.app import EventNamespace
+    from reflex.istate.manager.memory import StateManagerMemory
+    from reflex.istate.manager.token import BaseStateToken
+    from reflex.state import State
+    from reflex_base.config import get_config
+
+    from management_app.reflex_security import install_reflex_security
+
+    guard, now, lifetime = pages.guard, pages.now, get_config().redis_token_expiration
+    # Reflex removes a state as soon as the loop runs, so the test decides when.
+    manager = StateManagerMemory(token_expiration=0)
+
+    def install(state_manager):
+        delegate = Mock(spec=EventNamespace, namespace="/_event", app=None)
+        sio = Mock(namespace_handlers={"/_event": delegate})
+        application = SimpleNamespace(sio=sio, state_manager=state_manager, add_middleware=Mock())
+        install_reflex_security(application, guard=guard, telemetry=Mock())
+
+    async def scenario():
+        cookie = pages.sign_in()
+        for page in ("closed", "in-reflex", "open"):
+            assert pages.connect(cookie, page) == 200
+        guard.disconnect("closed")
+        guard.disconnect("in-reflex")
+        install(Mock())
+        now[0] = lifetime + 1
+        # Without knowing the states of Reflex, forgetting could give a page to someone else.
+        assert pages.connect(pages.sign_in("other"), "closed") == 401
+        install(manager)
+        await manager.get_state(BaseStateToken(ident="in-reflex", cls=State))
+        now[0] = lifetime
+        assert pages.connect(pages.sign_in("other"), "closed") == 401
+        now[0] = lifetime + 1
+        other = pages.sign_in("other")
+        assert pages.connect(other, "closed") == 200
+        assert pages.connect(other, "in-reflex") == pages.connect(other, "open") == 401
+        await asyncio.sleep(0)
+        assert not manager.states
+        assert pages.connect(other, "in-reflex") == 200
+        guard.disconnect("open")
+        assert pages.connect(other, "open") == 401
+
+    asyncio.run(scenario())
+
+
+@pytest.mark.parametrize(("limit", "closed"), [(100, False), (500, True)])
+def test_an_account_at_its_limit_leaves_room_for_others(pages, caplog, limit, closed) -> None:
+    from reflex_base.config import get_config
+
+    guard = pages.guard
+    guard.states = tuple
+    own, other = pages.sign_in(), pages.sign_in("other")
+    for number in range(limit):
+        assert pages.connect(own, f"page-{number}") == 200
+        if closed and number:
+            guard.disconnect(f"page-{number}")
+    assert pages.connect(own, "one-more") == 503
+    assert guard.authorize("page-0", "page-0") == ACTOR
+    # The refused page isn't remembered, so its token is still free.
+    assert pages.connect(other, "one-more") == 200
+    if closed:
+        assert pages.connect(own, "page-1") == 200
+        guard.disconnect("page-1")
+        pages.now[0] = get_config().redis_token_expiration + 1
+        own = pages.sign_in()
+    else:
+        guard.disconnect("page-1")
+    assert pages.connect(own, "again") == 200
+    assert not any(value in caplog.text for value in ("one-more", ACTOR, own))
+
+
+def test_the_totals_for_all_accounts_still_refuse(pages) -> None:
+    guard, cookie = pages.guard, pages.sign_in()
+    assert pages.connect(cookie, "known") == 200
+    guard._owners |= {f"page-{number}": (f"account-{number % 10}", 0) for number in range(4999)}
+    assert pages.connect(cookie, "one-more") == 503
+    assert pages.connect(cookie, "known", "again") == 200
+    guard._connections |= {f"sid-{number}": ("session", "page-0") for number in range(1998)}
+    assert pages.connect(cookie, "known", "one-more") == 503
