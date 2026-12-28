@@ -1,7 +1,7 @@
 ---
 feature: 180-wcag-22-aa-check
 issue: 180
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 1
 plan: done
@@ -9,8 +9,8 @@ tasks: done
 analyze: passed
 analyze_passes: 3
 accepted_risks: 0
-approval: pending
-approved_by:
+approval: approved
+approved_by: marvinbuss
 implement: pending
 converge: pending
 converge_passes: 0
@@ -58,3 +58,5 @@ as a person's answer or approval.
 - 2026-12-28 — agent decision Q9 (F1, LOW): the plan names what the trial left out — the approval should rest on what was measured
 - 2026-12-28 — analyze pass 2: 1 finding (LOW), settled as agent decision Q9; the plan's wording changed and no task is affected, so the task list stays as it is
 - 2026-12-28 — analyze passed after 3 pass(es); waiting for approval of the spec, plan and tasks at 8c160b1 (Q10)
+- 2026-12-28 — approved for implementation by marvinbuss (Q10 A) at design 8c160b1; source: PR 509 comment 8163544542, posted from his account, decided by Copilot under the standing instruction on issue 176. It doesn't cover merging
+- 2026-12-28 — scope reassessed on resume: issue 180 and its comments, the approved design at 8c160b1 and the diff agree; no code yet, main has not moved; same evidence
