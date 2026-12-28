@@ -2,7 +2,7 @@
 feature: 491-console-account-limits
 gate: clarify
 round: 1
-status: open
+status: answered
 presentation_id: P491-C1
 ---
 
@@ -44,7 +44,11 @@ None.
 
 ## Settled
 
-None.
+- Q1: A, at most 20, and another sign-in ends the oldest one of the same account.
+  [Answer](https://github.com/PerfectThymeTech/allegro/pull/493#issuecomment-8156438796) from the
+  account of @marvinbuss, for the version of the spec shown above. Decided by Copilot under the
+  [standing instruction](https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685),
+  not a personal decision of the maintainer. Covers FR-010.
 
 ## Record
 

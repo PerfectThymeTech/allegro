@@ -5,8 +5,8 @@
 **Observed behavior**: 100 sign-ins that were started and never finished stop
 everybody from signing in for up to five minutes. The console remembers every page
 until it restarts, and after 5,000 pages nobody can open a new one. One account can
-also use up all open connections. No document says how to remove a dataset, judge
-or simulated caller that was saved by mistake.
+also use up all open connections and all places for finished sign-ins. No document says
+how to remove a dataset, judge or simulated caller that was saved by mistake.
 
 **Expected behavior**: An unfinished sign-in makes room for a new one, closed pages
 are forgotten, one account can use up only its own share, and the runbook says how
@@ -19,7 +19,7 @@ to remove one dataset, judge or simulated caller with all its versions.
   "source": null,
   "impact": {
     "internalOnly": {"value": "no", "fact": "People can sign in and open pages where the console refuses them today, and one account gets limits of its own."},
-    "intentChanged": {"value": "yes", "fact": "Issue 491 replaces the refusal of new sign-ins when 100 are unfinished, and adds limits per account."},
+    "intentChanged": {"value": "yes", "fact": "Issue 491 replaces the refusal of new sign-ins when 100 are unfinished, and adds limits per account for pages and finished sign-ins."},
     "interaction": {"value": "no", "fact": "No page, text or control changes. A page over the limit is refused in the way the console refuses one today."},
     "interface": {"value": "no", "fact": "No API path, field, status or event contract changes; the sign-in start only refuses less often."},
     "data": {"value": "yes", "fact": "The runbook leads to deleting stored items and versions. The code changes no stored field or format; its lists live only in the memory of the console."},
@@ -40,11 +40,21 @@ to remove one dataset, judge or simulated caller with all its versions.
 "Account" means one person's account in the tenant. "Page" means one browser tab of
 the console with its own state. "Item" means one dataset, judge or simulated caller.
 
-Acceptance scenarios: a full list of unfinished sign-ins with one that still works; a closed page forgotten and one in use kept; one account at its limit while another one connects; one item removed with all its versions by following the runbook.
+Acceptance scenarios: a full list of unfinished sign-ins with one that still works; a closed page forgotten and one in use kept; one account at its limit while another one connects; a 21st sign-in of one account; one item removed with all its versions by following the runbook.
 
 ## Clarifications
 
-Open: whether one account may also use up the places for finished sign-ins (Q1, FR-010).
+### Session 2026-12-28
+
+- Q: Should one account also have a limit for finished sign-ins, so that it can't use
+  up the 1,000 places that all accounts share? (Q1, FR-010) → A: Yes, at most 20.
+  Another one ends the oldest of the same account, and nobody has to wait.
+  ([answer](https://github.com/PerfectThymeTech/allegro/pull/493#issuecomment-8156438796),
+  decided by Copilot under the
+  [standing instruction](https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685),
+  not a personal decision of the maintainer)
+- Q: Which sign-in of an account is the oldest? (Q2, FR-010) → A: The one that was
+  finished first, even if it is still in use. (agent decision Q2)
 
 ## User Scenarios & Testing
 
@@ -65,6 +75,8 @@ As an editor, I can sign in, no matter how many sign-ins others started and neve
 3. **Given** a sign-in was dropped or is older than 300 seconds, **When** its answer
    arrives, **Then** the person is back on the sign-in page, as today after a failed
    sign-in, and can start again.
+4. **Given** one account has 20 finished sign-ins, **When** it finishes another one,
+   **Then** that works, its oldest one ends, and the sign-ins of other accounts stay.
 
 ### User Story 2 - The console forgets closed pages (Priority: P1)
 
@@ -123,6 +135,8 @@ As the operator, I can remove one item with all its versions and check that it i
   many open. It has to wait until the oldest state expires. Forgetting one earlier
   could give its state to another account.
 - A page that reconnects within its state's time counts as the same page, not as another one.
+- The browser whose sign-in was ended because of the limit has to sign in again, as after
+  a sign-in that has expired. Tabs of one browser share one sign-in.
 - Two pages of one account connect at the same moment with one place left: only one gets it.
 - A connection that is refused for another reason leaves nothing remembered.
 - Somebody who starts more than 10,000 sign-ins within the time a person needs to sign
@@ -159,7 +173,9 @@ As the operator, I can remove one item with all its versions and check that it i
   - what stays and for how long: audit records, runs with their conversations and
     results, backups, and audio clips until the clean-up; and that a restored backup
     brings the item back.
-- **FR-010**: [NEEDS CLARIFICATION: Q1, a limit for the finished sign-ins of one account]
+- **FR-010**: One account MUST have at most 20 finished sign-ins at the same time.
+  Another one MUST end the oldest of the same account, never one of somebody else, and
+  MUST work even when the total is reached. The total for all accounts MUST stay at 1,000.
 - **FR-011**: The security documentation MUST describe the limits.
 
 Visual decision: no change on any page. A page over the limit is refused exactly as the console refuses one at the total limit today.
@@ -172,7 +188,7 @@ Diagram decision: not required
 
 - **SC-001**: With 10,000 unfinished sign-ins, a new one can be started and finished.
 - **SC-002**: After the state of all closed pages has expired, the console remembers only pages in use.
-- **SC-003**: With one account at each of its limits, another account can still open a page.
+- **SC-003**: With one account at each of its limits, another account can still sign in and open a page.
 - **SC-004**: A person who doesn't know the store can remove one item and prove it with the runbook alone.
 
 ## Assumptions
@@ -184,6 +200,7 @@ Diagram decision: not required
   [#482](https://github.com/PerfectThymeTech/allegro/pull/482) brings together with the
   switch for the storage. Before that, runs have no expiry. The runbook follows what is
   merged when it is written.
-- Runs that used a removed item stay, but can't show its content any more.
+- Runs that used a removed item stay. Their answers, conversations and reasons can
+  repeat parts of its content until the runs expire. The runbook says so.
 - The limits count in each running copy of the console, like today's totals.
 - As today, a refused page leaves no log entry.

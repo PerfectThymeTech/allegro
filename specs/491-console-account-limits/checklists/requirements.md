@@ -13,7 +13,7 @@
 
 ## Requirement Completeness
 
-- [ ] No [NEEDS CLARIFICATION] markers remain
+- [x] No [NEEDS CLARIFICATION] markers remain
 - [x] Requirements are testable and unambiguous
 - [x] Success criteria are measurable
 - [x] Success criteria are technology-agnostic (no implementation details)
@@ -24,12 +24,12 @@
 
 ## Feature Readiness
 
-- [ ] All functional requirements have clear acceptance criteria
+- [x] All functional requirements have clear acceptance criteria
 - [x] User scenarios cover primary flows
 - [x] Feature meets measurable outcomes defined in Success Criteria
 - [x] No implementation details leak into specification
 
 ## Notes
 
-- FR-010 waits for Q1 in clarify round 1. Both open points end with its answer.
-- The numbers in FR-001, FR-002 and FR-006 come from the issue.
+- FR-010 has its answer from clarify round 1 (Q1).
+- The numbers in FR-001, FR-002 and FR-006 come from the issue, the one in FR-010 from Q1.
