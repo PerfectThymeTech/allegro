@@ -11,7 +11,7 @@ analyze_passes: 1
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: in-progress
+implement: done
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -63,3 +63,4 @@ as a person's answer or approval.
 - 2026-12-28 — scope compared with issue 385, FR-011 of spec 131, the approved design and the full diff: unchanged, only ticks differ, no gate reopens
 - 2026-12-28 — the record below replaces the earlier regression record, which described the result in other words than the expected outcome; the code is the same and both rows passed again in the run of T003
 - 2026-12-28 — regression {"requirement":"specs/131-judges-library-editor/spec.md#FR-011","test":"code/management/tests/browser/test_judges.py::test_a_change_without_an_answer_is_not_lost_without_a_question","revision":"snapshot:ac58c26dda44ac1df50f1cb11773dc421c49d2b3bc49c2db1023e241c9d64d4a","expected":"An editor page that asks before discarding unsaved changes also asks when the server has not yet answered the latest change.","actual":"An editor page that asks before discarding unsaved changes also asks when the server has not yet answered the latest change.","result":"pass"}
+- 2026-12-28 — implementation complete
