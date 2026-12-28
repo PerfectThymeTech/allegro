@@ -50,3 +50,4 @@ as a person's answer or approval.
 - 2026-12-28 — measured in a scratch copy, five calls in step in every round: with 4 tries one reservation and one settlement of five fail; with 8 one release of five fails; with 9 and 10 every change succeeds
 - 2026-12-28 — scope reassessed after the answers: the load test correction is added to the spec and sdd-scope; no other impact changes; nothing was approved before
 - 2026-12-28 — clarify scan after round 1: no remaining questions
+- 2026-12-28 — source in sdd-scope corrected: the check rejected spec 008 because that feature has no approval ledger. It now cites the merged contract of 008 (guarantees G1 and G4), which states the same requirement; the restored requirement and the standard track stay

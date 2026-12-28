@@ -21,10 +21,10 @@ that run isn't proven.
   "repair": true,
   "expected": "With five calls at a time, each call can store its change to the shared record also when all five write at the same moment, so no slot stays taken because of the other calls. The load test that failed in the merge queue waits until all five requests are settled.",
   "source": {
-    "kind": "spec",
+    "kind": "contract",
     "revision": "caa417712c89b49182772fdeed6b3a5bda382da3",
-    "reference": "specs/008-allegro-platform-hardening/spec.md#FR-015",
-    "authority": "Merged spec of feature 008: a test slot is released within 30 seconds after a failure of any kind. FR-018 sets the limit of five slots. The feature predates the gate ledger."
+    "reference": "specs/008-allegro-platform-hardening/contracts/test-authority.md#guarantees",
+    "authority": "Merged contract of feature 008. G1: a slot is released within 30 seconds after a failure of any kind (FR-015). G4: at most five slots (FR-018). The feature predates the gate ledger, so its spec has no recorded approval to cite."
   },
   "impact": {
     "internalOnly": {"value": "yes", "fact": "Only how often a call tries again to store its change differs, inside the conversation service, and how one test waits."},
@@ -47,7 +47,9 @@ that run isn't proven.
 **Input**: "[Bug]: The fifth of five calls can keep its slot when all of them settle at the same moment"
 
 **Restores**: FR-015 of [`specs/008-allegro-platform-hardening`](../008-allegro-platform-hardening/spec.md),
-at the limit of five slots in its FR-018.
+at the limit of five slots in its FR-018. Its
+[contract](../008-allegro-platform-hardening/contracts/test-authority.md#guarantees)
+states both as guarantees G1 and G4.
 
 ## User Scenarios & Testing
 
