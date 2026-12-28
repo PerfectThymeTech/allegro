@@ -47,10 +47,11 @@ presence does not complete the actual delivery/recipient/recovery gate.
 
 ## Diagnostic Events
 
-Seven warning-level events name why a test session failed. They use the same structured schema as the other
+Eight warning-level events name why a test session failed. They use the same structured schema as the other
 events (UTC timestamp, severity `WARNING`, service, environment, event, outcome `failure`, correlation, trace and
 span ids, mode) and add only a class name, a fixed code or bounded numbers. A class or code outside the closed
-shape `[A-Za-z][A-Za-z0-9_]{0,63}` is dropped rather than logged. They never carry content, and they do not
+shape `[A-Za-z][A-Za-z0-9_]{0,63}` is dropped rather than logged. `test.clock.refused` carries no mode, because it
+doesn't belong to one session. They never carry content, and they do not
 feed the `test.alert` classification.
 
 | Event | Service | Fields | Read it when |
@@ -61,6 +62,7 @@ feed the `test.alert` classification.
 | `test.work.failure` | Runtime | `error_class`, `error_code` | A text or speech work item failed: for example `model_unavailable` names a failed model call. `model_unavailable`, `work_deadline_exceeded` and `work_busy` end only that item; other codes end the session. In the first seconds of a voice session, `work_deadline_exceeded` can mean that the greeting's model request outlasted the caller's request; `work_busy` means that another model request still ran |
 | `test.speech.unobserved` | Runtime | `end_ms`, `since_first_frame_ms`, `since_last_frame_ms` | Speech did not renew the idle limit: the first rejected transcript of a generation |
 | `test.session.failure` | Runtime | `error_class`, `error_code`; for `playback_credit_exhausted` also `pending_bytes`, `since_played_ms`, `since_client_ms` | An error ended a running voice session, which the browser shows as "Unavailable": for example `live_unavailable` names a failed Live segment and `speech_transition_unavailable` a failed agent change. `playback_credit_exhausted` means the browser acknowledged no played audio for 8 s; a small `since_client_ms` with a large `since_played_ms` points at the browser's playback (for example a Bluetooth headset switching profile), both large at the network or relay |
+| `test.clock.refused` | Runtime | `error_code` | The system clock moved by more than the allowed skew against the clock that measures elapsed time, or that clock went back (`clock_unavailable`). Open test sessions then end, and new ones can be refused until the clock has caught up; restart the app if they stay refused. A backward step within the allowed skew is tolerated and not logged. Small steps that together exceed it before the clock has caught up count as one larger step. One entry per refused step |
 | `test.relay.failure` | Management | `error_class`, `error_code`, `received_close`, `sent_close`, `browser_close` | The browser saw "Unavailable" or "cleanup pending" after an unexpected relay close; `browser_close` 1008 with a code such as `invalid_test_generation` names a frame the relay refused |
 
 A management start that fails with `store_unavailable` also logs one `management.startup.failure` line at

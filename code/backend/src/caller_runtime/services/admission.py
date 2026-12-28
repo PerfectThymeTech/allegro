@@ -373,7 +373,10 @@ class TestAdmissionService:
                         graphHash=revision.graph_hash,
                         policyHash=revision.policy_hash,
                         startedAt=now,
-                        admissionDeadlineUtc=permit.admission_deadline_utc,
+                        # Management's clock can be slightly ahead; a slot allows ten seconds.
+                        admissionDeadlineUtc=min(
+                            permit.admission_deadline_utc, now + timedelta(seconds=10)
+                        ),
                         authExpiresAt=permit.auth_expires_at,
                         expiresAt=now + timedelta(seconds=600),
                         idleExpiresAt=now + timedelta(seconds=idle),
