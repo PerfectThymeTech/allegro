@@ -4,7 +4,7 @@ issue: 520
 awaiting: agent
 clarify: passed
 clarify_rounds: 1
-plan: pending
+plan: done
 tasks: pending
 analyze: pending
 analyze_passes: 0
@@ -48,3 +48,4 @@ as a person's answer or approval.
 - 2026-12-28 — agent decision Q4 (FR-007): the checks refuse the gate also with the older console — it has no drafts, so it would refuse to start after the deployment
 - 2026-12-28 — scope compared on resume: issue, spec and diff to main match; the answers settle FR-005, FR-007 and FR-008 and add no impact
 - 2026-12-28 — clarify scan 2: nothing left to ask
+- 2026-12-28 — plan created or updated
