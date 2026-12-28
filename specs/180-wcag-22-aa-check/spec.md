@@ -13,12 +13,7 @@ finds is fixed, the four open points are closed, and code and documents name WCA
 {
   "repair": false,
   "expected": "On every Console v2 page, the sign-in page and the shell, in both themes, the focus is never completely covered, every control can be hit, everything that can be dragged also works without dragging, and the open checks of the theme are done.",
-  "source": {
-    "kind": "issue",
-    "revision": "issue 180 with its four scope comments, read on 2026-12-28",
-    "reference": "https://github.com/PerfectThymeTech/allegro/issues/180",
-    "authority": "Issue 180 and the scope comments of its maintainer. The constitution asks for WCAG 2.2 AA."
-  },
+  "source": null,
   "impact": {
     "internalOnly": {"value": "no", "fact": "People who use the keyboard, touch or a pointer see and use the corrections."},
     "intentChanged": {"value": "yes", "fact": "The console is held to the criteria that are new in WCAG 2.2, which no spec required for all pages before."},
@@ -40,7 +35,7 @@ finds is fixed, the four open points are closed, and code and documents name WCA
 **Input**: "[Feature]: Console v2 · Check all pages for WCAG 2.2 AA", with the scope that
 @marvinbuss added in the issue comments (deferred from #177)
 
-Visual decision: The look stays. Only size, distance and scroll margin of existing controls change, in the shared components or the theme. A way to move cards without dragging would add a visible control; question 1 of the first clarify round decides that.
+Visual decision: The look stays. Only size, distance and scroll margin of existing controls change, in the shared components or the theme. A way to move cards without dragging would add a visible control; the first clarify round decides that.
 Diagram decision: not required
 
 ## User Scenarios & Testing
@@ -137,6 +132,8 @@ screen reader check.
 - A control isn't shown, or can't be reached at a width: it isn't measured there.
 - A native text field that can be resized by dragging: the browser provides this, and the text can
   be scrolled without it.
+- In Agent Studio the cards shrink with the zoom, so their buttons are smaller than 24 px below
+  100 percent. The first clarify round decides how they are measured.
 - Scrolling by touch or with a scroll bar isn't dragging in the sense of 2.5.7.
 - The compact density has the smallest controls; the size rule holds there too.
 
