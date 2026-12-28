@@ -1,7 +1,7 @@
 ---
 feature: 488-records-switch
 issue: 488
-awaiting: agent
+awaiting: human
 clarify: in-progress
 clarify_rounds: 0
 plan: pending
@@ -43,3 +43,4 @@ as a person's answer or approval.
 ## History
 
 - 2026-12-28 — agent decision (visual): the runbook starts with one table of the four combinations of the two values — one look shows what each value does
+- 2026-12-28 — clarify round 1: 2 question(s) posted (R488-1)
