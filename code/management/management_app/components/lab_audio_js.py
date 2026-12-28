@@ -4,6 +4,7 @@ from management_app.components.lab_replay_js import REPLAY_CODE
 from management_app.components.lab_trace_js import TRACE_CODE
 from management_app.components.lab_turns_js import TURNS_CODE
 from management_app.components.save_case_js import SAVE_CASE_CODE
+from management_app.components.session_caller_js import SESSION_CALLER_CODE
 from management_app.components.turn_judging_js import TURN_JUDGING_CODE
 
 # Reflex emits child component code before its parent's engine declaration.
@@ -12,6 +13,7 @@ LAB_CODE = (
     + TRACE_CODE
     + SAVE_CASE_CODE
     + TURN_JUDGING_CODE
+    + SESSION_CALLER_CODE
     + REPLAY_CODE
     + r"""
 const createLabBudget = () => new class extends CallerAudioBudget {
@@ -544,11 +546,12 @@ const createLabEngine = (events, authorized = null) =>
 
 function CallerLabAudio({
     authorized, voice, revision, restarts, names, savable, replays, replay, blocked,
-    onBegin, onControl, onSaveCase, onReplay, onTurn, onJudgeTurn
+    onBegin, onControl, onSaveCase, onReplay, onTurn, onJudgeTurn, onConversation, onWriteCaller
 }) {
     const callbacks = useRef(), running = useRef(null);
     callbacks.current = {
-        onBegin, onControl, onSaveCase, onReplay, onTurn, onJudgeTurn, voice, revision
+        onBegin, onControl, onSaveCase, onReplay, onTurn, onJudgeTurn, onConversation,
+        onWriteCaller, voice, revision
     };
     useEffect(() => {
         if (!authorized) return;
@@ -556,6 +559,7 @@ function CallerLabAudio({
             begin: mode => callbacks.current.onBegin?.(mode),
             control: encoded => callbacks.current.onControl?.(encoded),
             turn: (...shown) => callbacks.current.onTurn?.(...shown),
+            conversation: answered => callbacks.current.onConversation?.(answered),
             voice: () => callbacks.current.voice,
             revision: () => callbacks.current.revision
         });
@@ -601,6 +605,8 @@ function CallerLabAudio({
         }, options);
         document.addEventListener("click", event =>
             judgeTurn(engine, event.target, callbacks.current.onJudgeTurn), options);
+        document.addEventListener("click", event =>
+            writeCaller(engine, event.target, callbacks.current.onWriteCaller), options);
         for (const kind of ["compare", "text"])
             engine.element("replay-" + kind).addEventListener("click", () => {
                 engine.element("replay").dataset.asked = kind;

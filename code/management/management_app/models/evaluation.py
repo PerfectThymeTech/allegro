@@ -92,6 +92,20 @@ class Persona(ConfigurationModel):
     interruptions: Short
 
 
+# Common answers for a persona. Any other text is fine too.
+PERSONA_SUGGESTIONS = {
+    "languageAccent": (
+        "English, neutral",
+        "English, Scottish",
+        "English, Indian",
+        "German, neutral",
+    ),
+    "background": ("Quiet", "Train, light noise", "Street", "Busy office"),
+    "mood": ("Neutral", "Impatient", "Worried", "Friendly"),
+    "interruptions": ("None", "Once, during amounts", "Often"),
+}
+
+
 class CallLimits(ConfigurationModel):
     minutes: int = Field(ge=1, le=10)
     turns: int = Field(ge=1, le=50)
