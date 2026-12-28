@@ -125,6 +125,25 @@ def test_only_int_may_switch_conversation_metadata_on(
         require_records_only_in_int(path)
 
 
+def require_runtime_waits_for_records(text: str) -> None:
+    module = re.search(r'^module "runtime_app" \{\n(.*?)^\}', text, re.MULTILINE | re.DOTALL)
+    assert module is not None
+    waits = re.search(r"^  depends_on = \[(.*?)\]", module.group(1), re.MULTILINE | re.DOTALL)
+    assert waits is not None and re.search(r"\bmodule\.data_store\b", waits.group(1))
+
+
+def test_the_runtime_waits_for_the_storage_of_the_records_and_its_access() -> None:
+    text = TERRAFORM.read_text(encoding="utf-8")
+    require_runtime_waits_for_records(text)
+    # The dependency covers only what the module holds.
+    store = (TERRAFORM.parents[1] / "modules/data-store/main.tf").read_text(encoding="utf-8")
+    for kind in ("container", "role_definition", "role_assignment"):
+        assert f'resource "azurerm_cosmosdb_sql_{kind}" "records" {{' in store
+    # The console still waits for the storage, so only the runtime's own list counts.
+    with pytest.raises(AssertionError):
+        require_runtime_waits_for_records(text.replace("module.data_store, ", "", 1))
+
+
 def test_runtime_names_match_in_the_contract_terraform_and_application() -> None:
     expected = contract_names("Runtime")
     assert expected, "the contract table was not found"

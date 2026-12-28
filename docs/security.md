@@ -819,9 +819,12 @@ executed writes (#170).
 
 - **Collection:** only the [closed record schema](conversation-endpoints.md#record-fields-and-compatibility),
   lifecycle and concurrency metadata are stored. Agent, community, revision and tool ids refer
-  to configuration. The runtime sets the origin; no caller may supply provenance. Opaque
-  evaluation run/item ids can link to other systems. Treat these, conversation ids and event
-  times as sensitive even without content. There is no owner key, hash or "my tests" filter.
+  to configuration. The runtime sets the origin; no caller may supply provenance. The id of a
+  record is the id of the stored text conversation or of the voice session. The entry of an
+  evaluation run or a try holds the same id, so it connects all three. The schema also allows the
+  ids of a run and its entry (`runId`, `itemId`), but the console doesn't send them. Treat
+  conversation ids and event times as sensitive even without content. There is no owner key, hash
+  or "my tests" filter.
 - **Exclusion:** never store audio, transcripts, prompts, model output, tool arguments or
   results, caller or owner identifiers, phone numbers, IP addresses, tenant or actor ids,
   permits, tokens or credentials. Do not put them or record ids in metric labels, traces,
@@ -837,11 +840,17 @@ executed writes (#170).
   endpoint, private DNS, TLS and platform-managed encryption at rest. Public network access
   and key authentication are disabled. Approve the region and backup location before use.
 - **Deletion:** each conversation item expires from its latest successful write, including
-  a reopen. Defaults are 90 days for production and 30 days for **all** test origins.
+  a reopen. The default and longest times are 90 days for production and 30 days for **all** test
+  origins; Terraform, the runtime and the check after a deployment refuse a longer one.
   The runtime excludes expired items even before Cosmos physically deletes them. Record
   writes never extend text history or identifiable evaluation data retention. The two
   model items have **no expiry**: only the latest call time and success/failure per model,
-  with no conversation link. Review their removal on decommissioning.
+  with no conversation link. Review their removal on decommissioning. The list of recently ended
+  conversations has **no expiry** either. It holds up to 100 ended turns of text conversations in
+  tests, each with the conversation id, an order number made from its start time and the time until
+  which it counts, 22 seconds after its end. It has no content. An entry that no longer counts
+  leaves only when the runtime next changes its list of running tests, so the last ones can stay
+  until somebody tests again.
 - **Backups:** continuous backups can retain deleted data until the configured backup tier
   ages it out. TTL does not erase backups. Follow the [record runbook](runbooks/conversation-records.md)
   for restore checks, exceptional deletion and rollback.

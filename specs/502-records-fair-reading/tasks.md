@@ -46,7 +46,7 @@ because several of them change the same documents. Merge `main` before T001 and 
 
 **Goal**: The start order can't get lost, and `docs/security.md` is right. **Independent test**: take the start order out in a scratch copy, and compare the text with the stored items.
 
-- [ ] T004 [US4] Add the test of the plan's section "Start order" to `code/tools/tests/test_application_settings_contract.py`, and correct "Collection" and "Deletion" under "Conversation records and model last calls" in `docs/security.md` by the plan's section on that file, including that 90 and 30 days are the longest times.
+- [X] T004 [US4] Add the test of the plan's section "Start order" to `code/tools/tests/test_application_settings_contract.py`, and correct "Collection" and "Deletion" under "Conversation records and model last calls" in `docs/security.md` by the plan's section on that file, including that 90 and 30 days are the longest times.
   - The rule of the test is one function, so a second test can give it a made-up text without `module.data_store` and expect a failure.
   - Compare the text with `ReleasedTurn` and `with_releases` in `code/backend/src/caller_runtime/domain/conversation.py`, with the entries of a run and a try in `code/management/management_app/services/`, and with `docs/conversation-endpoints.md#record-fields-and-compatibility`: each sentence matches.
   - Unchanged: `container_apps.tf` and the module `data-store`.
