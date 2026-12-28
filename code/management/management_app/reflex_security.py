@@ -109,7 +109,7 @@ class DraftEventGuard(ReflexEventGuard):
         super().__init__(identity=access.identity)
         self.access = access
 
-    def connect(self, sid: str, environ: dict[str, Any]) -> dict[str, Any]:
+    def _connect_securely(self, sid: str, environ: dict[str, Any]) -> dict[str, Any]:
         scope = environ.get("asgi.scope", {})
         headers = Headers(raw=scope.get("headers", []))
         if (
@@ -119,8 +119,11 @@ class DraftEventGuard(ReflexEventGuard):
             or len(headers.getlist("origin")) != 1
         ):
             raise unauthorized()
+        return super().connect(sid, environ)
+
+    def connect(self, sid: str, environ: dict[str, Any]) -> dict[str, Any]:
         owners = len(self._owners)
-        cleaned = super().connect(sid, environ)
+        cleaned = self._connect_securely(sid, environ)
         try:
             self.access.require_session(self._connections[sid][0])
         except Exception:
@@ -151,7 +154,7 @@ class LiveDraftGuard(DraftEventGuard):
     """Testers use the same pages, so only a draft asks for the editor role here."""
 
     def connect(self, sid: str, environ: dict[str, Any]) -> dict[str, Any]:
-        return ReflexEventGuard.connect(self, sid, environ)
+        return self._connect_securely(sid, environ)
 
     def authorize(self, sid: str, token: str) -> str:
         return ReflexEventGuard.authorize(self, sid, token)

@@ -207,6 +207,25 @@ def test_a_page_asks_for_the_editor_role_only_for_a_draft(desk, role):
             ask("sid", "page")
 
 
+@pytest.mark.parametrize("invalid", ["scheme", "origin", "cookie", "authorization"])
+def test_live_draft_pages_require_a_secure_unambiguous_handshake(desk, invalid):
+    guard = desk.live.guard
+    auth = desk.sign_in("Tester", TESTER)
+    origin = (b"origin", ORIGIN.encode())
+    cookie_header = (b"cookie", auth["Cookie"].encode())
+    sent = [origin, cookie_header]
+    extra = {"origin": origin, "cookie": cookie_header, "authorization": (b"authorization", b"")}
+    if invalid in extra:
+        sent.append(extra[invalid])
+    scheme = "ws" if invalid == "scheme" else "wss"
+    scope = {"type": "websocket", "scheme": scheme, "headers": sent}
+    with pytest.raises(HTTPException) as refused:
+        guard.connect("sid", {"QUERY_STRING": "token=page", "asgi.scope": scope})
+    assert refused.value.status_code == 401
+    with pytest.raises(HTTPException):
+        guard.authorize("sid", "page")
+
+
 def test_publishing_tells_the_same_as_a_direct_publish_and_ends_with_its_audit_record(desk):
     owner = desk.sign_in("Ada Synthetic", EDITOR)
     save(desk.client, owner, conversationSettings=CHANGED)
