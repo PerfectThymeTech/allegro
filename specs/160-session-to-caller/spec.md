@@ -157,9 +157,9 @@ form and save.
   MUST count as an unsaved change, and its text MUST be gone after leaving without
   saving. The text MUST NOT be part of the page address.
 - **FR-008 - Time and errors**: An answer outside the format or the limits MUST be asked
-  for once more. At most 30 seconds after the click, Test Lab MUST show an error or start to
-  open the form. An error MUST name its
-  cause in Test Lab, offer **Try again** and leave the session running.
+  for once more. At most 30 seconds after the click, Test Lab MUST show an error or start
+  to open the form. An error MUST name its cause in Test Lab, offer **Try again** and
+  leave the session running.
 - **FR-009 - Same limits**: Requests MUST use the sign-in, permit, limits and place in the
   queue of the simulated callers' next message, so that people's conversations keep their
   capacity. A click MUST count as one try in the limit that **Try it** and **Judge this

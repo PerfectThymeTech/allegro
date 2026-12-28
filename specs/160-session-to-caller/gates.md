@@ -2,11 +2,11 @@
 feature: 160-session-to-caller
 issue: 160
 awaiting: agent
-clarify: pending
+clarify: passed
 clarify_rounds: 1
-plan: pending
-tasks: pending
-analyze: pending
+plan: done
+tasks: done
+analyze: in-progress
 analyze_passes: 1
 accepted_risks: 0
 approval: pending
@@ -60,3 +60,7 @@ as a person's answer or approval.
 - 2026-12-28 — agent decision Q11 (D4, MEDIUM): a reload empties the filled form, a short connection loss doesn't — Reflex runs the same load event for both, so the form remembers which page load opened it
 - 2026-12-28 — agent decision Q12 (S2, LOW): a dialog that is open in Test Lab closes when the form opens — it belongs to the test that ends, and Test Lab announces that
 - 2026-12-28 — spec changed by agent decisions Q8, Q11 and Q12: clarify, plan, tasks and analyze reopened
+- 2026-12-28 — clarify passed again: fresh scan of the whole spec after Q8, Q11 and Q12 found no remaining question
+- 2026-12-28 — plan created or updated: plan, data model and quickstart follow Q4 to Q12
+- 2026-12-28 — tasks created or updated: T001 to T004 have the missing companions and checks
+- 2026-12-28 — correction: commit 747ecca was pushed while files were still being written, so it holds an empty tasks.md and the ledger from before the redone gates; the next commit has the complete files, and analyze pass 2 reads those
