@@ -159,7 +159,9 @@ def tab(monkeypatch):
     monkeypatch.setattr(ConversationsState, "__aexit__", leave, raising=False)
 
     def connection(self):
-        (session,) = [each.session for each in result.tabs if each.state is self]
+        # The export's state is a child of the page's state.
+        pages = self, self.parent_state
+        (session,) = [each.session for each in result.tabs if each.state in pages]
         return result.services, *session
 
     monkeypatch.setattr(ConversationsState, "_connection", connection)
