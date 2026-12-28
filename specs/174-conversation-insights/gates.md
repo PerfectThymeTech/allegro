@@ -1,7 +1,7 @@
 ---
 feature: 174-conversation-insights
 issue: 174
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 1
 plan: done
@@ -57,3 +57,4 @@ as a person's answer or approval.
 - 2026-12-28 — tasks done again after the plan change: T001 also tests that no page is cancelled
 - 2026-12-28 — analyze pass 2: 0 findings; all requirements covered, 3 tasks, size within the limits
 - 2026-12-28 — analyze passed after 2 pass(es); waiting for approval
+- 2026-12-28 — asked Q6 for implementation approval of the design at b9582c6

@@ -1,82 +1,33 @@
 ---
 feature: 174-conversation-insights
-gate: clarify
-round: 1
-status: answered
-presentation_id: P174-C1
+gate: analyze
+round: 2
+status: open
 ---
 
-# Open questions: clarify round 1
+# Implementation approval
 
-**Q1: A, Q2: A, Q3: A**, in [this comment](https://github.com/PerfectThymeTech/allegro/pull/508#issuecomment-8162916443), which also decides how the card reads. Copilot decided them under the maintainer's [standing instruction](https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685). They aren't personal decisions of the maintainer.
+The analysis took two passes, and the last one found nothing left to fix. Answer in one pull request comment, for
+example `@copilot Q6: A`. The answered first round is in
+[`2078d9f`](https://github.com/PerfectThymeTech/allegro/blob/2078d9f560f277bf46507de287472671181f0500/specs/174-conversation-insights/questions.md).
 
-**Presentation ID: P174-C1.** Three questions on what the two rules calculate. The rest follows from the issue and
-is in the [spec](https://github.com/PerfectThymeTech/allegro/blob/4980542dc0f12c5e7e78d7f983097fe8f83a068d/specs/174-conversation-insights/spec.md).
+## Q6: Implementation approval
 
-Answer in one pull request comment, for example `@copilot P174-C1 Q1: A, Q2: yes, Q3: B`. `yes` accepts the
-recommendation, and questions you leave out stay open. In a live session, answer in the chat.
+**Question:** Do you approve the spec, plan and tasks at `b9582c6` for implementation? Approving also confirms these agent decisions: Look: one card over the full width between header and filters, one row for each finding with icon, sentence and action (as in the issue's image); Q4: a result with a skipped rule is kept for the hour, and only **Retry**, which shows when there is no finding, calculates it again (a week won't have fewer records a minute later); Q5: a rule checks its 60 seconds before each page and never cancels a page that has started (otherwise two of the runtime's four places could be taken for a moment).
 
-## Ready
+Why it matters:
 
-## Q1: Period of the revision before
+- **Implementation starts once you approve,** in three tasks: the rules with the shared calculation, the card, then
+  documents and proof. The documents are the [spec](https://github.com/PerfectThymeTech/allegro/blob/b9582c6bce40470dfa7ed1ea970eced50de66120/specs/174-conversation-insights/spec.md), the [plan](https://github.com/PerfectThymeTech/allegro/blob/b9582c6bce40470dfa7ed1ea970eced50de66120/specs/174-conversation-insights/plan.md) and the
+  [tasks](https://github.com/PerfectThymeTech/allegro/blob/b9582c6bce40470dfa7ed1ea970eced50de66120/specs/174-conversation-insights/tasks.md).
+- **A rule reads about 12,000 conversations in its 60 seconds.** This is an estimate, not a measurement. A rule with
+  more to read is skipped, as the answer in round 1 says, and stays skipped while the weeks are that busy.
+- **The first person in an hour can wait a little over two minutes for the card.** The list doesn't wait.
+- **#507 changes the same files.** `main` is merged before the first code change, and either one can be merged first.
 
-**Question:** Which conversations of the revision before are compared with the last seven days of the live revision? (FR-001)
-
-Why it matters: a revision gets no new conversations once it is replaced, so this decides how long after a release the card can show the finding.
-
-**Recommended:** Option A: the finding stays visible while callers keep interrupting more often. With B it disappears within a week of the release, even if nothing got better.
-
-| Option | Description |
-| --- | --- |
-| A | Those from the seven days before the live revision was published. This works until these records are deleted: tests after 30 days, real conversations after 90. |
-| B | Only those from the last seven days, on both sides. |
-
-Depends on: none. Covers: [FR-001](https://github.com/PerfectThymeTech/allegro/blob/4980542dc0f12c5e7e78d7f983097fe8f83a068d/specs/174-conversation-insights/spec.md#functional-requirements).
-Scope, premises and consequences: the interruption rule only. The live side is always the last seven days.
-
-## Q2: Interruptions per voice conversation
-
-**Question:** Are an agent's interruptions divided by the voice conversations it took part in, or by all voice conversations of the revision? (FR-001)
-
-Why it matters: this decides the percentage in the sentence, and which voice conversations must number at least 50 on each side.
-
-**Recommended:** Option A: with B, "Interruptions on Billing Desk up 12%" could simply mean that more callers reached Billing.
+**Recommended:** Option A: the design is checked against the code on `main`, it stores nothing, and reverting it restores today's page.
 
 | Option | Description |
 | --- | --- |
-| A | Those the agent took part in. It needs 50 of them on each side, so agents with few calls get no finding. |
-| B | All voice conversations of the revision. 50 in total on each side are enough. |
-
-Depends on: none. Covers: [FR-001](https://github.com/PerfectThymeTech/allegro/blob/4980542dc0f12c5e7e78d7f983097fe8f83a068d/specs/174-conversation-insights/spec.md#functional-requirements).
-Scope, premises and consequences: the interruption rule only. The limits themselves stay as the issue sets them.
-
-## Q3: Largest effect
-
-**Question:** How are findings of the two rules ranked to choose the three with the largest effect? (FR-005)
-
-Why it matters: one rule gives a percentage and the other a number of conversations. With more than three findings, the ranking decides which ones are hidden.
-
-**Recommended:** Option A: it compares both rules by how much happened this week. An agent with many calls and 12% more interruptions can then rank above one with few calls and 50% more.
-
-| Option | Description |
-| --- | --- |
-| A | By one number for both: the additional interruptions this week compared with the rate before, or the conversations that moved on. |
-| B | The strongest finding of each rule first, then the next strongest in turn. If both rules found something, both show. |
-| C | By the number in the sentence, so 12% ranks above 9 conversations. |
-
-Depends on: none. Covers: [FR-005](https://github.com/PerfectThymeTech/allegro/blob/4980542dc0f12c5e7e78d7f983097fe8f83a068d/specs/174-conversation-insights/spec.md#functional-requirements).
-Scope, premises and consequences: only the order and the choice of findings. Their sentences don't change.
-
-## Blocked
-
-None.
-
-## Settled
-
-None.
-
-## Presentation
-
-```json
-{"gate": "clarify", "revision": "commit:4980542dc0f12c5e7e78d7f983097fe8f83a068d", "presentation_id": "P174-C1", "ready_ids": ["Q1", "Q2", "Q3"], "prior_ids": []}
-```
+| A | Approve: start implementation |
+| B | Request changes: describe them, or name an agent decision to overturn |
