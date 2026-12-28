@@ -1,12 +1,12 @@
 ---
 feature: 349-export-events
 issue: 349
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 1
 plan: done
 tasks: done
-analyze: in-progress
+analyze: passed
 analyze_passes: 3
 accepted_risks: 0
 approval: pending
@@ -67,3 +67,5 @@ as a person's answer or approval.
 - 2026-12-28 — agent decision Q13 (F6, LOW): tests also cover a second click while an export runs and the last message going away after a filter change — the spec asks for both and no test was named
 - 2026-12-28 — agent decision Q14 (F7, LOW): the largest files can fail to arrive on a slow connection, which the documentation will say — files expected in practice are about 2 MB, and a download endpoint would need a stored copy
 - 2026-12-28 — analyze pass 3: no findings; 11 of 11 FRs covered by 3 tasks, every data model field cited, all links resolve, size within limits
+- 2026-12-28 — analyze passed after 3 pass(es); waiting for approval
+- 2026-12-28 — approval question Q15 posted for the design at 232b43a

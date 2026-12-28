@@ -1,83 +1,31 @@
 ---
 feature: 349-export-events
-gate: clarify
-round: 1
-status: answered
-presentation_id: P349-C1
+gate: analyze
+round: 2
+status: open
 ---
 
-# Answered questions: clarify round 1
+# Open question: implementation approval
 
-**Answers** ([comment](https://github.com/PerfectThymeTech/allegro/pull/496#issuecomment-8156700242), posted from @marvinbuss's account; decided by Copilot under his [standing instruction](https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685), not his personal decisions): Q1: A. Q2: A. Q3: own answer, two review steps recorded in #287.
+The third analysis of the [spec](https://github.com/PerfectThymeTech/allegro/blob/232b43a/specs/349-export-events/spec.md), [plan](https://github.com/PerfectThymeTech/allegro/blob/232b43a/specs/349-export-events/plan.md) and
+[tasks](https://github.com/PerfectThymeTech/allegro/blob/232b43a/specs/349-export-events/tasks.md) at 232b43a found nothing left to fix. Answer in one comment on
+[the pull request](https://github.com/PerfectThymeTech/allegro/pull/496): `@copilot approve`.
 
-Three decisions about the [spec at ec6c6e1](https://github.com/PerfectThymeTech/allegro/blob/ec6c6e156189a450a45b8972970be91a5c1d9760/specs/349-export-events/spec.md) need a person. Answer in one comment on
-[the pull request](https://github.com/PerfectThymeTech/allegro/pull/496), for example
-`@copilot P349-C1 Q1: A, Q2: A, Q3: A`. `Q2: yes` accepts the recommendation, and
-questions you leave out stay open.
+## Q15: Implementation approval
 
-## Ready
+**Question:** Do you approve the spec, plan and tasks at 232b43a for implementation? Approving also confirms the clarify answers: Q1: no export while a conversation id is searched; Q2: export even if conversations may be missing, and say so in the message and the file; Q3: the independent security and privacy reviews of the design wait, first by a review agent that had no part in the design before records are on in int, then by another person before other people or real callers use an environment with records (disabled increment exception, recorded in #287, owner @marvinbuss). It also confirms these agent decisions: Q4: the file names the environment as the sidebar does (editors know that name); Q5: each conversation keeps its stored fields and gets one extra field with the names (nothing stored is changed or repeated); Q6: an export fails after 60 seconds, and each server runs one at a time (the largest file is about 33 MB and the server has 1 GiB of memory); Q7: the message adds "Some may be missing." (Q2 gave no words); Q8: the test that no content gets into the file uses the real client (the usual test data skips its check); Q9: an audit record can exist without a file if the role or page is lost right after it was stored (a file without a record would be worse); Q10: an existing test also proves that records are off in every environment, and Q3 no longer holds if they are switched on before this merges (the exception needs that proof); Q11: the message writes "1 conversation" and "1,000 conversations" (as on the page); Q12: the environment is empty in the file if none is configured, and the role is checked again after waiting for another export (both were open); Q13: two more behaviors get a test, a second click during an export and the message going away after a filter change (the spec asks for both); Q14: the largest files can fail to arrive on a slow connection although the export is recorded, and the documentation says so (expected files are about 2 MB, and a separate download would need a stored copy).
 
-## Q1: Searched conversation id
-
-**Question:** May an editor export while a complete conversation id is in the search field?
-
-Why it matters: the page then lists only that one conversation, and exporting single conversations is out of scope.
-
-**Recommended:** Option A: It keeps to the scope of the issue. Other filters that happen to match only one conversation can still be exported.
+Why it matters: implementation starts automatically once you approve. It is three tasks: the
+audit record, the export, and the button with its documentation.
 
 | Option | Description |
 | --- | --- |
-| A | No: the button is disabled while an id is searched |
-| B | Yes: export that one conversation |
-| Short | Provide a different short answer (5 words) |
+| A | Approve: start implementation |
+| B | Request changes (describe them, or name an agent decision to overturn) |
 
-Depends on: none. Covers: [FR-002, FR-004](https://github.com/PerfectThymeTech/allegro/blob/ec6c6e156189a450a45b8972970be91a5c1d9760/specs/349-export-events/spec.md#functional-requirements).
-Scope, premises and consequences: a searched id ignores the other filters (#133). With B, the first line of the file would hold the id as a filter.
+## Earlier decisions
 
-## Q2: Possibly incomplete results
-
-**Question:** What happens when the page can't be sure that the filters found every matching conversation?
-
-Why it matters: very long conversations keep only part of their events, so a filter by agent, tool, community or revision can miss them. The file could then lack conversations.
-
-**Recommended:** Option A: The conversations found are correct, and one very long conversation would otherwise block these filters for the whole period.
-
-| Option | Description |
-| --- | --- |
-| A | Export, and say in the message and in the file's first line that conversations may be missing |
-| B | Refuse the export and ask the editor to change the filters |
-| Short | Provide a different short answer (5 words) |
-
-Depends on: none. Covers: [FR-002, FR-004, FR-009](https://github.com/PerfectThymeTech/allegro/blob/ec6c6e156189a450a45b8972970be91a5c1d9760/specs/349-export-events/spec.md#functional-requirements).
-Scope, premises and consequences: the page already shows such a warning. It never applies without one of those four filters.
-
-## Q3: Security and privacy reviews
-
-**Question:** Can the independent security and privacy reviews of the export wait until conversation records are first switched on?
-
-Why it matters: the export lets conversation ids, times and events leave the console as a file. The constitution (X) asks for these reviews before implementation, unless you defer them for a feature that stays inactive.
-
-**Recommended:** Option A: Records are off in every environment, so there is nothing to export yet. Reverting the change removes the export.
-
-| Option | Description |
-| --- | --- |
-| A | Yes: they are due before records are switched on in any environment, with @marvinbuss as owner and an entry in #297 |
-| B | No: both reviews happen before the implementation is approved |
-| Short | Provide a different short answer (5 words) |
-
-Depends on: none. Covers: [FR-004, FR-005, FR-007, FR-008](https://github.com/PerfectThymeTech/allegro/blob/ec6c6e156189a450a45b8972970be91a5c1d9760/specs/349-export-events/spec.md#functional-requirements).
-Scope, premises and consequences: earlier features waited until v2 is first switched on. That no longer works, because v2 has been [on in `int`](https://github.com/PerfectThymeTech/allegro/issues/297#issuecomment-8148760155) since 2026-12-28, and records are to [follow there](https://github.com/PerfectThymeTech/allegro/issues/297#issuecomment-8144990812). With A, a person has to add the entry to #297. Reviews of the pull request aren't postponed.
-
-## Blocked
-
-None.
-
-## Settled
-
-None.
-
-### Presentation
-
-```json
-{"gate": "clarify", "revision": "commit:ec6c6e156189a450a45b8972970be91a5c1d9760", "presentation_id": "P349-C1", "ready_ids": ["Q1", "Q2", "Q3"], "prior_ids": []}
-```
+- [Clarify answers P349-C1](https://github.com/PerfectThymeTech/allegro/pull/496#issuecomment-8156700242), posted from
+  @marvinbuss's account. Copilot decided them under his [standing instruction](https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685).
+  The [questions and options](https://github.com/PerfectThymeTech/allegro/blob/8d48a68/specs/349-export-events/questions.md) are unchanged.
+- Agent decisions Q4 to Q14 with their findings are in the [ledger](gates.md).
