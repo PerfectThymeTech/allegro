@@ -5,7 +5,7 @@ awaiting: agent
 clarify: passed
 clarify_rounds: 1
 plan: done
-tasks: pending
+tasks: done
 analyze: pending
 analyze_passes: 0
 accepted_risks: 0
@@ -52,3 +52,4 @@ as a person's answer or approval.
 - 2026-12-28 — clarify passed again after a full rescan; no remaining questions
 - 2026-12-28 — plan created or updated
 - 2026-12-28 — agent decision Q4 (clarify): the failed-recording choice above is numbered Q4 in the spec's Clarifications
+- 2026-12-28 — tasks created or updated
