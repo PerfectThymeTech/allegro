@@ -1,13 +1,13 @@
 ---
 feature: 180-wcag-22-aa-check
 issue: 180
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 1
 plan: done
 tasks: done
-analyze: in-progress
-analyze_passes: 2
+analyze: passed
+analyze_passes: 3
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -57,3 +57,4 @@ as a person's answer or approval.
 - 2026-12-28 — analyze pass 1: 3 findings (2 MEDIUM, 1 LOW), all settled as agent decisions Q6 to Q8; no size limit exceeded
 - 2026-12-28 — agent decision Q9 (F1, LOW): the plan names what the trial left out — the approval should rest on what was measured
 - 2026-12-28 — analyze pass 2: 1 finding (LOW), settled as agent decision Q9; the plan's wording changed and no task is affected, so the task list stays as it is
+- 2026-12-28 — analyze passed after 3 pass(es); waiting for approval of the spec, plan and tasks at 8c160b1 (Q10)
