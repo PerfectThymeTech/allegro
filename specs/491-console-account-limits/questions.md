@@ -37,4 +37,4 @@ Why it matters:
 approved with the spec and tasks unchanged and stays Standard: merging grants nothing, and the access comes from Azure by
 hand, needs its own approval for each use, belongs to a named person and has an end date. Decided by Copilot under the
 [standing instruction](https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685), posted from the account of
-marvinbuss, and not a personal decision of his. It doesn't cover merging.
+marvinbuss as principle XI allows since version 8.1.0, and not a personal decision of his. It doesn't cover merging.
