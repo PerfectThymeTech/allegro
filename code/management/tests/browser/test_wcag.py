@@ -154,6 +154,10 @@ def test_focus_and_target_size_on_every_page(browser: Browser, host, theme):  # 
                 page.goto(host["ui"] + route, wait_until="networkidle")
             expect(page.locator("main").get_by_text(CONTENT[route]).first).to_be_visible()
             measure(route)
+            if route == "/studio":
+                node(page, "a-agent-alpha").press("Enter")
+                expect(page.get_by_role("group", name="Move", exact=True)).to_be_visible()
+                measure("/studio, inspector")
 
         page.context.clear_cookies()
         page.goto(host["ui"] + "/login", wait_until="networkidle")
