@@ -591,7 +591,7 @@ class FindingStateTest(unittest.TestCase):
                 ("the reviewer, withdrawn", [asked], reviewer, done, "INVALID"),
                 ("the reviewer, valid but left open", [asked], reviewer, waits, "WONT_FIX"),
                 ("the same, and nobody answered", [], reviewer, waits, "WONT_FIX"),
-                ("the same, rejected by a person", [decide(3, "triage: reject -- rare", 3)], reviewer, pending, "WONT_FIX"),
+                ("the same, rejected by a person", [decide(3, "triage: reject -- rare", 3)], reviewer, done, "WONT_FIX"),
                 ("the same, and triage recorded it", [decide(3, "triage: reject -- rare", 3),
                                                       outcome(4, "Not applied: rare." + link, 4)], reviewer, done, "WONT_FIX"),
                 ("the same, resolved by a person", [], owner, done, "WONT_FIX"),
@@ -641,6 +641,30 @@ class FindingStateTest(unittest.TestCase):
         own["comments"][0]["author"] = {"__typename": "User", **person}
         self.assertEqual(sweep.finding_state(dict(own, resolvedBy=person, resolutionReason="WONT_FIX"), self.decides).state,
                          "handled")
+
+    def test_a_rejection_settles_a_thread_that_triage_resolved(self):
+        """#385: triage applied the finding and resolved its thread, then a person rejected it."""
+        fixed = outcome(2, f"{FIX}\n{choices.none_line(1)}", 2)
+        reject = decide(3, "triage: reject -- belongs in the template", 3)
+        for why, replies, expected, *root in [
+                ("rejected", [fixed, reject], ("handled", "", None)),
+                ("the thread is open", [fixed, reject], ("follow", "", 3), {"resolved": False}),
+                ("then apply", [fixed, reject, decide(4, "triage: apply", 4)], ("follow", "", 4)),
+                ("then instructions", [fixed, reject, decide(4, "triage: rename it", 4)], ("follow", "", 4)),
+                ("then apply without write access",
+                 [fixed, reject, decide(4, "triage: apply", 4, login="stranger")], ("handled", "", None)),
+                ("rejected without write access",
+                 [escalate(2, 2), decide(3, "triage: reject -- no", 3, login="stranger")], ("human", "escalated", None)),
+                ("triage's fix came later", [decide(2, "triage: reject -- no", 2),
+                                             outcome(3, f"{FIX}\n{choices.none_line(1)}", 3)], ("follow", "", 2)),
+                ("the finding was edited later", [fixed, reject], ("human", "stale", None), {"edited": 5}),
+                ("the escalation was edited later",
+                 [note(2, escalate(2, 2)["body"], 2, edited=5), reject], ("human", "stale", None))]:
+            item = dict(finding(1, *replies, **{"resolved": True, **dict(*root)}),
+                        resolvedBy={"login": "github-actions[bot]", "databaseId": 41898282})
+            state, reason, decision = expected
+            with self.subTest(why):
+                self.assertEqual(self.observed([item]), {("E1", state, reason, decision and self.r(decision))})
 
     def test_a_superseded_decisions_access_is_never_looked_up(self):
         def decides(login):

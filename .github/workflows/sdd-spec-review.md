@@ -8,6 +8,9 @@ on:
   pull_request:
     types: [ready_for_review, labeled]
     names: [sdd:re-review]
+    # By default, gh-aw skips a pull request that isn't the top of its stack, even
+    # when the ones above it are merged or closed. Nothing here starts on a push.
+    max-stack: -1
   workflow_dispatch:
     inputs:
       item_number:
