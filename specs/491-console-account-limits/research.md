@@ -10,7 +10,8 @@ Read and tried in the installed Reflex 0.11.0 and MSAL 1.39.0, in the current co
 - **Rationale**: measured, an entry takes about 10.2 KB with the application and 1.6 KB without. For 10,000 that
   is about 100 MB or 16 MB of the 1 GiB of the container. MSAL needs only the flow data to finish.
 - The price is one more request for the tenant's public configuration at `login.microsoftonline.com`, which the
-  sign-in needs at this moment anyway. The limit of five seconds covers both.
+  sign-in needs at this moment anyway. The limit of five seconds covers both. A finished sign-in
+  holds one of the 4 places for such requests a little longer, and that limit stays as it is.
 - **Alternatives considered**: one application for everybody would collect the tokens of all people in its cache.
   Keeping the application works too, but uses six times the memory for something that anybody can start.
 

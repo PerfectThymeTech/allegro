@@ -111,7 +111,8 @@ A section "Remove a dataset, judge or simulated caller" in `docs/runbooks/evalua
 
 | What can go wrong | Answer |
 | --- | --- |
-| Somebody floods `/auth/login` to push out others | They need 10,000 within the time a person takes to sign in. At most 100 requests wait at once, and 4 talk to the sign-in service. The issue accepts the rest |
+| Somebody floods `/auth/login` to push out others | They need 10,000 within the time a person takes to sign in. At most 100 requests wait at once. The issue accepts the rest |
+| Many people start or finish a sign-in in the same second | At most 4 of them talk to the sign-in service, and the others are refused and can try again. This limit in `MsalCodeFlow` is as today and not part of this change |
 | A page is forgotten while its state exists, and another account takes it over | Three conditions, and the last one asks Reflex itself. A test keeps the state alive after the time has passed |
 | Reflex changes how it keeps states | A test uses Reflex's real state manager, so an update that changes this fails |
 | An account signs in again and again | It only ends its own sign-ins. Other accounts are never touched |
