@@ -877,9 +877,9 @@ executed writes (#170).
   with no conversation link. Review their removal on decommissioning. The list of recently ended
   conversations has **no expiry** either. It holds up to 100 ended turns of text conversations in
   tests, each with the conversation id, an order number made from its start time and the time until
-  which it counts, 22 seconds after its end. It has no content. An entry that no longer counts
-  leaves only when the runtime next changes its list of running tests, so the last ones can stay
-  until somebody tests again.
+  which it counts, 22 seconds after the runtime records its end. It has no content. An entry leaves
+  with the next write of this shared list after it stopped counting, or when the list has 100 entries
+  and a new one needs its place, so the last ones can stay until somebody tests again.
 - **Backups:** continuous backups can retain deleted data until the configured backup tier
   ages it out. TTL does not erase backups. Follow the [record runbook](runbooks/conversation-records.md)
   for restore checks, exceptional deletion and rollback.

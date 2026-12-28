@@ -357,8 +357,30 @@ def test_an_ended_read_shows_its_message_and_no_late_answer(
     asyncio.run(both())
     assert getattr(tab.state, message) and not tab.state.loading and not tab.state.more_loading
     assert len(tab.state.rows) == rows and tab.state.count == count
+    assert [event["outcome"] for event in tab.telemetry.events].count("failure") == 1
     tab.go(event)
     assert not getattr(tab.state, message) and tab.state.count == "60 conversations"
+
+
+def test_a_waiting_next_page_does_not_end_the_read_of_a_newer_tab(tab):
+    tab.records.items = [record(n) for n in range(60)]
+    newer = tab.beside("ada")
+
+    async def both():
+        places = Places(tab, "number")
+        older = await places.start(tab)
+        await tab.run(MORE)
+        assert tab.state.more_loading
+        latest = await places.start(newer)
+        places.finish.set()
+        await asyncio.gather(older, latest)
+
+    asyncio.run(both())
+    assert newer.state.count == "60 conversations" and not newer.state.count_failed
+    assert tab.state.count_failed and tab.state.more_failed and not tab.state.more_loading
+    assert tab.state.more and len(tab.records.of("list")) == 2
+    tab.go(MORE)
+    assert len(tab.state.rows) == 60 and not tab.state.more_failed
 
 
 def test_changed_filters_end_the_read_of_their_own_tab_without_a_message(tab):
@@ -405,7 +427,8 @@ def test_two_readers_of_a_new_revision_share_one_read(tab, leaves):
 
     async def both():
         first, second = [
-            asyncio.create_task(tab.services.page(*tab.session, query)) for _ in range(2)
+            asyncio.create_task(tab.services.page(*tab.session, query, conversations.Turn()))
+            for _ in range(2)
         ]
         await tab.reading.wait()
         if leaves:
@@ -533,7 +556,7 @@ def test_every_read_needs_the_editor_or_tester_role(tab):
         tab.sign_in(*roles)
         for read in (tab.services.page, tab.services.number):
             with pytest.raises(HTTPException) as refused:
-                asyncio.run(read(*tab.session, query))
+                asyncio.run(read(*tab.session, query, conversations.Turn()))
             assert refused.value.status_code == 403
         tab.go(LOAD)
         assert tab.state.failed and tab.state.rows == []

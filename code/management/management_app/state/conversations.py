@@ -278,6 +278,7 @@ class ConversationsServices:
     async def _measured[T](
         self,
         query: Query,
+        turn: Turn,
         read: Callable[[RecordClient], Awaitable[T]],
         rows: Callable[[T], int | None],
     ) -> T:
@@ -286,7 +287,10 @@ class ConversationsServices:
         try:
             if self.records is None:
                 raise RuntimeError("records_unavailable")
-            result = await read(self.records)
+            async with turn.reading():
+                answer = await read(self.records)
+            # A late answer of an ended read never gets here, so it counts as a failure.
+            result = answer
             return result
         finally:
             self.telemetry.conversations_read(
@@ -301,6 +305,7 @@ class ConversationsServices:
         sid: str,
         token: str,
         query: Query,
+        turn: Turn,
         *,
         cursor: str | None = None,
         first: int = 0,
@@ -328,16 +333,16 @@ class ConversationsServices:
                 answer["potentiallyIncomplete"],
             )
 
-        return await self._measured(query, read, lambda page: len(page.rows))
+        return await self._measured(query, turn, read, lambda page: len(page.rows))
 
-    async def number(self, sid: str, token: str, query: Query) -> Number:
+    async def number(self, sid: str, token: str, query: Query, turn: Turn) -> Number:
         self.authorize(sid, token)
 
         async def read(records: RecordClient) -> Number:
             answer = await records.aggregates({**query.period, **query.filters, "bucket": "hour"})
             return Number(answer["totals"]["total"], answer["potentiallyIncomplete"])
 
-        return await self._measured(query, read, lambda number: None)
+        return await self._measured(query, turn, read, lambda number: None)
 
     async def detail(self, sid: str, token: str, key: str) -> Detail:
         self.authorize(sid, token)
@@ -601,23 +606,28 @@ class ConversationsState(ConversationPanel, rx.State):
 
     async def _read_waiting(self) -> Any:
         """Read until nothing waits any more; returns the last read's event for the browser."""
-        event = None
+        event, turn = None, None
         try:
-            while True:
-                async with self:
-                    if self._loaded == self._wanted and not self.more_loading:
-                        self._reading = False
-                        return event
-                    newer = self._loaded != self._wanted
-                with ExitStack() as held:
-                    event = await (self._load_latest(held) if newer else self._load_next(held))
+            with ExitStack() as held:
+                while True:
+                    async with self:
+                        if self._loaded == self._wanted and not self.more_loading:
+                            self._reading = False
+                            return event
+                        newer = self._loaded != self._wanted
+                    if newer:
+                        event, turn = None, await self._load_latest(held)
+                    else:
+                        event, turn = await self._load_next(held, turn), None
         except BaseException:
             async with self:
                 self._reading = False
             raise
 
-    async def _load_latest(self, held: ExitStack) -> None:
-        """Read the rows, then the number, unless a newer load replaces this one."""
+    async def _load_latest(self, held: ExitStack) -> Turn | None:
+        """Read the rows, then the number, unless a newer load replaces this one.
+
+        Returns the turn for a next page that waited meanwhile."""
         async with self:
             wanted = self._loaded = self._wanted
             query = self._query = self._current_query()
@@ -628,44 +638,44 @@ class ConversationsState(ConversationPanel, rx.State):
             async with self:
                 services, sid, token = self._connection()
             turn = held.enter_context(services.turn(sid, token))
-            async with turn.reading():
-                page = await services.page(sid, token, query, first=first)
-                if not page.rows:
-                    recent = page
-                    if not everything:
-                        everywhere = Query.of(LONGEST_PERIOD, {})
-                        recent = await services.page(sid, token, everywhere, size=1)
-                    empty = "no_match" if recent.rows else "none"
+            page = await services.page(sid, token, query, turn, first=first)
+            if not page.rows:
+                recent = page
+                if not everything:
+                    everywhere = Query.of(LONGEST_PERIOD, {})
+                    recent = await services.page(sid, token, everywhere, turn, size=1)
+                empty = "no_match" if recent.rows else "none"
         except Exception:
             page = None
         async with self:
             if wanted != self._wanted:
-                return
+                return None
             self.loading = False
             if page is None:
                 self.failed = True
-                return
+                return None
             self._add(page)
             self._keep_selection()
             self.empty = empty
         try:
             async with self:
                 services, sid, token = self._connection()
-            async with turn.reading():
-                number = await services.number(sid, token, query)
+            number = await services.number(sid, token, query, turn)
         except Exception:
             number = None
         async with self:
             if wanted != self._wanted:
-                return
+                return None
             if number is None:
                 self.count_failed = True
             else:
                 self._total = number.total
                 self.incomplete = self.incomplete or number.incomplete
             self._show_count()
+        return turn
 
-    async def _load_next(self, held: ExitStack) -> Any:
+    async def _load_next(self, held: ExitStack, turn: Turn | None) -> Any:
+        """Read the next rows. A page that waited for a load goes on in its turn, even if over."""
         async with self:
             query, cursor, wanted = self._query, self._cursor, self._wanted
             first = self._next_key
@@ -674,9 +684,9 @@ class ConversationsState(ConversationPanel, rx.State):
                 services, sid, token = self._connection()
             if query is None:
                 raise RuntimeError("conversations_unavailable")
-            turn = held.enter_context(services.turn(sid, token))
-            async with turn.reading():
-                page = await services.page(sid, token, query, cursor=cursor, first=first)
+            if turn is None:
+                turn = held.enter_context(services.turn(sid, token))
+            page = await services.page(sid, token, query, turn, cursor=cursor, first=first)
         except Exception:
             page = None
         async with self:
