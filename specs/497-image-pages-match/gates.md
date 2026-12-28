@@ -1,7 +1,7 @@
 ---
 feature: 497-image-pages-match
 issue: 497
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 0
 plan: done
@@ -9,8 +9,8 @@ tasks: done
 analyze: passed
 analyze_passes: 2
 accepted_risks: 0
-approval: pending
-approved_by:
+approval: approved
+approved_by: marvinbuss
 implement: pending
 converge: pending
 converge_passes: 0
@@ -55,3 +55,5 @@ as a person's answer or approval.
 - 2026-12-28 — tasks updated after analyze pass 1
 - 2026-12-28 — analyze passed after 2 pass(es), the second on d5f6d719 without findings; waiting for approval
 - 2026-12-28 — approval requested as Q4 for the design at d5f6d719
+- 2026-12-28 — approved for implementation in https://github.com/PerfectThymeTech/allegro/pull/498#issuecomment-8157433788 (Q4: A) at d5f6d719: spec, plan and tasks, including agent decisions Q1 to Q3. Decided by Copilot in the maintainer's local Allegro Project under the standing instruction https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685, posted from the account of marvinbuss; not a personal decision of his. No merge approval
+- 2026-12-28 — scope reassessed before T001: issue 497, FR-001 of issue 295 and the design at d5f6d719 are unchanged; main has no new commits; the diff holds only this feature directory
