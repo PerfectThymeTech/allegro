@@ -42,4 +42,4 @@ as a person's answer or approval.
 
 ## History
 
-- 2026-12-28 — scope: issue 326 names contract conversation.md L50-L54 of feature 002 indirectly; it says to reject backward time, so intent and security stay unknown until Q1 and Q2 are answered. Probe on e0fccfc reproduced the CI failure with a 500 ms backward step
+- 2026-12-28 — scope: compared issue 326 with contract conversation.md L50-L54 of feature 002, which the issue doesn't mention: it says to reject backward time, so intent and security stay unknown until Q1 is answered. Probe on e0fccfc reproduced the CI failure with a 500 ms backward step

@@ -40,7 +40,7 @@ and 1500 ms on the runtime. The allowed clock skew was one second.
     "interface": {"value": "no", "fact": "Messages, fields, close codes, close reasons and settings stay as documented."},
     "data": {"value": "no", "fact": "No stored field or format changes."},
     "access": {"value": "no", "fact": "Sign-in, roles and single use of tickets stay as they are."},
-    "security": {"value": "unknown", "fact": "A clock check that guards ticket and admission time limits would become more tolerant; Q1 and Q2 decide whether and where."},
+    "security": {"value": "unknown", "fact": "A clock check that guards ticket and admission time limits would become more tolerant; clarify question Q1 decides whether and where."},
     "privacy": {"value": "no", "fact": "No caller or tester content is newly kept, sent or logged."},
     "breaking": {"value": "no", "fact": "Clients see the same messages; only sessions refused or ended today would go on."},
     "destructive": {"value": "no", "fact": "Nothing is deleted or overwritten."},
@@ -112,8 +112,8 @@ test output.
 ### Functional Requirements
 
 - **FR-001**: A backward step of the system clock within the allowed skew MUST
-  NOT refuse or end a test session. *Subject to Q1; Q2 decides which checks this
-  covers.*
+  NOT refuse or end a test session. *Q1 decides whether this applies, and to
+  which checks.*
 - **FR-002**: A backward step larger than the allowed skew MUST be refused, and
   so MUST any backward step of the clock that measures elapsed time.
 - **FR-003**: Tolerating a step MUST NOT extend the validity of a ticket, the
@@ -121,7 +121,7 @@ test output.
   configured value.
 - **FR-004**: When the connection is refused in an end-to-end test, the test
   output MUST name the close code and reason.
-- **FR-005**: What the browser receives for a refusal MUST stay as it is. *Q3
+- **FR-005**: What the browser receives for a refusal MUST stay as it is. *Q2
   asks whether the server also records that the clock was the cause.*
 
 ## Success Criteria

@@ -31,6 +31,6 @@
 
 ## Notes
 
-- The open items wait for the answers to Q1, Q2 and Q3 in
+- The open items wait for the answers to Q1 and Q2 in
   [questions.md](../questions.md).
 - Close codes and reasons are observable results, not implementation details.
