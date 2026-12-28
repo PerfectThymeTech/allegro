@@ -15,6 +15,7 @@ from management_app.components.run_view import (
     failure_list,
     follow_run,
     judge_list,
+    refusal,
     unread_notice,
     verdict_chip,
 )
@@ -29,26 +30,6 @@ _ROW = {
     "align_items": "center",
     "gap": f"{var('v-10')} {var('sp-10')}",
 }
-
-
-def _refusal() -> rx.Component:
-    """Why the last start or cancel was refused and, for the owner, what is wrong in the draft."""
-    refused = cast(Any, QualityState.run_refused)
-    problems = cast(Any, QualityState.problems)
-    return cast(
-        rx.Component,
-        rx.el.div(
-            rx.cond(refused, inline_notice("danger", refused)),
-            rx.cond(
-                problems.length() > 0,
-                rx.el.ul(
-                    rx.foreach(problems, lambda text: rx.el.li(text.to(str))),
-                    aria_label="Problems of the draft",
-                ),
-            ),
-            role="alert",
-        ),
-    )
 
 
 def _numbers(shown: Any) -> rx.Component:
@@ -126,7 +107,7 @@ def _banner() -> rx.Component:
                     ),
                     _numbers(shown),
                     _run_button(),
-                    rx.cond(~QualityState.asks_to_start, _refusal()),
+                    rx.cond(~QualityState.asks_to_start, refusal(QualityState)),
                     unread_notice(QualityState, QualityState.unread),
                     follow_run(QualityState),
                     style=STACK,
@@ -218,7 +199,7 @@ def _start_question() -> rx.Component:
                         style=NOTE,
                     ),
                     rx.cond(off, inline_notice("warning", off)),
-                    _refusal(),
+                    refusal(QualityState),
                     rx.el.div(
                         rx.alert_dialog.cancel(rx.button("Not now", variant="soft")),
                         button(

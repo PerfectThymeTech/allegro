@@ -15,6 +15,7 @@ from management_app.components.datasets_coverage import coverage_card
 from management_app.components.datasets_import import import_button, import_dialog
 from management_app.components.display import card, facts, page_header, section_label
 from management_app.components.frame import page_content
+from management_app.components.single_run import case_row, single_run_dialog
 from management_app.components.states import empty_state, inline_notice
 from management_app.components.table import TableColumn, TableRow, data_table
 from management_app.components.time_display import time_display, zone_name
@@ -278,7 +279,7 @@ def _loaded_details() -> rx.Component:
             ),
             rx.cond(
                 cases.length() > 0,
-                rx.foreach(cases, _case),
+                rx.foreach(cases, lambda case, index: case_row(case, index, _case(case, index))),
                 rx.el.p("This dataset has no cases yet.", margin="0"),
             ),
             style=CLIP_STYLE,
@@ -566,6 +567,7 @@ def datasets_content() -> rx.Component:
                 ],
             ),
             _dialogs(),
+            single_run_dialog(),
             rx.cond(
                 DatasetsState.dialog == "",
                 rx.el.div(_notice(), style={"&:not(:empty)": {"margin_bottom": var("v-14")}}),

@@ -10,7 +10,15 @@ from collections.abc import Sequence
 from datetime import timedelta
 from typing import Annotated, Any, Final, Literal, Self
 
-from pydantic import AwareDatetime, ConfigDict, Field, StringConstraints, model_validator
+from pydantic import (
+    AliasChoices,
+    AwareDatetime,
+    ConfigDict,
+    Field,
+    StringConstraints,
+    field_validator,
+    model_validator,
+)
 from pydantic.alias_generators import to_camel
 
 from management_app.models.capabilities import ConfigurationModel, Identifier
@@ -19,6 +27,8 @@ RunState = Literal["waiting", "active", "finished", "cancelled", "stopped"]
 RunReason = Literal["revision_changed", "no_item_started", "copy_expired"]
 ItemState = Literal["waiting", "running", "finished", "failed", "cancelled"]
 ItemReason = Literal["refused", "conversation_broke", "time_limit", "interrupted", "not_stored"]
+# The page that a run belongs to. Only Quality runs count for the gate.
+RunPurpose = Literal["quality", "single"]
 TryReason = ItemReason | Literal["caller_failed"]
 CallerEnding = Literal["goal_reached", "gave_up", "turn_limit", "minute_limit", "ended_by_agents"]
 
@@ -174,12 +184,26 @@ class Run(RunDetails):
     judges: list[JudgeRef] | None = Field(
         default=None, min_length=1, max_length=50, exclude_if=lambda value: value is None
     )
-    # Started on the Quality page.
-    quality: Literal[True] | None = Field(default=None, exclude_if=lambda value: value is None)
+    # `quality` for everything on the Quality page, `single` for one case of a dataset. Older
+    # Quality runs were stored with `quality: true` instead.
+    purpose: RunPurpose | None = Field(
+        default=None,
+        validation_alias=AliasChoices("purpose", "quality"),
+        exclude_if=lambda value: value is None,
+    )
     # Only its starter reads a run on a draft. `revision_id` is the ID of the copy then.
     draft: RunDraft | None = Field(default=None, exclude_if=lambda value: value is None)
     # Every result exists.
     judged_at: AwareDatetime | None = Field(default=None, exclude_if=lambda value: value is None)
+
+    @field_validator("purpose", mode="before")
+    @classmethod
+    def read_old_mark(cls, stored: Any) -> Any:
+        return "quality" if stored is True else stored
+
+    @property
+    def quality(self) -> bool:
+        return self.purpose == "quality"
 
     @model_validator(mode="after")
     def check_stored(self) -> Self:
@@ -204,9 +228,13 @@ class Run(RunDetails):
         if not self.datasets and self.callers is None:
             raise ValueError("invalid_run_parts")
         if (self.draft is not None) != bool(COPY_ID.fullmatch(self.revision_id)) or (
-            self.draft is not None and not self.quality
+            self.draft is not None and self.purpose is None
         ):
             raise ValueError("invalid_run_draft")
+        if self.purpose == "single" and (
+            len(self.items) != 1 or len(self.datasets) != 1 or self.callers is not None
+        ):
+            raise ValueError("invalid_single_run")
         callers = {(caller.id, caller.version) for caller in self.callers or []}
         for item in self.items:
             if isinstance(item, CallerItem):
