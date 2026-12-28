@@ -7,7 +7,7 @@ clarify_rounds: 1
 plan: done
 tasks: done
 analyze: in-progress
-analyze_passes: 3
+analyze_passes: 4
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -79,3 +79,6 @@ as a person's answer or approval.
 - 2026-12-28 — analyze pass 3 at a6e61b0, with a second read-only review: the six fixes of pass 2 hold; 1 new finding, I4 MEDIUM, a consequence of the extra second of Q17 for one existing test and the order of the tasks
 - 2026-12-28 — agent decision Q18 (I4, MEDIUM): T001 instead of T002 brings the extra second, and names what the test of the exact deadline expects on the new partition — the shared test would fail otherwise
 - 2026-12-28 — tasks updated: still five, same order; Q18 added
+- 2026-12-28 — analyze pass 4 at 80dde97, with a third read-only review: I4 is fixed; 1 new finding, I5 MEDIUM, of the same kind in other tests. All draft tests that depend on a lifetime were then searched: three change what they expect, no other
+- 2026-12-28 — agent decision Q19 (I5, MEDIUM): T001 and T002 name all three existing tests whose expectation changes with the lifetime, and the scan through the memory counts as a part that only the test host has — FR-006 changes the rule, and two of the tests weren't named
+- 2026-12-28 — tasks updated: still five, same order; Q19 added
