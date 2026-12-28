@@ -6,8 +6,8 @@ clarify: passed
 clarify_rounds: 1
 plan: done
 tasks: done
-analyze: pending
-analyze_passes: 0
+analyze: in-progress
+analyze_passes: 1
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -53,3 +53,10 @@ as a person's answer or approval.
 - 2026-12-28 — plan created or updated
 - 2026-12-28 — agent decision Q4 (clarify): the failed-recording choice above is numbered Q4 in the spec's Clarifications
 - 2026-12-28 — tasks created or updated
+- 2026-12-28 — analyze pass 1: 0 CRITICAL, 0 HIGH, 3 MEDIUM, 2 LOW; all settled as agent decisions Q5 to Q9
+- 2026-12-28 — agent decision Q5 (F1, MEDIUM): only 429, server errors and no connection say that a recording can't be loaded, every other answer counts like a 404 — where recording is off, the addresses don't exist and nothing may show
+- 2026-12-28 — agent decision Q6 (F2, MEDIUM): no extra sentence after the end, and the status line stands outside the two tabs — the line must show the notice about recording again before the next session, and a hidden tab announces nothing
+- 2026-12-28 — agent decision Q7 (F3, MEDIUM): the browser test also covers recording off and a new session that stops the player — FR-009 and FR-014 had no planned test
+- 2026-12-28 — agent decision Q8 (F4, LOW): T003 isn't marked as parallel — it edits docs/security.md like T001
+- 2026-12-28 — agent decision Q9 (F5, LOW): the tasks name FR-015, FR-016 and the two remembered fields — so each requirement has a task
+- 2026-12-28 — plan and tasks updated from pass 1

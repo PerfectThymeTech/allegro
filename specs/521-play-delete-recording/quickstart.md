@@ -24,6 +24,9 @@ The new browser test answers for the recordings API with the same codes and fiel
 | Twelve remembered, then a reload | ten entries; no request before the tab opens |
 | Second tester, same browser | nothing of the first tester |
 | 404 or 503 for an earlier one | not shown; one line with **Try again** |
+| Recording is off: nothing remembered, or a page instead of JSON | nothing of this shows |
+| Recording is off, a remembered one still exists | it can be played and deleted |
+| A second player or a new session starts | the first player stops |
 
 The test also checks both themes at 320 px, the focus after the question and
 accessibility. Its clock is simulated, so no test waits a minute.

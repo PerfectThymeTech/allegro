@@ -36,7 +36,7 @@ Layout: The part stands at the top of the Session tab, above the facts of the se
 
 Reading order: The recording of the ended session, then "Earlier recordings", newest first, then the facts of the session.
 
-Accessible use: The player is the browser's own audio control, so the keyboard and screen readers work without extra code. Its name holds the date and time of the recording. A status line announces waiting, ready, not found and deleted without moving the focus. The question is a native dialog: Escape and **Cancel** return the focus to **Delete**, and after deleting it goes to the heading of the part, or to the tab if the part is gone.
+Accessible use: The player is the browser's own audio control, so the keyboard and screen readers work without extra code. Its name holds the date and time of the recording. A status line announces waiting, ready, not found and deleted without moving the focus. It stands outside the two tabs, only for screen readers, because a hidden tab announces nothing. The question is a native dialog: Escape and **Cancel** return the focus to **Delete**, and after deleting it goes to the heading of the part, or to the tab if the part is gone.
 
 Paths are below `code/management/management_app/` unless they start with `code/` or `docs/`.
 
@@ -48,7 +48,8 @@ Paths are below `code/management/management_app/` unless they start with `code/`
 2. **What the page says (FR-008)**, `components/live_audio_js.py` and `lab_audio_js.py`:
    the shared engine asks a small method for the text of an accepted recording. Its
    default is today's sentence, so the old Test page doesn't change. Test Lab says
-   "Recording is on" and, after the end, "Recording has ended. See the Session tab."
+   "Recording is on". After the end the line shows the notice about recording again, as
+   today, so the tester reads it before the next session asks for the microphone.
 3. **The new part**, `components/lab_recordings.py`: one component with its browser
    code and a small store in the page's module, like the session store in
    `components/frame.py`. The engine tells the store when a recording starts with its
@@ -63,8 +64,10 @@ Paths are below `code/management/management_app/` unless they start with `code/`
      aren't shown yet. A 404 shows nothing.
    - Length 0: "The recording couldn't be stored." for the ended session, nothing for an
      earlier one. Any state except `complete`: the player and "This recording is incomplete."
-   - Any other answer: "The recording can't be loaded right now." and **Try again**.
-     For earlier ones, this is one line for all of them.
+   - 429, a server error or no connection: "The recording can't be loaded right now." and
+     **Try again**. For earlier ones, this is one line for all of them.
+   - Every other answer counts like a 404. Where recording is off, the addresses don't
+     exist, and the answer may be a page instead of JSON. So nothing shows there (FR-009).
 5. **Play (FR-001, FR-014)**: an `audio` element with controls, `preload="none"` and
    no download entry, on `GET …/audio`. The length stands next to it as text, because the
    element knows it only after the start. Starting one pauses the others, and a

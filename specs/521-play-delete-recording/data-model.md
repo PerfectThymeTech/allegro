@@ -4,7 +4,7 @@ Nothing changes on the server. The browser stores one new entry in `localStorage
 
 - **Key**: `caller-lab-recordings:<origin>:<actor_ref>`. `actor_ref` is the opaque user
   reference of the session, used the same way by Agent Studio.
-- **Value**: a list with at most ten entries, newest first. Each has `id` (`t_` and 32
+- **Value**: a list with at most ten entries, newest first. Each is a `Remembered recording` with `id` (`t_` and 32
   hexadecimal digits) and `at` (start of the session as the browser saw it, in
   milliseconds). Nothing else.
 
