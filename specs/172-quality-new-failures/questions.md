@@ -2,10 +2,12 @@
 feature: 172-quality-new-failures
 gate: analyze
 round: 2
-status: open
+status: answered
 ---
 
 # Implementation approval
+
+**Q7: A**, in [this comment](https://github.com/PerfectThymeTech/allegro/pull/475#issuecomment-8137753992). Copilot decided it under the maintainer's [standing instruction](https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685). It isn't a personal decision of the maintainer, and it doesn't cover merging or switching anything on.
 
 The analysis took two passes, and the last one found nothing left to fix. Answer in one pull request
 comment, for example `@copilot Q7: A`. The answered first round is in
