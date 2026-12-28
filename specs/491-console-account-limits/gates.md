@@ -2,9 +2,9 @@
 feature: 491-console-account-limits
 issue: 491
 awaiting: agent
-clarify: in-progress
+clarify: passed
 clarify_rounds: 1
-plan: pending
+plan: done
 tasks: pending
 analyze: pending
 analyze_passes: 0
@@ -47,3 +47,8 @@ as a person's answer or approval.
 - 2026-12-28 — resumed for the answer to P491-C1; issue 491 (text unchanged, no comments), the standing instruction in issue 176, spec, ledger and diff to main compared: scope unchanged, no code yet, answer verified against comment 8156438796 and reconciled with decisions.py
 - 2026-12-28 — clarify round 1: 1 answered, 0 deferred; Q1 A (https://github.com/PerfectThymeTech/allegro/pull/493#issuecomment-8156438796), decided by Copilot under the standing instruction (https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685), posted from the account of marvinbuss, not a personal decision of the maintainer
 - 2026-12-28 — agent decision Q2 (FR-010): the oldest sign-in is the one that was finished first, even if it is still in use — it is the plain meaning of the answer and needs no record of use
+- 2026-12-28 — assumption about runs corrected during the rescan: they keep answers, conversations and reasons that can repeat content of a removed item; FR-009 already asks the runbook to name them
+- 2026-12-28 — agent decision Q3 (FR-003, FR-004): the console forgets closed pages when the next page connects, once they had no connection for the time Reflex keeps a state and Reflex no longer has their state — no timer is needed, and work in the background can renew a state after the page was closed
+- 2026-12-28 — agent decision Q4 (FR-001, FR-007): an unfinished sign-in keeps only the data of its flow and builds the sign-in client again when it is finished — measured about 16 MB instead of 100 MB for 10,000 entries, for one more request to the same sign-in service per finished sign-in
+- 2026-12-28 — clarify passed after 1 round(s); fresh scan found no remaining questions
+- 2026-12-28 — plan created or updated
