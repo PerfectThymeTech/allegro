@@ -1328,14 +1328,16 @@ def test_caller_speech_or_a_delegation_first_skips_the_greeting(endpoint, first)
     assert len(greeting_events(endpoint)) == 1
 
 
-@pytest.mark.parametrize("greeting", ["ends_in_time", "outlasts_the_budget", "not_sent", "spoken"])
+@pytest.mark.parametrize(
+    "greeting", ["ends_in_time", "outlasts_the_budget", "not_sent", "not_confirmed", "spoken"]
+)
 def test_a_request_during_the_greeting_waits_for_its_place(endpoint, monkeypatch, greeting):
     from caller_runtime.adapters.foundry_text import FoundryTextAdapter
     from caller_runtime.services import conversation, wait_feedback
 
     answer = "Synthetic shared streamed reply"
     held = greeting in {"ends_in_time", "outlasts_the_budget"}
-    unsent = []
+    unsent, confirm = [], asyncio.Event()
     if held:
         hold_greeting(endpoint, "Welcome")
     else:
@@ -1358,6 +1360,28 @@ def test_a_request_during_the_greeting_waits_for_its_place(endpoint, monkeypatch
                 adapter.credential = credential
 
         monkeypatch.setattr(FoundryTextAdapter, "greeting", without_a_token)
+    if greeting == "not_confirmed":
+        greet = FoundryTextAdapter.greeting
+        repository = endpoint.runtime.admission.repository
+        read, replace = repository.read, repository.replace
+
+        async def write(*args, **kwargs):
+            written = await replace(*args, **kwargs)
+            unsent.append(asyncio.current_task())
+            monkeypatch.setattr(repository, "replace", replace)
+            return written
+
+        async def held_read(**kwargs):
+            if asyncio.current_task() in unsent:
+                await confirm.wait()
+            return await read(**kwargs)
+
+        async def not_confirmed(adapter, *args, **kwargs):
+            monkeypatch.setattr(repository, "replace", write)
+            monkeypatch.setattr(repository, "read", held_read)
+            return await greet(adapter, *args, **kwargs)
+
+        monkeypatch.setattr(FoundryTextAdapter, "greeting", not_confirmed)
     endpoint.controls["clarity"] = True
     with endpoint.connect() as socket:
         socket.send_json(endpoint.message(1))
@@ -1421,6 +1445,9 @@ def test_a_request_during_the_greeting_waits_for_its_place(endpoint, monkeypatch
             ]
 
         heard = ask(1)
+        if greeting == "not_confirmed":
+            wait_for(lambda: greeting_events(endpoint))
+            endpoint.client.portal.call(confirm.set)
         wait_for(heard)
         if greeting == "ends_in_time":
             assert heard()[0] in wait_feedback.REMARK_CUES
@@ -1446,5 +1473,5 @@ def test_a_request_during_the_greeting_waits_for_its_place(endpoint, monkeypatch
             assert heard() == [answer]
         assert failures() == (["work_deadline_exceeded"] if "outlasts" in greeting else [])
         assert bool(general_commentary(provider)) is (greeting == "spoken")
-        assert bool(endpoint.controls.get("greeting_requests")) is (greeting != "not_sent")
+        assert bool(endpoint.controls.get("greeting_requests")) is (not unsent)
         stop(socket, ready)
