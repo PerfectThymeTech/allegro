@@ -2,7 +2,7 @@
 feature: 385-unsaved-change-question
 gate: analyze
 round: 2
-status: open
+status: answered
 ---
 
 # Implementation approval
@@ -34,6 +34,8 @@ Approval doesn't authorize a merge.
 | --- | --- |
 | A | Approve: comment `@copilot Q5: A` on the pull request. |
 | B | Request changes: comment `@copilot Q5: B` and describe them, or name the agent decision to overturn. |
+
+**Answer:** A, approved at `6031ffe9` in [the reply on pull request #477](https://github.com/PerfectThymeTech/allegro/pull/477#issuecomment-8144976166), including the agent decisions. Decided by Copilot under the [standing instruction](https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685) and posted from the account of @marvinbuss, as principle XI allows since version 8.1.0. It is not a personal decision of @marvinbuss. Merging is not covered.
 
 The first round, C385-1 with Q1 to Q3, is answered: see
 [its questions and answers](https://github.com/PerfectThymeTech/allegro/blob/6031ffe9c9a50c0ec8ff591754a6476e86b6c685/specs/385-unsaved-change-question/questions.md).

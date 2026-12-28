@@ -1,7 +1,7 @@
 ---
 feature: 385-unsaved-change-question
 issue: 385
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 1
 plan: done
@@ -9,9 +9,9 @@ tasks: done
 analyze: passed
 analyze_passes: 1
 accepted_risks: 0
-approval: pending
-approved_by:
-implement: pending
+approval: approved
+approved_by: marvinbuss
+implement: in-progress
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -52,3 +52,5 @@ as a person's answer or approval.
 - 2026-12-28 — tasks created: T001 failing test, T002 fix, T003 verification
 - 2026-12-28 — merged main (#474 changed the shared leave question); trial repeated on the merged code and discarded: 23 browser tests of Judges, callers and the new regression order pass, 144 unit tests pass in their own process; scope compared, unchanged
 - 2026-12-28 — analyze passed after 1 pass(es) at 6031ffe9: no findings, FR-001 to FR-005, SC-001 and SC-002 each have a task; waiting for approval (Q5)
+- 2026-12-28 — approved for implementation at 6031ffe9 (Q5 A): spec, plan and T001 to T003, with the agent decisions on the visual result and Q4. Decided by Copilot under the standing instruction (https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685), posted from the account of marvinbuss in https://github.com/PerfectThymeTech/allegro/pull/477#issuecomment-8144976166; not a personal decision of his. No merge
+- 2026-12-28 — merged main at cb6e92b (#475, the Quality page; no file of this design). Scope compared with issue 385, the approved design and the full diff: unchanged, no gate reopens
