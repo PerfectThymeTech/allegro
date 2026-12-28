@@ -30,7 +30,7 @@ Results go into the ledger history (`gates.py log`), never into this file.
 
 **Goal**: The operator can remove one item and prove it. **Independent test**: follow the section on paper, as in [quickstart.md](quickstart.md).
 
-- [ ] T003 [US4] Add the section "Remove a dataset, judge or simulated caller" to `docs/runbooks/evaluation.md` next to "Audio clips", with the six parts of the plan's section "Runbook" and the table "Where the content of an item is" of [data-model.md](data-model.md).
+- [X] T003 [US4] Add the section "Remove a dataset, judge or simulated caller" to `docs/runbooks/evaluation.md` next to "Audio clips", with the six parts of the plan's section "Runbook" and the table "Where the content of an item is" of [data-model.md](data-model.md).
   - Compare each container, partition, field and ID with `code/management/management_app/adapters/evaluation_store.py`, and the times with the code and the Terraform that set them, after #482 is merged.
   - Check: both ways through the section in [quickstart.md](quickstart.md) end with an empty result. Then `uv run --project code/tools --locked python code/tools/scripts/ci.py check` and `ci.py test` (`docs/testing.md`) pass from the repository root.
 
