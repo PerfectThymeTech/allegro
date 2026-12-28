@@ -24,7 +24,7 @@ ledger, not here.
 
 **Independent test**: The five requests run 0.3 seconds longer after their release.
 
-- [ ] T003 [US2] Correct `test_slow_welcome_agent_cancels_every_voice_greeting_and_keeps_sessions_listening` in `code/backend/tests/load/test_greeting_capacity.py` (FR-004, SC-002)
+- [X] T003 [US2] Correct `test_slow_welcome_agent_cancels_every_voice_greeting_and_keeps_sessions_listening` in `code/backend/tests/load/test_greeting_capacity.py` (FR-004, SC-002)
   Hold the requests with `hold_greeting`. Replace the release and the fixed 0.2 seconds with `finish_greeting` for each of the five calls. Keep every existing check in its place.
   Check: first with only `hold_greeting` in place, the test fails with `'pending' == 'complete'`, as in the merge queue. After the change, `uv run --project code/backend --locked python -m pytest code/backend/tests/load/test_greeting_capacity.py -q` passes. With one request that is never settled (a temporary change, not committed), the test fails. Then `uv run --project code/tools --locked python code/tools/scripts/ci.py check` passes.
 
