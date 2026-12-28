@@ -1,5 +1,6 @@
 """The Console v2 Conversations page in a real browser, over synthetic records."""
 
+import json
 import re
 
 import pytest
@@ -68,6 +69,7 @@ def test_a_tester_looks_back_and_recovers_from_failed_reads(browser: Browser, ho
     try:
         expect(page.get_by_text("60 conversations", exact=True)).to_be_visible()
         expect(rows(page)).to_have_count(50)
+        expect(page.get_by_role("button", name="Export events")).to_have_count(0)
         privacy = page.get_by_text(
             "Production transcripts are not stored. "
             "Test transcripts stay with their owner for 30 days."
@@ -344,5 +346,85 @@ def test_an_editor_reads_a_timeline_and_copies_the_id_with_the_keyboard(
         page.get_by_role("textbox", name="Search agent, tool or id").fill(copied)
         expect(rows(page)).to_have_count(1)
         expect(rows(page)).to_contain_text("Tool timeout")
+    finally:
+        context.close()
+
+
+@pytest.mark.parametrize("theme", ["light", "dark"])
+def test_an_editor_exports_whole_files_with_the_keyboard(browser: Browser, host, theme):
+    context, page = signed_in(browser, host, target=PATH)
+    saved = []
+    page.on("download", lambda download: saved.append(download))
+    export = page.get_by_role("button", name="Export events", exact=True)
+    alert = page.get_by_role("alert")
+    try:
+        page.emulate_media(color_scheme=theme)
+        expect_theme(page, theme)
+        page.set_viewport_size({"width": 320, "height": 800})
+        tab_to(page, export)
+        with page.expect_download() as download:
+            page.keyboard.press("Enter")
+        expect(page.get_by_text("Export ready: 60 conversations", exact=True)).to_be_visible()
+        expect(export).to_be_focused()
+        assert re.fullmatch(
+            r"allegro-conversations-\d{8}T\d{6}Z\.jsonl", download.value.suggested_filename
+        )
+        head, *lines = download.value.path().read_text(encoding="utf-8").splitlines()
+        assert json.loads(head)["count"] == len(lines) == 60
+
+        choose(page, "Time", "Last 30 days")
+        expect(page.get_by_text("1,001 conversations", exact=True)).to_be_visible()
+        export.press("Enter")
+        expect(alert).to_contain_text("Exports hold at most 1,000 conversations.")
+        check_axe(page)
+        choose(page, "Channel", "Text")
+        expect(page.get_by_text("1 conversation", exact=True)).to_be_visible()
+        expect(alert).to_have_count(0)
+
+        fixture_call(host, "/_test/fault", path="conversations", fail=True)
+        export.press("Enter")
+        expect(alert).to_contain_text("Export failed")
+        check_axe(page)
+        assert page.evaluate("document.documentElement.scrollWidth") <= 320
+        fixture_call(host, "/_test/fault", path="conversations")
+        tab_to(page, alert.get_by_role("button", name="Retry", exact=True), limit=1)
+        with page.expect_download():
+            page.keyboard.press("Enter")
+        expect(export).to_be_focused()
+        expect(alert).to_have_count(0)
+        expect(page.get_by_text("Export ready: 1 conversation", exact=True)).to_be_visible()
+        assert len(saved) == 2
+
+        choose(page, "Outcome", "Resolved")
+        expect(page.get_by_text("0 conversations", exact=True)).to_be_visible()
+        expect(export).to_be_disabled()
+        search = page.get_by_role("textbox", name="Search agent, tool or id")
+        search.fill("0" * 32)
+        expect(rows(page)).to_have_count(1)
+        expect(export).to_be_disabled()
+    finally:
+        context.close()
+
+
+def test_leaving_the_page_ends_an_export_without_a_file(browser: Browser, host):
+    context, page = signed_in(browser, host, target=PATH)
+    saved = []
+    page.on("download", lambda download: saved.append(download))
+    export = page.get_by_role("button", name="Export events", exact=True)
+    try:
+        expect(export).to_be_enabled()
+        fixture_call(host, "/_test/fault", path="conversations", delay=3)
+        export.press("Enter")
+        expect(export).to_have_attribute("aria-busy", "true")
+        page.get_by_role("link", name="Releases", exact=True).press("Enter")
+        expect(page.get_by_role("heading", name="Releases", exact=True)).to_be_visible()
+        fixture_call(host, "/_test/fault", path="conversations")
+        page.get_by_role("link", name="Conversations", exact=True).press("Enter")
+        expect(export).to_be_enabled()
+        # A server runs one export at a time, so this one starts after the first has ended.
+        with page.expect_download():
+            export.press("Enter")
+        expect(page.get_by_text("Export ready: 60 conversations", exact=True)).to_be_visible()
+        assert len(saved) == 1
     finally:
         context.close()

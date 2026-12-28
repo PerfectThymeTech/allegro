@@ -50,7 +50,7 @@ and no failure or missing role gives a file.
   new cases fail before the change. `uv run --project code/tools --no-sync python -m pytest -q
   code/tools/tests/test_application_settings_contract.py` from the repository root still
   proves that records are off in every environment.
-- [ ] T003 [US1] Place **Export events** and the message line in
+- [X] T003 [US1] Place **Export events** and the message line in
   `management_app/pages/conversations.py`, for editors only (FR-001, FR-002, FR-006, FR-009,
   FR-011, US3), and connect the export in `tests/editor_app.py`. Describe the export, its
   limits, large files on a slow connection and what happens to the file afterwards in

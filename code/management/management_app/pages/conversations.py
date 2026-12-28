@@ -5,6 +5,7 @@ from typing import Any, cast
 import reflex as rx
 
 from management_app.components.audible_column import AUDIBLE, audible
+from management_app.components.control_toast import toast_region
 from management_app.components.controls import button, chip
 from management_app.components.conversation_panel import conversation_panel
 from management_app.components.display import card, page_header
@@ -18,6 +19,7 @@ from management_app.components.states import (
 )
 from management_app.components.table import TableColumn, TableRow, data_table
 from management_app.components.time_display import time_display, zone_name
+from management_app.state.conversation_export import FAILED, ConversationExportState
 from management_app.state.conversations import (
     ALL,
     MORE,
@@ -38,6 +40,7 @@ COLUMNS = (
     TableColumn("Path"),
     TableColumn("Outcome"),
 )
+EXPORT = "conversations-export"
 _RETRY = [rx.set_focus(TABLE), ConversationsState.load, ConversationsState.load_options]
 
 
@@ -389,6 +392,46 @@ def _table() -> rx.Component:
     )
 
 
+def _export() -> rx.Component:
+    return cast(
+        rx.Component,
+        rx.cond(
+            ConversationExportState.export_offered,
+            button(
+                "Export events",
+                icon="i-dataset",
+                on_click=cast(Any, ConversationExportState.export),
+                disabled=cast(Any, ConversationsState.loading)
+                | (cast(Any, ConversationsState.rows).length() == 0)
+                | cast(Any, ConversationsState.by_id),
+                busy=cast(rx.Var[bool], ConversationExportState.exporting),
+                element_id=EXPORT,
+            ),
+        ),
+    )
+
+
+def _export_problem() -> rx.Component:
+    """Why there is no file, until the next export or other filters."""
+    problem = cast(rx.Var[str], ConversationExportState.export_problem)
+    return cast(
+        rx.Component,
+        rx.cond(
+            problem != "",
+            rx.el.div(
+                rx.cond(
+                    problem == FAILED,
+                    error_state(
+                        problem, on_retry=[rx.set_focus(EXPORT), ConversationExportState.export]
+                    ),
+                    rx.el.div(inline_notice("warning", problem), role="alert"),
+                ),
+                margin_bottom=var("v-12"),
+            ),
+        ),
+    )
+
+
 @rx.memo
 def conversations_content() -> rx.Component:
     """Start the reads when the access gate mounts the page, not on route load."""
@@ -401,7 +444,9 @@ def conversations_content() -> rx.Component:
                     "Every voice and text conversation, with timings and handovers. "
                     "Content-safe by default."
                 ),
+                actions=[_export()],
             ),
+            _export_problem(),
             rx.el.div(
                 *_filters(),
                 _number(),
@@ -413,6 +458,15 @@ def conversations_content() -> rx.Component:
                 margin_bottom=var("v-12"),
             ),
             conversation_panel(_table(), channel=_channel(ConversationsState.timeline)),
-            on_mount=[ConversationsState.load, ConversationsState.load_options],
+            toast_region(
+                cast(rx.Var[int], ConversationExportState.export_id),
+                cast(rx.Var[str], ConversationExportState.export_ready),
+            ),
+            on_mount=[
+                ConversationExportState.arrive,
+                ConversationsState.load,
+                ConversationsState.load_options,
+            ],
+            on_unmount=ConversationExportState.leave,
         ),
     )

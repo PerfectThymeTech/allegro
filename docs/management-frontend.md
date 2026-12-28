@@ -840,6 +840,31 @@ arguments or results, or who called. Times are in the
   the button tries again for the same period.
 - "No conversations yet" appears only when the last 30 days hold none.
 
+**Export events** at the right of the header is for editors. It saves every conversation that
+matches the filters, not only the rows shown, as one JSON Lines file:
+
+- The first line holds the export time, the environment, the filters, the count and whether
+  conversations may be missing. Each further line is one conversation as the runtime stores it, with
+  the names of its agents and communities. It never holds what was said, tool arguments or results,
+  or who called.
+- An export holds at most 1,000 conversations. With more, nothing is saved and the page asks to
+  narrow the filters. The button is disabled while the rows load, without rows and while an id is
+  searched.
+- "Export ready: 128 conversations" confirms the file. "Some may be missing." follows when the
+  runtime reports that the result may be incomplete.
+- There is a whole file or none. If a read or the audit record fails, or the export takes longer than
+  60 seconds, the page says "Export failed" with **Retry**. Each server runs one export at a time,
+  and the wait for another one counts. Leaving the page or losing the role ends the export.
+- The file reaches the browser over the page's own connection. Typical files are about 2 MB, the
+  largest about 33 MB. On a slow connection the largest may not arrive although the export is
+  recorded; narrow the filters and export again.
+- The audit record `conversations.export` names the editor, the time, the filters used and the count.
+- The console keeps no copy. Its access rules and retention don't cover the saved file, so treat it as
+  sensitive and delete it when it is no longer needed. See [security](security.md).
+
+`state/conversation_export.py` reads, records and sends the file, and checks the role at the start,
+after every page and before the file is sent.
+
 `state/conversations.py` reads the conversation records and the agents' names on the server and
 checks the role on every read, for the rows and the selected conversation again right before they
 are shown;
