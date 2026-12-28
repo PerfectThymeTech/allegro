@@ -236,7 +236,8 @@ variable "app_environment" {
 
   validation {
     condition = var.app_environment.evaluation == null ? true : try(
-      length(keys(var.app_environment.evaluation)) == 1 &&
+      length(setsubtract(keys(var.app_environment.evaluation), ["storage_account", "enabled"])) == 0 &&
+      contains(["true", "false"], jsonencode(try(var.app_environment.evaluation.enabled, false))) &&
       jsonencode(var.app_environment.evaluation.storage_account) == jsonencode(tostring(var.app_environment.evaluation.storage_account)) &&
       can(regex("^[a-z0-9]{3,24}$", var.app_environment.evaluation.storage_account)) &&
       var.app_environment.evaluation.storage_account != var.state.storage_account_name &&
@@ -245,7 +246,7 @@ variable "app_environment" {
       var.environment.location == "swedencentral",
       false
     )
-    error_message = "app_environment.evaluation accepts only a distinct storage_account string of 3-24 lowercase letters or digits in the int environment in Sweden Central."
+    error_message = "app_environment.evaluation accepts only a distinct storage_account string of 3-24 lowercase letters or digits and an optional boolean enabled, in the int environment in Sweden Central."
   }
 
   validation {
