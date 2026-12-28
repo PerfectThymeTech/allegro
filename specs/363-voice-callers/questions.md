@@ -1,87 +1,86 @@
 ---
 feature: 363-voice-callers
-gate: clarify
+gate: analyze
 round: 1
-status: answered
-presentation_id: P363-C1
+status: open
+presentation_id: P363-A1
 ---
 
-# Open questions: clarify round 1
+# Open questions: analyze round 1
 
-Answered in [one comment](https://github.com/PerfectThymeTech/allegro/pull/494#issuecomment-8156439504): Q1 A, Q2 B, Q3 A. The spec holds the answers and who decided them.
-
-One reading of the issue to check, no answer needed if it's right: a voice call uses **two** of the
-runtime's five conversations, one for Allegro and one for the caller's voice (FR-002).
+An independent agent read the design against the code. Its MEDIUM findings are settled. These three
+answers cover the four HIGH ones, which a person must decide. Answer in one pull request comment, for
+example `@copilot P363-A1 Q15: yes, Q16: yes, Q17: yes`. `yes` accepts the recommendation. Questions
+that you leave out stay open. The approval to implement is asked after that.
 
 ```json
-{"presentation": {"gate": "clarify", "revision": "commit:aa7392298ec7c5195aaa96cf5a38dfd8190f1350", "presentation_id": "P363-C1", "ready_ids": ["Q1", "Q2", "Q3"], "prior_ids": []}}
+{"presentation": {"gate": "analyze", "revision": "commit:bc9117249b9da353dec2189822dd677ba20304d4", "presentation_id": "P363-A1", "ready_ids": ["Q15", "Q16", "Q17"], "prior_ids": ["P363-C1"]}}
+```
+
+```json
+{"scan": {"revision": "commit:bc9117249b9da353dec2189822dd677ba20304d4", "finding_ids": ["F1", "F2", "F3", "F4"], "pass": 2}}
 ```
 
 ## Ready
 
-## Q1: Interruptions
+## Q15: Words and sound
 
-**Question:** How often should the caller interrupt for each value of its free-text Interruptions setting? (FR-005)
+**Question:** How exactly must the words of a part match the sound that was played? (F1 and F2, HIGH)
 
-Why it matters: "About as often as its setting says" can only be tested if a setting means a number.
+Why it matters: The voice model sends words and sound separately, and sound without a time. Our own notes in the code say that the word times drift by seconds. So "an interrupted part shows only what was said" can't be exact to the word, and the same holds for the name of the agent at a handover.
 
-**Recommended:** Option A: The three usual values become testable, and every stored caller keeps working. A model alone doesn't keep to a number.
-
-| Option | Description |
-| --- | --- |
-| A | The app controls the three suggested values: "None" never, "Once, during amounts" once per call, "Often" about every second answer. For any other text the caller's model decides |
-| B | The caller's model always decides from the text, also for the suggested values |
-| C | Replace the free text with a fixed choice: Never, Sometimes, Often. Stored callers with another text must choose again |
-| Short | Provide a different short answer (5 words) |
-
-Depends on: none. Covers: [FR-005](spec.md#functional-requirements).
-Scope, premises and consequences: Voice calls of simulated callers. The setting is free text with the suggestions None, Once, during amounts and Often. Decides how interruptions are controlled and tested.
-
-## Q2: Recordings
-
-**Question:** Should the sound of a call be recorded as soon as storage for recordings is active? (FR-013)
-
-Why it matters: It decides whether audio is stored, and the issue describes only the case without storage.
-
-**Recommended:** Option A: The issue only describes the case without storage, which suggests recording otherwise. #155 needs the sound, and both voices are generated.
+**Recommended:** Option A: The times of #155 and #374 come from the sound and stay exact. Only the words at the edge of an interrupted part can be off.
 
 | Option | Description |
 | --- | --- |
-| A | Yes: request a recording for every call; the page says whether one is made |
-| B | No: keep only the transcript, also with active storage, until a later issue adds playback |
-| C | The editor chooses for each call; off at first |
-| Short | Provide a different short answer (5 words) |
+| A | By order of arrival: words and agent changes take their place in the played sound, and words that come up to one second late still join their part. An interrupted part can be a few words off, and the documents say so. A call ends with the Goodbye agent only after a part that started after the change to it |
+| B | Keep all words of an interrupted part and mark it "Interrupted" on the page. Nothing is guessed, but the part also shows words that nobody heard |
+| C | Stay exact: wait with this feature until the voice model gives times for its sound |
+| Short | Your own resolution (10 words or fewer) |
 
-Depends on: none. Covers: [FR-013](spec.md#functional-requirements).
-Scope, premises and consequences: Voice calls once #267 has activated recordings. Recordings are off in every environment today. The runtime's recording request already knows simulated callers. Decides whether audio is kept in addition to the transcript.
+Depends on: none. Covers: FR-006, FR-007, FR-009 in the [spec](https://github.com/PerfectThymeTech/allegro/blob/bc9117249b9da353dec2189822dd677ba20304d4/specs/363-voice-callers/spec.md#functional-requirements).
+Findings: F1 in plan.md, The call, step 3 ([code](https://github.com/PerfectThymeTech/allegro/blob/bc9117249b9da353dec2189822dd677ba20304d4/code/backend/src/caller_runtime/adapters/gpt_live.py#L231-L247)); F2 in plan.md, The call, step 5 ([code](https://github.com/PerfectThymeTech/allegro/blob/bc9117249b9da353dec2189822dd677ba20304d4/code/backend/src/caller_runtime/services/conversation.py#L434-L442)).
 
-## Q3: Listen in
+## Q16: Silence of the caller's side
 
-**Question:** Who may use Listen in during a running call? (FR-010)
+**Question:** May the caller's side of a call run without its own limit of silence? (F3, HIGH)
 
-Why it matters: The issue says that testers can't start calls, but not whether they can hear one.
+Why it matters: The runtime ends a conversation after 30 to 120 seconds without the person speaking. While Allegro gives a long answer or looks something up, the caller's side is silent, so the runtime would cut a call that works.
 
-**Recommended:** Option A: Testers already read the same words live, and listening can't change the call.
+**Recommended:** Option A: The limit is there for people who left. This side has none, and the call stays limited in four other ways.
 
 | Option | Description |
 | --- | --- |
-| A | Editors and testers |
-| B | Only editors |
-| Short | Provide a different short answer (5 words) |
+| A | Yes: only on the new path. The caller's side still ends with the call, with the caller's minutes, after 10 seconds without a message from the app, and at the latest after 10 minutes |
+| B | No: the app tells the runtime every 15 seconds that Allegro is still busy, which counts as activity. One more message and one more rule for the same effect |
+| Short | Your own resolution (10 words or fewer) |
 
-Depends on: none. Covers: [FR-010](spec.md#functional-requirements).
-Scope, premises and consequences: Listening to a running voice call. Testers can already read the live transcript, as in #156. Neither role gives access to nothing. Decides who can receive the live sound of a call.
+Depends on: none. Covers: FR-003, FR-007 in the [spec](https://github.com/PerfectThymeTech/allegro/blob/bc9117249b9da353dec2189822dd677ba20304d4/specs/363-voice-callers/spec.md#functional-requirements).
+Findings: F3 in contracts/caller-voice.md, runtime path ([code](https://github.com/PerfectThymeTech/allegro/blob/bc9117249b9da353dec2189822dd677ba20304d4/code/backend/src/caller_runtime/services/admission.py#L627-L640)).
 
-## Blocked
+## Q17: Callers with ten minutes
 
-None.
+**Question:** What happens to a voice caller whose limit is 10 minutes? (F4, HIGH)
+
+Why it matters: The runtime ends every voice conversation at 10 minutes and starts its goodbye 25 seconds before. So a caller with exactly 10 minutes gets about 9:35. Callers with up to 9 minutes aren't affected.
+
+**Recommended:** Option A: People have the same limit in a voice call, and a call that long is rare. The result names the right reason.
+
+| Option | Description |
+| --- | --- |
+| A | The call ends about 25 seconds early as "Limit of minutes", and the documents say so |
+| B | Voice callers can have at most 9 minutes. Stored ones with 10 must be changed before a call |
+| C | The runtime allows calls of simulated callers 30 seconds more. This changes a limit that all conversations share |
+| Short | Your own resolution (10 words or fewer) |
+
+Depends on: none. Covers: FR-007 in the [spec](https://github.com/PerfectThymeTech/allegro/blob/bc9117249b9da353dec2189822dd677ba20304d4/specs/363-voice-callers/spec.md#functional-requirements).
+Findings: F4 in plan.md, The call, table of endings ([code](https://github.com/PerfectThymeTech/allegro/blob/bc9117249b9da353dec2189822dd677ba20304d4/code/backend/src/caller_runtime/services/session_end.py#L44-L74)).
 
 ## Settled
 
-Revision of the questions: `aa7392298ec7c5195aaa96cf5a38dfd8190f1350`. Source of all three: [the comment](https://github.com/PerfectThymeTech/allegro/pull/494#issuecomment-8156439504), posted
-from the account of marvinbuss and decided by Copilot under his standing instruction.
+- Q1 A, Q2 B, Q3 A: [the comment](https://github.com/PerfectThymeTech/allegro/pull/494#issuecomment-8156439504),
+  posted from the account of marvinbuss and decided by Copilot under his standing instruction. Still valid.
+- Q4 to Q9: small points of the spec, settled as agent decisions; see its *Clarifications*.
+- Q10 to Q14 (F5 to F9, MEDIUM): settled as agent decisions; see the history in [gates.md](gates.md).
 
-- Q1: A, fixed rules for the three usual values; the model decides for any other text. Covers FR-005.
-- Q2: B, no recording, also with active storage. The reason given for A was wrong: #155 works with the
-  measured times and needs no sound. Covers FR-012 and FR-013.
-- Q3: A, editors and testers, checked on the server. Covers FR-010 and FR-011.
+The approval question will list Q4 to Q14, and an answer there can overturn any of them.

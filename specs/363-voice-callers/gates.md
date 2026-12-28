@@ -1,13 +1,13 @@
 ---
 feature: 363-voice-callers
 issue: 363
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 1
 plan: done
 tasks: done
 analyze: in-progress
-analyze_passes: 1
+analyze_passes: 2
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -62,3 +62,4 @@ as a person's answer or approval.
 - 2026-12-28 — agent decision Q14 (F9, MEDIUM): T001 names observability.py and code/contracts/README.md — new log events are refused unless they are listed there, and the examples are described there
 - 2026-12-28 — clarify pass 4 after agent decision Q13: nothing left to ask in the spec; plan and tasks updated with it
 - 2026-12-28 — agent decision Q14 completed (F9, MEDIUM): T005 names the management app's observability.py for the new route, and the refusal on an instance that doesn't hold the call
+- 2026-12-28 — analyze pass 2 at bc9117249b9da353dec2189822dd677ba20304d4: the implementing agent reread all artifacts. F5 to F9 are fixed and nothing new was found. F1 to F4 (HIGH) remain and need a person: Q15 to Q17, presentation P363-A1. Q1 to Q3 were checked against their comment and still apply
