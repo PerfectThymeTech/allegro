@@ -1,7 +1,7 @@
 ---
 feature: 491-console-account-limits
 issue: 491
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 1
 plan: done
@@ -9,9 +9,9 @@ tasks: done
 analyze: passed
 analyze_passes: 2
 accepted_risks: 0
-approval: pending
-approved_by:
-implement: pending
+approval: approved
+approved_by: marvinbuss
+implement: in-progress
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -58,3 +58,5 @@ as a person's answer or approval.
 - 2026-12-28 — plan and tasks updated for Q5, no change to the design
 - 2026-12-28 — analyze passed after 2 pass(es) at 03a8f76, no accepted risk; waiting for approval
 - 2026-12-28 — approval requested as Q6 for the spec, plan and tasks at 03a8f76
+- 2026-12-28 — approved for implementation: Q6 A for the spec, plan and tasks at 03a8f76, with the agent decisions listed there (https://github.com/PerfectThymeTech/allegro/pull/493#issuecomment-8156885522). Decided by Copilot under the standing instruction (https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685), posted from the account of marvinbuss, not a personal decision of his. It stays Standard and does not cover merging
+- 2026-12-28 — scope compared with issue 491 (text unchanged), the approval, 03a8f76 and the diff before T001: unchanged, no code yet, main has nothing new. The approval changes only the order: T001 starts without waiting for 483, T003 may read the runbook from the branch of 482, and ci.py quick once at the end replaces ci.py test here, because the full suite runs in CI
