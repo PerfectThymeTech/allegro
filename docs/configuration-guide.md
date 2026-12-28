@@ -1315,10 +1315,11 @@ saved audio.
 
 ### Optional test recording
 
-Test recording is on in `int`, for tests of the maintainer with made-up data. The reviews by
-another person in [#267](https://github.com/PerfectThymeTech/allegro/issues/267) are due before
-other people get access. In every other environment, speech works without a recording notice or
-switch. Being available never replaces each tester's choice.
+`int` has the storage for recordings, but recording is still off there: Test Lab can't play a
+recording yet ([#521](https://github.com/PerfectThymeTech/allegro/issues/521)). All other
+environments are unbound. Speech works without a recording notice or switch.
+[#267](https://github.com/PerfectThymeTech/allegro/issues/267)
+tracks separate activation; it does not replace each tester's choice.
 
 In **Speech**, when available, the line above Start and mute says:
 

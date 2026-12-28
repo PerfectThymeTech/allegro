@@ -355,10 +355,11 @@ the deployed settings and legacy sign-in routes before resuming.
 
 ## Test recording binding
 
-Test recording is on in `int`, for tests of the maintainer with made-up data. The reviews by
-another person in [#267](https://github.com/PerfectThymeTech/allegro/issues/267) are due before
-other people get access. Every other environment stays unbound: it gets no recording resources,
-grants, settings or alerts. Reject invalid inputs before rollout and retain the working pair.
+`int` is bound with `enabled: false`: it has the storage, its grants and its alerts, and nothing is
+recorded. Recording follows once Test Lab can play and delete a recording
+([#521](https://github.com/PerfectThymeTech/allegro/issues/521)); [#267](https://github.com/PerfectThymeTech/allegro/issues/267)
+tracks it. Every other environment stays unbound, without any of these. Reject invalid inputs
+before rollout and retain the working pair.
 
 `app_environment.recordings` is optional. Omit it for unbound environments. Binding
 `account_name` provisions dedicated private regional storage, endpoint, grants, deletion

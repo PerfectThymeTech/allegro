@@ -144,10 +144,10 @@ def test_an_optional_part_of_the_console_is_on_in_int(base, switch):
     assert not problems(base)
 
 
-def test_evaluation_and_recordings_are_on_in_int(base):
+def test_evaluation_is_on_in_int_and_recordings_have_only_their_storage(base):
     app = read(base)["app_environment"]
     assert app["evaluation"] == {"storage_account": "callerintevaluation", "enabled": True}
-    assert app["recordings"] == {"account_name": "callerintrecordings", "enabled": True}
+    assert app["recordings"] == {"account_name": "callerintrecordings", "enabled": False}
     mutate(base, "environment.location", "eastus2")
     assert ("environment.location", "invalid_format") in problems(base)
 
