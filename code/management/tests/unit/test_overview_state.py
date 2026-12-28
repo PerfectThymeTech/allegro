@@ -463,6 +463,9 @@ UNREAD = RuntimeError("made-up")
         ("outdated", "none", [], False),
         (UNREAD, "failed", ["Your draft fails the gate"], True),
         ("failed", "unavailable", ["The live version fails the gate"], True),
+        ("damaged", "failed", ["Your draft fails the gate"], True),
+        ("failed", "damaged", ["The live version fails the gate"], True),
+        ("damaged", "damaged", [], True),
         (UNREAD, "passed", [], True),
     ],
 )
@@ -484,6 +487,10 @@ def test_one_line_says_whether_the_live_version_or_the_own_draft_fails(
         host.requests.clear()
         said = attention(host.open(TESTER))
         assert said == (["The live version fails the gate"], False, "", False)
+        assert host.requests == ["live"]
+    elif live == "damaged":
+        host.requests.clear()
+        assert attention(host.open(TESTER)) == ([], False, "Checks unavailable", False)
         assert host.requests == ["live"]
 
 
