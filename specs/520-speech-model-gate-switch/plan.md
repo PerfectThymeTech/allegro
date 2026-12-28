@@ -19,7 +19,7 @@ Checks: `ci.py check`, `terraform test` with the mocked plans of `modules/model-
 
 Impact: on merge nothing changes for anyone, because no environment has a value. Later, the model costs only what is used, and nothing uses it yet. The gate stops every publish without a passed run, for editors and for the default prompts command.
 
-Rollout: this change selects nothing. A separate change edits `int.tfvars.json`. For the model: update the console, then add the lines and deploy. For the gate: finish the reviews of #273, set the value with the new reviewed fingerprint, and deploy.
+Rollout: this change selects nothing. A separate change edits `int.tfvars.json`. For the model: finish its platform review in #273, update the console, then add the lines and deploy. For the gate: finish its reviews in #273, set the value with the new reviewed fingerprint, and deploy.
 
 Success and failure checks: tests prove that without the values the plan, both applications' settings, the status and the fingerprint are those of today; that each value adds exactly what the spec names; that each refused combination names the missing value; and that the real console refuses to publish a draft that hasn't passed. After a deployment, `check_environment.py` compares the settings and the model deployments with the environment file.
 
@@ -54,7 +54,7 @@ Checked before and after design; no violation.
 - **III**: the documents change in the same commits.
 - **IX**: tests come first in each task, for what can break.
 - **X**: Enhanced, with the disabled-increment exception under *Risks and deferred reviews*.
-- **XI**: a person answered Q1 to Q3. Q4 is a logged agent decision. Implementation waits for approval.
+- **XI**: a person answered Q1 to Q3. The other decisions are logged agent decisions. Implementation waits for approval.
 - **XIII**: only this feature's directory and `code/` and `docs/` change, no shared asset.
 - **XVI**: no general switch mechanism and no list of models. Two values, as asked.
 - **XVII**: no page changes.

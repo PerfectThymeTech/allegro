@@ -7,7 +7,7 @@ clarify_rounds: 1
 plan: done
 tasks: done
 analyze: in-progress
-analyze_passes: 1
+analyze_passes: 2
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -55,3 +55,5 @@ as a person's answer or approval.
 - 2026-12-28 — agent decision Q5 (U1, LOW): the contract also names the refusal of a gate value other than true or false — the file check refuses it for every other switch
 - 2026-12-28 — agent decision Q6 (C1, LOW): T001 cites docs/development-setup.md for the Terraform check — docs/testing.md doesn't name that command
 - 2026-12-28 — plan and tasks updated with the fixes of pass 1
+- 2026-12-28 — agent decision Q7 (I2, LOW): the rollout and the documents of T001 also name the platform review before the model is switched on — the plan makes it due, and the operator reads the runbook
+- 2026-12-28 — analyze pass 2: 1 finding, fixed; plan and tasks updated
