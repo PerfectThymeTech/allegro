@@ -1,7 +1,7 @@
 ---
 feature: 172-quality-new-failures
 issue: 172
-awaiting: agent
+awaiting: human
 clarify: pending
 clarify_rounds: 0
 plan: pending
@@ -44,3 +44,4 @@ as a person's answer or approval.
 
 - 2026-12-28 — scope: spec records the issue and the notes in its first comment, decided by Copilot under the standing instruction; read against the code of copilot/feature-console-v2-run-single-case at 0b70d1e
 - 2026-12-28 — agent decision (visual): one small text label in each row of today's list, the live pass rate beside the draft's numbers, one sentence instead of labels without a live run, expected outcome and link above the conversation — the issue asks for today's list and dialog, and its image shows only the idea
+- 2026-12-28 — clarify round 1: 1 question(s) posted (P172-C1)
