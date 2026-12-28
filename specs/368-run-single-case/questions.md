@@ -2,7 +2,7 @@
 feature: 368-run-single-case
 gate: analyze
 round: 2
-status: open
+status: answered
 ---
 
 # Implementation approval

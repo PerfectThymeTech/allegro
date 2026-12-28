@@ -1,7 +1,7 @@
 ---
 feature: 368-run-single-case
 issue: 368
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 1
 plan: done
@@ -9,9 +9,9 @@ tasks: done
 analyze: passed
 analyze_passes: 2
 accepted_risks: 0
-approval: pending
-approved_by:
-implement: pending
+approval: approved
+approved_by: marvinbuss
+implement: in-progress
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -57,3 +57,6 @@ as a person's answer or approval.
 - 2026-12-28 — analyze pass 2 at 78a6337: 0 findings. All requirements have a task, and #470 at d527b1e sends messages only for Quality runs, so it changes nothing here
 - 2026-12-28 — analyze passed after 2 pass(es); waiting for approval
 - 2026-12-28 — approval question Q6 posted for the design at 78a6337, with the deferral of the security and privacy reviews to #273
+- 2026-12-28 — approved for implementation: Q6 A for the spec, plan and tasks at 78a6337, with the agent decisions on the look, Q3, Q4 and Q5. Decided by Copilot under the standing instruction (https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685), posted from the account of marvinbuss in https://github.com/PerfectThymeTech/allegro/pull/471#issuecomment-8133978358 as principle XI allows since version 8.1.0; not a personal decision of his. The security review of runs with a single case on a draft and the privacy review of their stored conversations are deferred to issue 273 and stay due before the evaluation setting is switched on. This doesn't cover merging or switching anything on
+- 2026-12-28 — the approval changes the order of the merges, not the scope: the branch of 470 at 35ec5fc, which contains main at 4b49b19, is merged now and once more before the last push
+- 2026-12-28 — T001 scope: issue, approval 8133978358, approved design at 78a6337 and full diff compared; unchanged, all evidence items kept
