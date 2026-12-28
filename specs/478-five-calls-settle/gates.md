@@ -11,7 +11,7 @@ analyze_passes: 2
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: in-progress
+implement: done
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -70,3 +70,4 @@ as a person's answer or approval.
 - 2026-12-28 — regression {"requirement":"specs/008-allegro-platform-hardening/contracts/test-authority.md#guarantees","test":"code/backend/tests/unit/test_admission.py::test_five_calls_in_step_each_settle_and_release","revision":"snapshot:4d87043efbb0da6aec038915e3668cc4174c41b818a0b0f8339814837ae7cb35","expected":"With five calls at a time, each call can store its change to the shared record also when all five write at the same moment, so no slot stays taken because of the other calls. The load test that failed in the merge queue waits until all five requests are settled.","actual":"With five calls at a time, each call can store its change to the shared record also when all five write at the same moment, so no slot stays taken because of the other calls. The load test that failed in the merge queue waits until all five requests are settled.","result":"pass"}
 - 2026-12-28 — T003 checked: with only hold_greeting the test fails because pending is not complete, as in the merge queue. After the change all 5 tests of the file pass, and this one passed 10 more times in a row. With one request that never settles it fails with condition_not_reached. The repository check passes
 - 2026-12-28 — scope reassessed against the final diff: one constant with its comment and five loop lines, one new and one adapted unit test, one load test. Issue, contract and approved design are unchanged
+- 2026-12-28 — implementation complete
