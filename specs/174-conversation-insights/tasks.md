@@ -38,7 +38,7 @@ T001.
 
 ## Phase 3: User Stories 1, 2 and 3 — Documents and proof
 
-- [ ] T003 [US1] [US2] [US3] Documents and proof in `docs/management-frontend.md`, `docs/runbooks/monitoring.md` and `docs/testing.md`
+- [X] T003 [US1] [US2] [US3] Documents and proof in `docs/management-frontend.md`, `docs/runbooks/monitoring.md` and `docs/testing.md`
   - Describe the card, both rules, the limits, the hour, the skipped rule and what the numbers leave out. Add the log
     event and the tests.
   - Check: every step of [quickstart.md](quickstart.md), with screenshots of the card in both themes and at 320 px on
