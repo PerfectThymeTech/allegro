@@ -166,7 +166,7 @@ An environment that doesn't switch drafts on notices nothing.
 
 - **Draft**: one editor's unpublished changes, with the live version they started from, the author's sign-in name, and its last change and expiry. Each editor has at most one.
 - **Live version**: the revision that callers get. Publishing a draft creates a new one.
-- **Draft record**: who did what with which draft and when, without content, kept until its audit record is delivered.
+- **Draft record**: who did what with which draft and when, without content. It is kept as long as its audit record, because the draft's history is read from it.
 - **Test copy**: the frozen copy of a draft that a test or a quality run uses, with its existing short lifetime.
 
 ## Success Criteria *(mandatory)*
