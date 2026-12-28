@@ -76,8 +76,9 @@ The runtime gets nothing. Use made-up data only.
 
 1. In one reviewed change, add `"enabled": true` and the new
    [reviewed fingerprint](application-live-mode.md#compute-the-management-fingerprint) to
-   `int.tfvars.json`. With the old fingerprint, the console doesn't start. A test refuses the value
-   in every environment file, so the same change adapts it.
+   `int.tfvars.json`. With the old fingerprint, the console doesn't start. The same change adapts the
+   tests that expect this file without the value: `test_application_settings_contract.py`,
+   `test_validate_environment.py` and two runs in `evaluation.tftest.hcl`.
 2. Run the plan as in [Terraform delivery](terraform-delivery.md). With the storage in place, it shows 4 to
    create, 3 to change and 0 to destroy. Stop if a container would be replaced.
 3. After the apply, create a dataset, a judge and a simulated caller, run them and open **Quality**.
