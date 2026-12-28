@@ -55,11 +55,11 @@ Layout: The Markdown report has one section per event class and workflow revisio
 
 Reading order: Queue and execution time per event class come first, with the last required result, runner minutes and cancelled share. Phases by job, the shadow comparison, individual runs and gaps follow.
 
-Accessible use: The report is plain Markdown with header rows and uses words, not color, for provisional, unavailable and incomplete figures. The text under "Reading a delivery timeline" in [the testing guide](../../docs/testing.md#reading-a-delivery-timeline) explains the diagram without needing to see it.
+Accessible use: The report is plain Markdown with header rows and uses words, not color, for provisional, unavailable and incomplete figures. The text under "Reading a delivery timeline" in the testing guide explains the diagram without needing to see it.
 
-Diagram: The Summary flowchart shows the integrations. The Mermaid timeline in [the testing guide](../../docs/testing.md#reading-a-delivery-timeline) shows the measured intervals from run creation to `Project checks`.
+Diagram: The Summary flowchart shows the integrations. The Mermaid timeline in the testing guide shows the measured intervals from run creation to `Project checks`.
 
-Diagram index: The timeline has its own heading, "Reading a delivery timeline", in [the testing guide](../../docs/testing.md#reading-a-delivery-timeline), next to the commands it explains. [The process guide](../../docs/process.md) links the harness diagrams only, so it needs no entry.
+Diagram index: The timeline has its own heading, "Reading a delivery timeline", in the testing guide, next to the commands it explains. [The process guide](../../docs/process.md) links the harness diagrams only, so it needs no entry.
 
 Impact: Merging #236 affects only maintainers who run the offline tools. Workflows, triggers, permissions, required checks, test selection, runner demand and API use stay the same.
 
@@ -93,8 +93,8 @@ Pre-design and post-design checks against [the constitution](../../.specify/memo
 **Ownership and approval.** CI maintainers own the inactive tools, offline
 tests and documentation in #236. No workflow edits, new permissions,
 dispatch, live cancellation or selection. No Azure, Terraform or call-path
-change. T031 removed the GitHub fallback from [the reader](../../code/tools/scripts/ci_delivery.py)
-and ambient writes from [the observer](../../code/tools/scripts/ci_observe.py).
+change. T031 removed the GitHub fallback from the reader
+and ambient writes from the observer.
 Verify continued isolation against the current base before merge.
 
 ### Disabled increment proposal (X and XI)

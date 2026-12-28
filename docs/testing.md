@@ -149,29 +149,15 @@ not fail the cases after it. The speech cases use "Mute input" and "Mute output"
 
 Markers: `quick` (fast tier) and `browser` (needs prepared Chromium). `--strict-markers` is on.
 
-## Candidate identity and supersession
+## Candidate identity
 
-**Current behavior.** [Foundation CI](../.github/workflows/ci.yml) already
-triggers on `ready_for_review`, even when the PR head is unchanged. A PR
+[Foundation CI](../.github/workflows/ci.yml) triggers on
+`ready_for_review`, even when the PR head is unchanged. A PR
 tests the merge commit, not just the source head. A merge group tests its
 group commit; a push to `main` tests the pushed commit. For a validated
 manual dispatch, application jobs use the selected head while candidate
-history checks its resolved PR test merge. The current seven-result guard
-does not verify individual checkout receipts. Concurrency is still grouped
-by ref with cancellation enabled.
-
-**Proposed supersession.** Validation runs must be isolated first.
-A separate trusted default-branch controller would use provider metadata,
-never PR code, caches or artifacts. The [offline decision](../code/tools/scripts/ci_cancel.py)
-only compares two supplied snapshots. Both must prove distinct first-attempt
-Foundation runs for the same open PR and source, a current trigger and an
-active older target. A changed head needs PR membership and strict ancestry.
-On the same head the complete timeline must put the latest ready transition
-strictly between the runs. Ties, incomplete evidence, stale notifications or
-any change on recheck mean **no target**: allow overlap rather than lose a
-required result. No `main`, group or manual run is eligible. No writer,
-credential or workflow is connected to this decision. Its cases are in
-[`test_ci_policy.py`](../code/tools/tests/test_ci_policy.py).
+history checks its resolved PR test merge. A newer run on the same ref cancels
+the older one through the workflow's `concurrency` setting.
 
 ## Offline management comparison
 
