@@ -386,6 +386,33 @@ def test_metadata_settings_match_only_the_reviewed_runtime_values(case):
 
 
 @pytest.mark.parametrize(
+    ("production", "test", "status"),
+    [
+        (7776000, 2592000, "pass"),
+        (7776001, 2592000, "fail"),
+        (7776000, 2592001, "fail"),
+    ],
+)
+def test_record_times_stay_within_their_limits(case, production, test, status):
+    module, world, _, build = case
+    context = build()
+    context.files["app_environment"]["application"] = {
+        "record_production_ttl": production,
+        "record_test_ttl": test,
+    }
+    values = {
+        "CALLER_RECORD_PRODUCTION_TTL_SECONDS": str(production),
+        "CALLER_RECORD_TEST_TTL_SECONDS": str(test),
+    }
+    for item in world[RUNTIME_ID]["properties"]["template"]["containers"][0]["env"]:
+        item["value"] = values.get(item["name"], item["value"])
+    check = module.settings_complete(context)
+    assert check.status == status
+    if status == "fail":
+        assert check.detail == "invalid conversation record settings"
+
+
+@pytest.mark.parametrize(
     ("environment", "storage", "recording", "status"),
     [
         ("int", True, True, "pass"),

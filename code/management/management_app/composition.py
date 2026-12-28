@@ -34,6 +34,7 @@ from management_app.adapters.audit_repository import (
     DraftAuditRepository,
 )
 from management_app.adapters.backend_connection import TurnPermits
+from management_app.adapters.caller_voice_client import CallerVoiceClient
 from management_app.adapters.clip_store import ClipStore
 from management_app.adapters.configuration_repository import (
     ContainerPort,
@@ -64,6 +65,7 @@ from management_app.adapters.test_session_client import TestSessionClient, Workl
 from management_app.adapters.text_relay import ActiveRevision, send_turn
 from management_app.api.agent_history import create_router as agent_history_router
 from management_app.api.agent_tools import create_router as agent_tools_router
+from management_app.api.caller_audio import create_router as caller_audio_router
 from management_app.api.capabilities import create_router as capability_router
 from management_app.api.clips import create_router as clip_router
 from management_app.api.configuration import create_router as configuration_router
@@ -105,6 +107,7 @@ from management_app.services.caller_tries import CallerTries
 from management_app.services.capability_gateway import CapabilityGateway
 from management_app.services.capability_policy import CapabilityPolicy
 from management_app.services.configuration_validation import ConfigurationValidator
+from management_app.services.conversation_insights import ConversationInsights
 from management_app.services.draft_review import DraftReview
 from management_app.services.drafts import DraftService
 from management_app.services.evaluation import EvaluationService
@@ -911,8 +914,16 @@ async def compose_management(
                 )
                 api.state.conversations_services = ConversationsServices(
                     authorize=api.state.overview_services.authorize,
+                    person=api.state.overview_services.person,
                     records=api.state.record_client,
                     read_revision=repository.read_revision,
+                    read_active=repository.read_active,
+                    list_revisions=repository.list_revisions,
+                    telemetry=telemetry,
+                )
+                api.state.conversation_insights = ConversationInsights(
+                    authorize=api.state.overview_services.authorize,
+                    list_records=record_client.list_records if record_client is not None else None,
                     read_active=repository.read_active,
                     list_revisions=repository.list_revisions,
                     telemetry=telemetry,
@@ -1054,6 +1065,20 @@ async def compose_management(
                     client,
                     api.state.judging.places,
                     repository.read_revision,
+                    CallerVoiceClient(
+                        origin=urlsplit(request.tests.runtime_endpoint).netloc,
+                        audience=request.tests.runtime_audience,
+                        credential=resolved.tests.credential,
+                        permits=TurnPermits(signer, test_clock),
+                    ),
+                )
+                api.include_router(
+                    caller_audio_router(
+                        identity=identity,
+                        test_role=request.tests.test_role,
+                        tries=startup.tries,
+                        telemetry=telemetry,
+                    )
                 )
             if resolved.recordings is not None:
                 resolved.recordings.metrics = metrics

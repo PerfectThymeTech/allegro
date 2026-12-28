@@ -553,18 +553,33 @@ caller then leaves the list and the count. This can't be undone, but its version
 **Last conversation**, next to the form, starts one conversation between the saved caller and the live
 version and shows it turn by turn. `components/caller_try.py` draws the panel and
 `state/caller_try.py` holds it; the [try service](architecture.md#evaluation-module) runs the
-conversation, with its limits, model calls and storage.
+conversation, with its limits, model calls and storage. A caller with the channel voice
+[speaks](architecture.md#evaluation-module) with the live version, and a caller with text writes.
 
-- Only editors see the button. It says **Try one call**, **End conversation** or, after an error,
-  **Try again**, and keeps the focus when it changes. Testers can read the conversation.
-- The button is off with a reason while the caller has unsaved changes or uses voice.
+- Only editors see the button. It says **Try one call**, then **End conversation** or, for a voice
+  call, **End call**, and after an error **Try again**. It keeps the focus when it changes. Testers
+  can read the conversation.
+- The button is off with a reason while the caller has unsaved changes, or while a caller from an
+  earlier version still has both channels.
+- For a voice call the panel says "Only the transcript is kept", because no call is recorded. What
+  each side says appears once it has finished, in the order in which the sides started to speak.
+- **Listen in** plays both sides of a running voice call, for editors and testers. It is off at
+  first and turns off when the call ends or another caller is opened. The sound comes from
+  `WS /v1/console/caller-calls/{number}/audio` (`api/caller_audio.py`), which checks the origin, the
+  session and the role before it looks for the call, and again every 5 seconds. A sign-out ends the
+  sound; a role that is withdrawn counts from the next sign-in. Nothing is stored.
+- Up to five people can listen to a call. A slow connection loses the oldest sound after a second, so
+  listening never holds up the call. If another instance of the app holds the call, the page says
+  that listening isn't possible. While someone listens, a screen reader doesn't announce the new
+  messages.
 - While a conversation runs, the page asks for new messages every 2 seconds. A screen reader
   announces the new ones politely. The conversation goes on without the page, and every editor can
   end it.
 - "… is answering" names the agent that answers next, also right after a handover. A page that is
   served by another instance than the conversation names the last speaker.
 - The panel names how the conversation ended, the version of the caller, the live version that ran,
-  the start and who started it. Without an earlier conversation it says so.
+  and the start. Only editors also see who started it; the server doesn't send the name to a tester's
+  page. Without an earlier conversation it says so.
 - When all test slots are in use or something fails, the page says so and offers to try again.
   Nothing is repeated by itself. An answer for a caller that is no longer open is dropped.
 
@@ -845,6 +860,44 @@ arguments or results, or who called. Times are in the
 - **Retry** starts a new period, up to now. If only **Show 50 more** fails, the rows stay and
   the button tries again for the same period.
 - "No conversations yet" appears only when the last 30 days hold none.
+- **One longer read per person:** the rows with their number, or the next 50 rows, are one read. A newer
+  one ends the older one of the same person, also in another tab, so that one person can't keep the
+  records from others. The older tab then shows the message of a failed read with its button and
+  doesn't repeat it by itself. The Overview, a selected conversation and an export don't count. Each
+  console server counts for itself.
+
+The **Insights** card above the filters shows at most three findings from the last seven days, for
+example "Interruptions on Billing Desk up 12% since R13". Two fixed rules calculate them from the
+stored records. No model reads a conversation, and a finding holds only names and numbers:
+
+| Rule | A finding says | Limit | Leads to |
+|------|----------------|-------|----------|
+| Interruptions | Callers interrupt an agent more often per voice conversation on the live revision than on the revision published before it, in its seven days before the live revision was published | At least 10 % more, with at least 50 voice conversations of this agent on each side | **Show conversations** sets the list to the agent's community (or the agent, if it has none), the live revision and the last seven days |
+| Moves | Conversations that Routing sent to one community and that then moved on to another one | At least 5 conversations | **Open Routing** opens Studio with the Routing agent, for users who can open Studio |
+
+- The findings with the largest effect come first: the interruptions of this week beyond those
+  expected at the rate before, or the number of conversations that moved.
+- An interruption counts for the agent that had the conversation at that moment, by the applied
+  handovers in the record.
+- Left out are drafts, incomplete records and, as soon as the compared period has a real
+  conversation, all test conversations. Interruptions also leave out conversations that used more
+  than one revision, an agent that nobody interrupted before, and an agent that is not on the live
+  revision. Without a revision before, or without its records, there is no finding about
+  interruptions.
+- **Show conversations** lists all matching conversations, also text and test conversations, so
+  their number can differ from the one the rule used.
+- The server calculates the findings when someone opens the page, at most once an hour for the same
+  live revision, and shares them. The first visitor in an hour can wait a little over two minutes
+  for the card; the list doesn't wait. A restart forgets them.
+- Each rule has 60 seconds to read its records, 100 at a time with a pause after each page. A rule
+  that needs longer is skipped; it never judges a part of the records. The other rule still counts.
+- "Nothing unusual in this week's conversations." appears only when both rules ran. "Insights
+  unavailable" with **Retry** appears when the records can't be read, or when a rule was skipped and
+  the other one found nothing.
+
+The limits are constants at the top of `services/conversation_insights.py`, which reads the records,
+applies both rules and checks the role for every request. `state/conversation_insights.py` gives the
+browser the sentences and, for **Open Routing**, the id of the Routing agent, but no other id.
 
 **Export events** at the right of the header is for editors. It saves every conversation that
 matches the filters, not only the rows shown, as one JSON Lines file:

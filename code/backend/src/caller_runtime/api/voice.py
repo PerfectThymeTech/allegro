@@ -19,7 +19,7 @@ from collections.abc import Awaitable, Callable
 from contextlib import suppress
 from datetime import UTC, datetime, timedelta
 from functools import partial
-from typing import Any, Literal, Protocol, cast
+from typing import Any, ClassVar, Literal, Protocol, cast
 
 from fastapi import APIRouter, WebSocket
 from pydantic import Field
@@ -172,14 +172,14 @@ def finished_in_priority(
     ]
 
 
-async def receive_text(socket: WebSocket) -> str:
+async def receive_text(socket: WebSocket, limit: int = MAX_CONTROL_BYTES) -> str:
     message = await socket.receive()
     if message["type"] == "websocket.disconnect":
         raise WebSocketDisconnect(message.get("code", 1000))
     raw = message.get("text")
     if not isinstance(raw, str):
         raise PermissionError("invalid_control")
-    if len(raw.encode("utf-8")) > MAX_CONTROL_BYTES:
+    if len(raw.encode("utf-8")) > limit:
         raise OversizedFrame("control_limit")
     return raw
 
@@ -197,9 +197,9 @@ class Authenticate(Metadata):
     settings: Any = None
 
 
-def control(raw: str) -> dict[str, Any]:
+def control(raw: str, limit: int = MAX_CONTROL_BYTES) -> dict[str, Any]:
     try:
-        if not isinstance(raw, str) or len(raw.encode("utf-8")) > MAX_CONTROL_BYTES:
+        if not isinstance(raw, str) or len(raw.encode("utf-8")) > limit:
             raise ValueError("invalid_control")
         value = json.loads(raw, object_pairs_hook=unique_object)
         if not isinstance(value, dict):
@@ -469,6 +469,16 @@ class AudioFlow:
 
 
 class VoiceWire:
+    # The fields of each client message besides `type`, `sequence` and `sessionId`.
+    COMMANDS: ClassVar[dict[str, frozenset[str]]] = {
+        "stop": frozenset(),
+        "ping": frozenset({"nonce"}),
+        "pong": frozenset({"nonce"}),
+        "audio.played": frozenset({"audioSequence", "generation"}),
+    }
+    COMMAND_BYTES: ClassVar[int] = MAX_CONTROL_BYTES
+    checked = staticmethod(server_control)
+
     def __init__(self, socket: WebSocket) -> None:
         self.socket = socket
         self.reservation: Reservation | None = None
@@ -525,7 +535,7 @@ class VoiceWire:
     async def emit(self, event: dict[str, Any], *, decision: Decision | None = None) -> None:
         if self.session is None:
             raise PermissionError("conversation_not_ready")
-        event = server_control(event)
+        event = self.checked(event)
         if decision is not None and event["type"] == "ready":
             event["recording"] = decision.ready()
         if self.session.ended and event["type"] not in {"error", "ended"}:
@@ -650,10 +660,16 @@ class VoiceWire:
             finally:
                 self._outbound.task_done()
 
-    def dispose(self) -> None:
+    def discard(self) -> None:
         while not self._outbound.empty():
             self._outbound.get_nowait()
             self._outbound.task_done()
+
+    async def flushed(self) -> None:
+        await self._outbound.join()
+
+    def dispose(self) -> None:
+        self.discard()
         self.audio.dispose()
         self._seen.clear()
         self.session = None
@@ -662,14 +678,9 @@ class VoiceWire:
     def command(self, raw: str) -> tuple[dict[str, Any], bool]:
         if self.session is None:
             raise PermissionError("conversation_not_ready")
-        value = control(raw)
+        value = control(raw, self.COMMAND_BYTES)
         kind = value.get("type")
-        fields = {
-            "stop": set(),
-            "ping": {"nonce"},
-            "pong": {"nonce"},
-            "audio.played": {"audioSequence", "generation"},
-        }
+        fields = self.COMMANDS
         if (
             not isinstance(kind, str)
             or kind not in fields
@@ -838,6 +849,9 @@ def create_router(
                         raise PermissionError("invalid_test_permit")
                     if permit.mode != "speech":
                         raise PermissionError("mode_mismatch")
+                    if permit.caller_sha256 is not None:
+                        # The permit for the caller's side of a simulated call.
+                        raise PermissionError("invalid_test_permit")
                     settings = parse_settings(assertion.settings)
                     if pre_auth_by_actor.get(permit.actor_key, 0) >= 2:
                         # One manager cannot fill the pre-auth pool with unfinished starts.

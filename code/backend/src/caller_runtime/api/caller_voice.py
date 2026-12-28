@@ -1,0 +1,407 @@
+"""The caller's side of a spoken call between a simulated caller and the live version.
+
+The management app says what the caller heard. The text model writes the caller's next words, and
+one GPT-Live session says them. This side does no agent work: a delegation event is ignored. Its
+log lines have codes, counts and durations only.
+"""
+
+import asyncio
+import hashlib
+import hmac
+import json
+import time
+from collections.abc import Awaitable, Callable
+from contextlib import suppress
+from datetime import datetime, timedelta
+from typing import Any, Literal, Protocol
+
+from fastapi import APIRouter, WebSocket
+from pydantic import Field
+from starlette.websockets import WebSocketDisconnect, WebSocketState
+
+from caller_runtime.api.connection import (
+    FIRST_MESSAGE_SECONDS,
+    MAX_CONTROL_BYTES,
+    PermitVerifier,
+    WorkloadIdentity,
+    public_error_for,
+    verify_permit,
+)
+from caller_runtime.api.voice import (
+    CLIENT_SILENCE_SECONDS,
+    PLAYBACK_QUEUE_BYTES,
+    OversizedFrame,
+    PlaybackQueue,
+    VoiceWire,
+    WirePressure,
+    audible,
+    control,
+    finished_in_priority,
+    receive_text,
+    server_control,
+)
+from caller_runtime.domain.caller_voice import (
+    Caller,
+    CallerConversation,
+    CallerTurn,
+    check_words,
+    parse_caller,
+    words_format,
+)
+from caller_runtime.domain.conversation import Metadata, StartPermit
+from caller_runtime.domain.judging import JudgeRefused
+from caller_runtime.observability import Telemetry, slot_failure
+from caller_runtime.services.admission import AdmissionError
+from caller_runtime.services.conversation import ConversationExecutor
+from caller_runtime.services.speech_parts import split_reply
+
+PATH = "/v1/evaluation/caller-voice"
+SUBPROTOCOL = "caller.simulated.v1"
+# Only this technical caller has the caller's side, so there is one such session at a time.
+ACTOR = "evaluation-voice-caller"
+MAX_TURN_BYTES = 64 * 1024
+MAX_MODEL_REQUESTS = 200
+# Connections whose first message isn't verified yet.
+MAX_OPENING = 10
+# This side has no limit of silence: its idle clock restarts this often.
+RENEW_SECONDS = 10.0
+# The call ends this long before its slot expires, so that `ended` can still be sent.
+LIFETIME_LEAD = timedelta(seconds=2)
+# The voice model hears a quiet line: 40 ms of silence at a time.
+SILENCE, SILENCE_SECONDS = bytes(1920), 0.04
+# The voice model sends sound for the whole call, silence included. Only sound that can be heard
+# goes on, with up to two seconds of the silence after it, so that a pause in the words stays exact.
+PAUSE_BYTES = 2 * 48000
+# Closes of sessions whose handler was cancelled, held strongly until they finish.
+_CLOSES: set[asyncio.Future[bool]] = set()
+
+
+class CallerService(Protocol):
+    async def start(
+        self,
+        permit: StartPermit,
+        *,
+        emit: Callable[[dict[str, Any]], Awaitable[None]],
+        caller: Caller | None = None,
+    ) -> ConversationExecutor: ...
+
+
+class CallerModel(Protocol):
+    async def answer(
+        self, instructions: str, document: str, answer_format: dict[str, Any]
+    ) -> str: ...
+
+
+class Start(Metadata):
+    type: Literal["start"]
+    permit: str = Field(min_length=1, max_length=6144, repr=False)
+    caller: str = Field(min_length=1, repr=False)
+
+
+class CallerWire(VoiceWire):
+    """The wire of the voice path with the two messages of a caller."""
+
+    COMMANDS = VoiceWire.COMMANDS | {"turn": frozenset({"id", "heard", "interrupting"})}
+    COMMAND_BYTES = MAX_TURN_BYTES
+
+    @staticmethod
+    def checked(event: dict[str, Any]) -> dict[str, Any]:
+        return event if event["type"] in {"ready", "turn"} else server_control(event)
+
+
+def create_router(
+    *,
+    service: CallerService,
+    model: CallerModel,
+    workload_identity: WorkloadIdentity,
+    permits: PermitVerifier,
+    telemetry: Callable[[], Telemetry],
+    utc_now: Callable[[], datetime],
+    max_clock_skew_seconds: float,
+) -> APIRouter:
+    router = APIRouter()
+    opening = 0
+
+    async def first_message(socket: WebSocket) -> tuple[StartPermit, Caller]:
+        start = Start.model_validate(
+            control(await receive_text(socket, MAX_TURN_BYTES), MAX_TURN_BYTES)
+        )
+        permit = await verify_permit(permits, start.permit)
+        digest = hashlib.sha256(start.caller.encode("utf-8")).hexdigest()
+        if (
+            permit.actor_id != ACTOR
+            or permit.caller_sha256 is None
+            or not hmac.compare_digest(permit.caller_sha256, digest)
+        ):
+            raise PermissionError("invalid_test_permit")
+        return permit, parse_caller(start.caller)
+
+    @router.websocket(PATH)
+    async def caller_voice(socket: WebSocket) -> None:
+        nonlocal opening
+        session: ConversationExecutor | None = None
+        principal: str | None = None
+        wire = CallerWire(socket)
+        tasks: set[asyncio.Task[Any]] = set()
+        stopped = asyncio.Event()
+        counted = False
+        began, turns, result = time.monotonic(), 0, "failed"
+        failure: str | None = None
+
+        def opened() -> None:
+            nonlocal opening, counted
+            opening, counted = opening - counted, False
+
+        async def settle() -> None:
+            for task in tasks:
+                task.cancel()
+            if tasks:
+                await asyncio.wait(tasks)
+
+        async def refuse(error: Exception) -> None:
+            """Send one `error` message and close with the code assigned to that error."""
+            public = public_error_for(error)
+            state = socket.application_state
+            if state == WebSocketState.CONNECTED:
+                await settle()
+                with suppress(Exception):
+                    async with asyncio.timeout(1):
+                        await socket.send_text(
+                            json.dumps({"type": "error"} | public.body()["error"])
+                        )
+            if state != WebSocketState.DISCONNECTED:
+                await socket.close(code=public.close_code, reason=public.reason or public.code)
+
+        try:
+            if socket.scope.get("scheme") != "wss" or socket.query_params:
+                raise PermissionError("insecure_transport")
+            if socket.scope.get("subprotocols", []).count(SUBPROTOCOL) != 1:
+                raise PermissionError("invalid_control")
+            if opening >= MAX_OPENING:
+                raise WirePressure("pre_auth_full")
+            opening, counted = opening + 1, True
+            try:
+                async with asyncio.timeout(FIRST_MESSAGE_SECONDS):
+                    principal = await workload_identity.require_runtime(socket)
+                    await socket.accept(
+                        subprotocol=SUBPROTOCOL, headers=[(b"cache-control", b"no-store")]
+                    )
+                    permit, caller = await first_message(socket)
+            except TimeoutError:
+                raise PermissionError("unverified_workload") from None
+            remaining = (permit.admission_deadline_utc - utc_now()).total_seconds()
+            async with asyncio.timeout(max(0.0, min(10.0, remaining - max_clock_skew_seconds))):
+                session = await service.start(permit, emit=wire.emit, caller=caller)
+            opened()
+            wire.session = session
+            slot, admission = session.policy.slot, session.policy.admission
+            segments = session.speech_segments
+            if segments is None:
+                raise PermissionError("speech_transition_unavailable")
+            conversation = CallerConversation(caller)
+            playback = PlaybackQueue(PLAYBACK_QUEUE_BYTES)
+            asked: asyncio.Queue[CallerTurn] = asyncio.Queue(maxsize=1)
+            answering = False
+            ends_at = slot.expires_at - LIFETIME_LEAD
+
+            async def answer() -> None:
+                """Write and say the caller's words, one turn at a time."""
+                nonlocal answering, turns
+                while True:
+                    turn = await asked.get()
+                    if turns >= MAX_MODEL_REQUESTS:
+                        raise PermissionError("work_step_limit")
+                    turns += 1
+                    try:
+                        words = check_words(
+                            await model.answer(*conversation.question(turn), words_format())
+                        )
+                    except JudgeRefused:
+                        raise PermissionError("caller_failed") from None
+                    answering = False
+                    await wire.emit(
+                        {
+                            "type": "turn",
+                            "id": turn.id,
+                            "next": words.next,
+                            "interruptNext": words.interrupt_next,
+                        }
+                    )
+                    if words.next != "wait" and words.message:
+                        conversation.said(words.message)
+                        for part in split_reply(words.message):
+                            if part.strip():
+                                await segments.current.append_context(None, part)
+
+            async def hear() -> None:
+                """Pass the voice on; every other event of the voice model means nothing here."""
+                quiet = PAUSE_BYTES
+                while True:
+                    generation, event = await segments.next_event()
+                    if event["type"] == "session.output_audio.delta":
+                        pcm = event["pcm"]
+                        quiet = 0 if audible(pcm) else quiet + len(pcm)
+                        if quiet <= PAUSE_BYTES:
+                            playback.put(generation, pcm)
+                    elif event["type"] == "session.output_transcript.delta":
+                        for offset in range(0, len(event["delta"]), 512):
+                            await wire.emit(
+                                {
+                                    "type": "transcript.delta",
+                                    "speaker": "assistant",
+                                    "fragment": event["delta"][offset : offset + 512],
+                                    "start_ms": event["start_ms"],
+                                    "end_ms": event["end_ms"],
+                                    "generation": generation,
+                                }
+                            )
+
+            async def play() -> None:
+                while True:
+                    generation, pcm, _, _ = await playback.get()
+                    await wire.audio_output(pcm, generation=generation)
+
+            async def quiet_line() -> None:
+                due = time.monotonic()
+                while True:
+                    await segments.current.send_audio(SILENCE)
+                    # After a slow moment the line goes on from now instead of catching up.
+                    due = max(due + SILENCE_SECONDS, time.monotonic())
+                    await asyncio.sleep(due - time.monotonic())
+
+            async def renew() -> None:
+                while True:
+                    await asyncio.sleep(RENEW_SECONDS)
+                    await admission.renew_idle(
+                        slot.session_id, slot.owner_epoch, generation=slot.generation
+                    )
+
+            async def lifetime() -> None:
+                while True:
+                    await asyncio.sleep(0.25)
+                    if utc_now() >= ends_at:
+                        return
+
+            async def app_alive() -> None:
+                while True:
+                    silent = time.monotonic() - (wire.client_at or began)
+                    if silent >= CLIENT_SILENCE_SECONDS:
+                        raise PermissionError("browser_silent")
+                    await asyncio.sleep(CLIENT_SILENCE_SECONDS - silent)
+
+            async def read() -> None:
+                nonlocal answering
+                while True:
+                    raw = await receive_text(socket, MAX_TURN_BYTES)
+                    wire.client_at = time.monotonic()
+                    message, repeated = wire.command(raw)
+                    kind = message["type"]
+                    if kind != "turn" and len(raw.encode("utf-8")) > MAX_CONTROL_BYTES:
+                        raise OversizedFrame("control_limit")
+                    if repeated:
+                        raise PermissionError("invalid_sequence")
+                    if kind == "stop":
+                        return
+                    if kind == "turn":
+                        if answering:
+                            raise PermissionError("invalid_control")
+                        answering = True
+                        asked.put_nowait(
+                            CallerTurn(**{name: message[name] for name in wire.COMMANDS["turn"]})
+                        )
+                    elif kind == "ping":
+                        await wire.emit({"type": "pong", "nonce": message["nonce"]})
+                    elif kind == "audio.played" and message["generation"] == wire.audio.generation:
+                        wire.played(message["audioSequence"], generation=message["generation"])
+
+            async def observed(_: Any) -> None:
+                if await workload_identity.require_runtime(socket) != principal:
+                    raise PermissionError("workload_identity_changed")
+
+            wire.client_at = time.monotonic()
+            writer = asyncio.create_task(wire.write())
+            reader = asyncio.create_task(read())
+            watcher = asyncio.create_task(
+                admission.watch(
+                    slot.session_id, slot.owner_epoch, stopped=stopped, observed=observed
+                )
+            )
+            tasks |= {writer, reader, watcher}
+            await wire.emit({"type": "ready", "expiresAt": slot.expires_at.isoformat()})
+            tasks |= {
+                asyncio.create_task(work())
+                for work in (answer, hear, play, quiet_line, renew, lifetime, app_alive)
+            }
+            completed, _ = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
+            if reader in completed and reader.exception() is None:
+                result = "stopped"
+            elif utc_now() >= ends_at:
+                # Other tasks can notice the expired slot first.
+                result = "time_limit"
+            else:
+                for finished in finished_in_priority(completed, reader=reader, watcher=watcher):
+                    finished.result()
+                raise AdmissionError("terminal")
+            session.fence()
+            stopped.set()
+            await settle()
+            released = await session.close()
+            wire.discard()
+            writer = asyncio.create_task(wire.write())
+            tasks.add(writer)
+            await wire.emit(
+                {
+                    "type": "ended",
+                    "code": result,
+                    "cleanupStatus": "complete" if released else "pending",
+                }
+            )
+            async with asyncio.timeout(1):
+                await wire.flushed()
+            await socket.close(code=1000, reason=result)
+        except WebSocketDisconnect:
+            result, failure = "disconnected", "browser"
+        except asyncio.CancelledError:
+            result, failure = "disconnected", "browser"
+            raise
+        except Exception as raised:
+            error: Exception = raised
+            voice = None if session is None else session.speech_segments
+            if voice is not None and voice.lost:
+                error = PermissionError("live_unavailable")
+            code = error.args[0] if error.args and isinstance(error.args[0], str) else "other"
+            failure = slot_failure(error.code if isinstance(error, AdmissionError) else code)
+            result = "refused" if session is None else "failed"
+            await refuse(error)
+        finally:
+            opened()
+            stopped.set()
+            if session is not None:
+                session.fence()
+            closing = (
+                None
+                if session is None
+                else asyncio.ensure_future(session.close(failure=failure, failed_at=None))
+            )
+            if closing is not None:
+                # A cancelled handler still closes the voice session: the close runs on.
+                _CLOSES.add(closing)
+                closing.add_done_callback(_CLOSES.discard)
+            try:
+                await settle()
+            finally:
+                wire.dispose()
+                if principal is not None:
+                    with suppress(Exception):
+                        telemetry().event(
+                            "evaluation.caller_voice",
+                            "success" if result in {"stopped", "time_limit"} else "failure",
+                            reason=result,
+                            measurement="latency_ms",
+                            value=round((time.monotonic() - began) * 1000),
+                            fields={"turns": turns},
+                        )
+                if closing is not None:
+                    await asyncio.shield(closing)
+
+    return router

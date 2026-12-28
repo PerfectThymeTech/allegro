@@ -39,9 +39,9 @@ def repository(store, name="a"):
     )
 
 
-def initial(store, origin="console_test"):
+def initial(store, origin="console_test", key="c1"):
     return Record.start(
-        id="c1",
+        id=key,
         channel="text",
         at=store.clock.utc_now(),
         entry_agent_id="welcome",
@@ -210,6 +210,14 @@ async def test_malformed_storage_is_not_a_miss_or_a_diagnostic(store, invalid):
     assert "private-store-details" not in str(error.value)
 
 
+async def test_a_record_stored_with_a_longer_time_than_allowed_now_stays_readable(store):
+    longer = RecordRepository(
+        container=store.replica("a"), utc_now=store.clock.utc_now, test_ttl_seconds=2_592_001
+    )
+    created = await longer.save(initial(store), mutation_id=FIRST)
+    assert await repository(store, "b").load("c1") == created
+
+
 @pytest.mark.parametrize("reserved", ["model:text", "model:voice"])
 async def test_model_ids_are_not_record_ids(store, reserved):
     with pytest.raises(ValueError):
@@ -228,6 +236,22 @@ async def rows(repo, store, *, summary):
             summary=summary,
         )
     ]
+
+
+@pytest.mark.parametrize("summary", [True, False])
+async def test_other_work_gets_a_turn_after_at_most_ten_records(store, summary):
+    repo = repository(store)
+    for number in range(35):
+        await repo.save(initial(store, key=f"c{number}"), mutation_id=FIRST)
+    reading = asyncio.create_task(rows(repo, store, summary=summary))
+    # Every record checks the time; a space is a turn of other work.
+    steps, now = [], repo._utc_now
+    repo._utc_now = lambda: steps.append("r") or now()
+    while not reading.done():
+        await asyncio.sleep(0)
+        steps.append(" ")
+    assert len(await reading) == 35 == steps.count("r")
+    assert max(map(len, "".join(steps).split())) <= 10
 
 
 async def test_timing_is_read_back_and_an_old_document_keeps_its_exact_form(store):

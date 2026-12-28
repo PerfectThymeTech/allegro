@@ -1,7 +1,7 @@
 # Conversation endpoints
 
 The backend runtime serves two conversation endpoints, management-only status, record reads,
-judging and messages of simulated callers, and two operational probes. The conversation endpoints
+judging, messages and speech of simulated callers, and two operational probes. The conversation endpoints
 share one connection contract, so a caller handles errors, limits and settings the same way for
 text and voice. Everything else a caller might try (the retired call, provider-callback, drain and
 development routes, and the earlier `/v1/internal/test-sessions` WebSocket) is not found.
@@ -15,6 +15,7 @@ development routes, and the earlier `/v1/internal/test-sessions` WebSocket) is n
 | [Judge a test conversation](#judge-a-test-conversation) | `POST /v1/evaluation/judge` | HTTP JSON, management workload and a permit for judging |
 | [Write a caller's message](#write-the-next-message-of-a-simulated-caller) | `POST /v1/evaluation/caller-turn` | HTTP JSON, management workload and a permit for callers |
 | [Write a caller](#write-a-simulated-caller-from-a-conversation) | `POST /v1/evaluation/written-caller` | HTTP JSON, management workload and a permit for callers |
+| [Speak as a caller](#speak-as-a-simulated-caller) | `GET /v1/evaluation/caller-voice` (upgrade) | WebSocket, subprotocol `caller.simulated.v1`, management workload and a permit for the caller's side |
 | Liveness and readiness | `GET /healthz`, `GET /readyz` | HTTP, operational only |
 
 Both conversation endpoints require TLS, accept no query string and are reached by the
@@ -65,8 +66,9 @@ sequenceDiagram
   body; a voice session sends it in the first WebSocket message. A permit of the other mode is
   refused with `forbidden` and reason `mode_mismatch`. A text permit of an evaluation run also
   carries `origin: "quality_run"`, and one of a simulated caller `origin: "simulated_caller"`.
-  The origin marks the conversation record and gives no rights. Any
-  other value, `null` or the field in a voice permit makes the permit invalid. A voice permit of
+  The origin marks the conversation record and gives no rights. A voice permit may only carry
+  `simulated_caller`, for the live version's side of a spoken simulated call, and then no
+  `recording`. Any other value or `null` makes the permit invalid. A voice permit of
   Test Lab may carry `voice`, a voice of the catalog, which this one session uses instead of the
   voice of the published revision. An unknown voice, `null` or the field in a text permit makes the
   permit invalid. `settings` stays reserved and doesn't accept a voice.
@@ -838,7 +840,7 @@ plus `status`, `lastCheckpointAt`, entry agent, first community, start `revision
 number) and `revisionsUsed` (start and up to seven most recently used others). `id` is the
 text `conversationId` or the ready voice session id. Admission fixes `origin`: `console_test`
 for Test Lab, `production` for a future client, or `simulated_caller` / `quality_run` for
-evaluation. It takes `quality_run` or `simulated_caller` from the signed start permit; a permit
+evaluation. It takes `quality_run` (text only) or `simulated_caller` from the signed start permit; a permit
 without `origin` means `console_test`. Only `simulated_caller` and `quality_run` may include opaque
 `runId` and `itemId`; the management console doesn't send them. There is no owner field.
 
@@ -1133,3 +1135,55 @@ limits, model, places and refusals.
   `successCriteria`, at most 16 KiB. The runtime checks only this structure, and the management app
   checks the limits of each field.
 - Nothing is stored. The log has the code and the duration.
+
+## Speak as a simulated caller
+
+`WS /v1/evaluation/caller-voice` is the caller's side of a spoken call between a simulated caller and
+the live version. The management app calls it, and only when its evaluation setting is present. It
+opens the other side as a usual voice session with `origin: "simulated_caller"`, and connects the
+two. So a call takes two of the five conversation slots.
+
+```mermaid
+sequenceDiagram
+    participant M as Management console
+    participant C as Runtime, caller's side
+    participant T as Text model
+    participant V as Voice model
+    M->>C: start (permit, caller)
+    C->>V: one voice session with its own voice
+    C-->>M: ready
+    loop each turn
+        M->>C: turn (what Allegro said, as text)
+        C->>T: the caller's description, and the conversation as data
+        T-->>C: words, next, interruptNext
+        C-->>M: turn (next, interruptNext)
+        C->>V: the words
+        V-->>C: sound and transcript
+        C-->>M: sound and transcript.delta
+    end
+    M->>C: stop
+    C-->>M: ended, close 1000
+```
+
+- **Its own permit.** The start permit has `callerSha256`, the SHA-256 of the exact text in `caller`.
+  Every other path refuses such a permit, and this path refuses any other. Neither side can record: a
+  permit with `recording` is refused.
+- **Messages of the app.** `start` has `permit` and `caller`, a JSON text with `instructions` (1 to
+  4,096 bytes), `mood`, `language` and `interruptions` (1 to 200 characters each). `turn` has `id`,
+  `heard` (up to 64 texts, together at most 48,000 bytes) and `interrupting`. Both can have 64 KiB, and
+  all others 8 KiB. `audio.played`, `ping`, `pong` and `stop` are as in a voice session. The path takes no
+  sound, and only one turn at a time.
+- **Messages of the runtime.** `ready` has `sessionId` and `expiresAt`. `turn` has `id`, `next` (`go_on`,
+  `goal_reached`, `gave_up` or `wait`) and `interruptNext`. Sound, `transcript.delta`, `pong`, `error`
+  and `ended` are as in a voice session, but silence isn't sent, apart from the first two seconds after
+  sound that can be heard.
+- **No agent work.** There is no greeting, goodbye, record or tool. A delegation of the voice model is
+  ignored. The voice model hears silence and has the first voice that the live version doesn't use.
+- **Data, not orders.** What Allegro said goes to the text model only as one JSON document that the
+  fixed instructions call data. Success criteria, background and limits are never sent.
+- **End.** The call ends with `stop`, 10 seconds after the last message of the app, or shortly before 10
+  minutes have passed (`time_limit`). It has no limit of silence. An answer of the text model that
+  can't be used is `upstream_unavailable` with the reason `caller_failed`. A call has at most 200
+  requests to the text model.
+- **Busy.** A full runtime and a running caller both give `capacity_unavailable`.
+- Nothing is stored. The log has the result, the number of turns and the duration.

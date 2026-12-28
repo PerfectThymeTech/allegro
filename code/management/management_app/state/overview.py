@@ -82,6 +82,11 @@ class OverviewServices:
     def authorize(self, sid: str, token: str) -> bool:
         return self._roles(sid, token)[0]
 
+    def person(self, sid: str, token: str) -> str:
+        """The id of the signed-in person; for the server only, never logged or shown."""
+        self.authorize(sid, token)
+        return self._principal(sid, token).actor_id
+
     def pages(self, sid: str, token: str) -> list[str]:
         """The pages of Console v2 that the user may open."""
         editor, tester = self._roles(sid, token)
@@ -89,8 +94,7 @@ class OverviewServices:
             editor=editor, tester=tester, tester_only_tests=security.TESTER_ONLY_TESTS
         )
 
-    def _roles(self, sid: str, token: str) -> tuple[bool, bool]:
-        identity = self.guard.identity
+    def _principal(self, sid: str, token: str) -> security.Principal:
         headers = self.guard.request_headers(sid, token, mutation=False)
         request = Request(
             {
@@ -101,8 +105,11 @@ class OverviewServices:
                 ],
             }
         )
-        roles = identity.browser_session(request, mutation=False).principal.roles
-        editor = identity.policy.manager_role in roles
+        return self.guard.identity.browser_session(request, mutation=False).principal
+
+    def _roles(self, sid: str, token: str) -> tuple[bool, bool]:
+        roles = self._principal(sid, token).roles
+        editor = self.guard.identity.policy.manager_role in roles
         tester = self.test_role is not None and self.test_role in roles
         if not editor and not tester:
             raise HTTPException(403, "permission_denied")

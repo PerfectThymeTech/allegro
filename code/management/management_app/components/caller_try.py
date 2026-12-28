@@ -4,6 +4,7 @@ from typing import Any, cast
 
 import reflex as rx
 
+from management_app.components.caller_listen_js import ListenIn
 from management_app.components.configuration_graph import Interval
 from management_app.components.controls import button, chip
 from management_app.components.display import card, facts
@@ -93,12 +94,34 @@ def caller_try() -> rx.Component:
     running = state == "running"
     talked = running | (state == "ended")
     refused, unread = panel["refused"].to(str), panel["unread"].to(str)
+    started_by = panel["by"].to(str)
+    known = (
+        ("Caller", panel["version"].to(str)),
+        ("Live version", panel["revision"].to(str)),
+        ("Started", time_display(panel["started"].to(str), mode="stamp")),
+    )
     return cast(
         rx.Component,
         rx.el.section(
             card(
                 rx.el.div(
-                    rx.cond(CallerTryState.can_edit, _controls()),
+                    rx.el.div(
+                        rx.cond(CallerTryState.can_edit, _controls()),
+                        rx.cond(
+                            CallerTryState.spoken,
+                            ListenIn.create(
+                                path=panel["sound"].to(str),
+                                on_listen=cast(Any, CallerTryState.listen),
+                            ),
+                        ),
+                        display="flex",
+                        flex_wrap="wrap",
+                        align_items="center",
+                        gap=f"{var('v-10')} {var('sp-16')}",
+                    ),
+                    rx.cond(
+                        CallerTryState.spoken, rx.el.p("Only the transcript is kept.", style=NOTE)
+                    ),
                     rx.el.div(
                         rx.cond(refused, inline_notice("danger", refused)),
                         role="alert",
@@ -119,7 +142,14 @@ def caller_try() -> rx.Component:
                     rx.el.p(
                         rx.match(
                             state,
-                            ("starting", "Starting the conversation…"),
+                            (
+                                "starting",
+                                rx.cond(
+                                    CallerTryState.spoken,
+                                    "Starting the call…",
+                                    "Starting the conversation…",
+                                ),
+                            ),
                             ("none", "This caller has had no conversation yet."),
                             ("loading", rx.cond(unread, "", "Loading…")),
                             panel["sentence"].to(str),
@@ -139,11 +169,10 @@ def caller_try() -> rx.Component:
                                     style=NOTE,
                                 ),
                             ),
-                            facts(
-                                ("Caller", panel["version"].to(str)),
-                                ("Live version", panel["revision"].to(str)),
-                                ("Started", time_display(panel["started"].to(str), mode="stamp")),
-                                ("Started by", panel["by"].to(str)),
+                            rx.cond(
+                                started_by,
+                                facts(*known, ("Started by", started_by)),
+                                facts(*known),
                             ),
                             _transcript(),
                         ),

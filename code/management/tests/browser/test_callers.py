@@ -11,6 +11,15 @@ pytestmark = pytest.mark.browser
 
 USER = "releases-one"
 LOST_CARD = f"caller-{1:032x}"
+# Counts the pieces of sound that a page plays.
+PLAYED = """() => {
+    const start = AudioBufferSourceNode.prototype.start;
+    window.played = 0;
+    AudioBufferSourceNode.prototype.start = function (...when) {
+        window.played += this.buffer.getChannelData(0).some((value) => value > 0);
+        return start.apply(this, when);
+    };
+}"""
 
 
 @pytest.fixture(scope="module")
@@ -283,14 +292,56 @@ def test_an_editor_tries_a_caller_with_the_keyboard_and_a_tester_reads_it(
         ended = "An editor ended the conversation."
         expect(panel(page).get_by_role("status")).to_have_text(ended)
         expect(button("Try one call")).to_be_focused()
+        facts = ["Caller", "Live version", "Started"]
+        expect(panel(page).get_by_role("term")).to_have_text([*facts, "Started by"])
 
         reading, tester = open_callers(browser, callers_host, roles="tester", link=hotel, **look)
         expect(panel(tester).get_by_role("status")).to_have_text(ended)
         expect(panel(tester).get_by_role("listitem")).to_have_count(7)
+        expect(panel(tester).get_by_role("term")).to_have_text(facts)
         expect(panel(tester).get_by_role("log")).to_have_attribute("aria-live", "off")
         expect(panel(tester).get_by_role("button")).to_have_count(0)
         check(tester)
         reading.close()
+
+        page.goto(callers_host["ui"] + "/callers?caller=" + LOST_CARD)
+        kept = panel(page).get_by_text("Only the transcript is kept.", exact=True)
+        expect(kept).to_be_visible()
+        reach(page, button("Try one call")).press("Enter")
+        expect(button("End call")).to_be_focused()
+        speaking = "The caller and Allegro are speaking with each other."
+        expect(panel(page).get_by_role("status")).to_have_text(speaking)
+        prepare(callers_host, "tries/caller")
+        expect(messages).to_have_count(2)
+        listen = panel(page).get_by_role("switch", name="Listen in", exact=True)
+        expect(listen).not_to_be_checked()
+        expect(log).to_have_attribute("aria-live", "polite")
+        prepare(callers_host, "tries/elsewhere")
+        page.keyboard.press("Tab")
+        expect(listen).to_be_focused()
+        page.keyboard.press("Space")
+        expect(refusal.filter(has_text="Listening isn't possible.")).to_be_visible()
+        expect(listen).not_to_be_checked()
+        check(page)
+        prepare(callers_host, "tries/here")
+        page.evaluate(PLAYED)
+        listen.press("Space")
+        expect(listen).to_be_checked()
+        expect(log).to_have_attribute("aria-live", "off")
+        expect(refusal.filter(has_text="Listening")).to_have_count(0)
+        page.wait_for_function("window.played > 5")
+        check(page)
+        listen.press("Space")
+        expect(listen).not_to_be_checked()
+        expect(log).to_have_attribute("aria-live", "polite")
+        listen.press("Space")
+        expect(listen).to_be_checked()
+        reach(page, button("End call")).press("Enter")
+        expect(panel(page).get_by_role("status")).to_have_text(ended)
+        expect(button("Try one call")).to_be_focused()
+        expect(kept).to_be_visible()
+        expect(listen).not_to_be_checked()
+        expect(listen).to_be_disabled()
     finally:
         context.close()
 

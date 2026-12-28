@@ -630,8 +630,8 @@ An environment can also [require a passed quality result](configuration-guide.md
   code. Conversations and judges' reasons never enter it, audit records or logs.
 
 The independent security and privacy reviews are part of
-[#273](https://github.com/PerfectThymeTech/allegro/issues/273) and must be finished before the
-result is required or the evaluation setting is switched on anywhere.
+[#273](https://github.com/PerfectThymeTech/allegro/issues/273). Those by another person must be
+finished before the result is required or other people get access to an environment with evaluation.
 
 A release note is content. It is checked for secrets and stored only in the
 published revision, which only editors can read. It never enters drafts,
@@ -848,9 +848,12 @@ executed writes (#170).
 
 - **Collection:** only the [closed record schema](conversation-endpoints.md#record-fields-and-compatibility),
   lifecycle and concurrency metadata are stored. Agent, community, revision and tool ids refer
-  to configuration. The runtime sets the origin; no caller may supply provenance. Opaque
-  evaluation run/item ids can link to other systems. Treat these, conversation ids and event
-  times as sensitive even without content. There is no owner key, hash or "my tests" filter.
+  to configuration. The runtime sets the origin; no caller may supply provenance. The id of a
+  record is the id of the stored text conversation or of the voice session. The entry of an
+  evaluation run or a try holds the same id, so it connects all three. The schema also allows the
+  ids of a run and its entry (`runId`, `itemId`), but the console doesn't send them. Treat
+  conversation ids and event times as sensitive even without content. There is no owner key, hash
+  or "my tests" filter.
 - **Exclusion:** never store audio, transcripts, prompts, model output, tool arguments or
   results, caller or owner identifiers, phone numbers, IP addresses, tenant or actor ids,
   permits, tokens or credentials. Do not put them or record ids in metric labels, traces,
@@ -866,11 +869,17 @@ executed writes (#170).
   endpoint, private DNS, TLS and platform-managed encryption at rest. Public network access
   and key authentication are disabled. Approve the region and backup location before use.
 - **Deletion:** each conversation item expires from its latest successful write, including
-  a reopen. Defaults are 90 days for production and 30 days for **all** test origins.
+  a reopen. The default and longest times are 90 days for production and 30 days for **all** test
+  origins; Terraform, the runtime and the check after a deployment refuse a longer one.
   The runtime excludes expired items even before Cosmos physically deletes them. Record
   writes never extend text history or identifiable evaluation data retention. The two
   model items have **no expiry**: only the latest call time and success/failure per model,
-  with no conversation link. Review their removal on decommissioning.
+  with no conversation link. Review their removal on decommissioning. The list of recently ended
+  conversations has **no expiry** either. It holds up to 100 ended turns of text conversations in
+  tests, each with the conversation id, an order number made from its start time and the time until
+  which it counts, 22 seconds after the runtime records its end. It has no content. An entry leaves
+  with the next write of this shared list after it stopped counting, or when the list has 100 entries
+  and a new one needs its place, so the last ones can stay until somebody tests again.
 - **Backups:** continuous backups can retain deleted data until the configured backup tier
   ages it out. TTL does not erase backups. Follow the [record runbook](runbooks/conversation-records.md)
   for restore checks, exceptional deletion and rollback.
@@ -896,9 +905,10 @@ environment.
 
 ## Audio clips of dataset cases
 
-Off everywhere. The independent security and privacy reviews in
-[#273](https://github.com/PerfectThymeTech/allegro/issues/273) must be recorded before
-[the setting](configuration-guide.md#evaluation-storage) is turned on. Only made-up audio is
+With [the evaluation setting](configuration-guide.md#evaluation-storage), which is
+on in `int` since 2026-12-28, for tests of the maintainer with made-up data.
+The reviews by another person in [#273](https://github.com/PerfectThymeTech/allegro/issues/273)
+are due before other people get access. Only made-up audio is
 allowed, never a recorded call or a real person's data. The app can't recognize a real voice, so
 this rule depends on the editors.
 

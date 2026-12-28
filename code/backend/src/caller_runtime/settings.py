@@ -153,8 +153,8 @@ def _number(value: str | None, low: int, high: int) -> int:
     return int(text)
 
 
-def _record_ttl(value: str) -> int:
-    if not re.fullmatch(r"[0-9]{1,10}", value) or not 1 <= int(value) <= 2_147_483_647:
+def _record_ttl(value: str, longest: int) -> int:
+    if not re.fullmatch(r"[0-9]{1,10}", value) or not 1 <= int(value) <= longest:
         raise StartupError("settings_invalid")
     return int(value)
 
@@ -246,8 +246,8 @@ class Settings(BaseSettings):
                 raise StartupError("settings_invalid")
             return (
                 self.records_enabled == "true",
-                _record_ttl(self.record_production_ttl_seconds),
-                _record_ttl(self.record_test_ttl_seconds),
+                _record_ttl(self.record_production_ttl_seconds, RECORD_PRODUCTION_TTL),
+                _record_ttl(self.record_test_ttl_seconds, RECORD_TEST_TTL),
             )
         except StartupError:
             logging.getLogger(__name__).warning("record_settings_invalid")

@@ -151,9 +151,10 @@ def composed(monkeypatch, registry):
     return asyncio.run(compose(settings, registry=registry)).api.state
 
 
-def connect(state, *roles: str) -> tuple[str, str]:
+def connect(state, *roles: str, person: str = "") -> tuple[str, str]:
     identity = state.management_identity
-    ticket = identity.sessions.issue(Principal(str(uuid4()), TENANT, int(time.time()) + 300, roles))
+    principal = Principal(person or str(uuid4()), TENANT, int(time.time()) + 300, roles)
+    ticket = identity.sessions.issue(principal)
     sid, token = uuid4().hex, uuid4().hex
     state.overview_services.guard.connect(
         sid,
@@ -186,9 +187,13 @@ def test_only_an_editor_reads_more_than_two_values_and_nobody_else_reads_any(mon
         found = asyncio.run(services.live_revision(*connect(state, role)))
         assert found == (document["revisionNumber"], True, unreachable)
         assert services.authorize(*connect(state, role)) is (role == EDITOR)
+        assert services.person(*connect(state, role, person="p-1")) == "p-1"
     for roles in ((), ("Caller.Runtime",)):
         with pytest.raises(HTTPException) as refused:
             asyncio.run(services.live_revision(*connect(state, *roles)))
+        assert refused.value.status_code == 403
+        with pytest.raises(HTTPException) as refused:
+            services.person(*connect(state, *roles))
         assert refused.value.status_code == 403
 
 

@@ -1,6 +1,7 @@
 """The Conversations page's reads: who may read, what the browser gets and what the logs hold."""
 
 import asyncio
+import copy
 import dataclasses
 import json
 import logging
@@ -10,8 +11,11 @@ import pytest
 import reflex as rx
 from fastapi import HTTPException
 
+from management_app.adapters.record_client import RecordReadError
 from management_app.page_registry import LEGACY, V2
+from management_app.services.conversation_insights import Finding
 from management_app.state import conversations
+from management_app.state.conversation_insights import ConversationInsightsState
 from management_app.state.conversations import ConversationsServices, ConversationsState
 from tests.conversation_records import NOW, Records, handover, record, waits
 from tests.unit.test_overview_state import (  # noqa: F401  (fixture and helpers)
@@ -63,14 +67,26 @@ class Tab:
         self.published = PUBLISHED
         self.numbers = [("r13", 13), ("r12", 12)]
         self.serve(self.records)
+        self.tabs = []
+        self.open("ada")
+
+    def open(self, person):
+        self.person = person
         self.sign_in(EDITOR)
         self.state = rx.State(_reflex_internal_init=True).get_substate(
             ConversationsState.get_full_name().split(".")
         )
+        self.tabs.append(self)
+        return self
+
+    def beside(self, person):
+        """Another tab, of this or another person, over the same services."""
+        return copy.copy(self).open(person)
 
     def serve(self, records):
         self.services = ConversationsServices(
             authorize=self.app.conversations_services.authorize,
+            person=self.app.conversations_services.person,
             records=records,
             read_revision=self.read_revision,
             read_active=self.read_active,
@@ -79,7 +95,7 @@ class Tab:
         )
 
     def sign_in(self, *roles):
-        self.session = connect(self.app, *roles)
+        self.session = connect(self.app, *roles, person=self.person)
 
     async def lose_role(self, kind):
         self.app.overview_services.guard.disconnect(self.session[0])
@@ -105,8 +121,8 @@ class Tab:
             event, *values = event if isinstance(event, tuple) else (event,)
             result = event.fn(self.state, *values)
             if asyncio.iscoroutine(result):
-                await result
-            elif result is not None and LOAD in (result if isinstance(result, list) else [result]):
+                result = await result
+            if result is not None and LOAD in (result if isinstance(result, list) else [result]):
                 await self.run(LOAD)
 
     def choice(self, kind, label):
@@ -143,9 +159,14 @@ def tab(monkeypatch):
     result = Tab(composed(monkeypatch, V2))
     monkeypatch.setattr(ConversationsState, "__aenter__", enter, raising=False)
     monkeypatch.setattr(ConversationsState, "__aexit__", leave, raising=False)
-    monkeypatch.setattr(
-        ConversationsState, "_connection", lambda self: (result.services, *result.session)
-    )
+
+    def connection(self):
+        # The export's state is a child of the page's state.
+        pages = self, self.parent_state
+        (session,) = [each.session for each in result.tabs if each.state in pages]
+        return result.services, *session
+
+    monkeypatch.setattr(ConversationsState, "_connection", connection)
     monkeypatch.setattr(conversations, "_now", lambda: NOW)
     return result
 
@@ -258,6 +279,139 @@ def test_a_tab_never_reads_twice_at_once(tab, reading, asked, reads):
     assert not tab.state.more_loading and not tab.state.loading
 
 
+class Places:
+    """The runtime's four places for reads. Reads of one kind stay in theirs until they end."""
+
+    def __init__(self, tab, kind="list", *, late=False):
+        self.kind, self.late, self.taken = kind, late, 0
+        self.finish = asyncio.Event()
+        tab.records.during = self
+
+    async def __call__(self, kind):
+        if self.taken == 4:
+            raise RecordReadError("http_status_503")
+        self.taken += 1
+        try:
+            if kind == self.kind:
+                await self.finish.wait()
+        except asyncio.CancelledError:
+            if not self.late:
+                raise
+        finally:
+            self.taken -= 1
+
+    async def start(self, tab, event=LOAD):
+        """Start a read in its own task and return once it and every ended one settled."""
+        task = asyncio.create_task(tab.run(event))
+        for _ in range(20):
+            await asyncio.sleep(0)
+        return task
+
+
+def test_five_tabs_of_one_person_leave_room_for_another_person(tab, caplog):
+    caplog.set_level(logging.DEBUG)
+    tab.records.items = [record(1)]
+    first, second, *others = [tab, *(tab.beside("ada") for _ in range(4))]
+    colleague = tab.beside("grace")
+
+    async def everyone():
+        places = Places(tab)
+        reads = [await places.start(each) for each in (first, second, colleague, *others)]
+        assert places.taken == 2
+        places.finish.set()
+        await asyncio.gather(*reads)
+
+    asyncio.run(everyone())
+    for newest in (others[-1], colleague):
+        assert newest.state.count == "1 conversation" and not newest.state.failed
+    for older in (first, second, *others[:-1]):
+        assert older.state.failed and not older.state.loading and older.state.rows == []
+    assert len(tab.records.of("list")) == 6 and len(tab.records.of("number")) == 2
+    first.go(LOAD)
+    assert first.state.count == "1 conversation" and not first.state.failed
+    assert tab.services._turns == {}
+    assert "ada" not in caplog.text + json.dumps(tab.telemetry.events)
+
+
+@pytest.mark.parametrize("late", [False, True])
+@pytest.mark.parametrize(
+    ("event", "kind", "message", "rows", "count"),
+    [
+        (LOAD, "list", "failed", 0, "…"),
+        (LOAD, "number", "count_failed", 50, "Number unavailable"),
+        (MORE, "list", "more_failed", 50, "60 conversations"),
+    ],
+)
+def test_an_ended_read_shows_its_message_and_no_late_answer(
+    tab, event, kind, message, rows, count, late
+):
+    tab.records.items = [record(n) for n in range(60)]
+    if event is MORE:
+        tab.go(LOAD)
+
+    async def both():
+        older = await Places(tab, kind, late=late).start(tab, event)
+        tab.records.during = None
+        await tab.beside("ada").run(LOAD)
+        async with asyncio.timeout(5):
+            await older
+
+    asyncio.run(both())
+    assert getattr(tab.state, message) and not tab.state.loading and not tab.state.more_loading
+    assert len(tab.state.rows) == rows and tab.state.count == count
+    assert [event["outcome"] for event in tab.telemetry.events].count("failure") == 1
+    tab.go(event)
+    assert not getattr(tab.state, message) and tab.state.count == "60 conversations"
+
+
+def test_a_waiting_next_page_does_not_end_the_read_of_a_newer_tab(tab):
+    tab.records.items = [record(n) for n in range(60)]
+    newer = tab.beside("ada")
+
+    async def both():
+        places = Places(tab, "number")
+        older = await places.start(tab)
+        await tab.run(MORE)
+        assert tab.state.more_loading
+        latest = await places.start(newer)
+        places.finish.set()
+        await asyncio.gather(older, latest)
+
+    asyncio.run(both())
+    assert newer.state.count == "60 conversations" and not newer.state.count_failed
+    assert tab.state.count_failed and tab.state.more_failed and not tab.state.more_loading
+    assert tab.state.more and len(tab.records.of("list")) == 2
+    tab.go(MORE)
+    assert len(tab.state.rows) == 60 and not tab.state.more_failed
+
+
+def test_changed_filters_end_the_read_of_their_own_tab_without_a_message(tab):
+    tab.records.items = [record(1), record(2, outcome="error")]
+
+    async def change():
+        first = await Places(tab).start(tab)
+        tab.records.during = None
+        await tab.run(tab.choice("outcome", "Error"))
+        async with asyncio.timeout(5):
+            await first
+
+    asyncio.run(change())
+    assert [kind for kind, _ in tab.records.calls] == ["list", "list", "number"]
+    assert not tab.state.failed and [row.outcome for row in tab.state.rows] == ["Error"]
+
+
+def test_a_read_that_outlives_the_sign_in_ends_at_its_deadline(tab):
+    async def deadline(kind):
+        await tab.lose_role(kind)
+        await tab.run(LOAD)
+        raise TimeoutError
+
+    tab.records.during = deadline
+    tab.go(LOAD)
+    assert tab.state.failed and not tab.state.loading
+    assert len(tab.records.calls) == 1 and tab.services._turns == {}
+
+
 def test_each_revision_is_read_once_and_names_its_own_conversations(tab):
     welcome, _, billing, *_ = REVISION["agents"]
     tab.revisions["r9"] = {"agents": [welcome, billing | {"name": "Invoices"}]}
@@ -275,7 +429,8 @@ def test_two_readers_of_a_new_revision_share_one_read(tab, leaves):
 
     async def both():
         first, second = [
-            asyncio.create_task(tab.services.page(*tab.session, query)) for _ in range(2)
+            asyncio.create_task(tab.services.page(*tab.session, query, conversations.Turn()))
+            for _ in range(2)
         ]
         await tab.reading.wait()
         if leaves:
@@ -403,7 +558,7 @@ def test_every_read_needs_the_editor_or_tester_role(tab):
         tab.sign_in(*roles)
         for read in (tab.services.page, tab.services.number):
             with pytest.raises(HTTPException) as refused:
-                asyncio.run(read(*tab.session, query))
+                asyncio.run(read(*tab.session, query, conversations.Turn()))
             assert refused.value.status_code == 403
         tab.go(LOAD)
         assert tab.state.failed and tab.state.rows == []
@@ -565,6 +720,35 @@ def test_a_choice_that_was_not_offered_is_refused(tab):
     )
     assert len(tab.records.calls) == reads and tab.state.period == "Last 24 hours"
     assert {option.label for option in tab.state.chosen.values()} == {"All"}
+
+
+@pytest.mark.parametrize(
+    ("target", "applied", "search"),
+    [
+        ({"community": ("c-shop", "Shop")}, {"communityId": "c-shop"}, ""),
+        ({"agent": ("a-hello", "Reception")}, {"agentId": "a-hello"}, "Reception"),
+    ],
+)
+def test_a_finding_replaces_the_filters(tab, target, applied, search):
+    tab.records.items = [
+        record(
+            1,
+            firstCommunityId="c-shop",
+            revision={"id": "r14", "number": 14},
+            currentAgentId="a-hello",
+        )
+    ]
+    tab.go(OPTIONS, tab.choice("channel", "Text"), (SEARCH, "0" * 32))
+    insights = asyncio.run(tab.state.get_state(ConversationInsightsState))
+    insights._findings = (Finding("", 1, filters=target | {"revision": ("r14", "R14")}),)
+    reads = len(tab.records.calls)
+    for unknown in (1, -1):
+        tab.go((ConversationsState.show_insight, unknown))
+    assert len(tab.records.calls) == reads and tab.state.by_id
+    tab.go((ConversationsState.show_insight, 0))
+    assert tab.last_filters() == applied | {"revisionId": "r14"}
+    assert tab.state.period == "Last 7 days" and tab.state.search == search
+    assert tab.state.chosen["revision"].label == "R14" and not tab.state.by_id
 
 
 def test_choices_stay_when_a_newer_revision_lacks_them_or_options_cannot_be_read(tab):

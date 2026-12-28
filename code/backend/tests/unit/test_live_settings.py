@@ -1,6 +1,7 @@
 """Live settings: every runtime setting of the application-settings contract, fixed reason codes."""
 
 import json
+from itertools import product
 
 import pytest
 
@@ -87,23 +88,39 @@ def test_record_retention_is_independent_of_text_history(monkeypatch: pytest.Mon
     assert not defaults.records_enabled
     assert defaults.record_production_ttl_seconds == 90 * 86400
     assert defaults.record_test_ttl_seconds == 30 * 86400
-    for switch in ("true", "false"):
+    for switch, production, test in (
+        ("true", 1800, 600),
+        ("false", 1800, 600),
+        ("true", 7_776_000, 2_592_000),
+    ):
         values = complete() | {
             "CALLER_RECORDS_ENABLED": switch,
-            "CALLER_RECORD_PRODUCTION_TTL_SECONDS": "1800",
-            "CALLER_RECORD_TEST_TTL_SECONDS": "600",
+            "CALLER_RECORD_PRODUCTION_TTL_SECONDS": str(production),
+            "CALLER_RECORD_TEST_TTL_SECONDS": str(test),
         }
         options = runtime_options(load(monkeypatch, values).live())
         assert options.records_enabled is (switch == "true")
-        assert options.record_production_ttl_seconds == 1800
-        assert options.record_test_ttl_seconds == 600
+        assert options.record_production_ttl_seconds == production
+        assert options.record_test_ttl_seconds == test
         assert options.text_history_ttl_seconds == 86400
+    for longer in (
+        {"record_production_ttl_seconds": 7_776_001},
+        {"record_test_ttl_seconds": 2_592_001},
+    ):
+        with pytest.raises(ValueError, match=next(iter(longer))):
+            type(options).model_validate(options.model_dump() | longer)
 
 
 @pytest.mark.parametrize("switch", ["false", "true"])
-@pytest.mark.parametrize("key", ["PRODUCTION", "TEST"])
-@pytest.mark.parametrize("value", ["-1", "0", "1.5", "2147483648", "invalid", ""])
-def test_invalid_record_retention_rejects_only_metadata(monkeypatch, switch, key, value):
+@pytest.mark.parametrize(
+    ("key", "value"),
+    [
+        *product(("PRODUCTION", "TEST"), ("-1", "0", "1.5", "2147483648", "invalid", "")),
+        ("PRODUCTION", "7776001"),
+        ("TEST", "2592001"),
+    ],
+)
+def test_invalid_record_retention_rejects_only_metadata(monkeypatch, caplog, switch, key, value):
     settings = load(
         monkeypatch,
         complete() | {"CALLER_RECORDS_ENABLED": switch, f"CALLER_RECORD_{key}_TTL_SECONDS": value},
@@ -112,6 +129,7 @@ def test_invalid_record_retention_rejects_only_metadata(monkeypatch, switch, key
     assert not live.records_enabled
     assert (live.record_production_ttl_seconds, live.record_test_ttl_seconds) == (7776000, 2592000)
     assert live.text_history_ttl_seconds == 86400
+    assert caplog.messages == ["record_settings_invalid"]
 
 
 @pytest.mark.parametrize("switch", ["maybe", " true ", "TRUE", "1", SENTINEL])

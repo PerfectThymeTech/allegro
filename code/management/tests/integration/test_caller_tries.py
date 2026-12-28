@@ -25,6 +25,7 @@ from tests.integration.test_evaluation_runs import (
     says,
 )
 from tests.unit.test_backend_connection import sse
+from tests.voice_double import Voices
 
 
 class Tries(Queue):
@@ -33,11 +34,19 @@ class Tries(Queue):
     def __init__(self):
         super().__init__()
         self.runtime.origins = {"simulated_caller"}
+        self.voices = Voices()
 
     @asynccontextmanager
     async def working(self):
         async with super().working() as talks:
-            self.tries = CallerTries(self.service, talks, self, self.model, self.read_revision)
+            self.tries = CallerTries(
+                self.service,
+                talks,
+                self,
+                self.model,
+                self.read_revision,
+                self.voices.client(self.clock),
+            )
             task = asyncio.create_task(self.tries.run())
             try:
                 yield
@@ -375,17 +384,17 @@ def test_a_new_live_version_stops_the_conversation():
     play(scenario)
 
 
-def test_only_the_saved_current_text_caller_starts():
+def test_only_the_saved_current_caller_with_one_channel_starts():
     async def scenario():
         tries = Tries()
         async with tries.working():
             await refused(tries.start(), "not_found")
-            for number, channel in enumerate(("voice", "both"), 1):
-                await tries.add_caller(number=number, channel=channel)
-                await refused(tries.start(version=number), "invalid", (("channel", "voice"),))
-            await refused(tries.start(version=1), "conflict")
-            await tries.add_caller(number=3, archived=True)
-            await refused(tries.start(version=3), "archived")
+            await tries.add_caller(channel="both")
+            await refused(tries.start(), "invalid", (("channel", "both"),))
+            await tries.add_caller(number=2, archived=True)
+            await refused(tries.start(version=1), "archived")
+            await tries.add_caller(number=3)
+            await refused(tries.start(version=2), "conflict")
             assert tries.runtime.requests == [] and tries.audit.documents == {}
 
     play(scenario)
