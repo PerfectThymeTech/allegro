@@ -18,12 +18,14 @@ ALLOWED = {
     "components/overview_traffic.py": "24 h and 7 days are UTC days",
     "services/overview_traffic.py": "the points of 7 days are UTC days",
     "state/configuration_editor.py": "legacy editor only",
+    "state/conversation_export.py": "the file name, in UTC like the times in the file",
 }
-# None of these copies a time. A copied or exported time stays in UTC.
+# Only the conversation export holds times. A copied or exported time stays in UTC.
 COPIES = {
     "components/conversation_panel.py",
     "components/lab_session.py",
     "pages/studio_inspector/instructions.py",
+    "state/conversation_export.py",
 }
 
 
