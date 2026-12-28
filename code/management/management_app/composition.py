@@ -40,6 +40,7 @@ from management_app.adapters.configuration_repository import (
     SyntheticBinding,
     SyntheticPartition,
 )
+from management_app.adapters.draft_partition import DraftPartition
 from management_app.adapters.draft_reader import DraftReader
 from management_app.adapters.draft_repository import DraftRepository
 from management_app.adapters.evaluation_run_store import EvaluationRunStore
@@ -145,6 +146,15 @@ class SyntheticDrafts:
     copies: DraftCopies
 
 
+@dataclass(frozen=True, slots=True)
+class LiveDrafts:
+    """The real console's event guard, recovery task and frozen copies for drafts."""
+
+    guard: DraftEventGuard
+    recovery: DraftRecovery
+    copies: DraftCopies
+
+
 DRAFT_NAMESPACE = "/draft/v1"
 
 
@@ -236,6 +246,40 @@ def compose_synthetic_drafts(
     return SyntheticDrafts(
         DraftEventGuard(access=access), recovery, DraftCopies(access, repository)
     )
+
+
+def compose_live_drafts(
+    api: FastAPI,
+    access: DraftAccess,
+    repository: DraftRepository,
+    sink: AuditContainer,
+    clock: RecoveryClock,
+    *,
+    notifications: Sender | None = None,
+    approval: ApprovalPolicy = NO_APPROVAL,
+    quality: QualityGate | None = None,
+) -> LiveDrafts:
+    """The draft service over the real container, with its recovery task returned unstarted."""
+    if not isinstance(repository.writer.container, DraftPartition):
+        raise ValueError("draft_partition_required")
+    # Imported here so that a composition without drafts never loads the recovery task.
+    from management_app.services.draft_recovery import DraftRecovery, RecoveryParameters
+
+    audit = DraftAuditRepository(
+        container=sink, retention_seconds=repository.audit_seconds, clock=repository.clock
+    )
+    recovery = DraftRecovery(
+        repository=repository,
+        audit=audit,
+        clock=clock,
+        environment_ref=access.environment_ref,
+        tenant_id=access.identity.policy.tenant_id,
+        parameters=RecoveryParameters(),
+    )
+    service = DraftService(access, repository, audit, notifications, approval, quality)
+    api.include_router(draft_router(service))
+    api.include_router(draft_review_router(DraftReview(access, DraftReader(repository), approval)))
+    return LiveDrafts(DraftEventGuard(access=access), recovery, DraftCopies(access, repository))
 
 
 class ManagementTestRequest(BaseModel):

@@ -486,47 +486,14 @@ def live_partition(env, store=None):
     )
 
 
-def compose_drafts(
-    app, access, repository, sink, clock, *, notifications=None, approval=None, quality=None
-):
+def compose_drafts(app, access, repository, sink, clock, **policies):
     """The draft host over either partition; the builder of the test host takes only its own."""
     from management_app import composition
     from management_app.adapters.configuration_repository import SyntheticPartition
-    from management_app.adapters.draft_reader import DraftReader
-    from management_app.services.draft_recovery import DraftRecovery, RecoveryParameters
 
-    approval = composition.NO_APPROVAL if approval is None else approval
-    if isinstance(repository.writer.container, SyntheticPartition):
-        return composition.compose_synthetic_drafts(
-            app,
-            access,
-            repository,
-            sink,
-            clock,
-            notifications=notifications,
-            approval=approval,
-            quality=quality,
-        )
-    audit = composition.DraftAuditRepository(
-        container=sink, retention_seconds=repository.audit_seconds, clock=repository.clock
-    )
-    recovery = DraftRecovery(
-        repository=repository,
-        audit=audit,
-        clock=clock,
-        environment_ref=access.environment_ref,
-        tenant_id=access.identity.policy.tenant_id,
-        parameters=RecoveryParameters(),
-    )
-    service = composition.DraftService(access, repository, audit, notifications, approval, quality)
-    review = composition.DraftReview(access, DraftReader(repository), approval)
-    app.include_router(composition.draft_router(service))
-    app.include_router(composition.draft_review_router(review))
-    return composition.SyntheticDrafts(
-        composition.DraftEventGuard(access=access),
-        recovery,
-        composition.DraftCopies(access, repository),
-    )
+    memory = isinstance(repository.writer.container, SyntheticPartition)
+    build = composition.compose_synthetic_drafts if memory else composition.compose_live_drafts
+    return build(app, access, repository, sink, clock, **policies)
 
 
 @pytest.fixture
