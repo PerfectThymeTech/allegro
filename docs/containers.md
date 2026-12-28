@@ -54,18 +54,27 @@ and then starts the server; one image therefore serves any
 environment (FR-047). Only a plain `http(s)://host[:port]` origin is accepted; anything else stops the start with
 exit code 2. Relative URLs fail the pinned framework's prerender step.
 
-The management image contains two label-free Reflex exports. Separate stages start from the same
+The management image contains three label-free Reflex exports. Separate stages start from the same
 initialized workspace and register all pages through a build-only stub (`CALLER_FRONTEND_EXPORT=1`
-for legacy, `v2` for Console v2). The build checks each generated route list against its registry
+for legacy, `v2` for Console v2, `v2-drafts` for Console v2 with
+[drafts](configuration-guide.md#draft-storage)). The build checks each generated route list against its registry
 and stores the outputs and SHA-256 file inventories under `/app/frontends`, outside the web root.
-The `build` target includes both exports for the image audit.
+The `build` target includes all exports for the image audit.
 
 Startup ignores the build switch and pins `REFLEX_WEB_WORKDIR` to `/app/.web`.
-It verifies the legacy export by default, replaces the writable
+It verifies the legacy export by default, `v2` when that look is selected, or `v2-drafts` when
+`CALLER_DRAFT_STORAGE` is also set. The legacy look ignores that setting. It then replaces the writable
 `.web` tree rather than overlaying files, then rewrites the client origins and gzip copies. Only
 `.web/build/client` is mounted. A missing or mismatched export stops startup with
 `frontend_export_invalid` (exit 2); restore the previous reviewed image and settings together.
-The pre-start legacy metadata remains available for offline checks. Packaging v2 does not activate it.
+The pre-start legacy metadata remains available for offline checks. Packaging v2 or its drafts does not activate them.
+
+Every exported page carries a hash of the states that it was built with, and the server compares it
+with its own when the page connects. If they differ, Reflex shows "A new version of this app is
+available", which is right only after an update. So the export and the running console must register
+the same states: `export_app` loads the modules of the live console, and each request uses the
+registrations of the app that serves it, not those of the app that the module builds on import. The
+test of the released image connects with the hash of each export.
 
 ```text
 uv run --project code/tools --locked python code/tools/scripts/test_images.py

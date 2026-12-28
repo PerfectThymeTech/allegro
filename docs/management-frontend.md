@@ -104,7 +104,7 @@ These apply to both consoles, without a setting (feature 486):
 and its load handler to the access rule, labels, icon, group, route and aliases. The selected
 registry drives the links, home cards, breadcrumb, title, session pages and sign-in returns.
 At startup the image verifies the selected export and the server checks the prepared
-files against its registry. The live app verifies the matching fingerprint before opening
+files against its registry and its [draft storage](configuration-guide.md#draft-storage) setting. The live app verifies the matching fingerprint before opening
 clients. Display labels alone, URLs, browser preferences and user roles cannot switch shells.
 The live factory also refuses a supplied registry that differs from this selection, including
 the implicit legacy default, even with test doubles. Only the fixture-only browser host

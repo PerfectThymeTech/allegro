@@ -115,7 +115,7 @@ def test_container_mount_is_bound_to_the_prepared_tree(
     monkeypatch.setattr(start, "WEB", tmp_path)
     compiled(tmp_path, LEGACY)
     selected = []
-    monkeypatch.setattr(start, "prepare_frontend", selected.append)
+    monkeypatch.setattr(start, "prepare_frontend", lambda registry, **_: selected.append(registry))
     monkeypatch.setattr(start, "apply", lambda: 0)
     monkeypatch.setattr(start.os, "execv", lambda *_: None)
     start.main()
@@ -186,6 +186,17 @@ def test_switch_replaces_entire_web_tree_before_origin_rewrite(tmp_path: Path) -
         assert BAKED in (exports / name / "build/client/assets/env.js").read_text()
     assert not (client / "assets/v2.js").exists()
     assert (client / "assets/legacy.js").is_file()
+
+
+@pytest.mark.parametrize(("registry", "name"), [(V2, "v2-drafts"), (LEGACY, "legacy")])
+def test_only_v2_has_its_own_pages_with_drafts(
+    tmp_path: Path, registry: Registry, name: str
+) -> None:
+    exports = tmp_path / "exports"
+    compiled(tmp_path / "source", registry)
+    start.package_frontend(registry, tmp_path / "source", exports, drafts=True)
+    assert [path.name for path in exports.glob("*.json")] == [f"{name}.json"]
+    start.prepare_frontend(registry, exports, tmp_path / "active", drafts=True)
 
 
 @pytest.mark.parametrize("damage", ["missing", "extra", "mixed", "gzip", "manifest", "link"])

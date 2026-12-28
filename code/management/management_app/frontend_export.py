@@ -10,8 +10,15 @@ starts `create_app_from_environment`, which composes the real services at start)
 from typing import Any
 
 from management_app.health import create_health_api
-from management_app.reflex_security import ReflexEventGuard
-from management_app.security import EntraPolicy, IdentityService, SessionStore, TokenVerifier
+from management_app.reflex_security import DraftEventGuard, ReflexEventGuard
+from management_app.security import (
+    DraftAccess,
+    EntraPolicy,
+    IdentityService,
+    SessionStore,
+    SignInAuthority,
+    TokenVerifier,
+)
 from management_app.settings import Settings
 from management_app.state.editor_draft import EditorServices
 
@@ -23,7 +30,7 @@ class RefusingKeys:
         raise RuntimeError("export_stub_has_no_identity")
 
 
-def export_editor(settings: Settings | None = None) -> EditorServices:
+def export_editor(settings: Settings | None = None, *, drafts: bool = False) -> EditorServices:
     policy = EntraPolicy(
         tenant_id=PLACEHOLDER_ID,
         client_id=PLACEHOLDER_ID.replace("e000", "e001"),
@@ -38,4 +45,7 @@ def export_editor(settings: Settings | None = None) -> EditorServices:
         sessions=SessionStore(policy=policy),
     )
     api = create_health_api(settings or Settings())
-    return EditorServices(api=api, guard=ReflexEventGuard(identity=identity))
+    guard = ReflexEventGuard(identity=identity)
+    if drafts:  # The type of the guard selects the pages with drafts.
+        guard = DraftEventGuard(access=DraftAccess(identity, SignInAuthority("export")))
+    return EditorServices(api=api, guard=guard)

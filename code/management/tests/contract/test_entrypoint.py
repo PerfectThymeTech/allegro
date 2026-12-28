@@ -218,8 +218,8 @@ def test_container_and_factory_must_agree_before_serving(monkeypatch, tmp_path, 
     monkeypatch.setattr(start.os, "execv", lambda *_: None)
     monkeypatch.setattr(start, "apply", lambda: 0)
 
-    def prepare(registry):
-        assert registry is selected
+    def prepare(registry, *, drafts):
+        assert registry is selected and not drafts
         (web / "build/client").mkdir(parents=True)
         (web / "build/client/index.html").write_text("synthetic")
         (web / "reflex.json").write_text("{}")
@@ -328,10 +328,10 @@ def test_no_selection_starts_todays_test_page(monkeypatch):
     prepare, execv = Mock(), Mock()
     monkeypatch.setattr(start, "prepare_frontend", prepare)
     monkeypatch.setattr(start, "apply", lambda: 0)
-    monkeypatch.setattr(start, "_active_identity", lambda _: "synthetic")
+    monkeypatch.setattr(start, "_active_identity", lambda *_: "synthetic")
     monkeypatch.setattr(start.os, "execv", execv)
     start.main()
-    prepare.assert_called_once_with(LEGACY)
+    prepare.assert_called_once_with(LEGACY, drafts=False)
     execv.assert_called_once()
     assert_published_console(export_app(registry=prepare.call_args.args[0])._unevaluated_pages)
 
