@@ -1,7 +1,7 @@
 ---
 feature: 180-wcag-22-aa-check
 issue: 180
-awaiting: agent
+awaiting: human
 clarify: in-progress
 clarify_rounds: 0
 plan: pending
@@ -41,3 +41,8 @@ as a person's answer or approval.
 <!-- One bullet per accepted finding: `- <ID> (<SEVERITY>) <summary> — accepted by @user on YYYY-MM-DD: <reason>` -->
 
 ## History
+
+- 2026-12-28 — scope: compared issue #180, its four scope comments and the standing instruction on #176 with the spec; new intent and interaction, so standard evidence. Cloud sessions may not decide under that instruction, so a person answers
+- 2026-12-28 — agent decision (visual): keep the look; only size, distance and scroll margin change in shared parts — the issue allows nothing else, and Q1 asks about the one possible new control
+- 2026-12-28 — clarify scan 1: measured the ten pages as loaded at 1440 and 320 px in the light theme; no focused control completely covered, small controls close to others only on the Studio canvas
+- 2026-12-28 — clarify round 1: 5 question(s) posted
