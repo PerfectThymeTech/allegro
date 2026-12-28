@@ -2,11 +2,17 @@
 feature: 492-caller-background-noise
 gate: clarify
 round: 1
-status: open
+status: answered
 presentation_id: C1-492
 ---
 
 # Open questions: clarify round 1
+
+**Answered on 2026-12-28 by @marvinbuss: Q1: A, Q2: A, Q3: B**, in
+[this comment](https://github.com/PerfectThymeTech/allegro/pull/516#issuecomment-8167675650). The comment doesn't name the
+presentation ID. It states each decision in full sentences, and this is the only list that was ever posted, so
+the sentences were used and not the letters alone. The decisions are in the [spec](spec.md#clarifications).
+The list below stays as it was asked.
 
 Presentation ID: **C1-492**. Three decisions need a person before planning can start. Answer in one pull
 request comment, for example `@copilot C1-492 Q1: A, Q2: yes, Q3: A`.
@@ -89,4 +95,6 @@ None.
 
 ## Settled
 
-None.
+- Q1: no noise for any other text, and one line at the field names the backgrounds that have a sound.
+- Q2: Train 20 dB below the voice, Street and Busy office 10 dB below, kept in one place.
+- Q3: measurements are enough for the merge, and people listen in `int` afterwards.

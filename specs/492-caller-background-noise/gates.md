@@ -1,9 +1,9 @@
 ---
 feature: 492-caller-background-noise
 issue: 492
-awaiting: human
-clarify: in-progress
-clarify_rounds: 0
+awaiting: agent
+clarify: passed
+clarify_rounds: 1
 plan: pending
 tasks: pending
 analyze: pending
@@ -43,3 +43,6 @@ as a person's answer or approval.
 ## History
 
 - 2026-12-28 — clarify round 1: 3 question(s) posted (presentation C1-492)
+- 2026-12-28 — resumed: clarify round 1; scope compared with issue #492, comment 8167675650 and main after #508 and #512: same outcome, interaction is now yes because Q1 adds a line of help, no other new impact
+- 2026-12-28 — clarify round 1: 3 answered, 0 deferred (@marvinbuss, comment 8167675650); the reply names no presentation ID, its full sentences were used and C1-492 is the only list ever posted
+- 2026-12-28 — clarify passed after 1 round; fresh scan found no remaining questions; no agent decisions in clarify
