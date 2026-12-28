@@ -37,6 +37,19 @@ Visual decision: no new element. For testers the "Started by" fact is left out o
 
 Diagram decision: not required
 
+## Clarifications
+
+### Session 2026-12-28
+
+Q1 to Q3 were decided by Copilot in the maintainer's local Allegro Project under the
+[standing instruction](https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685) and
+[posted from the account of marvinbuss](https://github.com/PerfectThymeTech/allegro/pull/507#issuecomment-8162052281), not as a personal decision of his.
+
+- Q: Which reads count for the limit of one at a time per person? → A: The list, "Show 50 more" and the number on the Conversations page, over all tabs of a person. The Overview stays shared, and the export doesn't count and doesn't end a list read. (Q1)
+- Q: What does an older Conversations tab show when a newer read ends its read? → A: The messages that the page already has, with Retry. Nothing repeats by itself. (Q2)
+- Q: What does the runtime do with a storage time above the limit? → A: It starts, takes calls, stores no records and logs a warning, as today with an invalid value. (Q3)
+- Q: What happens to a tab's own older read when its filters or period change? → A: The new read replaces it. "Show 50 more" waits for the number, as today. (agent decision Q4)
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - Everybody can read (Priority: P1)
@@ -79,7 +92,7 @@ An operator who types too long a storage time finds out before or right after th
 
 1. **Given** 30 days for test records and 90 days for production records, **When** the operator plans, deploys and checks, **Then** every step accepts both values.
 2. **Given** one second more than either limit, **When** the operator plans, **Then** the plan is refused with a message that names both limits.
-3. **Given** one second more than either limit reaches the runtime in another way, **When** the runtime starts, **Then** it never stores a record with that time.
+3. **Given** one second more than either limit reaches the runtime in another way, **When** the runtime starts, **Then** it takes calls, stores no records and logs a warning.
 4. **Given** one second more than either limit, **When** the check after the deployment runs, **Then** it fails.
 
 ### User Story 4 - The documentation and the start order can be trusted (Priority: P3)
@@ -98,7 +111,10 @@ Someone who reviews privacy finds in `docs/security.md` how a record can be conn
 
 ### Edge Cases
 
-- One tab reads its list and then its number: these run one after the other, so they don't replace each other.
+- One tab reads its list and then its number: together they are one longer read, so they don't replace each other.
+- The filters or the period change while a tab still reads: the new read replaces the older one of the same tab.
+- "Show 50 more" is pressed while the number is still loading: it waits for the number, as today.
+- Two tabs are open and one read was ended: nothing repeats by itself, so the tabs can't keep ending each other's reads.
 - The replaced read ends late, or its answer arrives anyway: the answer is dropped and never shown as the newer one.
 - A person signs out or closes the tab while a read runs: the place becomes free.
 - Someone has both roles: they count as an editor and see the name.
@@ -110,13 +126,13 @@ Someone who reviews privacy finds in `docs/security.md` how a record can be conn
 
 ### Functional Requirements
 
-- **FR-001**: The console MUST run at most one longer read of records at a time per person, across all tabs of that person. Which reads count is open (Q1).
-- **FR-002**: A newer longer read MUST end the older one of the same person and free its place at the runtime. It MUST NOT end a read of another person. What the older tab then shows is open (Q2).
+- **FR-001**: The console MUST run at most one longer read of records at a time per person, across all tabs of that person. The list, "Show 50 more" and the number on the Conversations page count. The Overview, live now, a single record and the export don't count and don't end a read.
+- **FR-002**: A newer longer read MUST end the older one of the same person and free its place at the runtime. It MUST NOT end a read of another person. The older tab MUST show the messages that the page already has, with a way to try again, and MUST NOT read again by itself.
 - **FR-003**: While the runtime reads many records, running calls MUST get a turn more often than once per 100 records.
 - **FR-004**: The name of who started a try MUST reach the browser only for editors. For testers the panel MUST leave the fact out.
 - **FR-005**: `docs/security.md` MUST say that a record carries the same conversation id as the stored text conversation, and that the entry of an evaluation run or try holds this id too. It MUST NOT say that records carry the id of a run or of its entry while none does.
 - **FR-006**: `docs/security.md` MUST say that the list of recently ended conversations has no expiry, what it holds, and when entries leave it.
-- **FR-007**: Terraform, the runtime and the check after the deployment MUST accept at most 2592000 seconds (30 days) for test records and at most 7776000 seconds (90 days) for production records. What the runtime does with a longer time is open (Q3).
+- **FR-007**: Terraform, the runtime and the check after the deployment MUST accept at most 2592000 seconds (30 days) for test records and at most 7776000 seconds (90 days) for production records. With a longer time, the runtime MUST start and take calls, store no records and log a warning.
 - **FR-008**: The values of `int` MUST stay as they are and stay valid.
 - **FR-009**: A test MUST fail if the runtime no longer waits for the storage of the records and its access.
 - **FR-010**: Each change MUST have a focused test. No stored data MUST change.
@@ -150,5 +166,6 @@ Someone who reviews privacy finds in `docs/security.md` how a record can be conn
 - The runtime sees only the console, not the person, so the limit per person belongs in the console.
 - The limit counts within one running console. Several instances don't share it.
 - Live now and a single record read few records, so they aren't longer reads.
+- The export ([#496](https://github.com/PerfectThymeTech/allegro/pull/496)) already runs one at a time on each server, so it needs no limit here.
 - The issue asks only for "more often" than once per 100 records. The plan chooses the exact number and justifies it.
 - [#489](https://github.com/PerfectThymeTech/allegro/pull/489) has merged, so this work can start.

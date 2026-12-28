@@ -14,7 +14,7 @@
 ## Requirement Completeness
 
 - [x] No [NEEDS CLARIFICATION] markers remain
-- [ ] Requirements are testable and unambiguous
+- [x] Requirements are testable and unambiguous
 - [x] Success criteria are measurable
 - [x] Success criteria are technology-agnostic (no implementation details)
 - [x] All acceptance scenarios are defined
@@ -31,4 +31,4 @@
 
 ## Notes
 
-- FR-001, FR-002 and FR-007 each wait for one answer: Q1 to Q3 in `questions.md`. File and setting names appear only where the issue names them.
+- FR-001, FR-002 and FR-007 hold the answers to Q1 to Q3. File and setting names appear only where the issue names them.
