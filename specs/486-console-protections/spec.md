@@ -44,6 +44,18 @@ of an agent that either console shows, live or in an earlier test.
 
 Acceptance scenarios: framing refused on every kind of response; image in a reply shown as a link in both consoles; browser error with line breaks logged as one fixed event.
 
+## Clarifications
+
+### Session 2026-12-28
+
+- Q: When an image in a reply is itself inside a link, which address does the
+  link open? (Q1, FR-005) → A: The address of the link around the image. The text
+  is the image's description, or that same address if there is none.
+  ([answer](https://github.com/PerfectThymeTech/allegro/pull/487#issuecomment-8146608637),
+  decided by Copilot under the
+  [standing instruction](https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685),
+  not a personal decision of the maintainer)
+
 ## User Scenarios & Testing
 
 ### User Story 1 - The console only at its own address (Priority: P1)
@@ -80,6 +92,9 @@ address from a reply.
    link's text is the image's address.
 3. **Given** such a link, **When** the person opens it, **Then** it behaves like
    every other link in a reply.
+4. **Given** an image inside a link, **When** it is shown, **Then** there is one
+   link to the address of the link around it, with the image's description or, if
+   there is none, that same address.
 
 ### User Story 3 - A log I can rely on (Priority: P1)
 
@@ -100,7 +115,7 @@ As the operator, I can rely on what the log says.
   its text is shown but can't be opened.
 - A description of only spaces counts as none.
 - A long address wraps inside the reply, also at a width of 320 px.
-- An image inside a link has two addresses: see FR-005.
+- If a link has text next to the image, its text stays and the description is part of it.
 - Errors and refusals sent before the console has started forbid framing too.
 
 ## Requirements
@@ -117,7 +132,9 @@ As the operator, I can rely on what the log says.
   The page MUST NOT contain an image element for it, not even a hidden one.
 - **FR-004**: The browser MUST NOT request anything for the image until the person
   opens the link, and the link MUST follow the same rules as every other link in a reply.
-- **FR-005**: [NEEDS CLARIFICATION: which address does an image inside a link open?]
+- **FR-005**: An image inside a link MUST give one link, to the address of the
+  link around it. Its text MUST be the image's description, or that same address
+  if there is none. The image's own address isn't used.
 - **FR-006**: Each error that the browser reports to the application MUST leave
   one log event with a fixed name and fixed values. No text from the browser and
   no text of a reply may be logged.

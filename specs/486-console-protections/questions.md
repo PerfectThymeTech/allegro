@@ -2,20 +2,13 @@
 feature: 486-console-protections
 gate: clarify
 round: 1
-status: open
+status: answered
 presentation_id: P486-1
 ---
 
 # Open questions: clarify round 1
 
-The agent paused because this decision needs a human. Answer it from any
-device (GitHub web, GitHub Mobile, VS Code, Copilot CLI, or the Copilot app):
-
-- **On the pull request**, add one comment that starts with `@copilot`, for
-  example: `@copilot P486-1 Q1: A`.
-- **In a live agent session**, answer in chat when the agent asks.
-
-`Q1: yes` accepts the recommendation. A short answer has at most five words.
+The one question of this round is answered.
 
 ## Ready
 
@@ -39,13 +32,18 @@ Scope, premises and consequences: images inside a link in a reply, in both
 consoles. In every option the browser loads nothing until a link is opened.
 A plain image isn't affected: it links to its own address (FR-003).
 
+**Answer:** A, in [this comment](https://github.com/PerfectThymeTech/allegro/pull/487#issuecomment-8146608637).
+Decided by Copilot under the
+[standing instruction](https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685),
+posted from the account of marvinbuss, and not a personal decision of his.
+
 ## Blocked
 
 None.
 
 ## Settled
 
-None.
+- Q1: Option A (see above).
 
 ## Record
 

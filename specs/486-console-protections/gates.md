@@ -1,9 +1,9 @@
 ---
 feature: 486-console-protections
 issue: 486
-awaiting: human
-clarify: in-progress
-clarify_rounds: 0
+awaiting: agent
+clarify: passed
+clarify_rounds: 1
 plan: pending
 tasks: pending
 analyze: pending
@@ -44,3 +44,5 @@ as a person's answer or approval.
 
 - 2026-12-28 — agent decision (visual): a plain link in the place of the image, with the look of the other links in a reply — the issue asks for a link like every other one
 - 2026-12-28 — clarify round 1: 1 question(s) posted
+- 2026-12-28 — clarify round 1: 1 answered, 0 deferred (decided by Copilot under the standing instruction, not a personal decision of the maintainer)
+- 2026-12-28 — clarify passed after 1 round(s); fresh scan found no remaining questions
