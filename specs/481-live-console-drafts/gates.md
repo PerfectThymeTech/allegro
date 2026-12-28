@@ -11,10 +11,10 @@ analyze_passes: 6
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: done
+implement: in-progress
 converge: in-progress
-converge_passes: 0
-converge_gap_passes: 0
+converge_passes: 1
+converge_gap_passes: 1
 updated: 2026-12-28
 ---
 
@@ -106,3 +106,5 @@ as a person's answer or approval.
 - 2026-12-28 — T005 evidence: the keyboard journey passes in both themes, and test_drafts.py with it (6 browser tests). ci.py check passes. The other quickstart files: 761 pass and 1 fails, test_audit_privacy.py on a frontend file that ci.py quick creates (.web/postcss.config.js), not on this change. The Terraform tests passed in CI on 42db4f0 and code/infra is unchanged since. The setting occurs only in container_apps.tf, variables.tf and composition.tftest.hcl
 - 2026-12-28 — correction: the merge 0471e39 left conflict markers in architecture.md and test_application_settings_contract.py. Fixed in 1871a7d, 66 tests pass there
 - 2026-12-28 — implementation complete: T001 to T005. Scope compared again with the issue, the approved design (spec and plan unchanged since the approval, tasks only ticked) and the full diff: nothing new, nothing reopens
+- 2026-12-28 — converge pass 1 at c34e873, type full, initial comparison: all 68 keys compared (17 requirements, 18 scenarios, 7 success criteria, 6 plan decisions, 5 tasks, 9 principles, 6 test groups). Gaps: FR-004 HIGH, the live console leaves out the Quality result of a draft; FR-014 MEDIUM, three documents incomplete or contradicting; FR-015 LOW and FR-009 LOW, one test missing each. An independent read-only review found the same. Helper result: next repair, T006 to T009 appended, nothing reopened. ci.py quick was stopped at 23 percent because the code has to change
+- 2026-12-28 — scope compared before the repairs: issue, spec, plan and the original tasks unchanged since the approval at 2b6b7bd; T006 to T009 only complete approved requirements. The warning before publishing is described for drafts in docs/configuration-guide.md; the enforced quality gate stays out of scope and off
