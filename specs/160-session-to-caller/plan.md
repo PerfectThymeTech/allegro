@@ -74,8 +74,12 @@ Evidence: {"track": "high-risk", "reason": "intentChanged, interaction, interfac
   checks it with the existing `Caller` model, after it has added the channel and the judges. Only an
   empty list of judges is tolerated there; **Save** checks everything.
 - **30 seconds** cover waiting for a place, both attempts and the checks, until Test Lab opens the
-  callers page. That page keeps its own limit for loading. Only an unusable
-  answer is asked for again. Any other error is shown at once.
+  callers page. That page keeps its own limit for loading. Only an unusable answer is asked for again.
+  Any other error is shown at once.
+- **The open page has its own clock.** It starts with the click, because a lost connection can delay
+  the server's answer. A ready caller waits in Test Lab's page state until the page confirms that this
+  click still waits; only then does the server hand it over and open the form. When the page's clock
+  runs out first, it shows the same error, and a late answer opens nothing.
 - **Persona values.** The model gets the suggestions of the form as a list. They move from the form
   to `models/evaluation.py`, so there is one place for them. The `Persona` model allows any short
   text, so the model may write its own when none fits, for example for a French conversation.
@@ -114,7 +118,8 @@ Passes before and after design, without an exception.
 - No second scoring, reader, form or list of values (XVI). The journey meets WCAG 2.2 AA in both
   themes (XVII).
 - No agent that talks to people changes. The new instructions get a manual Test Lab check with the
-  real model, recorded in #273 before the setting is first switched on (XVIII).
+  real model (XVIII). It needs the setting, so it comes after the independent reviews, in a test
+  environment with made-up conversations that #273 allows, and before other editors get the button.
 
 ## Project Structure
 

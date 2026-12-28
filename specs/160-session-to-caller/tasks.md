@@ -53,7 +53,8 @@ Independent test: hold a text test, choose **Make simulated caller**, check the 
   `OwnSessions`, counts the click, takes a place, cuts the conversation, asks at most twice within 30
   seconds and checks the answer with `Caller`. `management/management_app/adapters/judge_client.py`
   sends the request. The new `management/management_app/state/session_caller.py` holds waiting and
-  errors and passes the text on to the callers page. `management/management_app/composition.py` and
+  errors, and passes the text on to the callers page only when the page confirms its click.
+  `management/management_app/composition.py` and
   `management/management_app/page_registry.py` connect them; the list of load events in
   `management/tests/unit/test_frame_components.py` follows. Extend
   `management/tests/integration/test_session_caller.py`, with a stand-in for the runtime: an unusable
@@ -62,6 +63,7 @@ Independent test: hold a text test, choose **Make simulated caller**, check the 
   lost role, a foreign and an unknown session, the last two with the same refusal; no v2 shell and no
   evaluation setting, which call no runtime; an older runtime that answers 404; the tries shared with
   **Try it**; a second click, a new session and leaving while it runs, whose late answers are dropped;
+  a ready caller that is confirmed late, twice or with another number, which opens nothing more;
   and no text in logs, audit records or the address after a result, an error and a malformed event
   (SC-005). Use events and a test clock, not real waits. Describe the rules in `docs/security.md` and
   `docs/configuration-guide.md`.
@@ -72,13 +74,16 @@ Independent test: hold a text test, choose **Make simulated caller**, check the 
 - [ ] T004 [US1] Place the button in Test Lab as the spec's visual decision says (FR-001, FR-010,
   FR-011, FR-014, FR-015). The new `management/management_app/components/session_caller.py` shows the
   button, its reason, waiting and errors, and the new
-  `management/management_app/components/session_caller_js.py` turns it on and sends the conversation
-  read by the existing `labTranscript`. `management/management_app/pages/test_lab.py` and
+  `management/management_app/components/session_caller_js.py` turns it on, sends the conversation read
+  by the existing `labTranscript`, and keeps the page's own 30-second clock.
+  `management/management_app/pages/test_lab.py` and
   `management/management_app/components/lab_audio_js.py` only place and connect it. Extend the stand-in
   in `management/tests/editor_app.py`. Add one keyboard journey in the new
   `management/tests/browser/test_session_caller.py`, in both themes and at 320 px: the button without an
   answer; an error, then **Try again** while the test goes on; the waiting text; the filled form with
-  the notice; leaving it with the usual question; and **Save** after a second try. A tester and a
+  the notice; leaving it with the usual question; and **Save** after a second try. One more browser
+  test holds back the server's answer and moves the browser's clock on: the error appears, and the late
+  answer opens no form (SC-001). A tester and a
   console without the setting have no button, and the pull request changes nothing under `code/infra`
   and no setting. Wait only for what the page shows. Update `docs/architecture.md` with the diagram,
   `docs/management-frontend.md` and `docs/testing.md`.

@@ -44,7 +44,9 @@
 
 ## Time
 
-- **Decision**: one limit of 30 seconds around waiting, both attempts and the checks.
+- **Decision**: one limit of 30 seconds around waiting, both attempts and the checks, and the same
+  limit in the open page, which a lost connection can't delay.
 - **Rationale**: it is what the issue asks for. The time limits that exist, 40 seconds per call and 65
   per try, are longer and stay for their own use.
-- **Alternatives considered**: 30 seconds per attempt (up to a minute of waiting).
+- **Alternatives considered**: 30 seconds per attempt (up to a minute of waiting); a limit only on the
+  server (after a lost connection Test Lab could wait longer, and a late answer could open the form).

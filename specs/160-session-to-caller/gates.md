@@ -7,7 +7,7 @@ clarify_rounds: 1
 plan: done
 tasks: done
 analyze: in-progress
-analyze_passes: 1
+analyze_passes: 2
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -64,3 +64,10 @@ as a person's answer or approval.
 - 2026-12-28 — plan created or updated: plan, data model and quickstart follow Q4 to Q12
 - 2026-12-28 — tasks created or updated: T001 to T004 have the missing companions and checks
 - 2026-12-28 — correction: commit 747ecca was pushed while files were still being written, so it holds an empty tasks.md and the ledger from before the redone gates; the next commit has the complete files, and analyze pass 2 reads those
+- 2026-12-28 — analyze pass 2, own full pass and an independent agent reviewer, on the files of ec22d5b: 2 findings, both rated MEDIUM by the reviewer and the agent; the own pass found nothing else
+- 2026-12-28 — agent decision Q13 (U1, MEDIUM): the open page has its own 30-second clock, and a ready caller opens the form only when the page confirms that its click still waits — a lost connection can delay the server's answer, so the limit of the server alone doesn't keep FR-008
+- 2026-12-28 — agent decision Q14 (C1, MEDIUM): the check with the real model comes after the independent reviews, in one test environment that #273 allows, and before other editors get the button — it needs the setting, so it can't come before the setting is first switched on; the reviews stay due before that
+- 2026-12-28 — agent decision (plan, persona): the model may write its own short persona text when no suggestion fits — the form allows it too, for example for a French conversation
+- 2026-12-28 — planned disabled increment (constitution X), not yet approved: the button needs the v2 shell (#297) and the evaluation setting (#273), both off everywhere, so merging activates nothing. Proof: no change under code/infra or in a setting; no button and no call to the runtime without the shell or the setting (T003, T004); the runtime path refuses every request without a permit (T001); an older runtime answers 404. Undo: revert the pull request; nothing is stored. Deferred: the independent security and privacy reviews of the written-caller path and of sending a test conversation to the model, due in #273 before the evaluation setting is first switched on. Owner: @marvinbuss
+- 2026-12-28 — plan updated: plan, data model and quickstart follow Q13 and Q14; the spec is unchanged
+- 2026-12-28 — tasks updated: T003 and T004 cover the page's clock and late answers

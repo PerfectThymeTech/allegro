@@ -55,8 +55,13 @@ behavior.
 
 ## Request in Test Lab
 
-`off → ready → writing → form opens`, or `writing → error → writing` with **Try again**.
+`off → ready → writing → form opens`, or `writing → error → writing` with **Try again**. The page
+numbers its clicks and sends the number with the conversation.
 
 - `off`: no caller turn with an answer.
 - `writing`: a second click does nothing.
-- A new session or leaving Test Lab ends `writing` and `error`; an answer that still arrives is dropped.
+- `form opens`: the server keeps the ready caller with the number of its click. The page confirms it
+  only while that click still waits; then the server hands the caller over and opens the form.
+- `error` comes from the server, or from the page's own clock 30 seconds after the click.
+- A new click, a new session, and entering or leaving Test Lab end `writing` and `error` and remove a
+  caller that wasn't confirmed; an answer that still arrives is dropped.
