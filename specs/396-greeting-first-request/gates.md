@@ -4,8 +4,8 @@ issue: 396
 awaiting: agent
 clarify: passed
 clarify_rounds: 0
-plan: pending
-tasks: pending
+plan: done
+tasks: done
 analyze: pending
 analyze_passes: 0
 accepted_risks: 0
