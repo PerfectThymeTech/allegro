@@ -1,7 +1,7 @@
 ---
 feature: 492-caller-background-noise
 issue: 492
-awaiting: agent
+awaiting: human
 clarify: in-progress
 clarify_rounds: 0
 plan: pending
@@ -41,3 +41,5 @@ as a person's answer or approval.
 <!-- One bullet per accepted finding: `- <ID> (<SEVERITY>) <summary> — accepted by @user on YYYY-MM-DD: <reason>` -->
 
 ## History
+
+- 2026-12-28 — clarify round 1: 3 question(s) posted (presentation C1-492)
