@@ -78,6 +78,9 @@ DRAFT_RUN: Final = (
     f"{_QUALITY_RUN}AND IS_DEFINED(c.draft) AND c.startedBy = @reader ORDER BY c.number DESC"
 )
 REVISION_RUN: Final = f"{_QUALITY_RUN}AND c.revisionId = @revision ORDER BY c.number DESC"
+FINISHED_REVISION_RUN: Final = (
+    f"{_QUALITY_RUN}AND c.state = 'finished' AND c.revisionId = @revision ORDER BY c.number DESC"
+)
 # The newest one with a result for this dataset. A run on a draft exists only for its starter.
 DATASET_RUN: Final = (
     _QUALITY_RUN + "AND c.state = 'finished' "
@@ -346,6 +349,11 @@ class EvaluationRunStore:
     async def revision_run(self, revision: str) -> Run | None:
         """The newest Quality run on this published version."""
         return next(iter(await self._stored_runs(REVISION_RUN, revision=revision)), None)
+
+    async def finished_revision_run(self, revision: str) -> Run | None:
+        """The newest Quality run on this published version that finished."""
+        found = await self._stored_runs(FINISHED_REVISION_RUN, revision=revision)
+        return next(iter(found), None)
 
     async def dataset_run(self, dataset: str, *, reader: str) -> Run | None:
         """The newest finished Quality run of a dataset that this person may read."""

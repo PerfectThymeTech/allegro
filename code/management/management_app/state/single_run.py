@@ -18,7 +18,7 @@ from management_app.services.single_runs import DatasetCase, SingleOverview, Sin
 from management_app.state import evaluation_page
 from management_app.state.case_form import CHANNELS
 from management_app.state.datasets import DatasetsState
-from management_app.state.quality import target_name, tested_name
+from management_app.state.quality import choices_of, target_name, tested_name
 from management_app.state.run_view import FAILED_START, STOPS, RunView, change
 from management_app.state.test_revision import limited_sentence
 
@@ -122,11 +122,7 @@ class SingleRunState(RunView, rx.State):
         """The names of what the case can run on. Without a draft there is no choice."""
         if self._seen is None:
             return {"draft": "", "live": ""}
-        draft = self._seen.draft
-        return {
-            "draft": target_name(draft) if draft else "",
-            "live": f"Live {target_name(self._seen.live)}",
-        }
+        return choices_of(self._seen.draft, self._seen.live)
 
     @rx.var
     def notes(self) -> list[str]:

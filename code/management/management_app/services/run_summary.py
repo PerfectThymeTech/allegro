@@ -25,6 +25,7 @@ class ConversationSummary:
     standing: Standing
     judge: str | None = None
     reason: str | None = field(default=None, repr=False)
+    judged_by: JudgeRef | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -110,24 +111,27 @@ def summarize(
         caller = item.simulated_caller.id if isinstance(item, CallerItem) else None
 
         def counts_as(
-            standing: Standing, version: Judge | None = None, result: Result | None = None
+            standing: Standing,
+            ref: JudgeRef | None = None,
+            version: Judge | None = None,
+            result: Result | None = None,
         ) -> ConversationSummary:
             name = version.name if version else None
             reason = result.reason if result else None
-            return ConversationSummary(item.position, caller, standing, name, reason)
+            return ConversationSummary(item.position, caller, standing, name, reason, ref)
 
         if item.state == "cancelled":
             return counts_as("cancelled")
         if item.state == "failed":
             return counts_as("error")
-        gates = [(version, result) for _, version, result in scores(item) if version.gate]
-        for version, result in gates:
+        gates = [found for found in scores(item) if found[1].gate]
+        for ref, version, result in gates:
             if result and result.outcome != "error" and not passes(result):
-                return counts_as("failed", version, result)
-        for version, result in gates:
+                return counts_as("failed", ref, version, result)
+        for ref, version, result in gates:
             if result.outcome == "error" if result else scored:
-                return counts_as("error", version, result)
-        if item.state != "finished" or any(result is None for _, result in gates):
+                return counts_as("error", ref, version, result)
+        if item.state != "finished" or any(result is None for *_, result in gates):
             return counts_as("open")
         return counts_as("passed" if gates else "no_verdict")
 

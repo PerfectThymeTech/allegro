@@ -6,6 +6,7 @@ import reflex as rx
 
 from management_app.components.caller_try import NOTE, STACK, message_bubble
 from management_app.components.configuration_graph import Interval
+from management_app.components.control_selection import Choice, segmented
 from management_app.components.controls import button, chip
 from management_app.components.display import MeterSegment, meter, section_label
 from management_app.components.evaluation_page import ask
@@ -39,6 +40,30 @@ def follow_run(state: Any) -> rx.Component:
             state.follows,
             Interval.create(
                 seconds=SECONDS_BETWEEN_READS, visible_only=True, on_tick=state.read_runs
+            ),
+        ),
+    )
+
+
+def target_choice(state: Any, *, alone: bool = False) -> rx.Component:
+    """What to run on. During a run there is nothing to choose.
+
+    Without a draft only the live version is left; `alone` names it all the same.
+    """
+    labels = state.choices
+    return cast(
+        rx.Component,
+        rx.cond(
+            state.run_action == "start",
+            rx.cond(
+                labels["draft"],
+                segmented(
+                    "Run on",
+                    [Choice(key, cast(str, labels[key].to(str))) for key in ("draft", "live")],
+                    cast(rx.Var[str], state.target),
+                    on_change=state.choose,
+                ),
+                rx.el.p(labels["live"].to(str), margin="0") if alone else None,
             ),
         ),
     )
@@ -99,17 +124,33 @@ def failure_list(state: Any) -> rx.Component:
 
 def _failure(state: Any, row: Any) -> rx.Component:
     position = row["position"].to(str)
+    label = row["label"].to(str)
+    also = cast(Any, rx.cond(row["label"], f", {label}", ""))
     return cast(
         rx.Component,
         rx.el.li(
             rx.el.div(
-                rx.el.strong(row["caller"].to(str)), " · ", row["judge"].to(str), min_width="0"
+                rx.el.strong(row["caller"].to(str)),
+                rx.cond(
+                    row["label"],
+                    rx.fragment(
+                        " ",
+                        rx.cond(
+                            label == "New in your draft",
+                            chip(label, variant="danger", size="sm"),
+                            chip(label, size="sm"),
+                        ),
+                    ),
+                ),
+                " · ",
+                row["judge"].to(str),
+                min_width="0",
             ),
             rx.el.div(row["reason"].to(str), overflow_wrap="anywhere"),
             button(
                 "Open conversation",
                 size="sm",
-                accessible_name=f"Open conversation with {row['caller'].to(str)}",
+                accessible_name=f"Open conversation with {row['caller'].to(str)}{also}",
                 on_click=state.open_conversation(position),
                 element_id=f"run-failure-{position}",
             ),
