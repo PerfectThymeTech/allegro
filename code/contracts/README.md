@@ -148,6 +148,9 @@ for retained records. `resolved` describes a community answer, not proof of call
 
 Admission fixes the origin for the lifetime of the record, including reopened text conversations.
 Both Test Lab channels use `console_test`; callers cannot set the origin or supply linkage.
+A signed start permit sets the origin of evaluation conversations: `quality_run` for text only,
+`simulated_caller` for text and speech. The caller's side of a spoken call has `callerSha256` in its
+permit and gets no record.
 Only trusted `simulated_caller` and `quality_run` admissions may attach opaque `runId` and
 `itemId` values. These and console tests use test retention; `production` uses production
 retention. An `origin` filter selects records without changing their classification.

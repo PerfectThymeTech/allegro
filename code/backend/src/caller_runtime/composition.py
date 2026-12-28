@@ -36,6 +36,7 @@ from caller_runtime.adapters.record_repository import RecordRepository
 from caller_runtime.adapters.recording_store import RecordingStore
 from caller_runtime.adapters.status_probe import StatusProbe
 from caller_runtime.adapters.text_history_repository import HistoryScripts, TextHistoryRepository
+from caller_runtime.api.caller_voice import create_router as create_caller_voice_router
 from caller_runtime.api.connection import WorkloadIdentity
 from caller_runtime.api.judge import create_router as create_judge_router
 from caller_runtime.api.records import create_router as create_records_router
@@ -43,6 +44,7 @@ from caller_runtime.api.status import StatusBindings
 from caller_runtime.api.status import create_router as create_status_router
 from caller_runtime.api.text import create_router as create_text_router
 from caller_runtime.api.voice import create_router as create_voice_router
+from caller_runtime.domain.caller_voice import Caller, other_voice, voice_instructions
 from caller_runtime.domain.configuration import RevisionCache, RevisionSnapshot
 from caller_runtime.domain.conversation import (
     MAX_WORK_SECONDS,
@@ -278,6 +280,15 @@ class ConversationRuntime:
         self._configuration_transport = configuration_transport
         self._capability_transport, self._text_transport = capability_transport, text_transport
         self._live_socket_factory = live_socket_factory
+        # Judges finished conversations and writes the words of simulated callers.
+        self.caller_model = FoundryJudge(
+            endpoint=options.text_endpoint,
+            deployment=options.text_deployment,
+            credential=lambda: self._credential,
+            max_input_tokens=options.max_input_tokens,
+            reasoning_effort=options.reasoning_effort,
+            transport=text_transport,
+        )
         self._history_scripts = history_scripts if options.records_enabled else None
         self._credential: CredentialPort | None = None
         self._configuration: ConfigurationClient | None = None
@@ -377,15 +388,19 @@ class ConversationRuntime:
                 service=JudgeService(
                     history=lambda: self.history,
                     admission=lambda: self.admission,
-                    model=FoundryJudge(
-                        endpoint=self.options.text_endpoint,
-                        deployment=self.options.text_deployment,
-                        credential=lambda: self._credential,
-                        max_input_tokens=self.options.max_input_tokens,
-                        reasoning_effort=self.options.reasoning_effort,
-                        transport=self._text_transport,
-                    ),
+                    model=self.caller_model,
                 ),
+            )
+        )
+        router.include_router(
+            create_caller_voice_router(
+                service=self,
+                model=self.caller_model,
+                workload_identity=self._workload_identity,
+                permits=self._permits,
+                telemetry=telemetry,
+                utc_now=self._utc_now,
+                max_clock_skew_seconds=self.options.max_clock_skew_seconds,
             )
         )
         return router
@@ -570,6 +585,7 @@ class ConversationRuntime:
         *,
         emit: Callable[[dict[str, object]], Awaitable[None]],
         text_id: str | None = None,
+        caller: Caller | None = None,
     ) -> ConversationExecutor:
         admission, credential, observations, telemetry = (
             self.admission,
@@ -659,7 +675,8 @@ class ConversationRuntime:
                 controller = ConversationExecutor(
                     policy=policy,
                     text_adapter=text,
-                    capability_client=capabilities,
+                    # The voice of a simulated caller does no agent work.
+                    capability_client=capabilities if caller is None else None,
                     utc_now=self._utc_now,
                     cleanup_observations=observations,
                     telemetry=telemetry,
@@ -669,16 +686,17 @@ class ConversationRuntime:
                     delegation_updates=self.options.voice_delegation_updates,
                 )
                 self._sessions[slot.session_id] = controller
-                if slot.mode == "speech":
+                if slot.mode == "speech" and caller is None:
                     await controller.prepare()
                 if slot.mode == "speech":
+                    voice = permit.voice or str(chosen.get("voice", self.options.voice))
                     live = GptLiveAdapter(
                         endpoint=self.options.live_endpoint,
                         approved_hosts=self.options.approved_hosts,
                         credential=credential,
                         admission=admission,
                         utc_now=self._utc_now,
-                        voice=permit.voice or str(chosen.get("voice", self.options.voice)),
+                        voice=voice if caller is None else other_voice(voice),
                         socket_factory=self._live_socket_factory,
                         settlement_observer=observations,
                         telemetry=telemetry,
@@ -689,11 +707,13 @@ class ConversationRuntime:
                         slot,
                         instructions=live_instructions(
                             snapshot, delegation_updates=self.options.voice_delegation_updates
-                        ),
+                        )
+                        if caller is None
+                        else voice_instructions(caller),
                     )
                     controller.speech_segments = SpeechSegments(current=segment)
                 policy.slot = await admission.mark_ready(slot.session_id, slot.owner_epoch)
-                if controller.speech_segments is not None:
+                if controller.speech_segments is not None and caller is None:
                     # Output checks need a ready slot, so the first update follows `mark_ready`
                     # and comes before the greeting text, so it cannot cut the greeting (R5).
                     await controller.send_delegation_update()

@@ -133,6 +133,9 @@ class TestPermitVerifier(_PermitVerifier):
                 or (now + self._skew).timestamp() >= permit.expires_epoch
             ):
                 raise ValueError("expired_permit")
+            if recording and permit.mode == "speech" and permit.origin is not None:
+                # A simulated call is never recorded.
+                raise PermissionError("invalid_test_permit")
             if recording:
                 if permit.mode != "speech":
                     raise ValueError("invalid_permit")

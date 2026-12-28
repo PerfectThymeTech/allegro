@@ -41,6 +41,9 @@ RECORD_REASONS = {
     "evaluation.judge": frozenset({"judged", *get_args(RefusalCode)}),
     "evaluation.caller_turn": frozenset({"written", *get_args(RefusalCode)}),
     "evaluation.written_caller": frozenset({"written", *get_args(RefusalCode)}),
+    "evaluation.caller_voice": frozenset(
+        {"stopped", "time_limit", "disconnected", "refused", "failed"}
+    ),
 }
 
 TEST_OPERATIONS = frozenset(
@@ -183,6 +186,7 @@ WAIT_REMARKS = frozenset(str(count) for count in range(11))
 # Closed, content-free fields per event; `bool` marks a yes/no field and `float` a number of
 # seconds from 0 to 600 (FR-018).
 TEST_FIELDS: dict[str, dict[str, frozenset[str] | type[bool] | type[float]]] = {
+    "evaluation.caller_voice": {"turns": float},
     "test.handover": {"source_role": ROLES, "destination_role": ROLES, "path": HANDOVER_PATHS},
     "test.delegation": {
         "first_role": ROLES,

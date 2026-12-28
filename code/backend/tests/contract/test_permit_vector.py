@@ -56,6 +56,26 @@ def test_any_other_origin_is_refused(change):
         verified(change)
 
 
+@pytest.mark.parametrize("side", ["ANSWERING_SIDE", "CALLER_SIDE"])
+def test_the_two_sides_of_a_spoken_call_have_their_own_permits(side):
+    permit = verified(CONTRACT[side]).model_dump(by_alias=True)
+    assert {name: permit.get(name) for name in CONTRACT["CALLER_SIDE"]} == {
+        "callerSha256": None
+    } | CONTRACT[side]
+
+
+@pytest.mark.parametrize("change", CONTRACT["REFUSED_CALLERS"])
+def test_any_other_caller_claim_is_refused(change):
+    with pytest.raises(PermissionError, match="invalid_test_permit"):
+        verified(change)
+
+
+@pytest.mark.parametrize("recording", [PERMITS["simulated_caller"]["recording"], None, {"v": 9}])
+def test_the_callers_side_never_records(recording):
+    with pytest.raises(PermissionError, match="invalid_test_permit"):
+        verified(CONTRACT["CALLER_SIDE"] | {"recording": recording})
+
+
 def test_a_voice_permit_may_name_a_catalog_voice_and_a_recording():
     permit = verified(CONTRACT["VOICE"] | PERMITS["test_lab"])
     assert permit.voice == "quartz" and permit.recording.source == "test_lab"

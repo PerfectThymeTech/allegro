@@ -11,7 +11,7 @@ analyze_passes: 6
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: pending
+implement: in-progress
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -83,3 +83,6 @@ as a person's answer or approval.
 - 2026-12-28 — the six changes are in the design: calls are possible in int first, with rollback and conditions for more people; two of the three evaluation places; no agent work on the caller's side; who may listen; four refused permits; recording refused with the new permit field. An independent review agent had read the design and found nothing critical or high
 - 2026-12-28 — analyze pass 6: the implementing agent reread all artifacts after the six changes. Requirements, tasks and contract agree, no principle is violated, and there are still five tasks
 - 2026-12-28 — scope compared on resume: issue 363, the approved design, the comment and the full diff agree. The impacts and the evidence are unchanged, because the changes narrow the design; the product code is not started
+- 2026-12-28 — T001 scope comparison: issue 363, the approval comment 8158350941 and the design at 396da48 match, no product code yet, no new impact, all approved evidence kept
+- 2026-12-28 — T001 done: 122 backend tests for the new path, the permits, the routes and the error contract pass, 45 management permit tests pass, and ci.py check passes with 1504 tests. The caller side has no capability client, delegation update or work loop, and a delegation event has no effect. The existing voice suite runs alongside and its result follows with T002.
+- 2026-12-28 — scope before T002: issue, approved design and diff compared, no new impact; all approved evidence kept
