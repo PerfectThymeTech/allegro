@@ -1,7 +1,7 @@
 ---
 feature: 481-live-console-drafts
 issue: 481
-awaiting: agent
+awaiting: human
 clarify: in-progress
 clarify_rounds: 0
 plan: pending
@@ -44,3 +44,4 @@ as a person's answer or approval.
 
 - 2026-12-28 — specified from issue #481; compared with #298 and the draft code on main
 - 2026-12-28 — agent decision (visual): reuse the existing draft pages unchanged — the issue rules out new pages and texts
+- 2026-12-28 — clarify round 1: 4 question(s) posted (P481-1)
