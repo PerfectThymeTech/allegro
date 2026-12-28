@@ -2,7 +2,7 @@
 feature: 492-caller-background-noise
 gate: analyze
 round: 2
-status: open
+status: answered
 ---
 
 # Implementation approval
@@ -36,3 +36,7 @@ Why it matters:
 | --- | --- |
 | A | Approve: start implementation |
 | B | Request changes (describe them, or name Q4 to overturn it) |
+
+**Answer:** A, approved for the spec, plan and tasks at 19b7c74, including Q4, in [comment 8167990791](https://github.com/PerfectThymeTech/allegro/pull/516#issuecomment-8167990791).
+It doesn't cover merging. Decided by Copilot under the standing instruction and posted from the account
+of marvinbuss, not a personal decision of his.

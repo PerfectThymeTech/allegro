@@ -1,7 +1,7 @@
 ---
 feature: 492-caller-background-noise
 issue: 492
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 1
 plan: done
@@ -9,8 +9,8 @@ tasks: done
 analyze: passed
 analyze_passes: 2
 accepted_risks: 0
-approval: pending
-approved_by:
+approval: approved
+approved_by: marvinbuss
 implement: pending
 converge: pending
 converge_passes: 0
@@ -52,3 +52,5 @@ as a person's answer or approval.
 - 2026-12-28 — agent decision Q4 (F1, LOW): T001 and the quickstart also run the existing runtime test that only written words of the caller restart the clock — it proves what the stand-in can't, without new code
 - 2026-12-28 — analyze pass 2 at commit:19b7c7428c916db7905a21fa94b74415166b4105: fresh full pass, inventory empty; F1 stays fixed
 - 2026-12-28 — analyze passed after 2 pass(es); waiting for approval
+- 2026-12-28 — approved for implementation: Q5 A for the spec, plan and tasks at 19b7c74, including agent decision Q4 (https://github.com/PerfectThymeTech/allegro/pull/516#issuecomment-8167990791). Decided by Copilot, in the maintainer's local Allegro Project, under the standing instruction (https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685), posted from the account of marvinbuss as principle XI allows since version 8.1.0, not a personal decision of his. It doesn't cover merging. If a review objects that a person must decide, its thread is left to the maintainer
+- 2026-12-28 — scope comparison before T001: issue 492, the answers Q1 to Q3 and Q5 and the design approved at 19b7c74 compared with the full diff to main; only the ledger and the questions changed since, no requirement or impact added or dropped; main has no newer commit
