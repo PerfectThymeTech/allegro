@@ -11,7 +11,7 @@ analyze_passes: 3
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: pending
+implement: in-progress
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -59,3 +59,4 @@ as a person's answer or approval.
 - 2026-12-28 — approval asked as Q3, with the third exception in the delivery check, the deferral of both reviews to issue 273, the agent decision (visual) and the fix of the CRITICAL finding D1
 - 2026-12-28 — approved for implementation: Q3 A for the spec, plan and tasks at a137a63, with the exception in the delivery check, the decisions listed under Q3 and the deferral of both reviews to issue 273. Decided by Copilot under the standing instruction (https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685), posted from the account of marvinbuss in https://github.com/PerfectThymeTech/allegro/pull/482#issuecomment-8146189245 as principle XI allows since version 8.1.0; not a personal decision of his. It doesn't cover merging or setting the value
 - 2026-12-28 — scope compared before T001 with issue 480, the approval, the design at a137a63 and the full diff: unchanged. main has no new commit; 485 isn't merged yet
+- 2026-12-28 — T001 done: the new counter test failed first because the counter had no mark, then all 89 tests of test_evaluation_runs.py passed. The checks passed too; only one wrong assertion in that test was corrected after them

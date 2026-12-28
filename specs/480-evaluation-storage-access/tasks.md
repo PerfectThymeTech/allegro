@@ -10,7 +10,7 @@ Results go into the ledger history (`gates.py log`), never into this file.
 
 **Goal**: The run counter is ready for the expiry. **Independent test**: start two runs and read the stored counter.
 
-- [ ] T001 [US3] Store the run counter so that it never expires, in `_Counter` of `code/management/management_app/adapters/evaluation_run_store.py`: `counter.ttl` as defined in `data-model.md` under "Run counter". Other records get no expiry of their own (FR-009, FR-011)
+- [X] T001 [US3] Store the run counter so that it never expires, in `_Counter` of `code/management/management_app/adapters/evaluation_run_store.py`: `counter.ttl` as defined in `data-model.md` under "Run counter". Other records get no expiry of their own (FR-009, FR-011)
   - Tests first in `code/management/tests/integration/test_evaluation_runs.py`: the counter has the mark after the first and after a later start; a counter stored without it is read, counts on and gets it; a run, an answer and a result have no `ttl`.
   - Check: `uv run --locked pytest tests/integration/test_evaluation_runs.py` ([quickstart.md](quickstart.md)) passes in `code/management`.
 
