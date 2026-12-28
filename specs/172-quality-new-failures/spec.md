@@ -33,7 +33,7 @@ Today an editor has to test both and compare by hand.
 }
 ```
 
-Acceptance scenarios: new cases for new, old and not compared failures, their order, the live pass rate, a missing live run, the live version itself, and the choice between draft and live version, and the dialog for a case and a caller, listed under the user stories below.
+Acceptance scenarios: new cases for new, old and not compared failures, their order, the live pass rate, a missing live run, the live version itself, the choice between draft and live version, and the dialog for a case and a caller, listed under the user stories below.
 
 Visual decision: today's list and dialog stay. An editor with a draft gets the same choice as in **Run this case**, "Draft R14" or "Live R13", above the run button. Each row of a draft's failed conversations gets one small label: "New in your draft" stands out, "Not compared" and "Also fails live" are neutral. The live version's pass rate and the time of its test are next to the draft's numbers at the top. Without a run to compare with, one sentence above the list replaces the labels. In the dialog, the expected outcome and the link are above the conversation. On a narrow screen the label moves below the name. The table in the issue's image shows only the idea.
 
@@ -52,6 +52,7 @@ personal decision of the maintainer.
 
 - Q: How does an editor who has a draft test the live version, so that there is something to compare with? → A: The Quality page gets the same choice as **Run this case**, "Draft R14" or "Live R13". It decides whose result the page shows and what the button runs. The page starts with the draft each time it opens. Without a draft there is no choice. (Q1, FR-007, FR-008)
 - Q: Does the sentence about the comparison also show when no conversation failed? → A: No. It belongs to the list of failures, and without a failure there is nothing to compare. (agent decision Q2)
+- Q: Can the editor choose while a run goes on? → A: No. As in **Run this case**, the choice comes back when the run has ended. (agent decision Q3)
 
 ## User Scenarios & Testing *(mandatory)*
 

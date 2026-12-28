@@ -2,7 +2,7 @@
 feature: 172-quality-new-failures
 issue: 172
 awaiting: agent
-clarify: in-progress
+clarify: passed
 clarify_rounds: 1
 plan: pending
 tasks: pending
@@ -47,3 +47,6 @@ as a person's answer or approval.
 - 2026-12-28 — clarify round 1: 1 question(s) posted (P172-C1)
 - 2026-12-28 — resumed with the answer to Q1; scope compared: issue unchanged, branch holds only this feature's artifacts, main at fb88d14 without #471; the answer adds the choice of the target to the page, which is recorded in the spec with the same impacts
 - 2026-12-28 — clarify round 1: 1 answered, 0 deferred; Q1 is A, decided by Copilot in the maintainer's local Allegro Project under his standing instruction (issue 176, comment 8077649685) and posted by his account in pull request 475, comment 8137325301; Principle XI 8.1.0 counts it, and it isn't a personal decision of his
+- 2026-12-28 — agent decision Q2: the sentence about the comparison shows only when a conversation failed, because it belongs to the list of failures
+- 2026-12-28 — agent decision Q3: while a run goes on there is no choice, as in the dialog of Run this case
+- 2026-12-28 — clarify passed after 1 round(s); fresh scan found no remaining questions
