@@ -107,8 +107,8 @@ def test_shell_binding_requires_only_complete_printable_labels(base):
 
 
 def test_invalid_recording_upgrade_can_revert_to_the_unbound_inputs(base):
+    mutate(base, "app_environment.recordings", KeyError)
     original = read(base)
-    assert "recordings" not in original["app_environment"]
     for binding in ({"enabled": True}, {"account_name": "synthetic123", "enabled": "false"}):
         mutate(base, "app_environment.recordings", binding)
         assert any(key.startswith("app_environment.recordings.") for key, _ in problems(base))
@@ -144,10 +144,10 @@ def test_an_optional_part_of_the_console_is_on_in_int(base, switch):
     assert not problems(base)
 
 
-def test_evaluation_is_on_in_int_without_recordings(base):
+def test_evaluation_and_recordings_are_on_in_int(base):
     app = read(base)["app_environment"]
     assert app["evaluation"] == {"storage_account": "callerintevaluation", "enabled": True}
-    assert "recordings" not in app
+    assert app["recordings"] == {"account_name": "callerintrecordings", "enabled": True}
     mutate(base, "environment.location", "eastus2")
     assert ("environment.location", "invalid_format") in problems(base)
 

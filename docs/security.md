@@ -941,7 +941,10 @@ expire with the session. Do not use customer data in tests.
 | Retained copies | Deny access 30 days from UTC start, not last play. Delete the entire object including metadata and peaks by creation-age lifecycle plus hourly expiry sweep; verify absence by day 31. Allow earlier finalized owner or drained-run erasure. No versioning, soft delete, snapshots, independent exports or backup restores. No dataset copy here; #158 must check both permissions and disclose destination rules without extending source lifetime. |
 | Missing evidence or content in logs | Reserve a management `call-audit` record before disclosure or mutation; fail closed on outage. Record actor key, target ID, action, UTC time, outcome and run count, including denials. Completed audit TTL is one day; unfinished run progress lasts at most 31 days from the first request. Restrict audit and StorageDelete diagnostics to authorized operators. Never log media, peaks, credentials or conversation content. |
 
-The [recording flow](architecture.md#test-voice-recording) is not authorization to deploy.
+Test recording is on in `int`, for tests of the maintainer with made-up data. The reviews by
+another person in [#267](https://github.com/PerfectThymeTech/allegro/issues/267) are due before
+other people get access. The [recording flow](architecture.md#test-voice-recording) is not
+authorization to deploy it anywhere else.
 Non-production test recording, including `int`, needs no separate jurisdictional review.
 **Before any production recording**, review recording, consent and disclosure requirements
 for every applicable jurisdiction and approve the data handling and access controls. No such

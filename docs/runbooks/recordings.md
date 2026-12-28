@@ -6,9 +6,13 @@ audio for checks. Never attach audio, peaks, credentials, raw requests, provider
 storage paths to an incident. See [policy](../security.md#test-voice-recordings),
 [API](../conversation-endpoints.md#test-recordings-v1) and [alerts](monitoring.md#recording-alerts).
 
-## Unbound delivery and reversal
+## Where it is on
 
-Leave all environments unbound. Verify [the disabled upgrade](../../specs/122-test-voice-recordings/quickstart.md#disabled-increment-fr-002-and-sc-001)
+Test recording is on in `int`, for tests of the maintainer with made-up data. There,
+the storage and the recording were switched on in one step: both images have understood
+recordings for a long time, and nobody else uses the environment.
+
+Leave every other environment unbound. Verify [the disabled upgrade](../../specs/122-test-voice-recordings/quickstart.md#disabled-increment-fr-002-and-sc-001)
 against the unchanged inputs: no new settings, grants, storage, recording alerts, playback
 routes or sweep. Reject bad inputs without replacing the working configuration. To undo
 this source increment, revert it through review. Check the previous application pair in
@@ -18,7 +22,9 @@ cleanup must work without a migration or erasure. Never remove a bound store as 
 [#267](https://github.com/PerfectThymeTech/allegro/issues/267) owns activation. Complete
 independent application, privacy/security and infrastructure/operations reviews and
 resolve findings against the resulting revision before activation or the first affected
-live operation, whichever comes first. Require separate authorization for each operation.
+live operation, whichever comes first. In `int`, an independent review agent read the feature for one
+person and made-up data; the reviews by another person are due before other people get access.
+Require separate authorization for each operation.
 Pushing to `main` triggers image publication: block merge unless the release owner verifies
 prevention or publication prerequisites, including #196, are met. Do not reuse the old pair.
 
