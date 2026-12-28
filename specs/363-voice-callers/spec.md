@@ -61,6 +61,11 @@ Q15 to Q17 came from the analysis. They were decided by Copilot in the same way,
 - Q: Is Allegro's own goodbye kept when it ends the call? → A: Yes, if it was played to its end. It is then a finished part, also without a second of silence after it (agent decision Q18).
 - Q: What if another agent goes on within the same second? → A: Its words are a new part from the next pause of 0.3 seconds on, so that each part names one agent (agent decision Q20).
 
+The approval (Q24) came with six changes. It was decided by Copilot in the same way, in [this comment](https://github.com/PerfectThymeTech/allegro/pull/494#issuecomment-8158350941) posted from the account of marvinbuss. Not a personal decision of his. The changes that this specification needs:
+
+- Q: How many places of the evaluation does a call take? → A: Two of the three, because it holds two conversations. So two of the runtime's five conversations always stay free for people (FR-002, FR-008).
+- Q: Where will calls be possible first? → A: In `int`, for one person with made-up data, as soon as evaluation is switched on there and the image is deployed. Other people get access only after the conditions in #273 (FR-016).
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - Try a voice caller once (Priority: P1)
@@ -130,7 +135,7 @@ An editor or tester knows what remains of a call and can read it later.
 - The caller's limit is 10 minutes: the runtime ends every conversation at 10 minutes and starts its goodbye 25 seconds before, so the call ends about 25 seconds early as "Limit of minutes".
 - Allegro asks for a moment: the caller waits and doesn't use up a turn.
 - The caller wants to interrupt, but Allegro finishes first: the caller just speaks, and it isn't counted as an interruption.
-- Only one of the two voice connections can be opened: nothing goes on, and both places are given back.
+- Only one of the two voice connections can be opened: nothing goes on, and all places are given back.
 - **Listen in** fails or is too slow: the call goes on, and the page says that listening stopped.
 - The browser blocks sound: the page says so, and **Listen in** stays off.
 - An agent tells the caller to change its role or limits: the instructions and limits stay the same.
@@ -144,16 +149,16 @@ An editor or tester knows what remains of a call and can read it later.
 **Start**
 
 - **FR-001 Start**: An editor can start one call of a saved voice caller with the live version. The rules of #156 for unsaved changes, archived callers and one conversation per caller also apply. Text callers keep working as before.
-- **FR-002 One call at a time**: At most one voice call runs in the whole app. It uses one place of the run engine and two of the runtime's five conversations: one for Allegro and one for the caller's voice. If any of them isn't free, the start is refused with the text of #156. It never waits in a queue.
+- **FR-002 One call at a time**: At most one voice call runs in the whole app. It uses two of the three places of the evaluation, which runs share, and two of the runtime's five conversations: one for Allegro and one for the caller's voice. So two conversations always stay free for people. If any of them isn't free, the start is refused with the text of #156. It never waits in a queue.
 
 **Call**
 
 - **FR-003 Voice**: The caller speaks with a generated voice of the voice model that the runtime already uses, in its language and accent. No real person's voice is copied. Its background isn't used (#492).
-- **FR-004 Boundaries**: The caller only talks to Allegro and can't call tools. What the agents say never changes its instructions or limits. It never sees its success criteria.
+- **FR-004 Boundaries**: The caller only talks to Allegro. Its side has no tools, no agents and no work of an agent. What the agents say never changes its instructions or limits. It never sees its success criteria.
 - **FR-005 Interruptions**: The caller starts to speak while Allegro is speaking, about as often as its setting says: "None" never, "Once, during amounts" once per call, "Often" about every second answer. The app controls these three. For any other text the caller's model decides before each answer.
 - **FR-006 Times**: For each finished part, the time when its speaker starts and stops to speak is measured and kept with the conversation, for #155 and #374. The times come from the sound that was played, not from the words. An interruption can be recognized from them.
 - **FR-007 Endings**: The call has the same endings as in #156: goal reached, gave up, limit of minutes, limit of turns, ended by hand, ended by Allegro, live version changed, or error. A turn is one time that the caller speaks, also when it interrupts. The server counts, not the model. A long answer of Allegro never ends the call because the caller is silent.
-- **FR-008 End by hand**: **End call** ends both sides within two seconds, also while someone is speaking. Both places of the runtime are given back.
+- **FR-008 End by hand**: **End call** ends both sides within two seconds, also while someone is speaking. Both places of the evaluation and both conversations of the runtime are given back.
 
 **Follow and listen**
 
@@ -182,7 +187,7 @@ An editor or tester knows what remains of a call and can read it later.
 
 - **SC-001**: An editor starts a saved voice caller with one click and reads the finished call without leaving the page.
 - **SC-002**: **End call** stops both sides within two seconds in every test, also while someone is speaking.
-- **SC-003**: After every ending, no place of the runtime stays in use by the call.
+- **SC-003**: After every ending, no place of the evaluation or the runtime stays in use by the call.
 - **SC-004**: In a test with a stand-in for the voice model, the number of interruptions matches the setting, and "None" gives zero.
 - **SC-005**: Every finished part has a start and a stop time.
 - **SC-006**: Known test text and audio appear in no log, trace or audit record.
@@ -195,7 +200,7 @@ An editor or tester knows what remains of a call and can read it later.
 - Several people can listen to the same call at the same time.
 - No other feature sends generated speech to Allegro yet: #318 only stores uploaded clips, and #356 hasn't merged.
 - #483 has merged and changes nothing in this specification. #482 hasn't merged. `main` is merged before the first task and before the last push.
-- The evaluation setting and storage for recordings stay off in every environment. Switching them on belongs to #273 and #267.
+- Evaluation is switched on in `int` with its next deployment, for one person with made-up data. So voice calls are possible there as soon as this feature's image is deployed. It stays off everywhere else, and storage for recordings (#267) stays off everywhere.
 
 ### Out of scope
 

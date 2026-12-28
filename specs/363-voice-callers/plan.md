@@ -13,17 +13,17 @@ See [decisions](research.md), [data](data-model.md), [the contract](contracts/ca
 
 Evidence: {"track": "high-risk", "reason": "intentChanged, interaction, interface, data, security, privacy", "required": ["spec", "ledger", "scope", "expected outcome", "visual decision", "acceptance scenarios", "plan", "rationale", "checks", "research", "data model", "quickstart", "flow", "layout", "reading order", "accessible use", "contract", "compatibility", "integrity", "transition", "impact", "rollout", "success and failure checks", "recovery", "diagram", "diagram index", "tasks", "current scope"]}
 
-Rationale: Enhanced (high-risk in the harness), because a new path speaks with a caller's instructions, and live sound goes to a browser. No role, grant, setting, dependency, model deployment or Terraform is added. It is reversible: nothing uses it until #273 switches the evaluation setting on.
+Rationale: Enhanced (high-risk in the harness), because a new path speaks with a caller's instructions, and live sound goes to a browser. No role, grant, setting, dependency, model deployment or Terraform is added. It is reversible: only `int` has the evaluation setting, for one person with made-up data, and the image from before turns voice calls off.
 
 Checks: the targeted tests in [quickstart.md](quickstart.md) for endings, interruptions, a full runtime, no recordings, roles and logs with a stand-in for the voice model, then `ci.py check`, one browser journey and the required CI jobs.
 
-Impact: on merge, the runtime has one more path, which refuses everyone, because nobody signs a permit for it. Once switched on, a call takes two of the runtime's five conversations and one of the engine's three places for up to 10 minutes.
+Impact: where the evaluation setting is missing, the runtime has one more path, which refuses everyone, because nobody signs a permit for it. In `int` an editor can start calls as soon as the image is deployed. A call takes two of the runtime's five conversations and two of the evaluation's three places for up to 10 minutes. So runs have one place left meanwhile, and two conversations always stay free for people.
 
-Rollout: deploy the runtime first, then the management app. #273 switches the setting on after the reviews below. With an older runtime a voice call is refused at the start.
+Rollout: deploy the runtime first, then the management app. Evaluation is switched on in `int` with its next deployment, for one person with made-up data, so this feature is live there as soon as its image is deployed. Before that, the review agent reads the finished code. The first call in `int` measures the real voice model. With an older runtime a voice call is refused at the start.
 
 Success and failure checks: tests prove that without the setting no call can start and no permit is signed; that each permit works only on its own path; that no recording is requested, also with active storage; and that today's permits, tries and voice tests keep their exact form.
 
-Recovery: remove the setting and restore the reviewed fingerprint from before. Stored calls stay unused. A call that runs while the app stops ends as Error at the next start and isn't repeated; the runtime frees both conversations by itself.
+Recovery: deploy the management image from before, or remove the setting and restore the reviewed fingerprint from before. The older image can't read a stored voice call: the page of its caller says that the conversation can't be loaded, and the sweep logs a failure for a call that hadn't ended. Text tries, runs and voice tests aren't affected. The newer image reads the call again. A call that runs while the app stops ends as Error at the next start and isn't repeated; the runtime frees both conversations by itself.
 
 ## Technical Context
 
@@ -41,13 +41,13 @@ Checked before and after design; no violation.
 - **VI**: calls, minutes, turns, model requests, listeners, buffers and waits have fixed limits.
 - **VII**: one log line per call, with codes, counts and durations only.
 - **IX**: tests come first in each task, for what can break.
-- **X**: Enhanced, with the disabled-increment exception under *Risks and deferred reviews*.
+- **X**: Enhanced, with the reviews and their order under *Risks and deferred reviews*.
 - **XI**: the clarify answers name who decided them. Implementation waits for approval.
 - **XVI**: the voice start, frames, places, storage and playback are reused. Nothing is built for
   noise, many callers, scores or playing a call again.
 - **XVII**: native controls, words instead of color alone, checked with axe and the keyboard.
-- **XVIII**: no agent changes. The spoken caller is new model behavior, so #273 tries it on the real
-  models before switching on and links the results.
+- **XVIII**: no agent changes. The spoken caller is new model behavior, so the first call in `int`
+  tries it on the real models with made-up data, and #273 links the result.
 
 ## Design
 
@@ -56,7 +56,8 @@ Checked before and after design; no violation.
 `WS /v1/evaluation/caller-voice` starts a normal voice conversation with `ConversationRuntime.start`,
 so admission, limits and cleanup are the existing ones. It differs in three points: the voice model
 gets fixed rules with the caller's language and mood instead of those of the agents, there is no
-greeting, goodbye or agent work, and no conversation record or recording is made.
+greeting, goodbye or agent work, and no conversation record or recording is made. The caller's side has
+no capability client, no delegation update and no work loop, and it ignores a delegation event.
 
 - **Words and voice**: the text model writes what the caller says, with the rules of #156 in a spoken
   form. The voice model speaks these words, as it already does for the agents' answers. So turns,
@@ -67,12 +68,16 @@ greeting, goodbye or agent work, and no conversation record or recording is made
   setting whether the caller interrupts the next answer. Then the sound follows.
 - **One call at a time**: the caller's side always has the same technical name, and the runtime
   allows one conversation for each name. So the limit also holds with two instances of the app.
+- **Two places**: a call takes two of the evaluation's three places, which runs share, and gives both
+  back. The second one only keeps a conversation free, because the caller's side has its own name.
 - **Silence**: this side has no limit of silence (Q16). The path restarts the idle clock itself with the
   existing renewal, so admission doesn't change. The app sends a `ping` every 3 seconds, because a
   connection without a message is dropped after 10 seconds. The runtime gives the voice model silence
   as its input, like a quiet microphone (Q19).
 - **Model requests**: one at a time, apart from the two places for judges and text callers, and at
   most 200 in a call.
+- **Open connections**: the wait for the first message and the number of open connections are limited,
+  as on the voice path.
 
 ### The call (management app)
 
@@ -124,8 +129,9 @@ next answer is tried (Q4). How Allegro reacts is its own behavior and isn't chan
 ### Listen in
 
 `WS /v1/console/caller-calls/{number}/audio` sends the mixed sound of both sides in steps of 20 ms
-and takes nothing. It has the sign-in and origin checks of the voice test, and checks the role at the
-start and every 5 seconds. Each listener has a buffer of one second; if the browser is slower, the
+and takes nothing. The contract defines who may listen, instead of the check of the voice test, which
+needs both roles. The sign-in is checked again every 5 seconds. That notices a sign-out or an ended
+session, but not a withdrawn role, which counts from the next sign-in on. Each listener has a buffer of one second; if the browser is slower, the
 oldest sound is dropped. At most five people listen to a call. Nothing a listener does reaches the
 call. Only the instance that holds the call has its sound. The app has exactly one replica, so another
 one exists only during a deployment; there the switch says that listening isn't possible.
@@ -148,24 +154,28 @@ Diagram index: The flow goes under "Evaluation Module" in `docs/architecture.md`
 
 | Risk | Answer |
 | --- | --- |
-| The voice model changes the caller's words or accent | The transcript shows what was really said. #273 checks it on the real model first |
+| The voice model changes the caller's words or accent | The transcript shows what was really said. The first call in `int` checks it |
 | Allegro's words talk the caller into another role | They are data, the caller has no tools, and the app counts turns and minutes |
 | Someone else uses the path to make speech | Sign-in of the management app and a permit for one start with exactly this caller |
 | During a deployment, two instances of the app exist | One voice call at a time still holds, and **End call** works from both |
-| A listener keeps hearing after losing the role | The role is checked every 5 seconds |
+| A listener keeps hearing after signing out | The sign-in is checked every 5 seconds. A withdrawn role is noticed at the next sign-in, as everywhere in the app, and a call lasts at most 10 minutes |
 | The words of an interrupted part can be a few words off | The times come from the sound and stay exact. The documents say it |
-| If the voice model sends a long answer faster than real time, its words run ahead of the sound, and an interrupted part shows more than was heard, and an interruption at a number comes early | The last measurement showed real time, older ones didn't. #273 measures it on the real model before switching on |
-| A call slows down people | It takes two of five conversations, for at most 10 minutes, one call at a time |
+| If the voice model sends a long answer faster than real time, its words run ahead of the sound, and an interrupted part shows more than was heard, and an interruption at a number comes early | The last measurement showed real time, older ones didn't. Accepted for `int`, where the first call measures it |
+| A call slows down people | It takes two of five conversations and two of the evaluation's three places. So two conversations always stay free for people |
+| Stored calls have no expiry | Accepted for `int` with made-up data. An expiry and removing older calls are conditions for access for other people |
 | After **End call**, the runtime cleans up for up to 10 seconds | The call is over within two seconds. A new one can be refused in that time |
 | Cost: two voice sessions for up to 10 minutes and at most 200 short text requests | Only an editor starts a call, and nothing repeats |
 
-**Deferral, asked with the approval**: the independent security review of the new path, its permit and
-Listen in, and the independent privacy review of the stored calls, both to #273, which @marvinbuss
-owns. Until both are recorded there, nobody sets `CALLER_EVALUATION_STORAGE` in an environment.
-Reviews of the pull request aren't deferred.
+**Reviews before the first activation**: the review agent reads the finished code before the image goes
+to `int`. There, one person uses it with made-up data only.
 
-**Why it is inactive everywhere**: without the setting no call can start and no permit is signed. The
-new paths refuse every request before they open a voice session or send sound.
+**Before other people get access**: the security review of the new path, its permit and Listen in, and
+the privacy review of the stored calls, both by another person, plus an expiry for stored calls and
+removing older calls. All of them are in #273, which @marvinbuss owns. Reviews of the pull request
+aren't deferred.
+
+**Where the setting is missing**: no call can start and no permit is signed. The new paths refuse every
+request before they open a voice session or send sound.
 
 ## Project Structure
 

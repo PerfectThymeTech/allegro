@@ -25,6 +25,8 @@ uv run --project code/tools --locked python code/tools/scripts/ci.py check
 | Every finished part has times, and an interruption is visible in them | FR-006, SC-005 |
 | A long answer of Allegro doesn't end the call, and a time limit of either side shows as "Limit of minutes" | FR-007 |
 | A full runtime, or one that refuses the second side, starts nothing and keeps no conversation | FR-002 |
+| A call takes two of the three evaluation places, also next to a run, and gives both back | FR-002, SC-003 |
+| A delegation event on the caller's side causes no request, tool call or change of agent | FR-004 |
 | No recording is requested, also with active storage | FR-012, FR-013 |
 | Permits work only on their own path | FR-004, FR-011 |
 | Testers read and listen, but can't start or end; others are refused | FR-010, FR-011, SC-007 |
@@ -33,4 +35,6 @@ uv run --project code/tools --locked python code/tools/scripts/ci.py check
 
 ## Undo
 
-Remove `CALLER_EVALUATION_STORAGE` and restore the reviewed fingerprint. Stored calls stay, unused.
+Deploy the management image from before, or remove `CALLER_EVALUATION_STORAGE` and restore the reviewed
+fingerprint. Stored calls stay. An older image can't read them, and its sweep logs a failure for a call
+that hadn't ended.

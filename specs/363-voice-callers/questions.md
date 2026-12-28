@@ -2,10 +2,15 @@
 feature: 363-voice-callers
 gate: analyze
 round: 2
-status: open
+status: answered
 ---
 
 # Implementation approval
+
+**Answered on 2026-12-28: Q24: A, with six changes**, in
+[this comment](https://github.com/PerfectThymeTech/allegro/pull/494#issuecomment-8158350941). The changes are
+in the spec, plan, contract and tasks. They replace what the question says about #273, the reviews and
+where the setting is on.
 
 The analysis took five passes and found nothing left to fix. Answer in one pull request comment, for
 example `@copilot Q24: A`. The answered first round (Q15 to Q17) is in

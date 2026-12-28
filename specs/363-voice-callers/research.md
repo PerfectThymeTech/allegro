@@ -39,4 +39,4 @@ Checked in the code on 2026-12-28.
 - #155 and #374 can read the interruptions from the times: a caller's part starts before the agent's
   part stops.
 - Whether the voice model speaks the words exactly and in the asked accent can only be tried on the
-  real model (#273).
+  real model. The first call in `int` does that, with made-up data, and measures how fast its sound comes.

@@ -1,16 +1,16 @@
 ---
 feature: 363-voice-callers
 issue: 363
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 1
 plan: done
 tasks: done
 analyze: passed
-analyze_passes: 5
+analyze_passes: 6
 accepted_risks: 0
-approval: pending
-approved_by:
+approval: approved
+approved_by: marvinbuss
 implement: pending
 converge: pending
 converge_passes: 0
@@ -79,3 +79,7 @@ as a person's answer or approval.
 - 2026-12-28 — contract and T001 changed with Q23: plan and later gates reopened; the spec is unchanged
 - 2026-12-28 — analyze pass 5 at commit:b53137c5ac86ad0157d00a4ee795dbff834fbbee: the implementing agent reread all artifacts after Q23. B1 is fixed; every requirement has a task, the values agree and no principle is violated. No finding is left to fix; the word risk of Q21 is put to a person with the approval. Size: 5 tasks, 3 stories, within the limits
 - 2026-12-28 — analyze passed after 5 pass(es); waiting for approval (Q24)
+- 2026-12-28 — Q24 answered with A and six changes for the design at b53137c, decided by Copilot, in the maintainer's local Allegro Project, under the standing instruction (issue 176, comment 8077649685), posted from the account of marvinbuss as principle XI allows since version 8.1.0, not a personal decision of his. Source: pull request 494, comment 8158350941. It doesn't cover merging
+- 2026-12-28 — the six changes are in the design: calls are possible in int first, with rollback and conditions for more people; two of the three evaluation places; no agent work on the caller's side; who may listen; four refused permits; recording refused with the new permit field. An independent review agent had read the design and found nothing critical or high
+- 2026-12-28 — analyze pass 6: the implementing agent reread all artifacts after the six changes. Requirements, tasks and contract agree, no principle is violated, and there are still five tasks
+- 2026-12-28 — scope compared on resume: issue 363, the approved design, the comment and the full diff agree. The impacts and the evidence are unchanged, because the changes narrow the design; the product code is not started

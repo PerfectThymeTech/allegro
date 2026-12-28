@@ -14,11 +14,12 @@ greeting. A part of the caller that starts before the agent's part stops is an i
 
 Integrity: `stoppedAt` is after `startedAt`. A message is written in one batch with its run, only while the run is active, so nothing follows an ending. A part that the end cuts isn't stored (Q5); a goodbye that was played to its end is (Q18). The times come from the played sound and are exact. The words at the edge of an interrupted part can be a few words off (Q15), so #155 and #374 use the times. The app counts turns: each time the caller speaks is one, except its last words (Q9).
 
-Transition: nothing is migrated. Stored tries stay valid and unchanged, because missing fields mean text. An older app can't read a voice call. No environment has the evaluation setting, so none has stored calls.
+Transition: nothing is migrated. Stored tries stay valid and unchanged, because missing fields mean text. After a rollback, an older image can't read a stored voice call: the page of its caller says that the conversation can't be loaded, and the sweep logs a failure for a call that hadn't ended. Everything else stays readable. `int` has the first stored calls, with made-up data only.
 
 ## Kept and deleted
 
-The transcript and the times are kept without an expiry, as for tries; #273 sets one. The sound is
+The transcript and the times are kept without an expiry, as for tries. An expiry and removing older
+calls are conditions for giving other people access (#273). The sound is
 never stored: it is only in memory, at most one second for each side and listener. The runtime keeps
 its own record of Allegro's side with the origin `simulated_caller`, as for every voice conversation,
 and none of the caller's side. Audit records hold the run, the caller's version, who and when.
