@@ -1,64 +1,36 @@
 ---
 feature: 480-evaluation-storage-access
-gate: clarify
-round: 1
-status: answered
-presentation_id: P480-C1
+gate: analyze
+round: 2
+status: open
 ---
 
-# Two questions before planning
+# Implementation approval
 
-Answer both in one pull request comment, for example:
-`@copilot P480-C1 Q1: yes, Q2: yes`. `yes` accepts the recommendation, and a letter picks an option.
+The analysis took three passes, and the last one found nothing left to fix. Answer in one pull request
+comment, for example `@copilot Q3: A`. The answered first round is in
+[`b9d7db1`](https://github.com/PerfectThymeTech/allegro/blob/b9d7db1554d0bf08ce5209b424593447416edbe7/specs/480-evaluation-storage-access/questions.md).
 
-No page changes, so there is no question about looks. I update the existing storage diagram in the
-architecture document: the console's access becomes a dashed part, "only when switched on".
+## Q3: Implementation approval
 
-## Q1: Security and privacy reviews
+**Question:** Do you approve the spec, plan and tasks at `a137a63` for implementation, including one change that the issue doesn't name: the delivery check may let a plan delete the console's four evaluation grants? Today the pipeline refuses every such deletion, so the pages could be switched on but not off again. Approving also confirms: the security and the privacy review stay deferred to #273 and are due before the value is first set (Q1); the agent decision (visual) to show the console's access as a dashed part of the existing architecture diagram; and the fix of D1, the only finding rated CRITICAL: the plan now has the threat and cost analysis that the constitution asks for (text only, same design).
 
-**Question:** May the independent security and privacy reviews of this design wait until before the value is first set in `int`? (FR-005, FR-008, FR-013)
+Why it matters:
 
-Why it matters: the change prepares new access to stored data and automatic deletion, so the constitution
-asks for both reviews before the design is approved. You may defer them while the feature is off everywhere.
+- **The delivery check protects against deletions, and this loosens it.** The exception names four full
+  addresses. Replacing one of them, deleting anything else, or removing the evaluation storage in the same plan
+  stays refused. Deleting these grants removes no data.
+- **Merging changes nothing in `int`.** To test the pages there, you still need both reviews in #273, a console
+  image with this change, a recent runtime image, and the separate change with the value and the new fingerprint.
+- **Older console images can't start runs** once a run has been started with the new one. Going back to one
+  is safe only with the pages switched off.
+- **The app has no limit for the cost of a month.** It limits a run to 200 conversations and three at once. The
+  change that sets the value has to name a cost ceiling.
 
-**Recommended:** Option A: Nothing changes in any environment until someone sets the value, and #273 already collects the other reviews that are due before that.
-
-| Option | Description |
-| --- | --- |
-| A | Defer both to #273. You name the reviewers. Until both are recorded there, nobody sets the value, also not in `int`. |
-| B | Do both first. Planning goes on, but I can't start the code until they are recorded. |
-
-**Answer:** A, in [this comment](https://github.com/PerfectThymeTech/allegro/pull/482#issuecomment-8144974552): both are deferred to #273 and stay due before the value is first set.
-Decided by Copilot under the [standing instruction](https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685), posted from the account of marvinbuss, and not a
-personal decision of his.
-
-Depends on: none. Covers: [requirements](spec.md#functional-requirements).
-Scope, premises and consequences: covers the switch, its access and its expiry, and holds only while no
-environment sets the value. Once it is set, expired runs can't be restored. I ask for the approval of
-the plan separately.
-
-## Q2: Audit records after 30 days
-
-**Question:** May an expired audit record be written again when the same dataset, judge or caller is next changed? (FR-008)
-
-Why it matters: before each change, the console makes sure that the record of the previous change exists.
-If that one has expired, it comes back with its old date and the editor's ID, and stays for another 30 days.
-
-**Recommended:** Option A: The record has no content, and the dataset, judge or caller keeps the same person's name and ID anyway.
+**Recommended:** Option A: it's three tasks, everything stays off, and without the exception the criterion for switching off can't be met through the pipeline.
 
 | Option | Description |
 | --- | --- |
-| A | Keep this behavior and document it. |
-| B | Change the console so that it doesn't write records older than 30 days again. This adds a small change with tests to the app. |
-
-**Answer:** A, in [this comment](https://github.com/PerfectThymeTech/allegro/pull/482#issuecomment-8144974552): keep the behavior and document it. Decided in the same way as Q1.
-
-Depends on: none. Covers: [requirements](spec.md#functional-requirements), [edge cases](spec.md#edge-cases).
-Scope, premises and consequences: only the records of datasets, judges and simulated callers. With A, a
-record can exist later than 30 days after the change that it describes.
-
-## Presentation
-
-```json
-{"gate": "clarify", "revision": "commit:1ba5e8478de9b9f5439a8ca688d05a8f8e3166bd", "presentation_id": "P480-C1", "ready_ids": ["Q1", "Q2"], "prior_ids": []}
-```
+| A | Approve: start implementation, with the exception in the delivery check |
+| B | Request changes: describe them, or name a decision to overturn |
+| C | Leave the exception out: I change the spec and plan first, and switching off through the pipeline stays refused |

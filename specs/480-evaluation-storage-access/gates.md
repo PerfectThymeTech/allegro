@@ -1,13 +1,13 @@
 ---
 feature: 480-evaluation-storage-access
 issue: 480
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 1
 plan: done
 tasks: done
-analyze: in-progress
-analyze_passes: 2
+analyze: passed
+analyze_passes: 3
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -55,3 +55,5 @@ as a person's answer or approval.
 - 2026-12-28 — analyze pass 2 at 374746d: 1 CRITICAL, 0 HIGH, 1 MEDIUM, 0 LOW. Pass 1 missed both, and its entry above should have named the first: it was already noticed while reading
 - 2026-12-28 — analyze pass 2, no choice in them: D1 CRITICAL (a constitution gap counts as CRITICAL), principle X asks an Enhanced plan for a threat and a cost analysis and the plan had neither, now under Threats and cost; U2 MEDIUM, the rollout now also names the runtime image that runs and judging need, as the configuration guide says. Design, spec and tasks unchanged. D1 is fixed by rule, not by an agent decision, and is named in the approval question for a person to confirm
 - 2026-12-28 — analyze pass 2, one more: U3 LOW, T002 asked for no enabled key anywhere in the environment files, but int uses that key for public_access; it now means the evaluation object only, as in the quickstart. No choice in it. Tasks checked again against the changed plan
+- 2026-12-28 — analyze passed after 3 pass(es) at a137a63; waiting for approval. One pass was asked for; the second and third were needed because pass 1 missed findings
+- 2026-12-28 — approval asked as Q3, with the third exception in the delivery check, the deferral of both reviews to issue 273, the agent decision (visual) and the fix of the CRITICAL finding D1
