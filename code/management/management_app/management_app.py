@@ -158,7 +158,11 @@ def editor_asgi(application: rx.App, *, additional_paths: frozenset[str] = froze
     install_reflex_security(
         application, guard=api.state.editor_services.guard, telemetry=api.state.telemetry
     )
-    return ProtectedReflexBoundary(asgi, additional_paths=additional_paths)
+    return ProtectedReflexBoundary(
+        asgi,
+        registration=application._registration_context,
+        additional_paths=additional_paths,
+    )
 
 
 def create_app_from_environment() -> ASGIApp:
@@ -184,6 +188,8 @@ def create_app_from_environment() -> ASGIApp:
 
 def export_app(*, registry: Registry = RELEASE) -> rx.App:
     """The frontend export registers every page through a build-only stub (research R-12)."""
+    # The live console also registers these states, and the version of a page covers all of them.
+    import management_app.live  # noqa: F401
     from management_app.frontend_export import export_editor
 
     return create_app(editor=export_editor(), registry=registry)

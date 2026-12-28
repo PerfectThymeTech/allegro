@@ -724,6 +724,8 @@ def test_the_guard_accepts_every_registered_event_and_no_other(caplog) -> None:
 
 
 def test_protected_reflex_boundary_denies_uploads_without_dispatching(security) -> None:
+    from reflex_base.registry import RegistrationContext
+
     from management_app.reflex_security import ProtectedReflexBoundary
 
     identity, keys = security
@@ -733,7 +735,8 @@ def test_protected_reflex_boundary_denies_uploads_without_dispatching(security) 
     async def forbidden():
         pytest.fail("Unreviewed alternate event dispatch must not execute")
 
-    with TestClient(ProtectedReflexBoundary(app)) as client:
+    boundary = ProtectedReflexBoundary(app, registration=RegistrationContext.ensure_context())
+    with TestClient(boundary) as client:
         assert client.post("/_upload", content=b"fixture").status_code == 403
         assert client.delete("/v1/recordings/invalid/path").status_code == 403
 

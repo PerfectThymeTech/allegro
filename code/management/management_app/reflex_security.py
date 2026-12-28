@@ -19,6 +19,7 @@ from reflex.app import EventNamespace
 from reflex.middleware.middleware import Middleware
 from reflex.state import EventHandlerSetVar
 from reflex_base.event.processor.base_state_processor import _transform_event_payload
+from reflex_base.registry import RegistrationContext
 from reflex_base.utils.types import _isinstance
 from starlette.datastructures import Headers
 from starlette.responses import JSONResponse
@@ -270,7 +271,13 @@ def install_reflex_security(
 
 
 class ProtectedReflexBoundary:
-    def __init__(self, app: ASGIApp, *, additional_paths: frozenset[str] = frozenset()) -> None:
+    def __init__(
+        self,
+        app: ASGIApp,
+        *,
+        registration: RegistrationContext,
+        additional_paths: frozenset[str] = frozenset(),
+    ) -> None:
         if not additional_paths <= {
             "/v1/runtime/capabilities/execute",
             "/v1/security/revocations",
@@ -280,6 +287,7 @@ class ProtectedReflexBoundary:
         }:
             raise ValueError("unreviewed_business_ingress")
         self.app = app
+        self.registration = registration
         self.recordings = "/v1/recordings" in additional_paths
         self.allowed = {
             "/auth/callback",
@@ -291,6 +299,9 @@ class ProtectedReflexBoundary:
         } | (additional_paths - {"/v1/recordings"})
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        # The server compares a page's version with the states registered here. A request starts
+        # with those of the app that was built on import, not with those of this app.
+        RegistrationContext.set(self.registration)
         if scope["type"] == "http" and scope["method"] not in {"GET", "HEAD", "OPTIONS"}:
             # Reflex mounts mutating routes of its own; only reviewed paths may change state.
             recording = (
