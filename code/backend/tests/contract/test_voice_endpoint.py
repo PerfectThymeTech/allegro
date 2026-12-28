@@ -1329,7 +1329,8 @@ def test_caller_speech_or_a_delegation_first_skips_the_greeting(endpoint, first)
 
 
 @pytest.mark.parametrize(
-    "greeting", ["ends_in_time", "outlasts_the_budget", "not_sent", "not_confirmed", "spoken"]
+    "greeting",
+    ["ends_in_time", "outlasts_the_budget", "not_sent", "not_confirmed", "stopped", "spoken"],
 )
 def test_a_request_during_the_greeting_waits_for_its_place(endpoint, monkeypatch, greeting):
     from caller_runtime.adapters.foundry_text import FoundryTextAdapter
@@ -1337,7 +1338,9 @@ def test_a_request_during_the_greeting_waits_for_its_place(endpoint, monkeypatch
 
     answer = "Synthetic shared streamed reply"
     held = greeting in {"ends_in_time", "outlasts_the_budget"}
+    hold_confirmation = greeting in {"not_confirmed", "stopped"}
     unsent, confirm = [], asyncio.Event()
+    confirmation_held = threading.Event()
     if held:
         hold_greeting(endpoint, "Welcome")
     else:
@@ -1360,7 +1363,7 @@ def test_a_request_during_the_greeting_waits_for_its_place(endpoint, monkeypatch
                 adapter.credential = credential
 
         monkeypatch.setattr(FoundryTextAdapter, "greeting", without_a_token)
-    if greeting == "not_confirmed":
+    if hold_confirmation:
         greet = FoundryTextAdapter.greeting
         repository = endpoint.runtime.admission.repository
         read, replace = repository.read, repository.replace
@@ -1373,15 +1376,16 @@ def test_a_request_during_the_greeting_waits_for_its_place(endpoint, monkeypatch
 
         async def held_read(**kwargs):
             if asyncio.current_task() in unsent:
+                confirmation_held.set()
                 await confirm.wait()
             return await read(**kwargs)
 
-        async def not_confirmed(adapter, *args, **kwargs):
+        async def with_held_confirmation(adapter, *args, **kwargs):
             monkeypatch.setattr(repository, "replace", write)
             monkeypatch.setattr(repository, "read", held_read)
             return await greet(adapter, *args, **kwargs)
 
-        monkeypatch.setattr(FoundryTextAdapter, "greeting", not_confirmed)
+        monkeypatch.setattr(FoundryTextAdapter, "greeting", with_held_confirmation)
     endpoint.controls["clarity"] = True
     with endpoint.connect() as socket:
         socket.send_json(endpoint.message(1))
@@ -1393,8 +1397,30 @@ def test_a_request_during_the_greeting_waits_for_its_place(endpoint, monkeypatch
         if greeting == "spoken":
             wait_for(lambda: general_commentary(provider))
             finish_greeting(endpoint, ready)
+        elif hold_confirmation:
+            assert confirmation_held.wait(timeout=5), "greeting confirmation was not reached"
         else:
             wait_for(lambda: unsent or endpoint.controls.get("greeting_requests"))
+
+        if greeting == "stopped":
+            terminal = endpoint.runtime.admission._terminal[ready["sessionId"]]
+
+            async def confirm_after_stop():
+                try:
+                    async with asyncio.timeout(5):
+                        await terminal.wait()
+                finally:
+                    confirm.set()
+
+            socket.send_json({"type": "stop", "sequence": 1, "sessionId": ready["sessionId"]})
+            endpoint.client.portal.call(confirm_after_stop)
+            ended = next_event(socket, "ended")
+            assert (ended["code"], ended["cleanupStatus"]) == ("stopped", "complete")
+            assert not authority_slots(endpoint)
+            assert not endpoint.controls.get("greeting_requests")
+            assert not general_commentary(provider)
+            return
+
         if greeting == "outlasts_the_budget":
             monkeypatch.setattr(controller.queue, "_speech_work_seconds", 1)
         before = len(endpoint.requests)
