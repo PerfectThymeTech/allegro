@@ -577,6 +577,9 @@ simulated callers (progress, cancel, failed conversations and the transcript) is
 `components/run_view.py` and `state/run_view.py`. The [evaluation
 module](architecture.md#evaluation-module) runs, scores and decides.
 
+- With an own draft the page has the choice of [Run this case](#run-one-case): **Draft R14** or **Live
+  R13**. It decides whose result the page shows and what the button runs. The page starts with the
+  draft each time it opens. While a run goes on there is no choice.
 - **Run all on Draft R14** runs every text case of the datasets for the quality gate and every text
   caller once. It keeps the text cases from mixed datasets and names datasets without any text cases
   in the dialog. Without an own draft the button names the live version. The dialog shows the number
@@ -592,7 +595,20 @@ module](architecture.md#evaluation-module) runs, scores and decides.
 - **Datasets** and **Simulated callers** show how many of their conversations passed and link to their
   pages.
 - Three failed conversations are listed with the judge's reason and **Show all** lists the rest. Each
-  opens its transcript.
+  opens its transcript. Above it are the expected outcome of a test case and a link to its dataset, or
+  a link to the simulated caller.
+- Each failure of a draft has a label that [compares it with the live
+  version](architecture.md#what-got-worse-in-a-draft), in this order:
+
+  | Label | Meaning |
+  | --- | --- |
+  | **New in your draft** | The same judge passed this conversation on the live version |
+  | **Not compared** | It wasn't in that run, had another version or got no clear result there |
+  | **Also fails live** | The same judge failed it there too |
+
+  The pass rate of the live version and the time of its run follow the draft's numbers. Without a
+  finished run of the live version there are no labels, and one sentence says how to get them: choose
+  the live version and run all once. The result of the live version itself is never compared.
 - One run with callers or on this page can go on at a time. The page says when another one does.
 - Only its owner sees a run on a draft and can cancel it. Everyone else learns only that a Quality run
   goes on. Testers read the result of the live version and see no controls.

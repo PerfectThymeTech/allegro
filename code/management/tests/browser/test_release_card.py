@@ -177,8 +177,8 @@ def test_keyboard_journey_from_a_failed_result_to_publish(browser: Browser, qual
 
         press(page, review)
         expect(quality).to_contain_text("Failed")
-        expect(quality).to_contain_text("2 of 3 conversations")
-        expect(announced).to_have_text("Quality: Failed, 2 of 3 conversations")
+        expect(quality).to_contain_text("1 of 3 conversations")
+        expect(announced).to_have_text("Quality: Failed, 1 of 3 conversations")
         expect(announced.get_by_role("link")).to_have_count(0)
         expect(action).to_be_disabled()
         expect(action).to_have_accessible_description("The draft fails the gate.")

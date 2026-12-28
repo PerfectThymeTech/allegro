@@ -132,6 +132,7 @@ def test_how_a_conversation_counts(judges, talk, scored, standing, judge):
     (shown,) = found.conversations
     assert (shown.standing, shown.judge, shown.caller) == (standing, judge, CALLERS[0])
     assert shown.reason == (f"{judge} says so" if standing == "failed" else None)
+    assert (shown.judged_by and shown.judged_by.id) == (IDS[judge] if judge else None)
     ended = 0 if talk == "cancelled" else 1
     share = int(standing == "passed"), ended
     assert found.callers == {CALLERS[0]: share, CALLERS[1]: (0, 0)}

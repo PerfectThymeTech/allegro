@@ -6,6 +6,7 @@ import pytest
 
 from management_app.models.evaluation import EvaluationRefused
 from management_app.models.evaluation_runs import DatasetRef
+from management_app.services.quality_result import dataset_result, live_result
 from management_app.services.single_runs import DatasetCase, SingleRuns
 from tests.contract.test_drafts import draft_access
 from tests.evaluation_double import DATASET, JUDGE
@@ -63,7 +64,12 @@ def test_a_single_run_never_changes_what_the_other_pages_show(lab, kind):
             await scored(board, 2)
 
             async def pages():
-                return await board.mine.overview(EDITOR), await board.callers.overview(EDITOR)
+                return (
+                    await board.mine.overview(EDITOR),
+                    await board.callers.overview(EDITOR),
+                    await dataset_result(board.service, EDITOR, DATASET_ID),
+                    await live_result(board.service, EDITOR),
+                )
 
             before = await pages()
             assert before[0].latest.summary.verdict == "passed"

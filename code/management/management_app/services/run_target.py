@@ -62,11 +62,8 @@ class RunTargets:
     def __init__(self, runs: EvaluationRuns, choices: RevisionChoices, session: str) -> None:
         self._runs, self._choices, self._session = runs, choices, session
 
-    async def chosen(self, actor: Actor) -> tuple[Target, DraftView | None]:
-        """The own draft with the exact snapshot that it identifies, or else the live version."""
-        return await self.own(actor) or (await self.live(), None)
-
     async def own(self, actor: Actor) -> tuple[Target, DraftView] | None:
+        """The own draft with the exact snapshot that it identifies."""
         found = await _answered(self._choices.draft(self._session)) if actor.editor else None
         if found is None:
             return None

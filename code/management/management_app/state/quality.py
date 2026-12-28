@@ -3,6 +3,8 @@
 Messages and reasons stay in this state and go to nobody but the reader. No log repeats them.
 """
 
+from copy import copy
+from functools import partial
 from typing import Any, Literal, cast
 
 import reflex as rx
@@ -10,6 +12,7 @@ import reflex as rx
 from management_app.models.evaluation import EvaluationRefused
 from management_app.models.evaluation_runs import COPY_ID, RUN_ITEMS, RunDetails
 from management_app.services.evaluation import Actor
+from management_app.services.quality_comparison import Label
 from management_app.services.quality_result import QualityResult
 from management_app.services.quality_runs import QualityOverview, QualityRuns
 from management_app.services.run_summary import RunSummary
@@ -52,6 +55,11 @@ REFUSED_START = {
     "limit_reached": "Too many runs are waiting. Start again when one of them has ended.",
     "unavailable": "The draft, the live version or the storage can't be reached. Try again.",
 }
+# Why the failures of a draft have no labels.
+NOTES = {
+    "missing": "To see what is new, choose {} and run all once.",
+    "scoring": "The comparison with {} follows when its run is scored.",
+}
 # How the last result of a draft that has changed reads now.
 BEFORE = {"passed": "passed the gate", "failed": "failed the gate"}
 
@@ -73,6 +81,11 @@ def unread_sentence(names: list[str]) -> str:
 
 def target_name(target: Target) -> str:
     return _name(target.kind == "draft", target.number)
+
+
+def choices_of(draft: Target | None, live: Target) -> dict[str, str]:
+    """The names of what a run can test. Without a draft there is no choice."""
+    return {"draft": target_name(draft) if draft else "", "live": f"Live {target_name(live)}"}
 
 
 def _result(seen: QualityOverview) -> QualityResult:
@@ -120,13 +133,29 @@ def _numbers(seen: QualityOverview) -> dict[str, str]:
     summary = latest.summary
     if summary.verdict not in {"passed", "failed", "no_verdict"}:
         return {}
-    passed, ended = summary.share
     gates = [judge for judge in summary.judges if judge.gate and judge.counted]
     return {
-        "rate": f"{passed * 100 // ended}%" if ended else "–",
+        "rate": _rate(summary),
         "below": f"{sum(judge.below for judge in gates)} of {len(gates)}",
         "ended": latest.run.ended_at.isoformat(),
         "beside": " · ".join(beside(summary)),
+    } | _live_numbers(seen)
+
+
+def _rate(summary: RunSummary) -> str:
+    passed, ended = summary.share
+    return f"{passed * 100 // ended}%" if ended else "–"
+
+
+def _live_numbers(seen: QualityOverview) -> dict[str, str]:
+    """The pass rate of the live version and when it was tested, if it can be compared."""
+    live = seen.comparison.live if seen.comparison else None
+    if live is None or live.latest.summary is None or live.latest.run.ended_at is None:
+        return {}
+    return {
+        "live": choices_of(None, seen.live)["live"],
+        "live_rate": _rate(live.latest.summary),
+        "live_ended": live.latest.run.ended_at.isoformat(),
     }
 
 
@@ -143,21 +172,43 @@ class QualityState(RunView, rx.State):
     RUN_BUTTON, RESULT_CARD = RUN_BUTTON, FAILED_LIST
     status: Literal["ready", "missing"] = "ready"
     can_edit: bool = False
+    # Whose result the page shows, if there is a draft.
+    target: Literal["draft", "live"] = "draft"
     asks_to_start: bool = False
     # What is wrong with the draft, for its owner.
     problems: list[str] = []
     _seen: QualityOverview | None = None
     _confirmation: QualityOverview | None = None
 
-    @staticmethod
-    def _service(session: Any, *, mutation: bool) -> tuple[Actor, QualityRuns]:
-        state = evaluation_page.app_state()
-        actor, digest = evaluation_page.drafting(state, session, mutation=mutation)
-        return actor, state.quality_runs(digest)
+    @property
+    def _service(self) -> Any:
+        """For the choice of now, also if there is another one when it is called."""
+        return partial(_service_for, self.target)
+
+    def _choosing(self) -> bool:
+        """Whether the result of the other choice is still to come."""
+        seen = self._seen
+        return bool(seen and seen.draft and seen.target.kind != self.target)
+
+    def _keep(self) -> None:
+        if self._choosing() and self._seen:
+            self.target = self._seen.target.kind
+            self._visit += 1
+
+    def _known(self) -> QualityOverview | None:
+        return copy(self._seen)
+
+    def _scoring(self) -> bool:
+        comparison = self._seen.comparison if self._seen else None
+        return super()._scoring() or bool(comparison and comparison.state == "scoring")
+
+    def _labels(self) -> dict[int, Label] | None:
+        comparison = self._seen.comparison if self._seen else None
+        return comparison.labels if comparison and comparison.state == "ready" else None
 
     def _result(self) -> RunSummary | None:
         """The summary to show in numbers. A run without an answer has none."""
-        if self._seen is None or self.banner["state"] in {"running", "none", "damaged"}:
+        if self._seen is None or self.banner["state"] in {"loading", "running", "none", "damaged"}:
             return None
         return self._seen.latest.summary if self._seen.latest else None
 
@@ -183,6 +234,9 @@ class QualityState(RunView, rx.State):
         seen = self._seen
         if seen is None:
             return {"state": "loading"}
+        if self._choosing():
+            title = self.choices[self.target]
+            return {"state": "loading", "title": title, "detail": "Its result is being read."}
         if seen.going_on:
             shown = progress(seen.going_on, PROGRESS)
             run = seen.going_on
@@ -195,7 +249,13 @@ class QualityState(RunView, rx.State):
     def run_label(self) -> str:
         if self.run_action == "cancel" or self._seen is None:
             return "Cancel run"
-        return f"Run all on {target_name(self._seen.target)}"
+        draft = self._seen.draft if self.target == "draft" else None
+        return f"Run all on {target_name(draft or self._seen.live)}"
+
+    @rx.var
+    def choices(self) -> dict[str, str]:
+        seen = self._seen
+        return choices_of(seen.draft, seen.live) if seen else {"draft": "", "live": ""}
 
     @rx.var
     def off(self) -> str:
@@ -209,7 +269,7 @@ class QualityState(RunView, rx.State):
     def run_busy(self) -> bool:
         going_on = self._seen.going_on if self._seen else None
         ending = going_on is not None and going_on.state in {"cancelled", "stopped"}
-        return self._runs_doing != "" or ending
+        return self._runs_doing != "" or ending or self._choosing()
 
     @rx.var
     def run_refused(self) -> str:
@@ -239,6 +299,14 @@ class QualityState(RunView, rx.State):
         summary = self._result()
         others = summary.count("failed") - SHOWN_FAILURES if summary else 0
         return f"Show all {others + SHOWN_FAILURES}" if others > 0 and not self.shows_all else ""
+
+    @rx.var
+    def comparison_note(self) -> str:
+        """How to see what is new, if a conversation failed and nothing says it yet."""
+        comparison = self._seen.comparison if self._seen else None
+        if comparison is None or not self.failures:
+            return ""
+        return NOTES.get(comparison.state, "").format(self.choices["live"])
 
     @rx.var
     def has_result(self) -> bool:
@@ -271,8 +339,11 @@ class QualityState(RunView, rx.State):
     def load(self) -> Any:
         state = evaluation_page.app_state()
         self.status = "ready" if getattr(state, "quality_runs", None) else "missing"
-        self._runs_unread = self._runs_refused = ""
-        self.can_edit = False
+        self._runs_unread = self._runs_refused = self._runs_doing = ""
+        self._visit += 1
+        self.can_edit, self.target = False, "draft"
+        # The link in the dialog leaves the page, so coming back shows the list.
+        self._reading, self.dialog, self.transcript, self.scores = None, {}, [], []
         if self.status == "missing":
             return None
         try:
@@ -283,9 +354,22 @@ class QualityState(RunView, rx.State):
         return type(self).read_runs
 
     @rx.event
+    def choose(self, target: Literal["draft", "live"]) -> Any:
+        """Read the result of the other one. Until it is there, the page shows neither."""
+        seen = self._seen
+        if target not in {"draft", "live"} or target == self.target or self._runs_doing:
+            return None
+        if seen is None or seen.draft is None or seen.going_on:
+            return None
+        self.target, self.shows_all = target, False
+        self._runs_unread = self._runs_refused = ""
+        self._visit += 1
+        return type(self).read_runs
+
+    @rx.event
     def act_on_run(self, action: Literal["start", "cancel"]) -> None:
         """Ask before the start or the cancel, whichever the button said when it was pressed."""
-        if self._runs_doing or self._seen is None or action != self.run_action:
+        if self.run_busy or self._seen is None or action != self.run_action:
             return
         self._runs_refused, self.problems = "", []
         if action == "cancel":
@@ -337,3 +421,11 @@ class QualityState(RunView, rx.State):
     def show_all(self) -> Any:
         self.shows_all = True
         return rx.set_focus(FAILED_LIST)
+
+
+def _service_for(
+    wish: Literal["draft", "live"], session: Any, *, mutation: bool
+) -> tuple[Actor, QualityRuns]:
+    state = evaluation_page.app_state()
+    actor, digest = evaluation_page.drafting(state, session, mutation=mutation)
+    return actor, state.quality_runs(digest, wish)

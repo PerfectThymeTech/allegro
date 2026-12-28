@@ -13,6 +13,7 @@ import reflex as rx
 
 from management_app.models.evaluation_runs import RunDetails
 from management_app.services.evaluation import Actor
+from management_app.services.quality_comparison import Label
 from management_app.services.run_reading import CallerConversation, Latest, Score
 from management_app.services.run_summary import ConversationSummary, RunSummary, passes
 from management_app.state.caller_try import RESULTS as ENDINGS
@@ -39,6 +40,12 @@ STOPS = {
 REFUSED_CANCEL = {
     "forbidden": "Only editors can cancel a run.",
     "not_found": "This run doesn't exist any more.",
+}
+# How a failure compares with the live version, the most important one first.
+LABELS: dict[Label, str] = {
+    "new": "New in your draft",
+    "not_compared": "Not compared",
+    "also_live": "Also fails live",
 }
 FAILED_START = "The run couldn't be started. Try again."
 FAILED_CANCEL = "The run couldn't be cancelled. Try again."
@@ -98,9 +105,19 @@ def judge_rows(summary: RunSummary) -> list[dict[str, Any]]:
 
 
 def failure_rows(
-    latest: Latest, summary: RunSummary, limit: int | None = SHOWN_FAILURES
+    latest: Latest,
+    summary: RunSummary,
+    limit: int | None = SHOWN_FAILURES,
+    labels: Mapping[int, Label] | None = None,
 ) -> list[dict[str, str]]:
-    """The failed conversations to show, first one of each caller, then their next ones."""
+    """The failed conversations to show, first one of each caller, then their next ones.
+
+    With labels by position the new ones come first, then those that weren't compared.
+    """
+
+    def label(found: ConversationSummary) -> Label:
+        return (labels or {}).get(found.position, "not_compared")
+
     names = {caller.id: caller.name for caller in latest.callers}
     seen: Counter[str | None] = Counter()
     ranked: list[tuple[int, ConversationSummary]] = []
@@ -109,6 +126,8 @@ def failure_rows(
             ranked.append((seen[found.caller], found))
             seen[found.caller] += 1
     ranked.sort(key=lambda entry: entry[0])
+    if labels is not None:
+        ranked.sort(key=lambda entry: [*LABELS].index(label(entry[1])))
     return [
         {
             "position": str(found.position),
@@ -118,6 +137,7 @@ def failure_rows(
             "judge": found.judge or "",
             "reason": found.reason or "",
         }
+        | ({"label": LABELS[label(found)]} if labels is not None else {})
         for _, found in ranked[:limit]
     ]
 
@@ -141,10 +161,17 @@ def _score(score: Score) -> dict[str, str]:
 
 
 def _heading(shown: CallerConversation) -> dict[str, str]:
+    about = {
+        "caller": shown.caller,
+        "expected": shown.expected or "",
+        "expected_agent": shown.expected_agent or "",
+        "dataset_id": shown.dataset_id or "",
+        "caller_id": shown.caller_id or "",
+    }
     if shown.dataset and not shown.reason:
-        return {"caller": shown.caller, "sentence": f"A test case of {shown.dataset}."}
+        return about | {"sentence": f"A test case of {shown.dataset}."}
     ending = ENDINGS[shown.ending or ("error" if shown.reason else "cancelled")]
-    return {"caller": shown.caller, "sentence": ending[1]}
+    return about | {"sentence": ending[1]}
 
 
 class RunView(rx.State, mixin=True):
@@ -191,9 +218,7 @@ class RunView(rx.State, mixin=True):
         """Whether something can still change without the reader."""
         if self._seen is None:
             return False
-        latest = self._seen.latest
-        scoring = bool(latest and latest.summary and not latest.summary.scored)
-        return scoring or bool(self._seen.open_run)
+        return self._scoring() or bool(self._seen.open_run)
 
     @rx.var
     def run_judges(self) -> list[dict[str, Any]]:
@@ -205,12 +230,29 @@ class RunView(rx.State, mixin=True):
         latest = self._seen.latest if self._seen else None
         if latest is None or latest.summary is None:
             return []
-        return failure_rows(latest, latest.summary, None if self.shows_all else SHOWN_FAILURES)
+        limit = None if self.shows_all else SHOWN_FAILURES
+        return failure_rows(latest, latest.summary, limit, self._labels())
+
+    def _labels(self) -> Mapping[int, Label] | None:
+        """How each failure compares with the live version, on a page that compares them."""
+        return None
 
     def _forget(self) -> None:
         """Without access nothing of a run stays on the page."""
         self._seen, self._reading = None, None
         self.dialog, self.transcript, self.scores = {}, [], []
+
+    def _known(self) -> Any:
+        """What the service gets of its last answer. A copy, so that it holds no proxy."""
+        return copy(self._seen.latest) if self._seen else None
+
+    def _scoring(self) -> bool:
+        """Whether scores of the shown result can still come in."""
+        latest = self._seen.latest
+        return bool(latest and latest.summary and not latest.summary.scored)
+
+    def _keep(self) -> None:
+        """A read failed, so the page goes on with what it still shows."""
 
     def _conversation_to_show(self) -> tuple[int, int] | None:
         """The run and the position of a conversation that is read without being opened."""
@@ -305,8 +347,7 @@ async def _read(page: RunView) -> None:
         page._runs_asked += 1
         number, session = page._runs_asked, page.router.session
         visit, service_for = page._visit, page._service
-        # A copy, so that no proxy of this state gets into the next answer.
-        known = copy(page._seen.latest) if page._seen else None
+        known = page._known()
     seen, unread, denied = None, "", False
     try:
         actor, service = service_for(session, mutation=False)
@@ -323,6 +364,8 @@ async def _read(page: RunView) -> None:
             page._seen = seen
         elif denied:
             page._forget()
+        else:
+            page._keep()
         wanted = page._conversation_to_show()
     if wanted:
         await _read_conversation(page, wanted)
