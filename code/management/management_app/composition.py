@@ -65,6 +65,7 @@ from management_app.adapters.test_session_client import TestSessionClient, Workl
 from management_app.adapters.text_relay import ActiveRevision, send_turn
 from management_app.api.agent_history import create_router as agent_history_router
 from management_app.api.agent_tools import create_router as agent_tools_router
+from management_app.api.caller_audio import create_router as caller_audio_router
 from management_app.api.capabilities import create_router as capability_router
 from management_app.api.clips import create_router as clip_router
 from management_app.api.configuration import create_router as configuration_router
@@ -1045,6 +1046,14 @@ async def compose_management(
                         credential=resolved.tests.credential,
                         permits=TurnPermits(signer, lambda: datetime.now(UTC)),
                     ),
+                )
+                api.include_router(
+                    caller_audio_router(
+                        identity=identity,
+                        test_role=request.tests.test_role,
+                        tries=startup.tries,
+                        telemetry=telemetry,
+                    )
                 )
             if resolved.recordings is not None:
                 resolved.recordings.metrics = metrics

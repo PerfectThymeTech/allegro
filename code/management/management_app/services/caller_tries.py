@@ -1,8 +1,8 @@
 """Tries of simulated callers: a run with one item, which starts at once or not at all."""
 
 import asyncio
-from collections.abc import Awaitable, Callable, Coroutine
-from contextlib import suppress
+from collections.abc import Awaitable, Callable, Coroutine, Iterator
+from contextlib import contextmanager, suppress
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from functools import partial
@@ -36,7 +36,7 @@ from management_app.services.evaluation import Actor
 from management_app.services.evaluation_runs import EvaluationRuns
 from management_app.services.evaluation_talk import Ended, Talk, Talks, Waits
 from management_app.services.judging import ModelPlaces, until_stored
-from management_app.services.voice_conversation import VoiceCall
+from management_app.services.voice_conversation import Listeners, VoiceCall
 
 SWEEP_SECONDS: Final = 60
 # Ending takes at most this long for stopping the work and again for storing the end.
@@ -71,6 +71,7 @@ class _Held:
     greeted: asyncio.Future[None]
     talk: Talk
     agents: Agents
+    listeners: Listeners
 
 
 def _result(run: CallerTry) -> str:
@@ -145,6 +146,18 @@ class CallerTries:
         if found is None:
             raise EvaluationRefused("not_found")
         return await self._shown(found[0])
+
+    @contextmanager
+    def listen(self, actor: Actor, number: str) -> Iterator[asyncio.Queue[bytes]]:
+        """The sound of a call that this instance holds; the queue is shut down when it ends."""
+        self._require_reader(actor)
+        held = next((held for key, held in self._held.items() if str(key) == number), None)
+        if held is None or held.talk.permit.mode != "speech" or held.listeners.over:
+            raise EvaluationRefused("not_found")
+        with held.listeners.listen() as sound:
+            if sound is None:
+                raise EvaluationRefused("busy")
+            yield sound
 
     async def run(self) -> None:
         """End what another instance left behind, until cancelled. That ends all conversations."""
@@ -231,8 +244,9 @@ class CallerTries:
         permit = self._talks.permit(place, "simulated_caller", mode="speech" if spoken else "text")
         talk = Talk(permit, time=time, agent=agents.welcome)
         greeted = asyncio.get_running_loop().create_future()
-        task = self._spawn(self._hold(run, caller, talk, agents, greeted, places))
-        self._held[run.number] = _Held(task, greeted, talk, agents)
+        listeners = Listeners()
+        task = self._spawn(self._hold(run, caller, talk, agents, greeted, places, listeners))
+        self._held[run.number] = _Held(task, greeted, talk, agents, listeners)
         task.add_done_callback(lambda _: self._held.pop(run.number, None))
         return run.number
 
@@ -317,6 +331,7 @@ class CallerTries:
         agents: Agents,
         greeted: asyncio.Future[None],
         places: list[str],
+        listeners: Listeners,
     ) -> Literal["busy"] | None:
         """Hold the conversation and store how it ended; `busy` when the runtime was full."""
         full, stopped = False, False
@@ -333,7 +348,7 @@ class CallerTries:
                 keep = self._keeper(run.number, talk, agents, stored)
                 go_on = partial(self._go_on, run, talk)
                 if caller.channel == "voice":
-                    ending = await self._call(run, caller, talk, agents, keep, go_on)
+                    ending = await self._call(run, caller, talk, agents, keep, go_on, listeners)
                 else:
                     ending = await converse(
                         caller,
@@ -361,6 +376,7 @@ class CallerTries:
                 raise error
             outcome = {"state": "failed", "reason": "interrupted"}
         finally:
+            listeners.end()
             self._give_back(places)
 
         def ended(moved: bool, current: CallerTry) -> CallerTry:
@@ -384,6 +400,7 @@ class CallerTries:
         agents: Agents,
         keep: Any,
         go_on: Callable[[], Awaitable[None]],
+        listeners: Listeners,
     ) -> CallerEnding:
         """Hold a spoken conversation: the caller's side first, so a refusal greets nobody."""
         await go_on()
@@ -405,6 +422,7 @@ class CallerTries:
                     go_on=go_on,
                     watch=partial(self._not_ended, run.number),
                     closing=agents.closing,
+                    listeners=listeners,
                 )
                 return await call.hold()
 

@@ -179,6 +179,7 @@ VALUES = {
             "/v2/runtime/test-revisions/{id}",
             "/v1/console/tickets",
             "/v1/console/sessions",
+            "/v1/console/caller-calls/{number}/audio",
             "unmatched",
         }
     ),

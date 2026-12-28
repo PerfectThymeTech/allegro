@@ -95,3 +95,4 @@ as a person's answer or approval.
 - 2026-12-28 — noted: evaluation-records now expires after 30 days on main, so stored calls expire too and the row of the plan that says otherwise is outdated; the design needs no change
 - 2026-12-28 — scope before T004: issue, linked decisions, approved design and full diff compared, no new impact; all approved evidence kept
 - 2026-12-28 — T004 done: the caller interrupts by its setting. The named check with test_caller_tries passed with 69 tests, ci.py check passed with 1534 tests and 9 skipped, the secret scan found nothing. The integration tests found that the setting was read from the wrong place of the saved caller, which would have failed every call; fixed, and the unit test now uses the real shape. The stand-in now drops sound from before an interruption, as the runtime does
+- 2026-12-28 — scope before T005: issue, linked decisions, approved design and full diff compared, no new impact; all approved evidence kept

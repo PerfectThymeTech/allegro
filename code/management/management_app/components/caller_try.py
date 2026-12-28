@@ -4,6 +4,7 @@ from typing import Any, cast
 
 import reflex as rx
 
+from management_app.components.caller_listen_js import ListenIn
 from management_app.components.configuration_graph import Interval
 from management_app.components.controls import button, chip
 from management_app.components.display import card, facts
@@ -98,7 +99,20 @@ def caller_try() -> rx.Component:
         rx.el.section(
             card(
                 rx.el.div(
-                    rx.cond(CallerTryState.can_edit, _controls()),
+                    rx.el.div(
+                        rx.cond(CallerTryState.can_edit, _controls()),
+                        rx.cond(
+                            CallerTryState.spoken,
+                            ListenIn.create(
+                                path=panel["sound"].to(str),
+                                on_listen=cast(Any, CallerTryState.listen),
+                            ),
+                        ),
+                        display="flex",
+                        flex_wrap="wrap",
+                        align_items="center",
+                        gap=f"{var('v-10')} {var('sp-16')}",
+                    ),
                     rx.cond(
                         CallerTryState.spoken, rx.el.p("Only the transcript is kept.", style=NOTE)
                     ),

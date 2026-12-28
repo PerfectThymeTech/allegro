@@ -7,9 +7,11 @@ which each side could be heard. Like the written conversation it knows no page a
 import asyncio
 import sys
 from array import array
-from collections.abc import Awaitable, Callable, Coroutine, Set
+from collections.abc import Awaitable, Callable, Coroutine, Iterator, Set
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
+from itertools import starmap
 from typing import Any, Final, Literal, Protocol
 
 from management_app.adapters.backend_errors import BackendRefusal
@@ -32,6 +34,9 @@ LAST_WORDS_SECONDS: Final = 5
 PING_SECONDS: Final = 3
 WATCH_SECONDS: Final = 1
 LOUD: Final = 256
+LISTENERS: Final = 5
+# One second of sound for each listener.
+LISTENER_STEPS: Final = 50
 # What one turn may tell the caller's side.
 HEARD_TEXTS: Final = 64
 HEARD_BYTES: Final = 48_000
@@ -80,11 +85,59 @@ class KeepPart(Protocol):
     ) -> Awaitable[None]: ...
 
 
-def _loud(pcm: bytes) -> bool:
+def _samples(pcm: bytes) -> array[int]:
     samples = array("h", pcm)
     if sys.byteorder == "big":
         samples.byteswap()
+    return samples
+
+
+def _loud(pcm: bytes) -> bool:
+    samples = _samples(pcm)
     return max(samples) >= LOUD or min(samples) <= -LOUD
+
+
+def _mixed(one: bytes, other: bytes) -> bytes:
+    both = zip(_samples(one), _samples(other), strict=True)
+    samples = array("h", starmap(lambda a, b: max(-32768, min(32767, a + b)), both))
+    if sys.byteorder == "big":
+        samples.byteswap()
+    return samples.tobytes()
+
+
+class Listeners:
+    """Who hears a call. A slow one loses the oldest sound, so none can hold up the call."""
+
+    def __init__(self) -> None:
+        self._open: set[asyncio.Queue[bytes]] = set()
+        self.over = False
+
+    @contextmanager
+    def listen(self) -> Iterator[asyncio.Queue[bytes] | None]:
+        """The sound from now on, until the queue is shut down; None when it is full."""
+        if len(self._open) >= LISTENERS:
+            yield None
+            return
+        sound: asyncio.Queue[bytes] = asyncio.Queue(LISTENER_STEPS)
+        self._open.add(sound)
+        try:
+            yield sound
+        finally:
+            self._open.discard(sound)
+
+    def step(self, voice: bytes, answer: bytes) -> None:
+        if not self._open:
+            return
+        pcm = _mixed(voice, answer)
+        for sound in self._open:
+            if sound.full():
+                sound.get_nowait()
+            sound.put_nowait(pcm)
+
+    def end(self) -> None:
+        self.over = True
+        for sound in self._open:
+            sound.shutdown()
 
 
 class Speaker:
@@ -152,7 +205,9 @@ class VoiceCall:
         go_on: Callable[[], Awaitable[None]],
         watch: Callable[[], Awaitable[None]],
         closing: Set[str],
+        listeners: Listeners | None = None,
     ) -> None:
+        self._listeners = listeners or Listeners()
         self._limit, self._talk = caller.limits.turns, talk
         self._speaking, self._answering = speaking, answering
         self._keep, self._go_on, self._watch, self._closing = keep, go_on, watch, closing
@@ -259,6 +314,7 @@ class VoiceCall:
         """Play 20 ms of both sides; True when an agent said goodbye to its end."""
         words, voice, voice_played = self._speaking.play()
         answer, sound, sound_played = self._answering.play()
+        self._listeners.step(voice, sound)
         await self._answering.hear(voice)
         if voice_played is not None:
             await self._speaking.played(voice_played)

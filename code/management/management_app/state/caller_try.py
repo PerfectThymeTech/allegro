@@ -107,6 +107,8 @@ class CallerTryState(CallersState):
     _doing: str = ""
     # The try that this page saw running. Its last messages are announced too.
     _followed: int = 0
+    # While someone listens, a screen reader doesn't talk over the call.
+    _listening: bool = False
     # A read that began later is newer, also when it answers first.
     _asked: int = 0
     _answered: int = 0
@@ -124,9 +126,12 @@ class CallerTryState(CallersState):
         else:
             state = "none" if self._known else "loading"
         shown = {key: value for key, value in talk.items() if isinstance(value, str)}
+        followed = talk and talk["number"] == self._followed and not self._listening
+        calling = state == "running" and talk["channel"] == "voice"
         return shown | {
             "state": state,
-            "announce": "polite" if talk and talk["number"] == self._followed else "off",
+            "announce": "polite" if followed else "off",
+            "sound": f"/v1/console/caller-calls/{talk['number']}/audio" if calling else "",
             "refused": self._refused,
             "unread": self._unread,
         }
@@ -173,7 +178,13 @@ class CallerTryState(CallersState):
             # A caller that isn't stored yet has no conversation.
             self._known = not self.version
             self._unread, self._refused, self._doing, self._followed = "", "", "", 0
+            self._listening = False
         await _read(self)
+
+    @rx.event
+    def listen(self, on: bool) -> None:
+        """The switch plays the sound in the browser; the page only stays quiet meanwhile."""
+        self._listening = on
 
     @rx.event(background=True)
     async def read_again(self) -> None:

@@ -610,6 +610,7 @@ def test_a_voice_caller_can_be_called_and_only_an_editor_starts_and_ends(library
             await act(panel, "end")
             assert calls == [] and panel.panel["refused"] == REFUSED_END["forbidden"]
             assert panel.messages[0]["text"] == PRIVATE
+            assert panel.panel["sound"] == "/v1/console/caller-calls/1/audio"
             return
         assert (panel.panel["state"], panel.off) == ("none", "")
         starting = asyncio.create_task(act(panel, "start"))
@@ -619,6 +620,10 @@ def test_a_voice_caller_can_be_called_and_only_an_editor_starts_and_ends(library
         await starting
         assert (panel.panel["state"], panel.panel["sentence"]) == ("running", CALLING)
         assert (panel.action, panel.action_label) == ("end", "End call")
+        # A screen reader doesn't talk over the call.
+        for listening, announce in ((True, "off"), (False, "polite")):
+            CallerTryState.listen.fn(panel, listening)
+            assert panel.panel["announce"] == announce
         await act(panel, "end")
         assert calls == [CARD_ID, 1]
 

@@ -557,6 +557,15 @@ conversation, with its limits, model calls and storage. A caller with the channe
   earlier version still has both channels.
 - For a voice call the panel says "Only the transcript is kept", because no call is recorded. What
   each side says appears once it has finished, in the order in which the sides started to speak.
+- **Listen in** plays both sides of a running voice call, for editors and testers. It is off at
+  first and turns off when the call ends or another caller is opened. The sound comes from
+  `WS /v1/console/caller-calls/{number}/audio` (`api/caller_audio.py`), which checks the origin, the
+  session and the role before it looks for the call, and again every 5 seconds. A sign-out ends the
+  sound; a role that is withdrawn counts from the next sign-in. Nothing is stored.
+- Up to five people can listen to a call. A slow connection loses the oldest sound after a second, so
+  listening never holds up the call. If another instance of the app holds the call, the page says
+  that listening isn't possible. While someone listens, a screen reader doesn't announce the new
+  messages.
 - While a conversation runs, the page asks for new messages every 2 seconds. A screen reader
   announces the new ones politely. The conversation goes on without the page, and every editor can
   end it.

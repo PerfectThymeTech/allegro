@@ -261,6 +261,7 @@ flowchart LR
     V -->|says the chosen words| R
     V -->|what the caller heard, as data| M[Text model, without tools<br/>chooses the next words]
     C -->|each part with start and stop,<br/>then one ending| D[(evaluation-records)]
+    C -->|both sides mixed, nothing stored| L[Listen in<br/>up to five editors or testers]
     D -->|last conversation| S
 ```
 
@@ -283,6 +284,8 @@ flowchart LR
 - The runtime starts its goodbye 25 seconds before its own limit of 10 minutes. So a caller with a
   limit of 10 minutes ends about 25 seconds early, at its limit of minutes.
 - **End call** closes both sides within two seconds, also in the middle of a sentence.
+- [Listen in](management-frontend.md#try-one-call) only takes a copy of the sound. No listener can
+  change or delay a call.
 
 **Running all callers**
 
