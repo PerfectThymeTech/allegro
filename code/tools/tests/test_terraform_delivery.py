@@ -23,6 +23,8 @@ def delivery_case(monkeypatch, tmp_path):
     document["environment"]["name"] = "dev"
     document["app_environment"].pop("recordings", None)
     document["app_environment"].pop("evaluation")
+    for key in ("management_shell", "shell_v2"):  # Console v2 is selected in int only.
+        del document["app_environment"]["application"][key]
     (folder / "dev.tfvars.json").write_text(json.dumps(document))
     for stack in ("state", "bootstrap", "app_environment"):
         path = folder / f"{stack}.azurerm.tfbackend.json"
