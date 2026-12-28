@@ -2,16 +2,16 @@
 feature: 349-export-events
 issue: 349
 awaiting: agent
-clarify: pending
+clarify: passed
 clarify_rounds: 1
-plan: pending
-tasks: pending
-analyze: pending
-analyze_passes: 3
+plan: done
+tasks: done
+analyze: passed
+analyze_passes: 5
 accepted_risks: 0
-approval: pending
-approved_by:
-implement: pending
+approval: approved
+approved_by: marvinbuss
+implement: in-progress
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -84,3 +84,9 @@ as a person's answer or approval.
 - 2026-12-28 — paused in converge after pass 0: session time budget
 - 2026-12-28 — resumed: comment 8158946426 with three points of an independent review (https://github.com/PerfectThymeTech/allegro/pull/496#issuecomment-8158946426). Main has nothing new
 - 2026-12-28 — scope reassessed: issue #349 is unchanged, but the comment changes the approved design at 232b43a: FR-003 gets a limit of 10 MB and one message for both limits, FR-004 says as the runtime returns it, a conversation that tested a draft gets unknown names without a lookup, and the first deferred review is done. No new impact; all approved evidence stays required. The spec change reopens every gate; T001 to T003 stay ticked because their code is on this branch, T004 is new
+- 2026-12-28 — clarify passed: a fresh scan of the changed spec found no question; the comment settles every changed point
+- 2026-12-28 — agent decision Q16: 10 MB means 10,000,000 bytes for the lines of the conversations together, without the first line, which adds a few hundred bytes. The comment says to stop as soon as the lines are larger
+- 2026-12-28 — analyze pass 4 on the changed design: 1 finding (0 CRITICAL, 0 HIGH, 0 MEDIUM, 1 LOW), fixed without a choice to make: scenario 1 of US1 and SC-002 still promised a file for any 1,000 conversations
+- 2026-12-28 — analyze pass 5: no finding. T004 covers the changed FR-003 and FR-004 and the new edge case; the wording of T001 to T003 is unchanged and still fits; 11 of 11 FRs covered by 4 tasks
+- 2026-12-28 — approved for implementation at 828c87d by the comment of the account of marvinbuss: https://github.com/PerfectThymeTech/allegro/pull/496#issuecomment-8158946426. It doesn't use the word approve. It names each change of the design (names of drafts, 10 MB and the message, the documents, the reason of the deferral) and orders it to be made and the converge pass to be finished, so it is recorded as the approval of exactly these changes, with everything approved before at 232b43a. Agent decision Q16 is new and is named in the reply to the comment. The comment doesn't say who decided it. It doesn't cover merging
+- 2026-12-28 — deferral updated as the comment asks: the review agent had no part in the design or the code and read 60c3b5f for security and privacy; its result is in https://github.com/PerfectThymeTech/allegro/issues/287#issuecomment-8158947566. The export can be used in int by one person with made-up data and with records on, so records may go on there before this merges. The review by another person stays due before other people or real callers use an environment with records; owner marvinbuss, issue #287
