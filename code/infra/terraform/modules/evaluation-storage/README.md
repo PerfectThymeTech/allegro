@@ -22,7 +22,8 @@ On failure retain private resources and follow the [storage runbook](../../../..
 
 Azure encrypts storage at rest. Require HTTPS and TLS 1.2 or later. Public network
 access, anonymous reads, shared keys, network bypass and cross-tenant replication
-are disabled. No grants or data, including synthetic samples.
+are disabled. The module creates no grants or data, including synthetic samples. The root gives
+the console access to this one container while `app_environment.evaluation.enabled` is true.
 
 ## References
 

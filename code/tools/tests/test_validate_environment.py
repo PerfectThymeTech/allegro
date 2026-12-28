@@ -205,6 +205,42 @@ def test_evaluation_requires_a_storage_name(base, account):
     assert ("app_environment.evaluation.storage_account", "invalid_format") in problems(base)
 
 
+@pytest.mark.parametrize("enabled", [True, False])
+def test_evaluation_accepts_a_boolean_switch(base, enabled):
+    mutate(base, "app_environment.evaluation.enabled", enabled)
+    assert not problems(base)
+
+
+@pytest.mark.parametrize("enabled", [None, "true", 1, 0, {}])
+def test_evaluation_refuses_any_other_switch(base, enabled):
+    setting = "app_environment.evaluation.enabled"
+    mutate(base, setting, enabled)
+    assert problems(base) == {(setting, "invalid_format")}
+
+
+@pytest.mark.parametrize(
+    ("path", "value", "expected"),
+    [
+        ("environment.name", "dev", ("app_environment.evaluation", "invalid_format")),
+        ("environment.location", "eastus2", ("environment.location", "invalid_format")),
+        (
+            "app_environment.evaluation.allow_real",
+            True,
+            ("app_environment.evaluation", "unknown_key"),
+        ),
+        (
+            "app_environment.evaluation.storage_account",
+            KeyError,
+            ("app_environment.evaluation.storage_account", "missing"),
+        ),
+    ],
+)
+def test_the_evaluation_switch_relaxes_no_other_rule(base, path, value, expected):
+    mutate(base, "app_environment.evaluation.enabled", True)
+    mutate(base, path, value)
+    assert expected in problems(base)
+
+
 def test_evaluation_cannot_reuse_recording_or_state_storage(base):
     setting = "app_environment.evaluation.storage_account"
     mutate(base, "app_environment.recordings", {"account_name": "callerintrecordings"})
@@ -731,3 +767,58 @@ def test_an_approver_role_is_optional_but_needs_a_name_of_its_own(base):
     assert (setting, "missing") in problems(base)
     mutate(base, setting, read(base)["app_environment"]["identity"]["roles"]["editor"])
     assert (setting, "must_differ") in problems(base)
+
+
+COSMOS_CONTAINERS = "module.data_store.azurerm_cosmosdb_sql_container.this"
+COSMOS_GRANTS = "module.data_store.azurerm_cosmosdb_sql_role_assignment.this"
+CONSOLE = "module.management_app.azurerm_container_app.this"
+EVALUATION_GRANTS = {
+    f'{COSMOS_GRANTS}["management/evaluation-control"]',
+    f'{COSMOS_GRANTS}["management/evaluation-records"]',
+    f'{COSMOS_GRANTS}["management/evaluation-audit"]',
+    "azurerm_role_assignment.evaluation[0]",
+}
+EXPIRING = {
+    f'{COSMOS_CONTAINERS}["evaluation-records"]',
+    f'{COSMOS_CONTAINERS}["evaluation-audit"]',
+}
+
+
+def test_evaluation_switch_false_is_the_plan_without_the_value(evaluation_plans):
+    graphs, outputs = evaluation_plans
+    assert graphs["switched_off_explicitly"] == graphs["int_only_adds_empty_storage"]
+    assert outputs["switched_off_explicitly"] == outputs["int_only_adds_empty_storage"]
+
+
+@pytest.mark.parametrize(
+    ("run", "grants", "before", "after"),
+    [
+        ("switch_on_after_apply", "create", None, 2592000),
+        ("switch_off_after_apply", "delete", 2592000, None),
+    ],
+)
+def test_evaluation_switch_changes_only_access_setting_and_expiry(
+    evaluation_plans, run, grants, before, after
+):
+    graph = evaluation_plans[0][run]
+    changed = {
+        address: change["actions"]
+        for address, change in graph.items()
+        if change["mode"] == "managed" and change["actions"] != ["no-op"]
+    }
+    assert changed == dict.fromkeys(EVALUATION_GRANTS, [grants]) | dict.fromkeys(
+        EXPIRING | {CONSOLE}, ["update"]
+    )
+    for address in EXPIRING:
+        assert graph[address]["before"]["default_ttl"] == before
+        assert graph[address]["after"]["default_ttl"] == after
+
+
+def test_evaluation_switch_grants_the_console_one_container_each(evaluation_plans):
+    graph = evaluation_plans[0]["switch_on_after_apply"]
+    # The mocked principal of the console; the one of the runtime ends with 5.
+    console = "00000000-0000-4000-8000-000000000003"
+    assert {graph[address]["after"]["principal_id"] for address in EVALUATION_GRANTS} == {console}
+    for name in ("control", "records", "audit"):
+        grant = graph[f'{COSMOS_GRANTS}["management/evaluation-{name}"]']["after"]
+        assert grant["scope"].endswith(f"/databaseAccounts/test/dbs/caller/colls/evaluation-{name}")

@@ -11,6 +11,7 @@ module "data_store" {
   records_enabled         = var.app_environment.application.records_enabled
   records_principal_id    = data.azurerm_user_assigned_identity.runtime.principal_id
   evaluation_storage      = var.app_environment.evaluation != null
+  evaluation_enabled      = local.evaluation_enabled
   notifications_enabled   = var.app_environment.data_store.notifications_enabled
   tags                    = local.tags
 
@@ -25,6 +26,7 @@ module "data_store" {
       containers = concat(
         ["configuration", "configuration-audit", "call-audit"],
         var.app_environment.data_store.notifications_enabled ? ["notifications"] : [],
+        local.evaluation_enabled ? ["evaluation-control", "evaluation-records", "evaluation-audit"] : [],
       )
     }
   }
