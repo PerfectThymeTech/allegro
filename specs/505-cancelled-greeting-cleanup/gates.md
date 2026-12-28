@@ -2,16 +2,16 @@
 feature: 505-cancelled-greeting-cleanup
 issue: 505
 awaiting: agent
-clarify: pending
+clarify: passed
 clarify_rounds: 1
-plan: pending
-tasks: pending
-analyze: pending
-analyze_passes: 2
+plan: done
+tasks: done
+analyze: passed
+analyze_passes: 3
 accepted_risks: 0
-approval: pending
-approved_by:
-implement: pending
+approval: approved
+approved_by: marvinbuss
+implement: in-progress
 converge: pending
 converge_passes: 1
 converge_gap_passes: 0
@@ -75,3 +75,6 @@ as a person's answer or approval.
 - 2026-12-28 — checks on the merged code (main at 65c1d83, which leaves the three source files of the fix alone): the three named test files pass (498 tests) and so does the repository check (1565 passed, 12 skipped)
 - 2026-12-28 — stopped before the approval: the advance approval in https://github.com/PerfectThymeTech/allegro/pull/506#issuecomment-8167727908 covers only the revision in spec.md, but the gate also requires another reason in the Evidence line of plan.md after a second approval. The rest of the sequence was rehearsed in local commits that were discarded: the merge check passes with that line and a newly recorded failure of the current regression test on the unfixed source (seen locally, 3 of 3 cases), and fails without that record
 - 2026-12-28 — Q6 answered with A in https://github.com/PerfectThymeTech/allegro/pull/506#issuecomment-8168186777. The Evidence line of plan.md now gives the reason that the gate requires for a second approval. The design, the requirements and the code stay as they are
+- 2026-12-28 — scope reassessed after the merge of main: issue 505 is unchanged, the cited chapter Voice endpoint is identical at both revisions, and main changes none of the source and test files of this fix. A fresh clarify scan found no question: in spec.md only the revision differs from the approved text
+- 2026-12-28 — analyze pass 3 at 24c1b77: no new finding. Spec, plan and tasks differ from the design approved at 5b0bc4b only in the revision, the Evidence reason and the ticked tasks. The two known differences between plan.md and the code are named above and were approved with the review round
+- 2026-12-28 — approved for implementation (Q6: A) for the design at 24c1b77 in https://github.com/PerfectThymeTech/allegro/pull/506#issuecomment-8168186777, including one commit that takes the fix out and one that puts it back. Decided by Copilot under the standing instruction https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685, posted from the account of marvinbuss; not a personal decision of his. Merging is not covered

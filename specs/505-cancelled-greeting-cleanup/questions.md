@@ -2,7 +2,7 @@
 feature: 505-cancelled-greeting-cleanup
 gate: analyze
 round: 3
-status: open
+status: answered
 ---
 
 # Implementation approval after the merge of main
@@ -36,3 +36,10 @@ I tried both steps in local commits that I discarded. The merge check of
 | B | Don't change the plan: comment `@copilot Q6: B` and say how to go on, for example by changing the gate in its own pull request first. |
 
 Approval doesn't authorize a merge.
+
+**Answer:** A, approved in a
+[comment on pull request #506](https://github.com/PerfectThymeTech/allegro/pull/506#issuecomment-8168186777).
+It also covers other fixed texts or proofs that the gate may ask for, as long as
+the design, the requirements and the code stay as they are. Copilot decided this
+under the [standing instruction](https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685)
+and posted it from the account of @marvinbuss. It isn't a personal decision of his.
