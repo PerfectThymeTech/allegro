@@ -6,6 +6,7 @@ import json
 from dataclasses import replace
 from functools import partial
 from types import SimpleNamespace
+from unittest.mock import AsyncMock
 
 import pytest
 
@@ -28,7 +29,7 @@ from management_app.state.overview import (
     LiveQuality,
     _failed_quality,
 )
-from tests.contract.test_drafts import draft_access, publish
+from tests.contract.test_drafts import command, draft_access, publish
 from tests.evaluation_double import DATASET, JUDGE
 from tests.integration.test_evaluation_runs import (
     DATASET_ID,
@@ -370,6 +371,33 @@ def test_the_check_says_the_result_of_the_own_draft_only(lab):
         assert await dataset_result(gate.service, gate.colleague, DATASET_ID) is None
 
     asyncio.run(scenario())
+
+
+@pytest.mark.parametrize("lab", [OPTIONAL], indirect=True)
+@pytest.mark.parametrize("end", ["discard", "publish"])
+def test_the_review_result_ends_with_its_draft(lab, end, monkeypatch):
+    async def scenario():
+        gate = Gate(lab)
+        await gate.reaches("failed")
+        auth = gate.cookies[0]
+        review = lab.client.get("/draft/v1/review", headers=auth).json()
+        assert review["quality"]["state"] == "failed"
+        if end == "publish":
+            assert publish(lab.client, auth, review).status_code == 200
+        else:
+            view = lab.client.get("/draft/v1", headers=auth).json()
+            discard = command(view, action="discard", target="all", confirm="all")
+            assert lab.client.put("/draft/v1", headers=auth, json=discard).status_code == 200
+
+        shown = await gate.mine.overview(gate.editor)
+        assert (shown.target.kind, shown.latest) == ("live", None)
+        read = AsyncMock(wraps=gate.service.store.draft_run)
+        monkeypatch.setattr(gate.service.store, "draft_run", read)
+        review = lab.client.get("/draft/v1/review", headers=auth).json()
+        assert review["quality"] == {"state": "none", "required": False}
+        read.assert_not_awaited()
+
+    play(scenario)
 
 
 @pytest.mark.parametrize("lab", [OPTIONAL], indirect=True)
