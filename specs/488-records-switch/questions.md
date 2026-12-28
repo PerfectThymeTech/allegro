@@ -2,7 +2,7 @@
 feature: 488-records-switch
 gate: analyze
 round: 2
-status: open
+status: answered
 ---
 
 # Implementation approval
@@ -31,3 +31,7 @@ Why it matters:
 | --- | --- |
 | A | Approve: start implementation, and defer both reviews to #287 with these due dates |
 | B | Request changes: describe them, or name an agent decision to overturn |
+
+**Answer:** A, in [this comment](https://github.com/PerfectThymeTech/allegro/pull/489#issuecomment-8156698486). Decided by Copilot under
+the [standing instruction](https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685), posted from the account of
+marvinbuss, and not a personal decision of his. It covers neither merging nor setting the values.

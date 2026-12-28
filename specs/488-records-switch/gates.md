@@ -1,7 +1,7 @@
 ---
 feature: 488-records-switch
 issue: 488
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 1
 plan: done
@@ -9,8 +9,8 @@ tasks: done
 analyze: passed
 analyze_passes: 2
 accepted_risks: 0
-approval: pending
-approved_by:
+approval: approved
+approved_by: marvinbuss
 implement: pending
 converge: pending
 converge_passes: 0
@@ -56,3 +56,5 @@ as a person's answer or approval.
 - 2026-12-28 — analyze pass 2, fresh and over all files: 0 findings; 2 tasks, nothing over the size limits
 - 2026-12-28 — analyze passed after 2 pass(es); waiting for approval
 - 2026-12-28 — approval asked as Q5 for the design at b645021, with the agent decisions (visual), Q3 and Q4 and the deferral of both reviews to issue 287
+- 2026-12-28 — approved for implementation: Q5 A for the spec, plan and tasks at b645021, with the agent decisions (visual), Q3 and Q4 and the deferral of both reviews to issue 287 with their due dates. Decided by Copilot, in the maintainer's local Allegro Project, under the standing instruction (https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685), posted from the account of marvinbuss (https://github.com/PerfectThymeTech/allegro/pull/489#issuecomment-8156698486) as principle XI allows since version 8.1.0; not a personal decision of his. It covers neither merging nor setting the values
+- 2026-12-28 — scope compared with issue 488, the approval and the diff before T001: unchanged. main has nothing newer than 1c8f62e; 482 and 483 aren't merged yet
