@@ -542,10 +542,12 @@ class WriterDouble:
 
     def __init__(self) -> None:
         self.failing, self.free = False, asyncio.Event()
+        self.task: asyncio.Task | None = None
 
     async def written_caller(self, request, **_ids):
         if self.failing:
             raise JudgeFailed("unavailable")
+        self.task = asyncio.current_task()
         await self.free.wait()
         said = [message for message in request["transcript"] if message["speaker"] == "caller"]
         words = {"instructions": f"Say {len(said)} things about your lost card."}
@@ -556,15 +558,20 @@ writer = WriterDouble()
 
 
 @api.get("/_test/written/{mode}")
-async def fixture_written(mode: str):
+async def fixture_written(mode: str, complete: bool = False):
     """The runtime fails, holds the written caller back, or sends it."""
     if mode not in {"fail", "hold", "send"}:
         raise HTTPException(400, "unknown_fixture_written")
     writer.failing = mode == "fail"
     if mode == "send":
         writer.free.set()
+        if complete:
+            # Wait for Reflex to handle the reply, not just for the double to return it.
+            assert writer.task is not None, "No caller is being written"
+            await asyncio.shield(writer.task)
     else:
         writer.free.clear()
+        writer.task = None
     return {"mode": mode}
 
 

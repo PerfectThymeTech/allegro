@@ -148,6 +148,46 @@ def test_leaving_callers_after_a_failed_load_discards_the_waiting_caller(browser
         context.close()
 
 
+def test_leaving_test_lab_drops_a_late_caller_without_opening_the_form(browser: Browser, host):
+    fixture_call(host, "/_test/judges/gates")
+    fixture_call(host, "/_test/written/hold")
+    context, page = signed_in(browser, host, user="writer-light", target="/test")
+    try:
+        say(page, "I need to block a lost card.")
+        actions = page.get_by_role("group", name="Session actions")
+        make = actions.get_by_role("button", name="Make simulated caller")
+        expect(make).to_have_attribute("aria-disabled", "false")
+        make.click()
+        expect(actions.get_by_role("status")).to_contain_text("Opening the form ends this test")
+
+        page.evaluate("window.testLabVisit = true")
+        page.get_by_test_id("nav-studio").click()
+        studio = page.get_by_role("heading", name="Agent Studio", exact=True)
+        expect(studio).to_be_visible()
+        assert page.evaluate("window.testLabVisit"), "the sidebar must not reload the document"
+        visited: list[str] = []
+        page.on(
+            "framenavigated",
+            lambda frame: visited.append(frame.url) if frame == page.main_frame else None,
+        )
+        fixture_call(host, "/_test/written/send", complete=True)
+        expect(page).to_have_url(host["ui"] + "/studio")
+        expect(studio).to_be_visible()
+
+        page.get_by_test_id("nav-callers").click()
+        expect(page).to_have_url(re.compile(r"/callers/?$"))
+        new = page.get_by_role("button", name="New caller", exact=True)
+        expect(new).to_be_visible()
+        assert not any(FORM.search(url) for url in visited), "the late reply opened the caller form"
+        new.click()
+        expect(page).to_have_url(FORM)
+        expect(page.get_by_role("textbox", name="Name", exact=True)).to_have_value("")
+        expect(page.get_by_role("group", name=re.compile("A model wrote this"))).to_have_count(0)
+    finally:
+        fixture_call(host, "/_test/written/send")
+        context.close()
+
+
 def test_the_button_needs_the_editor_role_and_the_evaluation_setting(browser: Browser, host):
     fixture_call(host, "/_test/judges/gates")
     context, page = signed_in(browser, host, user="writer-light", target="/test")
