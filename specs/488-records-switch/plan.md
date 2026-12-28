@@ -38,7 +38,7 @@ Checked before and after the design; no violation.
 - **X**: Enhanced, because access and storage that can't be removed can exist without recording. Threats, failures,
   cost and recovery are below. The exception for a disabled increment applies: it is off everywhere, it can be
   reverted before the first use, and the independent reviews are deferred to #287. The person who approves this
-  plan confirms that. Both rounds and their due dates are in the spec's [changed commitments](spec.md#changed-commitments).
+  plan confirms that, and the ledger holds the record. Both rounds and their due dates are in the spec's [changed commitments](spec.md#changed-commitments).
 - **XI**: Copilot decided the clarify answers under the maintainer's standing instruction, and they are marked so.
   Implementation waits for approval.
 - **XVI**: one value and one validation. The rejected designs are in [research.md](research.md).
@@ -76,6 +76,10 @@ The rules are in [contracts/environment-values.md](contracts/environment-values.
 recover*. The last two keep their names, so links to them still work, and keep their content except for sentences
 about the old behavior. *Before real callers* names the reviews by another person and the latency comparison.
 
+Three documents say that nothing is provisioned while recording is off: `docs/security.md` (resources and access),
+`docs/runbooks/monitoring.md` (the alert) and `docs/runbooks/text-history.md` (the procedure). From now on that
+depends on the storage value, so they say so.
+
 ## Threats, failures and cost
 
 | Risk | Answer |
@@ -91,10 +95,10 @@ about the old behavior. *Before real callers* names the reviews by another perso
 ## Project Structure
 
 ```text
-code/infra/terraform/app_environment/      variables.tf, data_store.tf, monitoring.tf, tests/composition.tftest.hcl
+code/infra/terraform/app_environment/      variables.tf, data_store.tf, monitoring.tf, tests: records.tftest.hcl (new), composition.tftest.hcl, evaluation.tftest.hcl
 code/infra/terraform/modules/              data-store and monitoring: README.md, description of the input, one comment
 code/tools/scripts/check_environment.py    more refusals in settings_complete
-code/tools/tests/                          test_check_environment.py, test_application_settings_contract.py
+code/tools/tests/                          test_check_environment.py, test_application_settings_contract.py, test_validate_environment.py
 docs/runbooks/conversation-records.md      shortened
 docs/                                      architecture.md, security.md, runbooks/text-history.md, runbooks/monitoring.md
 ```

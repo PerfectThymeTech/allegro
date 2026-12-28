@@ -17,10 +17,19 @@
 
 ## R2: How a test can prove the way back
 
-- **Decision**: `composition.tftest.hcl` applies with both values on, in a state of its own (`state_key`), and then plans with recording off and with recording on again. Assertions check that the setting changes, that the storage is still bound and that the environment manifest stays the same.
-- **Rationale**: Terraform's tests can't read the counts of a plan. But a plan that would remove a protected object fails, and no other object depends on either value. The counts are read once from the output of `-verbose` and logged as evidence.
-- **Needs**: about ten mocked resources with IDs of the right form, because the provider refuses made-up ones on an apply. The runs that exist today still pass with them.
-- **Alternatives considered**: a Python test that runs Terraform and reads its JSON. It would need the prepared binary and an initialized root in a job that has neither.
+- **Decision**: a new test file, `records.tftest.hcl`, plans the four combinations. It then applies with both values on, in a state of its own (`state_key`), plans with recording off, applies that and plans with recording on again. A test in `code/tools/tests/test_validate_environment.py` reads the actions of these plans, as the tests of the evaluation storage in that file do.
+- **Rationale**: Terraform's tests can't read the actions of a plan themselves, but their output with `-json -verbose` holds them. Tried on 2026-12-28 with the file of `int`:
+
+  | Plan | Managed objects | Changes |
+  | --- | --- | --- |
+  | Both missing | 57 | none of the records |
+  | Storage only | 62 | exactly five more: container, procedure, role, assignment, alert |
+  | Both on | 62 | as with storage only, except for the settings of the runtime app |
+  | Recording off after an apply | 62 | 1 update, the runtime app; the outputs stay the same |
+  | Recording on again | 62 | 1 update, the runtime app |
+
+- **Needs**: the mocked resources of `evaluation.tftest.hcl` and one for the role, because the provider refuses made-up IDs on an apply. `evaluation.tftest.hcl` needs the mocked role too: it reads the file of `int` and applies it, so it would fail as soon as `int` has the storage. With it, all Terraform tests passed with both values on in that file.
+- **Alternatives considered**: assertions in `composition.tftest.hcl` only. They show that the storage is still bound, but not that nothing else changes. Taking the storage value back can't be an automated case, because `expect_failures` doesn't cover `prevent_destroy`. `test_cosmos_contract.py` guards the protection in the source instead.
 
 ## R3: Where to refuse other environments
 

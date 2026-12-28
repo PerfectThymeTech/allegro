@@ -6,8 +6,8 @@ clarify: passed
 clarify_rounds: 1
 plan: done
 tasks: done
-analyze: in-progress
-analyze_passes: 0
+analyze: passed
+analyze_passes: 2
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -50,3 +50,8 @@ as a person's answer or approval.
 - 2026-12-28 — agent decision Q3 (clarify): the agent's review comes before the first of the two values — the storage value already grants access and can't be taken back
 - 2026-12-28 — clarify passed after 1 round(s); fresh scan found no remaining questions
 - 2026-12-28 — plan and two tasks written; the design was tried on a copy with mocked providers first (research.md, R1)
+- 2026-12-28 — analyze pass 1, with an independent agent: 0 CRITICAL, 0 HIGH, 4 MEDIUM. C1: no automated test showed that only the runtime app changes; C2: T002 missed sentences in three documents that say nothing is provisioned while recording is off; C3: the deferral of the reviews wasn't in this ledger; C4: the tests of the evaluation storage would fail as soon as int has both values on
+- 2026-12-28 — agent decision Q4 (C1 to C4, MEDIUM): fixed in plan, research, tasks and quickstart — each closes a gap in the proof or the documents and changes no behavior; tried on a copy with both values on in the file of int, 100 of 100 Terraform tests passed. Plan changed, so tasks and analyze were reopened and checked again
+- 2026-12-28 — deferral under constitution X (disabled increment), for the approval to confirm. Why: the reviews need the finished design, and the maintainer wants to try the pages in int with made-up data. How it stays inactive: both values are off by default, no environment file sets either, and the check refuses them outside int. How to undo it: revert before the first use. Proof planned: the tests of T001. Deferred: the independent agent's review of privacy and security before either value is set in int, and the reviews by another person before other people or real callers use an environment with records. Owner: @marvinbuss. Activation issue: https://github.com/PerfectThymeTech/allegro/issues/287
+- 2026-12-28 — analyze pass 2, fresh and over all files: 0 findings; 2 tasks, nothing over the size limits
+- 2026-12-28 — analyze passed after 2 pass(es); waiting for approval
