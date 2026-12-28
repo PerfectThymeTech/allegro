@@ -31,6 +31,8 @@ APPROVER_ROLE = "CALLER_APPROVER_ROLE"
 DRAFT_APPROVAL = "CALLER_DRAFT_APPROVAL"
 # Off in every environment until the reviews in #273, so Terraform doesn't know it.
 QUALITY_GATE = "CALLER_QUALITY_GATE"
+# Terraform sets it only for an environment that names a speech model.
+AUDIO_DEPLOYMENT = "CALLER_AUDIO_DEPLOYMENT"
 INTERNAL = {
     "instance_id",
     "trace_destination",
@@ -156,7 +158,7 @@ def test_runtime_names_match_in_the_contract_terraform_and_application() -> None
         "CALLER_RECORD_PRODUCTION_TTL_SECONDS",
         "CALLER_RECORD_TEST_TTL_SECONDS",
     }
-    expected |= records | RECORDING_STORE | {RECORDING_FLAG}
+    expected |= records | RECORDING_STORE | {RECORDING_FLAG, AUDIO_DEPLOYMENT}
     check = (ROOT / "code/tools/scripts/check_environment.py").read_text(encoding="utf-8")
     assert all(name in check for name in records)
     assert terraform_names("runtime_app") == expected
@@ -171,7 +173,7 @@ def test_management_names_match_in_the_contract_terraform_and_application() -> N
     assert terraform_names("management_app") == expected | optional
     management = application_names(ROOT / "code/management/management_app/settings.py")
     assert management == expected | optional | {DRAFT_APPROVAL, QUALITY_GATE}
-    assert RECORDING_FLAG not in management
+    assert not {RECORDING_FLAG, AUDIO_DEPLOYMENT} & management
 
 
 def test_the_two_secret_settings_are_only_key_vault_references_in_terraform() -> None:

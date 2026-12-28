@@ -811,6 +811,36 @@ def test_an_approver_role_is_optional_but_needs_a_name_of_its_own(base):
     assert (setting, "must_differ") in problems(base)
 
 
+AUDIO = {
+    "deployment": "gpt-audio-1.5",
+    "model": "gpt-audio-1.5",
+    "version": "2026-02-23",
+    "sku": "GlobalStandard",
+    "capacity": 1,
+}
+
+
+@pytest.mark.parametrize(
+    ("audio", "expected"),
+    [
+        (AUDIO, set()),
+        (None, set()),
+        ("gpt-audio-1.5", {("", "invalid_format")}),
+        ({**AUDIO, "voice": "alloy"}, {(".voice", "unknown_key")}),
+        ({k: v for k, v in AUDIO.items() if k != "sku"}, {(".sku", "missing")}),
+        ({**AUDIO, "capacity": 0}, {(".capacity", "invalid_format")}),
+        ({**AUDIO, "deployment": "gpt-6.2-sol"}, {(".deployment", "must_differ")}),
+        ({**AUDIO, "deployment": "gpt-live-1"}, {(".deployment", "must_differ")}),
+    ],
+)
+def test_the_speech_model_is_optional_but_complete_with_a_name_of_its_own(base, audio, expected):
+    assert "audio" not in read(base)["app_environment"]["model"]
+    mutate(base, "app_environment.model.audio", audio)
+    assert problems(base) == {
+        ("app_environment.model.audio" + field, problem) for field, problem in expected
+    }
+
+
 COSMOS_CONTAINERS = "module.data_store.azurerm_cosmosdb_sql_container.this"
 COSMOS_GRANTS = "module.data_store.azurerm_cosmosdb_sql_role_assignment.this"
 CONSOLE = "module.management_app.azurerm_container_app.this"

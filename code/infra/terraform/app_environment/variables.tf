@@ -126,6 +126,8 @@ variable "app_environment" {
         sku        = string
         capacity   = number
       })
+      # Optional speech model with the fields of text. The validation below refuses any other field.
+      audio = optional(any)
     })
 
     # Preserve unknown keys and raw types for validation before object conversion.
@@ -249,6 +251,14 @@ variable "app_environment" {
       false
     )
     error_message = "app_environment.evaluation accepts only a distinct storage_account string of 3-24 lowercase letters or digits and an optional boolean enabled, in the int environment in Sweden Central."
+  }
+
+  validation {
+    condition = var.app_environment.model.audio == null ? true : try(
+      toset(keys(var.app_environment.model.audio)) == toset(["deployment", "model", "version", "sku", "capacity"]),
+      false
+    )
+    error_message = "app_environment.model.audio accepts exactly deployment, model, version, sku and capacity."
   }
 
   validation {

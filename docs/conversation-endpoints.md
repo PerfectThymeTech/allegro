@@ -704,6 +704,13 @@ The runtime logs every turn as `test.turn`, whether or not the client asked (see
 answer audio, `answer_seconds` records the wait up to that point. The console drops an event it
 can't validate and the conversation goes on.
 
+## Speech model in the status
+
+A runtime with `CALLER_AUDIO_DEPLOYMENT` adds `"audio": {"deployment": "<name>"}` to `GET /v1/status`. Without the
+setting the entry is missing and the answer is the same as before; an empty or invalid value stops the start with
+`settings_invalid`. The entry says that the model is configured, not that it answers: nothing calls it yet. See
+[the speech model](runbooks/platform.md#speech-model).
+
 ## Conversation record reads
 
 The [OpenAPI 1.1.0 contract](../code/contracts/conversation-records.openapi.json) is for

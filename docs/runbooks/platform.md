@@ -18,7 +18,7 @@ owns, and which inputs are reviewed. The picture of the whole environment is in
 | Permit signing key | `permit-key` | `app_environment` | RSA 2048 key pair for test-conversation start permits |
 | Private endpoints | `private-endpoint` | `app_environment` | One each for the data store, the vault and the Foundry account |
 | Management identity | `workload-identity` | `app_environment` | User-assigned identity with its role assignments |
-| Foundry account and models | `model-access` | `app_environment` | `AIServices` account in `application.live_region` with key access and public network access off, the text deployment and the `gpt-live-1` realtime deployment (versions pinned), and the runtime's least model role |
+| Foundry account and models | `model-access` | `app_environment` | `AIServices` account in `application.live_region` with key access and public network access off, the text deployment, the `gpt-live-1` realtime deployment and an optional [speech model](#speech-model) (versions pinned), and the runtime's least model role |
 | Monitoring | `monitoring` | `app_environment` | Log Analytics workspace, Application Insights, action group and alerts |
 | State storage | `state-backend` | `state` | See [Terraform state](terraform-state.md) |
 
@@ -51,6 +51,35 @@ Every text model use (the working agents, greetings, goodbyes, condensing and th
    [Terraform delivery](terraform-delivery.md)). The plan replaces the text deployment and changes the runtime's
    `CALLER_TEXT_DEPLOYMENT`, which starts a new runtime revision.
 3. Check the Status page: the text model is reachable. Run a short text and voice conversation.
+
+## Speech model
+
+`app_environment.model.audio` adds a model that speaks and listens. It has the same fields as `text` and `live`.
+Without it there is no deployment and no setting. No environment has selected it yet, and nothing calls it yet:
+generated speech for datasets (#356) and the judge for speech and tone (#373) will. For `int` it is:
+
+```json
+"audio": { "deployment": "gpt-audio-1.5", "model": "gpt-audio-1.5", "version": "2026-02-23", "sku": "GlobalStandard", "capacity": 1 }
+```
+
+- **GlobalStandard** can process requests outside the EU. That is fine in `int`, because only made-up text and
+  generated voices are sent. Choose again before real data is used.
+- **Retirement**: version `2026-02-23` retires on **2027-08-24**. Plan its successor before that date.
+
+### Switching the speech model on
+
+1. Before `int`: the platform review of the deployment in #273 is done.
+2. Update the console and the runtime to images that contain #520, the console first. An older console refuses a
+   status with the new entry and shows the runtime as unreachable.
+3. Add the value to `code/infra/environments/<env>/<env>.tfvars.json`, merge it and rerun the infrastructure
+   deployment. The plan adds one deployment in the existing account, after the other two, and gives the runtime
+   `CALLER_AUDIO_DEPLOYMENT`. There is no new account, network or role.
+4. The check after the deployment finds the deployment and the setting. `GET /v1/status` of the runtime then
+   [names the model](../conversation-endpoints.md#speech-model-in-the-status).
+
+**Taking it out**: remove the value, merge and deploy. The plan deletes only this deployment, which holds no data,
+and removes the setting. **Changing its deployment name** replaces it, and a replacement stays blocked: take it out,
+deploy, then add it with the new name and deploy again.
 
 ## Notifications of the console
 

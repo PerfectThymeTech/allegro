@@ -386,6 +386,10 @@ def test_client_sends_the_workload_token_and_checks_the_body() -> None:
         httpx.Response(503, json={"error": {"code": "status_unavailable"}}),
         httpx.Response(200, json={"text": {}}),
         httpx.Response(200, json={**RUNTIME_BODY, "secret": "x"}),
+        *(
+            httpx.Response(200, json=RUNTIME_BODY | {"audio": audio})
+            for audio in (None, {}, {"deployment": ""}, {"deployment": "x", "key": "x"})
+        ),
         httpx.Response(
             200,
             json=RUNTIME_BODY | {"voice": RUNTIME_BODY["voice"] | {"testRecordingAvailable": 1}},
@@ -404,3 +408,9 @@ def test_client_refuses_failures_and_unexpected_bodies(response) -> None:
     client, _credential = client_for(lambda request: response)
     with pytest.raises((PermissionError, ValueError)):
         asyncio.run(client.fetch())
+
+
+def test_client_accepts_a_speech_model() -> None:
+    body = RUNTIME_BODY | {"audio": {"deployment": "gpt-audio-1.5"}}
+    client, _credential = client_for(lambda request: httpx.Response(200, json=body))
+    assert asyncio.run(client.fetch()) == body

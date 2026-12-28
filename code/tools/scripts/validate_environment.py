@@ -262,13 +262,16 @@ def check_model(data: dict[str, Any], report: Report, file: str) -> None:
     if model is None:
         return
     for key in model:
-        if key not in ("account_name", "text", "live"):
+        if key not in ("account_name", "text", "live", "audio"):
             report.error(file, f"{prefix}.{key}", "unknown_key")
     name = get(data, f"{prefix}.account_name", report, file)
     if name is not None and not FOUNDRY_NAME.fullmatch(name):
         report.error(file, f"{prefix}.account_name", "invalid_format")
     deployments: dict[str, str | None] = {}
-    for purpose in ("text", "live"):
+    purposes = ["text", "live"]
+    if model.get("audio") is not None:
+        purposes.append("audio")
+    for purpose in purposes:
         base = f"{prefix}.{purpose}"
         node = get(data, base, report, file, kinds=(dict,))
         if node is None:
@@ -298,6 +301,9 @@ def check_model(data: dict[str, Any], report: Report, file: str) -> None:
     text = deployments.get("text")
     if text is not None and text in (LIVE_MODEL, deployments.get("live")):
         report.error(file, f"{prefix}.text.deployment", "must_differ")
+    audio = deployments.get("audio")
+    if audio is not None and audio in (LIVE_MODEL, text, deployments.get("live")):
+        report.error(file, f"{prefix}.audio.deployment", "must_differ")
 
 
 def check_approver_role(data: dict[str, Any], report: Report, file: str) -> None:
