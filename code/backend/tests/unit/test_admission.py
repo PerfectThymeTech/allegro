@@ -437,7 +437,7 @@ def test_admission_never_initializes_missing_authority(admission_case):
     assert container.records == {} and all(call[0] == "read" for call in container.calls)
 
 
-def test_admission_conflicts_are_four_attempts_without_replacing_session(admission_case):
+def test_admission_conflicts_are_ten_attempts_without_replacing_session(admission_case):
     from caller_runtime.services.admission import AdmissionError
 
     service, repository, container, clock, permit, cache = admission_case
@@ -449,7 +449,7 @@ def test_admission_conflicts_are_four_attempts_without_replacing_session(admissi
         container.conflict_on_replace = True
         with pytest.raises(AdmissionError, match="authority_conflict"):
             await service.reserve(permit(1))
-        assert len([call for call in container.calls if call[0] == "replace"]) == 4
+        assert len([call for call in container.calls if call[0] == "replace"]) == 10
         assert container.records["browser-test-authority-v1"]["slots"] == []
 
     asyncio.run(scenario())
