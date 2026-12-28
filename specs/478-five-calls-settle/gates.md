@@ -4,10 +4,10 @@ issue: 478
 awaiting: agent
 clarify: passed
 clarify_rounds: 1
-plan: pending
-tasks: pending
-analyze: pending
-analyze_passes: 0
+plan: done
+tasks: done
+analyze: in-progress
+analyze_passes: 1
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -51,3 +51,6 @@ as a person's answer or approval.
 - 2026-12-28 — scope reassessed after the answers: the load test correction is added to the spec and sdd-scope; no other impact changes; nothing was approved before
 - 2026-12-28 — clarify scan after round 1: no remaining questions
 - 2026-12-28 — source in sdd-scope corrected: the check rejected spec 008 because that feature has no approval ledger. It now cites the merged contract of 008 (guarantees G1 and G4), which states the same requirement; the restored requirement and the standard track stay
+- 2026-12-28 — plan, research, data model and quickstart written; numbers from the scratch copy
+- 2026-12-28 — tasks written: T001 failing test, T002 fix, T003 load test
+- 2026-12-28 — analyze pass 1: 2 LOW findings (F1: no task checks FR-002 and FR-003; F2: T002 is pushed without the repository check); no size limit exceeded
