@@ -45,7 +45,7 @@ Scope, premises and consequences: Console v2 only. Leaving Test Lab ends a runni
 
 Why it matters: the issue takes the conversation "from the test page on the server", but the server has no copy of it. Only the browser does.
 
-**Recommended:** Option A: it works like the existing [Judge this turn](../372-judge-turn/spec.md) and adds no new copy of a conversation. An editor could change the text that they send, but that only affects their own form.
+**Recommended:** Option A: it works like Judge this turn (#372) and adds no new copy of a conversation. An editor could change the text that they send, but that only affects their own form.
 
 | Option | Description |
 | --- | --- |
