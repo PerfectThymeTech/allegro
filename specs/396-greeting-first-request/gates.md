@@ -5,13 +5,13 @@ awaiting: agent
 clarify: passed
 clarify_rounds: 0
 plan: done
-tasks: pending
-analyze: pending
-analyze_passes: 2
+tasks: done
+analyze: passed
+analyze_passes: 4
 accepted_risks: 0
-approval: pending
-approved_by:
-implement: pending
+approval: approved
+approved_by: marvinbuss
+implement: in-progress
 converge: pending
 converge_passes: 1
 converge_gap_passes: 0
@@ -72,3 +72,5 @@ as a person's answer or approval.
 - 2026-12-28 — decision on that thread in https://github.com/PerfectThymeTech/allegro/pull/472#issuecomment-8136638364: begin_attempt settles an attempt whose task is cancelled while it is being recorded, fixed once in admission, with two tests; the change to the design is approved there. Decided by Copilot under the standing instruction https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685, by the local Allegro Project that the instruction names, and posted from the account of marvinbuss as principle XI allows since version 8.1.0. The answer to Q2 came from the same Project. Neither is a personal decision of his
 - 2026-12-28 — scope reassessed: issue 396, its comment, the contract line and spec.md are unchanged; FR-004 still fits, because the request of such an attempt was never sent. New is change 3 in plan.md with services/admission.py and the wiring in composition.py, so tasks and the later gates are reopened
 - 2026-12-28 — analyze pass 3 at 66b03c6: 2 findings, both fixed without a choice to make. A2 (LOW): the evidence line of plan.md has to name the previously approved design. A3 (LOW): the heading of phase 3 in tasks.md didn't name its story
+- 2026-12-28 — analyze pass 4: no finding. Change 3 covers FR-001 and FR-004 through T005, scenario 3 of the spec keeps its words, and the documents under docs already say that an attempt that was never sent settles at once
+- 2026-12-28 — approved for implementation: https://github.com/PerfectThymeTech/allegro/pull/472#issuecomment-8136638364 approves this change to the design and gives its content. Decided by Copilot under the standing instruction https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685, by the local Allegro Project, posted from the account of marvinbuss, not a personal decision of his. No merge
