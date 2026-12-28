@@ -4,6 +4,7 @@ import asyncio
 import copy
 import json
 from datetime import timedelta
+from unittest.mock import ANY, Mock
 
 import pytest
 
@@ -488,6 +489,59 @@ def test_intent_is_persisted_confirmed_and_terminal_fence_denies_further_attempt
         assert (
             await repository.read(deadline=asyncio.get_running_loop().time() + 1)
         ).authority.slots[0].attempted_through == 1
+
+    asyncio.run(scenario())
+
+
+def test_an_attempt_cancelled_while_it_is_recorded_is_settled(admission_case, monkeypatch):
+    service, repository, container, clock, permit, cache = admission_case
+
+    async def scenario():
+        await repository.initialize(
+            now=clock.utc_now(), deadline=asyncio.get_running_loop().time() + 1
+        )
+        slot = await service.reserve(permit(1))
+        read, written, confirm = repository.read, asyncio.Event(), asyncio.Event()
+        observer = Mock()
+
+        async def held_read(**kwargs):
+            if container.calls[-1][0] == "replace":
+                written.set()
+                await confirm.wait()
+            return await read(**kwargs)
+
+        def begin():
+            return asyncio.create_task(
+                service.begin_attempt(
+                    slot.session_id,
+                    slot.owner_epoch,
+                    kind="model",
+                    binding_hash="d" * 64,
+                    generation=1,
+                )
+            )
+
+        monkeypatch.setattr(repository, "read", held_read)
+        monkeypatch.setattr(service, "_settlement_observer", observer, raising=False)
+        cancelled = begin()
+        await written.wait()
+        cancelled.cancel()
+        following = begin()
+        # One turn of the loop: the first cancellation arrives and the next attempt queues up.
+        await asyncio.sleep(0)
+        cancelled.cancel()
+        confirm.set()
+        with pytest.raises(asyncio.CancelledError):
+            await cancelled
+        intent = await following
+        progress = (
+            (await read(deadline=asyncio.get_running_loop().time() + 1))
+            .authority.slots[0]
+            .resources["model"]
+        )
+        assert (intent.number, progress.attempt, progress.settled) == (2, intent, 1)
+        assert progress.settlement_ref.startswith("model-unsent-")
+        observer.record.assert_called_once_with(ANY, progress.settlement_ref)
 
     asyncio.run(scenario())
 

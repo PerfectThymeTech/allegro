@@ -1351,6 +1351,15 @@ class ConversationExecutor:
             item.text = self.speech_fragments.consume(
                 offset_ms=item.offset_ms, generation=self.policy.slot.generation
             )
+        if self.history.timeline and item.text is not None:
+            # The greeting's request may still hold the session's one model slot (#396).
+            try:
+                async with asyncio.timeout(item.receipt.work.remaining(self.utc_now())):
+                    waited = await self.text_adapter.wait_for_greeting()
+            except TimeoutError:
+                raise PermissionError("work_deadline_exceeded") from None
+            if waited:
+                await self._gate(item)
         if item.text is None or item.requires_clarity_check and not await self._clear_task(item):
             segment = self._speech.get(item.receipt.task_id)
             if segment is None:

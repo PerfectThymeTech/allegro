@@ -230,6 +230,9 @@ class FoundryTextAdapter:
         self._active_operations = 0
         self._disposal_unknown = False
         self._request_cap = float(request_cap_seconds)
+        # Set unless a greeting's request holds the session's model slot.
+        self._greeting_over = asyncio.Event()
+        self._greeting_over.set()
         self.reasoning_effort = reasoning_effort
         self._drains: set[asyncio.Task[None]] = set()
         self._detached: set[AsyncOpenAI] = set()
@@ -507,6 +510,13 @@ class FoundryTextAdapter:
         if not _answered(response) or not response.output:
             raise PermissionError("model_unavailable")
 
+    async def wait_for_greeting(self) -> bool:
+        """Wait until no greeting's request holds the model slot; return whether it had to wait."""
+        if self._greeting_over.is_set():
+            return False
+        await self._greeting_over.wait()
+        return True
+
     async def greeting(
         self, slot: TestSlot, work: WorkBudget, *, instructions: str, prompt: str
     ) -> str:
@@ -525,7 +535,8 @@ class FoundryTextAdapter:
                 max_output_tokens=GREETING_OUTPUT_TOKENS,
             )
 
-        response = await self._attempt(slot, work, request)
+        self._greeting_over = over = asyncio.Event()
+        response = await self._attempt(slot, work, request, settled=over)
         if self._telemetry is not None and response.usage is not None:
             self._telemetry.model_usage(
                 mode=slot.mode,
@@ -615,11 +626,13 @@ class FoundryTextAdapter:
         slot: TestSlot,
         work: WorkBudget,
         call: Callable[[AsyncOpenAI], Awaitable[Reply]],
+        *,
+        settled: asyncio.Event | None = None,
     ) -> Reply:
         client: AsyncOpenAI | None = None
         intent: AttemptIntent | None = None
         dispatched: list[asyncio.Task[Reply]] = []
-        settled = asyncio.Event()
+        settled = settled or asyncio.Event()
         stage = "admission"
         cap = asyncio.get_running_loop().time() + self._request_cap
         self._active_operations += 1
@@ -687,8 +700,10 @@ class FoundryTextAdapter:
             raise PermissionError("model_unavailable") from None
         finally:
             try:
-                if intent is not None and not dispatched:
-                    await self._settle_unsent(intent)
+                if not dispatched:
+                    if intent is not None:
+                        await self._settle_unsent(intent)
+                    settled.set()
                 if (
                     dispatched
                     and not (dispatched[0].done() and settled.is_set())
