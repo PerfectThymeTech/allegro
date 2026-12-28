@@ -89,6 +89,10 @@ These apply to both consoles, without a setting (feature 486):
   files, API answers, errors and redirects all carry the headers. Don't set them on single routes.
   A route may send its own content security policy; the browser applies both. A local start without
   this entry point, such as `reflex run`, sends no such headers.
+- **Images in replies:** the Test page shows an image as a link with its description, or with its
+  address if there is none, and loads nothing until the person opens it. `services/formatted_text.py`
+  makes the link, and `format()` in `components/live_audio_js.py` has no image element. This replaces
+  the https images that FR-011 of `specs/006-modality-aware-agents` allows.
 
 ## Console v2 candidate
 

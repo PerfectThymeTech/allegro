@@ -2,9 +2,10 @@
 
 The reply is parsed with `markdown-it-py` (CommonMark plus tables) with raw HTML and linkify off,
 so HTML in a reply stays literal text. Only the nodes in `NODES` are produced, with text as plain
-strings and `href`, `src` and `alt` as the only attributes. A reply that needs any other node, or
-that exceeds the node, depth or text limits, gives `None`, and the browser keeps the plain-text row.
-The browser still checks every node and keeps a URL only when it is `https:`.
+strings and `href` as the only attribute. An image becomes a link, so the browser loads nothing
+until a person opens it. A reply that needs any other node, or that exceeds the node, depth or text
+limits, gives `None`, and the browser keeps the plain-text row. The browser still checks every node
+and keeps a URL only when it is `https:`.
 """
 
 from typing import Any, Final
@@ -38,7 +39,6 @@ NODES: Final = frozenset(
         "br",
         "hr",
         "a",
-        "img",
     }
 )
 _CONTAINERS: Final = {
@@ -120,18 +120,13 @@ def _convert(node: SyntaxTreeNode, depth: int, budget: _Budget) -> list[Node]:
         return [{"type": "pre", "children": [budget.string(node.content)]}]
     if kind == "code_inline":
         return [{"type": "code", "children": [budget.string(node.content)]}]
-    if kind == "link":
-        return [
-            {
-                "type": "a",
-                "href": str(node.attrs.get("href", "")),
-                "children": [budget.string(_plain(node))],
-            }
-        ]
-    if kind == "image":
-        alt = _plain(node)
-        budget.string(alt)
-        return [{"type": "img", "src": str(node.attrs.get("src", "")), "alt": alt}]
+    if kind in {"link", "image"}:
+        href = str(node.attrs.get("href" if kind == "link" else "src", ""))
+        text = _plain(node)
+        if not text.strip() and any(part.type == "image" for part in node.walk()):
+            # An image without a description shows the address that the link opens.
+            text = href
+        return [{"type": "a", "href": href, "children": [budget.string(text)]}]
     if kind in _CONTAINERS:
         return [{"type": _CONTAINERS[kind], "children": _children(node, depth + 1, budget)}]
     raise _Unsupported
