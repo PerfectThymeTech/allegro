@@ -1405,9 +1405,14 @@ The reviewed request's optional `tests` object must bind `runtime_endpoint`, dis
 signing/runtime review references, `capacity=5`, `retention_seconds=300` and a declared finite
 clock-coherence tolerance from zero through one second. The resource factory must return the
 matching `ManagementTestResources` with explicit RSA private key, bounded public-key allowlist,
-key ID and asynchronous workload credential. Missing or unexpected test ports reject before
-bootstrap; ordinary manager permission alone does not grant test permission. Keep the private
-key in the approved credential boundary, never the document or browser.
+key ID and asynchronous workload credential. A backward step of the system clock within that
+tolerance neither refuses nor ends a test: both applications hold the time of their tests until
+the clock has caught up. This makes no ticket, admission or other limit longer. A larger step,
+or any step back of the clock that measures elapsed time, is still refused and logged as
+[`test.clock.refused`](runbooks/monitoring.md#diagnostic-events). Missing or unexpected test
+ports reject before bootstrap; ordinary manager permission alone does not grant test
+permission. Keep the private key in the approved credential boundary, never the document or
+browser.
 
 The runtime separately requires its already-initialized owned authority, reviewed Foundry text
 and GPT-Live deployments/region/quota/retention, workload verifier and the corresponding public
