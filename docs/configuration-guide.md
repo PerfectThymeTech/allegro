@@ -569,8 +569,9 @@ of the draft, the ones that block publishing first. **Open** selects a community
 **Add handover from Routing** and **Disable** fix all communities that callers can't reach at once,
 in the draft only. All rules above apply unchanged. **Test agent** opens the
 [Test Lab](management-frontend.md#console-v2-candidate), which starts on the published configuration,
-not on the draft. The browser first warns about unsaved changes. Without the tester role the button is
-unavailable and says so. See
+not on the draft. The browser first warns about unsaved changes. A change counts from the first
+key, also before the server has answered it. Without the tester role the button is unavailable and
+says so. See
 [Agent Studio canvas](management-frontend.md#agent-studio-canvas-v2) for its symbols and lines.
 
 **View** next to the title changes only what you see. **Voice** and **Text** highlight the agents

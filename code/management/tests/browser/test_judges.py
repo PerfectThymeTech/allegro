@@ -1,9 +1,14 @@
 """The Judges page in a real browser: a tester reads, an editor changes, nothing typed is lost."""
 
+import re
+from collections.abc import Callable
+from typing import NamedTuple
+
 import pytest
 from axe_playwright_python.sync_playwright import Axe
 from playwright.sync_api import Browser, Locator, Page, expect
 
+from tests.browser import test_configuration_editor as todays
 from tests.browser.test_display import _check_visual_contrast
 from tests.browser.test_releases import DISPLAY, client
 
@@ -21,6 +26,9 @@ def judges_host(editor_host_factory):
         graph=configuration_graph_document(), identities=(USER,), mode="local", shell_v2=DISPLAY
     ) as host:
         yield host
+
+
+draft_host = todays.draft_host
 
 
 def judges(host: dict, mode: str) -> None:
@@ -408,5 +416,116 @@ def test_an_editor_lets_a_judge_that_asks_a_model_block_a_release(
         reach(page, page.get_by_role("button", name="Save", exact=True)).press("Enter")
         expect(editor(page)).to_contain_text("Version 3")
         expect(page.get_by_text(note, exact=True)).to_have_count(0)
+    finally:
+        context.close()
+
+
+class Editing(NamedTuple):
+    """One editor page: how to open it, its field, a link away and how it saves."""
+
+    host: str
+    open: Callable
+    field: Callable[[Page], Locator]
+    link: Callable[[Page], Locator]
+    asked_on_link: list[str]
+    save: str
+    saved: Callable[[Page], None]
+
+
+def open_task_success(browser: Browser, host: dict):
+    judges(host, "some")
+    return open_judges(browser, host, link=TASK_SUCCESS)
+
+
+def prompt(page: Page) -> Locator:
+    todays.outline(page, "agent-alpha (Custom, Entry)").click()
+    return page.locator("#agent-alpha-prompt")
+
+
+EDITING = {
+    "today": Editing(
+        "draft_host",
+        todays.open_editor,
+        prompt,
+        lambda page: page.get_by_role("link", name="Settings", exact=True),
+        [],
+        "Save draft",
+        lambda page: expect(page.get_by_test_id("editor-status")).to_have_text("Draft saved"),
+    ),
+    "judges": Editing(
+        "judges_host",
+        open_task_success,
+        lambda page: page.get_by_role("textbox", name="Instructions", exact=True),
+        lambda page: page.get_by_test_id("nav-studio"),
+        ["confirm"],
+        "Save",
+        lambda page: expect(editor(page)).to_contain_text("Version 2"),
+    ),
+}
+
+
+@pytest.mark.parametrize("name", EDITING)
+def test_a_change_without_an_answer_is_not_lost_without_a_question(
+    browser: Browser, request, name: str
+):
+    row = EDITING[name]
+    context, page = row.open(browser, request.getfixturevalue(row.host))
+    asked: list[str] = []
+    held: list | None = None
+
+    def stay(dialog) -> None:
+        asked.append(dialog.type)
+        dialog.dismiss()
+
+    def relay(socket) -> None:
+        server = socket.connect_to_server()
+        socket.on_message(server.send)
+        server.on_message(
+            lambda message: socket.send(message) if held is None else held.append((socket, message))
+        )
+
+    page.on("dialog", stay)
+    try:
+        page.route_web_socket(re.compile("_event"), relay)
+        page.reload()
+        field = row.field(page)
+        expect(field).to_have_value(re.compile(r"\S"))
+        typed = field.input_value() + "!"
+        address = page.url
+
+        held = []
+        field.press("End")
+        field.press_sequentially("!")
+        with page.expect_event("dialog"):
+            page.evaluate("() => { setTimeout(() => location.reload()) }")
+        expect(field).to_have_value(typed)
+        assert asked == ["beforeunload"]
+
+        asked.clear()
+        if row.asked_on_link:
+            with page.expect_event("dialog"):
+                row.link(page).click()
+        else:
+            row.link(page).click()
+            expect(page).not_to_have_url(address)
+        assert asked == row.asked_on_link
+        answers, held = held, None
+        for socket, message in answers:
+            socket.send(message)
+        if not row.asked_on_link:
+            page.go_back()
+            field = row.field(page)
+        expect(page).to_have_url(address)
+        expect(field).to_have_value(typed)
+
+        # The next change opens the connection again that the browser closed with its question.
+        field.press("End")
+        field.press_sequentially("?")
+        page.get_by_role("button", name=row.save, exact=True).click()
+        row.saved(page)
+        asked.clear()
+        page.reload()
+        expect(row.field(page)).to_have_value(typed + "?")
+        assert asked == []
     finally:
         context.close()

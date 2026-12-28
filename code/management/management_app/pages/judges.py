@@ -420,6 +420,7 @@ def _new_judge() -> rx.Component:
                             cast(rx.Var[str], JudgesState.new_name),
                             on_change=cast(Any, JudgesState.name_new),
                             reset_id=cast(rx.Var[int], JudgesState.reset_id),
+                            guarded=False,
                         ),
                     ),
                     _trouble(),

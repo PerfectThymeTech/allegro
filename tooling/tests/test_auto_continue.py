@@ -315,6 +315,8 @@ class CheckPrTest(unittest.TestCase):
         two = ("specs/042-x/gates.md", "specs/043-y/gates.md")
         self.assertEqual(self.check(files=two)[0][0], "skip")
         self.assertEqual(self.check(files=two, landed=two[1:])[0][0], "relay", "the other one is on the base branch by now")
+        self.assertEqual(self.check(files=two, pr=dict(self.PR, body="Closes #42"))[0][0], "relay", "it builds on the other one")
+        self.assertEqual(self.check(files=two, pr=dict(self.PR, body="Closes #42, closes #43"))[0][0], "skip")
         other = dict(self.PR, head=dict(self.PR["head"], ref="feature/x"))
         self.assertEqual(self.check(pr=other)[0][0], "skip")
         closed = dict(self.PR, state="closed")

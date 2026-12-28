@@ -161,6 +161,7 @@ UI_EVENTS: dict[str, dict[str, frozenset[str]]] = {
         "duration": frozenset({"under_1s", "1s_to_5s", "over_5s"}),
     },
     "reflex_event_refused": {"outcome": frozenset({"failure"})},
+    "browser_error_reported": {"outcome": frozenset({"failure"})},
 }
 CONVERSATION_FILTERS = frozenset(
     {"channel", "outcome", "community", "revision", "agent", "tool", "id", "time"}

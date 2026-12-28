@@ -10,8 +10,8 @@ Positions and collapse state are a per-browser view, never configuration: they l
 (oldest evicted first) and never mark the draft as changed. Nodes without a stored position use
 the server's deterministic, non-overlapping arrangement. `useCallerGraphView` holds this view and
 is shared with the Agent Studio canvas (`studio.py`). `ConfigurationLeaveGuard` warns before
-the page unloads while edits are unpublished. `Interval` calls a Reflex event on a timer while
-the page is open.
+the page unloads while edits are unpublished or a field waits for the server's answer.
+`Interval` calls a Reflex event on a timer while the page is open.
 """
 
 from typing import Any
@@ -19,6 +19,8 @@ from typing import Any
 import reflex as rx
 from reflex_base.constants import Dirs
 from reflex_base.utils.imports import ImportDict, ImportVar
+
+from .controls import UNANSWERED_CODE
 
 STORAGE_LIMIT = 400
 
@@ -43,8 +45,36 @@ function useCallerConfigurationLeaveGuard(dirty) {
         return () => window.removeEventListener("beforeunload", warn);
     }, [dirty]);
 }
+"""
+
+# A field whose control doesn't mark itself carries the server's text in `data-server-text`.
+GUARD_CODE = r"""
 function CallerConfigurationLeaveGuard({dirty}) {
     useCallerConfigurationLeaveGuard(dirty);
+    useEffect(() => {
+        const marked = new Map();
+        const mark = ({target}) => {
+            if (target.dataset?.serverText === undefined || marked.has(target)) return;
+            marked.set(target, allegroMarkUnanswered(target, () => {
+                const {serverText} = target.dataset;
+                if (!target.isConnected || serverText === undefined) return false;
+                return target.value !== serverText.replace(
+                    /\r\n?|\n/g, target instanceof HTMLTextAreaElement ? "\n" : "");
+            }));
+        };
+        const warn = event => {
+            if (!allegroHasUnanswered()) return;
+            event.preventDefault();
+            event.returnValue = "";
+        };
+        document.addEventListener("input", mark, true);
+        window.addEventListener("beforeunload", warn);
+        return () => {
+            document.removeEventListener("input", mark, true);
+            window.removeEventListener("beforeunload", warn);
+            marked.forEach(remove => remove());
+        };
+    }, []);
     return null;
 }
 """
@@ -292,7 +322,7 @@ class ConfigurationLeaveGuard(rx.Component):
         return {"react": [ImportVar(tag="useEffect")]}
 
     def add_custom_code(self) -> list[str]:
-        return [LEAVE_CODE]
+        return [LEAVE_CODE, UNANSWERED_CODE, GUARD_CODE]
 
 
 class Interval(rx.Component):

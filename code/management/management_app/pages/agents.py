@@ -27,6 +27,7 @@ def field_control(
     label: str, control: rx.Component, identifier: Any, path: Any, message: Any = "Invalid value"
 ) -> rx.Component:
     if control.tag in {"input", "textarea"} and "on_change" in control.event_triggers:
+        control.custom_attrs["data-server-text"] = cast(Any, control).value
         # Debounce typing so each keystroke is not a server round trip; blur flushes the last value.
         control = rx.debounce_input(control, debounce_timeout=200, force_notify_on_blur=True)
     return cast(

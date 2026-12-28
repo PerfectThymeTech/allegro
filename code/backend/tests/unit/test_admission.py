@@ -4,7 +4,7 @@ import asyncio
 import copy
 import json
 from datetime import timedelta
-from unittest.mock import ANY, Mock
+from unittest.mock import ANY, AsyncMock, Mock
 
 import pytest
 
@@ -437,7 +437,8 @@ def test_admission_never_initializes_missing_authority(admission_case):
     assert container.records == {} and all(call[0] == "read" for call in container.calls)
 
 
-def test_admission_conflicts_are_four_attempts_without_replacing_session(admission_case):
+@pytest.mark.parametrize("operation", ["reserve", "fence_for_cleanup", "heartbeat"])
+def test_admission_conflicts_are_ten_attempts_without_replacing_session(admission_case, operation):
     from caller_runtime.services.admission import AdmissionError
 
     service, repository, container, clock, permit, cache = admission_case
@@ -446,10 +447,87 @@ def test_admission_conflicts_are_four_attempts_without_replacing_session(admissi
         await repository.initialize(
             now=clock.utc_now(), deadline=asyncio.get_running_loop().time() + 1
         )
+        if operation == "reserve":
+            write = service.reserve(permit(1))
+        else:
+            slot = await service.reserve(permit(1))
+            if operation == "fence_for_cleanup":
+                recovery = recovery_service(admission_case, Mock())
+                write = recovery.fence_for_cleanup(slot.session_id, slot.owner_epoch)
+            else:
+                clock.advance(1)
+                write = service.heartbeat()
+
+        before = copy.deepcopy(container.records)
+        first_call = len(container.calls)
         container.conflict_on_replace = True
         with pytest.raises(AdmissionError, match="authority_conflict"):
-            await service.reserve(permit(1))
-        assert len([call for call in container.calls if call[0] == "replace"]) == 4
+            await write
+        assert len([call for call in container.calls[first_call:] if call[0] == "replace"]) == 10
+        assert container.records == before
+
+    asyncio.run(scenario())
+
+
+def test_five_calls_in_step_each_settle_and_release(admission_case, monkeypatch):
+    from caller_runtime.domain.conversation import cleanup_kind
+
+    service, repository, container, clock, permit, cache = admission_case
+    service._cleanup_verifier = Mock(verify=AsyncMock(return_value="verified"))
+    write = container.replace_item
+
+    async def in_step(calls):
+        """Hold each write until every unfinished call waits with one, so one wins per round."""
+        waiting = []
+
+        async def held_write(*args, **keywords):
+            waiting.append(turn := asyncio.Event())
+            await turn.wait()
+            return await write(*args, **keywords)
+
+        with monkeypatch.context() as patch:
+            patch.setattr(container, "replace_item", held_write)
+            tasks = [asyncio.create_task(call) for call in calls]
+            while unfinished := [task for task in tasks if not task.done()]:
+                if len(waiting) == len(unfinished):
+                    for turn in waiting:
+                        turn.set()
+                    waiting.clear()
+                await asyncio.sleep(0)
+            return await asyncio.gather(*tasks, return_exceptions=True)
+
+    async def scenario():
+        await repository.initialize(
+            now=clock.utc_now(), deadline=asyncio.get_running_loop().time() + 1
+        )
+        intents = []
+        for number in range(1, 6):
+            slot = await service.reserve(permit(number, actor=f"manager-{number}"))
+            intents.append(
+                await service.begin_attempt(
+                    slot.session_id,
+                    slot.owner_epoch,
+                    kind="model",
+                    binding_hash="a" * 64,
+                    generation=slot.generation,
+                )
+            )
+        settled = await in_step(
+            [service.settle_attempt(intent, settlement_ref="settled-fixture") for intent in intents]
+        )
+        assert [error for error in settled if isinstance(error, Exception)] == []
+        ended = [await service.mark_terminal(slot.session_id, slot.owner_epoch) for slot in settled]
+        released = await in_step(
+            [
+                service.release(
+                    slot.session_id,
+                    slot.owner_epoch,
+                    cleanup_for(slot, clock.utc_now(), cleanup_kind(slot)),
+                )
+                for slot in ended
+            ]
+        )
+        assert released == [True] * 5
         assert container.records["browser-test-authority-v1"]["slots"] == []
 
     asyncio.run(scenario())

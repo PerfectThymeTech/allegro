@@ -23,4 +23,5 @@ issue (`NNN` is the zero-padded issue number).
 - `questions.md` holds open questions for asynchronous answers. Keep the
   front matter (`gate`, `round`, `status`) accurate.
 - When reviewing, flag any change to a feature directory other than the one
-  that the pull request's issue owns.
+  that the pull request's issue owns, except files that come unchanged from
+  an open pull request that the description names with `Builds on #N`.

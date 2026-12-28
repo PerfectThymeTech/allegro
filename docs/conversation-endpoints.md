@@ -198,9 +198,11 @@ metadata and "Older parts of this conversation were condensed." as a status row.
 
 The management relay also sends the browser a `text.formatted` message after `text.completed`
 when the reply contains Markdown structure: an allowlisted node tree (paragraphs, headings,
-lists, quotes, code, tables, emphasis, line breaks, links and images) that the Test page renders
-with `createElement` and `textContent` only. Links and images keep their URL only when it is
-`https:`; anything else keeps the plain-text row.
+lists, quotes, code, tables, emphasis, line breaks and links) that the Test page renders with
+`createElement` and `textContent` only. An image arrives as a link with its description, or with its
+address if there is none; inside a link it only adds its description to the link's text. A link
+keeps its URL only when it is `https:` and shows only its text otherwise. A tree with anything else
+keeps the plain-text row.
 
 ### Stored history
 

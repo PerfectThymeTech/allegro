@@ -16,7 +16,9 @@ Copilot code review, and the spec-conformance reviewer agent.
 - **Scope.** Flag code that implements behavior missing from `spec.md`, and
   flag edits to other features' `specs/` directories or to shared assets
   (`.specify/`, `tooling/`, `.github/`, and the constitution) that a feature
-  pull request makes as a side effect.
+  pull request makes as a side effect. Don't flag files that come unchanged
+  from an open pull request that the description names with `Builds on #N`:
+  `SDD gates` makes sure that one merges first.
 - **Tests.** Each functional requirement touched by the pull request has a test
   that would fail without the change. Flag tests that only restate the
   implementation.
@@ -128,8 +130,13 @@ The **SDD review triage** Automation processes every unresolved review thread
 - **Escalated**: the comment would change requirements, scope, the plan, or
   the constitution; is ambiguous; or a person wrote it and triage disagrees.
   The thread stays open, and the PR gets `sdd:needs-input`. Answer in the
-  thread with `triage: apply`, or resolve it and reply
-  `triage: reject <reason>`. If nothing is left to do, only resolve it.
+  thread with `triage: apply` or one of these:
+  - `triage: fixed <commit or reason>`: the finding was right and is fixed.
+    Resolve the thread first only if you've verified the fix; otherwise leave
+    it open for triage to verify. A later review still checks the code and may
+    report it again.
+  - `triage: reject <reason>`: the finding is wrong or not wanted. Resolve the
+    thread first. That's final.
 
 To be handled well, put each finding in an inline comment on the affected
 line, describe the concrete failure, and suggest a fix.

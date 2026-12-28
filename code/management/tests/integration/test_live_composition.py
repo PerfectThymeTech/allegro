@@ -341,7 +341,7 @@ def test_selected_int_factory_keeps_the_reviewed_shell_across_roles(monkeypatch,
         "AzureClients",
         partial(live.AzureClients, credential_factory=Credential, cosmos_factory=Cosmos),
     )
-    app = create_app_from_environment().__wrapped__
+    app = create_app_from_environment().__wrapped__.__wrapped__
     monkeypatch.setenv("CALLER_MANAGEMENT_SHELL", "legacy")
     monkeypatch.setenv("CALLER_EDITOR_TEST_FIXTURE", str(tmp_path / "unused.json"))
     display = {
