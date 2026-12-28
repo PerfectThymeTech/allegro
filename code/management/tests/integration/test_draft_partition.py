@@ -30,6 +30,7 @@ from management_app.adapters.configuration_repository import (
 )
 from management_app.adapters.draft_partition import (
     DRAFTS_QUERY,
+    ENDED_QUERY,
     OVERLAPS_QUERY,
     OWNER_WAITING_QUERY,
     RECEIPTS_QUERY,
@@ -107,6 +108,7 @@ def test_each_query_stays_in_the_partition_has_a_limit_and_reads_only_what_it_ne
     save(client, ada, graph=edited(client, ada, prompt=PROMPT))
     save(client, ben, graph=edited(client, ben, prompt=PROMPT + " too"))
     draft = next(row for row in drafts(client, ada) if row["mine"])
+    assert read(client, ada, draft["id"])["state"] == "open"
     review = client.get(PATH + "/review", headers=ada).json()
     assert review["overlaps"] and not review["overlapUnavailable"]
     assert discard(client, ada).status_code == 200
@@ -116,6 +118,7 @@ def test_each_query_stays_in_the_partition_has_a_limit_and_reads_only_what_it_ne
     # The stand-in checks the partition key and the page size of each of them.
     assert asked == {
         DRAFTS_QUERY: 101,
+        ENDED_QUERY: 1,
         OVERLAPS_QUERY: 101,
         RECEIPTS_QUERY: 1001,
         WAITING_QUERY: PENDING_CAPACITY + 1,
@@ -166,24 +169,23 @@ def test_expired_items_do_not_use_the_open_draft_or_overlap_limit(host):
 
 @CONTAINER
 def test_a_history_beyond_its_limit_still_shows_how_the_draft_ended(host, monkeypatch):
-    client, access, ada, _ = host
+    client, _, ada, _ = host
     monkeypatch.setattr(draft_partition, "RECEIPTS", 3)
     for timeout in (45, 46, 47, 48):
         save(client, ada, conversationSettings={"idleTimeoutSeconds": timeout})
     [draft] = drafts(client, ada)
-    access.authority.advance(1)
     assert discard(client, ada).status_code == 200
     assert read(client, ada, draft["id"]) == {"state": "discarded"}
 
 
 @CONTAINER
-@pytest.mark.parametrize(("query", "until"), [(DRAFTS_QUERY, 3600), (RECEIPTS_QUERY, 86400)])
+@pytest.mark.parametrize(("query", "until"), [(DRAFTS_QUERY, 3600), (ENDED_QUERY, 86400)])
 def test_what_ends_during_a_query_is_not_used(host, monkeypatch, query, until):
     client, access, ada, _ = host
     env = access.authority
     save(client, ada, graph=edited(client, ada, prompt=PROMPT))
     [draft] = drafts(client, ada)
-    if query == RECEIPTS_QUERY:
+    if query == ENDED_QUERY:
         assert discard(client, ada).status_code == 200
     env.advance(until - 1)
     auth = principal_headers(access, expires_at=int(env.clock()) + 3600)

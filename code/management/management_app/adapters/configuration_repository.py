@@ -758,7 +758,7 @@ class DraftStore(ABC):
         """Which items the drafts of the other owners in the group change."""
 
     @abstractmethod
-    async def receipt_rows(self, draft_id: str) -> Iterable[Document]:
+    async def receipt_rows(self, draft_id: str, *, ended_only: bool = False) -> Iterable[Document]:
         """The receipts of a draft; among equal times, the last written first."""
 
     @abstractmethod
@@ -889,7 +889,7 @@ class SyntheticPartition(DraftStore):
     async def overlap_rows(self, group: str, own: str) -> Iterable[Document]:
         return self.items.values()
 
-    async def receipt_rows(self, draft_id: str) -> Iterable[Document]:
+    async def receipt_rows(self, draft_id: str, *, ended_only: bool = False) -> Iterable[Document]:
         # The partition keeps the order of writing, which decides between equal times.
         return reversed(self.items.values())
 

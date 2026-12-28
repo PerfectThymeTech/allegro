@@ -40,10 +40,12 @@ OVERLAPS_QUERY = (
     "SELECT TOP @limit c.kind, c.namespace, c.owner, c.stamps, c.expires FROM c "
     f"{OPEN_FILTER} AND c.owner != @own"
 )
-RECEIPTS_QUERY = (
+RECEIPTS_BY_DRAFT = (
     f'SELECT TOP @limit * FROM c WHERE STARTSWITH(c.id, "{COMMAND_PREFIX}") '
-    "AND c.draftId = @draft ORDER BY c.receipt.timestamp DESC"
+    "AND c.draftId = @draft"
 )
+RECEIPTS_QUERY = RECEIPTS_BY_DRAFT + " ORDER BY c.receipt.timestamp DESC"
+ENDED_QUERY = RECEIPTS_BY_DRAFT + " AND c.ended = true"
 WAITING_QUERY = (
     "SELECT TOP @limit c.id, c.owner, c.receipt.audit_deadline AS deadline FROM c "
     f'WHERE STARTSWITH(c.id, "{COMMAND_PREFIX}") AND c.id > @after '
@@ -178,7 +180,10 @@ class DraftPartition(DraftStore):
             raise RuntimeError("draft_limit_reached")
         return [_own_fields(row) for row in rows]
 
-    async def receipt_rows(self, draft_id: str) -> list[Document]:
+    async def receipt_rows(self, draft_id: str, *, ended_only: bool = False) -> list[Document]:
+        if ended_only:
+            rows = await self._query(ENDED_QUERY, 1, {"draft": draft_id})
+            return [_own_fields(row) for row in rows]
         rows = await self._query(RECEIPTS_QUERY, RECEIPTS, {"draft": draft_id})
         # The reader sorts by time. This decides between equal times: the end of a draft is last.
         rows.sort(

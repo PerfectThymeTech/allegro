@@ -104,11 +104,16 @@ class DraftReader:
             stored.owner, stored.namespace, stored.stamps.keys()
         )
 
-    async def _commands(self, scope: DraftScope, draft_id: str) -> list[StoredCommand]:
+    async def _commands(
+        self, scope: DraftScope, draft_id: str, *, ended_only: bool = False
+    ) -> list[StoredCommand]:
         """The draft's unexpired command records, newest first."""
         found = []
-        for item in self._rows(await self._repository.writer.container.receipt_rows(draft_id)):
+        rows = await self._repository.writer.container.receipt_rows(draft_id, ended_only=ended_only)
+        for item in self._rows(rows):
             if not item["id"].startswith(COMMAND_PREFIX) or item.get("draftId") != draft_id:
+                continue
+            if ended_only and item.get("ended") is not True:
                 continue
             try:
                 stored = StoredCommand.model_validate_json(encoded(item))
@@ -126,9 +131,7 @@ class DraftReader:
 
     async def outcome(self, scope: DraftScope, draft_id: str) -> Document:
         """How a draft that isn't open any more ended, and as which revision it was published."""
-        for stored in await self._commands(scope, draft_id):
-            if not stored.ended:
-                continue
+        for stored in await self._commands(scope, draft_id, ended_only=True):
             if stored.receipt.action != "draft.publish":
                 return {"state": "discarded"}
             answer: Document = {"state": "published"}

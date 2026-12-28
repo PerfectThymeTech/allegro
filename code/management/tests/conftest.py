@@ -447,9 +447,12 @@ class CosmosStandIn:
                 rows = [{name: row[name] for name in fields} for row in rows]
         else:
             rows = [row for row in rows if row["id"].startswith(COMMAND_PREFIX)]
-            if query == draft_partition.RECEIPTS_QUERY:
+            if query in (draft_partition.RECEIPTS_QUERY, draft_partition.ENDED_QUERY):
                 rows = [row for row in rows if row.get("draftId") == values["draft"]]
-                rows.sort(key=lambda row: row["receipt"]["timestamp"], reverse=True)
+                if query == draft_partition.ENDED_QUERY:
+                    rows = [row for row in rows if row.get("ended") is True]
+                else:
+                    rows.sort(key=lambda row: row["receipt"]["timestamp"], reverse=True)
             elif query in (draft_partition.WAITING_QUERY, draft_partition.OWNER_WAITING_QUERY):
                 deadlines = (
                     {"id": row["id"], "owner": row.get("owner")}
