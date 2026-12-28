@@ -16,6 +16,7 @@ from management_app.components.run_view import (
     follow_run,
     judge_list,
     refusal,
+    target_choice,
     unread_notice,
     verdict_chip,
 )
@@ -33,17 +34,22 @@ _ROW = {
 
 
 def _numbers(shown: Any) -> rx.Component:
-    ended = time_display(shown["ended"].to(str), mode="stamp")
+    live = shown["live"].to(str)
+    own = [
+        ("Pass rate", shown["rate"].to(str)),
+        ("Judges below threshold", shown["below"].to(str)),
+        ("Last run", time_display(shown["ended"].to(str), mode="stamp")),
+    ]
+    beside = [
+        (f"Pass rate of {live}", shown["live_rate"].to(str)),
+        (f"Last run of {live}", time_display(shown["live_ended"].to(str), mode="stamp")),
+    ]
     return cast(
         rx.Component,
         rx.cond(
             shown["rate"],
             rx.fragment(
-                facts(
-                    ("Pass rate", shown["rate"].to(str)),
-                    ("Judges below threshold", shown["below"].to(str)),
-                    ("Last run", ended),
-                ),
+                rx.cond(shown["live"], facts(*own, *beside), facts(*own)),
                 rx.cond(shown["beside"], rx.el.p(shown["beside"].to(str), margin="0")),
             ),
         ),
@@ -97,7 +103,8 @@ def _banner() -> rx.Component:
                             overflow_wrap="anywhere",
                         ),
                         rx.cond(
-                            ~running, verdict_chip(shown["state"].to(str), shown["label"].to(str))
+                            ~running & (shown["label"].to(str) != ""),
+                            verdict_chip(shown["state"].to(str), shown["label"].to(str)),
                         ),
                         style=_ROW,
                     ),
@@ -106,6 +113,7 @@ def _banner() -> rx.Component:
                         meter(shown["done"].to(str), [MeterSegment(shown["percent"].to(float))]),
                     ),
                     _numbers(shown),
+                    target_choice(QualityState),
                     _run_button(),
                     rx.cond(~QualityState.asks_to_start, refusal(QualityState)),
                     unread_notice(QualityState, QualityState.unread),
@@ -148,6 +156,7 @@ def _source(name: str, title: str, symbol: IconName, empty: str, page: str) -> r
 def _failed() -> rx.Component:
     others = cast(Any, QualityState.failed_others)
     failures = cast(Any, QualityState.failures)
+    note = cast(Any, QualityState.comparison_note)
     return cast(
         rx.Component,
         rx.cond(
@@ -156,6 +165,7 @@ def _failed() -> rx.Component:
                 card(
                     rx.el.div(
                         judge_list(QualityState),
+                        rx.cond(note, rx.el.p(note, margin="0")),
                         rx.cond(
                             failures.length() > 0,
                             failure_list(QualityState),
@@ -174,6 +184,34 @@ def _failed() -> rx.Component:
                 tab_index=-1,
                 aria_label="Failed conversations",
                 min_width="0",
+            ),
+        ),
+    )
+
+
+def _origin() -> rx.Component:
+    """What the case expects, and the way to its dataset or to the caller."""
+    shown = cast(Any, QualityState.dialog)
+    expected = ("Expected outcome", shown["expected"].to(str))
+    agent = ("Expected agent", shown["expected_agent"].to(str))
+    return cast(
+        rx.Component,
+        rx.fragment(
+            rx.cond(
+                shown["expected"],
+                rx.cond(shown["expected_agent"], facts(expected, agent), facts(expected)),
+            ),
+            *(
+                rx.cond(
+                    shown[f"{kind}_id"],
+                    button(
+                        f"Open {kind}",
+                        href=f"/{kind}s?{kind}={shown[f'{kind}_id'].to(str)}",
+                        size="sm",
+                        variant="ghost",
+                    ),
+                )
+                for kind in ("dataset", "caller")
             ),
         ),
     )
@@ -248,7 +286,7 @@ def quality_board() -> rx.Component:
             _failed(),
             _start_question(),
             cancel_question(QualityState),
-            conversation_dialog(QualityState),
+            conversation_dialog(QualityState, above=_origin()),
             display="grid",
             grid_template_columns="minmax(0, 1fr)",
             gap=f"{var('v-14')} {var('sp-14')}",

@@ -23,7 +23,8 @@ from management_app.services.evaluation_runs import (
     details,
     estimated,
 )
-from management_app.services.quality_result import TestedDraft, result_of
+from management_app.services.quality_comparison import Comparison, compared
+from management_app.services.quality_result import QualityResult, TestedDraft, result_of
 from management_app.services.run_reading import CallerConversation, Latest, conversation_of
 from management_app.services.run_target import RunTargets, Target
 from management_app.services.test_revisions import RevisionChoices, limited_tools
@@ -46,7 +47,11 @@ class Parts:
 
 @dataclass(frozen=True, slots=True)
 class QualityOverview:
+    # What the page shows and would run: `draft` or `live`.
     target: Target
+    # The person's own draft, if there is one, and the live version.
+    draft: Target | None
+    live: Target
     parts: Parts
     # The Quality run that waits or goes on, if this person may read it.
     going_on: RunDetails | None
@@ -57,6 +62,8 @@ class QualityOverview:
     outdated: bool
     # The tools of the draft that a run can't use, because the live version doesn't allow them.
     limited: list[str]
+    # How the failures of the draft compare with the live version, if there is a result to list.
+    comparison: Comparison | None = None
 
     @property
     def open_run(self) -> bool:
@@ -65,29 +72,64 @@ class QualityOverview:
 
 
 class QualityRuns:
-    """Made for one request: `session` names the draft, so no parameter could name another one."""
+    """Made for one request: `session` names the draft, so no parameter could name another one.
 
-    def __init__(self, runs: EvaluationRuns, choices: RevisionChoices, session: str) -> None:
+    With the `wish` for the live version it shows that one, also to somebody with a draft.
+    """
+
+    def __init__(
+        self,
+        runs: EvaluationRuns,
+        choices: RevisionChoices,
+        session: str,
+        wish: Literal["draft", "live"] = "draft",
+    ) -> None:
         self._runs, self._targets = runs, RunTargets(runs, choices, session)
+        self._wish = wish
 
-    async def overview(self, actor: Actor, known: Latest | None = None) -> QualityOverview:
-        """All that the page shows. A `known` result with all its scores isn't counted again."""
+    async def overview(self, actor: Actor, known: QualityOverview | None = None) -> QualityOverview:
+        """All that the page shows. What is scored in the `known` answer isn't counted again."""
         self._runs.require_reader(actor)
-        target, draft = await self._targets.chosen(actor)
+        own = await self._targets.own(actor)
+        live = await self._targets.live()
+        target, draft = own if own and self._wish == "draft" else (live, None)
         # First what goes on and what came out, so that both show whatever the next run misses.
         going_on = await self._runs.store.open_long_run()
         tested = TestedDraft(actor.key, draft.created, target.fingerprint) if draft else target.id
-        result = await result_of(self._runs, tested, known)
+        result = await result_of(self._runs, tested, known.latest if known else None)
         shown = going_on is not None and going_on.quality and self._runs.readable(actor, going_on)
+        parts, comparison = await asyncio.gather(
+            self._parts(), self._comparison(target, live, result, known)
+        )
         return QualityOverview(
             target=target,
-            parts=await self._parts(),
+            parts=parts,
             going_on=details(going_on) if going_on and shown else None,
             busy=None if going_on is None else "quality" if going_on.quality else "callers",
             latest=result.latest,
             outdated=result.outdated,
             limited=limited_tools(draft.graph, draft.live[0]) if draft else [],
+            comparison=comparison,
+            draft=own[0] if own else None,
+            live=live,
         )
+
+    async def _comparison(
+        self, target: Target, live: Target, result: QualityResult, known: QualityOverview | None
+    ) -> Comparison | None:
+        """The live side is kept while the draft's run and the live version are the same."""
+        listed = result.state not in {"none", "going_on", "damaged"}
+        if target.kind == "live" or result.latest is None or not listed:
+            return None
+        kept = known.comparison.live if known and known.comparison else None
+        same = (
+            known
+            and known.latest
+            and known.latest.run.number == result.latest.run.number
+            and kept
+            and kept.latest.run.revision_id == live.id
+        )
+        return await compared(self._runs, result.latest, live.id, kept if same else None)
 
     async def start(self, actor: Actor, target: Target, total: int) -> RunDetails:
         """Queue all of it, unless the target or the total isn't the one that the editor saw."""
@@ -97,7 +139,8 @@ class QualityRuns:
             raise EvaluationRefused("unavailable")
         # The store decides whether a run can start. Check here before preparing a copy.
         busy = await self._runs.store.open_long_run()
-        current, snapshot = await self._targets.chosen(actor)
+        own = await self._targets.own(actor) if target.kind == "draft" else None
+        current, snapshot = own or (await self._targets.live(), None)
         if (current, parts.estimate.conversations) != (target, total):
             raise EvaluationRefused("conflict")
         if total > RUN_ITEMS:

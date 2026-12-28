@@ -1,5 +1,7 @@
 """The Quality page in a real browser: an editor runs everything, a tester reads the result."""
 
+import re
+
 import pytest
 from playwright.sync_api import Browser, Locator, Page, expect
 
@@ -68,13 +70,15 @@ def test_an_editor_runs_everything_with_the_keyboard_and_a_tester_reads_the_resu
         expect(button("Cancel run")).to_be_visible()
         prepare(callers_host, "quality/end")
         expect(says).to_contain_text("Draft R14 fails the gate", timeout=15_000)
-        expect(result).to_contain_text("66%")
+        expect(result).to_contain_text("33%")
         expect(result).to_contain_text("1 of 1")
-        expect(part(page, "Simulated callers")).to_contain_text("2 of 3 passed")
+        expect(part(page, "Simulated callers")).to_contain_text("1 of 3 passed")
         check(page)
 
         failed = part(page, "Failed conversations")
-        opener = failed.get_by_role("button", name="Open conversation with Booked hotel")
+        rows = failed.get_by_role("listitem")
+        dataset_case = rows.filter(has_text="Nobody named the new date.")
+        opener = dataset_case.get_by_role("button", name="Open conversation with Booked hotel")
         reach(page, opener).press("Enter")
         transcript = page.get_by_role("dialog", name="Booked hotel")
         expect(transcript).to_contain_text("I need another day.")
@@ -82,10 +86,44 @@ def test_an_editor_runs_everything_with_the_keyboard_and_a_tester_reads_the_resu
         page.keyboard.press("Escape")
         expect(opener).to_be_focused()
 
+        caller = rows.filter(has_text="Nobody confirmed the booking.").get_by_role("button")
+        reach(page, caller).press("Enter")
+        expect(transcript.get_by_role("link", name="Open caller")).to_have_attribute(
+            "href", f"/callers?caller=caller-{2:032x}"
+        )
+        page.keyboard.press("Escape")
+        expect(caller).to_be_focused()
+
+        # Without a run of the live version there is nothing to compare with yet.
+        how = "To see what is new, choose Live R13 and run all once."
+        expect(failed).to_contain_text(how)
+        reach(page, button("Live R13")).press("Enter")
+        expect(says).to_contain_text("R13 is not run")
+        expect(button("Live R13")).to_be_focused()
+        reach(page, button("Run all on R13")).press("Enter")
+        question = page.get_by_role("alertdialog", name="Run all on R13?")
+        reach(page, question.get_by_role("button", name="Start run")).press("Enter")
+        expect(says).to_contain_text("R13 passes the gate")
+        reach(page, button("Draft R14")).press("Enter")
+        expect(says).to_contain_text("Draft R14 fails the gate")
+        expect(result).to_contain_text("Pass rate of Live R13")
+        expect(result).to_contain_text("100%")
+        expect(failed).to_contain_text("New in your draft")
+        expect(failed).not_to_contain_text(how)
+        check(page)
+        named = "Open conversation with Booked hotel, New in your draft"
+        reach(page, dataset_case.get_by_role("button", name=named, exact=True)).press("Enter")
+        expect(transcript).to_contain_text("The caller hears the new date.")
+        check_accessible(page)
+        assert transcript.evaluate("found => found.scrollWidth <= found.clientWidth")
+        reach(page, transcript.get_by_role("link", name="Open dataset")).press("Enter")
+        expect(page).to_have_url(re.compile(r"/datasets/?\?dataset=dataset-0+1$"))
+        page.goto(callers_host["ui"] + "/quality")
+
         reading, tester = open_quality(browser, callers_host, roles="tester", **look)
         expect(part(tester, "Result")).to_contain_text("R13 fails the gate")
         expect(part(tester, "Result").get_by_role("button")).to_have_count(0)
-        expect(part(tester, "Failed conversations").get_by_role("button")).to_have_count(1)
+        expect(part(tester, "Failed conversations").get_by_role("button")).to_have_count(2)
         reading.close()
 
         prepare(callers_host, "quality/change")
