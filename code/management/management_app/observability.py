@@ -592,7 +592,9 @@ class Telemetry:
     ) -> None:
         """Record why a test failed; an error or code outside the closed shape is dropped."""
         allowed = DIAGNOSTICS.get(name)
-        if allowed is None or (mode is not None and mode not in TEST_MODES):
+        # A refused clock step belongs to no session, so it alone has no mode.
+        unscoped = name == "test.clock.refused"
+        if allowed is None or (mode is not None if unscoped else mode not in TEST_MODES):
             raise ValueError("unsafe_diagnostic")
         values = dict(numbers or {})
         if not values.keys() <= allowed or any(

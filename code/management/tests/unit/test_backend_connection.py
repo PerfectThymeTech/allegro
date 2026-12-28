@@ -207,7 +207,16 @@ def greeting_reply(conversation="conversation-1", text="Synthetic greeting"):
 
 
 def run_text_session(
-    handler, texts, *, validate=None, idle_seconds=None, opening=None, named=None, **client_options
+    handler,
+    texts,
+    *,
+    validate=None,
+    idle_seconds=None,
+    opening=None,
+    named=None,
+    clock=None,
+    skew=0,
+    **client_options,
 ):
     from management_app.adapters.backend_connection import TurnPermits
     from management_app.adapters.test_session_client import TestSessionClient
@@ -239,7 +248,7 @@ def run_text_session(
             return ActiveRevision("published-fixture", 7, "welcome", idle_seconds)
         return ActiveRevision("published-fixture", 7, "welcome")
 
-    clock = [permit.issued_at]
+    clock = clock or [permit.issued_at, 2.0]
     signer = SimpleNamespace(sign=lambda claims: "signed-" + claims.request_id)
     browser = Browser(texts)
     client = TestSessionClient(
@@ -248,8 +257,8 @@ def run_text_session(
         approved_hosts=frozenset({"runtime.fixture.example"}),
         credential=SimpleNamespace(get_token=tokens),
         utc_now=lambda: clock[0],
-        monotonic=lambda: 2.0,
-        max_clock_skew_seconds=0,
+        monotonic=lambda: clock[1],
+        max_clock_skew_seconds=skew,
         permits=TurnPermits(signer, lambda: clock[0]),
         active_revision=revision,
         http_transport=httpx.MockTransport(dispatch),
@@ -747,6 +756,24 @@ def test_lost_console_session_ends_the_text_session_before_any_request():
 
     assert not requests and tokens.await_count == 0
     assert browser.closed is not None and browser.closed[0] == 1008
+
+
+def test_small_clock_corrections_do_not_extend_a_text_session():
+    from datetime import datetime, timedelta
+
+    clock = [datetime.fromisoformat(permit_document()["issuedAt"]), 2.0]
+
+    async def handler(request):
+        # Each turn takes 150 s, and a correction takes 900 ms of it back from the system clock.
+        clock[:] = clock[0] + timedelta(seconds=149.1), clock[1] + 150
+        if clock[1] >= 602:
+            await asyncio.Event().wait()
+        return reply()
+
+    browser, requests, _ = run_text_session(handler, ["Question"] * 5, clock=clock, skew=1)
+
+    assert len(requests) == 4
+    assert browser.closed == (1008, "test_unavailable")
 
 
 def test_one_console_session_sends_one_correlation_id_to_the_runtime_and_shows_it_in_its_own_end():

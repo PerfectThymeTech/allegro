@@ -270,6 +270,7 @@ class TextRelay:
         permits: TurnPermits,
         active_revision: Callable[..., Awaitable[ActiveRevision]],
         utc_now: Callable[[], datetime],
+        monotonic: Callable[[], float],
         skew: float,
         transport: httpx.AsyncBaseTransport | None = None,
         telemetry: Telemetry | None = None,
@@ -278,7 +279,7 @@ class TextRelay:
     ) -> None:
         self._origin, self._audience, self._credential = origin, audience, credential
         self._permits, self._active_revision = permits, active_revision
-        self._utc_now, self._skew = utc_now, skew
+        self._utc_now, self._monotonic, self._skew = utc_now, monotonic, skew
         self._transport, self._telemetry = transport, telemetry
         # Only Console v2 asks for turn timing and is told the conversation's id.
         self._v2 = v2
@@ -294,7 +295,7 @@ class TextRelay:
         deadline: float,
         current: Callable[[], object],
     ) -> None:
-        now = utc(self._utc_now())
+        now, started = utc(self._utc_now()), self._monotonic()
         # The tested revision of the permit, or the live one.
         chosen = () if permit.revision is None else (permit.revision.id,)
         revision = await self._active_revision(*chosen)
@@ -485,7 +486,11 @@ class TextRelay:
         async def watch() -> None:
             while not ended.is_set():
                 current()
-                if utc(self._utc_now()) + timedelta(seconds=self._skew) >= expires:
+                # Small clock corrections can add up, so elapsed time ends the session too.
+                if (
+                    utc(self._utc_now()) + timedelta(seconds=self._skew) >= expires
+                    or self._monotonic() - started >= SESSION_SECONDS
+                ):
                     raise PermissionError("test_auth_expired")
                 try:
                     async with asyncio.timeout(0.9):

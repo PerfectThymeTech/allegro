@@ -32,6 +32,7 @@ from cryptography.hazmat.primitives.asymmetric import rsa
 from fastapi.testclient import TestClient
 from management_app.adapters.backend_connection import correlation_for
 from management_app.adapters.configuration_repository import graph_document
+from management_app.api.configuration import unique_object
 from management_app.live import build_live_management, reviewed_fingerprint
 from management_app.settings import Settings as ManagementSettings
 from starlette.websockets import WebSocketDisconnect
@@ -527,13 +528,23 @@ def steppable_clocks(monkeypatch: pytest.MonkeyPatch, apps: str) -> Callable[[in
 
 @contextmanager
 def ticket_issued(
-    monkeypatch: pytest.MonkeyPatch, apps: str
-) -> Iterator[tuple[Callable[[], Any], Callable[[int], None]]]:
-    """Both apps with a fresh text ticket: one function opens its connection, one steps the clocks."""
+    monkeypatch: pytest.MonkeyPatch, apps: str, *, issuing: int = 0
+) -> Iterator[tuple[Callable[[], Any], Callable[[int], None], str]]:
+    """Both apps with a fresh text ticket: opens its connection, steps the clocks, and its permit.
+
+    With `issuing`, the clocks step back by that many milliseconds while the ticket is issued.
+    """
     world = Journey(monkeypatch)
     world.publish(PUBLISHED_PROMPT)
     world.management.api.state.ready = True
     step_back = steppable_clocks(monkeypatch, apps)
+    if issuing:
+        # The body is parsed after the request's start was read and before the permit is built.
+        def parsed(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+            step_back(issuing)
+            return unique_object(pairs)
+
+        monkeypatch.setattr("management_app.api.test_sessions.unique_object", parsed)
     headers = bearer_headers()
     with TestClient(
         Hosts(world.runtime, world.management.api), base_url=MANAGEMENT_ORIGIN
@@ -560,7 +571,7 @@ def ticket_issued(
                 )
                 yield socket
 
-        yield session, step_back
+        yield session, step_back, ticket.json()["permit"]
 
 
 @pytest.mark.parametrize("moment", ["before", "during"])
@@ -569,7 +580,7 @@ def ticket_issued(
 def test_a_small_clock_step_keeps_the_test_session(
     monkeypatch: pytest.MonkeyPatch, apps: str, milliseconds: int, moment: str
 ) -> None:
-    with ticket_issued(monkeypatch, apps) as (session, step_back):
+    with ticket_issued(monkeypatch, apps) as (session, step_back, _):
         if moment == "before":
             step_back(milliseconds)
         with session() as socket:
@@ -585,10 +596,23 @@ def test_a_small_clock_step_keeps_the_test_session(
             assert receive_until(socket, "ended")[-1]["cleanupStatus"] == "complete"
 
 
+def test_a_clock_step_while_a_ticket_is_issued_keeps_it_valid(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    with ticket_issued(monkeypatch, "management", issuing=900) as (session, _, permit):
+        claims = jwt.decode(permit, options={"verify_signature": False})
+        issued, started = (
+            datetime.fromisoformat(claims[name]) for name in ("issuedAt", "admissionStartedAt")
+        )
+        assert issued >= started
+        with session() as socket:
+            receive_until(socket, "text.completed")
+
+
 def test_a_refused_connection_names_its_close_code_and_reason(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    with ticket_issued(monkeypatch, "management") as (session, step_back):
+    with ticket_issued(monkeypatch, "management") as (session, step_back, _):
         step_back(1500)
         refused = pytest.raises(AssertionError, match="closed with 1008 test_permission_denied")
         with refused, session():
