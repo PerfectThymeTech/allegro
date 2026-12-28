@@ -184,13 +184,14 @@ independent security and privacy reviews in
 [#273](https://github.com/PerfectThymeTech/allegro/issues/273) come first too.
 
 Where the result is required, only a draft that passed with exactly its current content can be
-published. The newest run that wasn't cancelled or stopped counts:
+published. The newest run on the draft counts. If it was cancelled or stopped, the draft is
+treated as not run, even if an earlier run passed.
 
 | Refused publish | What to do |
 | --- | --- |
 | Failed (`quality_failed`) | Correct the draft and run it again |
 | Changed after its run (`quality_outdated`) | Run it again, or undo the change |
-| No run yet, or only cancelled or stopped ones (`quality_not_run`) | Run the draft on **Quality** |
+| No run yet, or the newest run was cancelled or stopped (`quality_not_run`) | Run the draft on **Quality** |
 | Run or scoring not finished (`quality_pending`) | Wait for the result |
 | No judge that blocks a release (`quality_no_verdict`) | Turn on **Release gate** for a judge and run it again |
 | Part of the result is missing (`quality_damaged`) | Run it again |

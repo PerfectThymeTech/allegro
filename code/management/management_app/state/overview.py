@@ -218,8 +218,8 @@ def _failed_quality(found: dict[str, Any], *, drafts: bool) -> Check | None:
         return None
     live, draft, published = found[QUALITY], found.get(DRAFT), found[LIVE]
     nothing = published is not None and published.number is None
-    unread = (live is None and not nothing) or (
-        drafts and (draft is None or draft.quality == "unavailable")
+    unread = (live.state == "damaged" if live is not None else not nothing) or (
+        drafts and (draft is None or draft.quality in {"unavailable", "damaged"})
     )
     failed = FailedQuality(
         live.revision if live and live.state == "failed" else "",

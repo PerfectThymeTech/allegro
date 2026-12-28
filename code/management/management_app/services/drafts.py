@@ -229,6 +229,8 @@ class DraftService:
 
     async def _quality(self, gate: QualityGate, view: DraftView) -> QualityResult | None:
         """The result for exactly this content, or None if it can't be read now."""
+        if view.created is None:
+            return QualityResult()
         # What is published can be written in a newer format, so only the draft is compared.
         try:
             content = DraftCopies(self.access, self.repository).fingerprint(view)

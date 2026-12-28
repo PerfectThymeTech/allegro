@@ -191,53 +191,59 @@ def _quality() -> rx.Component:
     """The result of the Quality page for this draft, in the form of the approval's row."""
     quality = cast(Any, ReleaseCardState.quality)
     label = quality["label"].to(str)
-    return cast(
-        rx.Component,
-        rx.cond(
-            quality["state"] != "",
+    share = quality["share"].to(str)
+    shown = quality["state"] != ""
+    announcement = rx.el.div(
+        rx.cond(shown, "Quality: " + label + rx.cond(share != "", ", " + share, ""), ""),
+        role="status",
+        aria_live="polite",
+        class_name="allegro-sr-only",
+    )
+    row = rx.cond(
+        shown,
+        rx.el.div(
             rx.el.div(
-                rx.el.div(
-                    rx.el.span(icon("i-quality", size=14), color=var("fg-muted"), display="flex"),
-                    section_label("Quality"),
-                    display="flex",
-                    align_items="center",
-                    gap=var("sp-8"),
-                ),
-                rx.el.div(
-                    rx.match(
-                        quality["state"],
-                        ("passed", chip(label, variant="ok", icon="i-check")),
-                        ("failed", chip(label, variant="danger", icon="i-x")),
-                        ("going_on", chip(label, icon="i-clock")),
-                        ("scoring", chip(label, icon="i-clock")),
-                        ("none", chip(label, icon="i-minus")),
-                        chip(label, variant="warn", icon="i-warn"),
-                    ),
-                    rx.cond(quality["share"] != "", rx.el.span(quality["share"].to(str))),
-                    rx.link("Open Quality", href="/quality", underline="always"),
-                    display="flex",
-                    flex_wrap="wrap",
-                    align_items="center",
-                    gap=var("sp-8"),
-                    font_size=var("fs-13"),
-                ),
-                rx.cond(
-                    quality["text"] != "",
-                    rx.el.p(
-                        quality["text"].to(str),
-                        margin="0",
-                        font_size=var("fs-12"),
-                        color=var("fg-muted"),
-                    ),
-                ),
-                role="group",
-                aria_label="Quality",
-                display="grid",
-                grid_template_columns="minmax(0, 1fr)",
+                rx.el.span(icon("i-quality", size=14), color=var("fg-muted"), display="flex"),
+                section_label("Quality"),
+                display="flex",
+                align_items="center",
                 gap=var("sp-8"),
             ),
+            rx.el.div(
+                rx.match(
+                    quality["state"],
+                    ("passed", chip(label, variant="ok", icon="i-check")),
+                    ("failed", chip(label, variant="danger", icon="i-x")),
+                    ("going_on", chip(label, icon="i-clock")),
+                    ("scoring", chip(label, icon="i-clock")),
+                    ("none", chip(label, icon="i-minus")),
+                    chip(label, variant="warn", icon="i-warn"),
+                ),
+                rx.cond(share != "", rx.el.span(share)),
+                rx.link("Open Quality", href="/quality", underline="always"),
+                display="flex",
+                flex_wrap="wrap",
+                align_items="center",
+                gap=var("sp-8"),
+                font_size=var("fs-13"),
+            ),
+            rx.cond(
+                quality["text"] != "",
+                rx.el.p(
+                    quality["text"].to(str),
+                    margin="0",
+                    font_size=var("fs-12"),
+                    color=var("fg-muted"),
+                ),
+            ),
+            role="group",
+            aria_label="Quality",
+            display="grid",
+            grid_template_columns="minmax(0, 1fr)",
+            gap=var("sp-8"),
         ),
     )
+    return cast(rx.Component, rx.fragment(announcement, row))
 
 
 def _result() -> rx.Component:
