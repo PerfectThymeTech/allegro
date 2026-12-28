@@ -64,6 +64,11 @@ class RelayFrames:
         self._output_blocked = False
 
     @property
+    def capture_samples(self) -> int:
+        """How much sound the runtime takes now."""
+        return self._credit
+
+    @property
     def capture_bytes(self) -> int:
         return sum(self._input.values())
 

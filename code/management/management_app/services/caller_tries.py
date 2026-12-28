@@ -8,9 +8,15 @@ from datetime import datetime, timedelta
 from functools import partial
 from typing import Any, Final, Literal
 
+from management_app.adapters.caller_voice_client import (
+    CALLER_ACTOR,
+    CallerVoiceClient,
+    caller_text,
+)
 from management_app.adapters.judge_client import JudgeClient
 from management_app.models.evaluation import Caller, EvaluationRefused
 from management_app.models.evaluation_runs import (
+    CallerEnding,
     CallerRef,
     CallerTry,
     Counts,
@@ -30,6 +36,7 @@ from management_app.services.evaluation import Actor
 from management_app.services.evaluation_runs import EvaluationRuns
 from management_app.services.evaluation_talk import Ended, Talk, Talks, Waits
 from management_app.services.judging import ModelPlaces, until_stored
+from management_app.services.voice_conversation import VoiceCall
 
 SWEEP_SECONDS: Final = 60
 # Ending takes at most this long for stopping the work and again for storing the end.
@@ -81,9 +88,11 @@ class CallerTries:
         client: JudgeClient,
         model: ModelPlaces,
         read_revision: Callable[[str], Awaitable[dict[str, Any] | None]],
+        voice: CallerVoiceClient,
     ) -> None:
         self._runs, self._store, self._talks = runs, runs.store, talks
         self._client, self._model, self._read_revision = client, model, read_revision
+        self._voice = voice
         self._starting = asyncio.Lock()
         # The conversations that this instance holds, and all work that outlives a page.
         self._held: dict[int, _Held] = {}
@@ -179,7 +188,11 @@ class CallerTries:
             started_by_name=run.started_by_name,
             ended_at=run.ended_at,
             result=_result(run),
-            messages=await self._store.messages(run.number),
+            # The parts of a call are kept when they end, and shown by when they began.
+            messages=sorted(
+                await self._store.messages(run.number),
+                key=lambda said: (said.started_at or run.started_at, said.position),
+            ),
             answering=held.agents.names.get(held.talk.agent or "") if held else None,
         )
 
@@ -200,23 +213,23 @@ class CallerTries:
         return number
 
     async def _begin(self, actor: Actor, caller: Caller, caller_id: str, version: int) -> int:
-        place = self._runs.places.take()
-        if place is None:
-            raise EvaluationRefused("busy")
+        spoken = caller.channel == "voice"
+        places = self._take(2 if spoken else 1)
+        place = places[0]
         try:
-            run, agents = await self._stored_try(actor, place, caller_id, version)
+            run, agents = await self._stored_try(actor, place, caller_id, version, spoken)
         except BaseException as error:
-            self._give_back(place)
+            self._give_back(places)
             if isinstance(error, EvaluationRefused) and error.code == "conflict":
                 # Another instance was faster, so both people see its conversation.
                 if (number := await self._running(caller_id)) is not None:
                     return number
             raise
         time = timedelta(minutes=caller.limits.minutes)
-        permit = self._talks.permit(place, "simulated_caller")
+        permit = self._talks.permit(place, "simulated_caller", mode="speech" if spoken else "text")
         talk = Talk(permit, time=time, agent=agents.welcome)
         greeted = asyncio.get_running_loop().create_future()
-        task = self._spawn(self._hold(run, caller, talk, agents, greeted))
+        task = self._spawn(self._hold(run, caller, talk, agents, greeted, places))
         self._held[run.number] = _Held(task, greeted, talk, agents)
         task.add_done_callback(lambda _: self._held.pop(run.number, None))
         return run.number
@@ -232,8 +245,8 @@ class CallerTries:
             raise EvaluationRefused("conflict")
         content = await self._version(caller_id, version)
         # Old callers can have both channels.
-        if content.channel != "text":
-            raise EvaluationRefused("invalid", (("channel", "voice"),))
+        if content.channel == "both":
+            raise EvaluationRefused("invalid", (("channel", "both"),))
         return content
 
     async def _version(self, caller_id: str, version: int) -> Caller:
@@ -249,7 +262,7 @@ class CallerTries:
         return run.number if run is not None and run.ended_at is None else None
 
     async def _stored_try(
-        self, actor: Actor, place: str, caller_id: str, version: int
+        self, actor: Actor, place: str, caller_id: str, version: int, spoken: bool
     ) -> tuple[CallerTry, Agents]:
         revision = await self._runs.live_revision()
         agents = await read_agents(self._read_revision, revision.id)
@@ -258,6 +271,7 @@ class CallerTries:
             simulated_caller=CallerRef(id=caller_id, version=version),
             started_at=moment,
             caller=place,
+            channel="voice" if spoken else None,
         )
 
         def build(number: int) -> CallerTry:
@@ -276,8 +290,20 @@ class CallerTries:
 
         return await self._store.start_try(build, caller_id), agents
 
-    def _give_back(self, place: str) -> None:
-        self._runs.places.give_back(place)
+    def _take(self, count: int) -> list[str]:
+        """A call holds two conversations with the runtime, so it takes two places or none."""
+        places: list[str] = []
+        while len(places) < count:
+            place = self._runs.places.take()
+            if place is None:
+                self._give_back(places)
+                raise EvaluationRefused("busy")
+            places.append(place)
+        return places
+
+    def _give_back(self, places: list[str]) -> None:
+        for place in places:
+            self._runs.places.give_back(place)
         # An item of a dataset run may wait for it.
         self._runs.wake()
 
@@ -288,6 +314,7 @@ class CallerTries:
         talk: Talk,
         agents: Agents,
         greeted: asyncio.Future[None],
+        places: list[str],
     ) -> Literal["busy"] | None:
         """Hold the conversation and store how it ended; `busy` when the runtime was full."""
         full, stopped = False, False
@@ -301,17 +328,22 @@ class CallerTries:
                         greeted.set_result(None)
 
                 await self._settled(run)
-                ending = await converse(
-                    caller,
-                    talk,
-                    self._talks,
-                    ask=partial(
-                        ask_caller, self._client, partial(self._model.taken, trying=True), talk
-                    ),
-                    keep=self._keeper(run.number, talk, agents, stored),
-                    go_on=partial(self._go_on, run, talk),
-                    closing=agents.closing,
-                )
+                keep = self._keeper(run.number, talk, agents, stored)
+                go_on = partial(self._go_on, run, talk)
+                if caller.channel == "voice":
+                    ending = await self._call(run, caller, talk, agents, keep, go_on)
+                else:
+                    ending = await converse(
+                        caller,
+                        talk,
+                        self._talks,
+                        ask=partial(
+                            ask_caller, self._client, partial(self._model.taken, trying=True), talk
+                        ),
+                        keep=keep,
+                        go_on=go_on,
+                        closing=agents.closing,
+                    )
             outcome = {"state": "finished", "ending": ending}
         except Waits:
             full, outcome = True, {"state": "failed", "reason": "refused"}
@@ -327,7 +359,7 @@ class CallerTries:
                 raise error
             outcome = {"state": "failed", "reason": "interrupted"}
         finally:
-            self._give_back(talk.permit.actor_id)
+            self._give_back(places)
 
         def ended(moved: bool, current: CallerTry) -> CallerTry:
             moment = self._runs.clock()
@@ -341,6 +373,44 @@ class CallerTries:
         moved = stopped or await until_stored(partial(self._moved, run))
         await self._finish(run.number, partial(ended, moved))
         return "busy" if full else None
+
+    async def _call(
+        self,
+        run: CallerTry,
+        caller: Caller,
+        talk: Talk,
+        agents: Agents,
+        keep: Any,
+        go_on: Callable[[], Awaitable[None]],
+    ) -> CallerEnding:
+        """Hold a spoken conversation: the caller's side first, so a refusal greets nobody."""
+        await go_on()
+        text, described = caller_text(caller)
+        permit = self._talks.permit(
+            CALLER_ACTOR, "simulated_caller", mode="speech", described=described
+        )
+        async with self._voice.open(permit, text) as speaking:
+            async with self._voice.open(talk.permit) as answering:
+                talk.conversation, talk.opened_at = answering.session_id, self._runs.clock()
+                talk.deadline = asyncio.get_running_loop().time() + talk.time.total_seconds()
+                call = VoiceCall(
+                    caller,
+                    talk,
+                    speaking,
+                    answering,
+                    clock=self._runs.clock,
+                    keep=keep,
+                    go_on=go_on,
+                    watch=partial(self._not_ended, run.number),
+                    closing=agents.closing,
+                )
+                return await call.hold()
+
+    async def _not_ended(self, number: int) -> None:
+        """**End call** can come from another instance."""
+        found = await available(partial(self._store.caller_try, number))
+        if found is not None and found[0].ended_at is not None:
+            raise Ended("cancelled")
 
     async def _moved(self, run: CallerTry) -> bool:
         return (await self._runs.live_revision()).id != run.revision_id
@@ -356,9 +426,14 @@ class CallerTries:
         position = 0
 
         async def keep(
-            turn: int, speaker: Literal["caller", "agent"], agent: str | None, text: str
+            turn: int,
+            speaker: Literal["caller", "agent"],
+            agent: str | None,
+            text: str,
+            times: tuple[datetime, datetime] | None = None,
         ) -> None:
             nonlocal position
+            started_at, stopped_at = times or (None, None)
             message = Message(
                 run=number,
                 position=position,
@@ -366,7 +441,9 @@ class CallerTries:
                 speaker=speaker,
                 agent_name=None if agent is None else agents.names.get(agent, agent),
                 text=text,
-                at=self._runs.clock(),
+                at=started_at or self._runs.clock(),
+                started_at=started_at,
+                stopped_at=stopped_at,
             )
 
             def added(run: CallerTry) -> CallerTry:

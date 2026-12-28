@@ -34,6 +34,7 @@ from management_app.adapters.audit_repository import (
     DraftAuditRepository,
 )
 from management_app.adapters.backend_connection import TurnPermits
+from management_app.adapters.caller_voice_client import CallerVoiceClient
 from management_app.adapters.clip_store import ClipStore
 from management_app.adapters.configuration_repository import (
     ContainerPort,
@@ -1038,6 +1039,12 @@ async def compose_management(
                     client,
                     api.state.judging.places,
                     repository.read_revision,
+                    CallerVoiceClient(
+                        origin=urlsplit(request.tests.runtime_endpoint).netloc,
+                        audience=request.tests.runtime_audience,
+                        credential=resolved.tests.credential,
+                        permits=TurnPermits(signer, lambda: datetime.now(UTC)),
+                    ),
                 )
             if resolved.recordings is not None:
                 resolved.recordings.metrics = metrics

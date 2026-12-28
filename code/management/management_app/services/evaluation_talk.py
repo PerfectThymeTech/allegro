@@ -149,12 +149,18 @@ class Talks:
         caller: str,
         origin: Literal["quality_run", "simulated_caller"],
         revision: NamedRevision | None = None,
+        *,
+        mode: Literal["text", "speech"] = "text",
+        described: str | None = None,
     ) -> StartPermit:
         """The permit of one conversation; `TurnPermits` makes a fresh one for every turn.
 
-        Without a `revision` the conversation uses the live one.
+        Without a `revision` the conversation uses the live one. `described` is the hash of what
+        the runtime learns about a caller that it speaks for.
         """
         named: dict[str, Any] = {} if revision is None else {"revision": revision}
+        if described is not None:
+            named["callerSha256"] = described
         now = self._clock()
         return StartPermit(
             iss=self._issuer,
@@ -166,7 +172,7 @@ class Talks:
             admissionDeadlineUtc=now + timedelta(seconds=10),
             tenantId=self._tenant_id,
             actorId=caller,
-            mode="text",
+            mode=mode,
             managementSessionDigest=secrets.token_hex(32),
             requestId="evaluation-" + secrets.token_hex(8),
             nonce=secrets.token_hex(32),

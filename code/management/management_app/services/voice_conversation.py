@@ -1,0 +1,344 @@
+"""One spoken call of a simulated caller with the agents, from the greeting to its ending.
+
+Both sides are played against one clock in steps of 20 ms, so the kept times are the times at
+which each side could be heard. Like the written conversation it knows no page and no storage.
+"""
+
+import asyncio
+import sys
+from array import array
+from collections.abc import Awaitable, Callable, Coroutine, Set
+from dataclasses import dataclass, field
+from datetime import datetime, timedelta
+from typing import Any, Final, Literal, Protocol
+
+from management_app.adapters.backend_errors import BackendRefusal
+from management_app.adapters.caller_voice_client import Choice
+from management_app.models.evaluation import Caller
+from management_app.models.evaluation_runs import CallerEnding
+from management_app.services.evaluation_talk import Ended, Talk
+
+STEP_SECONDS: Final = 0.02
+# After a slow moment the call catches up by at most this much, and then goes on later.
+LATE_SECONDS: Final = 0.1
+# A part ends after this silence, or after the shorter one when another agent goes on.
+SILENCE_SECONDS: Final = 1.0
+HANDOVER_SECONDS: Final = 0.3
+# The caller decides again after this silence of both sides.
+QUIET_SECONDS: Final = 15
+LAST_WORDS_SECONDS: Final = 5
+PING_SECONDS: Final = 3
+WATCH_SECONDS: Final = 1
+LOUD: Final = 256
+# What one turn may tell the caller's side.
+HEARD_TEXTS: Final = 64
+HEARD_BYTES: Final = 48_000
+
+
+class Side(Protocol):
+    """One voice session, as `CallerVoiceClient` opens it."""
+
+    session_id: str
+    agent: str | None
+    choices: asyncio.Queue[Choice]
+
+    @property
+    def sound_left(self) -> bool: ...
+    async def read(self) -> str: ...
+    def play(self) -> tuple[list[tuple[str, str]], bytes, int | None]: ...
+    async def hear(self, pcm: bytes) -> None: ...
+    async def played(self, sequence: int) -> None: ...
+    async def send(self, kind: str, **fields: Any) -> None: ...
+
+
+@dataclass(slots=True)
+class Part:
+    """What one side said without a longer pause; the times are seconds of the loop."""
+
+    speaker: Literal["caller", "agent"]
+    agent: str | None
+    turn: int
+    started: float
+    stopped: float
+    words: list[str] = field(repr=False)
+
+    @property
+    def text(self) -> str:
+        return "".join(self.words).strip()
+
+
+class KeepPart(Protocol):
+    def __call__(
+        self,
+        turn: int,
+        speaker: Literal["caller", "agent"],
+        agent: str | None,
+        text: str,
+        times: tuple[datetime, datetime],
+    ) -> Awaitable[None]: ...
+
+
+def _loud(pcm: bytes) -> bool:
+    samples = array("h", pcm)
+    if sys.byteorder == "big":
+        samples.byteswap()
+    return max(samples) >= LOUD or min(samples) <= -LOUD
+
+
+class Speaker:
+    """Cuts what one side says into parts."""
+
+    def __init__(self, speaker: Literal["caller", "agent"], agent: str | None, now: float) -> None:
+        self.speaker, self.agent = speaker, agent
+        self.part: Part | None = None
+        # When this side was heard last.
+        self.stopped = now
+        self._following: str | None = None
+        self._waiting: list[str] = []
+        self._waiting_since = now
+
+    def step(self, now: float, turn: int, found: list[tuple[str, str]], pcm: bytes) -> Part | None:
+        """Take 20 ms; the part that is complete now, if any."""
+        for kind, value in found:
+            if kind == "agent":
+                if self.part is None:
+                    self.agent = value
+                else:
+                    self._following = value
+            elif self.part is not None and self._following is None:
+                self.part.words.append(value)
+            else:
+                if not self._waiting:
+                    self._waiting_since = now
+                self._waiting.append(value)
+        loud, done = _loud(pcm), None
+        quiet = now - self.stopped + STEP_SECONDS / 2
+        if self.part is not None and not loud and quiet >= SILENCE_SECONDS:
+            # The next agent spoke without a pause, so its words belong to this part.
+            self.part.words += self._waiting
+            self._waiting = []
+            done = self._close()
+        elif self.part is not None and loud and self._following and quiet >= HANDOVER_SECONDS:
+            done = self._close()
+        if loud:
+            if self.part is None:
+                fresh = done is not None or now - self._waiting_since <= SILENCE_SECONDS
+                words = self._waiting if fresh else []
+                self.part = Part(self.speaker, self.agent, turn, now, now, words)
+                self._waiting = []
+            self.part.stopped = self.stopped = now + STEP_SECONDS
+        return done
+
+    def _close(self) -> Part | None:
+        done, self.part = self.part, None
+        self.agent, self._following = self._following or self.agent, None
+        return done
+
+
+class VoiceCall:
+    """A call whose two sides are open."""
+
+    def __init__(
+        self,
+        caller: Caller,
+        talk: Talk,
+        speaking: Side,
+        answering: Side,
+        *,
+        clock: Callable[[], datetime],
+        keep: KeepPart,
+        go_on: Callable[[], Awaitable[None]],
+        watch: Callable[[], Awaitable[None]],
+        closing: Set[str],
+    ) -> None:
+        self._limit, self._talk = caller.limits.turns, talk
+        self._speaking, self._answering = speaking, answering
+        self._keep, self._go_on, self._watch, self._closing = keep, go_on, watch, closing
+        self._start, self._began = asyncio.get_running_loop().time(), clock()
+        self._caller = Speaker("caller", None, self._start)
+        self._agent = Speaker("agent", answering.agent or talk.agent, self._start)
+        self._over: asyncio.Future[CallerEnding] = asyncio.get_running_loop().create_future()
+        self._parts: asyncio.Queue[Part] = asyncio.Queue()
+        self._ready, self._spoken = asyncio.Event(), asyncio.Event()
+        self._turn = 0
+        # The caller decided to speak, and its sound hasn't started.
+        self._expected = False
+        # What the caller heard since it was asked last, and until when.
+        self._heard: list[str] = []
+        self._heard_until = self._asked_until = self._asked_at = self._start
+
+    async def hold(self) -> CallerEnding:
+        """Until the first ending; nothing goes on after it."""
+        works: tuple[Coroutine[Any, Any, None], ...] = (
+            self._play(),
+            self._store(),
+            self._decide(),
+            self._listen_to_caller(),
+            self._listen_to_agents(),
+            self._every(PING_SECONDS, self._ping),
+            self._every(WATCH_SECONDS, self._watch),
+        )
+        tasks = [asyncio.create_task(self._guarded(work)) for work in works]
+        try:
+            return await self._over
+        finally:
+            for task in tasks:
+                task.cancel()
+            await asyncio.gather(*tasks, return_exceptions=True)
+
+    async def _guarded(self, work: Coroutine[Any, Any, None]) -> None:
+        try:
+            await work
+        except Exception as error:
+            # The text of an error can hold content, so only the kind of ending goes on.
+            ended = error if isinstance(error, Ended) else Ended("failed", "conversation_broke")
+            if not self._over.done():
+                self._over.set_exception(ended)
+
+    async def _finish(self, ending: CallerEnding) -> None:
+        """A natural ending, once everything that was said is stored."""
+        await self._parts.join()
+        if not self._over.done():
+            self._over.set_result(ending)
+
+    @staticmethod
+    async def _every(seconds: float, work: Callable[[], Awaitable[None]]) -> None:
+        while True:
+            await asyncio.sleep(seconds)
+            await work()
+
+    async def _ping(self) -> None:
+        for side in (self._speaking, self._answering):
+            await side.send("ping", nonce="call")
+
+    async def _listen_to_caller(self) -> None:
+        try:
+            code = await self._speaking.read()
+        except BackendRefusal as refusal:
+            failed = refusal.reason == "caller_failed"
+            raise Ended("failed", "caller_failed" if failed else "conversation_broke") from None
+        raise Ended("failed", "time_limit" if code == "time_limit" else "conversation_broke")
+
+    async def _listen_to_agents(self) -> None:
+        code = await self._answering.read()
+        if code not in {"inactivity", "ended_by_server"}:
+            raise Ended("failed", "time_limit" if code == "time_limit" else "conversation_broke")
+        # The runtime said goodbye itself. What nobody heard isn't kept.
+        part = self._agent.part
+        if part is not None and not self._answering.sound_left:
+            part.agent = next(iter(self._closing), part.agent)
+            self._agent.part = None
+            self._parts.put_nowait(part)
+        await self._finish("ended_by_agents")
+
+    async def _play(self) -> None:
+        loop = asyncio.get_running_loop()
+        due = self._start
+        while True:
+            now = loop.time()
+            if now < due:
+                await asyncio.sleep(due - now)
+            else:
+                due = max(due, now - LATE_SECONDS)
+            if self._talk.left <= 0:
+                raise Ended("failed", "time_limit")
+            if await self._step(due):
+                await self._finish("ended_by_agents")
+                return
+            due += STEP_SECONDS
+
+    async def _step(self, now: float) -> bool:
+        """Play 20 ms of both sides; True when an agent said goodbye to its end."""
+        words, voice, voice_played = self._speaking.play()
+        answer, sound, sound_played = self._answering.play()
+        await self._answering.hear(voice)
+        if voice_played is not None:
+            await self._speaking.played(voice_played)
+        if sound_played is not None:
+            await self._answering.played(sound_played)
+
+        turn = self._turn + self._expected
+        if part := self._caller.step(now, turn, words, voice):
+            self._parts.put_nowait(part)
+            self._spoken.set()
+        if self._expected and self._caller.part is not None:
+            self._turn, self._expected = turn, False
+        part = self._agent.step(now, self._turn, answer, sound)
+        self._talk.agent = self._agent.agent
+        if part is not None:
+            self._parts.put_nowait(part)
+            self._heard_until = part.stopped
+            if part.text:
+                self._heard.append(part.text)
+            if part.agent in self._closing:
+                return True
+        if self._caller_is_next(now):
+            self._ready.set()
+        return False
+
+    def _caller_is_next(self, now: float) -> bool:
+        if self._caller.part or self._agent.part or self._speaking.sound_left:
+            return False
+        quiet_since = max(self._caller.stopped, self._agent.stopped, self._asked_at)
+        if now - quiet_since >= QUIET_SECONDS:
+            return True
+        answered = self._heard_until > max(self._caller.stopped, self._asked_until)
+        return answered and not self._expected
+
+    async def _decide(self) -> None:
+        number = 0
+        while True:
+            self._ready.clear()
+            await self._ready.wait()
+            await self._go_on()
+            number += 1
+            self._spoken.clear()
+            choice = await self._ask(number)
+            if choice.next == "wait":
+                continue
+            if choice.next != "go_on":
+                self._expected = True
+                await self._last_words()
+                await self._finish(choice.next)
+                return
+            # The caller was asked once more, so a goal that it just reached wins over the limit.
+            if self._turn >= self._limit:
+                await self._finish("turn_limit")
+                return
+            self._expected = True
+
+    async def _ask(self, number: int) -> Choice:
+        heard: list[str] = []
+        size = 0
+        for text in reversed(self._heard[-HEARD_TEXTS:]):
+            size += len(text.encode("utf-8"))
+            if size > HEARD_BYTES:
+                break
+            heard.insert(0, text)
+        self._heard, self._asked_until = [], self._heard_until
+        await self._speaking.send("turn", id=number, heard=heard, interrupting=False)
+        choice = await self._speaking.choices.get()
+        self._asked_at = asyncio.get_running_loop().time()
+        self._ready.clear()
+        return choice
+
+    async def _last_words(self) -> None:
+        """Until the caller said them, or didn't begin to."""
+        loop = asyncio.get_running_loop()
+        begin_by = loop.time() + LAST_WORDS_SECONDS
+        while not self._spoken.is_set():
+            if self._expected and not self._speaking.sound_left and loop.time() > begin_by:
+                return
+            await asyncio.sleep(STEP_SECONDS)
+
+    async def _store(self) -> None:
+        """Beside the clock, so that slow storage doesn't delay the sound."""
+        while True:
+            part = await self._parts.get()
+            if part.text:
+                times = (self._at(part.started), self._at(part.stopped))
+                await self._keep(part.turn, part.speaker, part.agent, part.text, times)
+            self._parts.task_done()
+
+    def _at(self, moment: float) -> datetime:
+        return self._began + timedelta(seconds=moment - self._start)

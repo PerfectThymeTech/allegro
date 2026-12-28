@@ -281,6 +281,8 @@ class TryItem(Stored):
     ended_at: AwareDatetime | None = None
     caller: str
     conversation_id: str | None = None
+    # Left out for a written conversation, so that those stored before keep their form.
+    channel: Literal["voice"] | None = Field(default=None, exclude_if=lambda value: value is None)
 
 
 class CallerTry(Stored):
@@ -347,6 +349,19 @@ class Message(Stored):
     agent_name: str | None = None
     text: str = Field(repr=False)
     at: AwareDatetime
+    # When this side started and stopped to speak; only in a call.
+    started_at: AwareDatetime | None = Field(default=None, exclude_if=lambda value: value is None)
+    stopped_at: AwareDatetime | None = Field(default=None, exclude_if=lambda value: value is None)
+
+    @model_validator(mode="after")
+    def check_times(self) -> Self:
+        if self.started_at is None and self.stopped_at is None:
+            return self
+        if self.started_at is None or self.stopped_at is None:
+            raise ValueError("invalid_times")
+        if self.at != self.started_at or self.stopped_at <= self.started_at:
+            raise ValueError("invalid_times")
+        return self
 
 
 class CallerTurn(ConfigurationModel):
