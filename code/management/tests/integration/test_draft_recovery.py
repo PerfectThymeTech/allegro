@@ -35,6 +35,7 @@ from management_app.adapters.draft_repository import (
 from management_app.composition import compose_synthetic_drafts
 from management_app.observability import DRAFT_PASS_REASONS, DRAFT_REQUEST_REASONS, draft_alert
 from management_app.security import DraftAccess, DraftScope
+from management_app.services.configuration_publication import ConfigurationRejected
 from management_app.services.draft_recovery import RecoveryParameters
 from management_app.services.drafts import DraftService
 from tests.conftest import ManualClock
@@ -94,6 +95,26 @@ async def save(repo, scope, env, n=0):
     operation = f"{env.now.date()}-{uuid4().hex}"
     await repo.commit(view, graph, operation, "draft.save")
     return operation
+
+
+def test_a_reviewed_publish_without_a_quality_decision_writes_nothing(recovery_store, monkeypatch):
+    repo, env, scopes = recovery_store
+    monkeypatch.setattr(repo.writer, "quality_required", True)
+
+    async def scenario():
+        await save(repo, scopes[0], env)
+        view = await repo.load(scopes[0])
+        view = replace(view, version=repo.review_version(view, int(env.clock())))
+        operation = f"{env.now.date()}-{uuid4().hex}"
+        before = copy.deepcopy(repo.writer.container.items)
+
+        with pytest.raises(ConfigurationRejected) as rejected:
+            await repo.publish(view, operation, recheck=lambda _: None)
+
+        assert [issue["code"] for issue in rejected.value.issues] == ["quality_needs_draft"]
+        assert repo.writer.container.items == before
+
+    asyncio.run(scenario())
 
 
 def record_reads(container, monkeypatch):
