@@ -706,14 +706,16 @@ verify accessibility against WCAG 2.2 AA and measure representative read and
 count latency against the proposed 300 ms p95 target. Separate environment
 authorization is required; this change grants no live access or rollout.
 
-The live console can store drafts since #481. These points are still open before the first environment sets
-`CALLER_DRAFT_STORAGE`. The [full comparison](../specs/481-live-console-drafts/research.md#open-points-of-298)
-says what is settled.
+The live console can [store drafts](architecture.md#drafts-in-the-live-console) since #481. The
+[full comparison](../specs/481-live-console-drafts/research.md#open-points-of-298) separates what is
+implemented from the independent decisions due before first activation or any affected live operation,
+whichever comes first, and the checks due before exposure.
 
 | Due | What to decide or measure |
 | --- | --- |
 | Security review | A removed role counts until the sign-in ends. The runtime gets a frozen copy of the draft for a test |
 | Privacy review | Drafts stay for 30 days after the last change and up to 7 more in backups. Every editor reads colleagues' drafts, with the name |
+| Security and privacy reviews (#166) | Record independent decisions against the exact revision for the release note (kept with the revision and readable by every editor) and for publishing from the card |
 | Platform review | Cost and capacity. The recovery logs fixed codes, but no alert uses them |
 | First environment | Reads and counts against the 300 ms p95 target, and accessibility against WCAG 2.2 AA |
 | Maintainer | The approval of the exact release and environment |

@@ -80,9 +80,11 @@ One value, `app_environment.data_store.drafts_enabled`, adds the console's setti
 `CALLER_DRAFT_STORAGE`. It is `false` by default, and no environment sets it. Drafts use the
 `configuration` container and the access that the console already has.
 
-**Before switching on**, the independent security, privacy and platform reviews must be recorded in
-[#298](https://github.com/PerfectThymeTech/allegro/issues/298). The environment also needs the v2
-console with tests, and one replica of it.
+**Before first activation or any affected live operation, whichever comes first**, record the
+independent security, privacy and platform decisions against the exact revision in
+[#298](https://github.com/PerfectThymeTech/allegro/issues/298). These include independent security
+and privacy decisions on the release note and publishing from the card. The environment also needs
+the v2 console with tests, and one replica of it.
 
 1. Set the value to `true` in the environment file and calculate the new reviewed fingerprint
    (see [Draft storage](../configuration-guide.md#draft-storage)).

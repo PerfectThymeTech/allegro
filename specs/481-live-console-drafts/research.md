@@ -42,7 +42,7 @@ draft that it shows. #298 asked for this first.
 | Identity and roles | Settled in the design: the roles of the sign-in, no new privilege, testers get no draft, and the runtime gets only the copy of a test. A removed role counts until the sign-in ends (Q4), which doesn't matter for one person. **Security review due** |
 | Lifetime, deletion, backups | Settled: 30 days after the last change the item is deleted with its stamps and name. Backups keep it for up to 7 days. **Privacy review due** |
 | Every editor reads colleagues' drafts, with the name (#154) | Decided as in the test host (Q1). There is no colleague while one person uses it. **Privacy review due** |
-| Release note, publishing from the card (#166) | Settled: works on both partitions, and #416 is fixed |
+| Release note, publishing from the card (#166) | Implemented on both partitions, and #416 is fixed. **Independent security and privacy decisions on both are due against the exact revision before first activation or any affected live operation, whichever comes first** |
 | Tests of a draft with frozen copies (#347) | Settled: the runtime reads only the copy named in the permit. It ends after 900 seconds, or a day for a run. Part of the security review |
 | Approval by a second person (#355) | Doesn't matter: it is off, and the console refuses to start with it |
 | Notifications (#146) | Settled: publishing a draft notifies as a direct publish, where notifications are on |
