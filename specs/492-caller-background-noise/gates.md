@@ -1,13 +1,13 @@
 ---
 feature: 492-caller-background-noise
 issue: 492
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 1
 plan: done
 tasks: done
-analyze: in-progress
-analyze_passes: 1
+analyze: passed
+analyze_passes: 2
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -50,3 +50,5 @@ as a person's answer or approval.
 - 2026-12-28 — tasks created or updated
 - 2026-12-28 — analyze pass 1 at commit:fd7b0e6afc6776bf9e29742b29d96217cfa241c8: inventory F1 (LOW): the test for the ending by silence uses a stand-in with a scripted ending, so no planned check shows that the runtime ignores noise. The other two places that renew the runtime's clock were read: the caller's own line renews by a timer and never gets the noise, and Allegro's line only while Allegro is busy
 - 2026-12-28 — agent decision Q4 (F1, LOW): T001 and the quickstart also run the existing runtime test that only written words of the caller restart the clock — it proves what the stand-in can't, without new code
+- 2026-12-28 — analyze pass 2 at commit:19b7c7428c916db7905a21fa94b74415166b4105: fresh full pass, inventory empty; F1 stays fixed
+- 2026-12-28 — analyze passed after 2 pass(es); waiting for approval
