@@ -1,7 +1,7 @@
 ---
 feature: 521-play-delete-recording
 issue: 521
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 1
 plan: done
@@ -64,3 +64,4 @@ as a person's answer or approval.
 - 2026-12-28 — agent decision Q10 (F6, LOW): the plan says that the addresses are missing only without storage for recordings — with storage and the choice off, existing recordings must still play
 - 2026-12-28 — plan sentence corrected; the three tasks still match and stay unchanged
 - 2026-12-28 — analyze passed after 3 pass(es); waiting for approval
+- 2026-12-28 — approval question Q11 posted for the design at e96bbf4
