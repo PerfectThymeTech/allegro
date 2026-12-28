@@ -11,6 +11,9 @@ permission to use it. The [architecture](../architecture.md#evaluation-storage) 
 
 ## Verify the boundary
 
+These checks describe storage with the switch off. [Switch it on](#switch-it-on)
+lists the only additions allowed with `"enabled": true`.
+
 Follow the [offline checks and proof matrix](../../specs/281-evaluation-storage/quickstart.md)
 with mocked providers. Expect exactly [seven additions](../../specs/281-evaluation-storage/data-model.md)
 on first introduction: one account, its Blob service, one private Blob
@@ -29,6 +32,9 @@ Cosmos account, not its five application containers' role assignments.
 Neither an empty resource nor a private endpoint proves isolation.
 
 ## Before any operation
+
+This allowlist describes storage with the switch off. [Switch it on](#switch-it-on)
+lists the only additions allowed with `"enabled": true`; isolation and approval still apply.
 
 @marvinbuss coordinates any later deployment through the existing
 [protected main-only process](terraform-delivery.md#protection). No live
@@ -79,8 +85,10 @@ The runtime gets nothing. Use made-up data only.
    `int.tfvars.json`. With the old fingerprint, the console doesn't start. The same change adapts the
    tests that expect this file without the value: `test_application_settings_contract.py`,
    `test_validate_environment.py` and two runs in `evaluation.tftest.hcl`.
-2. Run the plan as in [Terraform delivery](terraform-delivery.md). With the storage in place, it shows 4 to
-   create, 3 to change and 0 to destroy. Stop if a container would be replaced.
+2. Have the plan independently reviewed as in [Terraform delivery](terraform-delivery.md). With the
+   storage in place, verify four grants for the console, each scoped to one container as listed above,
+   the console setting and expiry on the two listed containers, and no change to the runtime. Expect
+   4 to create, 3 to change and 0 to destroy. Stop on any other change or replacement.
 3. After the apply, create a dataset, a judge and a simulated caller, run them and open **Quality**.
    New access can take some minutes. If a page reports an error at first, wait and try again.
 
