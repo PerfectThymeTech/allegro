@@ -13,28 +13,29 @@ from management_app.components.states import inline_notice
 from management_app.theme import var
 
 LEAVE_CODE = """
-function AllegroEvaluationLeave({dirty, onLeave}) {
+function AllegroEvaluationLeave({dirty, pending, onLeave}) {
     const blocker = useBlocker(({currentLocation, nextLocation}) =>
-        dirty && currentLocation.pathname !== nextLocation.pathname);
+        (dirty || pending) && currentLocation.pathname !== nextLocation.pathname);
     useEffect(() => {
         if (blocker.state !== "blocked") return;
-        if (window.confirm("Discard your unsaved changes?")) {
+        if (!dirty || window.confirm("Discard your unsaved changes?")) {
             onLeave();
             blocker.proceed();
         } else {
             blocker.reset();
         }
-    }, [blocker]);
+    }, [blocker, dirty, onLeave]);
     return null;
 }
 """
 
 
 class LeaveQuestion(rx.Component):
-    """Asks before another console page replaces this one with unsaved changes."""
+    """Ask before discarding edits, and clear unopened content silently on departure."""
 
     tag = "AllegroEvaluationLeave"
     dirty: rx.Var[bool]
+    pending: rx.Var[bool]
     on_leave: rx.EventHandler
 
     def add_imports(self) -> ImportDict:

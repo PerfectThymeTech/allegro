@@ -116,6 +116,38 @@ def test_an_editor_makes_a_caller_from_a_test_with_the_keyboard(browser: Browser
         expect(notice).to_have_count(0)
 
 
+def test_leaving_callers_after_a_failed_load_discards_the_waiting_caller(browser: Browser, host):
+    fixture_call(host, "/_test/judges/gates")
+    fixture_call(host, "/_test/written/hold")
+    context, page = signed_in(browser, host, user="writer-light", target="/test")
+    try:
+        make = page.get_by_role("button", name="Make simulated caller")
+        say(page, "I need to block a lost card.")
+        expect(make).to_have_attribute("aria-disabled", "false")
+        make.click()
+        expect(
+            page.get_by_role("group", name="Session actions").get_by_role("status")
+        ).to_contain_text("Opening the form ends this test")
+        fixture_call(host, "/_test/judges/fail")
+        fixture_call(host, "/_test/written/send")
+        expect(page).to_have_url(FORM)
+        expect(
+            page.get_by_text("The simulated callers can't be read right now. Try again.")
+        ).to_be_visible()
+        page.get_by_test_id("nav-studio").click()
+        expect(page).to_have_url(host["ui"] + "/studio")
+
+        fixture_call(host, "/_test/judges/work")
+        page.go_back()
+        expect(page).to_have_url(FORM)
+        expect(page.get_by_role("textbox", name="Name", exact=True)).to_have_value("")
+        expect(page.get_by_role("group", name=re.compile("A model wrote this"))).to_have_count(0)
+    finally:
+        fixture_call(host, "/_test/judges/work")
+        fixture_call(host, "/_test/written/send")
+        context.close()
+
+
 def test_the_button_needs_the_editor_role_and_the_evaluation_setting(browser: Browser, host):
     fixture_call(host, "/_test/judges/gates")
     context, page = signed_in(browser, host, user="writer-light", target="/test")

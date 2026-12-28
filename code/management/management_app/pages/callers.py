@@ -236,7 +236,11 @@ def callers_content() -> rx.Component:
                 cast(rx.Var[int], CallersState.message_id), cast(rx.Var[str], CallersState.message)
             ),
             ConfigurationLeaveGuard.create(dirty=CallersState.dirty),
-            LeaveQuestion.create(dirty=CallersState.dirty, on_leave=cast(Any, CallersState.leave)),
+            LeaveQuestion.create(
+                dirty=CallersState.dirty,
+                pending=CallersState.waiting_for_form,
+                on_leave=cast(Any, CallersState.leave),
+            ),
             CountProbe.create(page="", title_stem="", key=CallersState.count),
             width="100%",
         ),

@@ -115,6 +115,19 @@ def test_the_text_waits_while_the_callers_cant_be_read(library):  # noqa: F811
     assert page.written and page.draft["name"] == MODEL_WROTE["name"]
 
 
+def test_leaving_after_a_failed_load_discards_the_waiting_caller(library):  # noqa: F811
+    page = library.page(EDITOR)
+    hand_over(page)
+    library.control.failing = True
+    library.visit(page, NEW)
+    assert page.status == "failed" and not page.dirty
+
+    page.leave()
+    library.control.failing = False
+    library.visit(page, NEW)
+    assert page.status == "ready" and page.draft["name"] == "" and not page.written
+
+
 @pytest.mark.parametrize("opened", [False, True])
 @pytest.mark.parametrize("who", ["another", "tester"])
 def test_nobody_else_sees_the_text(library, who, opened):  # noqa: F811

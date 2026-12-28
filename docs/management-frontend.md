@@ -497,7 +497,8 @@ An editor changes every value on one form:
 
 **Make simulated caller** in Test Lab opens the form for a new caller already filled. A notice above
 the fields says that a model wrote the text and gets the focus. From then on the form works like one
-that was typed.
+that was typed. If the page can't load the form, **Try again** keeps the generated text on that visit
+only. Leaving the page discards it.
 
 A field with a problem says so, and **Save** waits until everything is right. The server checks the
 same rules. Each save stores the next version, and earlier versions stay as they were. When someone

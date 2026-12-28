@@ -150,6 +150,10 @@ class CallersState(rx.State):
         return self.draft != self.saved
 
     @rx.var
+    def waiting_for_form(self) -> bool:
+        return bool(self._written)
+
+    @rx.var
     def problems(self) -> dict[str, str]:
         """What is wrong with each field. Saving needs none."""
         if not self.draft:
@@ -460,7 +464,8 @@ class CallersState(rx.State):
 
     @rx.event
     def leave(self) -> None:
-        """The editor agreed to lose the changes by opening another page."""
+        """Forget unopened text and any changes the editor agreed to discard."""
+        self._written, self._writer = {}, ""
         self._show(deepcopy(self.saved))
 
     @rx.event
