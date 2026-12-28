@@ -86,7 +86,7 @@ exclusive writers and no incident or operational hold. The tag check and push ar
 1. Save the working management image reference and digest, serving revision, configuration
    revision, selector (including omission), settings, review reference and fingerprint
    together. Verify the candidate digest against the published source revision. One
-   management image must contain both exports and serve only the selected frontend
+   management image must contain all three exports and serve only the selected frontend
    and matching server routes. Leave the runtime image and access grants unchanged.
 2. For a separate `int` change, set `app_environment.application.management_shell` to
    `v2` and supply the complete [shell_v2 group](../environments.md#console-v2-display-settings).
