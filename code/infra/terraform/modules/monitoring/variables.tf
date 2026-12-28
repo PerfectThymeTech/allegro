@@ -62,7 +62,7 @@ variable "alerts" {
 }
 
 variable "records_enabled" {
-  description = "Opt into the conversation metadata drop alert, independent of test audio."
+  description = "Create the conversation metadata drop alert, together with the storage and independent of test audio."
   type        = bool
   default     = false
   nullable    = false

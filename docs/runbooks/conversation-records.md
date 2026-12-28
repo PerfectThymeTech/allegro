@@ -5,74 +5,95 @@ The runtime on-call supports the [record writer](../architecture.md#conversation
 `alerts.owner` owns sustained drop incidents. Keep callers running even if recording fails.
 These records are operational metadata, not an audit or a source for replay.
 
-## Inactive increment: hold before deployment
+## The two values
 
-Conversation **metadata** defaults off. All reviewed environments, including `int`, must
-stay off. This is independent of `CALLER_TEST_RECORDING_ENABLED` (test voice audio).
-An absent switch is off. A malformed switch or invalid record TTL rejects the metadata
-configuration as a unit, emits only `record_settings_invalid` for that setting error, and
-keeps callers on the disabled path with the default record TTLs. Errors in required
-runtime settings still refuse startup. Check the deployed values against the reviewed
-inputs; a fallback is not an acceptable deployment.
+Both are under `app_environment` in the environment file. Only `int` may set them, with made-up data; the
+checks refuse either one in every other environment. Neither controls test voice audio.
 
-With metadata off, a fresh plan has no records container or composite index, `textOrder`
-procedure, records role or assignment, or `alert-record-drops`. No record writer, projection,
-record-specific telemetry or durable model summary runs. Ordinary admission and text saves
-continue; prior order markers survive. Before merge the maintainer must reconcile each
-environment's actual resources, access, cost and running configuration with reviewed inputs
-through an authorized process. Offline mocks do not establish deployed state. Stop on drift,
-unknown ownership, any new effect or a destructive plan.
+| `data_store.records_storage_enabled` | `application.records_enabled` | Storage, access and alert | Runtime |
+| --- | --- | --- | --- |
+| missing or `false` | missing or `false` | none | doesn't record |
+| `true` | missing or `false` | exist | doesn't record, and answers 503 for records |
+| `true` | `true` | exist | records |
+| missing or `false` | `true` | refused | refused |
 
-**Do not enable this increment.** T065 and all existing checks remain mandatory until
-[the separate enforcement work](https://github.com/PerfectThymeTech/allegro/issues/287)
-is in place. Require current evidence on the exact revision for Windows and Linux:
-25 matched pairs per platform, all five modes, caller parity and exact losses, reported
-dispersion and median paired p95 increases at most 3 ms/turn and 0.1 ms/frame in each mode
-([amended 2026-12-21](../../specs/118-conversation-records/research.md#r9-turn-latency-budget-of-3-ms)).
-Missing, failed, skipped or stale results do not qualify. Before first activation, also meet
-both budgets with production-representative evidence (deployed managed services, two replicas,
-the SC-003 workload); CI test doubles cannot provide it. Complete independent domain reviews
-before any affected live operation or activation, whichever comes first. Require separate
-authorization for each operation, trial and target environment/audience.
+**The storage can't be taken back with a value.** Container, index, `textOrder`, the runtime's role with its
+assignment and `alert-record-drops` are protected, so a plan that would delete them fails.
 
-## Deploy and enable
+## Before real callers
 
-These are prerequisites for a future authorized deployment, not an instruction to apply.
-The current configuration selects the runtime and its dependencies together. Do not use a
-single enable plan to bypass provisioning, readiness or rollback prerequisites. The trusted
-deployment path must first support staging dependencies and disabling the runtime without
-changing managed resources.
+These are due before other people or real callers use an environment with records, and stay open in
+[#287](https://github.com/PerfectThymeTech/allegro/issues/287). Until then, use only made-up data.
 
-1. Review the environment plan, [data boundary](../security.md#conversation-records-and-model-last-calls),
-   retention, backup tier, [capacity evidence](../capacity.md) and action group. Provision
-   infrastructure first. Confirm the runtime database has `conversation-records`, partition
-   `/id`, TTL enabled (default `-1`), and the descending `startedAt`, `id` composite index.
-   Wait for indexing, private DNS and role propagation. Verify the `Conversation Records Runtime`
-   assignment is scoped to this container and only the runtime identity. Check for inherited
-   grants. Do not add a shared key, management grant or public endpoint.
-2. Deploy the [history projection](text-history.md#who-can-read-it) first, then the runtime
-   with recording off. Drain older strict readers before enabling writes. Keep compatible
-   readers on rollback: old builds reject extended history and authority documents. Never
-   delete history or reset admission to downgrade. Verify readiness and caller behavior. Use the existing
-   `CALLER_COSMOS_ENDPOINT` and `CALLER_COSMOS_DATABASE`. Set the following inputs under
-   `app_environment.application` through the reviewed environment deployment:
+- Another person reviews privacy and security.
+- The latency comparison passes on the exact revision. On Windows and Linux: 25 matched pairs per platform, all
+  five modes, caller parity and exact losses, reported dispersion and median paired p95 increases of at most
+  3 ms/turn and 0.1 ms/frame in each mode
+  ([amended 2026-12-21](../../specs/118-conversation-records/research.md#r9-turn-latency-budget-of-3-ms)).
+  Then the same budgets with deployed managed services, two replicas and the SC-003 workload. Missing, failed,
+  skipped or stale results don't count, and neither do test doubles in CI.
 
-   | Input | Runtime variable | Default |
-   |---|---|---|
-   | `records_enabled` | `CALLER_RECORDS_ENABLED` | `false` |
-   | `record_production_ttl` | `CALLER_RECORD_PRODUCTION_TTL_SECONDS` | `7776000` (90 days) |
-   | `record_test_ttl` | `CALLER_RECORD_TEST_TTL_SECONDS` | `2592000` (30 days) |
+## Switch on
 
-   TTLs must be whole seconds from 1 to 2147483647. They apply on writes, not retroactively.
-   Check any shorter retention requirement against existing items before rollout. Keep both
-   lifetimes at 14 days or more: the console's Overview compares the last 7 days with the 7
-   days before, and shorter ones would lower the earlier figures without any sign.
-3. Enable recording on the runtime replicas. With approved synthetic traffic, start text and
-   voice Test Lab conversations. From the management workload verify committed live positions,
-   list/detail and aggregate agreement for `console_test`, and one ended record per closed
-   conversation. Check that a real provider completion advances status but a probe does not.
-   Verify the last committed pair survives a restart in the test environment. Deploy consumers
-   only after these checks. Do not use real callers or copy record bodies into tickets.
+1. An independent review **agent** that had no part in the design reviews privacy and security, and the result is
+   in [#287](https://github.com/PerfectThymeTech/allegro/issues/287) for the exact revision. An agent does this
+   review, not a person. It comes before the first of the two values, because the storage already grants access.
+2. Check that the runtime image is built from `193448c` or later (see [the oldest image](#roll-back-or-restore)).
+3. Set both values to `true` and deploy. The plan adds the five objects of the storage and changes the runtime
+   app. It deletes nothing; stop if it does. The runtime starts after the storage and its access exist.
+
+   To look at the storage first, set only `records_storage_enabled`, deploy, and set `records_enabled` later.
+
+How long records stay, also under `app_environment.application`:
+
+| Input | Runtime variable | Default |
+| --- | --- | --- |
+| `record_production_ttl` | `CALLER_RECORD_PRODUCTION_TTL_SECONDS` | `7776000` (90 days) |
+| `record_test_ttl` | `CALLER_RECORD_TEST_TTL_SECONDS` | `2592000` (30 days) |
+
+Both are whole seconds from 1 to 2147483647 and apply to later writes only. Keep them at 14 days or more: the
+Overview compares the last 7 days with the 7 days before, and shorter ones would lower the earlier figures without
+any sign.
+
+## Check
+
+1. The deployment ends with the [environment check](terraform-delivery.md). It fails if the runtime doesn't match
+   the file. If the runtime logs `record_settings_invalid`, it doesn't record and uses the default times: correct
+   the values.
+2. Check that the `Conversation Records Runtime` assignment covers only the container `conversation-records` and
+   only the runtime identity, and that no inherited grant adds more. Never add a key, a grant for the
+   management app or a public endpoint.
+3. Hold a text and a voice conversation in Test Lab with made-up data. Both appear under Conversations and in the
+   numbers of the Overview, each closed conversation once. A new role assignment can take some minutes to work:
+   until then records can answer 503 or be dropped.
+
+## Switch off
+
+Set `records_enabled` to `false`, leave `records_storage_enabled` at `true`, and deploy. The plan changes only the
+runtime app. Calls and chats go on, Conversations and the Overview say that the data isn't available, and record
+reads answer 503.
+
+- **Kept:** all stored records, until they expire. They expire on time while recording is off too.
+- **Missing for good:** conversations held while recording is off. Never backfill them from the history.
+- **Can be lost:** the last writes of conversations that are open during the switch. The outgoing runtime gets a
+  short time to finish them.
+
+To switch on again, set `records_enabled` to `true` and deploy. Records that haven't expired are back.
+
+## Roll back or restore
+
+1. **To stop recording,** [switch off](#switch-off). Never take `records_storage_enabled` back for that: Terraform
+   refuses with "Instance cannot be destroyed". Don't remove the protection, edit the state, target around the
+   failure or delete retained data, access, the procedure or the alert to make a plan pass.
+2. **To go back to an older runtime image,** switch off first and let open conversations end. Check calls, chats
+   and `/v1/status`. The oldest image to go back to is the one built from `193448c` (#410): older ones refuse the
+   waiting times in stored records and answer 503. Never delete history or reset admission to go back further.
+   Stay on the current image with recording off instead.
+3. **For exceptional deletion** obtain written approval and use temporary, narrowly scoped
+   privileges; revoke them and verify absence through the runtime.
+4. **For disaster recovery** restore to an isolated environment under the approved backup procedure. Before
+   reconnecting, recheck residency, encryption, effective access, TTL, original expiry times and prior
+   deletions. Do not expose expired or previously purged data. Repeat the [checks](#check).
 
 ## Diagnose and recover
 
@@ -91,34 +112,3 @@ changing managed resources.
 - **Stale status:** compare real provider completions with the one-minute write interval per
   model per replica. A restart may lose unflushed observations. A failing store read falls
   back to local state independently per model. Reachability alone does not verify persistence.
-
-## Roll back or restore
-
-**Existing installations:** Terraform maps the former resource addresses to individually
-protected instances. Switching the reviewed input off when these objects are managed
-would remove them, so `prevent_destroy` blocks that plan. This is a stop, **not** a
-successful runtime rollback. Keep the existing resources, grants, procedure, alert and
-retention untouched. Do not remove protection, edit state, target around the failure or
-enable metadata to make a plan pass. Escalate to the infrastructure owner for a separately
-reviewed, non-destructive runtime-only disable path. If the state cannot be reconciled,
-do not proceed.
-
-1. Stop or roll back record consumers first. Set `records_enabled` to `false` on the current
-   runtime through the reviewed environment deployment before rolling back any runtime revision.
-   Drain conversations on the outgoing revision and allow the writer's bounded shutdown to
-   finish. Count any discarded work as loss. Verify text and voice caller continuity,
-   readiness and `/v1/status`. While recording is disabled, valid, authorized record reads
-   return 503 and model observations are local only.
-
-   If a runtime revision rollback is still needed, keep recording disabled and use only a
-   revision verified to read both legacy and extended history and admission documents.
-   If no such revision is verified, stay on the current runtime with recording disabled.
-   Never restore an incompatible reader or delete or reset persisted state to downgrade.
-   Drain the outgoing revision and repeat the checks above.
-2. Preserve the container, index, grant, projection, alert and TTL policy. Never destroy
-   retained data or revoke access as part of the rollback.
-3. For exceptional deletion obtain written approval and use temporary, narrowly scoped
-   privileges; revoke them and verify absence through the runtime. For disaster recovery,
-   restore to an isolated environment under the approved backup procedure. Before reconnecting,
-   recheck residency, encryption, effective access, TTL, original expiry times and prior
-   deletions. Do not expose expired or previously purged data. Repeat the synthetic checks.

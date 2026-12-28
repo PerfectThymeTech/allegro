@@ -2,6 +2,7 @@
 
 import json
 import re
+from contextlib import nullcontext
 from pathlib import Path
 
 import pytest
@@ -79,12 +80,49 @@ def application_names(path: Path) -> set[str]:
     return names
 
 
+def require_records_only_in_int(path: Path) -> None:
+    settings = json.loads(path.read_text(encoding="utf-8"))["app_environment"]
+    storage = settings["data_store"].get("records_storage_enabled")
+    recording = settings["application"].get("records_enabled")
+    assert all(value is None or type(value) is bool for value in (storage, recording)), path.name
+    assert storage or not recording, path.name
+    assert path.name == "int.tfvars.json" or not storage, path.name
+
+
 def test_all_reviewed_environments_leave_conversation_metadata_off() -> None:
     environments = list((ROOT / "code/infra/environments").glob("*/*.tfvars.json"))
     assert environments
     for path in environments:
-        application = json.loads(path.read_text(encoding="utf-8"))["app_environment"]["application"]
-        assert application.get("records_enabled", False) is False, path.name
+        require_records_only_in_int(path)
+
+
+@pytest.mark.parametrize(
+    ("environment", "storage", "recording", "allowed"),
+    [
+        ("int", True, True, True),
+        ("int", True, None, True),
+        ("prd", None, False, True),
+        ("int", None, True, False),
+        ("prd", True, True, False),
+        ("prd", True, False, False),
+        ("prd", None, True, False),
+        ("int", "true", False, False),
+        ("int", 1, False, False),
+        ("int", True, "true", False),
+        ("int", True, 1, False),
+    ],
+)
+def test_only_int_may_switch_conversation_metadata_on(
+    tmp_path, environment, storage, recording, allowed
+) -> None:
+    path = tmp_path / f"{environment}.tfvars.json"
+    settings = {
+        "data_store": {"records_storage_enabled": storage},
+        "application": {"records_enabled": recording},
+    }
+    path.write_text(json.dumps({"app_environment": settings}), encoding="utf-8")
+    with nullcontext() if allowed else pytest.raises(AssertionError, match=path.name):
+        require_records_only_in_int(path)
 
 
 def test_runtime_names_match_in_the_contract_terraform_and_application() -> None:

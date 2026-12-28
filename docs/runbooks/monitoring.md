@@ -345,8 +345,9 @@ window were refused. Its owner is the runtime on-call.
 
 ## Conversation record drops
 
-Fresh environments with metadata off do not create `alert-record-drops`. An existing alert
-is protected from destruction on rollback. When provisioned, it notifies the environment's
+`alert-record-drops` exists together with the
+[storage of conversation records](conversation-records.md#the-two-values), also while recording is off, and is
+protected from destruction. It notifies the environment's
 action group when **two or more distinct
 five-minute UTC bins** in the last 15 minutes contain a runtime write drop. It evaluates
 every five minutes. A burst in one bin does not trigger it. The configured `alerts.owner`

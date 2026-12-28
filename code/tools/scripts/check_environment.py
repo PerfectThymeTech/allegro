@@ -279,11 +279,19 @@ def settings_complete(context: Context) -> Check:
     environment = context.files.get("app_environment", {})
     binding = environment.get("recordings")
     application = environment.get("application", {})
-    enabled = application.get("records_enabled", False)
+    enabled = application.get("records_enabled")
+    enabled = False if enabled is None else enabled
+    storage = environment.get("data_store", {}).get("records_storage_enabled")
+    storage = False if storage is None else storage
     production_ttl = application.get("record_production_ttl", 7776000)
     test_ttl = application.get("record_test_ttl", 2592000)
-    if type(enabled) is not bool or any(
-        type(ttl) is not int or not 1 <= ttl <= 2147483647 for ttl in (production_ttl, test_ttl)
+    if (
+        any(type(value) is not bool for value in (enabled, storage))
+        or (enabled and not storage)
+        or (storage and context.environment != "int")
+        or any(
+            type(ttl) is not int or not 1 <= ttl <= 2147483647 for ttl in (production_ttl, test_ttl)
+        )
     ):
         return failed("settings-complete", "runtime", "invalid conversation record settings")
     metadata = {

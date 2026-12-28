@@ -8,7 +8,7 @@ module "monitoring" {
   daily_cap_gb        = var.app_environment.monitoring.daily_cap_gb
   action_group        = var.app_environment.monitoring.action_group
   alerts              = var.app_environment.monitoring.alerts
-  records_enabled     = var.app_environment.application.records_enabled
+  records_enabled     = var.app_environment.data_store.records_storage_enabled
   tags                = local.tags
 
   app_ids = {

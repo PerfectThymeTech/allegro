@@ -46,7 +46,7 @@ variable "call_session_ttl" {
 }
 
 variable "records_enabled" {
-  description = "Opt into conversation metadata storage, the history projection and its scoped runtime role."
+  description = "Create the conversation metadata storage, the history projection and its scoped runtime role. It does not start recording."
   type        = bool
   default     = false
   nullable    = false

@@ -803,11 +803,16 @@ caller. It needs the same evaluation setting, which stays off until the reviews 
 
 ## Conversation records and model last calls
 
-Metadata is disabled by default and in all reviewed inputs. A fresh disabled installation
-creates no record-specific resources or grants. The following access and retention requirements
-describe the enabled design, not evidence of deployed access.
+Off by default. Only `int` may switch it on, for tests of the maintainer with made-up data, after an independent
+agent has reviewed privacy and security. The review by another person and the latency comparison are due before
+other people or real callers use an environment with records
+([#287](https://github.com/PerfectThymeTech/allegro/issues/287)).
 
-When enabled, the runtime collects [operational metadata](architecture.md#conversation-records) from admitted
+The storage value creates the container and grants the runtime access to it, also while recording is off. Without
+that value there are no record-specific resources or grants. Switching recording off keeps the stored records, their
+expiry and the access. The following requirements describe the design, not evidence of deployed access.
+
+While recording is on, the runtime collects [operational metadata](architecture.md#conversation-records) from admitted
 text conversations and ready voice sessions. **This is not an audit trail.** Writes can drop,
 detail can truncate and items expire. A tool outcome cannot prove an action occurred or was
 authorized. Future write-capable tools require a separate audit of attempted, refused and
