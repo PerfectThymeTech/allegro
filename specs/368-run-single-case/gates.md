@@ -11,8 +11,8 @@ analyze_passes: 2
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: in-progress
-converge: pending
+implement: done
+converge: in-progress
 converge_passes: 0
 converge_gap_passes: 0
 updated: 2026-12-28
@@ -70,3 +70,5 @@ as a person's answer or approval.
 - 2026-12-28 — resumed: T003, its last checks
 - 2026-12-28 — T003 scope: issue, approval 8133978358, comment 8135342237, approved design at 78a6337 and full diff compared; unchanged, all evidence items kept
 - 2026-12-28 — T003 done: the branch of 470 is merged at f829edd in place of main, as the maintainer asked; the tests of the quickstart: 325 passed, with the privacy test and the keyboard journey; ci.py check and ci.py quick exit 0, quick with 1804 backend tests and the management part, whose output the harness keeps to itself; the document check passed with every link and 155 diagrams; no environment sets the evaluation storage
+- 2026-12-28 — implementation complete
+- 2026-12-28 — converge pass 1 settled by the agent: the start button stands beside Close at the end of the dialog, as the approved page layout in the plan says; the visual decision of the spec lists it between the choice and the state, and the plan is more precise. No requirement depends on the place, so no gate reopens
