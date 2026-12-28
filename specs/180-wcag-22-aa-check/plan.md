@@ -8,7 +8,7 @@ One browser check of all pages, two extended checks of the theme, and a way with
 dragging in Agent Studio. See [decisions](research.md), [data](data-model.md) and
 [how to verify](quickstart.md).
 
-Rationale: A trial of the check on all pages found one flaw: at 320 px the session warning completely covers a focused link. The confirmation message at the bottom already moves covered controls into view, so the warning uses the same code. Everything else that the check measures passes today. Dragging has no alternative on the canvas, so the answers Q1 and Q2 add one with the existing buttons and positions.
+Rationale: A trial of the check on all pages found one flaw: at 320 px the session warning completely covers a focused link. The confirmation message at the bottom already moves covered controls into view, so the warning uses the same code. Everything else that the trial measured passes; it didn't open the shared menus, which the check does. Dragging has no alternative on the canvas, so the answers Q1 and Q2 add one with the existing buttons and positions.
 
 Checks: The new check fails without the correction of the warning, and the Agent Studio test fails without the buttons. The extended theme checks pass at once, so each is proven by a flaw put in on purpose. The changed test files and `ci.py check` pass locally. Project checks run the complete suite in CI. See [quickstart](quickstart.md).
 

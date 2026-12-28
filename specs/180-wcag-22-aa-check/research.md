@@ -7,7 +7,7 @@ A trial measured the ten pages and the sign-in page in both themes at 1440 and 3
 | Finding | Result |
 | --- | --- |
 | At 320 px the session warning completely covers "Test: open Test Lab" on Overview | Fails 2.4.11, corrected |
-| The environment sign in the top bar is 22 px high | Passes 2.5.8: nothing is within 24 px of its center |
+| The environment sign in the top bar is 22 px high | Passes 2.5.8: it has enough distance to the next control |
 | Everything else outside the canvas is at least 24 px and never completely covered | Passes |
 | A dragged card jumps back when the next item is selected, until the page is loaded again | Existing flaw, corrected, because the **Move** buttons would have it too |
 
