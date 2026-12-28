@@ -15,7 +15,7 @@ Rationale: The session's lock already orders every change of a slot, so the stop
 
 Checks: The two regressions in quickstart.md fail before the fix and pass after it, the held-up load test passes, the existing admission, voice and greeting load tests pass, and the repository check and Project checks pass.
 
-Evidence: {"track":"standard","reason":"No independent binding proof for the manual source; only an approved spec selects lightweight","required":["spec","ledger","scope","expected outcome","requirement link","plan","rationale","checks","research","data model","quickstart","tasks","reproducer and linked fix","failed reproduction","passing regression","current scope"]}
+Evidence: {"track":"standard","reason":"Previously approved full design","required":["spec","ledger","scope","expected outcome","requirement link","plan","rationale","checks","research","data model","quickstart","tasks","reproducer and linked fix","failed reproduction","passing regression","current scope"]}
 
 ## Technical Context
 

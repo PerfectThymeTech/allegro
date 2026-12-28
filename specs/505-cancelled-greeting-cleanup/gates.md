@@ -1,7 +1,7 @@
 ---
 feature: 505-cancelled-greeting-cleanup
 issue: 505
-awaiting: human
+awaiting: agent
 clarify: pending
 clarify_rounds: 1
 plan: pending
@@ -74,3 +74,4 @@ as a person's answer or approval.
 - 2026-12-28 — main merged at 65c1d83 (pull requests 494, 507, 508 and 512, no conflicts). The revision of the requirement link in spec.md moves from 2610156 to 65c1d83, because main added a chapter to docs/conversation-endpoints.md. The cited chapter Voice endpoint is identical at both revisions. A spec change resets every gate; nothing else in spec.md, plan.md or tasks.md changes
 - 2026-12-28 — checks on the merged code (main at 65c1d83, which leaves the three source files of the fix alone): the three named test files pass (498 tests) and so does the repository check (1565 passed, 12 skipped)
 - 2026-12-28 — stopped before the approval: the advance approval in https://github.com/PerfectThymeTech/allegro/pull/506#issuecomment-8167727908 covers only the revision in spec.md, but the gate also requires another reason in the Evidence line of plan.md after a second approval. The rest of the sequence was rehearsed in local commits that were discarded: the merge check passes with that line and a newly recorded failure of the current regression test on the unfixed source (seen locally, 3 of 3 cases), and fails without that record
+- 2026-12-28 — Q6 answered with A in https://github.com/PerfectThymeTech/allegro/pull/506#issuecomment-8168186777. The Evidence line of plan.md now gives the reason that the gate requires for a second approval. The design, the requirements and the code stay as they are
