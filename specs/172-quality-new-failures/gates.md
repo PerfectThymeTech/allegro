@@ -1,13 +1,13 @@
 ---
 feature: 172-quality-new-failures
 issue: 172
-awaiting: agent
-clarify: pending
+awaiting: human
+clarify: passed
 clarify_rounds: 1
-plan: pending
-tasks: pending
-analyze: pending
-analyze_passes: 1
+plan: done
+tasks: done
+analyze: passed
+analyze_passes: 2
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -57,3 +57,9 @@ as a person's answer or approval.
 - 2026-12-28 — agent decision Q5 (A2, LOW): the page keeps only what the comparison needs of the live run and none of the judges' reasons, because the comparison never uses them
 - 2026-12-28 — agent decision Q6 (A3, LOW): the live run is read beside the numbers of the next run, with its own limit of 5 seconds, so that a slow live run can't fail the page
 - 2026-12-28 — reopened clarify and the later gates: Q4 adds an edge case to spec.md, and the plan and tasks follow it
+- 2026-12-28 — clarify passed again; fresh scan after Q4 found no remaining questions
+- 2026-12-28 — plan updated for Q4 to Q6; constitution check unchanged
+- 2026-12-28 — tasks updated for Q4 to Q6; still 4 tasks
+- 2026-12-28 — analyze pass 2: 0 findings; all requirements covered, 4 tasks, size within the limits
+- 2026-12-28 — analyze passed after 2 pass(es); waiting for approval
+- 2026-12-28 — asked Q7 for implementation approval of the design at 63be0b5

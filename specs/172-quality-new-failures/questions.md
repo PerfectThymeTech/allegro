@@ -1,47 +1,34 @@
 ---
 feature: 172-quality-new-failures
-gate: clarify
-round: 1
-status: answered
-presentation_id: P172-C1
+gate: analyze
+round: 2
+status: open
 ---
 
-# Clarify round 1: answered
+# Implementation approval
 
-**Q1: A**, in [this comment](https://github.com/PerfectThymeTech/allegro/pull/475#issuecomment-8137325301). Copilot decided it under the maintainer's standing instruction. It is recorded in [spec.md](spec.md#clarifications).
+The analysis took two passes, and the last one found nothing left to fix. Answer in one pull request
+comment, for example `@copilot Q7: A`. The answered first round is in
+[`63be0b5`](https://github.com/PerfectThymeTech/allegro/blob/63be0b54fe2fcdb87a6ca2a2a7fb1a402f847a08/specs/172-quality-new-failures/questions.md).
 
-One decision needs a person. Answer in one pull request comment that starts with `@copilot`, for example:
+## Q7: Implementation approval
 
-`@copilot P172-C1 Q1: A`
+**Question:** Do you approve the spec, plan and tasks at `63be0b5` for implementation? Approving also confirms these agent decisions: Look: the choice is above the run button, each failed row gets one small label, and the live numbers follow the draft's (the issue's image is only the idea); Q2: the sentence on how to get the comparison shows only when a conversation failed (without a failure there is nothing to compare); Q3: while a run goes on there is no choice (as in **Run this case**); Q4: failures get their label also while the draft is still being scored, and the live numbers wait until the draft has its own (the list shows these failures today); Q5: the page keeps none of the judges' reasons of the live run (the comparison never uses them); Q6: the live run is read beside the other parts of the page, for at most 5 seconds (a slow one can't fail the page).
 
-`Q1: yes` or `Q1: recommended` accepts the recommendation. You can also write a different answer of at most five words. In a live agent session, answer in chat.
+Why it matters:
 
-Presentation **P172-C1**, for the spec at [`fdb8aa0`](https://github.com/PerfectThymeTech/allegro/blob/fdb8aa0bf133d445e45c387cfbe885d913908979/specs/172-quality-new-failures/spec.md):
+- **Implementation starts once you approve,** in four tasks: the comparison on the server, the choice, the
+  labels with the dialog, then documentation and proof. The documents are the
+  [spec](https://github.com/PerfectThymeTech/allegro/blob/63be0b54fe2fcdb87a6ca2a2a7fb1a402f847a08/specs/172-quality-new-failures/spec.md), the [plan](https://github.com/PerfectThymeTech/allegro/blob/63be0b54fe2fcdb87a6ca2a2a7fb1a402f847a08/specs/172-quality-new-failures/plan.md) and the [tasks](https://github.com/PerfectThymeTech/allegro/blob/63be0b54fe2fcdb87a6ca2a2a7fb1a402f847a08/specs/172-quality-new-failures/tasks.md).
+- **Nothing changes for anyone on merge.** No environment has the evaluation setting.
+- **An editor with a draft can then also run everything on the live version.** The server refuses that today. It
+  follows from the answer to Q1. No role gets more, and drafts stay with their owner.
+- **#471 isn't on `main` yet.** Before the first code change `main` is merged, or the branch of #471 if it is
+  still missing there.
 
-```json
-{"gate": "clarify", "revision": "commit:fdb8aa0bf133d445e45c387cfbe885d913908979", "presentation_id": "P172-C1", "ready_ids": ["Q1"], "prior_ids": []}
-```
-
-## Ready
-
-## Q1: Testing the live version
-
-**Question:** How does an editor who has a draft test the live version, so that there is something to compare with? (FR-008)
-
-Why it matters: The issue tells the editor to "choose the live version and run everything once". But today's Quality page always uses the draft while there is one, so there is nothing to choose. After each publication the new live version has no run, and the comparison would stay empty until an editor without a draft runs everything.
-
-**Recommended:** Option A: it makes the sentence in the issue true, and editors know the choice from **Run this case** (#368). The downside: the page gets one more control.
+**Recommended:** Option A: the design is checked against the code on `main` and on the branch of #471, it stores nothing, and reverting it restores today's page.
 
 | Option | Description |
 | --- | --- |
-| A | The Quality page gets the same choice as **Run this case**: "Draft R14" or "Live R13". It decides whose result the page shows and what the button runs. The page starts with the draft each time it opens. Without a draft there is no choice, as today |
-| B | No choice. The sentence says that an editor without a draft has to run everything on the live version once |
-| C | No choice. The sentence comes with a button that runs everything on the live version, while the page keeps showing the draft's result |
-| Short | Provide a different short answer (at most 5 words) |
-
-Depends on: none. Covers: [FR-008](spec.md#functional-requirements).
-Scope, premises and consequences: Only editors with a draft. What the draft is compared with stays fixed: always the current live version. With A or C the server also accepts a Quality run on the live version from an editor who has a draft, which it refuses today. Nobody gets a new role or sees another person's draft.
-
-## Blocked
-
-None.
+| A | Approve: start implementation |
+| B | Request changes: describe them, or name an agent decision to overturn |
