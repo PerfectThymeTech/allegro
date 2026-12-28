@@ -104,6 +104,7 @@ class LiveSettings:
     recording_environment: str | None = None
     evaluation_storage: str | None = None
     notification_storage: str | None = None
+    draft_storage: str | None = None
     approver_role: str | None = None
     draft_approval: str | None = None
     quality_gate: str | None = None
@@ -195,6 +196,7 @@ class Settings(BaseSettings):
     recording_environment: str | None = None
     evaluation_storage: str | None = Field(default=None, repr=False)
     notification_storage: str | None = Field(default=None, repr=False)
+    draft_storage: str | None = Field(default=None, repr=False)
     approver_role: str | None = Field(default=None, repr=False)
     draft_approval: str | None = Field(default=None, repr=False)
     quality_gate: str | None = Field(default=None, repr=False)
@@ -222,8 +224,13 @@ class Settings(BaseSettings):
 
     def _check_optional_storage(self) -> None:
         evaluation = self.evaluation_storage
-        if self.notification_storage not in {None, "enabled"} or (
-            evaluation not in {None, "enabled"} and BLOB_ORIGIN.fullmatch(evaluation or "") is None
+        if (
+            self.notification_storage not in {None, "enabled"}
+            or self.draft_storage not in {None, "enabled"}
+            or (
+                evaluation not in {None, "enabled"}
+                and BLOB_ORIGIN.fullmatch(evaluation or "") is None
+            )
         ):
             raise StartupError("settings_invalid")
 
@@ -235,7 +242,7 @@ class Settings(BaseSettings):
         ):
             raise StartupError("settings_invalid")
         if self.draft_approval is not None:
-            # Only the disposable test host serves drafts, so no console could publish.
+            # Only the disposable test host serves approvals, also where drafts are on.
             raise StartupError("approval_needs_drafts" if role else "approval_needs_role")
 
     def _check_quality_gate(self) -> None:
@@ -245,7 +252,7 @@ class Settings(BaseSettings):
             raise StartupError("settings_invalid")
         if self.evaluation_storage is None:
             raise StartupError("quality_gate_needs_evaluation")
-        # Only the disposable test host serves drafts, so no console could publish.
+        # Only the disposable test host checks this, also where drafts are on.
         raise StartupError("quality_gate_needs_drafts")
 
     def _display(self) -> Display:
@@ -321,8 +328,9 @@ class Settings(BaseSettings):
             recording_account=account,
             recording_environment=environment,
             evaluation_storage=self.evaluation_storage,
-            # The older console has no notifications, so there the setting changes nothing.
+            # The older console has neither, so there these settings change nothing.
             notification_storage=self.notification_storage if selected.v2 else None,
+            draft_storage=self.draft_storage if selected.v2 else None,
             approver_role=self.approver_role if selected.v2 else None,
             draft_approval=self.draft_approval,
             quality_gate=self.quality_gate,
