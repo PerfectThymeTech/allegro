@@ -103,3 +103,5 @@ as a person's answer or approval.
 - 2026-12-28 — paused after T004: session time budget
 - 2026-12-28 — resumed: T005
 - 2026-12-28 — scope comparison before T005: issue 481, the approved design in 685622a, the full diff and main at 75a944c compared. Main switched Console v2 on in int, which the spec already names as the state that drafts need; drafts stay off there and no environment sets the switch. Requirements, impacts and evidence are unchanged, nothing reopens.
+- 2026-12-28 — T005 evidence: the keyboard journey passes in both themes, and test_drafts.py with it (6 browser tests). ci.py check passes. The other quickstart files: 761 pass and 1 fails, test_audit_privacy.py on a frontend file that ci.py quick creates (.web/postcss.config.js), not on this change. The Terraform tests passed in CI on 42db4f0 and code/infra is unchanged since. The setting occurs only in container_apps.tf, variables.tf and composition.tftest.hcl
+- 2026-12-28 — correction: the merge 0471e39 left conflict markers in architecture.md and test_application_settings_contract.py. Fixed in 1871a7d, 66 tests pass there

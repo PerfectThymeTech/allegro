@@ -612,8 +612,8 @@ module](architecture.md#evaluation-module) runs, scores and decides.
 - One run with callers or on this page can go on at a time. The page says when another one does.
 - Only its owner sees a run on a draft and can cancel it. Everyone else learns only that a Quality run
   goes on. Testers read the result of the live version and see no controls.
-- Drafts exist only on the test host so far. A live app offers only the live version. Without the
-  [setting](configuration-guide.md#evaluation-storage) the page says that Quality isn't set up.
+- Without [drafts](configuration-guide.md#draft-storage) a live app offers only the live version. Without the
+  [evaluation setting](configuration-guide.md#evaluation-storage) the page says that Quality isn't set up.
 
 ### Overview
 
@@ -845,7 +845,8 @@ Track the serving revision and the shell owner's visual checks in the
 ### Personal draft controls
 
 In the [disposable editor host](configuration-guide.md#personal-drafts-in-the-disposable-host)
-only, a nonempty saved draft fills both header slots. **Draft R14 · 4 changes**
+and in a live console with [drafts](configuration-guide.md#draft-storage) on, a nonempty saved draft
+fills both header slots. **Draft R14 · 4 changes**
 means the next possible revision, not a reservation. Either the pill or
 **Review and publish** opens your draft on **Releases**. With unsaved edits on an
 editing page you stay there and are told to save or reload them. Narrow layouts shorten the text
@@ -928,8 +929,8 @@ owner's section in `components/approval_section.py` and the approver's card in
 
 ### Draft review
 
-The same disposable host serves two read-only endpoints for the Releases page. No
-deployed composition mounts them. The
+Where drafts are on, two read-only endpoints serve the Releases page. Without them the paths don't
+exist. The
 [contract](../specs/154-release-draft-review/contracts/draft-review.md) has the full answers.
 
 | Endpoint | Answer |

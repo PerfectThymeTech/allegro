@@ -172,10 +172,40 @@ neither can the calls that depend on it. Return to the current console, then fol
 Earlier revisions with a note stay in the list. The earlier console can't show their details or
 compare with them; the current one can again. Never edit a stored revision to remove its note.
 
+## Drafts in the live console
+
+This applies where [drafts](../configuration-guide.md#draft-storage) are on. They are items of kind `draft-v1`
+in partition `default` of the container `configuration`, beside the live version. The console delivers waiting
+audit records at its start and every 300 seconds, and logs `draft.audit` events with the signals of the
+[table below](#personal-draft-recovery). It never disposes of drafts, so the `teardown_` signals don't occur.
+
+**An editor sees a conflict after a direct update.** Someone published without a draft, for example with the
+default prompts command, so the draft is based on an older version. Nothing is lost. The editor selects
+**Update draft** on **Releases**, chooses a value where both changed the same field, and publishes. Don't
+repair anything in the store.
+
+**One draft can't be used.** It can't be opened, discarded or published, also after a reload. Delete only this
+draft. The live version doesn't change, but the editor's changes are gone:
+
+1. Get the approval of the draft's owner and of the environment's maintainer. You need a time-limited grant
+   to write data in this container.
+2. In partition `default`, find the draft without its content:
+
+   ```sql
+   SELECT c.id, c.author, c.expires, c._etag FROM c WHERE c.kind = "draft-v1"
+   ```
+
+3. Delete this one item by its ID, with its `_etag` as the `If-Match` condition. If that is refused, the
+   editor has changed the draft in the meantime. Ask again before you go on.
+4. Let the editor reload the page and save a new draft.
+
+Never delete or change `active`, `draft-publication-v1`, a `draft-command-v1-` item or a revision. Copy no
+content into a ticket or a log. If you do nothing, the draft is deleted 30 days after its last change.
+
 ## Personal draft recovery
 
-This procedure applies only to the [synthetic host](../configuration-guide.md#personal-drafts-in-the-disposable-host).
-There is no live switch or migration, and no live recovery job exists. Bounded
+For the live console, see [Drafts in the live console](#drafts-in-the-live-console). This procedure applies
+only to the [synthetic host](../configuration-guide.md#personal-drafts-in-the-disposable-host). Bounded
 attribution recovery ([FR-009](../../specs/129-per-user-drafts/plan.md#fr-009-synthetic-attribution-recovery))
 runs only in the in-process draft fixtures under `code/management/tests/`: their
 recovery task attempts pending receipts at startup, every 300 seconds and once

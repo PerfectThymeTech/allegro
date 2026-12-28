@@ -267,6 +267,7 @@ def _running_configuration_editor(
     mode: str,
     shell_v2: dict[str, str] | None = None,
     synthetic_drafts: bool = False,
+    live_drafts: bool = False,
     approval: bool = False,
     quality: bool = False,
     privacy_marker: str = "",
@@ -304,6 +305,7 @@ def _running_configuration_editor(
                 {
                     "mode": mode,
                     "synthetic_drafts": synthetic_drafts,
+                    "live_drafts": live_drafts,
                     "approval": approval,
                     "quality": quality,
                     "shell_v2": shell_v2,
