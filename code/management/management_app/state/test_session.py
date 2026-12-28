@@ -117,10 +117,7 @@ class LabView(NamedTuple):
     run_source: str = ""
 
 
-TEXT_KEPT = (
-    "The conversation is kept for at most 30 days after the last message. "
-    "Only its owner can see it."
-)
+TEXT_KEPT = "Only its owner can see the conversation, and it is deleted automatically."
 VOICE_KEPT = (
     "No transcript is stored. A recording is kept only if you turned it on, for 30 days. "
     "Only its owner can play it."

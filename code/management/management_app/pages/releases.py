@@ -24,6 +24,9 @@ from management_app.components.time_display import time_display, zone_name
 from management_app.state.releases import COMPARE_BUTTON, ReleasesState
 from management_app.theme import var
 
+# The badge of a revision number with three digits, so that all titles start at the same place.
+NUMBER_WIDTH = "44px"
+
 
 def _number(revision: Any) -> rx.Component:
     text = f"R{revision['number'].to(int)}"
@@ -35,6 +38,8 @@ def _number(revision: Any) -> rx.Component:
                 chip(text, variant="ok", size="sm"),
                 chip(text, size="sm"),
             ),
+            display="inline-block",
+            min_width=NUMBER_WIDTH,
             font_family=var("mono"),
         ),
     )
@@ -255,7 +260,7 @@ def _detail(*result: rx.Component, action: rx.Component | None = None) -> rx.Com
                 title=_label(revision),
                 subtext=rx.el.span(
                     "Published ",
-                    time_display(revision["publishedAt"].to(str), mode="minute"),
+                    time_display(revision["publishedAt"].to(str), mode="datetime"),
                     " ",
                     time_display(revision["publishedAt"].to(str), mode="zone"),
                     " · ",

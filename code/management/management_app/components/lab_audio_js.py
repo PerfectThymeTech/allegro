@@ -117,6 +117,14 @@ const createLabEngine = (events, authorized = null) =>
         const send = this.element("send-action")?.querySelector("button");
         if (!input || !send) return;
         input.readOnly = !this.canWrite();
+        // After the end the field is off. In a hidden tab that waits until the person is back,
+        // because only then New session can take the focus.
+        const over = input.readOnly && !this.departed && this.snapshot.status === "ended" &&
+            this.snapshot.cleanupStatus === "complete";
+        const leaves = over && document.activeElement === input;
+        input.dataset.usual ??= input.placeholder;
+        input.placeholder = over ? "This session ended. Start a new session." : input.dataset.usual;
+        input.disabled = over;
         const text = input.value.trim();
         send.disabled = input.readOnly || !text || new TextEncoder().encode(text).length > 4096;
         send.ariaDisabled = String(send.disabled);
@@ -129,6 +137,7 @@ const createLabEngine = (events, authorized = null) =>
         choose.disabled = !this.canChoose();
         choose.ariaDisabled = String(choose.disabled);
         choose.tabIndex = choose.disabled ? -1 : 0;
+        if (leaves) choose.focus();
         mic.disabled = !live && (!this.canStart() || this.probing);
         mic.ariaLabel = live ? "Listening" : "Start voice";
         mic.ariaPressed = live ? String(!this.budget.muted) : null;
@@ -671,6 +680,10 @@ function CallerLabAudio({
             if (!event.repeat) engine.sendDraft();
         }, options);
         action.addEventListener("pointerdown", event => event.preventDefault(), options);
+        // Sending moves the composer, so a second press can land beside the button.
+        action.parentElement.addEventListener("pointerdown", event => {
+            if (event.target === event.currentTarget) event.preventDefault();
+        }, options);
         action.querySelector("button").addEventListener("click", () => engine.sendDraft(), options);
         document.addEventListener("visibilitychange", () => {
             if (document.visibilityState !== "visible") engine.leave();

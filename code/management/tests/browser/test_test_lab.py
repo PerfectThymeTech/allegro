@@ -383,6 +383,8 @@ def test_lab_ended_field_hands_over_the_focus_and_comes_back(browser, lab_host):
                 socket.send(event)
 
         server.on_message(receive)
+        # The service closes the socket right after `ended`, which would overtake the held message.
+        server.on_close(lambda code, reason: None)
 
     page.route_web_socket(re.compile("/v1/console/sessions"), relay)
     try:
@@ -570,7 +572,7 @@ def test_lab_session_facts_are_copied_and_stay_after_the_end(browser, lab_host):
         message.fill("First")
         message.press("Enter")
         expect(page.locator("#test-messages")).to_contain_text("Synthetic shared reply")
-        expect(panel).to_contain_text("The conversation is kept for at most 30 days")
+        expect(panel).to_contain_text("Only its owner can see the conversation, and it is deleted")
         for name in ("revision", "conversation"):
             page.get_by_role("button", name=f"Copy {name} id").press("Enter")
             expect(toast).to_have_text(f"{name.capitalize()} id copied")

@@ -350,10 +350,10 @@ The panel lists the newest 100 from the last 30 days, and only those sent to a r
 now. Opening a row marks it as read and opens its page; **Mark all read** marks the rows shown.
 Both change only the person's own list.
 
-The browser never calls these routes. `state/notifications.py` reads the list for it when a page
-opens and about once a minute, but not while the browser tab is hidden. The timer in
-`components/notifications.py` asks every 15 seconds, and the state reads only if the last read is
-a minute old. After a failed read the bell keeps its last number, and the panel offers **Retry**.
+The browser never calls these routes. `state/notifications.py` reads the list for it when the
+person opens the bell, so the panel also shows what they have just published. New pages and the
+timer in `components/notifications.py` ask as well, the timer every 15 seconds while the browser
+tab is visible, but then the state reads only if the last read is a minute old. After a failed read the bell keeps its last number, and the panel offers **Retry**.
 
 ```mermaid
 sequenceDiagram
@@ -373,6 +373,11 @@ sequenceDiagram
             State-->>Bell: Dot and number, not announced
         end
     end
+    Person->>Bell: Open the bell
+    Bell->>State: Read now
+    State->>Console: List
+    Console-->>State: Rows and number of unread
+    State-->>Bell: Rows, dot and number
     Person->>Bell: Open a row or Mark all read
     Bell->>State: IDs of the rows
     State->>Console: Mark as read
