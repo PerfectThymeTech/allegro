@@ -1,9 +1,9 @@
 ---
 feature: 505-cancelled-greeting-cleanup
 issue: 505
-awaiting: human
+awaiting: agent
 clarify: in-progress
-clarify_rounds: 0
+clarify_rounds: 1
 plan: pending
 tasks: pending
 analyze: pending
@@ -45,3 +45,4 @@ as a person's answer or approval.
 - 2026-12-28 — specify: cause reproduced in scratch tests outside the branch: a stall between the write and the read-back in begin_attempt left the model attempt open (attempted 3, settled 1) and the stop reported pending at once (3 of 3). The failed CI run fits, but its log does not name the open item
 - 2026-12-28 — specify: the load test's last check then fails with 4 instead of 5 requests, because that greeting was never sent; #396 research.md, Limits that stay, records the unconfirmed attempt as a known limit
 - 2026-12-28 — clarify round 1: 3 question(s) posted (P505C1)
+- 2026-12-28 — clarify round 1 answered in https://github.com/PerfectThymeTech/allegro/pull/506#issuecomment-8162382153 (Q1: A, Q2: A, Q3: A): 3 answered, 0 deferred. Decided by Copilot in the maintainer's local Allegro Project under the standing instruction https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685, posted from @marvinbuss's account; not personal decisions of his

@@ -2,16 +2,15 @@
 feature: 505-cancelled-greeting-cleanup
 gate: clarify
 round: 1
-status: open
+status: answered
 presentation_id: P505C1
 ---
 
 # Open questions: clarify round 1
 
-The cause is reproduced, see the [spec](spec.md). These three decisions need a
-person. Answer in one pull request comment, for example
-`@copilot P505C1 Q1: A, Q2: A, Q3: A`, or in a live session. `yes` accepts a
-recommendation. Unanswered items stay open.
+All three are answered with option A in a
+[comment on pull request #506](https://github.com/PerfectThymeTech/allegro/pull/506#issuecomment-8162382153),
+see the [clarifications](spec.md#clarifications).
 
 Presented revision: `commit:15c274e10a5f2e365316d9e71034e4205f606edc`
 

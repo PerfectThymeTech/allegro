@@ -61,7 +61,26 @@ takes care of it. The stop finds the note and reports `pending` at once.
 
 ## Clarifications
 
-Round 1 is open, see [questions.md](questions.md).
+### Session 2026-12-28
+
+Decided in a
+[comment on pull request #506](https://github.com/PerfectThymeTech/allegro/pull/506#issuecomment-8162382153)
+that answers `P505C1`. Copilot decided all three points under the
+[standing instruction](https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685)
+of @marvinbuss and posted them from his account. They aren't personal decisions
+of his.
+
+- Q1: Should this issue also correct a stop that interrupts the cleanup of a
+  cancelled greeting? → Yes, both gaps are corrected here, each with one focused
+  test (option A). The stop waits for this cleanup within its existing limit.
+- Q2: Should the correction apply to every model and tool request that is
+  cancelled at this moment? → Yes, because they share the code (option A). Voice
+  connections stay as they are. The limit recorded for #396 is gone, and the
+  research of this feature says so.
+- Q3: What should the load test expect when a greeting is cancelled before its
+  request was sent? → Each greeting was either sent, or withdrawn cleanly before
+  it was sent, and both together are five (option A). All five calls must report
+  `complete`.
 
 ## User Scenarios & Testing
 
@@ -81,7 +100,10 @@ back its note, then stop the call.
 2. **Given** a greeting whose request was sent and still runs, **When** the
    tester stops the call, **Then** it reports `pending` until that request has
    finished, as today.
-3. **Given** a shared record that can't be reached, **When** the existing time
+3. **Given** a cancelled greeting whose note is still being finished, **When**
+   the tester stops the call, **Then** the stop waits for that within its
+   existing limit and reports `complete`.
+4. **Given** a shared record that can't be reached, **When** the existing time
    limit passes, **Then** the call reports `pending`, as today.
 
 ### Edge Cases
@@ -89,27 +111,34 @@ back its note, then stop the call.
 - The note was never written: there is nothing to finish, and nothing is changed.
 - The tester stops the call while the cancelled greeting is still being
   finished. A slow shared record makes this reproducible: `pending` in 2 of 2
-  runs, `complete` in 2 of 2 with a fast one. Q1 decides whether this belongs here.
+  runs, `complete` in 2 of 2 with a fast one. The stop waits for it (FR-005).
+- A model or tool request during the call is cancelled at the same moment: its
+  note is finished too, so the next request of that kind isn't refused.
 
 ## Requirements
 
 ### Functional Requirements
 
-- **FR-001**: When a greeting is cancelled before its request is sent, the
-  service MUST finish its note in the shared record, also if the greeting's time
-  has already passed.
+- **FR-001**: When a model or tool request, such as the one for a greeting, is
+  cancelled while it is being noted in the shared record, the service MUST finish
+  its note, also if the request's own time has already passed. Voice connections
+  stay as they are.
 - **FR-002**: A request that may have been sent MUST NOT be finished as unsent.
 - **FR-003**: Existing time limits MUST NOT get longer, and there MUST be no new
   setting.
-- **FR-004**: The load test MUST still require `complete` for all five calls and
-  MUST NOT repeat itself.
+- **FR-004**: The load test MUST require `complete` for all five calls. Each
+  greeting MUST have been either sent, or withdrawn cleanly before it was sent,
+  and both together MUST be five. The test MUST NOT repeat itself.
+- **FR-005**: A stop MUST NOT interrupt the cleanup of a cancelled model request
+  that was never sent. It MUST wait for that cleanup within its existing limit.
 
 ## Success Criteria
 
 ### Measurable Outcomes
 
-- **SC-001**: One focused test lets the greeting's time end between writing and
-  reading back. It fails before the correction and passes with it.
+- **SC-001**: Two focused tests, one per gap, fail before the correction and pass
+  with it: one lets a request's time end between writing and reading back, the
+  other stops a call while a cancelled request is still being finished.
 - **SC-002**: The load test passes when the service is held up for longer than
   the greeting's time at that moment. Before the correction it fails with the
   result of the failed run.
