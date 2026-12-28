@@ -1,0 +1,46 @@
+---
+feature: 505-cancelled-greeting-cleanup
+issue: 505
+awaiting: agent
+clarify: in-progress
+clarify_rounds: 0
+plan: pending
+tasks: pending
+analyze: pending
+analyze_passes: 0
+accepted_risks: 0
+approval: pending
+approved_by:
+implement: pending
+converge: pending
+converge_passes: 0
+converge_gap_passes: 0
+updated: 2026-12-28
+---
+
+# Gate ledger: 505-cancelled-greeting-cleanup
+
+This file records the human-gated loops for this feature. Agents update the
+front matter with `.specify/extensions/agentic/scripts/python/gates.py`, and
+the `SDD gates` CI check reads it before merge. Mark a gate as passed only
+after its requirements are met. *Who decided* in `REVIEW.md` says what counts
+as a person's answer or approval.
+
+| Key | Meaning |
+| --- | --- |
+| `awaiting` | Who must act next: `human` (open questions), `agent`, or `none` |
+| `clarify` | `passed` only when a fresh clarify scan finds **no** remaining questions |
+| `analyze` | `passed` only when a fresh analyze pass reports **no** unresolved findings |
+| `accepted_risks` | LOW/MEDIUM analyze findings that the human explicitly accepted (listed below) |
+| `approval` | The human approved the plan and tasks for implementation |
+| `converge` | `/speckit-converge` reported `Converged` |
+| `converge_gap_passes` | Nonconverging passes since the last explicit answer to the converge gate, across sessions |
+
+## Accepted risks
+
+<!-- One bullet per accepted finding: `- <ID> (<SEVERITY>) <summary> — accepted by @user on YYYY-MM-DD: <reason>` -->
+
+## History
+
+- 2026-12-28 — specify: cause reproduced in scratch tests outside the branch: a stall between the write and the read-back in begin_attempt left the model attempt open (attempted 3, settled 1) and the stop reported pending at once (3 of 3). The failed CI run fits, but its log does not name the open item
+- 2026-12-28 — specify: the load test's last check then fails with 4 instead of 5 requests, because that greeting was never sent; #396 research.md, Limits that stay, records the unconfirmed attempt as a known limit
