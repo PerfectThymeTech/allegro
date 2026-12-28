@@ -1,7 +1,7 @@
 ---
 feature: 488-records-switch
 issue: 488
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 1
 plan: done
@@ -55,3 +55,4 @@ as a person's answer or approval.
 - 2026-12-28 — deferral under constitution X (disabled increment), for the approval to confirm. Why: the reviews need the finished design, and the maintainer wants to try the pages in int with made-up data. How it stays inactive: both values are off by default, no environment file sets either, and the check refuses them outside int. How to undo it: revert before the first use. Proof planned: the tests of T001. Deferred: the independent agent's review of privacy and security before either value is set in int, and the reviews by another person before other people or real callers use an environment with records. Owner: @marvinbuss. Activation issue: https://github.com/PerfectThymeTech/allegro/issues/287
 - 2026-12-28 — analyze pass 2, fresh and over all files: 0 findings; 2 tasks, nothing over the size limits
 - 2026-12-28 — analyze passed after 2 pass(es); waiting for approval
+- 2026-12-28 — approval asked as Q5 for the design at b645021, with the agent decisions (visual), Q3 and Q4 and the deferral of both reviews to issue 287
