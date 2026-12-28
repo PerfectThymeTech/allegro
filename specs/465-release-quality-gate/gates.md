@@ -74,3 +74,4 @@ as a person's answer or approval.
 - 2026-12-28 — the missing test of T004: a finished and a stopped run of the Simulated callers page send nothing. It passes, and both cases fail when the rule for Quality runs is taken out
 - 2026-12-28 — scope check against the final diff: issue 465 and its comments, the approved design at f559527, the comment 8133977472 and the whole diff to main agree; no new impact and no change of the approved wording
 - 2026-12-28 — implementation complete
+- 2026-12-28 — converge pass 1, found while running the checks: the unit test of the sentences for rejected publishes did not know that the new rule quality_gate is about the whole configuration, so ci.py quick failed. One line of test data fixes it, the sentence was right. Fixed in the same pass as the maintainer asked in 8133977472
