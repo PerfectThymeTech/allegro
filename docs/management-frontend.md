@@ -866,6 +866,39 @@ arguments or results, or who called. Times are in the
   doesn't repeat it by itself. The Overview, a selected conversation and an export don't count. Each
   console server counts for itself.
 
+The **Insights** card above the filters shows at most three findings from the last seven days, for
+example "Interruptions on Billing Desk up 12% since R13". Two fixed rules calculate them from the
+stored records. No model reads a conversation, and a finding holds only names and numbers:
+
+| Rule | A finding says | Limit | Leads to |
+|------|----------------|-------|----------|
+| Interruptions | Callers interrupt an agent more often per voice conversation on the live revision than on the revision published before it, in its seven days before the live revision was published | At least 10 % more, with at least 50 voice conversations of this agent on each side | **Show conversations** sets the list to the agent's community (or the agent, if it has none), the live revision and the last seven days |
+| Moves | Conversations that Routing sent to one community and that then moved on to another one | At least 5 conversations | **Open Routing** opens Studio with the Routing agent, for users who can open Studio |
+
+- The findings with the largest effect come first: the interruptions of this week beyond those
+  expected at the rate before, or the number of conversations that moved.
+- An interruption counts for the agent that had the conversation at that moment, by the applied
+  handovers in the record.
+- Left out are drafts, incomplete records and, as soon as the compared period has a real
+  conversation, all test conversations. Interruptions also leave out conversations that used more
+  than one revision, an agent that nobody interrupted before, and an agent that is not on the live
+  revision. Without a revision before, or without its records, there is no finding about
+  interruptions.
+- **Show conversations** lists all matching conversations, also text and test conversations, so
+  their number can differ from the one the rule used.
+- The server calculates the findings when someone opens the page, at most once an hour for the same
+  live revision, and shares them. The first visitor in an hour can wait a little over two minutes
+  for the card; the list doesn't wait. A restart forgets them.
+- Each rule has 60 seconds to read its records, 100 at a time with a pause after each page. A rule
+  that needs longer is skipped; it never judges a part of the records. The other rule still counts.
+- "Nothing unusual in this week's conversations." appears only when both rules ran. "Insights
+  unavailable" with **Retry** appears when the records can't be read, or when a rule was skipped and
+  the other one found nothing.
+
+The limits are constants at the top of `services/conversation_insights.py`, which reads the records,
+applies both rules and checks the role for every request. `state/conversation_insights.py` gives the
+browser the sentences and, for **Open Routing**, the id of the Routing agent, but no other id.
+
 **Export events** at the right of the header is for editors. It saves every conversation that
 matches the filters, not only the rows shown, as one JSON Lines file:
 

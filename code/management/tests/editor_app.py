@@ -78,6 +78,8 @@ from management_app.services.caller_runs import CallerConversation, Latest, Over
 from management_app.services.caller_tries import Conversation
 from management_app.services.configuration_publication import runtime_projection
 from management_app.services.configuration_validation import ConfigurationValidator
+from management_app.services.conversation_insights import Finding as Insight
+from management_app.services.conversation_insights import Insights, InsightsUnavailable
 from management_app.services.evaluation import Actor, EvaluationService
 from management_app.services.evaluation_clips import Clips
 from management_app.services.evaluation_runs import Estimate, TextCaller, details
@@ -497,6 +499,7 @@ async def fixture_fault(
         "conversations",
         "conversations-number",
         "conversations-detail",
+        "conversations-insights",
         "revision-list",
     }
     # Past the ten seconds after which the pages give up.
@@ -1180,6 +1183,34 @@ async def conversation_reads(kind):
 
 
 conversations.during = conversation_reads
+
+
+async def conversation_insights(sid, token, *, again=False):
+    """Two prepared findings; the rules have their own tests."""
+    api.state.overview_services.authorize(sid, token)
+    fault = faults.get("conversations-insights", {})
+    if fault.get("fail"):
+        raise InsightsUnavailable
+    publication = await repository.read_active()
+    if publication is None or fault.get("nothing") or not publication[0]["communities"]:
+        return Insights()
+    names = [(row["communityId"], row["name"]) for row in publication[0]["communities"]]
+    first, last = names[0], names[-1]
+    revision = publication[0]["id"], f"R{publication[0]['revisionNumber']}"
+    return Insights(
+        (
+            Insight(
+                f"Interruptions on agent-beta up 12% since {revision[1]}",
+                12,
+                filters={"community": last, "revision": revision},
+            ),
+            Insight(
+                f"9 conversations moved from {first[1]} to {last[1]}", 9, routing="agent-routing"
+            ),
+        )
+    )
+
+
 if registry.v2:
     api.state.overview_services = OverviewServices(
         guard=guard, test_role=test_role, read_active=overview_revision
@@ -1193,6 +1224,7 @@ if registry.v2:
         list_revisions=repository.list_revisions,
         telemetry=test_telemetry,
     )
+    api.state.conversation_insights = SimpleNamespace(read=conversation_insights)
     api.state.conversation_export = ConversationExport(
         records=conversations,
         read_revision=repository.read_revision,
