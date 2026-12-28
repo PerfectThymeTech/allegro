@@ -11,8 +11,8 @@ analyze_passes: 3
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: in-progress
-converge: pending
+implement: done
+converge: in-progress
 converge_passes: 0
 converge_gap_passes: 0
 updated: 2026-12-28
@@ -66,3 +66,8 @@ as a person's answer or approval.
 - 2026-12-28 — T003: the three new tests failed first for the expected reasons: no buttons, the card jumps back, the canvas does not move. The named files then had 3 failures of 107: a focused button in the inspector ended under its footer when a new label made the open tab lower, and the link Set in Channels was 16 px high at 320 px, found by the size check in both themes. Corrected with a scroll distance and a minimum height in the inspector. Afterwards the 31 tests of test_wcag and test_studio_inspector pass; test_studio and test_configuration_editor passed before these two style changes and run again in CI. ci.py check passes. With the fifth flaw the test of the dragged card failed; undone. Browser look at 320 px in both themes and 1440 px in dark: a card moved to the edge stays after a selection and a reload, and all 13 outline items come fully into view at 200 percent
 - 2026-12-28 — Implementation detail of T003: a finished move is merged into the state of the canvas instead of being read from the storage again, so a card also stays without storage. Same result as plan step 8; no design change
 - 2026-12-28 — paused after T003: session time budget. main merged up to 1314111 without conflicts. Still open: ci.py quick once, the unit tests of the management app on this machine, CodeQL, scope comparison, implementation complete and the converge pass
+- 2026-12-28 — resumed: converge pass, on the maintainer's comment 8164830686
+- 2026-12-28 — Scope compared on resume: issue 180 with its comments, the approved design at 8c160b1 and the whole diff at dc4438a agree; main has not moved since 1314111; nothing new, same evidence
+- 2026-12-28 — Checks on dc4438a: ci.py check passes. Of the test files that the tasks name, those not repeated since the last style changes pass: test_studio and test_configuration_editor 76, test_preferences and test_frame 61, toast and confirmation 14, first paint and main button 14, and test_theme of the unit tests. ci.py quick and the complete unit tests of the console were skipped on the maintainer's instruction in comment 8164830686; the full suite runs in CI. Two trials beyond the check, not kept: with the session warning open no control is covered on any page or in the inspector, in light at both widths; tabbing backwards and measuring the legend, table rows, slider and player finds nothing
+- 2026-12-28 — The CI run 52388478109 on dc4438a was cancelled before its tests finished, not by a push; it proves nothing, so the next push starts a new one
+- 2026-12-28 — implementation complete: 3/3 tasks
