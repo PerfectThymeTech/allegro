@@ -5,7 +5,7 @@ awaiting: agent
 clarify: passed
 clarify_rounds: 1
 plan: done
-tasks: pending
+tasks: done
 analyze: pending
 analyze_passes: 0
 accepted_risks: 0
@@ -49,3 +49,4 @@ as a person's answer or approval.
 - 2026-12-28 — agent decision Q4 (clarify): a new read after changed filters replaces the older read of the same tab, and Show 50 more waits for the number as today — it follows from one read at a time per person and needs nothing new on the page
 - 2026-12-28 — clarify passed after 1 round(s); fresh scan found no remaining questions
 - 2026-12-28 — plan created or updated: design tried in a scratch copy; pause of the runtime measured; Constitution X Standard as the issue decides
+- 2026-12-28 — tasks created or updated: 4 tasks, one per user story
