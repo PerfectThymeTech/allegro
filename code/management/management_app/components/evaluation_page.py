@@ -6,7 +6,7 @@ import reflex as rx
 from reflex_base.constants.compiler import MemoizationDisposition, MemoizationMode
 from reflex_base.utils.imports import ImportDict, ImportVar
 
-from management_app.components.controls import button
+from management_app.components.controls import UNANSWERED_CODE, button
 from management_app.components.frame import SessionProbe
 from management_app.components.icons import icon
 from management_app.components.states import inline_notice
@@ -15,10 +15,12 @@ from management_app.theme import var
 LEAVE_CODE = """
 function AllegroEvaluationLeave({dirty, pending, onLeave}) {
     const blocker = useBlocker(({currentLocation, nextLocation}) =>
-        (dirty || pending) && currentLocation.pathname !== nextLocation.pathname);
+        (dirty || pending || allegroHasUnanswered())
+        && currentLocation.pathname !== nextLocation.pathname);
     useEffect(() => {
         if (blocker.state !== "blocked") return;
-        if (!dirty || window.confirm("Discard your unsaved changes?")) {
+        const unsaved = dirty || allegroHasUnanswered();
+        if (!unsaved || window.confirm("Discard your unsaved changes?")) {
             onLeave();
             blocker.proceed();
         } else {
@@ -45,7 +47,7 @@ class LeaveQuestion(rx.Component):
         }
 
     def add_custom_code(self) -> list[str]:
-        return [LEAVE_CODE]
+        return [UNANSWERED_CODE, LEAVE_CODE]
 
     @classmethod
     def get_event_triggers(cls) -> dict[str, Any]:
