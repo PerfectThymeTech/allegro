@@ -1326,3 +1326,124 @@ def test_caller_speech_or_a_delegation_first_skips_the_greeting(endpoint, first)
         assert not general_commentary(provider)
         stop(socket, ready)
     assert len(greeting_events(endpoint)) == 1
+
+
+@pytest.mark.parametrize("greeting", ["ends_in_time", "outlasts_the_budget", "not_sent", "spoken"])
+def test_a_request_during_the_greeting_waits_for_its_place(endpoint, monkeypatch, greeting):
+    from caller_runtime.adapters.foundry_text import FoundryTextAdapter
+    from caller_runtime.services import conversation, wait_feedback
+
+    answer = "Synthetic shared streamed reply"
+    held = greeting in {"ends_in_time", "outlasts_the_budget"}
+    unsent = []
+    if held:
+        hold_greeting(endpoint, "Welcome")
+    else:
+        endpoint.controls["greeting"] = "Welcome"
+    if greeting == "ends_in_time":
+        monkeypatch.setattr(wait_feedback, "FIRST_REMARK_SECONDS", 0.3)
+        monkeypatch.setattr(conversation, "REMARK_START_SECONDS", 0.5)
+    if greeting == "not_sent":
+        greet = FoundryTextAdapter.greeting
+
+        async def never(scope):
+            unsent.append(scope)
+            await asyncio.Event().wait()
+
+        async def without_a_token(adapter, *args, **kwargs):
+            credential, adapter.credential = adapter.credential, SimpleNamespace(get_token=never)
+            try:
+                return await greet(adapter, *args, **kwargs)
+            finally:
+                adapter.credential = credential
+
+        monkeypatch.setattr(FoundryTextAdapter, "greeting", without_a_token)
+    endpoint.controls["clarity"] = True
+    with endpoint.connect() as socket:
+        socket.send_json(endpoint.message(1))
+        ready = socket.receive_json()
+        endpoint.controls["prepare"] = False
+        provider = endpoint.provider_sockets[0]
+        controller = endpoint.runtime._sessions[ready["sessionId"]]
+        budget = controller.queue._speech_work_seconds
+        if greeting == "spoken":
+            wait_for(lambda: general_commentary(provider))
+            finish_greeting(endpoint, ready)
+        else:
+            wait_for(lambda: unsent or endpoint.controls.get("greeting_requests"))
+        if greeting == "outlasts_the_budget":
+            monkeypatch.setattr(controller.queue, "_speech_work_seconds", 1)
+        before = len(endpoint.requests)
+
+        def ask(number):
+            """Say something and hand it over; return a reader of what the caller hears for it."""
+            socket.send_bytes(struct.pack(">BII", 1, ready["generation"], number) + b"\x05\0" * 480)
+            wait_for(
+                lambda: (
+                    len([e for e in provider.sent if e["type"] == "session.input_audio.append"])
+                    >= number
+                )
+            )
+            provider_event(
+                endpoint,
+                {
+                    "type": "session.input_transcript.delta",
+                    "delta": "Synthetic caller request",
+                    "start_ms": 100 * number - 100,
+                    "end_ms": 100 * number - 40,
+                    "event_id": f"event_input_{number}",
+                },
+            )
+            provider_event(
+                endpoint,
+                {
+                    "type": "session.delegation.created",
+                    "delegation": {
+                        "id": f"delegation-{number}",
+                        "type": "delegation",
+                        "target": "client",
+                    },
+                    "offset_ms": 100 * number - 60,
+                },
+            )
+            return lambda: [
+                event["content"]
+                for event in provider.sent
+                if event["type"] == "session.commentary.append"
+                and event["delegation_id"] == f"delegation-{number}"
+            ]
+
+        def failures():
+            return [
+                event["error_code"]
+                for event in endpoint.client.app.state.telemetry.events
+                if event["event"] == "test.work.failure"
+            ]
+
+        heard = ask(1)
+        wait_for(heard)
+        if greeting == "ends_in_time":
+            assert heard()[0] in wait_feedback.REMARK_CUES
+            assert len(endpoint.requests) == before
+            finish_greeting(endpoint, ready)
+            wait_for(lambda: answer in heard())
+            assert conversation.WORK_FAILED_LINE not in heard()
+        elif greeting == "outlasts_the_budget":
+            wait_for(failures)
+            assert (heard(), failures()) == (
+                [conversation.WORK_FAILED_LINE],
+                ["work_deadline_exceeded"],
+            )
+            assert len(endpoint.requests) == before
+            monkeypatch.setattr(controller.queue, "_speech_work_seconds", budget)
+            finish_greeting(endpoint, ready)
+            later = ask(2)
+            wait_for(later)
+            assert later() == [answer]
+            assert heard() == [conversation.WORK_FAILED_LINE]
+        else:
+            assert heard() == [answer]
+        assert failures() == (["work_deadline_exceeded"] if "outlasts" in greeting else [])
+        assert bool(general_commentary(provider)) is (greeting == "spoken")
+        assert bool(endpoint.controls.get("greeting_requests")) is (greeting != "not_sent")
+        stop(socket, ready)
