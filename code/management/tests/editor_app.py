@@ -5,13 +5,15 @@ import json
 import os
 import secrets
 import ssl
+import struct
 import time
 import wave
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, contextmanager
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from ipaddress import ip_address
 from pathlib import Path
+from types import SimpleNamespace
 from uuid import NAMESPACE_URL, uuid5
 
 import httpx
@@ -40,6 +42,7 @@ from management_app.adapters.test_session_client import TestSessionClient, direc
 from management_app.adapters.text_relay import ActiveRevision
 from management_app.api.agent_history import create_router as agent_history_router
 from management_app.api.agent_tools import create_router as agent_tools_router
+from management_app.api.caller_audio import create_router as caller_audio_router
 from management_app.api.clips import create_router as clip_router
 from management_app.api.configuration import create_router
 from management_app.api.notifications import create_router as notifications_router
@@ -90,6 +93,7 @@ from management_app.services.session_caller import SessionCaller
 from management_app.services.single_runs import SingleOverview
 from management_app.services.test_revisions import NamedRevisions, RevisionChoices
 from management_app.services.turn_judging import OwnSessions, TurnJudging
+from management_app.services.voice_conversation import Sound
 from management_app.settings import Display, Settings
 from management_app.state.conversation_export import ConversationExport
 from management_app.state.conversations import ConversationsServices
@@ -659,6 +663,18 @@ class MadeUpTries:
     def __init__(self) -> None:
         self.talks: dict[str, Conversation] = {}
         self.busy = False
+        # Whether another instance of the app holds the call.
+        self.elsewhere = False
+
+    @contextmanager
+    def listen(self, _actor, _number):
+        """Half a minute of a quiet sound, all at once; the call ends the sound as well."""
+        if self.elsewhere:
+            raise EvaluationRefused("not_found")
+        sound = Sound(1500)
+        for _ in range(1500):
+            sound.put_nowait(struct.pack("<h", 300) * 480)
+        yield sound
 
     async def start(self, actor, caller_id, version):
         if not actor.editor:
@@ -668,7 +684,7 @@ class MadeUpTries:
         number = len(self.talks) + 1
         now = datetime.now(UTC)
         self.talks[caller_id] = Conversation(
-            number, version, 7, now, actor.name, None, "running", []
+            number, version, 7, now, actor.name, None, "running", [], caller_id == CALLER_ID
         )
         self.say("agent", "Welcome to the made-up hotel line.")
         return number
@@ -699,6 +715,16 @@ class MadeUpTries:
         return self.talks.get(caller_id)
 
 
+api.include_router(
+    caller_audio_router(
+        identity=identity,
+        test_role=test_role,
+        tries=SimpleNamespace(listen=lambda *call: api.state.caller_tries.listen(*call)),
+        telemetry=test_telemetry,
+    )
+)
+
+
 @api.get("/_test/tries/{step}")
 async def fixture_tries(step: str):
     """Let the running conversation go on, or let all places be taken or free."""
@@ -708,6 +734,8 @@ async def fixture_tries(step: str):
         tries.say(step, texts[step])
     elif step in {"busy", "free"}:
         tries.busy = step == "busy"
+    elif step in {"here", "elsewhere"}:
+        tries.elsewhere = step == "elsewhere"
     else:
         raise HTTPException(400, "unknown_fixture_tries")
     return {"step": step}

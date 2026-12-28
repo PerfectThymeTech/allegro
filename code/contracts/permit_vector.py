@@ -20,7 +20,7 @@ VECTOR = {
     },
 }
 
-# The origin claim of a start permit: only text conversations of the evaluation carry it.
+# The origin claim of a start permit: only conversations of the evaluation carry it.
 ORIGINS = {
     None: {},
     "quality_run": {"origin": "quality_run"},
@@ -32,7 +32,18 @@ REFUSED_ORIGINS = [
     {"origin": "production"},
     {"origin": "quality_run", "mode": "speech"},
     {"origin": "quality_run", "runId": "run-1"},
-    {"origin": "simulated_caller", "mode": "speech"},
+]
+
+# A call of a simulated caller has two permits: the one of the answering side has only the origin,
+# and the one of the caller's side also the hash of the exact description of the caller.
+ANSWERING_SIDE = {"mode": "speech", "origin": "simulated_caller"}
+CALLER_SIDE = ANSWERING_SIDE | {"callerSha256": "d" * 64}
+REFUSED_CALLERS = [
+    CALLER_SIDE | {"callerSha256": None},
+    CALLER_SIDE | {"callerSha256": "D" * 64},
+    CALLER_SIDE | {"mode": "text"},
+    {"mode": "speech", "callerSha256": "d" * 64},
+    {"mode": "speech", "origin": "quality_run", "callerSha256": "d" * 64},
 ]
 
 # The voice claim of a start permit: only a voice test may carry it.

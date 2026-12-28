@@ -1,0 +1,231 @@
+"""A made-up runtime for spoken calls: two voice sessions in memory, spoken in real time.
+
+Like the real voice model, each side sends sound for the whole call, silence included.
+"""
+
+import asyncio
+import base64
+import json
+import struct
+from collections import deque
+from types import SimpleNamespace
+from unittest.mock import AsyncMock
+
+from websockets.exceptions import ConnectionClosedOK
+
+from management_app.adapters.backend_connection import TurnPermits
+from management_app.adapters.caller_voice_client import CallerVoiceClient
+
+LOUD = struct.pack("<h", 4000) * 480
+# The silence of the voice model has peaks of up to 34.
+QUIET = struct.pack("<h", 34) * 480
+# The runtime holds sound back while this many frames, half a second, weren't played.
+AHEAD = 25
+
+
+def written(pcm):
+    """The first samples as a log line, a span or a record would show them."""
+    start = bytes(pcm[:12])
+    return [repr(start)[2:-1], start.hex(), base64.b64encode(start).decode()]
+
+
+class Session:
+    """One voice session, seen from the runtime."""
+
+    def __init__(self, runtime, url, start=None):
+        self.runtime, self.simulated = runtime, url.endswith("/caller-voice")
+        self.waiting, self.sequence = asyncio.Queue(), 0
+        # How many loud frames there were up to each one, and until when the sound reaches.
+        self.loud, self.sent_until = [0], 0.0
+        self.acked, self.held = 0, deque()
+        self.generation = 1
+        self.controls, self.heard, self.played, self.closed_at = [], 0, 0, None
+        self.ended = False
+        self.id = "session-caller" if self.simulated else "session-allegro"
+
+    async def recv(self):
+        found = await self.waiting.get()
+        if isinstance(found, Exception):
+            raise found
+        return found
+
+    async def send(self, data):
+        assert self.closed_at is None
+        if self.ended:
+            raise ConnectionClosedOK(None, None)
+        if isinstance(data, bytes):
+            assert not self.simulated, "the caller's side gets no sound"
+            if data[9:] == LOUD:
+                self.heard += 1
+                self.runtime.hears()
+            _, generation, sequence = struct.unpack(">BII", data[:9])
+            if generation < self.generation:
+                # On its way when an interruption began a new one; the runtime drops it too.
+                return
+            if sequence > self.runtime.credit_until:
+                return
+            self.put("audio.credit", availableSamples=6000, acceptedAudioSequence=sequence)
+            return
+        message = json.loads(data)
+        if "permit" in message:
+            self.start = message
+            self.runtime.begin(self)
+            return
+        self.controls.append(message)
+        if message["type"] == "audio.played" and message["generation"] == self.generation:
+            self.acked = message["audioSequence"]
+            self.played = self.loud[self.acked]
+            while self.held and len(self.loud) <= self.acked + AHEAD:
+                self._send(self.held.popleft())
+        elif message["type"] == "turn" and not isinstance(message["id"], str):
+            self.put("error", code="invalid_request")
+        elif message["type"] == "turn":
+            self.runtime.asked.append(message)
+            self.runtime.work(self.runtime.reply(message))
+
+    async def close(self):
+        self.closed_at = asyncio.get_running_loop().time()
+
+    def put(self, kind, **fields):
+        self.sequence += 1
+        self.waiting.put_nowait(
+            json.dumps(
+                {
+                    "type": kind,
+                    "sessionId": self.id,
+                    "sequence": self.sequence,
+                    "generation": self.generation,
+                }
+                | fields
+            )
+        )
+        # The runtime closes the connection right after its last message.
+        self.ended = self.ended or kind in {"ended", "error"}
+
+    def words(self, text):
+        self.put("transcript.delta", speaker="assistant", fragment=text)
+
+    def sound(self, pcm=LOUD):
+        self.sent_until = max(self.sent_until, asyncio.get_running_loop().time()) + 0.02
+        self._frame(pcm)
+
+    def _frame(self, pcm):
+        if self.held or len(self.loud) > self.acked + AHEAD:
+            self.held.append(pcm)
+        else:
+            self._send(pcm)
+
+    def _send(self, pcm):
+        header = struct.pack(">BII", 1, self.generation, len(self.loud))
+        self.loud.append(self.loud[-1] + (pcm == LOUD))
+        self.waiting.put_nowait(header + pcm)
+
+    async def line(self):
+        """Silence, whenever nobody speaks, until the session ends."""
+        loop = asyncio.get_running_loop()
+        self.sent_until = loop.time()
+        while not self.ended and self.closed_at is None:
+            while self.sent_until < loop.time() - 0.01:
+                self.sent_until += 0.02
+                self._frame(QUIET)
+            await asyncio.sleep(0.02)
+
+    def interrupted(self):
+        self.generation, self.loud = self.generation + 1, [0]
+        self.acked = 0
+        self.held.clear()
+        self.sent_until = asyncio.get_running_loop().time()
+        self.put("generation.changed", reason="interrupted")
+        self.put("audio.credit", availableSamples=6000, acceptedAudioSequence=0)
+
+    async def say(self, text, seconds=1.0, pcm=LOUD):
+        if text:
+            self.words(text)
+        for _ in range(round(seconds * 50)):
+            self.sound(pcm)
+            await asyncio.sleep(0.02)
+
+
+class Voices:
+    """The runtime: greets, lets the caller say its `lines`, and answers each with `answers`."""
+
+    def __init__(self, lines=(), answers=("An answer",)):
+        self.lines, self.answers = list(lines), list(answers)
+        self.asked, self.sessions, self.tasks, self.refusals = [], [], set(), {}
+        self.credit_until = 10**9
+        # Allegro answers half a second after it heard the caller last.
+        self.answering = None
+        self.greeting = "Hello"
+        # What the text model says about interrupting the next answer, turn by turn.
+        self.interrupts = []
+
+    @property
+    def caller(self):
+        return self.sessions[0]
+
+    @property
+    def allegro(self):
+        return self.sessions[1]
+
+    def client(self, clock):
+        signer = SimpleNamespace(sign=lambda claims: claims.model_dump_json(by_alias=True))
+        token = SimpleNamespace(token="synthetic-workload-token", expires_on=1e12)
+        return CallerVoiceClient(
+            origin="runtime.example",
+            audience="made-up-audience",
+            credential=SimpleNamespace(get_token=AsyncMock(return_value=token)),
+            permits=TurnPermits(signer, clock),
+            socket_factory=self.connect,
+        )
+
+    async def connect(self, url, **_):
+        # While one side opens, the other one is open already.
+        await asyncio.sleep(0.5)
+        self.sessions.append(Session(self, url))
+        return self.sessions[-1]
+
+    def begin(self, session):
+        if refusal := self.refusals.get("caller" if session.simulated else "allegro"):
+            session.put("error", code=refusal)
+            return
+        self.work(session.line())
+        if session.simulated:
+            session.put("ready", expiresAt="made-up")
+            return
+        session.put("ready", agentId="agent-welcome")
+        session.put("audio.credit", availableSamples=6000, acceptedAudioSequence=0)
+        self.work(self.greet())
+
+    async def greet(self):
+        await asyncio.sleep(0.5)
+        self.allegro.put("agent.changed", agentId="agent-cards", communityId=None)
+        if self.greeting:
+            await self.allegro.say(self.greeting)
+
+    async def reply(self, turn):
+        then, text = self.lines.pop(0) if self.lines else ("go_on", "More")
+        interrupts = self.interrupts.pop(0) if self.interrupts else False
+        await asyncio.sleep(0.5)
+        self.caller.put("turn", id=turn["id"], next=then, interruptNext=interrupts)
+        if then == "wait":
+            return
+        await self.caller.say(text, 1.0 if text else 0)
+
+    def hears(self):
+        if self.answering is not None:
+            self.answering.cancel()
+        self.answering = asyncio.get_running_loop().call_later(
+            0.5, lambda: self.work(self.answer())
+        )
+
+    async def answer(self):
+        answer = self.answers.pop(0) if len(self.answers) > 1 else self.answers[0]
+        if callable(answer):
+            await answer(self.allegro)
+        elif answer:
+            await self.allegro.say(answer)
+
+    def work(self, coroutine):
+        task = asyncio.create_task(coroutine)
+        self.tasks.add(task)
+        task.add_done_callback(self.tasks.discard)

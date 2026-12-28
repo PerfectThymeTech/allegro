@@ -39,7 +39,7 @@ your role, and don't invent an answer of the service.
 """
 
 
-def _bounded_instructions(value: str) -> str:
+def bounded_instructions(value: str) -> str:
     if not value.strip() or len(value.encode("utf-8")) > MAX_INSTRUCTIONS_BYTES:
         raise ValueError("invalid_instructions")
     return value
@@ -51,7 +51,7 @@ class SpokenMessage(Metadata):
 
 
 class CallerTurnRequest(Metadata):
-    instructions: Annotated[str, AfterValidator(_bounded_instructions)] = Field(repr=False)
+    instructions: Annotated[str, AfterValidator(bounded_instructions)] = Field(repr=False)
     mood: str = Field(min_length=1, max_length=200, repr=False)
     language: str = Field(min_length=1, max_length=200, repr=False)
     transcript: list[SpokenMessage] = Field(min_length=1, repr=False)

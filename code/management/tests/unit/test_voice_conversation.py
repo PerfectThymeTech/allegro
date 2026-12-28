@@ -1,0 +1,453 @@
+"""One spoken call against a made-up runtime and a clock that jumps."""
+
+import asyncio
+from datetime import timedelta
+from types import SimpleNamespace
+
+import pytest
+
+from management_app.models.evaluation import CallLimits
+from management_app.services.evaluation_talk import Ended, Talk, Talks
+from management_app.services.voice_conversation import Speaker, VoiceCall
+from tests.integration.test_evaluation_runs import NOW, play
+from tests.voice_double import LOUD, QUIET, Voices
+
+
+def parts_of(script):
+    """Play (steps, sound, words or agents) for one side; its parts as steps and words."""
+    speaker, step, found = Speaker("agent", "one", 0.0), 0, []
+    for steps, pcm, said in script:
+        for _ in range(steps):
+            if part := speaker.step(step * 0.02, 1, said, pcm):
+                begun, ended = round(part.started * 50), round(part.stopped * 50)
+                found.append((part.agent, begun, ended, part.text))
+            said, step = [], step + 1
+    return found
+
+
+def words(text):
+    return [("words", text)]
+
+
+@pytest.mark.parametrize(
+    ("script", "parts"),
+    [
+        # A short pause doesn't end a part, and its times are those of the sound.
+        (
+            [
+                (10, QUIET, []),
+                (20, LOUD, words("A")),
+                (40, QUIET, []),
+                (5, LOUD, words("B")),
+                (60, QUIET, []),
+            ],
+            [("one", 10, 75, "AB")],
+        ),
+        # Words before their sound and words after it change no time.
+        (
+            [(10, QUIET, words("A")), (20, LOUD, []), (60, QUIET, words("B"))],
+            [("one", 10, 30, "AB")],
+        ),
+        # Words that nobody heard within a second don't join a later part.
+        ([(80, QUIET, words("A")), (20, LOUD, []), (60, QUIET, [])], [("one", 80, 100, "")]),
+        # Another agent starts a part at the next short pause.
+        (
+            [
+                (20, LOUD, words("A")),
+                (20, QUIET, [("agent", "two"), ("words", "B")]),
+                (20, LOUD, []),
+                (60, QUIET, []),
+            ],
+            [("one", 0, 20, "A"), ("two", 40, 60, "B")],
+        ),
+        # Without a pause nothing is lost.
+        (
+            [
+                (20, LOUD, words("A")),
+                (20, LOUD, [("agent", "two"), ("words", "B")]),
+                (60, QUIET, []),
+            ],
+            [("one", 0, 40, "AB")],
+        ),
+    ],
+)
+def test_sound_becomes_parts_with_words_times_and_one_agent(script, parts):
+    assert parts_of(script) == parts
+
+
+async def call(voices, *, turns=3, minutes=5, setting="None", keep=None, go_on=None, watch=None):
+    """Hold a call; what was kept, and how it ended."""
+    loop, kept = asyncio.get_running_loop(), []
+
+    def clock():
+        return NOW + timedelta(seconds=loop.time())
+
+    async def nothing():
+        pass
+
+    async def stored(turn, speaker, agent, text, times):
+        await asyncio.sleep(0.1)
+        begun, ended = ((moment - NOW).total_seconds() for moment in times)
+        kept.append((turn, speaker, agent, text, begun, ended))
+
+    talks = Talks(None, clock, issuer="made-up", audience="made-up", tenant_id="made-up")
+    client = voices.client(clock)
+    side = talks.permit(
+        "evaluation-voice-caller", "simulated_caller", mode="speech", described="0" * 64
+    )
+    talk = Talk(talks.permit("evaluation-1", "simulated_caller", mode="speech"))
+    talk.deadline = loop.time() + minutes * 60
+    async with client.open(side, "{}") as speaking, client.open(talk.permit) as answering:
+        held = VoiceCall(
+            SimpleNamespace(
+                limits=CallLimits(minutes=minutes, turns=turns),
+                persona=SimpleNamespace(interruptions=setting),
+            ),
+            talk,
+            speaking,
+            answering,
+            clock=clock,
+            keep=keep or stored,
+            go_on=go_on or nothing,
+            watch=watch or nothing,
+            closing={"agent-goodbye"},
+        )
+        try:
+            ending = await held.hold()
+        except Ended as end:
+            ending = end.reason or end.state
+    await asyncio.sleep(1)
+    assert all(session.closed_at is not None for session in voices.sessions)
+    return kept, ending
+
+
+def test_both_sides_speak_in_turns_with_exact_times():
+    async def scenario():
+        voices = Voices([("go_on", "A card"), ("goal_reached", "Thanks")], ["Ordered"])
+        kept, ending = await call(voices)
+        assert ending == "goal_reached"
+        assert [said[:4] for said in kept] == [
+            (0, "agent", "agent-welcome", "Hello"),
+            (1, "caller", None, "A card"),
+            (1, "agent", "agent-cards", "Ordered"),
+            (2, "caller", None, "Thanks"),
+        ]
+        assert all(ended - begun == pytest.approx(1, abs=0.05) for *_, begun, ended in kept)
+        assert [turn["heard"] for turn in voices.asked] == [["Hello"], ["Ordered"]]
+        # Allegro hears the caller up to its last words, so it says nothing after them.
+        assert voices.allegro.heard == 50
+        assert voices.caller.played == 100 and voices.allegro.played == 100
+
+    play(scenario)
+
+
+def test_a_pause_stays_as_it_was_and_silence_from_before_delays_nothing():
+    async def answer(allegro):
+        # Silence of 20 seconds arrives at once, as after a slow moment.
+        for _ in range(1000):
+            allegro.sound(QUIET)
+        await allegro.say("One")
+        await allegro.say("", 0.8, QUIET)
+        await allegro.say(" two")
+
+    async def scenario():
+        voices = Voices([("go_on", "A card")], [answer])
+        kept, _ = await call(voices, turns=1)
+        greeting, card, answered = kept
+        assert answered[3] == "One two"
+        assert answered[5] - answered[4] == pytest.approx(2.8, abs=0.1)
+        # The caller waits for a pause, and its words come half a second after it asked for them.
+        assert card[4] - greeting[5] < 2
+        assert answered[4] - card[5] < 1.5
+
+    play(scenario)
+
+
+async def goodbye(allegro):
+    allegro.put("agent.changed", agentId="agent-goodbye", communityId=None)
+    await allegro.say("Bye")
+
+
+async def cut_goodbye(allegro):
+    await allegro.say("Bye")
+    await asyncio.sleep(0.1)
+    allegro.put("ended", code="ended_by_server")
+
+
+async def goodbye_at_the_limit(allegro):
+    await allegro.say("Bye")
+    await asyncio.sleep(0.5)
+    allegro.put("ended", code="time_limit")
+
+
+def ends(code):
+    async def end(allegro):
+        allegro.put("ended", code=code)
+
+    return end
+
+
+def fails(allegro):
+    async def fail():
+        allegro.put("error", code="internal_error")
+
+    return fail()
+
+
+@pytest.mark.parametrize(
+    ("lines", "answer", "limits", "ending", "last"),
+    [
+        ([("gave_up", "")], "One", {}, "gave_up", "Hello"),
+        ([], "One", {"turns": 1}, "turn_limit", "One"),
+        ([], goodbye, {}, "ended_by_agents", "Bye"),
+        ([], cut_goodbye, {}, "ended_by_agents", "Bye"),
+        ([], goodbye_at_the_limit, {}, "time_limit", "Bye"),
+        ([], ends("inactivity"), {}, "ended_by_agents", None),
+        ([], ends("time_limit"), {}, "time_limit", None),
+        ([], ends("stopped"), {}, "conversation_broke", None),
+        ([], fails, {}, "conversation_broke", None),
+        ([], "One", {"minutes": 1, "turns": 50}, "time_limit", None),
+    ],
+)
+def test_the_first_ending_wins(lines, answer, limits, ending, last):
+    async def scenario():
+        kept, ended = await call(Voices(lines, [answer]), **limits)
+        assert ended == ending
+        if last is not None:
+            assert kept[-1][3] == last
+        if last == "Bye":
+            assert kept[-1][2] == "agent-goodbye"
+
+    play(scenario)
+
+
+@pytest.mark.parametrize(
+    ("message", "ending"),
+    [
+        (
+            {"kind": "error", "code": "upstream_unavailable", "reason": "caller_failed"},
+            "caller_failed",
+        ),
+        ({"kind": "error", "code": "internal_error"}, "conversation_broke"),
+        ({"kind": "ended", "code": "time_limit"}, "time_limit"),
+        ({"kind": "ended", "code": "stopped"}, "conversation_broke"),
+    ],
+)
+def test_the_caller_side_can_end_the_call(message, ending):
+    async def scenario():
+        voices = Voices()
+
+        async def reply(_):
+            voices.caller.put(**message)
+
+        voices.reply = reply
+        assert (await call(voices))[1] == ending
+
+    play(scenario)
+
+
+def test_a_caller_that_waits_decides_again_after_an_answer_or_silence():
+    async def scenario():
+        voices = Voices([("wait", ""), ("wait", ""), ("goal_reached", "")])
+        kept, ending = await call(voices, turns=1)
+        assert ending == "goal_reached"
+        assert [turn["heard"] for turn in voices.asked] == [["Hello"], [], []]
+        assert len(kept) == 1
+
+    play(scenario)
+
+
+def test_a_long_answer_keeps_both_sides_alive():
+    async def scenario():
+        async def long(allegro):
+            await allegro.say("Long", 60)
+
+        voices = Voices([("go_on", "Tell me"), ("goal_reached", "")], [long])
+        kept, ending = await call(voices)
+        assert ending == "goal_reached"
+        assert kept[-1][5] - kept[-1][4] == pytest.approx(60, abs=0.1)
+        for session in voices.sessions:
+            pings = [sent for sent in session.controls if sent["type"] == "ping"]
+            assert len(pings) >= 20
+
+    play(scenario)
+
+
+def test_words_before_their_sound_change_no_time():
+    async def scenario():
+        voices = Voices([("goal_reached", "")])
+        voices.greeting = None
+
+        async def greet():
+            await asyncio.sleep(0.5)
+            voices.allegro.words("All of ")
+            voices.allegro.words("it")
+            # As much as the runtime sends ahead.
+            for _ in range(25):
+                voices.allegro.sound()
+
+        voices.greet = greet
+        kept, _ = await call(voices)
+        assert kept[0][3] == "All of it"
+        assert kept[0][5] - kept[0][4] == pytest.approx(0.5, abs=0.03)
+
+    play(scenario)
+
+
+def test_slow_storage_does_not_delay_the_sound_and_no_room_ends_the_call():
+    async def scenario():
+        stored = []
+
+        async def slow(*said):
+            await asyncio.sleep(4)
+            stored.append(said)
+
+        voices = Voices([("goal_reached", "Thanks")])
+        assert (await call(voices, keep=slow))[1] == "goal_reached"
+        assert len(stored) == 2
+        assert (stored[1][4][0] - stored[0][4][1]).total_seconds() < 3
+
+        voices = Voices()
+        voices.credit_until = 20
+        assert (await call(voices))[1] == "conversation_broke"
+
+    play(scenario)
+
+
+def test_nothing_is_kept_after_another_instance_ended_the_call():
+    async def scenario():
+        async def ended():
+            if asyncio.get_running_loop().time() > 3:
+                raise Ended("cancelled")
+
+        kept, ending = await call(Voices(), watch=ended)
+        assert ending == "cancelled"
+        assert [said[3] for said in kept] == ["Hello"]
+
+    play(scenario)
+
+
+def test_what_an_interruption_cut_off_is_not_kept():
+    async def scenario():
+        voices = Voices([("goal_reached", "")])
+
+        async def greet():
+            voices.allegro.words("Heard")
+            for _ in range(25):
+                voices.allegro.sound()
+            voices.allegro.words(" and not heard")
+            await asyncio.sleep(0.2)
+            voices.allegro.interrupted()
+
+        voices.greet = greet
+        kept, _ = await call(voices)
+        assert kept[0][3] == "Heard"
+        assert kept[0][5] - kept[0][4] == pytest.approx(0.2, abs=0.03)
+
+    play(scenario)
+
+
+def test_after_a_slow_moment_the_times_are_still_those_of_the_sound():
+    async def scenario():
+        voices = Voices([("goal_reached", "")])
+
+        async def greet():
+            for _ in range(25):
+                voices.allegro.sound()
+            await asyncio.sleep(0.2)
+            # The app does nothing for 0.6 seconds, of which it catches up 0.1.
+            asyncio.get_running_loop().seconds += 0.6
+            voices.allegro.words("Hello")
+
+        voices.greet = greet
+        kept, _ = await call(voices)
+        assert kept[0][5] - kept[0][4] == pytest.approx(1.0, abs=0.05)
+        assert voices.allegro.played == 25
+
+    play(scenario)
+
+
+def long(text, seconds=4):
+    """An answer that stops once it hears the caller, as Allegro does."""
+
+    async def answer(allegro):
+        heard = allegro.heard
+        allegro.words(text)
+        for _ in range(round(seconds * 50)):
+            if allegro.heard > heard + 10:
+                allegro.interrupted()
+                return
+            await allegro.say("", 0.02)
+
+    return answer
+
+
+ONCE = "Once, during amounts"
+
+
+@pytest.mark.parametrize(
+    ("setting", "answers", "interrupted"),
+    [
+        ("None", [long("It costs 42 euros")], []),
+        # At the first number after the greeting, and only once.
+        (ONCE, [long("It costs 42 euros"), long("Again 42")], [1]),
+        # A number can be written as a word, so the third answer is interrupted without one.
+        (ONCE, [long("It costs forty euros")], [2]),
+        ("Often", [long("An answer")], [1, 3]),
+        # Allegro finishes first, so the next answer is tried.
+        ("Often", [long("Short", 1.6), long("An answer")], [2, 4]),
+        (ONCE, [long("It costs 42 euros", 0.3), long("Or 43")], [2]),
+        # The model decides about the answer that follows.
+        ("Only when bored", [long("An answer")], [1, 2]),
+    ],
+)
+def test_the_caller_interrupts_as_its_setting_says(setting, answers, interrupted):
+    async def scenario():
+        voices = Voices(answers=answers)
+        voices.greeting = "Hello, line 1"
+        voices.interrupts = [True, True, False, False]
+        kept, ending = await call(voices, turns=5, setting=setting)
+        assert ending == "turn_limit"
+        begun = {said[0]: said[4] for said in kept if said[1] == "caller"}
+        agents = [said for said in kept if said[1] == "agent"]
+        # The times alone show it: the caller begins before the agent stops.
+        assert [turn for turn, *_, ended in agents if begun.get(turn + 1, 999) < ended] == (
+            interrupted
+        )
+        # What the caller heard is told once, whole or up to the interruption.
+        assert [turn["heard"] for turn in voices.asked] == [[said[3]] for said in agents]
+        during = [n for n, turn in enumerate(voices.asked) if turn["interrupting"]]
+        assert set(interrupted) <= set(during)
+
+    play(scenario)
+
+
+def test_last_words_in_the_middle_of_an_answer_do_not_stop_it():
+    async def scenario():
+        voices = Voices(
+            [("go_on", "Tell me"), ("goal_reached", "Thanks")],
+            [lambda allegro: allegro.say("A long answer", 20)],
+        )
+        kept, ending = await call(voices, setting="Often")
+        assert ending == "goal_reached" and voices.allegro.heard == 50
+        *_, thanks, answer = kept
+        assert (thanks[3], answer[3]) == ("Thanks", "A long answer")
+        # It is kept as far as it was heard.
+        assert answer[4] < thanks[4] < thanks[5] < answer[5] < answer[4] + 10
+
+    play(scenario)
+
+
+def test_what_allegro_says_in_spite_of_an_interruption_is_told_once():
+    async def scenario():
+        async def goes_on(allegro):
+            await allegro.say("First", 2)
+            await allegro.say(" and last", 3)
+
+        lines = [("go_on", "More"), ("go_on", "Wait"), ("goal_reached", "Thanks")]
+        voices = Voices(lines, [goes_on, None])
+        kept, _ = await call(voices, setting="Often")
+        assert kept[3][:4] == (1, "agent", "agent-cards", "First and last")
+        assert [turn["heard"] for turn in voices.asked][1:3] == [["First"], ["and last"]]
+
+    play(scenario)

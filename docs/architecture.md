@@ -57,7 +57,7 @@ flowchart LR
 
 The management app contains one module that stores callers, datasets and judges for testing
 agents, runs the text cases of datasets from a queue, lets judges score the finished conversations
-and lets simulated callers write to the live version. It has no public API or service of its own. The Datasets, [Judges](management-frontend.md#judges) and
+and lets simulated callers write to the live version or speak with it. It has no public API or service of its own. The Datasets, [Judges](management-frontend.md#judges) and
 [Simulated callers](management-frontend.md#simulated-callers) pages call it directly, and later
 pages will too.
 
@@ -203,8 +203,9 @@ sequenceDiagram
 
 **Trying a caller**
 
-An editor can start one conversation between a saved text caller and the live version. It is a run
-with one item in the same engine.
+An editor can start one conversation between a saved caller and the live version. It is a run
+with one item in the same engine. This is how a text caller writes; a voice caller
+speaks, as the next part describes.
 
 ```mermaid
 flowchart LR
@@ -242,6 +243,53 @@ flowchart LR
 - Every message is stored with its speaker, agent and time as soon as it is complete. All tries are
   kept until they [expire after 30 days](runbooks/evaluation.md#what-expires). Logs and audit records
   hold no text.
+
+**Calling with a voice caller**
+
+A voice caller is started, limited, ended and stored like a text caller. The management app holds the
+call: it opens two voice sessions of the runtime and passes the sound of each side to the other.
+
+```mermaid
+flowchart LR
+    P[Last conversation panel] -->|start, end, read| S[Try service<br/>roles, saved version, limits]
+    S --> G{Two of the three<br/>places free?}
+    G -->|no| B[Refused: all test slots<br/>are in use]
+    G -->|yes| C[Voice call<br/>one clock for both sides]
+    C <-->|sound and words, signed permit,<br/>origin simulated_caller| A[Voice endpoint<br/>Allegro's side]
+    C <-->|sound and words, signed permit,<br/>instructions, mood and language| V[Caller's voice endpoint<br/>caller's side]
+    A --> R[Voice model]
+    V -->|says the chosen words| R
+    V -->|what the caller heard, as data| M[Text model, without tools<br/>chooses the next words]
+    C -->|each part with start and stop,<br/>then one ending| D[(evaluation-records<br/>words and times, no sound)]
+    C -->|both sides mixed, nothing stored| L[Listen in<br/>up to five editors or testers]
+    D -->|last conversation| S
+```
+
+- A call takes two of the three places and two of the runtime's five conversations, and gives both
+  back. If two places aren't free, the start is refused. So at least two conversations stay free for
+  people.
+- The text model decides what the caller says, and the voice model only says it. The
+  [caller's endpoint](conversation-endpoints.md#speak-as-a-simulated-caller) has no tools, no agents
+  and no conversation record.
+- The app plays both sides in steps of 20 ms, in real time. A part of the conversation starts and
+  stops when its sound does, and both times are stored with it, exact to such a step.
+- The voice model sends words without times, so they are assigned in the order in which they arrive.
+  At the edge of an interrupted part the words can be a few off. If the model sends sound faster than
+  it is played, the part can show clearly more words than were heard. The times stay exact.
+- The caller interrupts by its setting: never, once at the first number in digits (or else in the
+  third answer), or in every second answer. For any other text the text model decides. An
+  interruption shows in the times: the caller's part starts before Allegro's part stops.
+- Nothing is recorded, also where storage for recordings is active, and the recording service gets no
+  request. Only the transcript with its times is kept.
+- The runtime starts its goodbye 25 seconds before its own limit of 10 minutes. So a caller with a
+  limit of 10 minutes ends about 25 seconds early, at its limit of minutes.
+  That goodbye is kept as far as it was played completely.
+- Allegro doesn't hear the words with which the caller reaches its goal or gives up, so it can't start
+  an answer to them. The caller says them to the end, and then the call ends.
+- **End call** closes both sides within two seconds, also in the middle of a sentence or when a side
+  or a listener takes nothing more. Listeners don't hear the sound that still waits for them.
+- [Listen in](management-frontend.md#try-one-call) only takes a copy of the sound. No listener can
+  change or delay a call.
 
 **Running all callers**
 

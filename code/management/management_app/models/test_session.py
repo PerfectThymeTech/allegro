@@ -125,12 +125,16 @@ class StartPermit(TestMetadata):
     nonce: Digest
     auth_expires_at: AwareTime = Field(alias="authExpiresAt")
     recording: RecordingRequest | None = Field(default=None, exclude_if=lambda value: value is None)
-    # Only text conversations of the evaluation carry it; without it: `console_test`.
+    # Only conversations of the evaluation carry it; without it: `console_test`.
     origin: Literal["quality_run", "simulated_caller"] | None = Field(
         default=None, exclude_if=lambda value: value is None
     )
     # Only a voice test carries it; without it: the voice of the published revision.
     voice: VoiceId | None = Field(default=None, exclude_if=lambda value: value is None)
+    # Only the caller's side of a spoken simulated call carries it: the hash of its description.
+    caller_sha256: Digest | None = Field(
+        default=None, alias="callerSha256", exclude_if=lambda value: value is None
+    )
     # A test with a choice and a run on a draft carry it; without it: the live revision.
     revision: NamedRevision | None = Field(default=None, exclude_if=lambda value: value is None)
 
@@ -148,8 +152,14 @@ class StartPermit(TestMetadata):
             self.mode != "speech" or self.recording is None
         ):
             raise ValueError("invalid_recording_request")
-        if "origin" in self.model_fields_set and (self.mode != "text" or self.origin is None):
+        if "origin" in self.model_fields_set and (
+            self.origin is None or self.mode != "text" and self.origin != "simulated_caller"
+        ):
             raise ValueError("invalid_permit_origin")
+        if "caller_sha256" in self.model_fields_set and (
+            self.caller_sha256 is None or self.mode != "speech" or self.origin is None
+        ):
+            raise ValueError("invalid_permit_caller")
         if "voice" in self.model_fields_set and (self.mode != "speech" or self.voice is None):
             raise ValueError("invalid_permit_voice")
         if "revision" in self.model_fields_set and self.revision is None:

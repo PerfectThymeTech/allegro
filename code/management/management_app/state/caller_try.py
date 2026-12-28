@@ -20,7 +20,8 @@ from management_app.state.callers import SECONDS, CallersState
 # The greeting takes at most a minute. The service then says so itself.
 START_SECONDS = 75
 SAVE_FIRST = "Save the caller first."
-VOICE_LATER = "Voice calls come later. Only text callers can be tried now."
+ONE_CHANNEL = "This caller uses voice and text. Choose one of them and save first."
+CALLING = "The caller and Allegro are speaking with each other."
 # How a conversation ended: in one word, and as a sentence.
 RESULTS = {
     "running": ("Running", "The caller and Allegro are writing to each other."),
@@ -38,7 +39,7 @@ REFUSED_START = {
     "not_found": "This caller doesn't exist any more.",
     "archived": "This caller was archived.",
     "conflict": "This caller changed in the meantime. Reload the page to see what is stored.",
-    "invalid": VOICE_LATER,
+    "invalid": ONE_CHANNEL,
     "busy": "All test slots are in use. Try again in a minute.",
 }
 REFUSED_END = {
@@ -84,7 +85,8 @@ def _shown(talk: Conversation) -> dict[str, Any]:
         "number": talk.number,
         "result": talk.result,
         "label": label,
-        "sentence": sentence,
+        "sentence": CALLING if talk.spoken and talk.result == "running" else sentence,
+        "channel": "voice" if talk.spoken else "text",
         "agent": talk.answering or (agents[-1] if agents else None) or "Allegro",
         "length": _length(talk),
         "version": f"Version {talk.version}",
@@ -105,6 +107,8 @@ class CallerTryState(CallersState):
     _doing: str = ""
     # The try that this page saw running. Its last messages are announced too.
     _followed: int = 0
+    # While someone listens, a screen reader doesn't talk over the call.
+    _listening: bool = False
     # A read that began later is newer, also when it answers first.
     _asked: int = 0
     _answered: int = 0
@@ -122,9 +126,12 @@ class CallerTryState(CallersState):
         else:
             state = "none" if self._known else "loading"
         shown = {key: value for key, value in talk.items() if isinstance(value, str)}
+        followed = talk and talk["number"] == self._followed and not self._listening
+        calling = state == "running" and talk["channel"] == "voice"
         return shown | {
             "state": state,
-            "announce": "polite" if talk and talk["number"] == self._followed else "off",
+            "announce": "polite" if followed else "off",
+            "sound": f"/v1/console/caller-calls/{talk['number']}/audio" if calling else "",
             "refused": self._refused,
             "unread": self._unread,
         }
@@ -145,17 +152,23 @@ class CallerTryState(CallersState):
     @rx.var
     def action_label(self) -> str:
         if self.action == "end":
-            return "End conversation"
+            return "End call" if self.panel["channel"] == "voice" else "End conversation"
         again = self.panel.get("refused") or self.panel.get("result") == "error"
         return "Try again" if again else "Try one call"
+
+    @rx.var
+    def spoken(self) -> bool:
+        """Whether the panel is about a voice call: the shown one, or else the next one."""
+        channel = self.panel.get("channel") or (self.draft or {}).get("channel")
+        return channel == "voice"
 
     @rx.var
     def off(self) -> str:
         """Why no conversation can start. One that runs can always be ended."""
         if not self.draft or self.action == "end":
             return ""
-        if self.draft["channel"] != "text":
-            return VOICE_LATER
+        if self.draft["channel"] == "both":
+            return ONE_CHANNEL
         return SAVE_FIRST if self.dirty or not self.version else ""
 
     @rx.event(background=True)
@@ -165,7 +178,13 @@ class CallerTryState(CallersState):
             # A caller that isn't stored yet has no conversation.
             self._known = not self.version
             self._unread, self._refused, self._doing, self._followed = "", "", "", 0
+            self._listening = False
         await _read(self)
+
+    @rx.event
+    def listen(self, on: bool) -> None:
+        """The switch plays the sound in the browser; the page only stays quiet meanwhile."""
+        self._listening = on
 
     @rx.event(background=True)
     async def read_again(self) -> None:

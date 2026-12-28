@@ -1,0 +1,346 @@
+"""Contract of `WS /v1/evaluation/caller-voice`: the voice of a simulated caller.
+
+The composed runtime runs against the doubles of the voice endpoint's tests.
+"""
+
+import asyncio
+import base64
+import hashlib
+import json
+import logging
+import time
+
+import httpx2
+import pytest
+from starlette.websockets import WebSocketDisconnect
+
+from caller_runtime.api import caller_voice
+from tests.contract.test_permit_vector import CONTRACT
+from tests.contract.test_voice_endpoint import (
+    WORKLOAD,
+    authority_slots,
+    general_commentary,
+    provider_event,
+    refusal,
+    wait_for,
+)
+from tests.contract.test_voice_endpoint import endpoint as endpoint
+from tests.doubles import model_reply
+from tests.integration.test_conversation import reviewed_runtime_options as reviewed_runtime_options
+from tests.unit.test_admission import admission_case as admission_case
+from tests.unit.test_admission import authority_store as authority_store
+from tests.unit.test_admission import live_case as live_case
+from tests.unit.test_admission import signed_test_permit as signed_test_permit
+from tests.unit.test_conversation import text_execution_case as text_execution_case
+
+URL = "wss://runtime.fixture.example/v1/evaluation/caller-voice"
+CALLER = {
+    "instructions": "Private instructions of the caller",
+    "mood": "In a hurry",
+    "language": "German",
+    "interruptions": "Often",
+}
+WORDS = "Private words of the caller."
+
+
+@pytest.fixture
+def asked(endpoint):
+    """The requests to the text model, and what it answers."""
+    requests = []
+    answer = {"message": WORDS, "next": "go_on", "interruptNext": True}
+
+    async def dispatch(request):
+        requests.append(json.loads(request.content))
+        await asyncio.sleep(answer.pop("delay", 0))
+        return httpx2.Response(200, json=model_reply(json.dumps(answer)))
+
+    endpoint.runtime.caller_model._max_input_tokens = 128_000
+    endpoint.runtime.caller_model._transport = httpx2.MockTransport(dispatch)
+    return requests, answer
+
+
+def start(endpoint, number=1, caller=None, permit=None):
+    caller = json.dumps(CALLER) if caller is None else caller
+    claims = CONTRACT["ANSWERING_SIDE"] | {
+        "callerSha256": hashlib.sha256(caller.encode()).hexdigest()
+    }
+    signed = endpoint.message(number, "evaluation-voice-caller", permit=claims | (permit or {}))
+    return {"type": "start", "permit": signed["permit"], "caller": caller}
+
+
+def connect(endpoint, headers=WORKLOAD, url=URL):
+    return endpoint.client.websocket_connect(
+        url, subprotocols=["caller.simulated.v1"], headers=dict(headers)
+    )
+
+
+def opened(endpoint, socket, **changes):
+    socket.send_json(start(endpoint, **changes))
+    ready = socket.receive_json()
+    assert ready["type"] == "ready", ready
+    return ready
+
+
+def send(socket, ready, sequence, kind, **fields):
+    socket.send_json({"type": kind, "sequence": sequence, "sessionId": ready["sessionId"]} | fields)
+
+
+def turn(socket, ready, sequence=1, **fields):
+    send(
+        socket,
+        ready,
+        sequence,
+        "turn",
+        **({"id": f"turn-{sequence}", "heard": ["Hello"], "interrupting": False} | fields),
+    )
+
+
+def until(socket, kind):
+    while True:
+        frame = socket.receive()
+        if frame["type"] == "websocket.close":
+            raise WebSocketDisconnect(frame["code"], frame["reason"])
+        if frame.get("text") and (event := json.loads(frame["text"]))["type"] == kind:
+            return event
+
+
+def released(endpoint):
+    wait_for(lambda: not authority_slots(endpoint), timeout=10)
+    assert endpoint.provider_sockets[-1].closed
+
+
+def test_a_caller_speaks_the_words_of_the_model_with_its_own_voice(endpoint, asked, caplog):
+    caplog.set_level(logging.DEBUG)
+    requests, _ = asked
+    with connect(endpoint) as socket:
+        ready = opened(endpoint, socket)
+        (provider,) = endpoint.provider_sockets
+        session = provider.start["session"]
+        assert session["audio"]["output"]["voice"] == "quartz"  # the live version has `marin`
+        assert "German" in session["instructions"]
+        turn(socket, ready, heard=["Private answer of the service"])
+        answered = until(socket, "turn")
+        assert (answered["id"], answered["next"], answered["interruptNext"]) == (
+            "turn-1",
+            "go_on",
+            True,
+        )
+        wait_for(lambda: general_commentary(provider))
+        assert WORDS in str(general_commentary(provider))
+        pcm = b"\x35\x12" * 480
+        provider_event(
+            endpoint,
+            {"type": "session.output_audio.delta", "delta": base64.b64encode(pcm).decode()},
+        )
+        while (frame := socket.receive()).get("bytes") is None:
+            pass
+        assert frame["bytes"][9:] == pcm
+        # The voice model hears a quiet line.
+        wait_for(lambda: any(e["type"] == "session.input_audio.append" for e in provider.sent))
+        heard = [
+            base64.b64decode(e["audio"])
+            for e in provider.sent
+            if e["type"] == "session.input_audio.append"
+        ]
+        assert not any(b"".join(heard))
+        send(socket, ready, 2, "stop")
+        assert until(socket, "ended")["code"] == "stopped"
+    released(endpoint)
+    assert len(requests) == 1 and "Private answer" not in requests[0]["instructions"]
+    assert not endpoint.controls.get("greeting_requests") and not endpoint.requests
+    endpoint.recorder.reserve.assert_not_called()
+    telemetry = endpoint.client.app.state.telemetry
+    events = telemetry.events
+    (line,) = [e for e in events if e["event"] == "evaluation.caller_voice"]
+    assert (line["reason_code"], line["turns"]) == ("stopped", "1")
+    # The path writes no span of its own today, and one that is added has to stay as empty.
+    noted = str(events) + caplog.text + "".join(span.to_json() for span in telemetry.spans)
+    sound = (repr(pcm[:12])[2:-1], pcm[:12].hex(), base64.b64encode(pcm[:12]).decode())
+    assert not [private for private in ("Private", *sound) if private in noted]
+
+
+def test_only_sound_that_can_be_heard_goes_on_with_a_short_pause_after_it(endpoint):
+    loud, quiet = b"\0\x10" * 480, b"\x22\0" * 480
+    with connect(endpoint) as socket:
+        ready = opened(endpoint, socket)
+        # Silence before the words, a pause within them, and a silence of three seconds.
+        for pcm in [quiet] * 5 + [loud] + [quiet] * 40 + [loud] + [quiet] * 150 + [loud]:
+            provider_event(
+                endpoint,
+                {"type": "session.output_audio.delta", "delta": base64.b64encode(pcm).decode()},
+            )
+        heard = []
+        while heard.count(loud) < 3:
+            if frame := socket.receive().get("bytes"):
+                heard.append(frame[9:])
+                send(
+                    socket,
+                    ready,
+                    len(heard),
+                    "audio.played",
+                    audioSequence=len(heard),
+                    generation=1,
+                )
+        assert heard == [loud] + [quiet] * 40 + [loud] + [quiet] * 100 + [loud]
+
+
+@pytest.mark.parametrize("updates", [False, True])
+def test_a_delegation_does_no_agent_work(endpoint, asked, updates, monkeypatch):
+    options = endpoint.runtime.options.model_copy(update={"voice_delegation_updates": updates})
+    monkeypatch.setattr(endpoint.runtime, "options", options)
+    with connect(endpoint) as socket:
+        ready = opened(endpoint, socket)
+        session = next(iter(endpoint.runtime._sessions.values()))
+        assert session.capability_client is None
+        agent = session.policy.active_agent_id
+        provider_event(
+            endpoint,
+            {
+                "type": "session.delegation.created",
+                "delegation": {"id": "delegation-1", "type": "delegation", "target": "client"},
+                "offset_ms": 40,
+            },
+        )
+        send(socket, ready, 1, "ping", nonce="after")
+        until(socket, "pong")
+        turn(socket, ready, 2)
+        until(socket, "turn")
+        assert len(asked[0]) == 1 and not endpoint.requests and not session.working
+        assert session.policy.active_agent_id == agent
+        sent = [event["type"] for event in endpoint.provider_sockets[0].sent]
+        assert "session.instructions.append" not in sent
+        send(socket, ready, 3, "stop")
+        until(socket, "ended")
+
+
+def test_each_permit_works_only_on_its_own_path(endpoint):
+    with endpoint.connect() as socket:
+        socket.send_json(endpoint.message(1, permit=CONTRACT["CALLER_SIDE"]))
+        errors, code = refusal(socket)
+    assert code == 4401 and errors[0]["reason"] == "permit_invalid"
+    assert not endpoint.provider_sockets
+
+
+def test_a_start_is_refused_before_a_voice_session_opens(endpoint):
+    used = start(endpoint, 1)
+    with connect(endpoint) as socket:
+        socket.send_json(used)
+        ready = socket.receive_json()
+        send(socket, ready, 1, "stop")
+        until(socket, "ended")
+    released(endpoint)
+    expired = start(endpoint, 2)
+    other = start(endpoint, 3) | {"caller": json.dumps(CALLER | {"mood": "Calm"})}
+    plain = start(endpoint, 4) | {
+        "permit": endpoint.message(5, permit=CONTRACT["ANSWERING_SIDE"])["permit"]
+    }
+    stranger = start(endpoint, 6, permit={"actorId": "evaluation-1"})
+    for message, reason in (
+        (used, "permit_replayed"),
+        (other, "permit_invalid"),
+        (stranger, "permit_invalid"),
+        (plain, "permit_invalid"),
+        (expired, "permit_invalid"),
+    ):
+        if message is expired:
+            endpoint.clock.advance(31)
+        with connect(endpoint) as socket:
+            socket.send_json(message)
+            errors, code = refusal(socket)
+        assert (code, errors[0]["reason"]) == (4401, reason)
+    for headers in ({}, {"Authorization": "******"}):
+        with pytest.raises(WebSocketDisconnect) as failure:
+            with connect(endpoint, headers):
+                pytest.fail("accepted without the sign-in of the app")
+        assert failure.value.code == 4401
+    assert len(endpoint.provider_sockets) == 1
+
+
+def test_a_second_caller_and_a_full_runtime_are_refused(endpoint):
+    with connect(endpoint) as first:
+        ready = opened(endpoint, first)
+        with connect(endpoint) as second:
+            second.send_json(start(endpoint, 2))
+            assert refusal(second)[1] == 4503
+        send(first, ready, 1, "stop")
+        until(first, "ended")
+    released(endpoint)
+    people = []
+    for number in range(3, 8):
+        socket = endpoint.connect()
+        people.append(socket)
+        opened_socket = socket.__enter__()
+        opened_socket.send_json(endpoint.message(number))
+        assert opened_socket.receive_json()["type"] == "ready"
+    with connect(endpoint) as socket:
+        socket.send_json(start(endpoint, 8))
+        assert refusal(socket)[1] == 4503
+    for socket in people:
+        socket.__exit__(None, None, None)
+
+
+def test_the_longest_messages_are_accepted_and_longer_ones_refused(endpoint, asked):
+    caller = json.dumps(CALLER | {"instructions": '"' * 4096})
+    with connect(endpoint) as socket:
+        ready = opened(endpoint, socket, caller=caller)
+        turn(socket, ready, heard=["x" * 750] * 64)
+        until(socket, "turn")
+        turn(socket, ready, 2, heard=["x" * 750] * 64 + ["x"])
+        with pytest.raises(WebSocketDisconnect) as failure:
+            until(socket, "turn")
+    assert failure.value.code == 4400
+    released(endpoint)
+
+
+@pytest.mark.parametrize("cause", ["answer", "silent", "lost", "sound", "two_turns"])
+def test_every_failure_frees_the_place(endpoint, asked, cause, monkeypatch):
+    if cause == "silent":
+        monkeypatch.setattr(caller_voice, "CLIENT_SILENCE_SECONDS", 0.2)
+    if cause == "answer":
+        asked[1]["next"] = "unknown"
+    with connect(endpoint) as socket:
+        ready = opened(endpoint, socket)
+        if cause == "answer":
+            turn(socket, ready)
+            assert until(socket, "error")["reason"] == "caller_failed"
+        elif cause == "sound":
+            socket.send_bytes(b"\1" + bytes(12))
+            assert until(socket, "error")["code"] == "invalid_request"
+        elif cause == "two_turns":
+            asked[1]["delay"] = 30
+            turn(socket, ready)
+            turn(socket, ready, 2)
+            assert until(socket, "error")["code"] == "invalid_request"
+        elif cause == "silent":
+            assert until(socket, "error")["code"] == "internal_error"
+    released(endpoint)
+
+
+def test_a_silent_caller_stays_connected_and_the_call_ends_at_ten_minutes(endpoint, monkeypatch):
+    monkeypatch.setattr(caller_voice, "RENEW_SECONDS", 0.02)
+    with connect(endpoint) as socket:
+        ready = opened(endpoint, socket)
+        for sequence in range(1, 6):
+            endpoint.clock.advance(30)
+            now = endpoint.clock.utc_now()
+            wait_for(lambda now=now: now == authority_slots(endpoint)[0].last_user_at)
+            send(socket, ready, sequence, "ping", nonce="alive")
+            until(socket, "pong")
+        endpoint.clock.advance(451)
+        assert until(socket, "ended")["code"] == "time_limit"
+    released(endpoint)
+    assert not general_commentary(endpoint.provider_sockets[0])
+
+
+def test_the_wait_for_the_first_message_and_the_open_connections_are_limited(endpoint, monkeypatch):
+    monkeypatch.setattr(caller_voice, "FIRST_MESSAGE_SECONDS", 0.2)
+    with connect(endpoint) as socket:
+        began = time.monotonic()
+        assert refusal(socket)[1] == 4401 and time.monotonic() - began < 2
+    monkeypatch.setattr(caller_voice, "FIRST_MESSAGE_SECONDS", 3)
+    monkeypatch.setattr(caller_voice, "MAX_OPENING", 1)
+    with connect(endpoint):
+        with pytest.raises(WebSocketDisconnect) as failure:
+            with connect(endpoint):
+                pytest.fail("one connection too many")
+    assert failure.value.code == 4503

@@ -34,6 +34,7 @@ from management_app.adapters.audit_repository import (
     DraftAuditRepository,
 )
 from management_app.adapters.backend_connection import TurnPermits
+from management_app.adapters.caller_voice_client import CallerVoiceClient
 from management_app.adapters.clip_store import ClipStore
 from management_app.adapters.configuration_repository import (
     ContainerPort,
@@ -64,6 +65,7 @@ from management_app.adapters.test_session_client import TestSessionClient, Workl
 from management_app.adapters.text_relay import ActiveRevision, send_turn
 from management_app.api.agent_history import create_router as agent_history_router
 from management_app.api.agent_tools import create_router as agent_tools_router
+from management_app.api.caller_audio import create_router as caller_audio_router
 from management_app.api.capabilities import create_router as capability_router
 from management_app.api.clips import create_router as clip_router
 from management_app.api.configuration import create_router as configuration_router
@@ -1054,6 +1056,20 @@ async def compose_management(
                     client,
                     api.state.judging.places,
                     repository.read_revision,
+                    CallerVoiceClient(
+                        origin=urlsplit(request.tests.runtime_endpoint).netloc,
+                        audience=request.tests.runtime_audience,
+                        credential=resolved.tests.credential,
+                        permits=TurnPermits(signer, test_clock),
+                    ),
+                )
+                api.include_router(
+                    caller_audio_router(
+                        identity=identity,
+                        test_role=request.tests.test_role,
+                        tries=startup.tries,
+                        telemetry=telemetry,
+                    )
                 )
             if resolved.recordings is not None:
                 resolved.recordings.metrics = metrics
