@@ -211,8 +211,9 @@ v2 console. `enabled` is the only valid value. Without the setting there is no b
 session field and no client for the container. The older console ignores a valid value. Any other
 value, even an empty one, stops the start with `settings_invalid`.
 
-Don't set it in any environment yet. The independent privacy and security reviews in
-[#297](https://github.com/PerfectThymeTech/allegro/issues/297) must be recorded first.
+It is on in `int` since 2026-12-28, for tests of the maintainer with made-up data. The independent
+privacy and security reviews in [#297](https://github.com/PerfectThymeTech/allegro/issues/297) are still
+open. Don't set it in any other environment before they are recorded.
 
 - **Upgrade:** without the setting, the reviewed fingerprint stays the same.
 - **Turn on:** the fingerprint of the v2 console changes, so the new settings need their own review.
@@ -288,8 +289,8 @@ because the management app was off, gives **Error** for the judges that need the
 
 A dataset is a named set of made-up test cases for comparing versions of Allegro. **Datasets**
 (`/datasets`) needs both the [console v2 shell](management-frontend.md#console-v2-candidate) and
-the setting above. Every environment leaves both off, and the setting stays off until the privacy
-and security reviews in #273 are recorded. The page shows who saved each version. Without the
+the setting above. The shell is on only in `int`. Every environment leaves the setting off until the
+privacy and security reviews in #273 are recorded. The page shows who saved each version. Without the
 setting, the page says that datasets aren't set up here.
 
 Testers and editors can read:
@@ -573,7 +574,7 @@ or another user starts with everything on the screen.
 
 ### Inspector (console v2)
 
-The inspector exists only in the v2 shell, which every environment leaves off by default. Select an
+The inspector exists only in the v2 shell, which is on only in `int`. Select an
 agent to see its name, its role and community, and an on/off switch at the top. Below them, labels
 show **Changed in draft**, the number of tools and handovers, and in words whether the agent is
 disabled or its community is disabled, invalid or unreachable. A pre-defined agent can't be switched
@@ -1020,7 +1021,7 @@ not the graph write. See the [configuration runbook](runbooks/configuration.md).
 ### View and compare revisions (console v2)
 
 **Releases** (`/releases`) exists only in the [console v2 shell](management-frontend.md#console-v2-candidate),
-which every environment leaves off by default. It needs the same access as editing. It only
+which is on only in `int`. It needs the same access as editing. It only
 reads: nothing on the page publishes, restores or changes a revision.
 
 - The list starts with the live revision, newest first, with its number, title, time and author.
@@ -1162,10 +1163,11 @@ Use Text or Speech explicitly. Text shares the configured backend without microp
 
 Today's console uses **Start published test** and **Stop test**. Stop clears
 the thread. The following controls belong to the [Test Lab
-page](management-frontend.md#test-lab-page) of Console v2, which is off in every
-environment, including `int`. Until the reviews in
-[#299](https://github.com/PerfectThymeTech/allegro/issues/299) are done, open it
-only in the local test host with synthetic content.
+page](management-frontend.md#test-lab-page) of Console v2, which is on in `int`
+since 2026-12-28, for tests of the maintainer with made-up data, and off in every
+other environment. The reviews in
+[#299](https://github.com/PerfectThymeTech/allegro/issues/299) are still open.
+Until they are done, use only made-up content, in `int` or the local test host.
 The server requires both editor and tester roles,
 or tester alone when `TESTER_ONLY_TESTS` permits it.
 

@@ -732,8 +732,10 @@ release the page owner checks real devices, screen-reader output, WCAG 2.2 AA
 and visual fit. Before first activation or any affected live work, whichever
 comes first, the page owner records both independent domain decisions,
 redacted evidence and blocker resolution against the resulting revision in
-[#299](https://github.com/PerfectThymeTech/allegro/issues/299). Neither this
-page nor a shell rollout authorizes that work.
+[#299](https://github.com/PerfectThymeTech/allegro/issues/299). For `int`, the
+maintainer decided on 2026-12-28 to use Console v2 for tests with made-up data
+while both decisions are still open. Neither this page nor a shell rollout
+authorizes any other live work.
 
 ### Shared controls gallery
 

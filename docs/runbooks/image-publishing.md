@@ -11,8 +11,8 @@ the scans, making the packages public, rolling back and the retention rule.
 The packages belong to the `PerfectThymeTech` organization, which owns the repository. Before the repository
 moved there, the images were published under the former owner's `marvinbuss` account (the old path).
 The workflow token of a repository can only write packages its own organization owns, so publishing to the old path
-failed after the move (feature 098). Tags published under the old path stay there unchanged; the tag that int pins
-is copied once to the new path (see [One-time copy of the int tags](#one-time-copy-of-the-int-tags)). The `images`
+failed after the move (feature 098). Tags published under the old path stay there unchanged; the tag that int
+pinned until 2026-12-28 was copied once to the new path (see [One-time copy of the int tags](#one-time-copy-of-the-int-tags)). The `images`
 workflow sets the package path itself and is guarded by the repository ID (see
 [Renaming the repository](terraform-delivery.md#renaming-the-repository)).
 
@@ -54,7 +54,8 @@ once (see [Security](../security.md)).
 
 ## One-time copy of the int tags
 
-int pins a tag (`sha-3d585e3ad303d7553d425da22de721312fb3670e`) published before the move. Both images
+Until 2026-12-28 int pinned a tag (`sha-3d585e3ad303d7553d425da22de721312fb3670e`) published before the move.
+It stays the way back to the previous version. Both images
 have already been copied to the new path with their original digests. For verification, preview only:
 expect `skip` for both images. Investigate any other result; **do not rerun `--apply`** for this check.
 The tag stays the same, but the repository changes. Do not deploy int until both images can be
@@ -67,7 +68,7 @@ pulled from the new path and both digests are verified.
   both pinned destination tags throughout the copy and stop other publishers of these tags. Stop the copy if
   exclusivity cannot be ensured: GHCR does not provide an atomic create-if-absent operation.
 - **Inputs**: the script fixes the two image names and the historical int tag above; confirm they match the
-  reviewed `code/infra/environments/int/int.tfvars.json`. Run from the repository root with Docker Buildx.
+  `code/infra/environments/int/int.tfvars.json` of the last version that pinned this tag. Run from the repository root with Docker Buildx.
 
 ### Choose one tools environment before signing in
 

@@ -56,9 +56,10 @@ Every text model use (the working agents, greetings, goodbyes, condensing and th
 
 One value, `app_environment.data_store.notifications_enabled`, adds the `notifications` container,
 the management identity's data access to it and the console's setting
-`CALLER_NOTIFICATION_STORAGE`. It is `false` by default, and no environment sets it.
+`CALLER_NOTIFICATION_STORAGE`. It is `false` by default. Only `int` turns it on, since
+2026-12-28, for tests of the maintainer with made-up data; the reviews below are still open.
 
-**Before switching on**, record these in
+**Before switching on in another environment**, record these in
 [#297](https://github.com/PerfectThymeTech/allegro/issues/297): the independent privacy review, the
 independent security review, and one check of the list and of marking as read against a real
 Cosmos DB account with synthetic data. The environment also needs the v2 console.
