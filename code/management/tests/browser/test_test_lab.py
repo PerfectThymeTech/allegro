@@ -7,6 +7,7 @@ import pytest
 from playwright.sync_api import Error, expect
 
 from management_app.services.configuration_validation import GRAPH_FIELDS
+from tests.browser.test_command_palette import wait_until
 from tests.browser.test_configuration_editor import api_client, publish_graph
 from tests.browser.test_drafts import save
 from tests.browser.test_frame import DISPLAY, USERS, signed_in
@@ -399,6 +400,7 @@ def test_lab_ended_field_hands_over_the_focus_and_comes_back(browser, lab_host):
         # The person returns to the field before the end is confirmed.
         message.focus()
         expect(message).to_have_attribute("placeholder", usual)
+        wait_until(page, lambda: bool(release))
         release.pop()()
         new = page.get_by_role("button", name="New session")
         expect(new).to_be_focused()
