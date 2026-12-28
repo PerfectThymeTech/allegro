@@ -23,7 +23,7 @@ from tests.browser.test_preferences import (
     open_menu,
     open_notifications,
 )
-from tests.browser.test_studio import node
+from tests.browser.test_studio import node, two_frames
 
 pytestmark = pytest.mark.browser
 
@@ -58,10 +58,11 @@ SMALL = (
     """root => {"""
     + CONTROLS
     + """
-    const additionalTargets = "details > summary:first-of-type, [role=row][aria-selected], "
-        + "[role^=menuitem], [role=option], [role=tab], [role=button]";
+    // A table has only one selectable row in the Tab order, so the rows are named here.
+    const targets = "[role^=menuitem], [role=option], [role=tab], [role=button], summary, "
+        + "[tabindex='0'], tr[aria-selected]";
     const boxes = [...document.querySelectorAll(root + " *")]
-        .filter(item => shown(item) && (isControl(item) || item.matches(additionalTargets)))
+        .filter(item => shown(item) && (isControl(item) || item.matches(targets)))
         .map(item => ({item, box: (item.closest("label") ?? item).getBoundingClientRect()}));
     const small = ({box}) => Math.min(box.width, box.height) < 23.9;
     const reach = ({box}, x, y) => Math.hypot(
@@ -162,8 +163,14 @@ def test_focus_and_target_size_on_every_page(browser: Browser, host, theme):  # 
             for width in WIDTHS:
                 page.set_viewport_size({"width": width, "height": 640})
                 if place == "/studio":
+                    # The canvas first fits its new size, which would undo the zoom.
+                    two_frames(page)
                     node(page, "a-agent-alpha").press("0")
                     expect(page.get_by_test_id("studio-zoom-level")).to_have_text("100%")
+                if place == "/studio, inspector":
+                    # On a narrow screen the inspector takes the focus; Tab starts after that.
+                    background = page.locator(".studio-background[inert]")
+                    expect(background).to_have_count(int(width == 320))
                 found[f"{place} {width}"] = problems(page)
                 for name, items in shared(page, width).items() if menus else ():
                     found[f"{place} {width}, {name}"] = items
