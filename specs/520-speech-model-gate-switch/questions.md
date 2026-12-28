@@ -2,7 +2,7 @@
 feature: 520-speech-model-gate-switch
 gate: clarify
 round: 1
-status: open
+status: answered
 presentation_id: P520-1
 ---
 
@@ -78,7 +78,7 @@ None.
 
 ## Settled
 
-None.
+All three were answered with A by [@marvinbuss](https://github.com/PerfectThymeTech/allegro/pull/522#issuecomment-8167718406) and are recorded in the [spec](spec.md#clarifications).
 
 <!-- Frozen record of this presentation; don't edit. -->
 

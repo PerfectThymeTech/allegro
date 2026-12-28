@@ -1,9 +1,9 @@
 ---
 feature: 520-speech-model-gate-switch
 issue: 520
-awaiting: human
-clarify: in-progress
-clarify_rounds: 0
+awaiting: agent
+clarify: passed
+clarify_rounds: 1
 plan: pending
 tasks: pending
 analyze: pending
@@ -44,3 +44,7 @@ as a person's answer or approval.
 
 - 2026-12-28 — agent decision (visual): no new visuals and no diagram: two optional values, no page or flow changes
 - 2026-12-28 — clarify round 1: 3 question(s) posted
+- 2026-12-28 — clarify round 1: 3 answered, 0 deferred (all A, @marvinbuss, https://github.com/PerfectThymeTech/allegro/pull/522#issuecomment-8167718406)
+- 2026-12-28 — agent decision Q4 (FR-007): the checks refuse the gate also with the older console — it has no drafts, so it would refuse to start after the deployment
+- 2026-12-28 — scope compared on resume: issue, spec and diff to main match; the answers settle FR-005, FR-007 and FR-008 and add no impact
+- 2026-12-28 — clarify scan 2: nothing left to ask

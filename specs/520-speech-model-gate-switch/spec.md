@@ -41,6 +41,15 @@ Visual decision: no new visuals. No page changes for the model, and the gate use
 
 Diagram decision: not required
 
+## Clarifications
+
+### Session 2026-12-28
+
+- Q: Should this change also let the real console start with the release gate? (Q1, FR-008) → A: Yes. It starts with the gate when evaluation and drafts are on, and enforces it as the test host does. ([@marvinbuss](https://github.com/PerfectThymeTech/allegro/pull/522#issuecomment-8167718406), P520-1)
+- Q: Should the validation also refuse the gate when personal drafts are off? (Q2, FR-007) → A: Yes. It refuses the gate without evaluation or without drafts, and the sentence names what is missing. ([@marvinbuss](https://github.com/PerfectThymeTech/allegro/pull/522#issuecomment-8167718406), P520-1)
+- Q: May the protected delivery delete the new model deployment when its lines are taken out? (Q3, FR-005) → A: Yes, only this deletion. Replacing it stays blocked. ([@marvinbuss](https://github.com/PerfectThymeTech/allegro/pull/522#issuecomment-8167718406), P520-1)
+- Q: Is the gate also refused with the older console, which has no drafts even where they are switched on? (Q4, FR-007) → A: Yes, by the same checks. Otherwise the console wouldn't start after the deployment. (agent decision Q4)
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - Add a model for speech (Priority: P1)
@@ -56,7 +65,7 @@ The operator adds the model to the environment file and deploys, so that later f
 1. **Given** the environment file names the model, **When** the operator plans the deployment, **Then** it adds one deployment in the existing account, after the other two, and one runtime setting. It adds no account, network or role.
 2. **Given** the file doesn't name it, **When** the operator plans, **Then** nothing changes.
 3. **Given** the runtime has the setting, **When** the console asks for its status, **Then** the answer says that the model is there, and the console accepts it. Without the setting the answer is the same as today.
-4. **Given** the model is deployed, **When** the operator takes the lines out again, **Then** the environment is as before.
+4. **Given** the model is deployed, **When** the operator takes the lines out again, **Then** the delivery accepts the plan that deletes only this deployment, and the environment is as before.
 
 ### User Story 2 - Require a passed quality run (Priority: P1)
 
@@ -70,9 +79,10 @@ The operator requires a passed quality run, and from then on only a draft that p
 
 1. **Given** the value is `true`, **When** the operator plans, **Then** the console gets the setting that requires the result.
 2. **Given** the value is `false` or missing, **When** the operator plans, **Then** the console gets no such setting.
-3. **Given** the value is `true` without evaluation, **When** the files are checked or planned, **Then** both refuse it with a clear sentence.
-4. **Given** the value is `true`, **When** the operator deploys without a new review, **Then** the console refuses to start, because the reviewed fingerprint has changed.
-5. **Given** the value is taken out again and the earlier fingerprint restored, **When** the operator deploys, **Then** publishing works as before.
+3. **Given** the value is `true` without evaluation, without drafts or with the older console, **When** the files are checked or planned, **Then** both refuse it and name what is missing.
+4. **Given** the gate, evaluation and drafts are on and reviewed, **When** the console starts, **Then** only a draft that passed with its current content can be published. Every other publish gets the refusal of today's test host.
+5. **Given** the value is `true`, **When** the operator deploys without a new review, **Then** the console refuses to start, because the reviewed fingerprint has changed.
+6. **Given** the value is taken out again and the earlier fingerprint restored, **When** the operator deploys, **Then** publishing works as before.
 
 ### Edge Cases
 
@@ -80,6 +90,7 @@ The operator requires a passed quality run, and from then on only a draft that p
 - The runtime gets an invalid name for the model: it refuses to start with the existing reason for an invalid setting.
 - An older console gets the new status entry, for example during an update: it shows the runtime as unreachable until the console is updated. The documents say to update the console first.
 - The plan would replace the new deployment: the delivery blocks it, as for the voice model.
+- The gate is on, and someone publishes without a draft, for example with the command for the default prompts: the publish is refused and nothing is written. The documents say to make the change in a draft.
 - The gate is on, but callers have no judge that blocks a release: nothing can be published. The documents say so already.
 
 ## Requirements *(mandatory)*
@@ -90,10 +101,10 @@ The operator requires a passed quality run, and from then on only a draft that p
 - **FR-002**: With the value, the plan MUST add exactly one deployment in the existing account, after the other two, and give the runtime `CALLER_AUDIO_DEPLOYMENT`. It MUST add no account, network or role.
 - **FR-003**: With the setting, the runtime's status MUST say that the model is there, and the console MUST accept that status. Without it, the status and the runtime MUST be the same as today.
 - **FR-004**: A plan that replaces the new deployment MUST stay blocked, as for `live`.
-- **FR-005**: Taking the model's lines out again MUST return the environment to its earlier state. [NEEDS CLARIFICATION: the delivery blocks every plan that deletes a model deployment. May it allow this one? Q3]
+- **FR-005**: Taking the model's lines out again MUST return the environment to its earlier state. The protected delivery MUST accept the deletion of this one deployment and MUST still block the deletion of the other two.
 - **FR-006**: With `app_environment.application.quality_gate_required = true` the console MUST get `CALLER_QUALITY_GATE=required`. With `false` or without the value it MUST get no such setting.
-- **FR-007**: Both the check of the files and the plan MUST refuse the gate without `evaluation.enabled = true`, with a clear sentence. [NEEDS CLARIFICATION: the gate also needs drafts. Is it refused without them too? Q2]
-- **FR-008**: Where the gate is on, only a draft that passed its quality run with its current content MUST be publishable. [NEEDS CLARIFICATION: the real console refuses to start with the gate today. Does this change let it start? Q1]
+- **FR-007**: Both the check of the files and the plan MUST refuse the gate without `evaluation.enabled = true`, without `data_store.drafts_enabled = true` or without the v2 console, and MUST name what is missing.
+- **FR-008**: With the gate, evaluation and drafts on, the real console MUST start and let only a draft that passed its quality run with its current content be published, as the test host does. If one of them is missing, it MUST refuse to start with the existing reason.
 - **FR-009**: Switching the gate on MUST change the reviewed fingerprint. Without the gate, the fingerprint MUST stay the same.
 - **FR-010**: Without both values, the plan and the settings of both applications MUST be the same as today. This change MUST NOT select either value in any environment.
 - **FR-011**: `validate_environment.py`, the check after a deployment and the contract test of the setting names MUST know both values.
