@@ -62,8 +62,8 @@ seconds. Its other limits stay.
   has read the slot. Then the attempt stays open, as today.
 - A tool request that is cancelled after its note was confirmed, but before it is
   sent, isn't settled as unsent. This is other code (`capability_client.py`) than
-  the two gaps here, and was found by reading, not by a test. It stays as it is
-  and isn't part of this fix.
+  the two gaps here, and was found by reading, not by a test. No environment runs
+  tools today, so it stays a known limit. Correct it when tools are introduced.
 - The settlement of a note that was confirmed in time still runs before the cancel
   returns, as today. Whether a stop can then take longer than ten seconds wasn't
   measured; this fix doesn't change it.

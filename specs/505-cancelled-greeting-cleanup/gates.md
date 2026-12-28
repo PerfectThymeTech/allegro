@@ -1,7 +1,7 @@
 ---
 feature: 505-cancelled-greeting-cleanup
 issue: 505
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 1
 plan: done
@@ -9,8 +9,8 @@ tasks: done
 analyze: passed
 analyze_passes: 2
 accepted_risks: 0
-approval: pending
-approved_by:
+approval: approved
+approved_by: marvinbuss
 implement: pending
 converge: pending
 converge_passes: 0
@@ -52,3 +52,5 @@ as a person's answer or approval.
 - 2026-12-28 — analyze pass 1 at 1b871ca: 1 finding, F1 (MEDIUM): FR-003 was checked only by a temporary change that isn't committed, although the dropped first design broke it
 - 2026-12-28 — agent decision Q4 (F1, MEDIUM): the gap A test in T001 also requires that the cancel doesn't wait for the later read — this mistake then fails in CI; seen in a scratch copy to fail with the dropped design and to pass with the final one
 - 2026-12-28 — analyze passed after 2 pass(es) at 5b0bc4b; waiting for approval (Q5)
+- 2026-12-28 — approved for implementation (Q5: A) for the design at 5b0bc4b, including Q4, in https://github.com/PerfectThymeTech/allegro/pull/506#issuecomment-8163543904. Decided by Copilot under the standing instruction https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685, posted from the account of marvinbuss; not a personal decision of his. Merging is not covered
+- 2026-12-28 — scope reassessed before T001: issue 505, the voice endpoint documentation and the approved design at 5b0bc4b are unchanged; the diff holds only feature artifacts
