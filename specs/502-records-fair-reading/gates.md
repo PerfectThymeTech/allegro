@@ -1,7 +1,7 @@
 ---
 feature: 502-records-fair-reading
 issue: 502
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 1
 plan: done
@@ -9,9 +9,9 @@ tasks: done
 analyze: passed
 analyze_passes: 2
 accepted_risks: 0
-approval: pending
-approved_by:
-implement: pending
+approval: approved
+approved_by: marvinbuss
+implement: in-progress
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -56,3 +56,5 @@ as a person's answer or approval.
 - 2026-12-28 — analyze pass 2 at e94808c, with main merged (#495): complete scan, no findings; 4 tasks, no size limit exceeded
 - 2026-12-28 — analyze passed after 2 pass(es); waiting for approval
 - 2026-12-28 — approval asked as Q6 for the design at e94808c
+- 2026-12-28 — Q6 answered A in pull request comment 8162487454: spec, plan and tasks at e94808c approved with the listed agent decisions; decided by Copilot under the standing instruction, posted from the account of marvinbuss, not his personal decision; merging is not covered
+- 2026-12-28 — scope compared before implementation: issue 502, the design at e94808c and main with the export (#496) and #501 merged; the export has its own lock and reads the record client directly, so it takes no turn; no obligation added or lost
