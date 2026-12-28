@@ -50,6 +50,9 @@ AUDIBLE_PEAK: Final = 256
 PAUSE_BYTES: Final = 2 * 48000
 OPEN_SECONDS: Final = 10
 SEND_SECONDS: Final = 5
+# An end that another instance asked for is noticed after a second, so both together stay below one.
+STOP_SECONDS: Final = 0.4
+CLOSE_SECONDS: Final = 0.4
 # The start was refused only because the runtime is full, out of reach or busy with another call.
 FULL: Final = frozenset({"capacity_unavailable", "manager_busy", "upstream_unavailable"})
 
@@ -118,6 +121,8 @@ class Side:
         self._credit = asyncio.Event()
         self._sending = asyncio.Lock()
         self.choices: asyncio.Queue[Choice] = asyncio.Queue()
+        # The caller has decided to go, so what it says from now on are its last words.
+        self.leaving = False
 
     @property
     def sound_left(self) -> bool:
@@ -166,6 +171,7 @@ class Side:
             elif kind == "ping":
                 await self.send("pong", nonce=value["nonce"])
             elif kind == "turn":
+                self.leaving = value["next"] in {"goal_reached", "gave_up"}
                 self.choices.put_nowait(Choice(value["next"], value["interruptNext"] is True))
 
     def play(self) -> tuple[list[tuple[str, str]], bytes, int | None]:
@@ -316,7 +322,12 @@ class CallerVoiceClient:
     async def _close(socket: RuntimeSocket, side: Side | None) -> None:
         if side is not None:
             with suppress(Exception):
-                await side.send("stop")
-        with suppress(Exception):
-            async with asyncio.timeout(OPEN_SECONDS):
+                async with asyncio.timeout(STOP_SECONDS):
+                    await side.send("stop")
+        try:
+            async with asyncio.timeout(CLOSE_SECONDS):
                 await socket.close()
+        except Exception:
+            # The runtime takes nothing more. This also drops the sound that waits to be sent.
+            if (transport := getattr(socket, "transport", None)) is not None:
+                transport.abort()

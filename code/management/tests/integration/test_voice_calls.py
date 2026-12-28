@@ -10,6 +10,7 @@ from websockets.datastructures import Headers
 from websockets.exceptions import InvalidStatus
 from websockets.http11 import Response
 
+from management_app.observability import Telemetry
 from tests.evaluation_double import PRIVATE
 from tests.integration.test_caller_tries import Tries
 from tests.integration.test_evaluation_runs import (
@@ -21,7 +22,7 @@ from tests.integration.test_evaluation_runs import (
     play,
     refused,
 )
-from tests.voice_double import Voices
+from tests.voice_double import LOUD, Voices, written
 
 
 class Calls(Tries):
@@ -56,16 +57,19 @@ def test_a_call_is_kept_with_its_times_and_requests_no_recording(caplog):
 
         calls.voices.connect = connected
         await calls.add_voice()
-        async with calls.working():
-            assert await calls.start() == 1
-            running = await calls.last()
-            assert running.result == "running" and running.answering == "Welcome"
-            found = await calls.over()
+        telemetry = Telemetry("management", "local")
+        # The call goes on in the span of the request that started it.
+        with telemetry.span("http.request"):
+            async with calls.working():
+                assert await calls.start() == 1
+                running = await calls.last()
+                assert running.result == "running" and running.answering == "Welcome"
+                found = await calls.over()
         assert found.result == "goal_reached"
         assert [(said.turn, said.agent_name, said.text) for said in found.messages] == [
             (0, "Welcome", f"{PRIVATE} Hello"),
             (1, None, f"{PRIVATE} A card"),
-            (1, "Welcome", "Ordered"),
+            (1, "Cards", "Ordered"),
             (2, None, "Thanks"),
         ]
         ends = [moment for said in found.messages for moment in (said.started_at, said.stopped_at)]
@@ -86,10 +90,13 @@ def test_a_call_is_kept_with_its_times_and_requests_no_recording(caplog):
             claims = json.loads(message["permit"])
             assert claims["mode"] == "speech" and claims["origin"] == "simulated_caller"
             assert "recording" not in claims
-        # Neither what was said nor the instructions reach a log or an audit record.
-        noted = caplog.text + json.dumps(list(calls.audit.documents.values()))
+        # Neither words, sound nor the instructions reach a log, a span or an audit record.
+        (span,) = telemetry.spans
+        noted = caplog.text + span.to_json() + json.dumps(list(calls.audit.documents.values()))
         assert "evaluation.caller_try" in noted and "simulatedCaller" in noted
-        for private in (PRIVATE, WRITTEN, "Ordered", "Thanks", "synthetic-workload-token"):
+        assert format(span.context.trace_id, "032x") in caplog.text
+        said = (PRIVATE, WRITTEN, "Ordered", "Thanks", "synthetic-workload-token")
+        for private in (*said, *written(LOUD)):
             assert private not in noted
 
     play(scenario)

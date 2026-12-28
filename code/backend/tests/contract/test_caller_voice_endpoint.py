@@ -7,6 +7,7 @@ import asyncio
 import base64
 import hashlib
 import json
+import logging
 import time
 
 import httpx2
@@ -109,6 +110,7 @@ def released(endpoint):
 
 
 def test_a_caller_speaks_the_words_of_the_model_with_its_own_voice(endpoint, asked, caplog):
+    caplog.set_level(logging.DEBUG)
     requests, _ = asked
     with connect(endpoint) as socket:
         ready = opened(endpoint, socket)
@@ -125,7 +127,7 @@ def test_a_caller_speaks_the_words_of_the_model_with_its_own_voice(endpoint, ask
         )
         wait_for(lambda: general_commentary(provider))
         assert WORDS in str(general_commentary(provider))
-        pcm = b"\0\x10" * 480
+        pcm = b"\x35\x12" * 480
         provider_event(
             endpoint,
             {"type": "session.output_audio.delta", "delta": base64.b64encode(pcm).decode()},
@@ -147,10 +149,14 @@ def test_a_caller_speaks_the_words_of_the_model_with_its_own_voice(endpoint, ask
     assert len(requests) == 1 and "Private answer" not in requests[0]["instructions"]
     assert not endpoint.controls.get("greeting_requests") and not endpoint.requests
     endpoint.recorder.reserve.assert_not_called()
-    events = endpoint.client.app.state.telemetry.events
+    telemetry = endpoint.client.app.state.telemetry
+    events = telemetry.events
     (line,) = [e for e in events if e["event"] == "evaluation.caller_voice"]
     assert (line["reason_code"], line["turns"]) == ("stopped", "1")
-    assert "Private" not in str(events) + caplog.text
+    # The path writes no span of its own today, and one that is added has to stay as empty.
+    noted = str(events) + caplog.text + "".join(span.to_json() for span in telemetry.spans)
+    sound = (repr(pcm[:12])[2:-1], pcm[:12].hex(), base64.b64encode(pcm[:12]).decode())
+    assert not [private for private in ("Private", *sound) if private in noted]
 
 
 def test_only_sound_that_can_be_heard_goes_on_with_a_short_pause_after_it(endpoint):
@@ -228,9 +234,11 @@ def test_a_start_is_refused_before_a_voice_session_opens(endpoint):
     plain = start(endpoint, 4) | {
         "permit": endpoint.message(5, permit=CONTRACT["ANSWERING_SIDE"])["permit"]
     }
+    stranger = start(endpoint, 6, permit={"actorId": "evaluation-1"})
     for message, reason in (
         (used, "permit_replayed"),
         (other, "permit_invalid"),
+        (stranger, "permit_invalid"),
         (plain, "permit_invalid"),
         (expired, "permit_invalid"),
     ):

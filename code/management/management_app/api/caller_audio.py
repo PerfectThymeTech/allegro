@@ -14,6 +14,7 @@ from management_app.observability import Telemetry
 from management_app.security import IdentityService
 from management_app.services.caller_tries import CallerTries
 from management_app.services.evaluation import Actor, actor_for
+from management_app.services.voice_conversation import Sound
 
 PATH: Final = "/v1/console/caller-calls/{number}/audio"
 PROTOCOL: Final = "caller.listen.v1"
@@ -52,7 +53,7 @@ def create_router(
             raise HTTPException(403, "permission_denied")
         return actor
 
-    async def play(socket: WebSocket, sound: asyncio.Queue[bytes]) -> int:
+    async def play(socket: WebSocket, sound: Sound) -> int:
         while True:
             try:
                 frame = await sound.get()
@@ -60,6 +61,11 @@ def create_router(
                 return OVER
             async with asyncio.timeout(SEND_SECONDS):
                 await socket.send_bytes(frame)
+
+    async def cut(sound: Sound) -> int:
+        """Somebody ended the call, also while a slow browser still takes the last sound."""
+        await sound.cut.wait()
+        return OVER
 
     async def leave(socket: WebSocket) -> int:
         """A listener only listens, so any message ends it, like a closed page."""
@@ -74,10 +80,10 @@ def create_router(
             except HTTPException:
                 return DENIED
 
-    async def relay(socket: WebSocket, sound: asyncio.Queue[bytes]) -> int:
+    async def relay(socket: WebSocket, sound: Sound) -> int:
         tasks = [
             asyncio.create_task(work)
-            for work in (play(socket, sound), leave(socket), check(socket))
+            for work in (play(socket, sound), cut(sound), leave(socket), check(socket))
         ]
         try:
             done, _ = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)

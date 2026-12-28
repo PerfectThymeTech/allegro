@@ -4,6 +4,7 @@ Like the real voice model, each side sends sound for the whole call, silence inc
 """
 
 import asyncio
+import base64
 import json
 import struct
 from collections import deque
@@ -20,6 +21,12 @@ LOUD = struct.pack("<h", 4000) * 480
 QUIET = struct.pack("<h", 34) * 480
 # The runtime holds sound back while this many frames, half a second, weren't played.
 AHEAD = 25
+
+
+def written(pcm):
+    """The first samples as a log line, a span or a record would show them."""
+    start = bytes(pcm[:12])
+    return [repr(start)[2:-1], start.hex(), base64.b64encode(start).decode()]
 
 
 class Session:
@@ -48,7 +55,9 @@ class Session:
             raise ConnectionClosedOK(None, None)
         if isinstance(data, bytes):
             assert not self.simulated, "the caller's side gets no sound"
-            self.heard += data[9:] == LOUD
+            if data[9:] == LOUD:
+                self.heard += 1
+                self.runtime.hears()
             _, generation, sequence = struct.unpack(">BII", data[:9])
             if generation < self.generation:
                 # On its way when an interruption began a new one; the runtime drops it too.
@@ -68,6 +77,8 @@ class Session:
             self.played = self.loud[self.acked]
             while self.held and len(self.loud) <= self.acked + AHEAD:
                 self._send(self.held.popleft())
+        elif message["type"] == "turn" and not isinstance(message["id"], str):
+            self.put("error", code="invalid_request")
         elif message["type"] == "turn":
             self.runtime.asked.append(message)
             self.runtime.work(self.runtime.reply(message))
@@ -142,6 +153,8 @@ class Voices:
         self.lines, self.answers = list(lines), list(answers)
         self.asked, self.sessions, self.tasks, self.refusals = [], [], set(), {}
         self.credit_until = 10**9
+        # Allegro answers half a second after it heard the caller last.
+        self.answering = None
         self.greeting = "Hello"
         # What the text model says about interrupting the next answer, turn by turn.
         self.interrupts = []
@@ -185,6 +198,7 @@ class Voices:
 
     async def greet(self):
         await asyncio.sleep(0.5)
+        self.allegro.put("agent.changed", agentId="agent-cards", communityId=None)
         if self.greeting:
             await self.allegro.say(self.greeting)
 
@@ -196,11 +210,16 @@ class Voices:
         if then == "wait":
             return
         await self.caller.say(text, 1.0 if text else 0)
-        if then == "go_on":
-            await asyncio.sleep(0.5)
-            await self.answer(self.answers.pop(0) if len(self.answers) > 1 else self.answers[0])
 
-    async def answer(self, answer):
+    def hears(self):
+        if self.answering is not None:
+            self.answering.cancel()
+        self.answering = asyncio.get_running_loop().call_later(
+            0.5, lambda: self.work(self.answer())
+        )
+
+    async def answer(self):
+        answer = self.answers.pop(0) if len(self.answers) > 1 else self.answers[0]
         if callable(answer):
             await answer(self.allegro)
         elif answer:

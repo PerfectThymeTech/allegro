@@ -57,6 +57,8 @@ from caller_runtime.services.speech_parts import split_reply
 
 PATH = "/v1/evaluation/caller-voice"
 SUBPROTOCOL = "caller.simulated.v1"
+# Only this technical caller has the caller's side, so there is one such session at a time.
+ACTOR = "evaluation-voice-caller"
 MAX_TURN_BYTES = 64 * 1024
 MAX_MODEL_REQUESTS = 200
 # Connections whose first message isn't verified yet.
@@ -126,7 +128,11 @@ def create_router(
         )
         permit = await verify_permit(permits, start.permit)
         digest = hashlib.sha256(start.caller.encode("utf-8")).hexdigest()
-        if permit.caller_sha256 is None or not hmac.compare_digest(permit.caller_sha256, digest):
+        if (
+            permit.actor_id != ACTOR
+            or permit.caller_sha256 is None
+            or not hmac.compare_digest(permit.caller_sha256, digest)
+        ):
             raise PermissionError("invalid_test_permit")
         return permit, parse_caller(start.caller)
 

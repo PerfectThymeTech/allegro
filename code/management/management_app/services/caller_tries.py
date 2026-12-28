@@ -36,7 +36,7 @@ from management_app.services.evaluation import Actor
 from management_app.services.evaluation_runs import EvaluationRuns
 from management_app.services.evaluation_talk import Ended, Talk, Talks, Waits
 from management_app.services.judging import ModelPlaces, until_stored
-from management_app.services.voice_conversation import Listeners, VoiceCall
+from management_app.services.voice_conversation import Listeners, Sound, VoiceCall
 
 SWEEP_SECONDS: Final = 60
 # Ending takes at most this long for stopping the work and again for storing the end.
@@ -148,7 +148,7 @@ class CallerTries:
         return await self._shown(found[0])
 
     @contextmanager
-    def listen(self, actor: Actor, number: str) -> Iterator[asyncio.Queue[bytes]]:
+    def listen(self, actor: Actor, number: str) -> Iterator[Sound]:
         """The sound of a call that this instance holds; the queue is shut down when it ends."""
         self._require_reader(actor)
         held = next((held for key, held in self._held.items() if str(key) == number), None)
@@ -375,8 +375,11 @@ class CallerTries:
             with self._runs.logged("evaluation.caller_try"):
                 raise error
             outcome = {"state": "failed", "reason": "interrupted"}
+        except asyncio.CancelledError:
+            stopped = True
+            raise
         finally:
-            listeners.end()
+            listeners.end(cut=stopped)
             self._give_back(places)
 
         def ended(moved: bool, current: CallerTry) -> CallerTry:

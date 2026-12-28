@@ -12,7 +12,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from itertools import starmap
-from typing import Any, Final, Literal, Protocol
+from typing import Any, Final, Literal, NoReturn, Protocol
 
 from management_app.adapters.backend_errors import BackendRefusal
 from management_app.adapters.caller_voice_client import Choice, audible, samples_of
@@ -47,6 +47,7 @@ class Side(Protocol):
     session_id: str
     agent: str | None
     choices: asyncio.Queue[Choice]
+    leaving: bool
 
     @property
     def sound_left(self) -> bool: ...
@@ -92,20 +93,29 @@ def _mixed(one: bytes, other: bytes) -> bytes:
     return samples.tobytes()
 
 
+class Sound(asyncio.Queue[bytes]):
+    """What one listener hears next. It is shut down when the call is over."""
+
+    def __init__(self, steps: int = LISTENER_STEPS) -> None:
+        super().__init__(steps)
+        # Somebody ended the call, so nothing more is heard, not even what is being sent.
+        self.cut = asyncio.Event()
+
+
 class Listeners:
     """Who hears a call. A slow one loses the oldest sound, so none can hold up the call."""
 
     def __init__(self) -> None:
-        self._open: set[asyncio.Queue[bytes]] = set()
+        self._open: set[Sound] = set()
         self.over = False
 
     @contextmanager
-    def listen(self) -> Iterator[asyncio.Queue[bytes] | None]:
+    def listen(self) -> Iterator[Sound | None]:
         """The sound from now on, until the queue is shut down; None when it is full."""
         if len(self._open) >= LISTENERS:
             yield None
             return
-        sound: asyncio.Queue[bytes] = asyncio.Queue(LISTENER_STEPS)
+        sound = Sound()
         self._open.add(sound)
         try:
             yield sound
@@ -121,10 +131,13 @@ class Listeners:
                 sound.get_nowait()
             sound.put_nowait(pcm)
 
-    def end(self) -> None:
+    def end(self, *, cut: bool = False) -> None:
+        """The last second is still heard, unless the call was `cut` off."""
         self.over = True
         for sound in self._open:
-            sound.shutdown()
+            sound.shutdown(immediate=cut)
+            if cut:
+                sound.cut.set()
 
 
 class Speaker:
@@ -136,13 +149,19 @@ class Speaker:
         # When this side was heard last.
         self.stopped = now
         self._following: str | None = None
+        self._after_greeting: str | None = None
         self._waiting: list[str] = []
         self._waiting_since = now
 
     def step(self, now: float, turn: int, found: list[tuple[str, str]], pcm: bytes) -> Part | None:
         """Take 20 ms; the part that is complete now, if any."""
+        if turn and self._after_greeting:
+            found, self._after_greeting = [("agent", self._after_greeting), *found], None
         for kind, value in found:
-            if kind == "agent":
+            if kind == "agent" and not turn:
+                # The runtime hands over once the greeting is written, so before it is heard.
+                self._after_greeting = value
+            elif kind == "agent":
                 if self.part is None:
                     self.agent = value
                 else:
@@ -245,10 +264,18 @@ class VoiceCall:
             if not self._over.done():
                 self._over.set_exception(ended)
 
-    async def _finish(self, ending: CallerEnding) -> None:
-        """A natural ending, once everything that was said is stored."""
+    async def _said(self) -> None:
+        """Play nothing more, and wait until everything that was said is stored."""
         self._finishing = True
         await self._parts.join()
+
+    async def _time_is_up(self) -> NoReturn:
+        await self._said()
+        raise Ended("failed", "time_limit")
+
+    async def _finish(self, ending: CallerEnding) -> None:
+        """A natural ending."""
+        await self._said()
         if not self._over.done():
             self._over.set_result(ending)
 
@@ -268,18 +295,22 @@ class VoiceCall:
         except BackendRefusal as refusal:
             failed = refusal.reason == "caller_failed"
             raise Ended("failed", "caller_failed" if failed else "conversation_broke") from None
-        raise Ended("failed", "time_limit" if code == "time_limit" else "conversation_broke")
+        if code != "time_limit":
+            raise Ended("failed", "conversation_broke")
+        await self._time_is_up()
 
     async def _listen_to_agents(self) -> None:
         code = await self._answering.read()
-        if code not in {"inactivity", "ended_by_server"}:
-            raise Ended("failed", "time_limit" if code == "time_limit" else "conversation_broke")
+        if code not in {"inactivity", "ended_by_server", "time_limit"}:
+            raise Ended("failed", "conversation_broke")
         # The runtime said goodbye itself. What nobody heard isn't kept.
         part = self._agent.part
         if part is not None and not self._answering.sound_left:
             part.agent = next(iter(self._closing), part.agent)
             self._agent.part = None
             self._parts.put_nowait(part)
+        if code == "time_limit":
+            await self._time_is_up()
         await self._finish("ended_by_agents")
 
     async def _play(self) -> None:
@@ -292,7 +323,7 @@ class VoiceCall:
             else:
                 due = max(due, now - LATE_SECONDS)
             if self._talk.left <= 0:
-                raise Ended("failed", "time_limit")
+                await self._time_is_up()
             if await self._step(due):
                 await self._finish("ended_by_agents")
                 return
@@ -303,7 +334,8 @@ class VoiceCall:
         words, voice, voice_played = self._speaking.play()
         answer, sound, sound_played = self._answering.play()
         self._listeners.step(voice, sound)
-        await self._answering.hear(voice)
+        # Allegro doesn't hear the last words, so it can't begin an answer to them.
+        await self._answering.hear(bytes(len(voice)) if self._speaking.leaving else voice)
         if voice_played is not None:
             await self._speaking.played(voice_played)
         if sound_played is not None:
@@ -385,6 +417,10 @@ class VoiceCall:
             if choice.next != "go_on":
                 self._expected = True
                 await self._last_words()
+                if part := self._agent.part:
+                    # The caller went in the middle of an answer, kept as far as it was heard.
+                    self._agent.part = None
+                    self._parts.put_nowait(part)
                 await self._finish(choice.next)
                 return
             # The caller was asked once more, so a goal that it just reached wins over the limit.
@@ -409,7 +445,9 @@ class VoiceCall:
                 break
             heard.insert(0, text)
         self._heard, self._asked_until = [], self._heard_until
-        await self._speaking.send("turn", id=number, heard=heard, interrupting=interrupting)
+        await self._speaking.send(
+            "turn", id=f"turn-{number}", heard=heard, interrupting=interrupting
+        )
         choice = await self._speaking.choices.get()
         self._wants_to = choice.interrupt_next
         self._asked_at = asyncio.get_running_loop().time()

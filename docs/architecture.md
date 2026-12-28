@@ -283,7 +283,11 @@ flowchart LR
   request. Only the transcript with its times is kept.
 - The runtime starts its goodbye 25 seconds before its own limit of 10 minutes. So a caller with a
   limit of 10 minutes ends about 25 seconds early, at its limit of minutes.
-- **End call** closes both sides within two seconds, also in the middle of a sentence.
+  That goodbye is kept as far as it was played completely.
+- Allegro doesn't hear the words with which the caller reaches its goal or gives up, so it can't start
+  an answer to them. The caller says them to the end, and then the call ends.
+- **End call** closes both sides within two seconds, also in the middle of a sentence or when a side
+  or a listener takes nothing more. Listeners don't hear the sound that still waits for them.
 - [Listen in](management-frontend.md#try-one-call) only takes a copy of the sound. No listener can
   change or delay a call.
 

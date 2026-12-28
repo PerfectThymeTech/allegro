@@ -1060,7 +1060,7 @@ async def compose_management(
                         origin=urlsplit(request.tests.runtime_endpoint).netloc,
                         audience=request.tests.runtime_audience,
                         credential=resolved.tests.credential,
-                        permits=TurnPermits(signer, lambda: datetime.now(UTC)),
+                        permits=TurnPermits(signer, test_clock),
                     ),
                 )
                 api.include_router(

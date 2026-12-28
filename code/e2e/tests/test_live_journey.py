@@ -9,12 +9,15 @@ Browser sign-in is not driven here; the tester application path stands in for th
 
 import asyncio
 import base64
+import importlib.util
 import json
 import struct
+import sys
 import time
 from collections.abc import Callable, Iterator
 from contextlib import ExitStack, contextmanager
 from datetime import datetime, timedelta
+from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 from unittest.mock import AsyncMock, Mock
@@ -36,6 +39,8 @@ from management_app.api.configuration import unique_object
 from management_app.live import build_live_management, reviewed_fingerprint
 from management_app.settings import Settings as ManagementSettings
 from starlette.websockets import WebSocketDisconnect
+from websockets.exceptions import ConnectionClosedOK
+from websockets.frames import Close
 
 from tests.doubles import AuditStore, ConfigurationStore, Cosmos, RuntimeStore
 
@@ -142,7 +147,9 @@ class Hosts:
         await self.apps[host](scope, receive, send)
 
 
-def model_transport(requests: list[dict[str, Any]]) -> httpx2.MockTransport:
+def model_transport(
+    requests: list[dict[str, Any]], choices: list[dict[str, Any]]
+) -> httpx2.MockTransport:
     message = {
         "type": "message",
         "id": "msg-e2e",
@@ -195,8 +202,11 @@ def model_transport(requests: list[dict[str, Any]]) -> httpx2.MockTransport:
         body = json.loads(request.content)
         requests.append(body)
         if not body.get("stream"):
-            # The Welcome agent's greeting is one non-streamed request.
-            greeting = {**message, "content": [{**message["content"][0], "text": GREETING}]}
+            # The Welcome agent's greeting is one non-streamed request, and so is each choice of a
+            # simulated caller, which has a structure of its own.
+            chosen = body.get("text", {}).get("format", {}).get("name") == "caller_words"
+            text = json.dumps(choices.pop(0)) if chosen else GREETING
+            greeting = {**message, "content": [{**message["content"][0], "text": text}]}
             return httpx2.Response(200, json={**reply, "output": [greeting]})
         return httpx2.Response(200, headers={"Content-Type": "text/event-stream"}, stream=Chunks())
 
@@ -269,6 +279,7 @@ def load[T](monkeypatch: pytest.MonkeyPatch, values: dict[str, str], settings: t
         "CALLER_RECORDING_ACCOUNT",
         "CALLER_RECORDING_ENVIRONMENT",
         "CALLER_TEST_RECORDING_ENABLED",
+        "CALLER_EVALUATION_STORAGE",
     }:
         monkeypatch.delenv(name, raising=False)
     for name, value in values.items():
@@ -279,8 +290,15 @@ def load[T](monkeypatch: pytest.MonkeyPatch, values: dict[str, str], settings: t
 class Journey:
     """The composed world; `management` and `runtime` are the apps' real ASGI applications."""
 
-    def __init__(self, monkeypatch: pytest.MonkeyPatch, *, recording: bool | None = None) -> None:
+    def __init__(
+        self,
+        monkeypatch: pytest.MonkeyPatch,
+        *,
+        recording: bool | None = None,
+        evaluation: dict[str, Any] | None = None,
+    ) -> None:
         self.model_requests: list[dict[str, Any]] = []
+        self.choices: list[dict[str, Any]] = []
         self.configuration, self.audit = ConfigurationStore(), AuditStore()
         self.runtime_stores = {
             "call-sessions": RuntimeStore(),
@@ -295,6 +313,8 @@ class Journey:
             }
             management.update(binding)
             runtime.update(binding, CALLER_TEST_RECORDING_ENABLED=str(recording).lower())
+        if evaluation is not None:
+            management["CALLER_EVALUATION_STORAGE"] = "enabled"
         management_settings = load(monkeypatch, management, ManagementSettings)
         monkeypatch.setenv(
             "CALLER_REVIEWED_FINGERPRINT",
@@ -318,6 +338,7 @@ class Journey:
                         "configuration": self.configuration,
                         "configuration-audit": self.audit,
                         "call-audit": self.calls,
+                        **(evaluation or {}),
                     }
                 ),
                 http=identity_keys(),
@@ -339,7 +360,7 @@ class Journey:
             cosmos_factory=lambda endpoint, **keywords: Cosmos(self.runtime_stores),
             http=identity_keys(),
             configuration_transport=httpx.ASGITransport(app=self.management.api),
-            text_transport=model_transport(self.model_requests),
+            text_transport=model_transport(self.model_requests, self.choices),
         )
         self.live = AsyncMock(side_effect=lambda *a, **kw: Live())
         composition.runtime._live_socket_factory = self.live
@@ -738,6 +759,155 @@ def speech(client, api, headers, request_record):
             socket.send_json({"type": "stop", "sequence": 1, "sessionId": ready["sessionId"]})
             assert receive_until(socket, "ended")[-1]["cleanupStatus"] == "complete"
         return ready, ticket
+
+
+class Voice(Live):
+    """A Live peer that sends sound all the time: it says what it is told, and answers what it hears."""
+
+    def __init__(self, texts: tuple[str, ...]) -> None:
+        super().__init__()
+        self.texts, self.line, self.answering = texts, None, None
+
+    async def send(self, raw: str) -> None:
+        message = json.loads(raw)
+        match message["type"]:
+            case "session.commentary.append":
+                (text,) = (text for text in self.texts if text in message["content"])
+                await self.say(text)
+            case "session.input_audio.append":
+                if base64.b64decode(message["audio"]) == ASSISTANT:
+                    if self.answering is not None:
+                        self.answering.cancel()
+                    self.answering = asyncio.create_task(self.answer())
+            case _:
+                await super().send(raw)
+                if message["type"] == "session.start":
+                    self.line = asyncio.create_task(self.silence())
+
+    async def answer(self) -> None:
+        await asyncio.sleep(0.4)
+        await self.say(MODEL_REPLY)
+
+    async def say(self, text: str) -> None:
+        await self.put("session.output_transcript.delta", delta=text, start_ms=0, end_ms=400)
+        for _ in range(20):
+            await self.sound(ASSISTANT)
+
+    async def silence(self) -> None:
+        while True:
+            await self.sound(bytes(960))
+            await asyncio.sleep(0.02)
+
+    async def sound(self, pcm: bytes) -> None:
+        await self.put("session.output_audio.delta", delta=base64.b64encode(pcm).decode())
+
+    async def put(self, kind: str, **fields: Any) -> None:
+        await self.events.put(json.dumps({"type": kind} | fields))
+
+    async def close(self) -> None:
+        for task in (self.line, self.answering):
+            if task is not None:
+                task.cancel()
+
+
+def evaluation_double() -> Any:
+    """The containers that the tests of the management app use; its `tests` hide behind these."""
+    path = Path(__file__).parents[2] / "management/tests/evaluation_double.py"
+    specification = importlib.util.spec_from_file_location("evaluation_double", path)
+    assert specification is not None and specification.loader is not None
+    module = importlib.util.module_from_spec(specification)
+    sys.modules[specification.name] = module
+    specification.loader.exec_module(module)
+    return module
+
+
+def test_a_simulated_caller_speaks_with_allegro_through_both_apps(monkeypatch):
+    from management_app.services.evaluation import Actor
+
+    double = evaluation_double()
+    world = Journey(
+        monkeypatch,
+        evaluation={
+            "evaluation-control": double.ControlDouble(),
+            "evaluation-records": double.RecordsDouble(),
+            "evaluation-audit": double.AuditDouble(),
+        },
+    )
+    world.publish(PUBLISHED_PROMPT)
+    question, thanks = "I lost my card.", "Thank you, goodbye."
+    world.choices += [
+        {"message": question, "next": "go_on", "interruptNext": False},
+        {"message": thanks, "next": "goal_reached", "interruptNext": False},
+    ]
+    world.live.side_effect = lambda *a, **kw: Voice((GREETING, question, thanks))
+    api = world.management.api
+    api.state.ready = True
+    editor = Actor("made-up-editor", "Made-up Editor", editor=True, tester=False)
+    caller, tries = f"caller-{1:032x}", api.state.caller_tries
+    apps = Hosts(world.runtime, api)
+    paths, sessions = [], []
+
+    async def connect(url, *, additional_headers, subprotocols, **options):
+        """The app's own upgrade, passed to the runtime on the same event loop."""
+        target = httpx.URL(url)
+        sent, received = asyncio.Queue(), asyncio.Queue()
+        headers = {"host": target.host} | additional_headers
+        scope = {
+            "type": "websocket",
+            "scheme": target.scheme,
+            "path": target.path,
+            "query_string": target.query,
+            "headers": [(name.lower().encode(), value.encode()) for name, value in headers.items()],
+            "subprotocols": subprotocols,
+        }
+        session = asyncio.create_task(apps(scope, sent.get, received.put))
+        paths.append(target.path)
+        sessions.append(session)
+        await sent.put({"type": "websocket.connect"})
+        assert (await received.get())["type"] == "websocket.accept"
+
+        async def send(data):
+            kind = "text" if isinstance(data, str) else "bytes"
+            await sent.put({"type": "websocket.receive", kind: data})
+
+        async def recv():
+            message = await received.get()
+            if message["type"] == "websocket.close":
+                raise ConnectionClosedOK(Close(message["code"], message.get("reason") or ""), None)
+            return message.get("text") or message["bytes"]
+
+        async def close():
+            await sent.put({"type": "websocket.disconnect", "code": 1000})
+            await asyncio.wait([session])
+
+        return SimpleNamespace(send=send, recv=recv, close=close)
+
+    with TestClient(apps, base_url=MANAGEMENT_ORIGIN) as client:
+        tries._voice._factory = connect
+
+        async def scenario():
+            await api.state.evaluation.save(editor, "judge", double.JUDGE_ID, double.JUDGE, 0)
+            await api.state.evaluation.save(editor, "caller", caller, double.CALLER, 0)
+            number = await tries.start(editor, caller, 1)
+            async with asyncio.timeout(20):
+                while (found := await tries.conversation(editor, number)).result == "running":
+                    await asyncio.sleep(0.05)
+                await asyncio.gather(*sessions)
+            return found
+
+        found = client.portal.call(scenario)
+
+    assert found.result == "goal_reached"
+    assert [(said.turn, said.agent_name, said.text) for said in found.messages] == [
+        (0, "Welcome", GREETING),
+        (1, None, question),
+        (1, "Routing", MODEL_REPLY),
+        (2, None, thanks),
+    ]
+    times = [at for said in found.messages for at in (said.started_at, said.stopped_at)]
+    assert None not in times and times == sorted(times)
+    assert paths == ["/v1/evaluation/caller-voice", "/v1/conversations/voice"]
+    assert world.live.await_count == 2 and not world.choices and not world.calls.records
 
 
 @pytest.mark.parametrize("request_record", [False, True])

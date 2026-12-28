@@ -18,7 +18,7 @@ def parts_of(script):
     speaker, step, found = Speaker("agent", "one", 0.0), 0, []
     for steps, pcm, said in script:
         for _ in range(steps):
-            if part := speaker.step(step * 0.02, 0, said, pcm):
+            if part := speaker.step(step * 0.02, 1, said, pcm):
                 begun, ended = round(part.started * 50), round(part.stopped * 50)
                 found.append((part.agent, begun, ended, part.text))
             said, step = [], step + 1
@@ -129,13 +129,13 @@ def test_both_sides_speak_in_turns_with_exact_times():
         assert [said[:4] for said in kept] == [
             (0, "agent", "agent-welcome", "Hello"),
             (1, "caller", None, "A card"),
-            (1, "agent", "agent-welcome", "Ordered"),
+            (1, "agent", "agent-cards", "Ordered"),
             (2, "caller", None, "Thanks"),
         ]
         assert all(ended - begun == pytest.approx(1, abs=0.05) for *_, begun, ended in kept)
         assert [turn["heard"] for turn in voices.asked] == [["Hello"], ["Ordered"]]
-        # Allegro hears the caller, and both sides learn what was played.
-        assert voices.allegro.heard == 100
+        # Allegro hears the caller up to its last words, so it says nothing after them.
+        assert voices.allegro.heard == 50
         assert voices.caller.played == 100 and voices.allegro.played == 100
 
     play(scenario)
@@ -174,6 +174,12 @@ async def cut_goodbye(allegro):
     allegro.put("ended", code="ended_by_server")
 
 
+async def goodbye_at_the_limit(allegro):
+    await allegro.say("Bye")
+    await asyncio.sleep(0.5)
+    allegro.put("ended", code="time_limit")
+
+
 def ends(code):
     async def end(allegro):
         allegro.put("ended", code=code)
@@ -195,6 +201,7 @@ def fails(allegro):
         ([], "One", {"turns": 1}, "turn_limit", "One"),
         ([], goodbye, {}, "ended_by_agents", "Bye"),
         ([], cut_goodbye, {}, "ended_by_agents", "Bye"),
+        ([], goodbye_at_the_limit, {}, "time_limit", "Bye"),
         ([], ends("inactivity"), {}, "ended_by_agents", None),
         ([], ends("time_limit"), {}, "time_limit", None),
         ([], ends("stopped"), {}, "conversation_broke", None),
@@ -409,8 +416,24 @@ def test_the_caller_interrupts_as_its_setting_says(setting, answers, interrupted
         )
         # What the caller heard is told once, whole or up to the interruption.
         assert [turn["heard"] for turn in voices.asked] == [[said[3]] for said in agents]
-        during = [turn["id"] - 1 for turn in voices.asked if turn["interrupting"]]
+        during = [n for n, turn in enumerate(voices.asked) if turn["interrupting"]]
         assert set(interrupted) <= set(during)
+
+    play(scenario)
+
+
+def test_last_words_in_the_middle_of_an_answer_do_not_stop_it():
+    async def scenario():
+        voices = Voices(
+            [("go_on", "Tell me"), ("goal_reached", "Thanks")],
+            [lambda allegro: allegro.say("A long answer", 20)],
+        )
+        kept, ending = await call(voices, setting="Often")
+        assert ending == "goal_reached" and voices.allegro.heard == 50
+        *_, thanks, answer = kept
+        assert (thanks[3], answer[3]) == ("Thanks", "A long answer")
+        # It is kept as far as it was heard.
+        assert answer[4] < thanks[4] < thanks[5] < answer[5] < answer[4] + 10
 
     play(scenario)
 
@@ -424,7 +447,7 @@ def test_what_allegro_says_in_spite_of_an_interruption_is_told_once():
         lines = [("go_on", "More"), ("go_on", "Wait"), ("goal_reached", "Thanks")]
         voices = Voices(lines, [goes_on, None])
         kept, _ = await call(voices, setting="Often")
-        assert kept[3][:4] == (1, "agent", "agent-welcome", "First and last")
+        assert kept[3][:4] == (1, "agent", "agent-cards", "First and last")
         assert [turn["heard"] for turn in voices.asked][1:3] == [["First"], ["and last"]]
 
     play(scenario)

@@ -93,6 +93,7 @@ from management_app.services.session_caller import SessionCaller
 from management_app.services.single_runs import SingleOverview
 from management_app.services.test_revisions import NamedRevisions, RevisionChoices
 from management_app.services.turn_judging import OwnSessions, TurnJudging
+from management_app.services.voice_conversation import Sound
 from management_app.settings import Display, Settings
 from management_app.state.conversation_export import ConversationExport
 from management_app.state.conversations import ConversationsServices
@@ -670,7 +671,7 @@ class MadeUpTries:
         """Half a minute of a quiet sound, all at once; the call ends the sound as well."""
         if self.elsewhere:
             raise EvaluationRefused("not_found")
-        sound = asyncio.Queue()
+        sound = Sound(1500)
         for _ in range(1500):
             sound.put_nowait(struct.pack("<h", 300) * 480)
         yield sound
