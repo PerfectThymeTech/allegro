@@ -58,9 +58,10 @@ SMALL = (
     """root => {"""
     + CONTROLS
     + """
-    const roles = "[role^=menuitem], [role=option], [role=tab], [role=button]";
+    const additionalTargets = "details > summary:first-of-type, [role=row][aria-selected], "
+        + "[role^=menuitem], [role=option], [role=tab], [role=button]";
     const boxes = [...document.querySelectorAll(root + " *")]
-        .filter(item => shown(item) && (isControl(item) || item.matches(roles)))
+        .filter(item => shown(item) && (isControl(item) || item.matches(additionalTargets)))
         .map(item => ({item, box: (item.closest("label") ?? item).getBoundingClientRect()}));
     const small = ({box}) => Math.min(box.width, box.height) < 23.9;
     const reach = ({box}, x, y) => Math.hypot(
@@ -93,6 +94,34 @@ def problems(page: Page, *, root: str = "body", keyboard: bool = True) -> list[s
         if step.get("covered"):
             found.append(step["covered"])
     return [*found, "Tab never comes back to the first control"]
+
+
+@pytest.mark.parametrize(
+    ("target", "name"),
+    [
+        ("<details><summary>Legend</summary></details>", "SUMMARY Legend"),
+        (
+            '<table role="grid"><tr role="row" aria-selected="false" tabindex="-1">'
+            "<td>Conversation</td></tr></table>",
+            "TR Conversation",
+        ),
+    ],
+    ids=["disclosure", "selectable-row"],
+)
+def test_an_undersized_target_needs_spacing(page: Page, target: str, name: str):
+    page.set_content(
+        "<style>summary, td { line-height: 16px; padding: 0; }"
+        "details, table { width: 120px; } table { border-spacing: 0; }"
+        "button { display: block; width: 120px; height: 24px; }</style>"
+        f"<button>Neighbor</button>{target}"
+    )
+
+    (issue,) = problems(page, keyboard=False)
+    assert issue.startswith(f"small: {name} ")
+    assert issue.endswith(" next to BUTTON Neighbor")
+
+    page.add_style_tag(content="button { margin-bottom: 24px; }")
+    assert problems(page, keyboard=False) == []
 
 
 def shared(page: Page, width: int) -> dict[str, list[str]]:
