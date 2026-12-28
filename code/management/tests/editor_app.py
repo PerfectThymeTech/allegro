@@ -788,11 +788,17 @@ class MadeUpQuality(MadeUpRuns):
         found = super().results(run)
         if self.passing:
             good = {"outcome": "pass", "reason": "The date is right."}
-            found = [
+            return [
                 result.model_copy(update=good) if result.outcome == "fail" else result
                 for result in found
             ]
-        return found
+        failed = {"outcome": "fail", "reason": "Nobody confirmed the booking."}
+        return [
+            result.model_copy(update=failed)
+            if result.item == 1 and result.outcome == "pass"
+            else result
+            for result in found
+        ]
 
     async def overview(self, actor, _known=None):
         if self.failing:
@@ -814,7 +820,7 @@ class MadeUpQuality(MadeUpRuns):
             )
         comparison = Comparison("missing") if draft else None
         if draft and self.live_run:
-            comparison = Comparison("ready", LiveRun(self.live_run, []), {0: "new"})
+            comparison = Comparison("ready", LiveRun(self.live_run, []), {0: "new", 1: "new"})
         return QualityOverview(
             target=draft or live,
             draft=draft,
@@ -841,6 +847,8 @@ class MadeUpQuality(MadeUpRuns):
 
     async def conversation(self, actor, number, position):
         found = await super().conversation(actor, number, position)
+        if position != 0:
+            return replace(found, caller_id=self.caller.id)
         return replace(
             found,
             dataset="Made-up bookings",
