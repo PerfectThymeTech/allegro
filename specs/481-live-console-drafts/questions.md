@@ -1,123 +1,106 @@
 ---
 feature: 481-live-console-drafts
-gate: clarify
-round: 1
-status: answered
-presentation_id: P481-1
+gate: analyze
+round: 5
+status: open
+presentation_id: P481-5
 ---
 
-# Open questions: clarify round 1
+# Open questions: analyze round 5
 
-Presentation ID: **P481-1**
+Presentation ID: **P481-5**
 
-**Answered:** Q1: A, Q2: A, Q3: A, Q4: A in [this comment](https://github.com/PerfectThymeTech/allegro/pull/483#issuecomment-8144975096) from the account of
-@marvinbuss, decided by Copilot under the
-[standing instruction](https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685).
+The fifth pass found two points that I may not settle myself. Everything else is checked. Answer in one pull
+request comment. To accept both recommendations: `@copilot P481-5 Q20: A, Q21: A`
 
-Answer in one pull request comment. To accept all recommendations:
-`@copilot P481-1 Q1: yes, Q2: yes, Q3: yes, Q4: yes`
+After your answer I change the documents, check them once more and ask for the approval. This answer doesn't
+approve the implementation. The answered first round is in
+[`abc6c0e`](https://github.com/PerfectThymeTech/allegro/blob/abc6c0e4eba8fb01da7aae05e1fcaa5376d1a93c/specs/481-live-console-drafts/questions.md).
 
-To choose differently, use the letter, for example `Q1: C`. Questions you
-leave out stay open. No question depends on another.
+## Analysis scan
+
+```json
+{"revision": "commit:93a5488e17bc5f9676a07589d1a7f46870cd59f5", "pass": 5, "finding_ids": ["P1", "I6"]}
+```
 
 ## Ready
 
-## Q1: Colleagues reading drafts
+## Q20: Name of the publisher
 
-**Question:** May every editor of the real console read colleagues' open drafts, with the author's sign-in name, as in the test host?
+**Question:** Should a version published from a draft keep the publisher's sign-in name for good? (P1, HIGH) My plan adds this, but no requirement asks for it, and it contradicts the reason I gave you for Q1, that the name is deleted with the draft.
 
-Why it matters: [#298](https://github.com/PerfectThymeTech/allegro/issues/298) wants this access approved or removed before drafts are used. It decides who sees unpublished prompts and names. Nobody but the owner can change a draft in any option.
+Why it matters: the name is personal data, and a version has no end date. [The security document](https://github.com/PerfectThymeTech/allegro/blob/93a5488e17bc5f9676a07589d1a7f46870cd59f5/docs/security.md) says that the name is stored with the draft and deleted with it, and [an existing test](https://github.com/PerfectThymeTech/allegro/blob/93a5488e17bc5f9676a07589d1a7f46870cd59f5/code/management/tests/integration/test_draft_review.py#L77-L96) checks that. A direct publish does store the name for good today.
 
-**Recommended:** Option A: Editors can already read and change everything that is live, the finished pages work unchanged, and the name is deleted with the draft.
-
-| Option | Description |
-| --- | --- |
-| A | Yes, as in the test host: every editor can read them, with the name |
-| B | Every editor can read them, but without the author's name |
-| C | No: only the owner can read a draft, and the list of colleagues' drafts stays empty |
-
-Depends on: nothing. Covers: FR-004, FR-009 in the [spec](spec.md#functional-requirements).
-
-Scope: Who can read open drafts in the real console. Premises: The test host shows editors colleagues' open drafts read-only, with the author's sign-in name; Testers and callers never get a draft. Consequences: Sets the stored personal data, the read requests and the Releases page.
-
-## Q2: When the independent reviews happen
-
-**Question:** Can this feature be planned, built and merged switched off, with the open security, privacy and platform reviews of #298 done before anyone switches drafts on?
-
-Why it matters: [#298](https://github.com/PerfectThymeTech/allegro/issues/298) says these reviews come before even the planning of a live version. This issue asks for the build now, so the two disagree.
-
-**Recommended:** Option A: Nothing runs until the setting is there, and reviewers can then judge the real code. I'll ask you to confirm this deferral when you approve the plan.
+**Recommended:** Option A: No requirement asks for the name, it keeps the documented rule and the reason given for Q1, and it is the smaller change. The version still holds the publisher's ID, so who it was can be found out.
 
 | Option | Description |
 | --- | --- |
-| A | Yes: plan, build and merge it switched off. The reviews stay open in #298, owned by @marvinbuss, and nobody switches drafts on before they are recorded |
-| B | Plan now, but do the reviews on the plan before any code is written |
-| C | Do the reviews before planning |
+| A | No: take my addition out of the plan. The name goes with the draft, and Releases shows "Author not recorded" for these versions, as in the test host |
+| B | Yes: keep the name with the version for good, as a direct publish does. The guide, the security document and the test change, and #298 reviews it |
+| Short | Your own resolution (10 words or fewer) |
 
-Depends on: nothing. Covers: FR-013, FR-014 in the [spec](spec.md#functional-requirements).
+Depends on: nothing. Covers: P1 (HIGH) in [the plan](https://github.com/PerfectThymeTech/allegro/blob/93a5488e17bc5f9676a07589d1a7f46870cd59f5/specs/481-live-console-drafts/plan.md), *Name in the history*, and T002 in [the tasks](https://github.com/PerfectThymeTech/allegro/blob/93a5488e17bc5f9676a07589d1a7f46870cd59f5/specs/481-live-console-drafts/tasks.md); FR-009 in the [spec](https://github.com/PerfectThymeTech/allegro/blob/93a5488e17bc5f9676a07589d1a7f46870cd59f5/specs/481-live-console-drafts/spec.md#functional-requirements).
 
-Scope: Security, privacy and platform reviews of live drafts. Premises: Issue 298 requires recorded decisions before affected live planning; Issue 481 switches drafts on nowhere and deploys nothing. Consequences: Sets whether planning can start and what blocks switching drafts on in int.
+Scope: The history of versions published from a draft, in the real console and the test host. Premises: docs/security.md: the name is stored with the draft and deleted with it; Q1 was asked with the reason that the name is deleted with the draft; A direct publish stores the name with the version for good. Consequences: Decides whether personal data stays in the live configuration without an end.
 
-## Q3: Publishing without a draft
+## Q21: Existing tests with expired items
 
-**Question:** While drafts are on, may the existing direct update request and the default prompts command still change the live version without a draft?
+**Question:** Should one general rule replace the list of existing tests that may expect something else on the real container? (I6, MEDIUM, reappeared after remediation) I named such tests in two rounds, and each time a further one was found.
 
-Why it matters: The v2 pages then always save to a draft, but these two other ways remain in the real console. The test host doesn't have the direct request.
+Why it matters: these tests are the main proof that drafts behave the same on both. [The new one](https://github.com/PerfectThymeTech/allegro/blob/93a5488e17bc5f9676a07589d1a7f46870cd59f5/code/management/tests/integration/test_test_copies.py#L268-L274) expects that an expired test copy is still stored, but the real container deletes it by itself. Without a rule, the first task stops at this test.
 
-**Recommended:** Option A: It breaks nothing that exists, loses no draft, and keeps a way to repair the live version.
-
-| Option | Description |
-| --- | --- |
-| A | Yes, both keep working as today. Editors with an older draft get the existing message that the live version changed |
-| B | Only the default prompts command: the direct request is refused while drafts are on |
-| C | No, both are refused while drafts are on |
-
-Depends on: nothing. Covers: FR-003, FR-008 in the [spec](spec.md#functional-requirements).
-
-Scope: The direct configuration update request and the default prompts command. Premises: Both change the live version at once today and need an authorized account; An editor whose draft started earlier gets the message for a changed live version. Consequences: Sets which writers must keep drafts and the live version consistent, and whether the interface becomes stricter.
-
-## Q4: Editor role removed during a session
-
-**Question:** When someone loses the editor role, is it enough that they lose their draft at the end of their current sign-in, as on every other page of the real console?
-
-Why it matters: [#298](https://github.com/PerfectThymeTech/allegro/issues/298) asks for an immediate end, also in open sessions. The real console learns roles only at sign-in, and this issue allows no new role.
-
-**Recommended:** Option A: Drafts add no risk here, because until then the same person could publish directly today. A faster end would have to cover the whole console and belongs in its own issue.
+**Recommended:** Option A: It covers the kind of test instead of a list that was incomplete twice, and the behavior for editors is still checked on both.
 
 | Option | Description |
 | --- | --- |
-| A | Yes: the role counts until the current sign-in expires, usually after about an hour. Restarting the console ends all sessions at once |
-| B | No: check the role in the directory before each draft action. This needs a new directory permission, against this issue's limits, and drafts stop when the directory can't be reached |
+| A | One rule in T001: an expired item must be unusable on both partitions, but only the memory partition's tests may expect it to be still stored or already deleted. The known tests stay named as examples |
+| B | Only name the fourth test as well, as before |
+| C | Accept as a known risk |
+| Short | Your own resolution (10 words or fewer) |
 
-Depends on: nothing. Covers: FR-009, FR-013 in the [spec](spec.md#functional-requirements).
+Depends on: nothing. Covers: I6 (MEDIUM) in T001 of [the tasks](https://github.com/PerfectThymeTech/allegro/blob/93a5488e17bc5f9676a07589d1a7f46870cd59f5/specs/481-live-console-drafts/tasks.md); SC-006 in the [spec](https://github.com/PerfectThymeTech/allegro/blob/93a5488e17bc5f9676a07589d1a7f46870cd59f5/specs/481-live-console-drafts/spec.md#success-criteria-mandatory).
 
-Scope: Draft access of a person whose editor role was removed while signed in. Premises: A session can be renewed, but never beyond the expiry of the sign-in token; The same person can publish live changes directly until then today; Issue 481 allows no new role. Consequences: Sets the identity check of the real console and whether it needs a new permission.
+Scope: Wording of T001 and the test plan. Premises: The real container deletes an expired item by itself; Q18 and Q19 named single tests, and a further one was found after each. Consequences: Decides when an existing test may expect something else on the new partition.
 
-## Already decided, for information
+## Blocked
 
-The issue settles the storage, reuse, setting, 30-day lifetime and scope. The spec records these choices, which you can correct in your reply:
+None.
 
-- Every change to a draft restarts the 30 days, including discarding a part of it. Reading or testing it doesn't.
-- Publishing a draft notifies colleagues where notifications are on, as every publish in the real console does today.
-- If the setting comes back within the 30 days, the drafts that are left can be used again.
-- The existing pages stay as they are (agent decision on visuals).
-- Whether to split the work is a question for later, when the plan shows its size.
+## Settled
+
+- Q1 to Q4: A, answered in [this comment](https://github.com/PerfectThymeTech/allegro/pull/483#issuecomment-8144975096).
+- Q5 to Q19: agent decisions for LOW and MEDIUM findings, listed with their reasons in [the ledger](gates.md). The approval question will name them all.
 
 <!-- Frozen record of this presentation; don't edit. -->
 
 ```json
 {
   "presentation": {
-    "gate": "clarify",
-    "revision": "commit:e65c431086979c34ad8991bbb150460d38863c9a",
-    "presentation_id": "P481-1",
+    "gate": "analyze",
+    "revision": "commit:93a5488e17bc5f9676a07589d1a7f46870cd59f5",
+    "presentation_id": "P481-5",
     "ready_ids": [
-      "Q1",
-      "Q2",
-      "Q3",
-      "Q4"
+      "Q20",
+      "Q21"
     ],
-    "prior_ids": []
+    "prior_ids": [
+      "P481-1"
+    ]
+  },
+  "status": {
+    "Q20": "ready",
+    "Q21": "ready"
+  },
+  "options": {
+    "Q20": {
+      "A": "No: take my addition out of the plan. The name goes with the draft, and Releases shows \"Author not recorded\" for these versions, as in the test host",
+      "B": "Yes: keep the name with the version for good, as a direct publish does. The guide, the security document and the test change, and #298 reviews it"
+    },
+    "Q21": {
+      "A": "One rule in T001: an expired item must be unusable on both partitions, but only the memory partition's tests may expect it to be still stored or already deleted. The known tests stay named as examples",
+      "B": "Only name the fourth test as well, as before",
+      "C": "Accept as a known risk"
+    }
   }
 }
 ```

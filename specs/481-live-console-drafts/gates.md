@@ -1,13 +1,13 @@
 ---
 feature: 481-live-console-drafts
 issue: 481
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 1
 plan: done
 tasks: done
 analyze: in-progress
-analyze_passes: 4
+analyze_passes: 5
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -82,3 +82,4 @@ as a person's answer or approval.
 - 2026-12-28 — analyze pass 4 at 80dde97, with a third read-only review: I4 is fixed; 1 new finding, I5 MEDIUM, of the same kind in other tests. All draft tests that depend on a lifetime were then searched: three change what they expect, no other
 - 2026-12-28 — agent decision Q19 (I5, MEDIUM): T001 and T002 name all three existing tests whose expectation changes with the lifetime, and the scan through the memory counts as a part that only the test host has — FR-006 changes the rule, and two of the tests weren't named
 - 2026-12-28 — tasks updated: still five, same order; Q19 added
+- 2026-12-28 — analyze pass 5 at 93a5488, with a fourth read-only review: 2 finding(s) posted as questions in P481-5. P1 HIGH: the plan stores the publisher's name for good, against docs/security.md and the reason given for Q1. I6 MEDIUM: a fourth existing test depends on expired items, so the statement of pass 4 that no other test changes was wrong
