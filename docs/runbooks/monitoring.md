@@ -47,10 +47,11 @@ presence does not complete the actual delivery/recipient/recovery gate.
 
 ## Diagnostic Events
 
-Seven warning-level events name why a test session failed. They use the same structured schema as the other
+Eight warning-level events name why a test session failed. They use the same structured schema as the other
 events (UTC timestamp, severity `WARNING`, service, environment, event, outcome `failure`, correlation, trace and
 span ids, mode) and add only a class name, a fixed code or bounded numbers. A class or code outside the closed
-shape `[A-Za-z][A-Za-z0-9_]{0,63}` is dropped rather than logged. They never carry content, and they do not
+shape `[A-Za-z][A-Za-z0-9_]{0,63}` is dropped rather than logged. `test.clock.refused` carries no mode, because it
+doesn't belong to one session. They never carry content, and they do not
 feed the `test.alert` classification.
 
 | Event | Service | Fields | Read it when |
@@ -61,6 +62,7 @@ feed the `test.alert` classification.
 | `test.work.failure` | Runtime | `error_class`, `error_code` | A text or speech work item failed: for example `model_unavailable` names a failed model call. `model_unavailable`, `work_deadline_exceeded` and `work_busy` end only that item; other codes end the session. In the first seconds of a voice session, `work_deadline_exceeded` can mean that the greeting's model request outlasted the caller's request; `work_busy` means that another model request still ran |
 | `test.speech.unobserved` | Runtime | `end_ms`, `since_first_frame_ms`, `since_last_frame_ms` | Speech did not renew the idle limit: the first rejected transcript of a generation |
 | `test.session.failure` | Runtime | `error_class`, `error_code`; for `playback_credit_exhausted` also `pending_bytes`, `since_played_ms`, `since_client_ms` | An error ended a running voice session, which the browser shows as "Unavailable": for example `live_unavailable` names a failed Live segment and `speech_transition_unavailable` a failed agent change. `playback_credit_exhausted` means the browser acknowledged no played audio for 8 s; a small `since_client_ms` with a large `since_played_ms` points at the browser's playback (for example a Bluetooth headset switching profile), both large at the network or relay |
+| `test.clock.refused` | Both | `error_code` | The system clock moved by more than the allowed skew against the clock that measures elapsed time, or that clock went back. `error_code` is `test_clock_unavailable` in the management app and `clock_unavailable` in the runtime. Open test sessions then end, and new ones can be refused until the clock has caught up; restart the app if they stay refused. A backward step within the allowed skew is tolerated and not logged. Small steps that together exceed it before the clock has caught up count as one larger step. One entry per refused step |
 | `test.relay.failure` | Management | `error_class`, `error_code`, `received_close`, `sent_close`, `browser_close` | The browser saw "Unavailable" or "cleanup pending" after an unexpected relay close; `browser_close` 1008 with a code such as `invalid_test_generation` names a frame the relay refused |
 
 A management start that fails with `store_unavailable` also logs one `management.startup.failure` line at
@@ -175,6 +177,7 @@ Failures are logged at `WARNING` (management) or `ERROR` (runtime), except where
 | `configuration.rule_refused` | Management | `outcome` (`refused`), `rule`, `item_kind` | Editors hit a graph rule repeatedly: the rule name shows which one |
 | `conversations.read` | Management | `outcome` (`success`, `failure`), `duration_ms`, `rows` (only when a read of rows succeeds), `filters` (names of `channel`, `outcome`, `community`, `revision`, `agent`, `tool`, `id`, `time`, never their values) | Users report "Conversations unavailable", a missing number or a slow Conversations page: `failure` means the page could not read the records |
 | `conversations.detail` | Management | `outcome` (`success`, `failure`), `duration_ms` | Users report "Timeline unavailable" on the Conversations page: `failure` means the page could not read that one record. A record that no longer exists counts as `success` |
+| `conversations.export` | Management | `outcome` (`success`, `failure`), `duration_ms` (includes waiting for another export), `count` (conversations in the file, only when a file was sent) | Users report "Export failed" on the Conversations page: `failure` means a read, the audit record or the time limit of 60 seconds failed. Too many matches, more than 10 MB, no match, and leaving the page count as `success` without a `count`. A refused export writes no event |
 | `status.check` | Management | `outcome`, `text`, `voice` (`reachable`, `unreachable`, `unknown`) | The Status page shows the runtime or a model unreachable |
 | `overview.kpis` | Management | `range` (`1h`, `24h`, `7d`), `outcome`, `duration` (`under_1s`, `1s_to_5s`, `over_5s`) | The Overview says "Metrics unavailable": failures point at the runtime's [conversation records](conversation-records.md). One event per read of a range; kept results and refused users write none, and no count is logged |
 | `overview.traffic` | Management | The same fields and values as `overview.kpis` | The Overview says "Traffic data unavailable" or "Routing data unavailable" although the counts could be read: the published revision with the names of the communities could not be read in 5 seconds, or voice and text of an interval don't add up to its total. One event per page load or refresh; refused users write none, and no name or count is logged |

@@ -50,6 +50,7 @@ TEST_MEASUREMENTS = {
 TEST_MODES = frozenset({"text", "speech"})
 # Warning-level events about a test: class names and WebSocket close codes, never content.
 DIAGNOSTICS = {
+    "test.clock.refused": frozenset(),
     "test.relay.failure": frozenset({"received_close", "sent_close", "browser_close"}),
     "test.turn_timing.dropped": frozenset(),
 }
@@ -549,6 +550,13 @@ class Telemetry:
         """One read of a single conversation: how it went, never which one."""
         self._conversation_event("conversations.detail", outcome, seconds, {})
 
+    def conversations_export(self, *, outcome: str, seconds: float, count: int | None) -> None:
+        """One export: how it went and how many conversations, never which or by which filters."""
+        if count is not None and (type(count) is not int or not 1 <= count <= 1000):
+            raise ValueError("unsafe_conversations_export")
+        fields = {} if count is None else {"count": str(count)}
+        self._conversation_event("conversations.export", outcome, seconds, fields)
+
     def _conversation_event(
         self, name: str, outcome: str, seconds: float, fields: dict[str, str]
     ) -> None:
@@ -583,7 +591,7 @@ class Telemetry:
         self,
         name: str,
         *,
-        mode: str,
+        mode: str | None = None,
         correlation_id: str | None = None,
         error: str | None = None,
         code: object = None,
@@ -591,7 +599,9 @@ class Telemetry:
     ) -> None:
         """Record why a test failed; an error or code outside the closed shape is dropped."""
         allowed = DIAGNOSTICS.get(name)
-        if allowed is None or mode not in TEST_MODES:
+        # A refused clock step belongs to no session, so it alone has no mode.
+        unscoped = name == "test.clock.refused"
+        if allowed is None or (mode is not None if unscoped else mode not in TEST_MODES):
             raise ValueError("unsafe_diagnostic")
         values = dict(numbers or {})
         if not values.keys() <= allowed or any(
@@ -612,8 +622,9 @@ class Telemetry:
             "correlation_id": sanitize_correlation_id(correlation_id),
             "trace_id": format(context.trace_id, "032x") if context.is_valid else "",
             "span_id": format(context.span_id, "016x") if context.is_valid else "",
-            "mode": mode,
         }
+        if mode is not None:
+            event["mode"] = mode
         for field, value in (("error_class", error), ("error_code", code)):
             if isinstance(value, str) and DIAGNOSTIC_NAME.fullmatch(value):
                 event[field] = value

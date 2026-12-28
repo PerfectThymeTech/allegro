@@ -91,6 +91,7 @@ from management_app.services.single_runs import SingleOverview
 from management_app.services.test_revisions import NamedRevisions, RevisionChoices
 from management_app.services.turn_judging import OwnSessions, TurnJudging
 from management_app.settings import Display, Settings
+from management_app.state.conversation_export import ConversationExport
 from management_app.state.conversations import ConversationsServices
 from management_app.state.editor_draft import EditorServices
 from management_app.state.live_now import LiveNowServices
@@ -98,7 +99,7 @@ from management_app.state.overview import OverviewServices
 from management_app.state.test_console import ConsoleServices
 from management_app.state.test_session import LabServices
 from tests.conftest import capability_graph_document
-from tests.conversation_records import RecordReadError, Records, fixture_conversations
+from tests.conversation_records import RecordReadError, Records, fixture_conversations, record
 from tests.evaluation_double import (
     CALLER,
     DATASET,
@@ -1134,6 +1135,14 @@ async def conversation_reads(kind):
     if publication and not conversations.items:
         now, revision = datetime.now(UTC), publication[0]["id"]
         conversations.items = fixture_conversations(now, revision)
+        # Older than a week, so that the last 30 days hold one more than an export.
+        template = conversations.items[2]
+        conversations.items += [
+            record(n, minutes=20_000, now=now)
+            | {key: template[key] for key in ("revision", "entryAgentId", "currentAgentId")}
+            | {"handovers": [], "handoverCount": 0}
+            for n in range(1_000, 1_941)
+        ]
     fault = faults.get("conversations" if kind == "list" else f"conversations-{kind}", {})
     await asyncio.sleep(fault.get("delay", 0))
     if kind == "detail" and fault.get("nothing"):
@@ -1153,6 +1162,13 @@ if registry.v2:
         read_revision=repository.read_revision,
         read_active=repository.read_active,
         list_revisions=repository.list_revisions,
+        telemetry=test_telemetry,
+    )
+    api.state.conversation_export = ConversationExport(
+        records=conversations,
+        read_revision=repository.read_revision,
+        audit=AuditService(repository=LocalAuditRepository()).record,
+        environment="Synthetic test",
         telemetry=test_telemetry,
     )
     api.state.lab_services = LabServices(

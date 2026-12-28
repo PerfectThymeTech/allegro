@@ -296,6 +296,9 @@ def test_relay_failure_diagnostic_carries_class_and_close_codes_only(caplog):
         assert json.loads(caplog.records[-1].message) == event
         with pytest.raises(ValueError, match="unsafe_diagnostic"):
             telemetry.diagnostic("test.relay.failure", mode="speech", numbers={"reason": 1})
+        for name, mode in (("test.relay.failure", None), ("test.clock.refused", "text")):
+            with pytest.raises(ValueError, match="unsafe_diagnostic"):
+                telemetry.diagnostic(name, mode=mode)
     finally:
         telemetry.close()
 
@@ -413,6 +416,26 @@ def test_a_conversations_read_logs_only_closed_values(caplog):
         for unsafe in ({"filters": ("t-invoice",)}, {"outcome": "x"}, {"rows": "id"}):
             with pytest.raises(ValueError, match="unsafe_conversations_read"):
                 telemetry.conversations_read(**valid | unsafe)
+    finally:
+        telemetry.close()
+
+
+def test_a_conversations_export_logs_only_outcome_duration_and_count(caplog):
+    caplog.set_level("INFO", logger="management.events")
+    telemetry = Telemetry("management", "local")
+    valid = {"outcome": "success", "seconds": 0.25, "count": 128}
+    try:
+        telemetry.conversations_export(**valid)
+        event = json.loads(caplog.records[-1].getMessage())
+        assert (event["event"], event["outcome"]) == ("conversations.export", "success")
+        assert (event["duration_ms"], event["count"]) == ("250", "128")
+        telemetry.conversations_export(outcome="failure", seconds=0.25, count=None)
+        assert "count" not in json.loads(caplog.records[-1].getMessage())
+        for unsafe in ({"outcome": "tool_timeout"}, {"count": "id"}, {"count": 1001}):
+            with pytest.raises(ValueError, match="unsafe_conversations"):
+                telemetry.conversations_export(**valid | unsafe)
+        with pytest.raises(TypeError):
+            telemetry.conversations_export(**valid, filters=("tool",))
     finally:
         telemetry.close()
 

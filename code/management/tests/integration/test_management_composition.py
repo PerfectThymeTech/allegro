@@ -1090,7 +1090,7 @@ def test_browser_test_composition_requires_explicit_resources_before_bootstrap(c
 
 
 def test_explicit_test_composition_exposes_guarded_ticket_without_model_or_workload_io(
-    composition_case, composition_key
+    composition_case, composition_key, monkeypatch
 ):
     from management_app.composition import ManagementTestRequest, ManagementTestResources
     from management_app.management_app import create_managed_app
@@ -1111,6 +1111,11 @@ def test_explicit_test_composition_exposes_guarded_ticket_without_model_or_workl
         max_clock_skew_seconds=0.1,
     )
     bound = request.model_copy(update={"tests": reviewed})
+
+    class SteppedBack(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return datetime.now(tz) - timedelta(seconds=5)
 
     class Credential:
         async def get_token(self, *scopes):
@@ -1171,6 +1176,18 @@ def test_explicit_test_composition_exposes_guarded_ticket_without_model_or_workl
                 )
                 assert response.headers["cache-control"] == "no-store"
                 assert managed.api.state.management_startup.test_relay._active == 0
+                monkeypatch.setattr("management_app.composition.datetime", SteppedBack)
+                refused = await client.post(
+                    "/v1/console/tickets",
+                    json={"mode": "text", "requestId": "stepped-back"},
+                    headers=dict(response.request.headers),
+                )
+                assert refused.status_code == 503
+                assert [
+                    (event["severity"], event["error_code"], "mode" in event)
+                    for event in managed.api.state.telemetry.events
+                    if event["event"] == "test.clock.refused"
+                ] == [("WARNING", "test_clock_unavailable", False)]
         finally:
             await managed.api.state.management_startup.shutdown()
             managed.api.state.telemetry.close()

@@ -1021,6 +1021,46 @@ def test_work_check_waits_for_a_slow_authority_read_within_the_work_budget(admis
     asyncio.run(scenario())
 
 
+@pytest.mark.parametrize(("ahead", "remaining"), [(0.5, 10), (0, 10), (-2, 8)])
+def test_the_admission_deadline_is_never_later_than_ten_seconds_after_the_start(
+    admission_case, monkeypatch, ahead, remaining
+):
+    service, repository, _, clock, permit, _ = admission_case
+    monkeypatch.setattr(service, "_skew", 1)
+
+    async def scenario():
+        clock.seconds = 5 + ahead
+        signed = permit(1)
+        clock.seconds = 5
+        await repository.initialize(
+            now=clock.utc_now(), deadline=asyncio.get_running_loop().time() + 1
+        )
+        slot = await service.reserve(signed)
+        assert slot.admission_deadline_utc - slot.started_at == timedelta(seconds=remaining)
+
+    asyncio.run(scenario())
+
+
+@pytest.mark.parametrize("source", ["_utc_now", "_monotonic"])
+def test_admission_refuses_a_clock_that_goes_back(admission_case, monkeypatch, source):
+    from caller_runtime.services.admission import AdmissionError
+
+    service, repository, _, clock, permit, _ = admission_case
+
+    async def scenario():
+        clock.seconds = 5
+        await repository.initialize(
+            now=clock.utc_now(), deadline=asyncio.get_running_loop().time() + 1
+        )
+        await service.reserve(permit(1))
+        earlier = {"_utc_now": clock.utc_now() - timedelta(seconds=1.5), "_monotonic": 4.75}
+        monkeypatch.setattr(service, source, lambda: earlier[source])
+        with pytest.raises(AdmissionError, match="clock_unavailable"):
+            await service.reserve(permit(2, actor="second-manager"))
+
+    asyncio.run(scenario())
+
+
 def test_ten_second_budget_survives_float_rounding_on_a_coarse_clock(admission_case, monkeypatch):
     from caller_runtime.domain.conversation import SessionLimits, WorkBudget
 
