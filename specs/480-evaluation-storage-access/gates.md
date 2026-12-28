@@ -5,7 +5,7 @@ awaiting: agent
 clarify: passed
 clarify_rounds: 1
 plan: done
-tasks: pending
+tasks: done
 analyze: pending
 analyze_passes: 0
 accepted_risks: 0
@@ -50,3 +50,4 @@ as a person's answer or approval.
 - 2026-12-28 — clarify passed after 1 round(s); fresh scan found no remaining questions
 - 2026-12-28 — scope comparison: the plan covers the issue, both answers and the maintainer's plan notes. One part goes beyond them: a third exception in terraform_delivery.py, because the pipeline refuses today to delete the four grants, so FR-010 couldn't be met. It weakens a protection against deletions, so it is asked with the approval and not settled by the agent
 - 2026-12-28 — plan created or updated
+- 2026-12-28 — tasks created or updated
