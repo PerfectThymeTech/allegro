@@ -53,7 +53,7 @@ from management_app.health import create_health_api
 from management_app.management_app import create_app, editor_asgi
 from management_app.models.capabilities import ApprovedCapabilities
 from management_app.models.evaluation import EvaluationRefused, parse
-from management_app.models.evaluation_runs import Counts, Message, Run, RunCaller
+from management_app.models.evaluation_runs import Counts, Message, Run, RunCaller, RunDraft
 from management_app.models.judging import Finding, Result
 from management_app.observability import Telemetry
 from management_app.page_registry import RELEASE, V2, Badge
@@ -81,8 +81,10 @@ from management_app.services.judging import Choice
 from management_app.services.notifications import Notifications
 from management_app.services.overview_kpis import OverviewKpis
 from management_app.services.overview_traffic import OverviewTraffic
-from management_app.services.quality_runs import Parts, QualityOverview, Target
+from management_app.services.quality_runs import Parts, QualityOverview
 from management_app.services.run_summary import summarize
+from management_app.services.run_target import Target
+from management_app.services.single_runs import SingleOverview
 from management_app.services.test_revisions import NamedRevisions, RevisionChoices
 from management_app.services.turn_judging import OwnSessions, TurnJudging
 from management_app.settings import Display, Settings
@@ -690,7 +692,8 @@ class MadeUpRuns:
 
     def go_on(self, ending, number=1, **ended):
         """Let this many waiting conversations end."""
-        fields = {"state": ending} | ({"ending": "goal_reached"} if ending == "finished" else {})
+        how = {"finished": {"ending": "goal_reached"}, "failed": {"reason": "conversation_broke"}}
+        fields = {"state": ending} | how.get(ending, {})
         waiting = [item.position for item in self.runs[-1].items if item.state == "waiting"]
         items = [
             item.model_copy(update=fields) if item.position in waiting[:number] else item
@@ -822,6 +825,45 @@ async def fixture_quality(step: str):
         runs.passing = True
     else:
         raise HTTPException(400, "unknown_fixture_quality")
+    return {"step": step}
+
+
+class MadeUpSingle(MadeUpRuns):
+    """Runs of the case that a test opens, always on the draft of the editor."""
+
+    async def overview(self, actor, _known=None):
+        if not actor.editor:
+            raise EvaluationRefused("forbidden")
+        seen = await super().overview(actor)
+        latest = None if seen.going_on else seen.latest
+        draft, live = Target("draft", "", 14), Target("live", "made-up", 13)
+        return SingleOverview(draft, live, seen.going_on, latest, False, [])
+
+    async def start(self, actor, target):
+        self.begin(actor, 1, 1)
+        self.runs[-1] = self.runs[-1].changed(
+            revision_id=f"test-copy-{1:032x}",
+            revision_number=target.number,
+            purpose="quality",
+            draft=RunDraft(fingerprint="0" * 64, expires_at=datetime.now(UTC), agents=[]),
+        )
+
+    async def conversation(self, actor, number, position):
+        found = await super().conversation(actor, number, position)
+        return replace(found, caller=DATASET["cases"][0]["name"], dataset=DATASET["name"])
+
+
+@api.get("/_test/single/{step}")
+async def fixture_single(step: str):
+    """Set the single runs up, or let the one that goes on end with its results or an error."""
+    if step == "new":
+        double = MadeUpSingle()
+        api.state.single_runs = lambda _digest, _case: double
+    elif step in {"finished", "failed"}:
+        now = datetime.now(UTC)
+        api.state.single_runs("", None).go_on(step, state="finished", ended_at=now, judged_at=now)
+    else:
+        raise HTTPException(400, "unknown_fixture_single")
     return {"step": step}
 
 

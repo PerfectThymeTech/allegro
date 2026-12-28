@@ -273,6 +273,35 @@ flowchart LR
 - Only one run with callers or of the Quality page can wait or go on at a time.
 - A run on the live version stops when another version goes live. A run on a draft goes on.
 
+**Running one case**
+
+**Run this case** on the [Datasets page](management-frontend.md#run-one-case) starts a run with one
+text case. `services/single_runs.py` uses the queue, the frozen copy and the judges of every other run.
+`services/run_target.py` finds and checks the draft or live version for both pages.
+
+```mermaid
+flowchart LR
+    E[Editor] -->|Run this case| S[Single runs<br/>role, own draft, case]
+    S -->|run with one case,<br/>purpose single| R[Queue of runs]
+    R --> D[(evaluation-runs)]
+    D -->|purpose single,<br/>only its starter| A[Answer in the dialog]
+    D -->|purpose quality| Q[Quality result:<br/>gate, pass rate, last result]
+```
+
+| | Quality run | Single run |
+| --- | --- | --- |
+| **Runs** | every text case for the gate and every text caller | one text case of one dataset version |
+| **Counts for** | the gate, the pass rate and the last result of a dataset | nothing outside its dialog |
+| **Read by** | everyone on the live version, only its starter on a draft | only its starter in the dialog. Editors can also try a judge on a conversation with the live version |
+| **At a time** | one, shared with runs of callers | one for each person |
+
+- A run stores what it is for in `purpose`: `quality`, `single` or nothing. Quality runs that were
+  stored with `quality: true` are still read.
+- The engine runs one after the other, so a single run waits behind a long one. It counts for the limit
+  of six open runs that all runs share. With six open, a start is refused.
+- The answer is that of its one conversation in `services/run_summary.py`, not the pass rate, which
+  can't tell an error from a failed case.
+
 The module is off by default. Its
 [setting](configuration-guide.md#evaluation-storage) stays unset in every environment until both
 the privacy and security reviews in [#273](https://github.com/PerfectThymeTech/allegro/issues/273)

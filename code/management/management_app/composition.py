@@ -116,6 +116,7 @@ from management_app.services.quality_runs import QualityRuns
 from management_app.services.recording_expiry import Expiry
 from management_app.services.recordings import Recordings
 from management_app.services.release_approval import NO_APPROVAL, ApprovalPolicy
+from management_app.services.single_runs import SingleRuns
 from management_app.services.test_revisions import NamedRevisions, RevisionChoices
 from management_app.services.turn_judging import OwnSessions, TurnJudging
 from management_app.settings import Display, Settings
@@ -910,6 +911,7 @@ async def compose_management(
                     api.state.quality_runs = partial(
                         QualityRuns, api.state.evaluation_runs, choices
                     )
+                    api.state.single_runs = partial(SingleRuns, api.state.evaluation_runs, choices)
                 startup.judging = JudgingTask(api.state.judging)
                 if own_sessions is not None:
                     api.state.turn_judging = TurnJudging(

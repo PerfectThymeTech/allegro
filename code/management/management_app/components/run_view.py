@@ -158,23 +158,56 @@ def cancel_question(state: Any) -> rx.Component:
     )
 
 
-def conversation_dialog(state: Any) -> rx.Component:
+def refusal(state: Any) -> rx.Component:
+    """Why the last start or cancel was refused and, for the owner, what is wrong in the draft."""
+    refused, problems = state.run_refused, state.problems
+    return cast(
+        rx.Component,
+        rx.el.div(
+            rx.cond(refused, inline_notice("danger", refused)),
+            rx.cond(
+                problems.length() > 0,
+                rx.el.ul(
+                    rx.foreach(problems, lambda text: rx.el.li(text.to(str))),
+                    aria_label="Problems of the draft",
+                ),
+            ),
+            role="alert",
+        ),
+    )
+
+
+def conversation_dialog(
+    state: Any, *, above: rx.Component | None = None, action: rx.Component | None = None
+) -> rx.Component:
+    """A conversation and its results, with an optional part above them and beside **Close**.
+
+    A state that names in `about` what the dialog is for keeps that as its description.
+    """
     shown = state.dialog
     step = shown["state"].to(str)
     return cast(
         rx.Component,
         rx.dialog.root(
             rx.dialog.content(
-                rx.dialog.title(rx.cond(step == "shown", shown["caller"].to(str), "Conversation")),
+                rx.dialog.title(
+                    rx.cond(shown["caller"], shown["caller"].to(str), "Conversation"),
+                    overflow_wrap="anywhere",
+                ),
                 rx.dialog.description(
-                    rx.match(
-                        step,
-                        ("shown", shown["sentence"].to(str)),
-                        ("failed", shown["unread"].to(str)),
-                        "Reading the conversation…",
+                    rx.cond(
+                        shown["about"],
+                        shown["about"].to(str),
+                        rx.match(
+                            step,
+                            ("shown", shown["sentence"].to(str)),
+                            ("failed", shown["unread"].to(str)),
+                            "Reading the conversation…",
+                        ),
                     )
                 ),
                 rx.el.div(
+                    above,
                     rx.cond(
                         step == "shown",
                         rx.fragment(
@@ -191,8 +224,11 @@ def conversation_dialog(state: Any) -> rx.Component:
                     ),
                     rx.el.div(
                         button("Close", on_click=state.close_conversation(False)),
+                        action,
                         display="flex",
+                        flex_wrap="wrap",
                         justify_content="flex-end",
+                        gap=f"{var('v-8')} {var('sp-8')}",
                     ),
                     style=STACK,
                     margin_top=var("v-14"),

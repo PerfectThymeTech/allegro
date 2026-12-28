@@ -38,6 +38,9 @@ def shared_host(editor_host_factory):
                     fixture, params=options
                 ).raise_for_status(),
                 "colleague_saves": lambda: api.get(fixture + "/colleague").raise_for_status(),
+                "single": lambda step: api.get(
+                    host["management"] + "/_test/single/" + step
+                ).raise_for_status(),
             }
 
 
@@ -82,6 +85,7 @@ def check_fit(page: Page, dialog=None) -> None:
 
 
 def test_a_tester_opens_a_linked_dataset_after_sign_in(browser: Browser, datasets_host):
+    datasets_host["single"]("new")
     context = browser.new_context(ignore_https_errors=True, locale="en-US")
     try:
         answer_identity_provider(context, datasets_host, USER + ":tester")
@@ -114,6 +118,7 @@ def test_a_tester_opens_a_linked_dataset_after_sign_in(browser: Browser, dataset
         check_axe(page)
         for action in ("Import", "New dataset", "Add case", "Remove case"):
             expect(page.get_by_role("button", name=action, exact=True)).to_have_count(0)
+        expect(page.get_by_role("button", name="Run this case")).to_have_count(0)
 
         other.click()
         expect(details(page).get_by_role("heading", name=FIRST_LISTED)).to_be_visible()
@@ -314,6 +319,69 @@ def test_an_editor_changes_the_cases_by_keyboard(browser: Browser, datasets_host
         check_coverage(page, "1", "1", "1")
         expect(coverage(page)).to_contain_text("Every scenario has cases from every source.")
         expect(coverage(page).get_by_text(re.compile(r"\bgaps?$"))).to_have_count(0)
+    finally:
+        context.close()
+
+
+@pytest.mark.parametrize("theme", ["light", "dark"])
+def test_an_editor_runs_one_case_by_keyboard(browser: Browser, datasets_host, theme):
+    datasets_host["single"]("new")
+    context = narrow_context(browser, datasets_host, theme)
+    try:
+        answer_identity_provider(context, datasets_host, USER + ":editor")
+        page = context.new_page()
+        page.goto(datasets_host["ui"] + "/datasets?dataset=" + DATASET_ID)
+        page.get_by_role("link", name="Sign in", exact=True).click()
+        opener = page.get_by_role("button", name="Run this case: " + DATASET["cases"][0]["name"])
+        dialog = page.get_by_role("dialog", name=DATASET["cases"][0]["name"], exact=True)
+        says = dialog.get_by_role("status")
+
+        def press(target) -> None:
+            tab_to(page, target)
+            page.keyboard.press("Enter")
+
+        def button(name: str):
+            return dialog.get_by_role("button", name=name, exact=True)
+
+        def check() -> None:
+            for width in (1440, 320):
+                page.set_viewport_size({"width": width, "height": 800})
+                check_fit(page, dialog)
+                _check_visual_contrast(dialog)
+                check_axe(page, "[role=dialog]")
+
+        expect(opener).to_be_visible()
+        expect_theme(page, theme)
+        _check_visual_contrast(details(page))
+        check_fit(page)
+        check_axe(page)
+
+        press(opener)
+        expect(says).to_contain_text("Not run")
+        check()
+        press(button("Run on Draft R14"))
+        expect(says).to_contain_text("The case runs")
+        expect(button("Cancel run")).to_be_visible()
+
+        # The dialog closes, and the run goes on.
+        page.keyboard.press("Escape")
+        expect(dialog).to_have_count(0)
+        expect(opener).to_be_focused()
+        datasets_host["single"]("finished")
+        page.keyboard.press("Enter")
+        expect(says).to_contain_text("Failed")
+        expect(says).to_contain_text("Draft R14")
+        expect(dialog).to_contain_text("I need another day.")
+        expect(dialog).to_contain_text("Nobody named the new date.")
+        check()
+
+        press(button("Run again on Draft R14"))
+        expect(says).to_contain_text("The case runs")
+        datasets_host["single"]("failed")
+        expect(says).to_contain_text("Error", timeout=15_000)
+        expect(says).not_to_contain_text("Failed")
+        press(button("Retry on Draft R14"))
+        expect(says).to_contain_text("The case runs")
     finally:
         context.close()
 
