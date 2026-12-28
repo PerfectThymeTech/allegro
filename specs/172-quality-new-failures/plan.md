@@ -73,9 +73,10 @@ names, so that only this judge's result is compared.
   makes no copy.
 - The control of `components/single_run.py` moves to `components/run_view.py`, and the names of the two choices
   into one helper in `state/quality.py`. Both dialogs and pages use them.
-- Choosing forgets the shown result, marks the page as busy and reads the other one. A late answer for the earlier
-  choice is dropped with `_visit`, which exists for this. If the reading fails, the page says so and the choice
-  stays, so a result never shows under the other name. The control stays in the page and keeps the focus.
+- Choosing hides the shown result, marks the page as busy and reads the other one. A late answer for the earlier
+  choice is dropped with `_visit`, which exists for this. If the reading fails, the page says so, and the choice
+  goes back to the result that it had. So a result never shows under the other name. The control stays in the page
+  and keeps the focus.
 - The choice isn't there without a draft or while a run goes on, and it does nothing while a start or cancel is
   under way. `load` sets it back to the draft.
 
@@ -115,6 +116,7 @@ Accessible use: the choice is the existing segmented control with a name, and wo
 | The newest live run was cancelled or stopped | The comparison with the newest finished one before it |
 | Another version goes live | The labels go, and the sentence names the new version |
 | The draft is gone while the page is open | The live version without a choice, as today |
+| The other result can't be read after a choice | The choice goes back, and the page says that reading failed |
 | The target changes between the choice and the start | Nothing starts, and the refusal of today |
 
 Recovery: revert the change. Nothing is stored, so there is nothing to clean up.

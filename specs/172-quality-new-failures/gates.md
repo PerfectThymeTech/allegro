@@ -4,7 +4,7 @@ issue: 172
 awaiting: agent
 clarify: passed
 clarify_rounds: 1
-plan: pending
+plan: done
 tasks: pending
 analyze: pending
 analyze_passes: 0
@@ -50,3 +50,4 @@ as a person's answer or approval.
 - 2026-12-28 — agent decision Q2: the sentence about the comparison shows only when a conversation failed, because it belongs to the list of failures
 - 2026-12-28 — agent decision Q3: while a run goes on there is no choice, as in the dialog of Run this case
 - 2026-12-28 — clarify passed after 1 round(s); fresh scan found no remaining questions
+- 2026-12-28 — plan created: standard, no contract and no diagram; written against main at fb88d14 and pull request 471 at 0b70d1e

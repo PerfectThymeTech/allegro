@@ -8,7 +8,7 @@ From `code/management`:
 uv run --locked pytest tests/unit/test_quality_comparison.py tests/unit/test_run_summary.py
 uv run --locked pytest tests/integration/test_quality_runs.py tests/integration/test_single_runs.py \
   tests/integration/test_quality_gate.py
-uv run --locked pytest tests/browser/test_quality.py tests/browser/test_single_run.py
+uv run --locked pytest tests/browser/test_quality.py tests/browser/test_datasets.py
 ```
 
 From the root, before the last push:
