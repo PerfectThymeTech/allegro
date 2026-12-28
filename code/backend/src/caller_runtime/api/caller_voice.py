@@ -34,6 +34,7 @@ from caller_runtime.api.voice import (
     PlaybackQueue,
     VoiceWire,
     WirePressure,
+    audible,
     control,
     finished_in_priority,
     receive_text,
@@ -66,6 +67,9 @@ RENEW_SECONDS = 10.0
 LIFETIME_LEAD = timedelta(seconds=2)
 # The voice model hears a quiet line: 40 ms of silence at a time.
 SILENCE, SILENCE_SECONDS = bytes(1920), 0.04
+# The voice model sends sound for the whole call, silence included. Only sound that can be heard
+# goes on, with up to two seconds of the silence after it, so that a pause in the words stays exact.
+PAUSE_BYTES = 2 * 48000
 # Closes of sessions whose handler was cancelled, held strongly until they finish.
 _CLOSES: set[asyncio.Future[bool]] = set()
 
@@ -225,10 +229,14 @@ def create_router(
 
             async def hear() -> None:
                 """Pass the voice on; every other event of the voice model means nothing here."""
+                quiet = PAUSE_BYTES
                 while True:
                     generation, event = await segments.next_event()
                     if event["type"] == "session.output_audio.delta":
-                        playback.put(generation, event["pcm"])
+                        pcm = event["pcm"]
+                        quiet = 0 if audible(pcm) else quiet + len(pcm)
+                        if quiet <= PAUSE_BYTES:
+                            playback.put(generation, pcm)
                     elif event["type"] == "session.output_transcript.delta":
                         for offset in range(0, len(event["delta"]), 512):
                             await wire.emit(

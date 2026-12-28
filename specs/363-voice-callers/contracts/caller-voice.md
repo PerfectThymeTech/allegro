@@ -22,7 +22,7 @@ most 8 KiB. Unknown fields are refused.
 | Runtime | `ready` with `sessionId`, `expiresAt` | the voice session is open |
 | App | `turn` with `id`, `heard`, `interrupting` | `heard` is what Allegro said since the last turn: up to 64 texts, together at most 48,000 bytes, more than Allegro can say in ten minutes. It can be empty after silence. One turn at a time |
 | Runtime | `turn` with `id`, `next`, `interruptNext` | `next` is `go_on`, `goal_reached`, `gave_up` or `wait`. `interruptNext` is true or false. The sound of the words follows, except for `wait` |
-| Runtime | binary sound, `transcript.delta` | frames and fields as in `/v1/conversations/voice`; the speaker is always `assistant` |
+| Runtime | binary sound, `transcript.delta` | frames and fields as in `/v1/conversations/voice`; the speaker is always `assistant`. The voice model sends sound for the whole call, silence included. Only sound with a peak of 256 or more is sent, and at most two seconds of the silence after it, so that a pause in the words keeps its length |
 | App | `audio.played`, `ping`, `pong`, `stop` | as in `/v1/conversations/voice` |
 | Runtime | `ping`, `pong`, `error`, `ended` | as there. An unusable answer of the model is the error `caller_failed` |
 

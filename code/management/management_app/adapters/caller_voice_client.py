@@ -10,6 +10,8 @@ import json
 import logging
 import ssl
 import struct
+import sys
+from array import array
 from collections import deque
 from collections.abc import AsyncGenerator, Awaitable, Callable
 from contextlib import asynccontextmanager, suppress
@@ -17,7 +19,7 @@ from dataclasses import dataclass
 from typing import Any, Final, Literal
 
 from azure.core.exceptions import AzureError
-from websockets.exceptions import ConnectionClosed, InvalidHandshake
+from websockets.exceptions import ConnectionClosed, InvalidHandshake, InvalidStatus
 
 from management_app.adapters.backend_connection import (
     TurnPermits,
@@ -40,10 +42,33 @@ CALLER_SUBPROTOCOL: Final = "caller.simulated.v1"
 CALLER_ACTOR: Final = "evaluation-voice-caller"
 # 20 ms of PCM 16 bit, 24 kHz, mono.
 STEP_BYTES: Final = 960
+# The voice model sends sound for the whole call, silence included: its peaks are up to 34 then, and
+# thousands in speech. The runtime uses the same limit.
+AUDIBLE_PEAK: Final = 256
+# A pause of this length stays exact. Longer silence is skipped, so that sound which came while the
+# other side opened, or in a slow moment, doesn't delay what is said next for the whole call.
+PAUSE_BYTES: Final = 2 * 48000
 OPEN_SECONDS: Final = 10
 SEND_SECONDS: Final = 5
 # The start was refused only because the runtime is full, out of reach or busy with another call.
 FULL: Final = frozenset({"capacity_unavailable", "manager_busy", "upstream_unavailable"})
+
+
+# With these answers the runtime refuses the connection itself, so waiting doesn't help.
+REFUSED: Final = frozenset({401, 403, 404})
+
+
+def samples_of(pcm: bytes | memoryview) -> array[int]:
+    samples = array("h")
+    samples.frombytes(pcm)
+    if sys.byteorder == "big":
+        samples.byteswap()
+    return samples
+
+
+def audible(pcm: bytes | memoryview) -> bool:
+    samples = samples_of(pcm)
+    return max(max(samples), -min(samples)) >= AUDIBLE_PEAK
 
 
 def caller_text(caller: Caller) -> tuple[str, str]:
@@ -88,13 +113,16 @@ class Side:
         )
         # What arrived and wasn't played: `sound`, `words` and `agent`, in this order.
         self._arrived: deque[tuple[str, Any]] = deque()
+        # How much silence was played since this side was heard last.
+        self._quiet = PAUSE_BYTES
         self._credit = asyncio.Event()
         self._sending = asyncio.Lock()
         self.choices: asyncio.Queue[Choice] = asyncio.Queue()
 
     @property
     def sound_left(self) -> bool:
-        return any(kind == "sound" for kind, _ in self._arrived)
+        """Whether something that can be heard wasn't played yet."""
+        return any(kind == "sound" and audible(value[1]) for kind, value in self._arrived)
 
     async def read(self) -> str:
         """Take what arrives until the runtime ends the session; the code of its end."""
@@ -153,6 +181,10 @@ class Side:
             if len(sound) == STEP_BYTES:
                 break
             sequence, pcm = value
+            if not sound and self._quiet >= PAUSE_BYTES and not audible(pcm):
+                self._arrived.popleft()
+                played = sequence
+                continue
             missing = STEP_BYTES - len(sound)
             sound += pcm[:missing]
             if len(pcm) > missing:
@@ -160,7 +192,9 @@ class Side:
             else:
                 self._arrived.popleft()
                 played = sequence
-        return found, bytes(sound).ljust(STEP_BYTES, b"\0"), played
+        step = bytes(sound).ljust(STEP_BYTES, b"\0")
+        self._quiet = 0 if audible(step) else self._quiet + STEP_BYTES
+        return found, step, played
 
     async def hear(self, pcm: bytes) -> None:
         """Send 20 ms of sound, once the runtime has room for it."""
@@ -265,8 +299,10 @@ class CallerVoiceClient:
                 raise Ended("failed", "refused") from None
             except KeyError, TypeError, ValueError, PermissionError:
                 raise Ended("failed", "refused") from None
-            except OSError, AzureError, InvalidHandshake:
+            except (OSError, AzureError, InvalidHandshake) as error:
                 # A PermissionError is an OSError too, so this comes last.
+                if isinstance(error, InvalidStatus) and error.response.status_code in REFUSED:
+                    raise Ended("failed", "refused") from None
                 raise Waits from None
             yield side
         finally:

@@ -1175,7 +1175,8 @@ sequenceDiagram
   sound, and only one turn at a time.
 - **Messages of the runtime.** `ready` has `sessionId` and `expiresAt`. `turn` has `id`, `next` (`go_on`,
   `goal_reached`, `gave_up` or `wait`) and `interruptNext`. Sound, `transcript.delta`, `pong`, `error`
-  and `ended` are as in a voice session.
+  and `ended` are as in a voice session, but silence isn't sent, apart from the first two seconds after
+  sound that can be heard.
 - **No agent work.** There is no greeting, goodbye, record or tool. A delegation of the voice model is
   ignored. The voice model hears silence and has the first voice that the live version doesn't use.
 - **Data, not orders.** What Allegro said goes to the text model only as one JSON document that the

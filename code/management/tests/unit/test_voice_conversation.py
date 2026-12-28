@@ -141,6 +141,28 @@ def test_both_sides_speak_in_turns_with_exact_times():
     play(scenario)
 
 
+def test_a_pause_stays_as_it_was_and_silence_from_before_delays_nothing():
+    async def answer(allegro):
+        # Silence of 20 seconds arrives at once, as after a slow moment.
+        for _ in range(1000):
+            allegro.sound(QUIET)
+        await allegro.say("One")
+        await allegro.say("", 0.8, QUIET)
+        await allegro.say(" two")
+
+    async def scenario():
+        voices = Voices([("go_on", "A card")], [answer])
+        kept, _ = await call(voices, turns=1)
+        greeting, card, answered = kept
+        assert answered[3] == "One two"
+        assert answered[5] - answered[4] == pytest.approx(2.8, abs=0.1)
+        # The caller waits for a pause, and its words come half a second after it asked for them.
+        assert card[4] - greeting[5] < 2
+        assert answered[4] - card[5] < 1.5
+
+    play(scenario)
+
+
 async def goodbye(allegro):
     allegro.put("agent.changed", agentId="agent-goodbye", communityId=None)
     await allegro.say("Bye")

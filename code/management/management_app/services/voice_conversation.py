@@ -15,7 +15,7 @@ from itertools import starmap
 from typing import Any, Final, Literal, Protocol
 
 from management_app.adapters.backend_errors import BackendRefusal
-from management_app.adapters.caller_voice_client import Choice
+from management_app.adapters.caller_voice_client import Choice, audible, samples_of
 from management_app.models.evaluation import Caller
 from management_app.models.evaluation_runs import CallerEnding
 from management_app.services.evaluation_talk import Ended, Talk
@@ -33,7 +33,6 @@ INTERRUPT_SECONDS: Final = 1.5
 LAST_WORDS_SECONDS: Final = 5
 PING_SECONDS: Final = 3
 WATCH_SECONDS: Final = 1
-LOUD: Final = 256
 LISTENERS: Final = 5
 # One second of sound for each listener.
 LISTENER_STEPS: Final = 50
@@ -85,20 +84,8 @@ class KeepPart(Protocol):
     ) -> Awaitable[None]: ...
 
 
-def _samples(pcm: bytes) -> array[int]:
-    samples = array("h", pcm)
-    if sys.byteorder == "big":
-        samples.byteswap()
-    return samples
-
-
-def _loud(pcm: bytes) -> bool:
-    samples = _samples(pcm)
-    return max(samples) >= LOUD or min(samples) <= -LOUD
-
-
 def _mixed(one: bytes, other: bytes) -> bytes:
-    both = zip(_samples(one), _samples(other), strict=True)
+    both = zip(samples_of(one), samples_of(other), strict=True)
     samples = array("h", starmap(lambda a, b: max(-32768, min(32767, a + b)), both))
     if sys.byteorder == "big":
         samples.byteswap()
@@ -166,7 +153,7 @@ class Speaker:
                 if not self._waiting:
                     self._waiting_since = now
                 self._waiting.append(value)
-        loud, done = _loud(pcm), None
+        loud, done = audible(pcm), None
         quiet = now - self.stopped + STEP_SECONDS / 2
         if self.part is not None and not loud and quiet >= SILENCE_SECONDS:
             # The next agent spoke without a pause, so its words belong to this part.

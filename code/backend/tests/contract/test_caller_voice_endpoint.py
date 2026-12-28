@@ -153,7 +153,35 @@ def test_a_caller_speaks_the_words_of_the_model_with_its_own_voice(endpoint, ask
     assert "Private" not in str(events) + caplog.text
 
 
-def test_a_delegation_does_no_agent_work(endpoint, asked):
+def test_only_sound_that_can_be_heard_goes_on_with_a_short_pause_after_it(endpoint):
+    loud, quiet = b"\0\x10" * 480, b"\x22\0" * 480
+    with connect(endpoint) as socket:
+        ready = opened(endpoint, socket)
+        # Silence before the words, a pause within them, and a silence of three seconds.
+        for pcm in [quiet] * 5 + [loud] + [quiet] * 40 + [loud] + [quiet] * 150 + [loud]:
+            provider_event(
+                endpoint,
+                {"type": "session.output_audio.delta", "delta": base64.b64encode(pcm).decode()},
+            )
+        heard = []
+        while heard.count(loud) < 3:
+            if frame := socket.receive().get("bytes"):
+                heard.append(frame[9:])
+                send(
+                    socket,
+                    ready,
+                    len(heard),
+                    "audio.played",
+                    audioSequence=len(heard),
+                    generation=1,
+                )
+        assert heard == [loud] + [quiet] * 40 + [loud] + [quiet] * 100 + [loud]
+
+
+@pytest.mark.parametrize("updates", [False, True])
+def test_a_delegation_does_no_agent_work(endpoint, asked, updates, monkeypatch):
+    options = endpoint.runtime.options.model_copy(update={"voice_delegation_updates": updates})
+    monkeypatch.setattr(endpoint.runtime, "options", options)
     with connect(endpoint) as socket:
         ready = opened(endpoint, socket)
         session = next(iter(endpoint.runtime._sessions.values()))
@@ -173,6 +201,8 @@ def test_a_delegation_does_no_agent_work(endpoint, asked):
         until(socket, "turn")
         assert len(asked[0]) == 1 and not endpoint.requests and not session.working
         assert session.policy.active_agent_id == agent
+        sent = [event["type"] for event in endpoint.provider_sockets[0].sent]
+        assert "session.instructions.append" not in sent
         send(socket, ready, 3, "stop")
         until(socket, "ended")
 

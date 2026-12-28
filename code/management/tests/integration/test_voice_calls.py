@@ -6,6 +6,9 @@ import json
 import logging
 
 import pytest
+from websockets.datastructures import Headers
+from websockets.exceptions import InvalidStatus
+from websockets.http11 import Response
 
 from tests.evaluation_double import PRIVATE
 from tests.integration.test_caller_tries import Tries
@@ -161,6 +164,47 @@ def test_a_full_runtime_or_a_refused_side_starts_nothing(side, refusal, code):
             assert len(calls.service.places._free) == 3
             assert len(calls.voices.sessions) == (1 if side == "caller" else 2)
             assert all(session.closed_at is not None for session in calls.voices.sessions)
+
+    play(scenario)
+
+
+@pytest.mark.parametrize(
+    ("status", "code"),
+    [(401, "unavailable"), (403, "unavailable"), (404, "unavailable"), (503, "busy")],
+)
+def test_a_refused_connection_is_not_a_full_runtime(status, code):
+    async def scenario():
+        async def connect(url, **options):
+            raise InvalidStatus(Response(status, "", Headers()))
+
+        calls = Calls()
+        calls.voices.connect = connect
+        await calls.add_voice()
+        async with calls.working():
+            await refused(calls.start(), code)
+            assert calls.stored()["items"][0]["state"] == "failed"
+            assert len(calls.service.places._free) == 3
+
+    play(scenario)
+
+
+@pytest.mark.parametrize("moment", ["between the two sides", "console stops"])
+def test_a_cancel_closes_every_connection(moment):
+    async def scenario():
+        calls = Calls()
+        await calls.add_voice()
+        async with calls.working():
+            starting = asyncio.create_task(calls.start())
+            if moment == "console stops":
+                await starting
+            else:
+                await calls.until(lambda: calls.voices.sessions)
+                await calls.tries.end(EDITOR, 1)
+                await refused(starting, "unavailable")
+        await asyncio.sleep(1)
+        assert len(calls.voices.sessions) == (2 if moment == "console stops" else 1)
+        assert all(session.closed_at is not None for session in calls.voices.sessions)
+        assert len(calls.service.places._free) == 3
 
     play(scenario)
 
