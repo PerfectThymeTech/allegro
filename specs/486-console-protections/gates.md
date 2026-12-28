@@ -1,7 +1,7 @@
 ---
 feature: 486-console-protections
 issue: 486
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 1
 plan: done
@@ -9,8 +9,8 @@ tasks: done
 analyze: passed
 analyze_passes: 2
 accepted_risks: 0
-approval: pending
-approved_by:
+approval: approved
+approved_by: marvinbuss
 implement: pending
 converge: pending
 converge_passes: 0
@@ -54,3 +54,5 @@ as a person's answer or approval.
 - 2026-12-28 — agent decision Q3 (F1, F2, LOW): T001 says that two startup tests change only their way into the app, and the quickstart names ci.py test — wording only
 - 2026-12-28 — analyze passed after 2 pass(es) at 258e68d, no accepted risk; waiting for approval
 - 2026-12-28 — approval question Q4 posted
+- 2026-12-28 — approved for implementation: Q4 A for the spec, plan and tasks at 258e68d, with the agent decisions listed there (https://github.com/PerfectThymeTech/allegro/pull/487#issuecomment-8147073689). Decided by Copilot under the standing instruction (https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685), posted from the account of marvinbuss, not a personal decision of his. It does not cover merging
+- 2026-12-28 — scope compared with issue 486, the approval and the diff before T001: unchanged, no code yet. main at 05c76e1 is merged and only removes CI tooling
