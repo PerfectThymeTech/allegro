@@ -15,13 +15,14 @@ correction of the system clock causes the same failure:
 
 | Clock that steps back | When | Smallest step that failed in the probe | Result |
 | --- | --- | --- | --- |
-| Management application | Between ticket and connection | 500 ms (1 ms passed, because more time than that had gone by) | Refused before opening, as in CI: 1008 `test_permission_denied` |
+| Management application | Between ticket and connection | 20 ms | Refused before opening, as in CI: 1008 `test_permission_denied` |
 | Management application | During the test session | 1 ms | Session ends: 1008 `test_unavailable` |
-| Conversation runtime | Between ticket and connection | 20 ms (1 ms passed) | Session fails: `upstream_unavailable` |
-| Conversation runtime | During the test session | 20 ms (1 ms passed) | Session ends: 1008 `unauthorized` |
+| Conversation runtime | Between ticket and connection | 20 ms | Session fails: `upstream_unavailable` |
+| Conversation runtime | During the test session | 20 ms | Session ends: 1008 `unauthorized` |
 
-The probe tried 1, 500 and 1500 ms on the management application, and 1, 20, 500
-and 1500 ms on the runtime. The allowed clock skew was one second.
+The probe tried 1, 20, 500, 900 and 1500 ms. Where 1 ms passed, more time than
+that had gone by since the previous reading. The allowed clock skew was one
+second.
 
 ```sdd-scope
 {
@@ -92,6 +93,10 @@ managers can start and stop browser tests of published configuration.
 - Q6: What if several small steps follow each other? → If they add up to more than
   the allowed skew before the clock has caught up, they count as one larger step.
   (agent decision Q6)
+- Q7: What if separate small steps each caught up, but one check didn't read the
+  clock in between? → That check compares both clocks since its own last reading,
+  as today, and refuses if they drifted apart by more than the allowed skew.
+  (agent decision Q7)
 
 ## User Scenarios & Testing
 
@@ -136,7 +141,9 @@ test output.
 - **The clock steps back while a ticket is being issued**: the ticket is still
   valid and doesn't appear to be issued before its request began.
 - **Several small steps in a row**: if they add up to more than the allowed skew
-  before the clock has caught up, they count as one larger step.
+  before the clock has caught up, they count as one larger step. Steps that add
+  up to more than the allowed skew between two readings of the same check are
+  still refused by that check, as today, without the log entry of FR-005.
 - **The clock steps back near a time limit**: no time limit gets longer than
   the one that was signed or configured.
 

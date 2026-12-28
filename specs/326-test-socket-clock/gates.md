@@ -4,9 +4,9 @@ issue: 326
 awaiting: agent
 clarify: passed
 clarify_rounds: 1
-plan: pending
-tasks: pending
-analyze: pending
+plan: done
+tasks: done
+analyze: in-progress
 analyze_passes: 0
 accepted_risks: 0
 approval: pending
@@ -51,3 +51,7 @@ as a person's answer or approval.
 - 2026-12-28 — agent decision Q5: one log entry for each refused clock step, not for each refusal — cleanup would otherwise repeat it
 - 2026-12-28 — agent decision Q6: small steps that add up to more than the allowed skew count as one larger step — otherwise repeated steps could hide a large one
 - 2026-12-28 — clarify passed after 1 round(s); fresh scan found no remaining questions
+- 2026-12-28 — agent decision Q7: small steps that add up between two readings of the same check are still refused by that check, as today; reason: keeps the existing drift bound unchanged
+- 2026-12-28 — spec probe table corrected with later measurements; fresh scan after Q7 found no remaining questions
+- 2026-12-28 — plan created or updated
+- 2026-12-28 — tasks created or updated
