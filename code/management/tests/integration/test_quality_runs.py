@@ -13,7 +13,7 @@ from fastapi import FastAPI
 
 from management_app.api import runtime_test_revision
 from management_app.models.capabilities import ApprovedCapabilities
-from management_app.models.evaluation import EvaluationRefused
+from management_app.models.evaluation import EvaluationRefused, parse
 from management_app.observability import Telemetry
 from management_app.services.caller_runs import CallerRuns
 from management_app.services.capability_gateway import CapabilityGateway, GatewayError
@@ -22,7 +22,7 @@ from management_app.services.evaluation import Actor
 from management_app.services.quality_runs import QualityRuns
 from management_app.state.quality import QualityState, banner_of
 from tests.contract.test_drafts import command, draft_access, publish
-from tests.evaluation_double import DATASET, JUDGE, TOOL_USE_JUDGE
+from tests.evaluation_double import DATASET, JUDGE, JUDGE_ID, TOOL_USE_JUDGE
 from tests.integration.test_evaluation_runs import (
     DATASET_ID,
     EDITOR,
@@ -36,13 +36,14 @@ from tests.integration.test_evaluation_runs import (
     refused,
     says,
 )
-from tests.integration.test_judging import Bench
+from tests.integration.test_judging import PASS, Bench
 from tests.integration.test_test_copies import lab, rename
 from tests.unit.test_permission_ordering import attempt
 from tests.unit.test_security import security, signing_key
 
 __all__ = ["draft_access", "lab", "security", "signing_key"]
 COLLEAGUE = Actor(key="made-up-second-id", name="Made-up Colleague", editor=True, tester=True)
+FAIL = PASS | {"outcome": "fail", "reason": f"{PRIVATE} reason"}
 UNREADABLE = problem(503, "configuration_unavailable")
 
 
@@ -85,6 +86,17 @@ class Board(Bench):
         service = service or self.mine
         shown = await service.overview(actor)
         return await service.start(actor, shown.target, shown.parts.estimate.conversations)
+
+    async def scored(self, number, *replies, **who):
+        """Start a run and wait until its judges have given these answers."""
+        self.replies = [*replies]
+        assert (await self.started(**who)).number == number
+        await self.until(lambda: self.run(number).get("judgedAt"))
+
+    async def with_cases(self, channels=("text", "text")):
+        """Cases with a judge that can block, and nothing else."""
+        await self.add_judge(1, JUDGE | {"gate": True})
+        await self.add(channels=channels)
 
 
 def test_a_run_keeps_its_copy_while_the_draft_and_live_change(lab):
@@ -319,14 +331,24 @@ def test_a_refused_start_stores_nothing(lab):
     play(scenario)
 
 
-def test_a_changed_draft_cannot_start_from_an_old_confirmation(lab):
+@pytest.mark.parametrize("change", ["draft changed", "draft gone", "live"])
+def test_a_target_that_isnt_the_one_of_now_starts_nothing(lab, change):
     async def scenario():
         board = Board(lab)
         await board.filled()
-        target = (await board.mine.overview(EDITOR)).target
-        lab.save(board.cookies[0], rename("Changed before confirming"))
+        shown = await board.mine.overview(EDITOR)
+        if change == "live":
+            board.live = {"id": "made-up-next-revision", "revisionNumber": 5}
+        elif change == "draft changed":
+            lab.save(board.cookies[0], rename("Changed before confirming"))
+        else:
+            view = lab.client.get("/draft/v1", headers=board.cookies[0]).json()
+            discard = command(view, action="discard", target="all", confirm="all")
+            lab.client.put("/draft/v1", headers=board.cookies[0], json=discard)
+        target = shown.live if change == "live" else shown.draft
         await refused(board.mine.start(EDITOR, target, 2), "conflict")
         assert not lab.stored() and not lab.audit.records
+        assert not [document for document in board.records.documents if "run-1" in document]
 
     play(scenario)
 
@@ -662,6 +684,129 @@ def test_every_failed_conversation_can_be_shown(lab):
     play(scenario)
 
 
+def test_failures_of_a_draft_are_compared_with_the_newest_finished_live_run(lab, monkeypatch):
+    async def scenario():
+        board = Board(lab)
+        await board.with_cases()
+        lab.save(board.cookies[0], rename("My draft"))
+        compared = []
+
+        async def look():
+            shown = await board.mine.overview(EDITOR)
+            compared.append((shown.comparison.state, shown.comparison.labels))
+            return shown.latest
+
+        async with board.working(), board.scoring():
+            await board.scored(1, FAIL, FAIL)
+            mine = await look()
+            await board.scored(2, FAIL, FAIL, service=board.theirs, actor=COLLEAGUE)
+            live = board.records.documents["run-2", f"run-2-item-0-{JUDGE_ID}"]
+            live["outcome"] = "pass"
+            # A later run that was cancelled doesn't count.
+            await board.started(board.theirs, COLLEAGUE)
+            await board.theirs.cancel(COLLEAGUE, 3)
+            await board.ended(3)
+        assert await look() == mine
+        kept = json.dumps(board.records.documents["runs", "run-2"])
+        del board.run(2)["judgedAt"]
+        assert await look() == mine
+        board.records.documents["runs", "run-2"] = json.loads(kept)
+        # The draft's own scores still come in.
+        judged = board.run(1).pop("judgedAt")
+        second = board.records.documents.pop(("run-1", f"run-1-item-1-{JUDGE_ID}"))
+        assert (await look()).summary.verdict == "scoring"
+        board.run(1)["judgedAt"] = judged
+        board.records.documents["run-1", f"run-1-item-1-{JUDGE_ID}"] = second
+        results, clock = board.store.results, asyncio.get_running_loop().time
+
+        async def slow(number, *position):
+            await asyncio.sleep(3600 if number == 2 else 0)
+            return await results(number, *position)
+
+        with monkeypatch.context() as patch:
+            patch.setattr(board.store, "results", slow)
+            before = clock()
+            assert await look() == mine and clock() - before < 10
+        live["score"] = 5
+        assert await look() == mine
+        labels = {0: "new", 1: "also_live"}
+        nothing = "missing", {}
+        assert compared == [
+            nothing,
+            ("ready", labels),
+            ("scoring", {}),
+            ("ready", {0: "new"}),
+            nothing,
+            nothing,
+        ]
+
+    play(scenario)
+
+
+def test_an_editor_with_a_draft_runs_the_live_version_to_compare_with(lab):
+    async def scenario():
+        board = Board(lab)
+        await board.with_cases()
+        lab.save(board.cookies[0], rename("My draft"))
+        on_live = QualityRuns(board.service, lab.choices, lab.digest(board.cookies[0]), "live")
+        async with board.working(), board.scoring():
+            await board.scored(1, PASS, PASS, service=on_live)
+            assert lab.stored() == [] and board.run(1).get("draft") is None
+            shown = await on_live.overview(EDITOR)
+            assert (shown.target, shown.latest.run.number) == (shown.live, 1)
+            assert (shown.draft.kind, shown.comparison) == ("draft", None)
+            await board.scored(2, FAIL, FAIL)
+        mine = await board.mine.overview(EDITOR)
+        assert (mine.target, mine.live) == (mine.draft, shown.live)
+        assert mine.comparison.labels == {0: "new", 1: "new"}
+        # The wish of somebody who can't have a draft changes nothing.
+        for wish in ("draft", "live"):
+            service = QualityRuns(board.service, lab.choices, lab.digest(board.cookies[0]), wish)
+            tested = await service.overview(TESTER)
+            assert (tested.target, tested.draft) == (shown.live, None)
+
+    play(scenario)
+
+
+def test_the_live_run_is_read_once_until_another_version_is_live(lab, monkeypatch, caplog):
+    caplog.set_level("INFO")
+
+    async def scenario():
+        board = Board(lab)
+        await board.with_cases()
+        async with board.working(), board.scoring():
+            await board.scored(1, PASS, FAIL)
+            shown = await board.mine.overview(EDITOR)
+            assert (shown.target.kind, shown.comparison) == ("live", None)
+            lab.save(board.cookies[0], rename("My draft"))
+            assert (await board.mine.overview(EDITOR)).comparison is None  # It isn't run yet.
+            await board.scored(2, FAIL, FAIL)
+        results, read = board.store.results, []
+
+        async def spied(number, *position):
+            read.append(number)
+            return await results(number, *position)
+
+        monkeypatch.setattr(board.store, "results", spied)
+        first = await board.mine.overview(EDITOR)
+        assert PRIVATE not in repr(first) and 1 in read
+        assert all(found.reason is None for found in first.comparison.live.results)
+        read.clear()
+        again = await board.mine.overview(EDITOR, first)
+        assert again == first and read == []
+        board.live = {"id": "made-up-next-revision", "revisionNumber": 5}
+        later = await board.mine.overview(EDITOR, again)
+        assert (later.comparison.state, later.latest) == ("missing", first.latest)
+        for text in (
+            PRIVATE,
+            *DATASET["cases"][0]["turns"],
+            DATASET["cases"][0]["expectedOutcome"],
+        ):
+            assert text not in caplog.text
+
+    play(scenario)
+
+
 def test_the_conversation_of_a_case_has_its_turns_between_the_answers(lab):
     async def scenario():
         board = Board(lab)
@@ -675,6 +820,30 @@ def test_the_conversation_of_a_case_has_its_turns_between_the_answers(lab):
         said = [message.text for message in shown.messages if message.speaker == "caller"]
         assert said == case["turns"] and shown.messages[0].speaker == "agent"
         assert (await board.mine.overview(EDITOR)).latest.cases == {0: case["name"]}
+
+    play(scenario)
+
+
+def test_a_conversation_says_what_the_tested_version_expected_and_where_it_comes_from(lab):
+    async def scenario():
+        board = Board(lab)
+        await board.filled()
+        await board.started()
+        async with board.working():
+            await board.ended()
+        tested = board.run(1)
+        changed = DATASET["cases"][0] | {"channel": "text", "expectedOutcome": "Something else."}
+        content = parse("dataset", DATASET | {"cases": [changed]})
+        await board.store_item(DATASET_ID, "dataset", content, 1, 2, False)
+        case = await board.mine.conversation(EDITOR, 1, 0)
+        assert (case.expected, case.expected_agent) == (
+            DATASET["cases"][0]["expectedOutcome"],
+            DATASET["cases"][0].get("expectedAgent"),
+        )
+        assert (case.dataset_id, case.caller_id) == (DATASET_ID, None)
+        called = await board.mine.conversation(EDITOR, 1, 1)
+        assert called.caller_id == tested["items"][1]["simulatedCaller"]["id"]
+        assert (called.expected, called.dataset_id) == (None, None)
 
     play(scenario)
 

@@ -339,6 +339,30 @@ The module is off by default. Its
 the privacy and security reviews in [#273](https://github.com/PerfectThymeTech/allegro/issues/273)
 are recorded.
 
+### What got worse in a draft
+
+The Quality page compares the failed conversations of a draft with the newest finished Quality run of
+the version that is live now, whoever started it. `services/quality_comparison.py` does it with the
+stored results of both runs. It stores nothing.
+
+```mermaid
+flowchart LR
+    D[Result of the draft:<br/>failed conversations] --> C{Same conversation<br/>and same judge<br/>in the live run?}
+    L[(Newest finished run<br/>of the live version)] --> C
+    C -->|judge passed it| N[New in your draft]
+    C -->|judge failed it| A[Also fails live]
+    C -->|not there, error<br/>or not applicable| X[Not compared]
+```
+
+- The same conversation is the same case in the same version of a dataset, or the same version of a
+  caller. The judge is the one that the row names, in the same version. Texts are never compared.
+- `passes` in `services/run_summary.py` decides what passed, as it does for the gate.
+- The live run is read together with the draft's result and kept while both runs stay the same. Until
+  a finished run with all its scores is there, it is read again with each update of the page.
+- Reading it takes at most 5 seconds. A slow, damaged or missing live run counts as no run to compare
+  with, and the rest of the page works. The judges' reasons in it are dropped.
+- Single runs, and runs that were cancelled or stopped, are never compared.
+
 ### Quality result before publishing
 
 What the [Quality page](management-frontend.md#quality) says about a draft or a version is also shown

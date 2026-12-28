@@ -59,16 +59,28 @@ class CallerConversation:
     scores: list[Score] = field(repr=False)
     # The dataset of a case. The conversation of a caller has none.
     dataset: str | None = None
+    # What the tested version of the case expects, and the ID of its dataset or of the caller.
+    expected: str | None = field(default=None, repr=False)
+    expected_agent: str | None = None
+    dataset_id: str | None = None
+    caller_id: str | None = None
 
 
-async def latest_of(runs: EvaluationRuns, run: Run, known: Latest | None) -> Latest:
-    """What came out of a run. A `known` result with all its scores isn't counted again."""
+async def latest_of(
+    runs: EvaluationRuns, run: Run, known: Latest | None, results: list[Result] | None = None
+) -> Latest:
+    """What came out of a run. A `known` result with all its scores isn't counted again.
+
+    Whoever has read the `results` of the run already passes them.
+    """
     if known and known.run.number == run.number and known.summary and known.summary.scored:
         return known
     try:
         refs = [ref for caller in run.callers or [] for ref in caller.judges]
         versions = await _judges(runs, refs + (run.judges or []))
-        summary = summarize(run, await runs.store.results(run.number), versions)
+        if results is None:
+            results = await runs.store.results(run.number)
+        summary = summarize(run, results, versions)
         datasets = {(ref.id, ref.version): await _dataset(runs, ref) for ref in run.datasets}
         cases = {
             item.position: datasets[item.dataset_id, item.dataset_version].cases[item.case].name
@@ -97,7 +109,17 @@ async def conversation_of(runs: EvaluationRuns, run: Run, position: int) -> Call
         dataset = await _dataset(runs, DatasetRef(id=item.dataset_id, version=item.dataset_version))
         case = dataset.cases[item.case]
         said = await _said(runs, run, position, [str(turn) for turn in case.turns])
-        return CallerConversation(case.name, None, item.reason, said, scores, dataset.name)
+        return CallerConversation(
+            caller=case.name,
+            ending=None,
+            reason=item.reason,
+            messages=said,
+            scores=scores,
+            dataset=dataset.name,
+            expected=case.expected_outcome,
+            expected_agent=case.expected_agent,
+            dataset_id=item.dataset_id,
+        )
     callers = run.callers or []
     return CallerConversation(
         caller=next(entry.name for entry in callers if entry.id == item.simulated_caller.id),
@@ -105,6 +127,7 @@ async def conversation_of(runs: EvaluationRuns, run: Run, position: int) -> Call
         reason=item.reason,
         messages=await runs.store.messages(run.number, position),
         scores=scores,
+        caller_id=item.simulated_caller.id,
     )
 
 
