@@ -602,7 +602,7 @@ class TestAdmissionService:
     ) -> None:
         """Settle an attempt that no caller got; the caller holds the session's lock.
 
-        If the write can't be confirmed in time, the attempt is looked up once more in the
+        If the write can't be confirmed in time, the attempt is looked up again in the
         background, so that the caller doesn't wait any longer.
         """
         try:
@@ -614,29 +614,55 @@ class TestAdmissionService:
                         self._withdraw_late(kind, attempt_id, session_id, owner_epoch)
                     )
                 return
-            await self._settle_recorded(slot, kind, attempt_id)
+            settlement_ref = f"{kind}-unsent-{uuid4().hex}"
+            await self._settle_recorded(slot, kind, attempt_id, settlement_ref, self._deadline())
         except Exception:
             pass
 
     async def _withdraw_late(
         self, kind: ResourceKind, attempt_id: str, session_id: str, owner_epoch: int
     ) -> None:
+        """Try to settle the attempt until one deadline ends.
+
+        The session's lock is kept between the tries, so that a stop waits for the settlement.
+        All tries share one reference, because the cleanup accepts only one for an attempt.
+        """
+        settlement_ref = f"{kind}-unsent-{uuid4().hex}"
         try:
             async with self._locks[session_id]:
-                current = await self.repository.read(deadline=self._deadline())
-                slot = self._owned(current, session_id, self.owner_id, owner_epoch)
-                await self._settle_recorded(slot, kind, attempt_id)
+                deadline = self._deadline()
+                async with asyncio.timeout_at(deadline):
+                    while True:
+                        try:
+                            current = await self.repository.read(deadline=deadline)
+                            slot = self._owned(current, session_id, self.owner_id, owner_epoch)
+                            await self._settle_recorded(
+                                slot, kind, attempt_id, settlement_ref, deadline
+                            )
+                            return
+                        except AuthorityUnavailable:
+                            pass
+                        except AdmissionError as error:
+                            if error.code not in {"authority_unavailable", "authority_conflict"}:
+                                raise
+                        await asyncio.sleep(0.25)
         except Exception:
             pass
 
-    async def _settle_recorded(self, slot: TestSlot, kind: ResourceKind, attempt_id: str) -> None:
+    async def _settle_recorded(
+        self,
+        slot: TestSlot,
+        kind: ResourceKind,
+        attempt_id: str,
+        settlement_ref: str,
+        deadline: float,
+    ) -> None:
         intent = slot.resources[kind].attempt
         if intent is None or intent.attempt_id != attempt_id:
             return
-        settlement_ref = f"{kind}-unsent-{uuid4().hex}"
         if self._settlement_observer is not None:
             self._settlement_observer.record(intent, settlement_ref)
-        await self._settle(intent, settlement_ref, None, self._deadline())
+        await self._settle(intent, settlement_ref, None, deadline)
 
     def finish_unsent(self, settlement: Coroutine[Any, Any, None]) -> asyncio.Task[None]:
         """Run the settlement of an unsent attempt in its own task, which no caller cancels."""

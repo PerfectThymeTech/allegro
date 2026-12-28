@@ -57,7 +57,10 @@ seconds. Its other limits stay.
 ## Limits that stay
 
 - If the record can't be reached within the limit, the attempt stays open and
-  the stop reports `pending`, as today.
+  the stop reports `pending`, as today. The late settlement tries again until its
+  ten seconds end and the stop waits for it. So a stop also takes its full ten
+  seconds when the record refuses every read at once (before the review: 0.15 s).
+  If the record is back after 2 s, the stop takes 2.0 s and reports `complete`.
 - A write whose result is unknown could still arrive after the late settlement
   has read the slot. Then the attempt stays open, as today.
 - A tool request that is cancelled after its note was confirmed, but before it is
@@ -67,9 +70,7 @@ seconds. Its other limits stay.
 - The settlement of a note that was confirmed in time still runs before the cancel
   returns, as today. Whether a stop can then take longer than ten seconds wasn't
   measured; this fix doesn't change it.
-- If a stop already waits for the lock while the note is still unconfirmed, it marks
-  the end before the late settlement gets the lock. Voice calls still ended with
-  `complete` (9 of 9 runs), because closing GPT-Live needs the same lock. A text
-  turn has no GPT-Live. If its own time ends in the same moment as the note's, its
-  slot could stay taken until the regular sweep. This was found by reading, not by
-  a test. Such a turn reports no cleanup status.
+- A stop that gets the lock before the late settlement marks the end first. Since
+  the review it marks the end again after GPT-Live and the model requests are
+  closed, and so waits for the settlement. A voice test covers this. A text turn
+  uses the same code, but has no test of its own for it.

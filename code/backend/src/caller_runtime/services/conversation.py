@@ -2154,7 +2154,6 @@ class ConversationExecutor:
                 ):
                     active.cancel()
                 self._purge()
-                marked = False
                 try:
                     try:
                         async with asyncio.timeout_at(
@@ -2163,7 +2162,6 @@ class ConversationExecutor:
                             await self.policy.admission.mark_terminal(
                                 self.policy.slot.session_id, self.policy.slot.owner_epoch
                             )
-                        marked = True
                     except Exception:
                         pass
                     if active is not None and active is not asyncio.current_task():
@@ -2203,14 +2201,14 @@ class ConversationExecutor:
                             await segment.close(deadline=held)
                         except Exception:
                             pass
-                    if not marked:
-                        # The settlement of an unsent request may have held the session's lock.
-                        try:
-                            await self.policy.admission.mark_terminal(
-                                self.policy.slot.session_id, self.policy.slot.owner_epoch
-                            )
-                        except Exception:
-                            pass
+                    # The settlement of an unsent request may have held the session's lock, or got
+                    # it only after the first mark. Marking again waits for it in both cases.
+                    try:
+                        await self.policy.admission.mark_terminal(
+                            self.policy.slot.session_id, self.policy.slot.owner_epoch
+                        )
+                    except Exception:
+                        pass
                     await self._settle_unconfirmed()
                     current = await self.policy.admission.repository.read(deadline=deadline)
                     slot = next(

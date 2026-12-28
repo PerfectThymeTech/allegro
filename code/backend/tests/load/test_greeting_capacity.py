@@ -198,7 +198,8 @@ def test_slow_welcome_agent_cancels_every_voice_greeting_and_keeps_sessions_list
             for model in models()
             if model.attempted < 3 or model.settlement_ref.startswith("model-unsent-")
         ]
-        assert len(endpoint.controls["greeting_requests"]) + len(withdrawn) == SLOTS
+        sent = endpoint.controls.get("greeting_requests", [])
+        assert len(sent) + len(withdrawn) == SLOTS
         for socket, ready in sessions:
             stop(socket, ready, 2)
     assert not authority_slots(endpoint)
