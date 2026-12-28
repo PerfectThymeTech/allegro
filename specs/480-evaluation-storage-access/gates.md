@@ -7,7 +7,7 @@ clarify_rounds: 1
 plan: done
 tasks: done
 analyze: in-progress
-analyze_passes: 1
+analyze_passes: 2
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -52,3 +52,6 @@ as a person's answer or approval.
 - 2026-12-28 — plan created or updated
 - 2026-12-28 — tasks created or updated
 - 2026-12-28 — analyze pass 1: 0 CRITICAL, 0 HIGH, 0 MEDIUM, 3 LOW. No choice in them: C1 LOW, T002 names the two existing tests that forbid the switch and says that all others stay unchanged; I1 LOW, the README of the evaluation-storage module is on the list too; U1 LOW, the runbook says that a console image with this change comes before the value. Spec unchanged
+- 2026-12-28 — analyze pass 2 at 374746d: 1 CRITICAL, 0 HIGH, 1 MEDIUM, 0 LOW. Pass 1 missed both, and its entry above should have named the first: it was already noticed while reading
+- 2026-12-28 — analyze pass 2, no choice in them: D1 CRITICAL (a constitution gap counts as CRITICAL), principle X asks an Enhanced plan for a threat and a cost analysis and the plan had neither, now under Threats and cost; U2 MEDIUM, the rollout now also names the runtime image that runs and judging need, as the configuration guide says. Design, spec and tasks unchanged. D1 is fixed by rule, not by an agent decision, and is named in the approval question for a person to confirm
+- 2026-12-28 — analyze pass 2, one more: U3 LOW, T002 asked for no enabled key anywhere in the environment files, but int uses that key for public_access; it now means the evaluation object only, as in the quickstart. No choice in it. Tasks checked again against the changed plan

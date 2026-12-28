@@ -16,7 +16,7 @@ Checks: the Terraform tests of both changed directories, the plan comparisons an
 
 Impact: on merge nothing changes in any environment, because no environment file has the value.
 
-Rollout: 1. Merge this change. 2. Deploy a console image that contains it, so that the counter has its mark from the first run on. 3. Record the security and the privacy review in #273. 4. Set the value and the new reviewed fingerprint in `int` in a separate pull request, then plan and apply. Azure can need some minutes until new grants work. Until then the four pages can show errors.
+Rollout: 1. Merge this change. 2. Deploy a console image that contains it, so that the counter has its mark from the first run on, and a runtime image that accepts the `origin` field and has the judge endpoint, as the configuration guide asks today. 3. Record the security and the privacy review in #273. 4. Set the value and the new reviewed fingerprint in `int` in a separate pull request, then plan and apply. Azure can need some minutes until new grants work. Until then the four pages can show errors.
 
 Success and failure checks: the plan with the value creates four grants, updates two containers and the console, and deletes or replaces nothing. If it shows anything else for evaluation, don't apply it. After the apply, the owner of `int` creates a dataset, a judge and a simulated caller, runs them and opens Quality.
 
@@ -109,7 +109,7 @@ Diagram index: The diagram stays under its section in `docs/architecture.md`, an
 | Document | Change |
 | --- | --- |
 | `docs/configuration-guide.md` | The setting comes from the switch. Reviews are due first |
-| `docs/runbooks/evaluation.md` | What is due before the value (reviews, a console image with this change), switch on, check, expiry with the audit records that can come back, switch off, clips after that. Removing the whole selection still proposes deleting the storage |
+| `docs/runbooks/evaluation.md` | What is due before the value (reviews, a console image with this change, a runtime image with the judge endpoint), switch on, check, expiry with the audit records that can come back, switch off, clips after that. Removing the whole selection still proposes deleting the storage |
 | `docs/architecture.md` | Diagram and the sentences that say there is no expiry or access |
 | `docs/environments.md`, `docs/runbooks/platform-security.md` | The value and the four grants |
 | `docs/runbooks/terraform-delivery.md` | The third exception |
@@ -126,6 +126,23 @@ Diagram index: The diagram stays under its section in `docs/architecture.md`, an
 | The mocked provider hides a replacement of a container | The provider's documentation doesn't list the default expiry as a reason for one. The real plan is checked before the apply |
 | Expired runs are still in the account's continuous backup | The runbook says so |
 | The deployment identity may not grant the Blob role | It creates role assignments for this app already. If Azure refuses, the console isn't changed, because it waits for the grant |
+
+## Threats and cost
+
+Principle X asks for both. Failures are under *Risks*, the way back is under *Recovery*.
+
+| Threat once it is on | Control | What remains |
+| --- | --- | --- |
+| Someone takes over the console and reads, changes or deletes evaluation data | Grants for single containers, private endpoints, no key | All data in these four containers is exposed. Clips have no backup |
+| The runtime, which talks to callers, reaches this data | It gets no grant and no setting, and tests check both | None known |
+| Someone stores words of a real person | The editor confirms that a case has no personal data. Only made-up data is allowed | No technical check finds it. The controls for real data are in #273 and #252 |
+| Someone removes grants through the pipeline by using the third exception | It needs a reviewed change on `main` and an approved apply | The pages stop working. No data is lost |
+
+**Cost**: this change costs nothing while it is off. The switch itself adds no resource with a fixed price: the
+storage exists already, and Cosmos DB is serverless. Once on, the cost is requests, stored data and, mostly, the
+models that answer and judge in runs. The app limits a run to 200 conversations, 6 open runs and 3 conversations
+at once, and run records go after 30 days. That limits the pace, not the sum: there is no limit for a month in
+the app. The change that sets the value therefore names a cost ceiling, as the evaluation runbook asks already.
 
 ## Deferred reviews
 
