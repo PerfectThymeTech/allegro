@@ -1722,6 +1722,9 @@ def compile_frontend():
 
 
 def serve():
+    # Each test signs the same people in again, and their first sign-in serves the whole file.
+    # Set here and not at import, because other tests import this module into their own process.
+    management_security.ACCOUNT_SESSIONS = sessions.capacity
     return editor_asgi(
         app, additional_paths=frozenset({"/v1/console/tickets", "/v1/evaluation/clips"})
     )
