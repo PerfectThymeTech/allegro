@@ -21,6 +21,7 @@ import httpx
 import httpx2
 import reflex as rx
 from cryptography.hazmat.primitives.asymmetric.rsa import RSAPrivateKey, RSAPublicKey
+from cryptography.hazmat.primitives.serialization import Encoding, NoEncryption, PrivateFormat
 from fastapi import FastAPI
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 from starlette.routing import Mount
@@ -37,6 +38,7 @@ from management_app.adapters.clip_store import ClipStore
 from management_app.adapters.configuration_repository import (
     ContainerPort,
     CosmosConfigurationRepository,
+    GuardedConfigurationRepository,
     SyntheticBinding,
     SyntheticPartition,
 )
@@ -80,7 +82,7 @@ from management_app.metrics import ManagementMetrics
 from management_app.models.capabilities import ApprovedCapabilities
 from management_app.observability import Telemetry
 from management_app.page_registry import RELEASE, Registry
-from management_app.reflex_security import DraftEventGuard, ReflexEventGuard
+from management_app.reflex_security import DraftEventGuard, LiveDraftGuard, ReflexEventGuard
 from management_app.security import (
     DraftAccess,
     EntraPolicy,
@@ -88,6 +90,7 @@ from management_app.security import (
     OidcFlow,
     RuntimeIdentity,
     SessionStore,
+    SignInAuthority,
     SigningKeys,
     TestPermitSigner,
     TokenVerifier,
@@ -150,12 +153,14 @@ class SyntheticDrafts:
 class LiveDrafts:
     """The real console's event guard, recovery task and frozen copies for drafts."""
 
-    guard: DraftEventGuard
+    guard: LiveDraftGuard
     recovery: DraftRecovery
     copies: DraftCopies
 
 
 DRAFT_NAMESPACE = "/draft/v1"
+# A draft ends this long after its last change.
+DRAFT_SECONDS = 30 * 86400
 
 
 def _claims_draft_namespace(route: object) -> bool:
@@ -248,6 +253,30 @@ def compose_synthetic_drafts(
     )
 
 
+def live_draft_store(
+    identity: IdentityService,
+    container: ContainerPort,
+    validator: ConfigurationValidator,
+    *,
+    environment_ref: str,
+    signing_key: RSAPrivateKey,
+    audit_seconds: int,
+    clock: Callable[[], float] = time.time,
+) -> tuple[DraftAccess, DraftRepository]:
+    """Drafts beside the live version, for the editors that the sign-in names."""
+    partition = DraftPartition(
+        container,
+        environment_ref=environment_ref,
+        signing_key=signing_key.private_bytes(Encoding.DER, PrivateFormat.PKCS8, NoEncryption()),
+        clock=clock,
+    )
+    writer = GuardedConfigurationRepository(partition, validator)
+    return (
+        DraftAccess(identity, SignInAuthority(environment_ref)),
+        DraftRepository(writer, clock, DRAFT_SECONDS, audit_seconds),
+    )
+
+
 def compose_live_drafts(
     api: FastAPI,
     access: DraftAccess,
@@ -279,7 +308,7 @@ def compose_live_drafts(
     service = DraftService(access, repository, audit, notifications, approval, quality)
     api.include_router(draft_router(service))
     api.include_router(draft_review_router(DraftReview(access, DraftReader(repository), approval)))
-    return LiveDrafts(DraftEventGuard(access=access), recovery, DraftCopies(access, repository))
+    return LiveDrafts(LiveDraftGuard(access=access), recovery, DraftCopies(access, repository))
 
 
 class ManagementTestRequest(BaseModel):

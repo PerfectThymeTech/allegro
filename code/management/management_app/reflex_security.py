@@ -103,7 +103,7 @@ class ReflexEventGuard:
 
 
 class DraftEventGuard(ReflexEventGuard):
-    """Only the isolated editor host binds a current draft authority to socket events."""
+    """The isolated editor host binds a current draft authority to socket events."""
 
     def __init__(self, *, access: DraftAccess) -> None:
         super().__init__(identity=access.identity)
@@ -145,6 +145,21 @@ class DraftEventGuard(ReflexEventGuard):
 
     def authorize(self, sid: str, token: str) -> str:
         return self.draft_scope(sid, token).actor_id
+
+
+class LiveDraftGuard(DraftEventGuard):
+    """Testers use the same pages, so only a draft asks for the editor role here."""
+
+    def connect(self, sid: str, environ: dict[str, Any]) -> dict[str, Any]:
+        return ReflexEventGuard.connect(self, sid, environ)
+
+    def authorize(self, sid: str, token: str) -> str:
+        return ReflexEventGuard.authorize(self, sid, token)
+
+    def draft_scope(self, sid: str, token: str) -> DraftScope:
+        """Refusing a draft keeps the connection, because the person is still signed in."""
+        self.authorize(sid, token)
+        return self.access.require_session(self._connections[sid][0])
 
 
 class SecureEventNamespace(EventNamespace):

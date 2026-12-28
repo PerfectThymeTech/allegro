@@ -96,3 +96,5 @@ as a person's answer or approval.
 - 2026-12-28 — T002 scope comparison: issue 481, the approved design of 685622a and the diff up to 6d6ab10 agree; the task adds the lifetime, the marker repair and their documents, and no new impact.
 - 2026-12-28 — T002 evidence: its named tests with test_test_copies, test_release_approval and test_apply_default_prompts give 631 passed; ci.py check passes with exit 0 on the working tree of this commit; mypy has no issues
 - 2026-12-28 — T003 scope comparison: issue 481, the approved design of 685622a and the diff with T002 agree; the task adds the live guard, the authority and the builder that nothing calls yet, and no new impact
+- 2026-12-28 — T003 evidence: its named tests give 11 passed for the live drafts, and the recovery, tester access and draft suites pass. One test of test_security (the actual Reflex namespace) fails for a missing frontend folder that ci.py quick creates; it is checked again at the end. ci.py check passes with exit 0
+- 2026-12-28 — T001 correction: its last commit was published as ebdec95, not as 6d6ab10 which entries above name; the content is the same
