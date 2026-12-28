@@ -12,7 +12,7 @@ accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
 implement: done
-converge: pending
+converge: in-progress
 converge_passes: 0
 converge_gap_passes: 0
 updated: 2026-12-28
@@ -71,3 +71,4 @@ as a person's answer or approval.
 - 2026-12-28 — T003 checked: with only hold_greeting the test fails because pending is not complete, as in the merge queue. After the change all 5 tests of the file pass, and this one passed 10 more times in a row. With one request that never settles it fails with condition_not_reached. The repository check passes
 - 2026-12-28 — scope reassessed against the final diff: one constant with its comment and five loop lines, one new and one adapted unit test, one load test. Issue, contract and approved design are unchanged
 - 2026-12-28 — implementation complete
+- 2026-12-28 — scope reassessed before converge pass 1: issue 478, the contract of 008, the design approved at 4439f198 and the full diff to main are unchanged in scope
