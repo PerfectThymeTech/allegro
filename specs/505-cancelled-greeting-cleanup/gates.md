@@ -1,7 +1,7 @@
 ---
 feature: 505-cancelled-greeting-cleanup
 issue: 505
-awaiting: agent
+awaiting: human
 clarify: in-progress
 clarify_rounds: 0
 plan: pending
@@ -44,3 +44,4 @@ as a person's answer or approval.
 
 - 2026-12-28 — specify: cause reproduced in scratch tests outside the branch: a stall between the write and the read-back in begin_attempt left the model attempt open (attempted 3, settled 1) and the stop reported pending at once (3 of 3). The failed CI run fits, but its log does not name the open item
 - 2026-12-28 — specify: the load test's last check then fails with 4 instead of 5 requests, because that greeting was never sent; #396 research.md, Limits that stay, records the unconfirmed attempt as a known limit
+- 2026-12-28 — clarify round 1: 3 question(s) posted (P505C1)
