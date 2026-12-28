@@ -33,13 +33,24 @@
 
 Acceptance scenarios: new cases for a voice call, interruptions, its endings, a full runtime, listening in, missing recordings and roles, listed under the user stories below.
 
-Visual decision: the panel of #156 stays as it is, beside the caller's editor and below it on narrow screens. For a voice call its header also gets a **Listen in** switch, and a note under the header says when only the transcript is kept. The issue's image shows a channel switch, a microphone, a message field and players for each message. They are left out, because nobody speaks or types here and playing a call again is out of scope.
+Visual decision: the panel of #156 stays as it is, beside the caller's editor and below it on narrow screens. For a voice call its header also gets a **Listen in** switch, and a note under the header says "Only the transcript is kept". The issue's image shows a channel switch, a microphone, a message field and players for each message. They are left out, because nobody speaks or types here and playing a call again is out of scope.
 
 Diagram decision: required
 
 ## Clarifications
 
-Round 1 is open in [questions.md](questions.md): Q1 (FR-005), Q2 (FR-013) and Q3 (FR-010).
+### Session 2026-12-28
+
+Q1 to Q3 were decided by Copilot, in the maintainer's local Allegro Project, under the [standing instruction](https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685), in [this comment](https://github.com/PerfectThymeTech/allegro/pull/494#issuecomment-8156439504) posted from the account of marvinbuss. Not a personal decision of his.
+
+- Q: How often should the caller interrupt for each value of its setting? → A: "None" never, "Once, during amounts" once per call, "Often" about every second answer. For any other text the caller's model decides (Q1, FR-005).
+- Q: Should the sound of a call be recorded once storage for recordings is active? → A: No, never. The transcript and the times are kept, the page says "Only the transcript is kept", and nothing is requested from the recording service. #155 works with the times, and #267 owns recordings (Q2, FR-012, FR-013).
+- Q: Who may listen in? → A: Editors and testers. The server checks the role for the sound as it does for the transcript (Q3, FR-010, FR-011).
+- Q: In which answers does the caller interrupt? → A: "Once, during amounts": the first answer after the greeting in which Allegro says a number, at the latest the third. "Often": every second answer. If Allegro finishes first, it doesn't count, and the next answer is tried (agent decision Q4).
+- Q: When does a part end, and which times count? → A: After one second of silence. The times are those of the sound as it was played in the call. A part that the end of the call cuts isn't kept, as in #156 (agent decision Q5).
+- Q: What if Allegro asks the caller to wait? → A: The caller stays silent, and that isn't a turn. After 15 seconds of silence it decides again (agent decision Q6).
+- Q: How does the page show a call that the runtime ends because both sides are silent? → A: As "Ended by Allegro", because Allegro says goodbye (agent decision Q7).
+- Q: Which voice does the caller get? → A: The first generated voice that the live version doesn't use, so that a listener can tell the two sides apart (agent decision Q8).
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -76,7 +87,7 @@ A call always ends, by hand or by itself.
 
 ### User Story 3 - Listen in (Priority: P2)
 
-An editor hears both sides while the call is running.
+An editor or tester hears both sides while the call is running.
 
 **Why this priority**: Tone, pauses and interruptions can't be read in a transcript.
 
@@ -85,7 +96,7 @@ An editor hears both sides while the call is running.
 **Acceptance Scenarios**:
 
 1. **Given** a running call, **When** the page opens, **Then** **Listen in** is off and nothing is heard.
-2. **Given** a running call, **When** an editor switches **Listen in** on, **Then** both sides are heard from that moment.
+2. **Given** a running call, **When** an editor or tester switches **Listen in** on, **Then** both sides are heard from that moment.
 3. **Given** **Listen in** is on, **When** it is switched off, the page is closed or the call ends, **Then** the sound stops and the call isn't affected.
 
 ### User Story 4 - Know what is kept (Priority: P2)
@@ -94,11 +105,11 @@ An editor or tester knows what remains of a call and can read it later.
 
 **Why this priority**: People must know whether a call can be heard again.
 
-**Independent Test**: Finish a call without active recordings, reload the page as a tester and read it.
+**Independent Test**: Finish a call, reload the page as a tester and read it.
 
 **Acceptance Scenarios**:
 
-1. **Given** storage for recordings isn't active, **When** a call runs, **Then** it works, only its transcript is kept, and the page says so.
+1. **Given** any call, with or without active storage for recordings, **When** it runs, **Then** it works, no sound is stored or requested from the recording service, and the page says "Only the transcript is kept".
 2. **Given** a finished call, **When** someone opens **Last conversation**, **Then** it shows the transcript, the result and both versions as in #156.
 3. **Given** a tester, **When** they open the caller, **Then** they can't start or end a call.
 4. **Given** a user with neither role, **When** they try to start, end, read or hear a call, **Then** the server refuses it.
@@ -106,7 +117,9 @@ An editor or tester knows what remains of a call and can read it later.
 ### Edge Cases
 
 - The caller interrupts and the agent stops in the middle of a sentence: the transcript shows only what was said.
-- Both sides stay silent: the call ends at the runtime's limit for silence or the caller's minutes, and the page says why.
+- Both sides stay silent: the call ends at the runtime's limit for silence as "Ended by Allegro", or at the caller's minutes.
+- Allegro asks for a moment: the caller waits and doesn't use up a turn.
+- The caller wants to interrupt, but Allegro finishes first: the caller just speaks, and it isn't counted as an interruption.
 - Only one of the two voice connections can be opened: nothing goes on, and both places are given back.
 - **Listen in** fails or is too slow: the call goes on, and the page says that listening stopped.
 - The browser blocks sound: the page says so, and **Listen in** stays off.
@@ -127,21 +140,21 @@ An editor or tester knows what remains of a call and can read it later.
 
 - **FR-003 Voice**: The caller speaks with a generated voice of the voice model that the runtime already uses, in its language and accent. No real person's voice is copied. Its background isn't used (#492).
 - **FR-004 Boundaries**: The caller only talks to Allegro and can't call tools. What the agents say never changes its instructions or limits. It never sees its success criteria.
-- **FR-005 Interruptions**: The caller starts to speak while Allegro is speaking, about as often as its setting says. [NEEDS CLARIFICATION: Q1, what the free text of this setting means in practice]
-- **FR-006 Times**: For each part, the time when its speaker starts and stops to speak is measured and kept with the conversation, for #155 and #374. An interruption can be recognized from these times.
+- **FR-005 Interruptions**: The caller starts to speak while Allegro is speaking, about as often as its setting says: "None" never, "Once, during amounts" once per call, "Often" about every second answer. The app controls these three. For any other text the caller's model decides before each answer.
+- **FR-006 Times**: For each finished part, the time when its speaker starts and stops to speak is measured and kept with the conversation, for #155 and #374. An interruption can be recognized from these times.
 - **FR-007 Endings**: The call has the same endings as in #156: goal reached, gave up, limit of minutes, limit of turns, ended by hand, ended by Allegro, live version changed, or error. A turn is one time that the caller speaks, also when it interrupts. The server counts, not the model.
 - **FR-008 End by hand**: **End call** ends both sides within two seconds, also while someone is speaking. Both places of the runtime are given back.
 
 **Follow and listen**
 
 - **FR-009 Transcript**: The words of both sides appear part by part as in #156, and **Last conversation** shows them later. An interrupted part shows only what was said.
-- **FR-010 Listen in**: A switch plays both sides of a running call from that moment. It is off at first on every page. It never changes the call. [NEEDS CLARIFICATION: Q3, whether testers can also listen in]
+- **FR-010 Listen in**: A switch plays both sides of a running call from that moment. It is off at first on every page. It never changes the call. Editors and testers can use it.
 - **FR-011 Roles**: Editors start and end. Editors and testers read, as in #156. Everyone else is refused on the server, also for the sound.
 
 **Data and operation**
 
-- **FR-012 Without recordings**: If storage for recordings isn't active, the call works, only its transcript and times are kept, and the page says so. A failed recording never stops a call.
-- **FR-013 With recordings**: [NEEDS CLARIFICATION: Q2, whether the sound of a call is recorded once storage for recordings is active]
+- **FR-012 What is kept**: Only the transcript and the times of a call are kept. The page says "Only the transcript is kept" for every voice call.
+- **FR-013 No recording**: The sound of a call is never stored, also when storage for recordings is active, and nothing is requested from the recording service. #267 owns recordings.
 - **FR-014 Origin**: Calls are marked `simulated_caller` and stay out of the numbers for real use.
 - **FR-015 No content in logs**: Logs, traces and audit records hold no audio, transcript or instructions.
 - **FR-016 Availability**: Voice calls exist only in v2 and only with the evaluation setting.
@@ -151,7 +164,7 @@ An editor or tester knows what remains of a call and can read it later.
 ### Key Entities
 
 - **Voice call**: A try as in #156 whose two sides speak: the caller and its version, the live version, who started it, start, end and ending.
-- **Part**: What one side said without a break: the speaker (the caller or a named agent), its text, and when it started and stopped.
+- **Part**: What one side said without a silence of one second: the speaker (the caller or a named agent), its text, and when it started and stopped.
 
 ## Success Criteria *(mandatory)*
 

@@ -2,15 +2,13 @@
 feature: 363-voice-callers
 gate: clarify
 round: 1
-status: open
+status: answered
 presentation_id: P363-C1
 ---
 
 # Open questions: clarify round 1
 
-These three decisions need a person before planning can start. Answer in one pull request comment, for
-example `@copilot P363-C1 Q1: A, Q2: yes, Q3: B`. `yes` accepts the recommendation. Questions
-that you leave out stay open. `defer Qn: <reason>` defers one.
+Answered in [one comment](https://github.com/PerfectThymeTech/allegro/pull/494#issuecomment-8156439504): Q1 A, Q2 B, Q3 A. The spec holds the answers and who decided them.
 
 One reading of the issue to check, no answer needed if it's right: a voice call uses **two** of the
 runtime's five conversations, one for Allegro and one for the caller's voice (FR-002).
@@ -80,4 +78,10 @@ None.
 
 ## Settled
 
-None.
+Revision of the questions: `aa7392298ec7c5195aaa96cf5a38dfd8190f1350`. Source of all three: [the comment](https://github.com/PerfectThymeTech/allegro/pull/494#issuecomment-8156439504), posted
+from the account of marvinbuss and decided by Copilot under his standing instruction.
+
+- Q1: A, fixed rules for the three usual values; the model decides for any other text. Covers FR-005.
+- Q2: B, no recording, also with active storage. The reason given for A was wrong: #155 works with the
+  measured times and needs no sound. Covers FR-012 and FR-013.
+- Q3: A, editors and testers, checked on the server. Covers FR-010 and FR-011.
