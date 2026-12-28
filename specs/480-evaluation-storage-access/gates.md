@@ -4,7 +4,7 @@ issue: 480
 awaiting: agent
 clarify: passed
 clarify_rounds: 1
-plan: pending
+plan: done
 tasks: pending
 analyze: pending
 analyze_passes: 0
@@ -48,3 +48,5 @@ as a person's answer or approval.
 - 2026-12-28 — clarify round 1: 2 answered, 0 deferred. Q1 A (both reviews deferred to issue 273, due before the value is first set) and Q2 A (an expired audit record may be written again; documented), presentation P480-C1. Decided by Copilot under the standing instruction (https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685), posted from the account of marvinbuss in https://github.com/PerfectThymeTech/allegro/pull/482#issuecomment-8144974552; not personal decisions of his
 - 2026-12-28 — disabled increment: the independent security and privacy reviews of the switch, its access and its expiry are deferred to issue 273, which also tracks the activation. Rationale: off by default and in every environment, reversible while off. Planned proof: plan comparisons without the value and with false, and a test that no environment file sets it. Owner: the maintainer; the reviewers aren't named yet. Due before the value is first set anywhere
 - 2026-12-28 — clarify passed after 1 round(s); fresh scan found no remaining questions
+- 2026-12-28 — scope comparison: the plan covers the issue, both answers and the maintainer's plan notes. One part goes beyond them: a third exception in terraform_delivery.py, because the pipeline refuses today to delete the four grants, so FR-010 couldn't be met. It weakens a protection against deletions, so it is asked with the approval and not settled by the agent
+- 2026-12-28 — plan created or updated
