@@ -25,7 +25,7 @@ T001.
 
 ## Phase 2: User Stories 1, 2 and 3 — Card (P1, P2)
 
-- [ ] T002 [US1] [US2] [US3] The card with its actions in `code/management/management_app/state/conversation_insights.py`, `code/management/management_app/state/conversations.py`, `code/management/management_app/pages/conversations.py` and `code/management/management_app/composition.py`, with stand-ins in `code/management/tests/editor_app.py`
+- [X] T002 [US1] [US2] [US3] The card with its actions in `code/management/management_app/state/conversation_insights.py`, `code/management/management_app/state/conversations.py`, `code/management/management_app/pages/conversations.py` and `code/management/management_app/composition.py`, with stand-ins in `code/management/tests/editor_app.py`
   - Tests first:
     - `code/management/tests/unit/test_conversations_state.py`: a finding replaces the filters with its community and
       revision and the last seven days, also for an agent without a community. A position that doesn't exist changes

@@ -16,6 +16,7 @@ from reflex_base.registry import RegistrationContext
 from management_app.adapters.record_client import RecordClient, RecordReadError
 from management_app.observability import Telemetry
 from management_app.services.audible_latency import conversation
+from management_app.state.conversation_insights import ConversationInsightsState
 from management_app.state.conversation_panel import ConversationPanel
 from management_app.state.conversation_timeline import (
     CHANNELS,
@@ -43,6 +44,7 @@ PERIODS = {
 DEFAULT_PERIOD = "Last 24 hours"
 LONGEST_PERIOD = "Last 30 days"
 TABLE, MORE, SEARCH = "conversations-table", "conversations-more", "conversations-search"
+NUMBER = "conversations-number"
 # The runtime's parameters, and the names that the logs use for them.
 FILTER_NAMES = {
     "channel": "channel",
@@ -514,6 +516,17 @@ class ConversationsState(ConversationPanel, rx.State):
         self._show_choices()
         self._show_search("")
         return ConversationsState.load
+
+    @rx.event
+    async def show_insight(self, position: int) -> Any:
+        """Replace every filter with those of one finding, by its position in the card."""
+        findings = (await self.get_state(ConversationInsightsState))._findings
+        if not 0 <= position < len(findings) or not findings[position].filters:
+            return None
+        self._picked, self.period = dict(findings[position].filters), "Last 7 days"
+        self._show_choices()
+        self._show_search(self._picked.get("agent", ("", ""))[1])
+        return [rx.set_focus(NUMBER), ConversationsState.load]
 
     @rx.event(background=True)
     async def load_options(self) -> None:

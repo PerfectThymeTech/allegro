@@ -20,9 +20,15 @@ from management_app.components.states import (
 from management_app.components.table import TableColumn, TableRow, data_table
 from management_app.components.time_display import time_display, zone_name
 from management_app.state.conversation_export import FAILED, ConversationExportState
+from management_app.state.conversation_insights import (
+    INSIGHTS,
+    ConversationInsightsState,
+    Insight,
+)
 from management_app.state.conversations import (
     ALL,
     MORE,
+    NUMBER,
     PERIODS,
     SEARCH,
     TABLE,
@@ -253,7 +259,13 @@ def _number() -> rx.Component:
     return cast(
         rx.Component,
         rx.el.div(
-            rx.el.span(ConversationsState.count, role="status", color=var("fg-muted")),
+            rx.el.span(
+                ConversationsState.count,
+                id=NUMBER,
+                role="status",
+                tab_index=-1,
+                color=var("fg-muted"),
+            ),
             rx.cond(
                 ConversationsState.count_failed,
                 button("Retry", size="sm", on_click=cast(Any, _RETRY)),
@@ -433,6 +445,92 @@ def _export_problem() -> rx.Component:
     )
 
 
+def _insight(insight: Any, position: Any) -> Any:
+    return rx.el.li(
+        rx.cond(
+            insight.shows,
+            icon("i-mic", size=14),
+            icon("i-handover", size=14),
+        ),
+        rx.el.span(insight.sentence, flex="1 1 200px", min_width="0", overflow_wrap="anywhere"),
+        rx.cond(
+            insight.shows,
+            button(
+                "Show conversations",
+                size="sm",
+                on_click=cast(Any, ConversationsState.show_insight)(position),
+                accessible_name=f"Show conversations: {insight.sentence}",
+            ),
+        ),
+        rx.cond(
+            insight.routing != "",
+            button(
+                "Open Routing",
+                size="sm",
+                href=f"/studio?agent={insight.routing}",
+                accessible_name=f"Open Routing: {insight.sentence}",
+            ),
+        ),
+        display="flex",
+        align_items="center",
+        flex_wrap="wrap",
+        gap=f"{var('v-8')} {var('sp-8')}",
+    )
+
+
+def _insights() -> Any:
+    """Findings above the list, with one announcement when they are there."""
+    insights = cast(rx.Var[list[Insight]], ConversationInsightsState.insights)
+    found = cast(Any, insights).length()
+    failed, loading = ConversationInsightsState.failed, ConversationInsightsState.loading
+    return rx.el.section(
+        card(
+            rx.el.div(
+                rx.cond(
+                    loading,
+                    "Looking for patterns…",
+                    rx.cond(
+                        found > 0,
+                        rx.el.span(f"Insights: {found}", class_name="allegro-sr-only"),
+                        rx.cond(failed, "", "Nothing unusual in this week's conversations."),
+                    ),
+                ),
+                role="status",
+                position="relative",
+                color=var("fg-muted"),
+            ),
+            rx.cond(
+                failed,
+                error_state(
+                    "Insights unavailable",
+                    on_retry=[rx.set_focus(INSIGHTS), ConversationInsightsState.retry],
+                ),
+            ),
+            rx.cond(
+                found > 0,
+                rx.el.ul(
+                    rx.foreach(insights, _insight),
+                    display="grid",
+                    gap=f"{var('v-10')} {var('sp-10')}",
+                    margin="0",
+                    padding="0",
+                    list_style="none",
+                    # Safari drops the list role without list markers.
+                    role="list",
+                ),
+            ),
+            title="Insights",
+            subtext="Last 7 days",
+        ),
+        id=INSIGHTS,
+        aria_label="Insights",
+        aria_busy=loading,
+        tab_index=-1,
+        margin_bottom=var("v-12"),
+        font_size=var("fs-13"),
+    )
+
+
 @rx.memo
 def conversations_content() -> rx.Component:
     """Start the reads when the access gate mounts the page, not on route load."""
@@ -448,6 +546,7 @@ def conversations_content() -> rx.Component:
                 actions=[_export()],
             ),
             _export_problem(),
+            _insights(),
             rx.el.div(
                 *_filters(),
                 _number(),
@@ -467,6 +566,7 @@ def conversations_content() -> rx.Component:
                 ConversationExportState.arrive,
                 ConversationsState.load,
                 ConversationsState.load_options,
+                ConversationInsightsState.load,
             ],
             on_unmount=ConversationExportState.leave,
         ),

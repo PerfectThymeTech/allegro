@@ -46,7 +46,8 @@ def conversations_host(editor_host_factory):
 @pytest.fixture
 def host(conversations_host):
     yield conversations_host
-    for path in ("conversations", "conversations-number", "conversations-detail"):
+    for kind in ("", "-number", "-detail", "-insights"):
+        path = "conversations" + kind
         fixture_call(conversations_host, "/_test/fault", path=path)
 
 
@@ -426,5 +427,76 @@ def test_leaving_the_page_ends_an_export_without_a_file(browser: Browser, host):
             export.press("Enter")
         expect(page.get_by_text("Export ready: 60 conversations", exact=True)).to_be_visible()
         assert len(saved) == 1
+    finally:
+        context.close()
+
+
+@pytest.mark.parametrize("theme", ["light", "dark"])
+def test_the_insights_lead_to_their_conversations_and_to_routing(browser: Browser, host, theme):
+    context, page = signed_in(browser, host, target=PATH)
+    card = page.get_by_role("region", name="Insights", exact=True)
+    findings = card.get_by_role("listitem")
+    failed = "/_test/fault", "conversations-insights"
+    try:
+        page.emulate_media(color_scheme=theme)
+        expect_theme(page, theme)
+        page.set_viewport_size({"width": 320, "height": 800})
+        rises, moved = (
+            "Interruptions on agent-beta up 12% since R1",
+            "9 conversations moved from alpha to beta",
+        )
+        expect(findings).to_contain_text([rises, moved])
+        check_axe(page)
+        assert page.evaluate("document.documentElement.scrollWidth") <= 320
+        tab_to(page, card.get_by_role("button", name=f"Show conversations: {rises}", exact=True))
+        page.keyboard.press("Enter")
+        expect(page.get_by_role("combobox", name="Community: beta")).to_be_visible()
+        expect(page.get_by_role("combobox", name="Revision: R1")).to_be_visible()
+        expect(page.get_by_role("combobox", name="Time: Last 7 days")).to_be_visible()
+        number = page.get_by_text("1 conversation", exact=True)
+        expect(number).to_be_focused()
+        expect(rows(page)).to_have_count(1)
+
+        fixture_call(host, failed[0], path=failed[1], fail=True)
+        page.reload()
+        expect(card.get_by_role("alert")).to_contain_text("Insights unavailable")
+        expect(rows(page)).to_have_count(1)
+        check_axe(page)
+        fixture_call(host, failed[0], path=failed[1], nothing=True)
+        tab_to(page, card.get_by_role("button", name="Retry", exact=True))
+        page.keyboard.press("Enter")
+        nothing = "Nothing unusual in this week's conversations."
+        expect(card.get_by_role("status")).to_have_text(nothing)
+        expect(card).to_be_focused()
+
+        fixture_call(host, failed[0], path=failed[1])
+        page.reload()
+        link = card.get_by_role("link", name=f"Open Routing: {moved}", exact=True)
+        tab_to(page, link)
+        page.keyboard.press("Enter")
+        page.wait_for_url(re.compile(r"/studio/?"))
+        expect(page.get_by_role("textbox", name="Name", exact=True)).to_have_value("agent-routing")
+    finally:
+        context.close()
+
+
+def test_the_insights_keep_ids_back_and_a_tester_has_no_link_to_studio(browser: Browser, host):
+    context, page = signed_in(browser, host, roles="tester", target=PATH)
+    received: list[str] = []
+    try:
+        page.on(
+            "websocket",
+            lambda socket: socket.on("framereceived", lambda text: received.append(str(text))),
+        )
+        page.reload()
+        card = page.get_by_role("region", name="Insights", exact=True)
+        expect(card.get_by_role("listitem")).to_have_count(2)
+        expect(card.get_by_role("button")).to_have_count(1)
+        expect(card.get_by_role("link")).to_have_count(0)
+        sent = "".join(received)
+        sent = sent[sent.index('"insights_rx_state_"') :]
+        findings = sent[: sent.index("]")]
+        assert "moved from alpha" in findings
+        assert "community-" not in findings and "agent-routing" not in findings
     finally:
         context.close()
