@@ -31,7 +31,7 @@ the place back at once.
 
 | Alternative | Why not |
 | --- | --- |
-| Start the greeting in background mode to make it cancellable | Changes the greeting, which the maintainer ruled out, and [background mode requires `store=true`](https://learn.microsoft.com/en-us/azure/foundry/openai/how-to/responses), while the greeting's request uses `store=False` |
+| Start the greeting in background mode to make it cancellable | Changes the greeting, which the decisions in the issue rule out, and [background mode requires `store=true`](https://learn.microsoft.com/en-us/azure/foundry/openai/how-to/responses), while the greeting's request uses `store=False` |
 | Close the connection and give the place back | Two requests could run at once |
 | Retry on `work_busy` | Would also wait for other work of the caller (FR-005), and needs a retry interval |
 | Wait in `services/admission.py` | It serves every kind of request and doesn't know which one is the greeting's |

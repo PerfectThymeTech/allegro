@@ -1,7 +1,7 @@
 ---
 feature: 396-greeting-first-request
 issue: 396
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 0
 plan: done
@@ -9,8 +9,8 @@ tasks: done
 analyze: passed
 analyze_passes: 2
 accepted_risks: 0
-approval: pending
-approved_by:
+approval: approved
+approved_by: marvinbuss
 implement: pending
 converge: pending
 converge_passes: 0
@@ -50,3 +50,6 @@ as a person's answer or approval.
 - 2026-12-28 — agent decision Q1 (A1, MEDIUM): the wait applies only to voice sessions — the spec puts text out of scope and the maintainer limits the repair to this case
 - 2026-12-28 — analyze passed after 2 pass(es); waiting for approval
 - 2026-12-28 — approval requested as Q2 for the design at c99562da
+- 2026-12-28 — correction: the entries above call the points in the comment https://github.com/PerfectThymeTech/allegro/issues/396#issuecomment-8134001132 decisions of the maintainer. Copilot decided them under the standing instruction https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685 and posted them from the account of marvinbuss. They are not personal decisions of his. spec.md, research.md and the answer to Q2 now say so; no requirement changed
+- 2026-12-28 — approved for implementation as Q2 A at c99562da in https://github.com/PerfectThymeTech/allegro/pull/472#issuecomment-8134834322, with the agent decisions listed under Q2 and the correction above: decided by Copilot under the standing instruction https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685, posted from the account of marvinbuss as principle XI allows since version 8.1.0, not a personal decision of his. No merge.
+- 2026-12-28 — scope reassessed before T001: issue 396, its comment, the contract line and FR-004 of feature 006 and the design at c99562da are unchanged apart from the attribution; main at 4b49b19 is merged; the diff holds this directory only

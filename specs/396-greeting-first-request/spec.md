@@ -58,9 +58,12 @@ the caller's input normally".
 
 ### Session 2026-12-28
 
-Decided by @marvinbuss in
-[issue #396](https://github.com/PerfectThymeTech/allegro/issues/396) before
-this spec was written:
+Decided in a
+[comment on issue #396](https://github.com/PerfectThymeTech/allegro/issues/396#issuecomment-8134001132)
+before this spec was written. Copilot decided these points under the
+[standing instruction](https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685)
+of @marvinbuss and posted them from his account. They aren't personal decisions
+of his:
 
 - Q: Refuse or wait? → A: Wait within the request's own 30 seconds, with the
   usual remarks. One model request at a time stays.
