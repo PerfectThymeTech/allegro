@@ -32,7 +32,7 @@ Order in the list: `new`, `not_compared`, `also_live`.
 | --- | --- | --- |
 | `ConversationSummary` | `judged_by` | ID and version of the judge that the row names; none without one |
 | `QualityOverview` | `draft`, `live` | What can be chosen; `draft` is empty without one |
-| `QualityOverview` | `comparison` | Empty for the live version and for a draft without numbers |
+| `QualityOverview` | `comparison` | Empty for the live version and for a draft without a result to list: none, going on, damaged, cancelled or stopped |
 | `CallerConversation` | `expected`, `expected_agent`, `dataset_id`, `caller_id` | For the dialog and its link; empty if they don't apply |
 
 ## Comparison
@@ -43,6 +43,5 @@ Order in the list: `new`, `not_compared`, `also_live`.
 | `scoring` | The live run isn't fully scored | None |
 | `ready` | The live run is fully scored | One for each failed conversation |
 
-It also holds the live run with its summary and its results. The results don't show in its text form, so that no
-log can hold them. The live side is read again if the draft's run or the live version is another one, or if the
+It also holds the live run with its summary and its results without the judges' reasons. The live side is read again if the draft's run or the live version is another one, or if the
 state isn't `ready`.

@@ -53,6 +53,7 @@ personal decision of the maintainer.
 - Q: How does an editor who has a draft test the live version, so that there is something to compare with? → A: The Quality page gets the same choice as **Run this case**, "Draft R14" or "Live R13". It decides whose result the page shows and what the button runs. The page starts with the draft each time it opens. Without a draft there is no choice. (Q1, FR-007, FR-008)
 - Q: Does the sentence about the comparison also show when no conversation failed? → A: No. It belongs to the list of failures, and without a failure there is nothing to compare. (agent decision Q2)
 - Q: Can the editor choose while a run goes on? → A: No. As in **Run this case**, the choice comes back when the run has ended. (agent decision Q3)
+- Q: Do failures get labels while the draft's run is still being scored? → A: Yes, as soon as the list shows them. The live version's numbers wait until the draft has its own. (agent decision Q4)
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -105,6 +106,7 @@ An editor opens a failed conversation and sees what was expected and where the c
 - Several judges failed the conversation: only the judge that the row names is compared.
 - The newest run of the live version is going on, was cancelled or stopped: the newest finished one before it is used.
 - The live run has ended but isn't fully scored: there are no labels yet, and the sentence says that the comparison follows when it is scored.
+- The draft's run has ended but isn't fully scored: the failures found so far have their labels, and the numbers of both follow when it is scored.
 - The live run can't be read: the page works as without a live run.
 - Another version goes live: only runs of the new version count from then on.
 - The draft has changed since its run: the labels stay, and the page says as today that the result is of an earlier state of the draft.
@@ -125,7 +127,7 @@ An editor opens a failed conversation and sees what was expected and where the c
 - **FR-002 Same conversation**: Two conversations are the same if they come from the same case in the same version of the same dataset, or from the same version of the same caller. Contents aren't compared.
 - **FR-003 Label**: Each failed conversation of the draft has exactly one label. It depends on the judge that the row names, in the same version: "New in your draft" if that judge passed the same conversation in the live run, "Also fails live" if it failed it there, and "Not compared" in every other case, including an error.
 - **FR-004 Order**: New failures come first, then those not compared, then those that also fail live. Within each group today's order stays. The short list and **Show all** follow this order.
-- **FR-005 Live numbers**: With both runs, the numbers at the top also show the pass rate of the live version, counted by the same rules, and when it was tested.
+- **FR-005 Live numbers**: With both runs fully scored, the numbers at the top also show the pass rate of the live version, counted by the same rules, and when it was tested.
 - **FR-006 No live run**: Without a finished run that can be read, the list has no labels and keeps today's order. If a conversation failed, one sentence says how to get the comparison: choose the live version and run everything once.
 - **FR-007 Live version**: When the page shows the live version, nothing is compared.
 - **FR-008 Choice**: An editor with a draft chooses between it and the live version. The choice decides whose result the page shows and what the button runs. It is the control of **Run this case**, starts with the draft each time the page opens, and isn't there without a draft or for a tester. The server checks the chosen target at the start as today.

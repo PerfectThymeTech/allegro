@@ -5,7 +5,8 @@
 From `code/management`:
 
 ```bash
-uv run --locked pytest tests/unit/test_quality_comparison.py tests/unit/test_run_summary.py
+uv run --locked pytest tests/unit/test_quality_comparison.py tests/unit/test_run_summary.py \
+  tests/unit/test_quality_state.py tests/unit/test_single_run_state.py
 uv run --locked pytest tests/integration/test_quality_runs.py tests/integration/test_single_runs.py \
   tests/integration/test_quality_gate.py
 uv run --locked pytest tests/browser/test_quality.py tests/browser/test_datasets.py

@@ -2,12 +2,12 @@
 feature: 172-quality-new-failures
 issue: 172
 awaiting: agent
-clarify: passed
+clarify: pending
 clarify_rounds: 1
-plan: done
+plan: pending
 tasks: pending
 analyze: pending
-analyze_passes: 0
+analyze_passes: 1
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -51,3 +51,9 @@ as a person's answer or approval.
 - 2026-12-28 — agent decision Q3: while a run goes on there is no choice, as in the dialog of Run this case
 - 2026-12-28 — clarify passed after 1 round(s); fresh scan found no remaining questions
 - 2026-12-28 — plan created: standard, no contract and no diagram; written against main at fb88d14 and pull request 471 at 0b70d1e
+- 2026-12-28 — tasks created: 4 tasks in 4 phases, within the size limits
+- 2026-12-28 — analyze pass 1: 3 findings, none CRITICAL or HIGH (A1 MEDIUM, A2 LOW, A3 LOW); size within the limits
+- 2026-12-28 — agent decision Q4 (A1, MEDIUM): failures get their label as soon as the list shows them, also while the draft is still being scored; the live numbers wait until the draft has its own, because the list shows these failures today
+- 2026-12-28 — agent decision Q5 (A2, LOW): the page keeps only what the comparison needs of the live run and none of the judges' reasons, because the comparison never uses them
+- 2026-12-28 — agent decision Q6 (A3, LOW): the live run is read beside the numbers of the next run, with its own limit of 5 seconds, so that a slow live run can't fail the page
+- 2026-12-28 — reopened clarify and the later gates: Q4 adds an edge case to spec.md, and the plan and tasks follow it

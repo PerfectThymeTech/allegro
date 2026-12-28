@@ -54,11 +54,13 @@ names, so that only this judge's result is compared.
 
 - `adapters/evaluation_run_store.py` gets one query for the newest finished Quality run of a revision.
   `REVISION_RUN`, which the release check uses, stays as it is.
-- `QualityRuns.overview` reads the live side only if it shows a draft whose result has numbers. It is kept as long
+- `QualityRuns.overview` reads the live side only if it shows a draft whose run has ended with a result that the
+  page lists, also while its scores still come in (Q4). It is read beside the numbers of the next run (Q6) and kept as long
   as the draft's run and the live version are the same and the live run is fully scored. Otherwise the next update
   of the page looks again. The labels are worked out at each reading, because scoring of the draft can go on.
 - For that, the overview gets its whole previous answer as `known`, not only the latest result.
   `RunView` has one small method for what it passes, which the Quality page overrides.
+- What is kept has no reasons of the judges (Q5).
 - Reading the live side has its own limit of 5 seconds. Every failure counts as "no run to compare with", so the
   rest of the page works.
 - `follows` stays true while the live run is being scored.
@@ -86,7 +88,8 @@ names, so that only this judge's result is compared.
   within each. Then the limit of three applies, so the short list shows new failures first. Without labels the
   rows are exactly today's.
 - The shared row shows a label only if it has one, so the Simulated callers page and single runs don't change.
-- The numbers at the top get the pass rate of the live version and the time of its run, with today's rounding.
+- The numbers at the top get the pass rate of the live version and the time of its run, with today's rounding, as
+  soon as the draft has its own numbers.
 - The sentence is above the list. Without a run: "To see what is new, choose Live R13 and run all once." While
   the live run is being scored: "The comparison with Live R13 follows when its run is scored."
 
@@ -136,6 +139,7 @@ code/management/
 │   └── components/{quality,run_view,single_run}.py
 └── tests/
     ├── unit/test_quality_comparison.py     # new: the table
+    ├── unit/test_quality_state.py          # new: choice, order and sentence
     ├── integration/{test_quality_runs,test_single_runs}.py
     ├── browser/test_quality.py
     └── {editor_app,evaluation_double}.py
