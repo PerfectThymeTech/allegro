@@ -1,7 +1,7 @@
 ---
 feature: 499-console-small-flaws
 issue: 499
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 0
 plan: done
@@ -9,9 +9,9 @@ tasks: done
 analyze: passed
 analyze_passes: 1
 accepted_risks: 0
-approval: pending
-approved_by:
-implement: pending
+approval: approved
+approved_by: marvinbuss
+implement: in-progress
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -47,3 +47,5 @@ as a person's answer or approval.
 - 2026-12-28 — clarify passed after 0 round(s): a full scan found no open choice. Issue 499 decides the outcomes, wording, exclusions and tests; specs 132, 138 and 146 settle the ended session, the details and reading by itself. Assumptions, to be confirmed with the approval: the replay confirmation loses its 30 days too, and focus moves to New session if the session ends while the person is in the field.
 - 2026-12-28 — scope rechecked after merging main at dde52b5d (#483): it changes none of the code files in the plan, and in docs/management-frontend.md only sections about drafts; issue 499 and the design are unchanged, so no gate reopens.
 - 2026-12-28 — analyze passed after 1 pass(es): no findings. T001 and T002 cover FR-001 to FR-007, the quoted code and texts exist as described, no constitution conflict, size within limits; waiting for approval (Q1)
+- 2026-12-28 — Q1: A, spec, plan and tasks at a8fb9b1 approved in https://github.com/PerfectThymeTech/allegro/pull/501#issuecomment-8157633160: decided by Copilot under the standing instruction https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685, posted from the account of marvinbuss as principle XI allows since version 8.1.0, not a personal decision of his. It includes the choices listed under Q1, not merging.
+- 2026-12-28 — scope reassessed before T001: main has no newer commit than the merged dde52b5; issue 499, specs 132, 138 and 146 and the design at a8fb9b1 are unchanged, and no code differs from main. Same scope.
