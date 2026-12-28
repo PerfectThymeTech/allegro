@@ -12,7 +12,7 @@ asks for one or two tasks, so T002 covers both stories.
 
 **Independent test**: The regression of T001 for each selection.
 
-- [ ] T001 [US1] Reproduce FR-001 with `code/tools/tests/test_management_image.py::test_the_pages_of_the_image_connect_as_the_same_version`; expected failure: the server reports `state_mismatch` for the image's own page in the legacy look and in v2; fix task T002
+- [X] T001 [US1] Reproduce FR-001 with `code/tools/tests/test_management_image.py::test_the_pages_of_the_image_connect_as_the_same_version`; expected failure: the server reports `state_mismatch` for the image's own page in the legacy look and in v2; fix task T002
   Add only this test and what it needs in the existing probe, for `legacy` and `v2`. After the sign-in, the probe reads `stateSchema` from the served files, connects once with it and once with zeros, and compares it with `_to_frontend_schema()` of the live app (FR-005, SC-001). Check the connection first, so v2 fails for the reported reason. The probe does this only for the new test, so the existing tests don't fail with it.
   Check: `CALLER_IMAGE_TESTS=1 uv run --project code/tools --locked python -m pytest -q code/tools/tests/test_management_image.py -k connect_as_the_same_version` (from `code/tools/scripts/test_images.py`) fails for both selections with `state_mismatch`. The other tests of the file still pass.
 

@@ -11,7 +11,7 @@ analyze_passes: 2
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: pending
+implement: in-progress
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -57,3 +57,4 @@ as a person's answer or approval.
 - 2026-12-28 — approval requested as Q4 for the design at d5f6d719
 - 2026-12-28 — approved for implementation in https://github.com/PerfectThymeTech/allegro/pull/498#issuecomment-8157433788 (Q4: A) at d5f6d719: spec, plan and tasks, including agent decisions Q1 to Q3. Decided by Copilot in the maintainer's local Allegro Project under the standing instruction https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685, posted from the account of marvinbuss; not a personal decision of his. No merge approval
 - 2026-12-28 — scope reassessed before T001: issue 497, FR-001 of issue 295 and the design at d5f6d719 are unchanged; main has no new commits; the diff holds only this feature directory
+- 2026-12-28 — reproduction {"requirement":"specs/295-activate-int-shell/spec.md#FR-001","test":"code/tools/tests/test_management_image.py::test_the_pages_of_the_image_connect_as_the_same_version","revision":"snapshot:796d7580731d96e95cfc17addf0d2aca4dafce20b2ee3d95add2b19f701298d8","expected":"A page from the image connects to the console of the same image without the update notice, and the image serves the pages with drafts when drafts are switched on.","actual":"The server answered the image's own page with state_mismatch in the legacy look and in v2, so the browser shows the update notice. The six other tests of the file passed.","result":"fail"}

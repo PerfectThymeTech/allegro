@@ -247,13 +247,16 @@ print(json.dumps([legacy, preview]))
 # Run inside the non-root image without a network. Stop at the exec boundary so the
 # packaged ASGI factory can run with synthetic external services over a TestClient.
 IMAGE_PROBE = """
-import asyncio, gzip, os, sys, time
+import asyncio, gzip, json, os, re, sys, time
 from unittest.mock import AsyncMock, Mock, patch
 from urllib.parse import parse_qs, unquote_plus, urlsplit
 from uuid import uuid4
 
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
+from reflex.constants import Reflex
+from reflex.state import State
+from reflex_base.registry import RegistrationContext
 from starlette.testclient import TestClient
 from management_app import start
 
@@ -269,7 +272,7 @@ assert start.SERVER[-2:] == (
     "--factory", "management_app.management_app:create_app_from_environment"
 )
 
-from management_app import composition, live, security
+from management_app import composition, live, management_app, security
 from management_app.adapters.configuration_repository import LocalConfigurationRepository
 from management_app.management_app import create_app_from_environment
 from management_app.settings import StartupError
@@ -373,13 +376,38 @@ def check_export(client):
             assert body == data, url
             assert not any(label and label in body for label in labels), url
 
-with TestClient(app, base_url=origin) as client:
+def connect(client, version):
+    with client.websocket_connect(
+        f"{start.socket_origin(origin)}/_event/?EIO=4&transport=websocket&token={uuid4()}",
+        headers={"Origin": origin, "Upgrade": "websocket", "X-Forwarded-Proto": "https",
+                 "X-Forwarded-For": "203.0.113.7"},
+        subprotocols=[Reflex.VERSION],
+    ) as socket:
+        socket.receive_text()
+        socket.send_text("40/_event," + json.dumps({"state_schema": version}))
+        return socket.receive_text()
+
+def check_version(client, application):
+    scripts = [p.read_text() for p in (start.WEB / "build/client").rglob("*.js")]
+    pages = {version for text in scripts if "stateSchema" in text
+             for version in re.findall("\\\\b[0-9a-f]{32}\\\\b", text)}
+    assert len(pages) == 1, pages
+    page = pages.pop()
+    answer = connect(client, page)
+    assert "state_mismatch" not in answer and '"sid"' in answer, answer
+    assert "state_mismatch" in connect(client, "0" * 32)
+    RegistrationContext.set(application._registration_context)
+    assert page == State._to_frontend_schema()
+
+composed = patch.object(management_app, "editor_asgi", wraps=management_app.editor_asgi)
+with composed as compose, TestClient(app, base_url=origin) as client:
     assert client.get("/readyz").json()["status"] == "ready"
     anonymous = client.get("/auth/session")
     assert anonymous.status_code == 401
     check_frame(anonymous)
     assert not any(label and label in anonymous.content for label in labels)
-    check_export(client)
+    if fault != "version":
+        check_export(client)
     target = "/channels" if selection == "v2" else "/settings"
     login = client.get("/auth/login", params={"returnTo": target}, follow_redirects=False)
     assert login.status_code == 303
@@ -399,7 +427,10 @@ with TestClient(app, base_url=origin) as client:
     else:
         assert profile["pages"] == ["dashboard", "communities", "test", "status", "settings"]
         assert "tenantDisplayName" not in profile
-    check_export(client)
+    if fault == "version":
+        check_version(client, compose.call_args.args[0])
+    else:
+        check_export(client)
 """
 
 
@@ -462,3 +493,11 @@ def test_packaged_release_isolation_and_rollback(image: str, tmp_path: Path) -> 
         docker("rm", "--force", container)
     probe(image, preview, tmp_path)
     probe(image, legacy, tmp_path)
+
+
+@pytest.mark.parametrize("selection", ["legacy", "v2"])
+def test_the_pages_of_the_image_connect_as_the_same_version(
+    image: str, tmp_path: Path, selection: str
+) -> None:
+    releases = dict(zip(("legacy", "v2"), reviewed_releases(), strict=True))
+    probe(image, releases[selection], tmp_path, "version")
