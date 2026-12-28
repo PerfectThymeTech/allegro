@@ -73,6 +73,48 @@ Cosmos DB account with synthetic data. The environment also needs the v2 console
 container with its notifications, the access and the setting. Published revisions aren't affected.
 Backups can keep the deleted items for up to the account's backup period.
 
+## Drafts of the console
+
+One value, `app_environment.data_store.drafts_enabled`, adds the console's setting
+`CALLER_DRAFT_STORAGE`. It is `false` by default, and no environment sets it. Drafts use the
+`configuration` container and the access that the console already has.
+
+**Before switching on**, the independent security, privacy and platform reviews must be recorded in
+[#298](https://github.com/PerfectThymeTech/allegro/issues/298). The environment also needs the v2
+console with tests, and one replica of it.
+
+1. Set the value to `true` in the environment file and calculate the new reviewed fingerprint
+   (see [Draft storage](../configuration-guide.md#draft-storage)).
+2. Review the plan. It must change only the settings of the management app: this one and the
+   fingerprint. Stop if it changes a resource or data.
+3. After the deployment, save a small change as a draft, check that the live version is the same,
+   and discard the draft.
+
+**What is stored**, all in the partition `default`:
+
+| Item | Deleted |
+| --- | --- |
+| Draft, with its content and its editor's sign-in name | 30 days after its last change, or when it is published or discarded |
+| Record of a save, discard or publish, without content | With its audit record (`CALLER_AUDIT_RETENTION_SECONDS`) |
+| Frozen copy for a test | After the test, at the latest after 15 minutes; for a run after one day |
+
+Backups can keep deleted items for up to the account's backup period.
+
+**Before switching off**, check that no audit record waits for its delivery. Run this query on
+`configuration` in the partition `default`:
+
+```sql
+SELECT VALUE COUNT(1) FROM c
+WHERE STARTSWITH(c.id, "draft-command-v1-") AND NOT IS_DEFINED(c.acknowledged)
+```
+
+The console delivers waiting records by itself, at the latest after six minutes when the audit
+container answers. Wait until the result is 0. A record that still waits when drafts are switched off
+is delivered only if they are switched on again before it expires.
+
+**To switch off**, remove the value and restore the earlier fingerprint. The live version isn't
+affected. Stored drafts are neither shown nor used, and expire by themselves.
+
 ## What is not built here
 
 The sign-in registration, its roles and the runtime identity are not created by Terraform. The identity script

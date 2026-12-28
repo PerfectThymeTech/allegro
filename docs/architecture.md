@@ -670,13 +670,49 @@ deployment/version/quota/identity/residency/retention, supported physical browse
 audible timing and real-duration capacity gates remain pending. The qualification driver defaults
 to pending and cannot turn a manifest into live approval.
 
+## Drafts in the live console
+
+With [`CALLER_DRAFT_STORAGE`](configuration-guide.md#draft-storage) an editor of the v2 console works
+on their own draft, and callers get a change only when it is published. It is off by default, and no
+environment sets it before the reviews in
+[#298](https://github.com/PerfectThymeTech/allegro/issues/298).
+
+```mermaid
+flowchart LR
+    accTitle: Drafts in the live console
+    accDescr: Editors work through the draft service and the guarded writer on their own draft in the configuration container. Publishing changes the draft and the live version in one transaction. The runtime reads the live version or the copy of a test, and a recovery task delivers waiting audit records.
+    E[Editor] -->|save, discard, publish| S[Draft service<br/>owner and version checked]
+    C[Colleague] -->|read only| S
+    S --> G[Guarded writer]
+    G --> P[DraftPartition<br/>limits and time limits]
+    subgraph K["configuration, partition default"]
+        D[(Draft, owner marker,<br/>receipts, test copies)]
+        L[(Live pointer, marker,<br/>revisions)]
+    end
+    P -->|one transaction,<br/>ETags checked| D
+    P --> L
+    O[Direct request,<br/>default prompts] -->|as today| L
+    R[Runtime] -->|live version, or the<br/>copy of a test| M[Read routes]
+    M --> L
+    M --> D
+    V[Recovery task] -->|receipts to deliver| P
+    V --> A[(configuration-audit)]
+```
+
+Drafts are items of the partition `default` beside the live version, so publishing ends the draft and
+moves the live version in one transaction. Each write names the ETag that it read, so of two writers
+exactly one wins. Queries replace what the test host keeps in memory, and the key of the page
+versions comes from the console's signing key, so a restart changes nothing. Readers of revisions
+never return a draft item. How long items stay is in the
+[runbook](runbooks/platform.md#drafts-of-the-console).
+
 ## Test of a draft
 
 An editor can test their own draft in Test Lab without publishing it. The runtime never reads the
 draft: it reads a frozen copy that exists for one test session, or for one run of the
 [Quality page](management-frontend.md#quality). Published revisions are tested the
-same way, without the copy. Both are off with Console v2, and drafts exist only in the test host
-until [#298](https://github.com/PerfectThymeTech/allegro/issues/298).
+same way, without the copy. Both are off with Console v2, and
+[drafts](#drafts-in-the-live-console) also need their own setting.
 
 ```mermaid
 sequenceDiagram

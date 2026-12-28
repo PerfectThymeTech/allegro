@@ -371,6 +371,7 @@ class ManagementRequest(BaseModel):
     tests: ManagementTestRequest | None = None
     approval_required: bool = False
     quality_required: bool = False
+    drafts_enabled: bool = False
     approver_role: str | None = None
 
     @model_validator(mode="after")
@@ -508,6 +509,8 @@ class ManagedStartup:
         self.clips: Clips | None = None
         self.cleaning: asyncio.Task[None] | None = None
         self.notifications: Notifications | None = None
+        self.recovery: DraftRecovery | None = None
+        self.recovering: asyncio.Task[None] | None = None
 
     async def require(self, settings: Settings, *, deadline: float | None = None) -> None:
         if (
@@ -528,6 +531,8 @@ class ManagedStartup:
             self.trying = asyncio.create_task(self.tries.run(), name="evaluation-tries")
         if deadline is None and self.clips and self.cleaning is None:
             self.cleaning = asyncio.create_task(self.clips.run(), name="evaluation-clips")
+        if deadline is None and self.recovery and self.recovering is None:
+            self.recovering = self.recovery.start()
 
     async def shutdown(self) -> None:
         if not self.closed:
@@ -540,6 +545,7 @@ class ManagedStartup:
                         self.scoring,
                         self.trying,
                         self.cleaning,
+                        self.recovering,
                     )
                     tasks = [task for task in started if task]
                     for task in tasks:
@@ -655,6 +661,21 @@ async def compose_management(
                 ),
                 ManagementMetrics(mode=settings.mode),
             )
+            stored_drafts = None
+            copies = None
+            if request.drafts_enabled:
+                if not registry.v2 or resolved.tests is None:
+                    raise ValueError("drafts_need_the_v2_console_with_tests")
+                stored_drafts = live_draft_store(
+                    identity,
+                    resolved.configuration_container,
+                    validator,
+                    environment_ref=request.environment_ref,
+                    signing_key=resolved.tests.signing_key,
+                    audit_seconds=request.audit_retention_seconds,
+                )
+                copies = DraftCopies(*stored_drafts)
+            revisions = NamedRevisions(repository, copies)
             signer: TestPermitSigner | None = None
             record_client = None
             own_sessions = None
@@ -674,7 +695,7 @@ async def compose_management(
                         publication = await repository.read_active()
                         document = publication[0] if publication is not None else None
                     else:
-                        document = await NamedRevisions(repository).published(tested)
+                        document = await revisions.pinned(tested)
                     if document is None:
                         raise PermissionError("test_configuration_unavailable")
                     welcome = next(
@@ -728,6 +749,7 @@ async def compose_management(
                 transport=transport,
                 telemetry=telemetry,
                 metrics=metrics,
+                read_pinned=revisions.pinned if copies is not None else None,
             )
             await bootstrap(repository)
             await startup.require(settings, deadline=deadline)
@@ -748,6 +770,18 @@ async def compose_management(
                         audit=audit,
                     )
                 )
+            guard = ReflexEventGuard(identity=identity)
+            if stored_drafts is not None:
+                from management_app.services.draft_recovery import SystemClock
+
+                live_drafts = compose_live_drafts(
+                    api,
+                    *stored_drafts,
+                    resolved.audit_container,
+                    SystemClock(),
+                    notifications=startup.notifications,
+                )
+                guard, startup.recovery = live_drafts.guard, live_drafts.recovery
             api.include_router(
                 configuration_router(
                     repository=repository,
@@ -777,7 +811,7 @@ async def compose_management(
             if registry.v2:
                 api.include_router(
                     named_revision_router(
-                        revisions=NamedRevisions(repository),
+                        revisions=revisions,
                         identity=runtime_identity,
                         telemetry=telemetry,
                     )
@@ -826,12 +860,12 @@ async def compose_management(
             )
             editor = EditorServices(
                 api=api,
-                guard=ReflexEventGuard(identity=identity),
+                guard=guard,
                 reviewed=resolved.reviewed,
                 v2=registry.v2,
                 destinations=frozenset(resolved.destinations),
             )
-            choices = RevisionChoices(repository, audit) if registry.v2 else None
+            choices = RevisionChoices(repository, audit, copies) if registry.v2 else None
             if registry.v2:
                 api.state.overview_services = OverviewServices(
                     guard=editor.guard,
@@ -846,6 +880,7 @@ async def compose_management(
                     list_revisions=repository.list_revisions,
                     validator=repository.validator,
                     fetch_status=status_client.fetch if status_client is not None else None,
+                    copies=copies,
                 )
                 api.state.overview_kpis = OverviewKpis(
                     authorize=api.state.overview_services.authorize,

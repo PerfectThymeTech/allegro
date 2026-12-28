@@ -145,9 +145,8 @@ goes live. It is off by default.
 An approver must also have the editor role, because only editors can read drafts. The start is
 refused with `approval_needs_role` if approval is required without a role, with
 `approval_needs_drafts` while drafts are off, and with `settings_invalid` for any other value.
-Every deployed console has drafts off, so it can't require approval yet. Until drafts are on
-there, the console and the default prompts command both refuse the setting with
-`approval_needs_drafts`. The reviews in
+No deployed console can require approval yet: also with [drafts](#draft-storage) on, the console
+and the default prompts command both refuse the setting with `approval_needs_drafts`. The reviews in
 [#298](https://github.com/PerfectThymeTech/allegro/issues/298) come first, then
 [#297](https://github.com/PerfectThymeTech/allegro/issues/297) assigns the role and switches
 approval on.
@@ -175,8 +174,8 @@ is only a warning on **Releases**.
 
 The start is refused with `quality_gate_needs_evaluation` without `CALLER_EVALUATION_STORAGE`,
 with `quality_gate_needs_drafts` while drafts are off, and with `settings_invalid` for any other
-value. The default prompts command reads the same setting and refuses in the same way. Every
-deployed console has drafts off, so it can't require the result yet.
+value. The default prompts command reads the same setting and refuses in the same way. No
+deployed console can require the result yet, also with [drafts](#draft-storage) on.
 
 Before an environment requires the result, it needs test cases, and callers with at least one
 judge that blocks a release. Without them no draft can pass, so nothing could be published. The
@@ -242,6 +241,26 @@ without a retry; a failure is logged without content and the event is lost. The 
 form the ID, so sending the same event twice stores it once. A new event needs its type, values and
 text template in `management_app/models/notifications.py`. Use labels, counts and a colleague's name
 only, never prompts, notes, conversations or data about callers.
+
+## Draft Storage
+
+`CALLER_DRAFT_STORAGE` turns on [drafts](architecture.md#drafts-in-the-live-console) in the v2
+console: an editor's save stays their own draft until they publish it. `enabled` is the only valid
+value. Without the setting there is no draft, no API and no query for one, and a save goes live as
+before. The older console ignores a valid value. Any other value, even an empty one, stops the
+start with `settings_invalid`.
+
+Don't set it in any environment yet. The independent reviews in
+[#298](https://github.com/PerfectThymeTech/allegro/issues/298) must be recorded first.
+
+- **Upgrade:** without the setting, the reviewed fingerprint stays the same.
+- **Turn on:** the fingerprint of the v2 console changes, so the new settings need their own review.
+- **Turn off or roll back:** remove the setting and restore the earlier reviewed fingerprint
+  together. Stored drafts stay unused until they expire, 30 days after their last change. If the
+  setting returns before that, their owners find them again.
+
+Terraform sets it with `app_environment.data_store.drafts_enabled`, and changes nothing else. See
+[how to switch it on and off](runbooks/platform.md#drafts-of-the-console).
 
 ## Evaluation Storage
 

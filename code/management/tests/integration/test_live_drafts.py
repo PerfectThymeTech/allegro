@@ -1,25 +1,54 @@
 """Drafts as the live console builds them: who may do what, and what ends with what."""
 
 import asyncio
+import json
 import time
+from contextlib import asynccontextmanager
 from types import SimpleNamespace
 from uuid import uuid4
 
+import httpx
+import jwt
 import pytest
 from fastapi import FastAPI, HTTPException
 from fastapi.testclient import TestClient
 
+from management_app.adapters.draft_repository import COMMAND_PREFIX
 from management_app.composition import compose_live_drafts, live_draft_store
+from management_app.health import lifecycle
+from management_app.models.evaluation_runs import DatasetRef
+from management_app.page_registry import V2
+from management_app.reflex_security import ReflexEventGuard
 from management_app.security import COOKIE, Principal
 from management_app.services.draft_recovery import SystemClock
+from management_app.services.evaluation import Actor
 from management_app.services.notifications import send_published
+from management_app.services.single_runs import DatasetCase
 from tests.conftest import CosmosStandIn
 from tests.contract.test_draft_review import IDLE, drafts, save
 from tests.contract.test_drafts import command, publish
+from tests.evaluation_double import (
+    DATASET,
+    DATASET_ID,
+    JUDGE,
+    JUDGE_ID,
+    AuditDouble,
+    ControlDouble,
+    RecordsDouble,
+)
+from tests.integration.test_live_composition import (
+    Cosmos,
+    compose,
+    reflex_environment,
+    runtime_token,
+    settings_for,
+)
+from tests.unit.test_backend_connection import sse
 from tests.unit.test_configuration_bootstrap_audit import AuditContainerDouble
+from tests.unit.test_live_settings import DRAFTS, EVALUATION, INT_SHELL
 from tests.unit.test_security import ORIGIN, TENANT, security, signing_key
 
-__all__ = ["security", "signing_key"]
+__all__ = ["reflex_environment", "security", "signing_key"]
 
 EDITOR, TESTER = "Configuration.Manager", "Caller.Tester"
 AUDIT_SECONDS = 40 * 86400
@@ -197,3 +226,195 @@ def test_publishing_tells_the_same_as_a_direct_publish_and_ends_with_its_audit_r
         assert receipt["acknowledged"] is True
         assert min(abs(end - record) for record in records) <= 1
         assert AUDIT_SECONDS - 60 < receipt["ttl"] <= AUDIT_SECONDS
+
+
+@pytest.fixture
+def console(monkeypatch):
+    """Starts the whole live console, always on the same containers."""
+    Cosmos.shared = {
+        "configuration": CosmosStandIn(time.time),
+        "configuration-audit": Sink(),
+        "evaluation-control": ControlDouble(),
+        "evaluation-records": RecordsDouble(),
+        "evaluation-audit": AuditDouble(),
+    }
+    actor = str(uuid4())
+
+    @asynccontextmanager
+    async def start(changes=DRAFTS, runtime=None):
+        settings = settings_for(monkeypatch, INT_SHELL | EVALUATION | changes)
+        managed = await compose(settings, registry=V2, runtime=runtime)
+        async with lifecycle(managed.api, settings):
+            state, origin = managed.api.state, settings.management_origin
+            policy, expires = state.management_identity.policy, int(time.time()) + 300
+            roles = (policy.manager_role, settings.test_role)
+            person = Principal(actor, policy.tenant_id, expires, roles, display_name="Ada")
+            ticket = state.management_identity.sessions.issue(person)
+            auth = {
+                "Cookie": f"{COOKIE}={ticket.cookie}",
+                "Origin": origin,
+                "X-CSRF-Token": ticket.csrf,
+            }
+            async with (
+                httpx.AsyncClient(
+                    transport=httpx.ASGITransport(app=managed.api), base_url=origin, headers=auth
+                ) as client,
+                httpx.AsyncClient(
+                    transport=httpx.ASGITransport(app=managed.asgi), base_url=origin
+                ) as outside,
+            ):
+                yield SimpleNamespace(
+                    api=managed.api,
+                    state=state,
+                    auth=auth,
+                    client=client,
+                    outside=outside,
+                    digest=state.management_identity.sessions.digest(ticket.cookie),
+                    actor=Actor(actor, "Ada", editor=True, tester=False),
+                )
+
+    return start
+
+
+def recovery_tasks():
+    return [task for task in asyncio.all_tasks() if "DraftRecovery" in repr(task.get_coro())]
+
+
+async def save_agent_name(client, name="Draft desk"):
+    view = (await client.get(PATH)).json()
+    agents = view["graph"]["agents"]
+    agents[-1]["name"] = name
+    saved = await client.put(PATH, json=command(view, graph=view["graph"]))
+    assert saved.status_code == 200, saved.text
+
+
+def test_drafts_exist_only_while_the_setting_is_there(console):
+    store = Cosmos.shared["configuration"]
+
+    async def scenario():
+        async with console() as on:
+            live = store.items["active"]
+            assert len(recovery_tasks()) == 1
+            changed = await on.client.get(PATH)
+            changed = command(changed.json(), conversationSettings=CHANGED)
+            assert (await on.client.put(PATH, json=changed)).status_code == 200
+            assert store.items["active"] == live
+            for headers, status in (({}, 401), (on.auth, 403)):
+                refused = await on.outside.put(PATH, headers=headers, json=changed)
+                assert refused.status_code in {status, 403}
+            assert "graph" not in (await on.outside.get(PATH)).text
+        assert not recovery_tasks()
+        kept = {key: item for key, item in store.items.items() if "draft" in key}
+        store.queries.clear()
+        async with console({}) as off:
+            assert type(off.state.editor_services.guard) is ReflexEventGuard
+            assert not [path for path in off.api.openapi()["paths"] if "draft" in path]
+            assert not recovery_tasks() and (await off.client.get(PATH)).status_code == 404
+            shown = await off.state.quality_runs(off.digest).overview(off.actor)
+            assert (shown.target.kind, shown.draft) == ("live", None)
+            assert not [query for query in store.queries if "draft" in str(query)]
+        assert {key: store.items[key] for key in kept} == kept
+        async with console() as again:
+            (row,) = (await again.client.get(PATH + "/drafts")).json()["drafts"]
+            assert row["mine"]
+
+    asyncio.run(scenario())
+
+
+def test_tests_and_runs_use_the_frozen_copy_and_show_what_got_worse(console, monkeypatch):
+    monkeypatch.setattr("management_app.services.judging.IDLE_SECONDS", 0.01)
+    store, records, asked = Cosmos.shared["configuration"], Cosmos.shared["evaluation-records"], []
+    host = SimpleNamespace(app=None)
+
+    async def names(revision):
+        """What the runtime reads for a permit that names a version."""
+        answer = await host.app.client.get(
+            f"/v2/runtime/test-revisions/{revision}",
+            headers={"Authorization": " ".join(("Bearer", runtime_token()))},
+        )
+        assert answer.status_code == 200, answer.text
+        return [agent["name"] for agent in answer.json()["agents"]]
+
+    async def runtime(request):
+        """A runtime whose judge finds every answer of the draft wrong."""
+        if request.url.path == "/v1/evaluation/judge":
+            permit = jwt.decode(
+                request.headers["X-Judge-Permit"], options={"verify_signature": False}
+            )
+            failed = permit["conversationId"] == "conversation-draft"
+            verdict = {"outcome": "fail" if failed else "pass", "score": None, "turn": 1}
+            return httpx.Response(200, json=verdict | {"reason": "Made up.", "model": "made-up"})
+        permit = jwt.decode(
+            json.loads(request.content)["permit"], options={"verify_signature": False}
+        )
+        revision = (permit.get("revision") or {}).get("id")
+        asked.append(revision)
+        kind = "draft" if revision and "Draft desk" in await names(revision) else "live"
+        return sse(
+            ("conversation", {"conversationId": f"conversation-{kind}"}),
+            ("text.completed", {"messageId": "made-up-1", "text": "made-up answer"}),
+        )
+
+    async def scored(number):
+        async with asyncio.timeout(10):
+            while not records.run(number).get("judgedAt"):  # noqa: ASYNC110 - any stored state
+                await asyncio.sleep(0.01)
+
+    async def quality(wish, number):
+        page = host.app.state.quality_runs(host.app.digest, wish)
+        shown = await page.overview(host.app.actor)
+        assert shown.target.kind == wish
+        await page.start(host.app.actor, shown.target, shown.parts.estimate.conversations)
+        await scored(number)
+        return await page.overview(host.app.actor)
+
+    async def scenario():
+        async with console(runtime=httpx.MockTransport(runtime)) as app:
+            host.app = app
+            gate = JUDGE | {"gate": True, "appliesTo": "both"}
+            await app.state.evaluation.save(app.actor, "judge", JUDGE_ID, gate, 0)
+            await app.state.evaluation.save(app.actor, "dataset", DATASET_ID, DATASET, 0)
+            await save_agent_name(app.client)
+            await quality("live", 1)
+            asked.clear()
+            assert (await quality("draft", 2)).comparison.labels == {0: "new"}
+            case = DatasetCase(DatasetRef(id=DATASET_ID, version=1), 0)
+            single = app.state.single_runs(app.digest, case)
+            await single.start(app.actor, (await single.overview(app.actor)).draft)
+            await scored(3)
+            assert len(set(asked)) == 2 and all(name.startswith("test-copy-") for name in asked)
+            body = {"mode": "text", "requestId": "chosen", "revision": {"kind": "draft"}}
+            ticket = await app.client.post("/v1/console/tickets", json=body)
+            assert ticket.status_code == 200, ticket.text
+            (copy,) = [item for key, item in store.items.items() if key.startswith("test-copy-")]
+            assert "Draft desk" in await names(copy["id"])
+            await save_agent_name(app.client, "Changed later")
+            assert "Draft desk" in await names(copy["id"])
+
+    asyncio.run(scenario())
+
+
+def test_a_waiting_audit_record_is_delivered_when_drafts_are_on_again(console, monkeypatch):
+    store, sink = Cosmos.shared["configuration"], Cosmos.shared["configuration-audit"]
+
+    def waiting():
+        receipts = [item for key, item in store.items.items() if key.startswith(COMMAND_PREFIX)]
+        return [item for item in receipts if not item.get("acknowledged")]
+
+    async def refuse(**keywords):
+        raise ConnectionError("made-up outage")
+
+    async def scenario():
+        with monkeypatch.context() as outage:
+            async with console() as on:
+                outage.setattr(sink, "create_item", refuse)
+                await save_agent_name(on.client)
+                assert len(waiting()) == 1
+        async with console({}):
+            assert len(waiting()) == 1
+        async with console(), asyncio.timeout(10):
+            while waiting():  # noqa: ASYNC110 - any stored state
+                await asyncio.sleep(0.01)
+        assert sink.documents
+
+    asyncio.run(scenario())
