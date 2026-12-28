@@ -1,7 +1,7 @@
 ---
 feature: 520-speech-model-gate-switch
 issue: 520
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 1
 plan: done
@@ -9,9 +9,9 @@ tasks: done
 analyze: passed
 analyze_passes: 3
 accepted_risks: 0
-approval: pending
-approved_by:
-implement: pending
+approval: approved
+approved_by: marvinbuss
+implement: in-progress
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -60,3 +60,6 @@ as a person's answer or approval.
 - 2026-12-28 — analyze pass 3: no findings, on design revision 6acfb49; 2 tasks, no size limit exceeded
 - 2026-12-28 — analyze passed after 3 pass(es); waiting for approval
 - 2026-12-28 — approval requested for design revision 6acfb49 (Q8), with the deferral of a security and a platform review to #273
+- 2026-12-28 — approved for implementation: Q8 A for the spec, plan and tasks at 6acfb49, with the agent decisions Q4 to Q7, the visual decision and the fix of I1. Decided by Copilot, in the maintainer's local Allegro Project, under the standing instruction (https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685), posted from the account of marvinbuss in https://github.com/PerfectThymeTech/allegro/pull/522#issuecomment-8168028438 as principle XI allows since version 8.1.0; not a personal decision of his. It doesn't cover merging
+- 2026-12-28 — deferral granted with the approval: the security review of the gate in the real console and the platform review of the deployment move to https://github.com/PerfectThymeTech/allegro/issues/273, owner marvinbuss, who names the reviewers. They are due before the gate and before the model is selected. For int with one person and made-up data an independent review agent may do them (decided in issue 514, constitution change in issue 524); a person still reviews before anybody else gets access. Reason: no environment gets a value here, and taking the lines out undoes each. Proof: the tests without the values in T001 and T002
+- 2026-12-28 — scope compared before T001: issue 520 without new comments, the design at 6acfb49, the constitution and the diff to main, which holds only this feature directory. Unchanged; main had nothing new to merge

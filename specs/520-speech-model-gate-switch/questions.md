@@ -2,7 +2,7 @@
 feature: 520-speech-model-gate-switch
 gate: analyze
 round: 2
-status: open
+status: answered
 ---
 
 # Implementation approval
@@ -33,3 +33,5 @@ The work is two tasks: [the speech model, then the gate](https://github.com/Perf
 | A | Approve: start implementation, and defer both reviews to #273 |
 | B | Request changes: describe them, or name an agent decision to overturn |
 | C | Do both reviews first, then start implementation |
+
+**Answer:** A, in [the reply of 2026-12-28](https://github.com/PerfectThymeTech/allegro/pull/522#issuecomment-8168028438), including Q4 to Q7. Decided by Copilot under the [standing instruction](https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685) and posted from the account of marvinbuss; not a personal decision of his. It doesn't cover merging. For `int` with one person and made-up data, an independent review agent may do both reviews (#514, #524). A person still reviews before anybody else gets access.
