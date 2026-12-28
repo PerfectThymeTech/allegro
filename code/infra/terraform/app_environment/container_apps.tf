@@ -135,6 +135,8 @@ module "management_app" {
     CALLER_NOTIFICATION_STORAGE = "enabled"
     } : {}, local.evaluation_enabled ? {
     CALLER_EVALUATION_STORAGE = "https://${var.app_environment.evaluation.storage_account}.blob.core.windows.net"
+    } : {}, var.app_environment.data_store.drafts_enabled ? {
+    CALLER_DRAFT_STORAGE = "enabled"
     } : {}, var.app_environment.identity.roles.approver != null ? {
     CALLER_APPROVER_ROLE = var.app_environment.identity.roles.approver
   } : {})

@@ -145,9 +145,8 @@ goes live. It is off by default.
 An approver must also have the editor role, because only editors can read drafts. The start is
 refused with `approval_needs_role` if approval is required without a role, with
 `approval_needs_drafts` while drafts are off, and with `settings_invalid` for any other value.
-Every deployed console has drafts off, so it can't require approval yet. Until drafts are on
-there, the console and the default prompts command both refuse the setting with
-`approval_needs_drafts`. The reviews in
+No deployed console can require approval yet: also with [drafts](#draft-storage) on, the console
+and the default prompts command both refuse the setting with `approval_needs_drafts`. The reviews in
 [#298](https://github.com/PerfectThymeTech/allegro/issues/298) come first, then
 [#297](https://github.com/PerfectThymeTech/allegro/issues/297) assigns the role and switches
 approval on.
@@ -175,8 +174,8 @@ is only a warning on **Releases**.
 
 The start is refused with `quality_gate_needs_evaluation` without `CALLER_EVALUATION_STORAGE`,
 with `quality_gate_needs_drafts` while drafts are off, and with `settings_invalid` for any other
-value. The default prompts command reads the same setting and refuses in the same way. Every
-deployed console has drafts off, so it can't require the result yet.
+value. The default prompts command reads the same setting and refuses in the same way. No
+deployed console can require the result yet, also with [drafts](#draft-storage) on.
 
 Before an environment requires the result, it needs test cases, and callers with at least one
 judge that blocks a release. Without them no draft can pass, so nothing could be published. The
@@ -243,6 +242,26 @@ without a retry; a failure is logged without content and the event is lost. The 
 form the ID, so sending the same event twice stores it once. A new event needs its type, values and
 text template in `management_app/models/notifications.py`. Use labels, counts and a colleague's name
 only, never prompts, notes, conversations or data about callers.
+
+## Draft Storage
+
+`CALLER_DRAFT_STORAGE` turns on [drafts](architecture.md#drafts-in-the-live-console) in the v2
+console: an editor's save stays their own draft until they publish it. `enabled` is the only valid
+value. Without the setting there is no draft, no API and no query for one, and a save goes live as
+before. The older console ignores a valid value. Any other value, even an empty one, stops the
+start with `settings_invalid`.
+
+Don't set it in any environment yet. The independent reviews in
+[#298](https://github.com/PerfectThymeTech/allegro/issues/298) must be recorded first.
+
+- **Upgrade:** without the setting, the reviewed fingerprint stays the same.
+- **Turn on:** the fingerprint of the v2 console changes, so the new settings need their own review.
+- **Turn off or roll back:** remove the setting and restore the earlier reviewed fingerprint
+  together. Stored drafts stay unused until they expire, 30 days after their last change. If the
+  setting returns before that, their owners find them again.
+
+Terraform sets it with `app_environment.data_store.drafts_enabled`, and changes nothing else. See
+[how to switch it on and off](runbooks/platform.md#drafts-of-the-console).
 
 ## Evaluation Storage
 
@@ -1036,23 +1055,24 @@ reads: nothing on the page publishes, restores or changes a revision.
 - **Compare revisions** shows the changes between any two revisions in the list, from **From** to
   **To**. **Close** returns to the selected revision.
 
-To go back to earlier values, enter them in the draft and publish a new revision. Only the
-disposable host can [load an earlier revision](#personal-drafts-in-the-disposable-host) into a
-draft for you.
+To go back to earlier values, enter them and publish a new revision. Where
+[drafts](#draft-storage) are on, you can
+[load an earlier revision](#personal-drafts-in-the-disposable-host) into your draft instead.
 
 ## Personal drafts in the disposable host
 
-Only the [synthetic Console v2 tests](../specs/129-per-user-drafts/quickstart.md)
-use this flow. Shipped editors still publish separately as described above.
-Neither selecting the v2 shell nor setting an environment variable enables it.
+The [synthetic Console v2 tests](../specs/129-per-user-drafts/quickstart.md) and a live
+v2 console with [drafts](#draft-storage) on use this flow. No environment has drafts on yet:
+everywhere else, editors publish each change directly as described above.
 
 1. In Agent Studio or Channels, choose **Save draft**. The first accepted save
    pins the live base. Later saves replace only the edited section. Sign in as
-   the same editor in the same environment to resume from either page while
-   the fixture exists. Unsaved typing does not follow you. Every editor of the
+   the same editor in the same environment to resume from either page. Unsaved typing does not follow you. Every editor of the
    environment can read your saved draft, including its prompts, but only you
    can change, discard, replace or publish it. Your sign-in name is stored with
-   the draft, shown to those editors and deleted with the draft.
+   the draft, shown to those editors and deleted with the draft. Each change of
+   the draft's content restarts its lifetime. Reading it, testing it or asking for
+   approval doesn't. After its lifetime the draft is deleted.
 2. Check the changed items. Editing a target again updates its entry; saving
    the original value removes it, not its audit history. Confirm **Discard**
    for one item or **Discard whole draft** to undo saved work without changing

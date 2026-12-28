@@ -157,11 +157,14 @@ def test_loading_starts_or_replaces_my_draft_and_only_publishing_changes_live(dr
     current = view(client, auth)
     replaced = load(client, auth, first, current, replacing=True)
     assert replaced.status_code == 200
-    # The whole revision, never a merge; the same draft, whose retention limit doesn't move.
+    # The whole revision, never a merge; the same draft, which now ends counted from the load.
     assert replaced.json()["graph"] == graph_document(first) and live(access) == second
     after = stored(access)
-    for field in ("draftId", "created", "expires"):
-        assert after[field] == draft[field]
+    assert (after["draftId"], after["created"]) == (draft["draftId"], draft["created"])
+    assert (draft["expires"], after["expires"]) == (
+        "2030-01-01T01:00:00+00:00",
+        "2030-01-01T01:10:00+00:00",
+    )
     assert set(after["stamps"].values()) == {"2030-01-01T00:10:00+00:00"}
     receipt = recorded(access, current["operation"])
     assert (receipt["draftId"], receipt["ended"]) == (draft["draftId"], False)

@@ -139,6 +139,8 @@ variable "app_environment" {
       call_audit_ttl          = number
       # Adds the notifications container, the console's access to it and its setting together.
       notifications_enabled = optional(bool, false)
+      # Adds only the console's setting. Drafts use the configuration container and its access.
+      drafts_enabled = optional(bool, false)
     })
 
     secret_store = object({

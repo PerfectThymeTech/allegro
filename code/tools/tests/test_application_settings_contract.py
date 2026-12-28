@@ -4,6 +4,8 @@ import json
 import re
 from pathlib import Path
 
+import pytest
+
 ROOT = Path(__file__).resolve().parents[3]
 CONTRACT = ROOT / "specs/004-int-environment-setup/contracts/application-settings.md"
 TERRAFORM = ROOT / "code/infra/terraform/app_environment/container_apps.tf"
@@ -20,6 +22,8 @@ SHELL_SETTINGS = {
 EVALUATION_STORAGE = "CALLER_EVALUATION_STORAGE"
 # Off in every environment until the reviews in #297. Terraform sets it only behind its switch.
 NOTIFICATION_STORAGE = "CALLER_NOTIFICATION_STORAGE"
+# Off in every environment until the reviews in #298. Terraform sets it only behind its switch.
+DRAFT_STORAGE = "CALLER_DRAFT_STORAGE"
 # Terraform sets it only for an environment that names the role.
 APPROVER_ROLE = "CALLER_APPROVER_ROLE"
 # Off in every environment until #297, so Terraform doesn't know it.
@@ -103,7 +107,7 @@ def test_management_names_match_in_the_contract_terraform_and_application() -> N
     expected = contract_names("Management")
     assert expected, "the contract table was not found"
     optional = RECORDING_STORE | SHELL_SETTINGS
-    optional |= {EVALUATION_STORAGE, NOTIFICATION_STORAGE, APPROVER_ROLE}
+    optional |= {EVALUATION_STORAGE, NOTIFICATION_STORAGE, DRAFT_STORAGE, APPROVER_ROLE}
     assert terraform_names("management_app") == expected | optional
     management = application_names(ROOT / "code/management/management_app/settings.py")
     assert management == expected | optional | {DRAFT_APPROVAL, QUALITY_GATE}
@@ -146,18 +150,27 @@ def test_the_runtime_tuning_settings_come_only_from_the_optional_tuning_object()
         assert re.search(rf'{key}\s*=\s*local\.tuning\.{key} == null \? "" :', main)
 
 
-def test_only_the_switch_sets_the_notification_storage_and_only_int_uses_it() -> None:
+@pytest.mark.parametrize(
+    ("value", "setting", "users"),
+    [
+        ("notifications_enabled", NOTIFICATION_STORAGE, {"int.tfvars.json"}),
+        ("drafts_enabled", DRAFT_STORAGE, set()),
+    ],
+)
+def test_only_the_switch_sets_a_storage_and_no_other_environment_uses_it(
+    value, setting, users
+) -> None:
     switch = re.search(
-        r"notifications_enabled \? \{\s+(\w+) = \"enabled\"\s+\} : \{\}",
+        value + r" \? \{\s+(\w+) = \"enabled\"\s+\} : \{\}",
         TERRAFORM.read_text(encoding="utf-8"),
     )
-    assert switch is not None and switch.group(1) == NOTIFICATION_STORAGE
+    assert switch is not None and switch.group(1) == setting
     files = [path for path in (ROOT / "code/infra/environments").rglob("*") if path.is_file()]
     assert files
     for path in files:
         text = path.read_text(encoding="utf-8")
-        assert NOTIFICATION_STORAGE not in text, path.name
-        assert ("notifications_enabled" in text) == (path.name == "int.tfvars.json"), path.name
+        assert setting not in text, path.name
+        assert (value in text) == (path.name in users), path.name
 
 
 def test_only_the_switch_sets_the_evaluation_storage_and_no_environment_uses_it() -> None:
@@ -171,3 +184,11 @@ def test_only_the_switch_sets_the_evaluation_storage_and_no_environment_uses_it(
         if path.name.endswith(".tfvars.json"):
             app = json.loads(path.read_text(encoding="utf-8"))["app_environment"]
             assert "enabled" not in (app.get("evaluation") or {}), path.name
+
+
+def test_the_drafts_switch_changes_one_setting_and_no_resource() -> None:
+    files = (ROOT / "code/infra/terraform").rglob("*.tf")
+    used = [
+        path.name for path in files for _ in re.findall("drafts_enabled", path.read_text("utf-8"))
+    ]
+    assert sorted(used) == ["container_apps.tf", "variables.tf"]
