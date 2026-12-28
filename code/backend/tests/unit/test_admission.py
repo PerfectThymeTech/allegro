@@ -437,7 +437,8 @@ def test_admission_never_initializes_missing_authority(admission_case):
     assert container.records == {} and all(call[0] == "read" for call in container.calls)
 
 
-def test_admission_conflicts_are_ten_attempts_without_replacing_session(admission_case):
+@pytest.mark.parametrize("operation", ["reserve", "fence_for_cleanup", "heartbeat"])
+def test_admission_conflicts_are_ten_attempts_without_replacing_session(admission_case, operation):
     from caller_runtime.services.admission import AdmissionError
 
     service, repository, container, clock, permit, cache = admission_case
@@ -446,11 +447,24 @@ def test_admission_conflicts_are_ten_attempts_without_replacing_session(admissio
         await repository.initialize(
             now=clock.utc_now(), deadline=asyncio.get_running_loop().time() + 1
         )
+        if operation == "reserve":
+            write = service.reserve(permit(1))
+        else:
+            slot = await service.reserve(permit(1))
+            if operation == "fence_for_cleanup":
+                recovery = recovery_service(admission_case, Mock())
+                write = recovery.fence_for_cleanup(slot.session_id, slot.owner_epoch)
+            else:
+                clock.advance(1)
+                write = service.heartbeat()
+
+        before = copy.deepcopy(container.records)
+        first_call = len(container.calls)
         container.conflict_on_replace = True
         with pytest.raises(AdmissionError, match="authority_conflict"):
-            await service.reserve(permit(1))
-        assert len([call for call in container.calls if call[0] == "replace"]) == 10
-        assert container.records["browser-test-authority-v1"]["slots"] == []
+            await write
+        assert len([call for call in container.calls[first_call:] if call[0] == "replace"]) == 10
+        assert container.records == before
 
     asyncio.run(scenario())
 
