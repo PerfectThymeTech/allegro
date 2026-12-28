@@ -395,10 +395,10 @@ working agents get those (see [configuration guide](configuration-guide.md#setti
 - **Greeting.** After `ready` the Welcome agent writes the greeting text (low reasoning effort,
   at most 256 output tokens, no tools). The runtime sends it as `session.commentary.append` with
   `delegation_id: null`, in parts of at most 500 bytes. If no text arrives within 5 seconds the
-  request is cancelled and nothing is spoken late; `session.input` stays empty. If the caller
-  speaks or a delegation arrives first, the greeting is skipped. A greeting request that was
-  already sent keeps the session's one place for model requests until it ends, also when the
-  greeting is skipped or late; the caller's request then [waits for it](#waits).
+  runtime stops waiting for it and nothing is spoken late; `session.input` stays empty. If the
+  caller speaks or a delegation arrives first, the greeting is skipped. In both cases a request
+  that was already sent keeps the session's one place for model requests until it ends, and the
+  caller's request [waits for it](#waits).
 - **Delegation scope.** The speaking model only decides whether to delegate. It is told what the
   backend can do: one line per community it may delegate for (its routing description, which
   management requires, cut to 160 characters). With `CALLER_VOICE_DELEGATION_UPDATES=false`

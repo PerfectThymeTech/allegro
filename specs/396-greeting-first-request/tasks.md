@@ -20,7 +20,7 @@ spec's requirements.
 - [X] T002 [US1] Fix `L42` in `code/backend/src/caller_runtime/services/conversation.py`; rerun `code/backend/tests/contract/test_voice_endpoint.py::test_a_request_during_the_greeting_waits_for_its_place`
   Add the greeting's event to `code/backend/src/caller_runtime/adapters/foundry_text.py` and the wait before the first model request in `_execute`, for voice sessions only, as the plan describes (FR-001 to FR-004). Don't change `admission.py`, `api/voice.py` or the greeting (FR-005). Correct the docstring of `wait_for_failed_greeting`, which says that a delegation is refused.
   Check: the T001 command passes in all rows. Then the second command in quickstart.md passes with no existing assertion changed (SC-002). `uv run --locked ruff check .`, `uv run --locked ruff format --check .` and `uv run --locked mypy` pass.
-- [ ] T003 [US1] Describe the wait in `docs/conversation-endpoints.md` (greeting and waits), and in `docs/runbooks/scaling.md` and `docs/runbooks/monitoring.md` when `work_busy` still occurs (FR-001, FR-002, FR-005).
+- [X] T003 [US1] Describe the wait in `docs/conversation-endpoints.md` (greeting and waits), and in `docs/runbooks/scaling.md` and `docs/runbooks/monitoring.md` when `work_busy` still occurs (FR-001, FR-002, FR-005).
   Check: read each changed sentence against the plan; none promises that a sent request is cancelled.
 
 ## Phase 2: Verification
