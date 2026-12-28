@@ -4,9 +4,9 @@ issue: 488
 awaiting: agent
 clarify: passed
 clarify_rounds: 1
-plan: pending
-tasks: pending
-analyze: pending
+plan: done
+tasks: done
+analyze: in-progress
 analyze_passes: 0
 accepted_risks: 0
 approval: pending
@@ -49,3 +49,4 @@ as a person's answer or approval.
 - 2026-12-28 — clarify round 1: 2 answered, 0 deferred. Q1: agent review before int, another person's review before other people or real callers. Q2: A. Decided by Copilot, in the maintainer's local Allegro Project, under the standing instruction (https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685), posted from the account of marvinbuss (https://github.com/PerfectThymeTech/allegro/pull/489#issuecomment-8155890972). Not a personal decision of his
 - 2026-12-28 — agent decision Q3 (clarify): the agent's review comes before the first of the two values — the storage value already grants access and can't be taken back
 - 2026-12-28 — clarify passed after 1 round(s); fresh scan found no remaining questions
+- 2026-12-28 — plan and two tasks written; the design was tried on a copy with mocked providers first (research.md, R1)
