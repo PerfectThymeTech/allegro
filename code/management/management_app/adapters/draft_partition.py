@@ -1,7 +1,7 @@
 """Personal drafts in the container and partition of the live version.
 
 Publishing changes the draft and the live version in one transaction, which works only within one
-partition. Every query stays in it, has a limit and gives up in time; nothing here logs.
+partition. Every query stays in it, has a limit and gives up in time.
 """
 
 import asyncio
@@ -25,6 +25,7 @@ from management_app.adapters.configuration_repository import (
     PendingEntry,
     committed_metadata,
 )
+from management_app.observability import draft_alert
 
 STORE_SECONDS = 5
 OVERLAP_SECONDS = 1
@@ -55,6 +56,10 @@ URGENT_QUERY = (
     " ORDER BY c.receipt.audit_deadline"
 )
 OWNER_WAITING_QUERY = WAITING_QUERY.replace(" ORDER BY", " AND c.owner = @owner ORDER BY")
+
+
+class _DraftQueryUnavailable(RuntimeError):
+    pass
 
 
 def _own_fields(document: Document) -> Document:
@@ -158,7 +163,7 @@ class DraftPartition(DraftStore):
                     )
                 ]
         except AzureError:
-            raise RuntimeError("draft_store_unavailable") from None
+            raise _DraftQueryUnavailable("draft_store_unavailable") from None
 
     async def draft_rows(self, group: str) -> list[Document]:
         now = datetime.fromtimestamp(self.clock(), UTC).isoformat()
@@ -247,16 +252,22 @@ class DraftPartition(DraftStore):
     async def pending_snapshot(
         self, limit: int = PENDING_CAPACITY, *, urgent_window: tuple[int, int] | None = None
     ) -> list[PendingEntry]:
+        # The ID scan (including wraparound) and urgency lookup each get five seconds;
+        # together they fit in the recovery pass's 12-second overhead.
         async with asyncio.timeout(STORE_SECONDS):
             entries, more = await self._waiting(limit, None)
-            if more and urgent_window is not None:
-                start, end = urgent_window
-                # Whole UTC second prefixes match with or without fractional seconds or a suffix.
-                values: dict[str, object] = {
-                    key: datetime.fromtimestamp(bound, UTC).isoformat(timespec="seconds")[:19]
-                    for key, bound in (("start", start), ("end", end))
-                }
+        if more and urgent_window is not None:
+            start, end = urgent_window
+            # Whole UTC second prefixes match with or without fractional seconds or a suffix.
+            values: dict[str, object] = {
+                key: datetime.fromtimestamp(bound, UTC).isoformat(timespec="seconds")[:19]
+                for key, bound in (("start", start), ("end", end))
+            }
+            try:
                 rows = await self._query(URGENT_QUERY, limit, values)
+            except _DraftQueryUnavailable, TimeoutError:
+                draft_alert("priority_unavailable")
+            else:
                 urgent = {
                     entry.operation: entry
                     for entry in self._pending_entries(rows)

@@ -204,9 +204,9 @@ content into a ticket or a log. If you do nothing, the draft is deleted 30 days 
 
 ## Personal draft recovery
 
-For the live console, see [Drafts in the live console](#drafts-in-the-live-console). This procedure applies
-only to the [synthetic host](../configuration-guide.md#personal-drafts-in-the-disposable-host). Bounded
-attribution recovery ([FR-009](../../specs/129-per-user-drafts/plan.md#fr-009-synthetic-attribution-recovery))
+For live operation, see [Drafts in the live console](#drafts-in-the-live-console). The table below includes
+signals from both hosts. In the [synthetic host](../configuration-guide.md#personal-drafts-in-the-disposable-host),
+bounded attribution recovery ([FR-009](../../specs/129-per-user-drafts/plan.md#fr-009-synthetic-attribution-recovery))
 runs only in the in-process draft fixtures under `code/management/tests/`: their
 recovery task attempts pending receipts at startup, every 300 seconds and once
 more at teardown. The browser host never starts it. The synthetic store deletes
@@ -225,6 +225,7 @@ investigates `draft.audit` events using fixed reason and correlation IDs.
 | `overrun` | The recovery task emits this once a fixture starts it. A pass was cut at its 60-second budget, or it crossed a scheduled pass, which is then skipped. Check the audit sink and the pending index for stalls. The next pass resumes on schedule; do not shorten attempt timeouts or raise the budget. |
 | `at_risk` | The recovery task emits this once a fixture starts it. The count is the number of pending receipts within 720 seconds of their deadline. Restore the audit sink before the deadline: once the store deletes a receipt, no delivery can be proved. Do not extend the deadline. |
 | `unavailable` | The recovery task emits this once a fixture starts it. A pass could not read the pending index, so it attempted nothing. Restore the partition; the next pass retries. |
+| `priority_unavailable` | In the live console, the lookup for receipts nearing expiry failed or timed out. The pass still attempts the receipts it found by ID. Check the configuration container before the pending receipts expire. |
 | `teardown_clean` | The recovery task emits this once a fixture starts it. Teardown found no pending receipts before disposing of the synthetic data. No action. |
 | `teardown_pending` | The recovery task emits this once a fixture starts it. The count is the number of receipts still pending at teardown. The test fails unless it deliberately leaves receipts pending. Investigate as for `backlog`; the synthetic data is still disposed of. |
 | `teardown_unknown` | The recovery task emits this once a fixture starts it. Teardown could not stop the schedule, its final pass could not read the pending index, or it could not count pending receipts in time. A readable count never replaces an unread final snapshot. The test always fails and the synthetic data is still disposed of. Investigate the stalled dependency. |

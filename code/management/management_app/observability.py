@@ -249,13 +249,21 @@ def sanitize_correlation_id(value: str | None) -> str:
 
 DRAFT_REQUEST_REASONS = frozenset({"pending", "backlog", "conflict", "denied", "overload"})
 DRAFT_PASS_REASONS = frozenset(
-    {"overrun", "at_risk", "unavailable", "teardown_clean", "teardown_pending", "teardown_unknown"}
+    {
+        "overrun",
+        "at_risk",
+        "unavailable",
+        "priority_unavailable",
+        "teardown_clean",
+        "teardown_pending",
+        "teardown_unknown",
+    }
 )
 DRAFT_COUNT_LIMIT = 24
 
 
 def draft_alert(reason: str, correlation: str | None = None, *, count: int | None = None) -> None:
-    """Report synthetic audit outcomes without request fields, target IDs or exception data.
+    """Report draft audit outcomes without request fields, target IDs or exception data.
 
     Per-receipt reasons keep a random correlation ID. Pass and teardown reasons carry none and
     may carry only a count from 0 to 24; `teardown_clean` is the one success event.

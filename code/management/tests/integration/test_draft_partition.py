@@ -56,6 +56,7 @@ from tests.contract.test_drafts import draft_access, draft_api, publish
 from tests.integration.test_draft_recovery import (
     acknowledged,
     fill,
+    reasons,
     recovery_host,
     recovery_store,
 )
@@ -255,20 +256,42 @@ def test_a_damaged_receipt_does_not_hold_up_those_behind_the_first_pass(recovery
     asyncio.run(scenario())
 
 
+async def elapse_query(env, seconds):
+    loop = asyncio.get_running_loop()
+    done = loop.create_future()
+    loop.call_later(seconds, done.set_result, None)
+    env.advance(seconds)
+    await asyncio.shield(done)
+
+
 @pytest.mark.parametrize("recovery_store", ["container"], indirect=True)
-def test_recovery_reaches_the_earliest_deadline_beyond_the_first_id_page(recovery_host):
+def test_recovery_reaches_the_earliest_deadline_beyond_the_first_id_page(
+    recovery_host, monkeypatch
+):
     recovery, repo, env, scopes, _ = recovery_host
+    partition = repo.writer.container
+    original = partition.query_items
+
+    async def delayed(**kwargs):
+        if kwargs["query"] in {WAITING_QUERY, draft_partition.URGENT_QUERY}:
+            await elapse_query(env, 3)
+        async for row in original(**kwargs):
+            yield row
 
     async def scenario():
         view = await repo.load(scopes[0])
         first = f"{env.now.date()}-{'f' * 32}"
         receipt = await repo.commit(view, edit(view), first, "draft.save")
-        env.advance(repo.audit_seconds - 60)
+        env.advance(repo.audit_seconds - 12)
         later = await fill(repo, scopes, env, PENDING_CAPACITY)
         assert all(operation < first for operation in later)
 
-        result = await recovery.run_pass()
+        with monkeypatch.context() as patch:
+            patch.setattr(asyncio.get_running_loop(), "time", env.clock)
+            patch.setattr(partition, "query_items", delayed)
+            result = await recovery.run_pass()
         assert result.outcomes == ("delivered",) * PENDING_CAPACITY
+        assert env.now < receipt.audit_deadline
         assert acknowledged(repo, first)
         assert sum(acknowledged(repo, operation) for operation in later) == PENDING_CAPACITY - 1
 
@@ -276,6 +299,42 @@ def test_recovery_reaches_the_earliest_deadline_beyond_the_first_id_page(recover
         assert env.now > receipt.audit_deadline
         assert (await recovery.run_pass()).outcomes == ("delivered",)
         assert all(acknowledged(repo, operation) for operation in later)
+
+    asyncio.run(scenario())
+
+
+@pytest.mark.parametrize("recovery_store", ["container"], indirect=True)
+@pytest.mark.parametrize("fault", ["failed", "timed_out"])
+def test_urgent_lookup_failure_reports_degraded_recovery_without_losing_id_rows(
+    recovery_host, monkeypatch, caplog, fault
+):
+    recovery, repo, env, scopes, _ = recovery_host
+    partition = repo.writer.container
+    original = partition.query_items
+
+    async def faulty(**kwargs):
+        if kwargs["query"] == draft_partition.URGENT_QUERY:
+            if fault == "failed":
+                raise ServiceResponseError(PROMPT)
+            await elapse_query(env, 6)
+        async for row in original(**kwargs):
+            yield row
+
+    async def scenario():
+        waiting = sorted(await fill(repo, scopes, env, PENDING_CAPACITY + 1))
+        with monkeypatch.context() as patch:
+            patch.setattr(asyncio.get_running_loop(), "time", env.clock)
+            patch.setattr(partition, "query_items", faulty)
+            result = await recovery.run_pass()
+        assert result.outcomes == ("delivered",) * PENDING_CAPACITY
+        assert not result.unavailable and not result.overrun
+        assert all(acknowledged(repo, operation) for operation in waiting[:-1])
+        assert not acknowledged(repo, waiting[-1])
+        assert reasons(caplog) == ["priority_unavailable"]
+        assert PROMPT not in caplog.text
+
+        assert (await recovery.run_pass()).outcomes == ("delivered",)
+        assert acknowledged(repo, waiting[-1])
 
     asyncio.run(scenario())
 
