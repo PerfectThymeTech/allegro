@@ -715,6 +715,7 @@ on.
 | The content changes between check and start | Management verifies the stored hash, and the runtime compares id and fingerprint with the permit. A difference ends the start; the live revision never takes its place. |
 | The copy of a run is used outside its run or stays after it | Test Lab refuses its ID. The run deletes it when it ends and tries again if that fails. It expires after 24 hours, and a run stops before that. |
 | Somebody else reads a run on a draft | The run, its answers, results and conversations, its cancel and the list are checked in one place: only the editor who started it gets them. Everyone else gets the same answer as for a run that doesn't exist. |
+| Somebody else starts or reads a run with a single case | Only editors can start one, only on their own draft or the live version, and only its starter reads or cancels it, also on the live version. The browser sends the case and the kind of version, never the ID of a draft. It is stored like every other run, without an expiry yet, and its messages and reasons are in no log or audit record. |
 | A draft calls a real service that isn't allowed live | A tool must be allowed by the tested and the live revision, and not be blocked. |
 | A test leaves no trace | The audit record names the person, the copy or revision, the time and the result, and is written first. Without it nothing is stored or signed. |
 
