@@ -11,7 +11,7 @@ analyze_passes: 4
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: in-progress
+implement: done
 converge: pending
 converge_passes: 1
 converge_gap_passes: 0
@@ -75,3 +75,5 @@ as a person's answer or approval.
 - 2026-12-28 — analyze pass 4: no finding. Change 3 covers FR-001 and FR-004 through T005, scenario 3 of the spec keeps its words, and the documents under docs already say that an attempt that was never sent settles at once
 - 2026-12-28 — approved for implementation: https://github.com/PerfectThymeTech/allegro/pull/472#issuecomment-8136638364 approves this change to the design and gives its content. Decided by Copilot under the standing instruction https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685, by the local Allegro Project, posted from the account of marvinbuss, not a personal decision of his. No merge
 - 2026-12-28 — reproduction {"requirement":"specs/006-modality-aware-agents/contracts/voice-live.md#L42","test":"code/backend/tests/contract/test_voice_endpoint.py::test_a_request_during_the_greeting_waits_for_its_place","revision":"snapshot:1be2265e464c7295f8b5c3a2a1c076dc0bada41a647cedbf7e563a25ec6e94c1","expected":"A voice request that arrives while the greeting's request still runs waits for it within its own 30-second budget and is then answered.","actual":"With the greeting skipped between the write and the confirmation of its attempt, the caller hears the failure line instead of an answer in all five fixture variants; the unit test of begin_attempt gets work_busy for the next attempt.","result":"fail"}
+- 2026-12-28 — regression {"requirement":"specs/006-modality-aware-agents/contracts/voice-live.md#L42","test":"code/backend/tests/contract/test_voice_endpoint.py::test_a_request_during_the_greeting_waits_for_its_place","revision":"snapshot:dfe3b3a3abc4dba42e682e8be9d4f0b7e1b331aaef1deabbe3a7dd598fccaf4d","expected":"A voice request that arrives while the greeting's request still runs waits for it within its own 30-second budget and is then answered.","actual":"A voice request that arrives while the greeting's request still runs waits for it within its own 30-second budget and is then answered.","result":"pass"}
+- 2026-12-28 — T005 done: both new tests failed before the fix and pass with it; 467 tests in the two named files, ruff, mypy and ci.py check passed. A probe that wasn't kept: the caller speaks while the attempt is recorded and then hangs up; cleanup ends complete with the observer passed in composition.py, and pending without it and before the fix. The two tests don't cover that line

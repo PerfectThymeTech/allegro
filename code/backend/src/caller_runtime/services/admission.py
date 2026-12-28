@@ -13,6 +13,7 @@ import asyncio
 import math
 import time
 from collections.abc import Awaitable, Callable
+from contextlib import suppress
 from datetime import UTC, datetime, timedelta
 from typing import Final, Protocol, Self, TypeVar
 from uuid import uuid4
@@ -103,6 +104,7 @@ class TestAdmissionService:
         monotonic: Callable[[], float] = time.monotonic,
         max_clock_skew_seconds: float,
         cleanup_verifier: CleanupReceiptVerifier | None = None,
+        settlement_observer: SettlementObserver | None = None,
     ) -> None:
         if (
             repository is None
@@ -126,6 +128,7 @@ class TestAdmissionService:
         self._startup: dict[str, datetime] = {}
         self._pins: dict[str, RevisionSnapshot] = {}
         self._cleanup_verifier = cleanup_verifier
+        self._settlement_observer = settlement_observer
         self._dispatched: dict[tuple[str, ResourceKind], str] = {}
         self._writes = 0
         self._media: tuple[AuthoritySnapshot, float, int] | None = None
@@ -482,6 +485,11 @@ class TestAdmissionService:
         generation: int,
         work: WorkBudget | None = None,
     ) -> AttemptIntent:
+        """Record an attempt before it is dispatched.
+
+        If the caller is cancelled once the attempt may be stored, nobody else knows it. It is
+        then confirmed within its deadline and settled as unsent before the cancellation goes on.
+        """
         if session_id not in self._locks or session_id not in self._startup:
             raise AdmissionError("stale_owner")
         boundary = work.work_deadline_utc if work is not None else self._startup[session_id]
@@ -492,8 +500,10 @@ class TestAdmissionService:
             else "admission_deadline_exceeded",
         )
         attempt_id, provenance = "attempt-" + uuid4().hex, "source-" + uuid4().hex
+        writing = False
 
         def mutate(slot: TestSlot, now: datetime) -> TestSlot:
+            nonlocal writing
             self._business(slot, now, work)
             if slot.generation != generation:
                 raise AdmissionError("stale_generation")
@@ -522,6 +532,7 @@ class TestAdmissionService:
                 update={"attempted": intent.number, "attempt": intent}
             )
             first = min(p.attempted for p in resources.values() if p.attempted > p.settled)
+            writing = True
             return slot.model_copy(
                 update={
                     "resources": resources,
@@ -534,7 +545,19 @@ class TestAdmissionService:
             )
 
         async with self._locks[session_id]:
-            result = await self._change(session_id, owner_epoch, deadline, mutate)
+            recording = asyncio.create_task(self._change(session_id, owner_epoch, deadline, mutate))
+            try:
+                await asyncio.wait({recording})
+            except asyncio.CancelledError:
+                # Only a closure receipt or the release of the session settles a Live attempt.
+                if not writing or kind == "live":
+                    recording.cancel()
+                withdrawal = asyncio.create_task(self._withdraw(recording, kind, attempt_id))
+                while not withdrawal.done():
+                    with suppress(asyncio.CancelledError):
+                        await asyncio.wait({withdrawal})
+                raise
+            result = recording.result()
             terminal = self._terminal.get(session_id)
             if terminal is None or terminal.is_set():
                 raise AdmissionError("terminal")
@@ -542,6 +565,24 @@ class TestAdmissionService:
             if intent is None or intent.attempt_id != attempt_id:
                 raise AdmissionError("authority_unavailable")
             return intent
+
+    async def _withdraw(
+        self, recording: asyncio.Task[TestSlot], kind: ResourceKind, attempt_id: str
+    ) -> None:
+        """Settle an attempt whose caller was cancelled; the caller holds the session's lock.
+
+        An attempt that can't be confirmed or settled in time stays recorded.
+        """
+        try:
+            intent = (await recording).resources[kind].attempt
+            if kind == "live" or intent is None or intent.attempt_id != attempt_id:
+                return
+            settlement_ref = f"{kind}-unsent-{uuid4().hex}"
+            if self._settlement_observer is not None:
+                self._settlement_observer.record(intent, settlement_ref)
+            await self._settle(intent, settlement_ref, None, self._deadline())
+        except Exception:
+            pass
 
     @staticmethod
     def _restart_idle(slot: TestSlot, now: datetime) -> TestSlot:
@@ -795,6 +836,17 @@ class TestAdmissionService:
         if intent.session_id not in self._locks:
             raise AdmissionError("stale_owner")
         deadline = self._deadline()
+        async with self._locks[intent.session_id]:
+            return await self._settle(intent, settlement_ref, closure, deadline)
+
+    async def _settle(
+        self,
+        intent: AttemptIntent,
+        settlement_ref: str,
+        closure: ClosureReceipt | None,
+        deadline: float,
+    ) -> TestSlot:
+        """Store a settlement; the caller holds the session's lock."""
 
         def mutate(slot: TestSlot, now: datetime) -> TestSlot:
             progress = slot.resources[intent.kind]
@@ -833,8 +885,7 @@ class TestAdmissionService:
                 }
             )
 
-        async with self._locks[intent.session_id]:
-            return await self._change(intent.session_id, intent.owner_epoch, deadline, mutate)
+        return await self._change(intent.session_id, intent.owner_epoch, deadline, mutate)
 
     def _cleanup_matches(self, slot: TestSlot, evidence: CleanupEvidence, now: datetime) -> bool:
         return (
