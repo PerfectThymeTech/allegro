@@ -403,6 +403,28 @@ def test_tests_and_runs_use_the_frozen_copy_and_show_what_got_worse(console, mon
     asyncio.run(scenario())
 
 
+def test_a_tester_uses_the_pages_without_getting_a_draft(console):
+    async def scenario():
+        async with console() as app:
+            await save_agent_name(app.client)
+            sessions = app.state.management_identity.sessions
+            tenant, expires = app.state.management_identity.policy.tenant_id, int(time.time()) + 300
+            ticket = sessions.issue(Principal(str(uuid4()), tenant, expires, (TESTER,)))
+            tester = Actor(str(uuid4()), "Ben", editor=False, tester=True)
+            app.client.headers.update(
+                {"Cookie": f"{COOKIE}={ticket.cookie}", "X-CSRF-Token": ticket.csrf}
+            )
+            pages = (await app.client.get("/auth/session?page=overview")).json()["pages"]
+            assert {"overview", "quality", "callers"} <= set(pages)
+            page = app.state.quality_runs(sessions.digest(ticket.cookie))
+            shown = await page.overview(tester)
+            assert (shown.target.kind, shown.draft) == ("live", None)
+            for path in ("", "/drafts", "/review"):
+                assert (await app.client.get(PATH + path)).status_code == 403
+
+    asyncio.run(scenario())
+
+
 def test_a_waiting_audit_record_is_delivered_when_drafts_are_on_again(console, monkeypatch):
     store, sink = Cosmos.shared["configuration"], Cosmos.shared["configuration-audit"]
 

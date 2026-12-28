@@ -11,7 +11,7 @@ analyze_passes: 6
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: in-progress
+implement: done
 converge: in-progress
 converge_passes: 1
 converge_gap_passes: 1
@@ -111,3 +111,5 @@ as a person's answer or approval.
 - 2026-12-28 — T006 evidence: the new check in test_live_drafts.py failed first, because the review had no quality part, and passes after the fix; with test_quality_gate.py and test_live_composition.py 117 tests pass; mypy and ruff have no issues; ci.py check passes with exit 0 on the working tree with T006 to T009, before the last cut of the T009 test, for which ruff ran again
 - 2026-12-28 — T007 evidence: the three documents corrected; the search for other wording that limits drafts to the disposable host finds none; ci.py check passes with exit 0
 - 2026-12-28 — T008 evidence: test_the_default_prompts_command_publishes_once_and_keeps_a_draft passes, and all 35 tests of its file
+- 2026-12-28 — T009 evidence: test_a_tester_uses_the_pages_without_getting_a_draft passes, and all 15 tests of its file. Test Lab and single cases need the editor role with and without drafts, so the test covers Quality, the page list and the refused draft requests
+- 2026-12-28 — implementation complete again: T006 to T009. Compared with the issue, the approved spec and plan and the full diff: nothing new
