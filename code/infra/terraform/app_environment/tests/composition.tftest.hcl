@@ -427,6 +427,7 @@ run "a_named_approver_role_reaches_only_the_console" {
     condition = (
       module.management_app.settings["CALLER_APPROVER_ROLE"] == "Configuration.Approver" &&
       !contains(keys(module.management_app.settings), "CALLER_DRAFT_APPROVAL") &&
+      !contains(keys(module.management_app.settings), "CALLER_QUALITY_GATE") &&
       !contains(keys(module.runtime_app.settings), "CALLER_APPROVER_ROLE")
     )
     error_message = "The role must add its name, and only to the console."

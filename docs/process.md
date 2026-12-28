@@ -259,7 +259,7 @@ fixed, resolve the thread instead and rerun `SDD gates`.
 | Reply | Meaning |
 | --- | --- |
 | `triage: apply` | Make the recommended change, or check the fix that you pushed |
-| `triage: reject <reason>` | Don't change anything. This is final. Resolve the thread before you reply, and it's done without a triage round |
+| `triage: reject <reason>` | Don't change anything. This is final. Resolve the thread before you reply, and it's done without a triage round. A fix that triage already pushed stays until you revert it or ask for that with `triage: <instructions>` |
 | `triage: <instructions>` | Do this instead |
 | `triage: explain <question>` | Not a decision: triage answers in the thread, and it stays open |
 
@@ -376,7 +376,8 @@ A thread also counts as handled when its own reviewer or a person with write
 access resolved it, with one exception: a `triage: apply` or
 `triage: <instructions>` in it still blocks until triage has carried it out.
 Copilot closing its own valid finding as "won't fix" doesn't count, because
-accepting a risk is a person's decision.
+accepting a risk is a person's decision. A person's `triage: reject` settles a
+resolved thread, whoever resolved it.
 
 The newest `triage:` reply counts. Triage's answer links the decision that it
 carried out, for example:

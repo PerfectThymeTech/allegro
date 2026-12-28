@@ -200,6 +200,9 @@ def test_the_rate_of_a_judge_and_the_verdict_of_a_run(judges, talks, options, ve
 def test_how_many_cases_and_callers_passed(talks, cases, called, of_cases):
     found = summary(["gate"], talks, cases=cases, case_judges=["gate"])
     assert (found.called, found.cases) == (called, of_cases)
+    # The callers don't count for the dataset, but for all conversations.
+    assert found.datasets == {(DATASET["id"], 1): of_cases}
+    assert found.share == (called[0] + of_cases[0], called[1] + of_cases[1])
 
 
 def test_a_judge_that_cannot_be_read_gives_no_verdict(monkeypatch):

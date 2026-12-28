@@ -567,3 +567,33 @@ def test_changes_on_the_page_ask_for_a_new_check(card):
     assert check in asyncio.run(drain(card.state.open(MINE["id"])))
     assert check in asyncio.run(drain(card.state.refresh()))
     assert check in card.discard(ALPHA["key"])
+
+
+QUALITY_FAILED = {"state": "failed", "passed": 178, "total": 180}
+
+
+def test_a_result_that_is_not_required_is_only_a_warning(card):
+    card.start(quality=QUALITY_FAILED | {"required": False})
+    assert card.card.quality["label"] == "Failed"
+    assert card.card.quality["share"] == "178 of 180 conversations"
+    assert card.card.warnings == ["The draft fails the gate."]
+    assert card.card.reason == ""
+
+
+def test_a_required_result_is_the_reason_after_the_approval(card):
+    card.start(quality=QUALITY_FAILED | {"required": True})
+    assert card.card.reason == "The draft fails the gate." and card.card.warnings == []
+    card.start(
+        quality=QUALITY_FAILED | {"required": True}, approval={"state": "none", "required": True}
+    )
+    assert card.card.reason == "An approval is needed first."
+    card.start(quality={"state": "passed", "passed": 180, "total": 180, "required": True})
+    assert card.card.reason == "" and card.card.quality["label"] == "Passed"
+
+
+def test_a_failed_check_leaves_no_number_and_no_result(card):
+    card.start(quality=QUALITY_FAILED | {"required": True})
+    assert card.card.revision == "R4"
+    card.answers[CHECK] = 503
+    card.check()
+    assert card.card.revision == "" and card.card.quality["state"] == ""

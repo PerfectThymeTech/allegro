@@ -74,6 +74,12 @@ DRAFT_RUN: Final = (
     f"{_QUALITY_RUN}AND IS_DEFINED(c.draft) AND c.startedBy = @reader ORDER BY c.number DESC"
 )
 REVISION_RUN: Final = f"{_QUALITY_RUN}AND c.revisionId = @revision ORDER BY c.number DESC"
+# The newest one with a result for this dataset. A run on a draft exists only for its starter.
+DATASET_RUN: Final = (
+    _QUALITY_RUN + "AND c.state = 'finished' "
+    "AND EXISTS(SELECT VALUE d FROM d IN c.datasets WHERE d.id = @dataset) "
+    "AND (NOT IS_DEFINED(c.draft) OR c.startedBy = @reader) ORDER BY c.number DESC"
+)
 # Only one of these is open at a time.
 OPEN_LONG_RUNS: Final = (
     "SELECT VALUE c.number FROM c WHERE c.recordType = 'evaluation-run-v1' "
@@ -321,6 +327,11 @@ class EvaluationRunStore:
     async def revision_run(self, revision: str) -> Run | None:
         """The newest Quality run on this published version."""
         return next(iter(await self._stored_runs(REVISION_RUN, revision=revision)), None)
+
+    async def dataset_run(self, dataset: str, *, reader: str) -> Run | None:
+        """The newest finished Quality run of a dataset that this person may read."""
+        found = await self._stored_runs(DATASET_RUN, dataset=dataset, reader=reader)
+        return next(iter(found), None)
 
     async def _stored_runs(self, query: str, **parameters: str) -> list[Run]:
         found = [await self.run(number) for number in await self._numbers(query, **parameters)]

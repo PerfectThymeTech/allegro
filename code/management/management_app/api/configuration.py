@@ -32,6 +32,7 @@ from management_app.observability import sanitize_correlation_id
 from management_app.services.audit import AuditRecord
 from management_app.services.configuration_validation import SNAPSHOT_LIMIT, encoded
 from management_app.services.graph_view import unreachable
+from management_app.services.issue_wording import QUALITY
 from management_app.services.notifications import Sender, send_published
 from management_app.services.secret_detection import Issue
 
@@ -98,6 +99,7 @@ def problem(status: int, correlation: str, issues: list[Issue] | None = None) ->
         "platform_rules_unconfirmed",
         "community_description_required",
         "approval_required",
+        *QUALITY,
     }
     code = next((item["code"] for item in safe if item["code"] in allowed), ERROR_CODES[status])
     return problem_response(status, correlation, code, safe)

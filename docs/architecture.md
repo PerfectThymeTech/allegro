@@ -278,6 +278,32 @@ The module is off by default. Its
 the privacy and security reviews in [#273](https://github.com/PerfectThymeTech/allegro/issues/273)
 are recorded.
 
+### Quality result before publishing
+
+What the [Quality page](management-frontend.md#quality) says about a draft or a version is also shown
+where people publish. All places ask `services/quality_result.py`, and only `services/run_summary.py`
+decides what passed.
+
+```mermaid
+flowchart LR
+    RS[run_summary<br/>what passed] --> R[quality_result<br/>one reader]
+    ST[(evaluation-runs)] --> R
+    R --> Q[Quality page]
+    R --> RV[Releases<br/>Ready to publish?]
+    R --> OV[Overview, Datasets]
+    R --> N[Notification to<br/>who started the run]
+    E[Editor] -->|publish| D[Draft service<br/>loads the draft]
+    D -->|this content?| R
+    D -->|content and answer| C{Repository:<br/>gate required?}
+    O[Publish without<br/>a draft] --> C
+    C -->|no, or passed| L[(Live version)]
+    C -->|anything else| X[Refused with the reason,<br/>nothing published]
+```
+
+The check on publishing compares the content that is written, not what the page showed. Only the
+editor who started a run hears how it ended, and the event holds no text of a conversation. The
+[configuration guide](configuration-guide.md#quality-result-before-publishing) has the setting.
+
 ## Management Console Connection
 
 The management console is a peer of any future client: it reaches the backend only through

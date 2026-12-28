@@ -263,8 +263,20 @@ if fixture.get("synthetic_drafts") is True:
     from management_app.composition import compose_synthetic_drafts
     from management_app.security import DraftAccess
     from management_app.services.draft_recovery import SystemClock
+    from management_app.services.quality_gate import QualityGate
+    from management_app.services.quality_result import QualityResult
     from management_app.services.release_approval import ApprovalPolicy
     from tests.unit.test_configuration_bootstrap_audit import AuditContainerDouble
+
+    class MadeUpGate(QualityGate):
+        """Requires that the made-up run of the Quality page passed."""
+
+        def __init__(self):
+            super().__init__(lambda: None, required=True)
+
+        async def result(self, _draft):
+            seen = await api.state.quality_runs("").overview(SOMEONE)
+            return QualityResult(seen.latest, seen.outdated)
 
     binding = SyntheticBinding(fixture_namespace.hex)
 
@@ -297,8 +309,12 @@ if fixture.get("synthetic_drafts") is True:
     approval = ApprovalPolicy(required=fixture.get("approval") is True, role=approver_role)
     if approval.required:
         notifications = Notifications(NotificationStore(notification_storage), Log())
+    quality = MadeUpGate() if fixture.get("quality") is True else None
     repository = GuardedConfigurationRepository(
-        partition, validator, approval_required=approval.required
+        partition,
+        validator,
+        approval_required=approval.required,
+        quality_required=quality is not None,
     )
     # The browser host never starts recovery; the system clock only satisfies the builder.
     synthetic = compose_synthetic_drafts(
@@ -309,6 +325,7 @@ if fixture.get("synthetic_drafts") is True:
         SystemClock(),
         notifications=notifications,
         approval=approval,
+        quality=quality,
     )
     guard, copies = synthetic.guard, synthetic.copies
 else:
@@ -755,7 +772,17 @@ async def fixture_runs(step: str):
 class MadeUpQuality(MadeUpRuns):
     """Runs on an editor's draft; a tester sees the same result as one of the live version."""
 
-    changed = failing = False
+    changed = failing = passing = False
+
+    def results(self, run):
+        found = super().results(run)
+        if self.passing:
+            good = {"outcome": "pass", "reason": "The date is right."}
+            found = [
+                result.model_copy(update=good) if result.outcome == "fail" else result
+                for result in found
+            ]
+        return found
 
     async def overview(self, actor, _known=None):
         if self.failing:
@@ -791,6 +818,8 @@ async def fixture_quality(step: str):
         runs.changed = True
     elif step in {"fail", "work"}:
         runs.failing = step == "fail"
+    elif step == "pass":
+        runs.passing = True
     else:
         raise HTTPException(400, "unknown_fixture_quality")
     return {"step": step}

@@ -11,6 +11,7 @@ from management_app.models.evaluation import EvaluationRefused
 from management_app.models.evaluation_runs import COPY_ID, RUN_ITEMS
 from management_app.reflex_security import DraftEventGuard
 from management_app.services.evaluation import Actor
+from management_app.services.quality_result import QualityResult
 from management_app.services.quality_runs import QualityOverview, QualityRuns, Target
 from management_app.services.run_summary import RunSummary
 from management_app.state import evaluation_page
@@ -59,8 +60,19 @@ def _name(draft: bool, number: int) -> str:
     return f"{'Draft ' if draft else ''}R{number}"
 
 
+def unread_sentence(names: list[str]) -> str:
+    """Why no run can start while the current version of a dataset can't be read."""
+    if not names:
+        return ""
+    return f"Can't be read: {', '.join(names)}. Save it again or archive it, then run all."
+
+
 def target_name(target: Target) -> str:
     return _name(target.kind == "draft", target.number)
+
+
+def _result(seen: QualityOverview) -> QualityResult:
+    return QualityResult(seen.latest, seen.outdated)
 
 
 def banner_of(seen: QualityOverview) -> dict[str, str]:
@@ -69,8 +81,8 @@ def banner_of(seen: QualityOverview) -> dict[str, str]:
     none = {"state": "none", "label": "Not run", "title": f"{name} is not run"}
     if latest is None:
         return none | {"detail": "Run all to see if it passes the gate."}
-    run, summary = latest.run, latest.summary
-    if summary is None or summary.verdict is None:
+    run, summary, state = latest.run, latest.summary, _result(seen).state
+    if state in {"damaged", "going_on"} or summary is None or summary.verdict is None:
         return {
             "state": "damaged",
             "label": "Unknown",
@@ -78,11 +90,11 @@ def banner_of(seen: QualityOverview) -> dict[str, str]:
             "detail": f"Something of run {run.number} is missing or damaged. Run all again.",
         }
     label, sentence = VERDICTS[summary.verdict]
-    if summary.verdict in {"cancelled", "stopped"}:
+    if state == "none":
         return none | {"detail": STOPS.get(run.reason or "", sentence)}
-    if summary.verdict == "scoring":
+    if state == "scoring":
         return {"state": "scoring", "label": label, "title": f"{name}: {label}", "detail": sentence}
-    if seen.outdated:
+    if state == "outdated":
         before = BEFORE.get(summary.verdict, "had no verdict")
         detail = f"The draft has changed since run {run.number}, which {before}. Run all again."
         return {
@@ -93,7 +105,7 @@ def banner_of(seen: QualityOverview) -> dict[str, str]:
         }
     ends = {"passed": "passes the gate", "failed": "fails the gate"}
     title = f"{name} {ends.get(summary.verdict, 'has no verdict')}"
-    return {"state": summary.verdict, "label": label, "title": title, "detail": sentence}
+    return {"state": state, "label": label, "title": title, "detail": sentence}
 
 
 def _numbers(seen: QualityOverview) -> dict[str, str]:
@@ -104,10 +116,10 @@ def _numbers(seen: QualityOverview) -> dict[str, str]:
     summary = latest.summary
     if summary.verdict not in {"passed", "failed", "no_verdict"}:
         return {}
-    ended = len(summary.conversations) - summary.count("cancelled")
+    passed, ended = summary.share
     gates = [judge for judge in summary.judges if judge.gate and judge.counted]
     return {
-        "rate": f"{summary.count('passed') * 100 // ended}%" if ended else "–",
+        "rate": f"{passed * 100 // ended}%" if ended else "–",
         "below": f"{sum(judge.below for judge in gates)} of {len(gates)}",
         "ended": latest.run.ended_at.isoformat(),
         "beside": " · ".join(beside(summary)),
@@ -189,7 +201,9 @@ class QualityState(RunView, rx.State):
     def off(self) -> str:
         """Why the button is off."""
         seen = self._seen
-        return BUSY[seen.busy] if seen and seen.busy and seen.going_on is None else ""
+        if seen is None or seen.going_on:
+            return ""
+        return BUSY[seen.busy] if seen.busy else unread_sentence(seen.parts.unread)
 
     @rx.var
     def run_busy(self) -> bool:

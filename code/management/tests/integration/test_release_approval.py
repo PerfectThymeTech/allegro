@@ -20,6 +20,7 @@ from management_app.services.apply_default_prompts import apply_default_prompts
 from management_app.services.audit import AuditService
 from management_app.services.configuration_publication import ConfigurationRejected
 from management_app.services.notifications import Notifications
+from management_app.services.quality_gate import QualityGate
 from management_app.services.release_approval import ApprovalPolicy
 from tests.contract.test_drafts import command, draft_host, headers, publish
 from tests.contract.test_drafts import draft_access as draft_access
@@ -392,18 +393,25 @@ def test_a_request_needs_a_valid_draft_that_is_based_on_live(desk):
     assert "approval" not in desk.draft
 
 
-def refused(response):
-    return (response.status_code, response.json()["code"]) == (422, "approval_required")
+def refused(response, code="approval_required"):
+    return (response.status_code, response.json()["code"]) == (422, code)
 
 
-@pytest.mark.parametrize("required", [True, False])
-def test_every_publish_needs_the_approval_only_where_it_is_required(
-    desk, configuration_graph, validator, signing_key, required
+@pytest.mark.parametrize(
+    "conditions,code",
+    [
+        ({}, None),
+        ({"approval_required": True}, "approval_required"),
+        ({"quality_required": True}, "quality_needs_draft"),
+    ],
+)
+def test_every_publish_needs_a_draft_only_where_a_condition_is_required(
+    desk, configuration_graph, validator, signing_key, conditions, code
 ):
     writer = CosmosConfigurationRepository(
-        container=ContainerDouble(), validator=validator, approval_required=required
+        container=ContainerDouble(), validator=validator, **conditions
     )
-    # The first configuration of a new environment never needs an approval.
+    # The first configuration of a new environment never needs an approval or a result.
     assert asyncio.run(writer.initialize(configuration_graph, actor_id="fixture"))
     audit = AuditService(repository=LocalAuditRepository())
     app = FastAPI()
@@ -425,12 +433,12 @@ def test_every_publish_needs_the_approval_only_where_it_is_required(
                 json=graph,
             )
             after = asyncio.run(writer.read_active())
-            if required:
-                assert refused(response) and after == (live, etag)
+            if code:
+                assert refused(response, code) and after == (live, etag)
             else:
                 assert response.status_code == 200 and after[0]["id"] != live["id"]
     before = asyncio.run(writer.read_active())
-    if required:
+    if code:
         with pytest.raises(ConfigurationRejected, match="^configuration_rejected$"):
             asyncio.run(apply_default_prompts(writer, audit))
         assert asyncio.run(writer.read_active()) == before
@@ -465,18 +473,18 @@ def test_the_host_refuses_a_policy_that_its_publisher_does_not_enforce(
 ):
     monkeypatch.setattr(
         "management_app.adapters.configuration_repository.GuardedConfigurationRepository",
-        lambda container, validator, approval_required: GuardedConfigurationRepository(
+        lambda container, validator, **_conditions: GuardedConfigurationRepository(
             container, validator
         ),
     )
-    with pytest.raises(ValueError, match="^approval_policy_mismatch$"):
-        draft_host(
-            draft_access,
-            configuration_graph,
-            validator,
-            expect_pending=False,
-            approval=ApprovalPolicy(required=True, role=ROLE),
-        )
+    for name, policy in (
+        ("approval", ApprovalPolicy(required=True, role=ROLE)),
+        ("quality", QualityGate(runs=lambda: None, required=True)),
+    ):
+        with pytest.raises(ValueError, match=f"^{name}_policy_mismatch$"):
+            draft_host(
+                draft_access, configuration_graph, validator, expect_pending=False, **{name: policy}
+            )
 
 
 def test_each_request_and_result_is_notified_once_and_a_lost_approval_never(desk):

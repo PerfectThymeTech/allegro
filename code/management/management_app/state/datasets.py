@@ -7,6 +7,7 @@ A save starts from the version that was open. If its answer is lost, only the ve
 have created can tell whether it arrived, so the next try sends exactly the same content.
 """
 
+import asyncio
 import copy
 from collections.abc import AsyncIterator
 from typing import Any
@@ -23,6 +24,8 @@ from management_app.models.evaluation import (
     parse,
 )
 from management_app.services.evaluation import Actor, EvaluationService, FullVersion
+from management_app.services.quality_gate import READ_SECONDS
+from management_app.services.quality_result import DatasetResult, dataset_result
 from management_app.state.case_form import (
     CASE_FIELDS,
     CHANNELS,
@@ -53,6 +56,19 @@ def dataset_count() -> int | None:
 
 def _counted(number: int, noun: str) -> str:
     return f"{number} {noun}{'' if number == 1 else 's'}"
+
+
+def _last_result(found: DatasetResult | None, newest: int) -> str:
+    if found is None:
+        return "Not run"
+    where = f"on {'Draft ' if found.draft else ''}R{found.revision_number}"
+    if found.version < newest:
+        where += f", version {found.version}"
+    if found.state == "scoring":
+        return f"Scores missing {where}"
+    if found.share is None:
+        return f"Can't be read {where}"
+    return f"{found.share[0]} of {found.share[1]} passed {where}"
 
 
 class DatasetsState(CaseForm, DatasetsAudio, DatasetsCoverage, DatasetsImport, rx.State):
@@ -240,14 +256,30 @@ class DatasetsState(CaseForm, DatasetsAudio, DatasetsCoverage, DatasetsImport, r
                     if case["expectedAgent"]
                 }
                 missing = await self._read_agents(expected) or set()
-                self._show(actor, found, missing)
+                result = await self._read_result(actor, found.item.version)
+                self._show(actor, found, missing, result)
         except Exception as error:
             if not self._refused(error):
                 self.detail_error = "This dataset can't be read right now."
         finally:
             self.detail_loading = False
 
-    def _show(self, actor: Actor, found: FullVersion, missing: set[str]) -> None:
+    async def _read_result(self, actor: Actor, newest: int) -> str:
+        """The last Quality result; a failure of it never hides the dataset."""
+        runs = getattr(self._app(), "evaluation_runs", None)
+        if runs is None:
+            return ""
+        try:
+            async with asyncio.timeout(READ_SECONDS):
+                found = await dataset_result(runs, actor, self.selected)
+        except Exception:
+            found, failed = None, True
+        else:
+            failed = False
+        self._actor()
+        return "Can't be read right now" if failed else _last_result(found, newest)
+
+    def _show(self, actor: Actor, found: FullVersion, missing: set[str], result: str) -> None:
         content = self._content = found.content
         version = found.info.version
         self.older = version if version < found.item.version else 0
@@ -259,6 +291,7 @@ class DatasetsState(CaseForm, DatasetsAudio, DatasetsCoverage, DatasetsImport, r
             "source": SOURCES[content["source"]],
             "use": USES[content["intendedUse"]],
             "version": version,
+            "lastResult": result,
             "audioNote": note if audio else "",
             "cases": [
                 {key: value for key, value in case.items() if key != "clip"}

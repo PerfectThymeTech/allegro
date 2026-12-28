@@ -13,8 +13,17 @@ from management_app import security
 from management_app.page_registry import V2
 from management_app.reflex_security import ReflexEventGuard
 from management_app.services import attention
-from management_app.services.attention import REACHABILITY, VOICE, Check, Unreachable
+from management_app.services.attention import (
+    QUALITY,
+    REACHABILITY,
+    VOICE,
+    Check,
+    FailedQuality,
+    Unreachable,
+)
 from management_app.services.graph_view import unreachable
+from management_app.services.quality_result import live_result
+from management_app.state import evaluation_page
 from management_app.state.overview_traffic import keep_focus
 
 LOADING = "Loading live revision"
@@ -48,6 +57,13 @@ class Drafts(NamedTuple):
     colleagues: int = 0
     # The names of the communities that callers can't reach in the user's own draft.
     unreachable: tuple[str, ...] = ()
+    # What the Quality page says about the draft; empty without the evaluation setting.
+    quality: str = ""
+
+
+class LiveQuality(NamedTuple):
+    revision: str
+    state: str
 
 
 class DatasetAgents(NamedTuple):
@@ -152,7 +168,22 @@ async def _read_drafts(services: Any, sid: str, token: str) -> Drafts:
         check_result(body),
         others,
         tuple(names.get(f"communities:{key}") or UNNAMED for key in body["unreachable"]),
+        body.get("quality", {}).get("state", ""),
     )
+
+
+def _evaluation_host() -> Any:
+    """This app's services with the runs, or None without the evaluation setting."""
+    host = getattr(RegistrationContext.ensure_context().app.api_transformer, "state", None)
+    return host if getattr(host, "evaluation_runs", None) is not None else None
+
+
+async def _read_quality(host: Any, session: Any) -> LiveQuality:
+    actor = evaluation_page.actor_of(host, session, mutation=False)
+    async with asyncio.timeout(READ_SECONDS):
+        number, result = await live_result(host.evaluation_runs, actor)
+    evaluation_page.actor_of(host, session, mutation=False)
+    return LiveQuality(f"R{number}", result.state)
 
 
 async def _answer(read: Awaitable[Any]) -> Any:
@@ -178,6 +209,35 @@ def _reachability(found: dict[str, Any], *, drafts: bool) -> Check | None:
     return attention.checked(REACHABILITY, names)
 
 
+def _failed_quality(found: dict[str, Any], *, drafts: bool) -> Check | None:
+    """The live version and the user's own draft; None while one of the reads isn't done.
+
+    A failure that is known shows also when the other one can't be read.
+    """
+    if not {LIVE, QUALITY, *([DRAFT] if drafts else [])} <= found.keys():
+        return None
+    live, draft, published = found[QUALITY], found.get(DRAFT), found[LIVE]
+    nothing = published is not None and published.number is None
+    unread = (live.state == "damaged" if live is not None else not nothing) or (
+        drafts and (draft is None or draft.quality in {"unavailable", "damaged"})
+    )
+    failed = FailedQuality(
+        live.revision if live and live.state == "failed" else "",
+        draft.revision if draft and draft.quality == "failed" else "",
+    )
+    check = attention.checked(QUALITY, failed)
+    if not unread:
+        return check
+    return (
+        check._replace(problem=attention.FAILED) if check.item else attention.checked(QUALITY, None)
+    )
+
+
+def _checks_of(found: dict[str, Any], *, drafts: bool, quality: bool) -> dict[str, Check | None]:
+    checks = {REACHABILITY: _reachability(found, drafts=drafts)}
+    return checks | ({QUALITY: _failed_quality(found, drafts=drafts)} if quality else {})
+
+
 async def _read(page: Any, *, announce: bool) -> AsyncIterator[Any]:
     """Read both parts of the Release card at once and show each as soon as it is there.
 
@@ -195,6 +255,7 @@ async def _read(page: Any, *, announce: bool) -> AsyncIterator[Any]:
             page._pages = services.pages(*who)
             page.can_release = "releases" in page._pages
             drafts = _draft_services() if page.can_release else None
+            evaluation = _evaluation_host()
         except Exception:
             page._clear()
             page._show(LIVE, None)
@@ -204,10 +265,13 @@ async def _read(page: Any, *, announce: bool) -> AsyncIterator[Any]:
         page.has_drafts = drafts is not None
         if announce:
             page._clear(loading=True)
-            page._look(REACHABILITY, Check(), announce=True)
-        else:
-            page._look(REACHABILITY, page._checks.get(REACHABILITY, Check()), announce=False)
-    reads = {LIVE: services.live_revision(*who)}
+        for key in (QUALITY, REACHABILITY):
+            check = Check() if announce else page._checks.get(key, Check())
+            off = key == QUALITY and evaluation is None
+            page._look(key, attention.OFF if off else check, announce=announce)
+    reads: dict[str, Awaitable[Any]] = {LIVE: services.live_revision(*who)}
+    if evaluation is not None:
+        reads[QUALITY] = _read_quality(evaluation, session)
     if drafts is not None:
         reads[DRAFT] = _read_drafts(drafts, *who)
     parts = {asyncio.create_task(_answer(read)): part for part, read in reads.items()}
@@ -219,14 +283,14 @@ async def _read(page: Any, *, announce: bool) -> AsyncIterator[Any]:
             done, pending = await asyncio.wait(pending, return_when=asyncio.FIRST_COMPLETED)
             answers = {parts[task]: task.result() for task in done if task in parts}
             found |= answers
-            check = _reachability(found, drafts=drafts is not None)
+            checks = _checks_of(found, drafts=drafts is not None, quality=evaluation is not None)
             async with page:
                 if page._newest != number:
                     return
-                if check is None and limit in done:
-                    check = page._late(REACHABILITY)
+                if limit in done:
+                    checks = {key: check or page._late(key) for key, check in checks.items()}
                 losing = [RELEASE_CARD] if page._losing(answers) else []
-                if check and page._loses(REACHABILITY, check):
+                if page._loses(checks):
                     losing.append(ATTENTION_CARD)
             if losing:
                 yield rx.call_script(keep_focus(*losing))
@@ -234,9 +298,11 @@ async def _read(page: Any, *, announce: bool) -> AsyncIterator[Any]:
                 if page._newest != number:
                     return
                 for part, answer in answers.items():
-                    page._show(part, answer)
-                if check:
-                    page._look(REACHABILITY, check, announce=announce)
+                    if part != QUALITY:
+                        page._show(part, answer)
+                for key, check in checks.items():
+                    if check:
+                        page._look(key, check, announce=announce)
                 if not pending - {limit}:
                     page.announcement = page._said() if announce else ""
     finally:
@@ -349,11 +415,11 @@ class OverviewState(rx.State):
     def _late(self, key: str) -> Check:
         return self._checks.get(key, Check())._replace(problem=attention.LATE)
 
-    def _loses(self, key: str, check: Check | None) -> bool:
-        """Whether a button of Needs attention disappears with this check."""
+    def _loses(self, found: dict[str, Check | None]) -> bool:
+        """Whether a button of Needs attention disappears with these checks."""
         if self._pages is None:
             return False
-        checks = self._checks if check is None else {**self._checks, key: check}
+        checks = self._checks | {key: check for key, check in found.items() if check}
         card = attention.card(self._pages, checks)
         retry = self.attention_incomplete or bool(self.attention_error)
         kept = {item["key"] for item in card.items}
