@@ -14,9 +14,9 @@ dependency failures and latency (Constitution Principle VII).
 See [variables.tf](variables.tf). Every alert needs an owner and an https runbook link, or validation
 fails. Retention is 30 to 730 days.
 `records_enabled` defaults to false and controls only the optional conversation metadata
-drop alert. The four existing log alerts are independent. If a previous drop alert is
-managed, its address moves to a protected instance and a destructive disable plan fails.
-Stop for [state reconciliation](../../../../../docs/runbooks/conversation-records.md#roll-back-or-restore).
+drop alert, which exists together with the storage, also while the runtime doesn't record. The
+four existing log alerts are independent. An existing drop alert moves to a protected instance, and a
+plan that would delete it fails. See [roll back or restore](../../../../../docs/runbooks/conversation-records.md#roll-back-or-restore).
 
 ## Outputs
 

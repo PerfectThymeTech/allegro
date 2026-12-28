@@ -439,6 +439,7 @@ run "metadata_requires_explicit_opt_in" {
   variables {
     app_environment = merge(var.app_environment, {
       application = merge(var.app_environment.application, { records_enabled = true })
+      data_store  = merge(var.app_environment.data_store, { records_storage_enabled = true })
     })
   }
 

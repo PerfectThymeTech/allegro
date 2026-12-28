@@ -86,8 +86,8 @@ resource "azurerm_cosmosdb_sql_container" "this" {
   default_ttl           = each.value.ttl
 }
 
-# Keep destruction guards specific to metadata. An existing installation must
-# stop for review on disable, never remove retained records or their bindings.
+# Keep destruction guards specific to metadata. Recording stops with the runtime's
+# setting; a plan that would remove retained records or their bindings must fail.
 moved {
   from = azurerm_cosmosdb_sql_container.this["conversation-records"]
   to   = azurerm_cosmosdb_sql_container.records[0]
