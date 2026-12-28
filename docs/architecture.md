@@ -260,7 +260,7 @@ flowchart LR
     A --> R[Voice model]
     V -->|says the chosen words| R
     V -->|what the caller heard, as data| M[Text model, without tools<br/>chooses the next words]
-    C -->|each part with start and stop,<br/>then one ending| D[(evaluation-records)]
+    C -->|each part with start and stop,<br/>then one ending| D[(evaluation-records<br/>words and times, no sound)]
     C -->|both sides mixed, nothing stored| L[Listen in<br/>up to five editors or testers]
     D -->|last conversation| S
 ```

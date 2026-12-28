@@ -800,6 +800,34 @@ def test_reviewed_recordings_use_the_live_identity_and_separate_call_audit(monke
     asyncio.run(scenario())
 
 
+def test_a_call_asks_for_no_recording_where_storage_for_recordings_is_active(monkeypatch):
+    from tests.evaluation_double import AuditDouble, ControlDouble, RecordsDouble
+    from tests.integration.test_recording_audit import Container
+
+    Cosmos.shared = {
+        "configuration": ContainerDouble(),
+        "configuration-audit": Audit(),
+        "call-audit": Container(),
+        "evaluation-control": ControlDouble(),
+        "evaluation-records": RecordsDouble(),
+        "evaluation-audit": AuditDouble(),
+    }
+    storage = {"CALLER_RECORDING_ACCOUNT": "synthetic123", "CALLER_RECORDING_ENVIRONMENT": "int"}
+
+    async def scenario():
+        with patch("management_app.adapters.recording_store.ContainerClient"):
+            managed = await compose(settings_for(monkeypatch, EVALUATION | storage))
+        state = managed.api.state
+        assert state.recording_access is not None
+        for described in (None, "0" * 64):
+            permit = state.caller_tries._talks.permit(
+                "evaluation-1", "simulated_caller", mode="speech", described=described
+            )
+            assert "recording" not in permit.model_dump()
+
+    asyncio.run(scenario())
+
+
 def test_malformed_recording_deletes_are_private_audited_denials(monkeypatch):
     from management_app.security import Principal
     from tests.contract.test_recordings import LAB, RUN, missing, private
