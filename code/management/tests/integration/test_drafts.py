@@ -1079,6 +1079,34 @@ def test_owner_versions_survive_delete_and_only_changes_move_the_deadline(
     asyncio.run(scenario())
 
 
+def test_saving_the_same_content_keeps_the_original_deadline(draft_store, configuration_graph):
+    repo, scope, env = draft_store
+    repo.lifetime = 30 * 86400
+
+    async def scenario():
+        await repo.writer.initialize(configuration_graph, actor_id="manager")
+        empty = await repo.load(scope)
+        await repo.commit(empty, edit(empty), operation(env), "draft.save")
+        deadline = env.now + timedelta(days=30)
+        env.advance(timedelta(days=29))
+        saved = await repo.load(scope)
+        await repo.commit(saved, saved.graph, operation(env), "draft.save")
+        container = repo.writer.container
+        [stored] = [row for row in container.items.values() if row.get("kind") == "draft-v1"]
+        assert stored["expires"] == deadline.isoformat()
+        assert stored["ttl"] <= 86401
+        env.advance(timedelta(days=1, microseconds=-500000))
+        assert (await repo.load(scope)).expires == deadline
+        env.advance(0.5)
+        await container.pending_snapshot()
+        if not container.scans:
+            with pytest.raises(DraftConflict):
+                await repo.load(scope)
+        assert not (await repo.load(scope)).stamps
+
+    asyncio.run(scenario())
+
+
 def test_expired_view_invalid_document_and_duplicate_receipt(draft_store, configuration_graph):
     repo, scope, env = draft_store
 

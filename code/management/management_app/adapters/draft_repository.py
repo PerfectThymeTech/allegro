@@ -712,6 +712,11 @@ class DraftRepository:
                 )
         item: Document | None = None
         if changes:
+            expires = (
+                view.expires
+                if action == "draft.save" and graph == view.graph and view.expires is not None
+                else now + timedelta(seconds=self.lifetime)
+            )
             item = {
                 "id": identifier,
                 "organizationId": "default",
@@ -725,9 +730,9 @@ class DraftRepository:
                 "graph": graph,
                 "stamps": {c.key: c.edited_at.isoformat() for c in changes},
                 "created": created.isoformat(),
-                "expires": (now + timedelta(seconds=self.lifetime)).isoformat(),
+                "expires": expires.isoformat(),
                 # The store counts whole seconds and must not delete it before the deadline.
-                "ttl": self.lifetime + 1,
+                "ttl": int(expires.timestamp()) - int(now.timestamp()) + 1,
             }
             if approval is not None:
                 item["approval"] = approval.document()
