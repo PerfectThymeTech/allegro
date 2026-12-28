@@ -14,9 +14,11 @@ See [variables.tf](variables.tf). `data_roles` maps a name to a principal and th
 `records_principal_id` is the runtime managed identity, not a human or management principal.
 `records_enabled` defaults to false. A fresh disabled plan omits the sixth container, index,
 procedure and dedicated role and assignment. The switch does not control voice audio.
-`evaluation_storage` defaults to false. When selected, it creates three empty containers without
-TTL: `evaluation-control` (`/organizationId`), `evaluation-records` (`/bucket`) and
-`evaluation-audit` (`/dayBucket`). None is a valid role target.
+`evaluation_storage` defaults to false. When selected, it creates three containers without TTL:
+`evaluation-control` (`/organizationId`), `evaluation-records` (`/bucket`) and `evaluation-audit`
+(`/dayBucket`). None is a valid role target until `evaluation_enabled` is true as well. Then the role
+named `management` may use them, and items in `evaluation-records` and `evaluation-audit` expire
+after 30 days unless an item sets its own TTL. Switched off again, the containers and their items stay.
 `notifications_enabled` defaults to false. When selected, it creates `notifications` (`/owner`),
 whose items expire after 30 days, and allows it as a target of the role named `management` only.
 Switched off again, the container and its items are deleted.

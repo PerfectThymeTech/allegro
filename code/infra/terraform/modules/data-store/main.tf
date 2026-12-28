@@ -9,10 +9,12 @@ locals {
     "conversation-records" = { partition_key = "/id", ttl = -1 }
   }
 
+  # In use, runs, results and audit entries stay for 30 days. The counter of the runs exempts itself.
+  evaluation_ttl = var.evaluation_enabled ? 2592000 : null
   evaluation_containers = {
     "evaluation-control" = { partition_key = "/organizationId", ttl = null }
-    "evaluation-records" = { partition_key = "/bucket", ttl = null }
-    "evaluation-audit"   = { partition_key = "/dayBucket", ttl = null }
+    "evaluation-records" = { partition_key = "/bucket", ttl = local.evaluation_ttl }
+    "evaluation-audit"   = { partition_key = "/dayBucket", ttl = local.evaluation_ttl }
   }
 
   # Names of colleagues stay for 30 days, then the store deletes the item.

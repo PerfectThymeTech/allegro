@@ -32,6 +32,7 @@ from management_app.models.evaluation_runs import (
     Run,
     RunItem,
 )
+from management_app.models.judging import Result
 from management_app.services.caller_conversation import ask_caller
 from management_app.services.evaluation import Actor
 from management_app.services.evaluation_runs import EvaluationRuns, EvaluationTask
@@ -41,6 +42,7 @@ from tests.evaluation_double import (
     DATASET,
     HANDOVER_JUDGE,
     JUDGE,
+    JUDGE_ID,
     PRIVATE,
     AuditDouble,
     ControlDouble,
@@ -93,6 +95,43 @@ def test_two_starts_at_the_same_time_get_different_numbers():
         for run in started:
             assert (await stores[0].run(run.number))[0] == run
         assert [info.number for info in await stores[0].runs()] == [2, 1]
+
+    asyncio.run(scenario())
+
+
+def test_only_the_counter_is_exempt_from_the_expiry_of_its_container():
+    async def scenario():
+        records = RecordsDouble()
+        store = EvaluationRunStore(records, AuditDouble())
+
+        def exempt():
+            return {key[1] for key, kept in records.documents.items() if kept.get("ttl") == -1}
+
+        for _ in range(2):
+            await store.start(made_up_run)
+            assert exempt() == {"counter"}
+        # A counter that an earlier version stored counts on and gets the mark.
+        del records.documents["runs", "counter"]["ttl"]
+        assert (await store.start(made_up_run)).number == 3
+        await store.add_answer(Answer(run=1, item=0, turn=0, at=NOW, texts=["made-up"]))
+        assert await store.add_result(
+            Result(
+                run=1,
+                item=0,
+                judge={"id": JUDGE_ID, "version": 1},
+                case={"dataset_id": DATASET_ID, "dataset_version": 1, "position": 0},
+                revision_id="made-up-revision",
+                revision_number=4,
+                outcome="pass",
+                turn=1,
+                reason="made-up",
+                model="made-up-model",
+                at=NOW,
+            )
+        )
+        assert exempt() == {"counter"}
+        assert len(records.documents) == 6
+        assert sum("ttl" in kept for kept in records.documents.values()) == 1
 
     asyncio.run(scenario())
 

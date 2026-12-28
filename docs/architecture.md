@@ -5,25 +5,30 @@ separate locks, settings and telemetry ownership. The runtime serves two convers
 (text and voice); management owns configuration, publication, capability authorization and the
 browser console. Management data is never a shared private database.
 
-## Empty evaluation storage
+## Evaluation storage
 
-Only `int` selects [private empty storage](runbooks/evaluation.md). The seven
+Only `int` selects [private storage for evaluation](runbooks/evaluation.md). The seven
 additions reuse the existing Cosmos account, endpoint subnet and Blob DNS zone.
-The arrows show infrastructure relationships, not data flow. Neither application
-is bound: no environment turns the [evaluation module](#evaluation-module) on, and the
-[controls required before intake](https://github.com/PerfectThymeTech/allegro/issues/273)
+Solid arrows show infrastructure relationships. Dashed arrows are the access that the console gets
+when [the value `enabled`](runbooks/evaluation.md#switch-it-on) turns the
+[evaluation module](#evaluation-module) on. The runtime never gets any. No environment has the value
+yet, and the [controls required before intake](https://github.com/PerfectThymeTech/allegro/issues/273)
 are separate work.
 
 ```mermaid
 flowchart LR
-    I[Explicit int selection] --> A[Private StorageV2 account]
+    I[Selection in int] --> A[Private StorageV2 account]
     A --> B[Blob service]
-    B --> C[Empty evaluation container]
+    B --> C[Container evaluation]
     I --> E[Private Blob endpoint]
     E --> A
     E --> D[Existing private DNS zone]
     I --> S[Existing private Cosmos account]
-    S --> T[Three empty containers without TTL or grants]
+    S --> L[evaluation-control<br/>no expiry]
+    S --> R[evaluation-records and<br/>evaluation-audit]
+    M[Console] -.->|only when switched on| C
+    M -.->|only when switched on| L
+    M -.->|only when switched on,<br/>30 days| R
 ```
 
 ## Notifications
@@ -92,8 +97,8 @@ flowchart LR
 - Content is made-up text and made-up [audio clips](security.md#audio-clips-of-dataset-cases)
   only: no recorded calls or data about real people. A case keeps the ID, length and digest of its
   clip, never an address. An hourly job deletes clips that no version uses within 24 hours.
-- Items and versions keep the editor's name and ID, and audit records keep the ID. There is no
-  expiry yet. Readers see the name, never the ID.
+- Items and versions keep the editor's name and ID and have no expiry. Audit records keep the ID
+  and [expire after 30 days](runbooks/evaluation.md#what-expires). Readers see the name, never the ID.
 - Storage failures count as `evaluation_store` in `caller.dependency.failures`.
 
 **Runs**
@@ -116,8 +121,9 @@ flowchart LR
   out too. If no text case remains, the run is refused.
 - A run belongs to the live revision it was started with. When another revision goes live, it
   stops. Only a [run on a draft](management-frontend.md#quality) goes on.
-- Runs keep the starter's name and ID, and the assistant's answers. There is no expiry yet. Logs
-  and audit records hold no conversation content.
+- Runs keep the starter's name and ID, and the assistant's answers. They
+  [expire after 30 days](runbooks/evaluation.md#what-expires). Logs and audit records hold no
+  conversation content.
 
 **Judging**
 
@@ -192,7 +198,8 @@ sequenceDiagram
 - Nothing is stored before **Save**. The rules are in
   [callers made from a test](security.md#callers-made-from-a-test), and the
   [endpoint](conversation-endpoints.md#write-a-simulated-caller-from-a-conversation) describes the request.
-- Results keep a reason of at most 300 characters. There is no expiry yet. Logs hold only numbers.
+- Results keep a reason of at most 300 characters and
+  [expire after 30 days](runbooks/evaluation.md#what-expires). Logs hold only numbers.
 
 **Trying a caller**
 
@@ -233,7 +240,8 @@ flowchart LR
 - Each message of the caller costs one model call. These calls and those for judging share two
   places. The answers of the agents cost the same as in any text conversation.
 - Every message is stored with its speaker, agent and time as soon as it is complete. All tries are
-  kept, and there is no expiry yet. Logs and audit records hold no text.
+  kept until they [expire after 30 days](runbooks/evaluation.md#what-expires). Logs and audit records
+  hold no text.
 
 **Running all callers**
 
@@ -272,8 +280,8 @@ flowchart LR
     doesn't apply to.
   - A run fails when a judge that can block a release is below its threshold. A cancelled or stopped
     run has no verdict, and its finished results stay.
-- Messages, reasons and results are kept without an expiry yet. Logs and audit records hold none of
-  them.
+- Messages, reasons and results [expire after 30 days](runbooks/evaluation.md#what-expires). Logs and
+  audit records hold none of them.
 
 **Running everything on a draft or the live version**
 
@@ -335,7 +343,7 @@ flowchart LR
   can't tell an error from a failed case.
 
 The module is off by default. Its
-[setting](configuration-guide.md#evaluation-storage) stays unset in every environment until both
+[value](configuration-guide.md#evaluation-storage) stays unset in every environment until both
 the privacy and security reviews in [#273](https://github.com/PerfectThymeTech/allegro/issues/273)
 are recorded.
 
