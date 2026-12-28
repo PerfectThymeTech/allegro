@@ -16,6 +16,7 @@ import pytest
 from azure.core.exceptions import ServiceResponseError
 
 from management_app.adapters import draft_partition
+from management_app.adapters.audit_repository import LocalAuditRepository
 from management_app.adapters.configuration_repository import (
     COMMAND_PREFIX,
     MARKER,
@@ -36,6 +37,8 @@ from management_app.adapters.draft_partition import (
 )
 from management_app.adapters.draft_repository import DraftRepository
 from management_app.security import DraftScope
+from management_app.services.apply_default_prompts import apply_default_prompts
+from management_app.services.audit import AuditService
 from tests.conftest import CosmosStandIn, live_partition
 from tests.contract.test_draft_review import (
     LIST,
@@ -440,6 +443,23 @@ def test_a_save_that_crosses_a_direct_publish_is_kept_and_then_gets_the_message(
             with pytest.raises(DraftConflict):
                 await act(desk(), held if action == "draft.save" else after, action)
         assert (await desk().load(scope)).graph == after.graph
+
+    asyncio.run(scenario())
+
+
+def test_the_default_prompts_command_publishes_once_and_keeps_a_draft(desks, validator):
+    desk, scope, _, store = desks
+    plain = CosmosConfigurationRepository(container=store, validator=validator)
+    audit = AuditService(repository=LocalAuditRepository())
+
+    async def scenario():
+        await act(desk(), await desk().load(scope))
+        kept = await desk().load(scope)
+        number = kept.live[0]["revisionNumber"] + 1
+        assert await apply_default_prompts(plain, audit) == number
+        assert await apply_default_prompts(plain, audit) is None
+        after = await desk().load(scope)
+        assert (after.graph, after.live[0]["revisionNumber"]) == (kept.graph, number)
 
     asyncio.run(scenario())
 
