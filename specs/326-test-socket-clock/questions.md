@@ -2,7 +2,7 @@
 feature: 326-test-socket-clock
 gate: clarify
 round: 1
-status: open
+status: answered
 presentation_id: P326-1
 ---
 
@@ -71,7 +71,16 @@ None.
 
 ## Settled
 
-None.
+- Q1: A. Covers FR-001 to FR-003.
+- Q2: A. Covers FR-004 and FR-005.
+
+**Answer:** [Q1: A, Q2: A](https://github.com/PerfectThymeTech/allegro/pull/495#issuecomment-8156699438)
+on 2026-12-28 for presentation `P326-1`. Copilot decided this in the maintainer's
+local Allegro Project, under @marvinbuss's
+[standing instruction](https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685),
+and posted it from his account, as principle XI allows since version 8.1.0. It
+isn't a personal decision by him. If a review objects that a person must decide,
+its thread stays open for him.
 
 ## Presentation record
 

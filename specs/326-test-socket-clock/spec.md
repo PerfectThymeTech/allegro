@@ -35,12 +35,12 @@ and 1500 ms on the runtime. The allowed clock skew was one second.
   },
   "impact": {
     "internalOnly": {"value": "no", "fact": "Testers would keep sessions that are refused or ended today."},
-    "intentChanged": {"value": "unknown", "fact": "The contract of feature 002 says to reject backward time; clarify question Q1 asks whether small steps may be tolerated."},
+    "intentChanged": {"value": "yes", "fact": "Q1 answered A: a backward step of at most the allowed skew is tolerated. The contract of feature 002 said to reject backward time."},
     "interaction": {"value": "no", "fact": "No page, text or control changes."},
     "interface": {"value": "no", "fact": "Messages, fields, close codes, close reasons and settings stay as documented."},
     "data": {"value": "no", "fact": "No stored field or format changes."},
     "access": {"value": "no", "fact": "Sign-in, roles and single use of tickets stay as they are."},
-    "security": {"value": "unknown", "fact": "A clock check that guards ticket and admission time limits would become more tolerant; clarify question Q1 decides whether and where."},
+    "security": {"value": "yes", "fact": "Q1 answered A: the clock checks that guard ticket and admission time limits accept a small backward step. No limit gets longer."},
     "privacy": {"value": "no", "fact": "No caller or tester content is newly kept, sent or logged."},
     "breaking": {"value": "no", "fact": "Clients see the same messages; only sessions refused or ended today would go on."},
     "destructive": {"value": "no", "fact": "Nothing is deleted or overwritten."},
@@ -62,6 +62,37 @@ ticket was issued"
 [management spec](../002-multimodal-agent-management/spec.md): authorized
 managers can start and stop browser tests of published configuration.
 
+## Clarifications
+
+### Session 2026-12-28
+
+- Q1: May a small backward step of the system clock be tolerated, and in which
+  checks? → A: yes, a step of at most the allowed skew (one second at most), in
+  all four checks: the ticket and connection check, the management application's
+  link to the runtime, and the runtime's admission and permit checks. A larger
+  step, or any step back of the clock that measures elapsed time, stays refused.
+  No limit gets longer than its signed or configured value. Each application has
+  one shared rule instead of a copy in every check.
+  ([answer](https://github.com/PerfectThymeTech/allegro/pull/495#issuecomment-8156699438);
+  covers FR-001 to FR-003)
+- Q2: Should the server log say when the clock was the cause? → A: yes, one log
+  entry with a fixed code and without content.
+  ([same answer](https://github.com/PerfectThymeTech/allegro/pull/495#issuecomment-8156699438);
+  covers FR-004 and FR-005)
+- Q3: Where does the shared rule apply? → Once per application, where it reads the
+  clock. Its other time limits, for example for replies and cleanup, then see the
+  same time as the four checks. (agent decision Q3)
+- Q4: What about a fifth clock comparison, found while testing the design? The
+  runtime fails a session when the ticket's admission deadline is more than ten
+  seconds after its own clock, so a step of 20 ms on the runtime still failed.
+  → The runtime uses the earlier of the two times. That can only shorten the
+  limit. (agent decision Q4)
+- Q5: When is the log entry written? → Once for each refused clock step, not once
+  for each refusal, because cleanup would otherwise repeat it. (agent decision Q5)
+- Q6: What if several small steps follow each other? → If they add up to more than
+  the allowed skew before the clock has caught up, they count as one larger step.
+  (agent decision Q6)
+
 ## User Scenarios & Testing
 
 ### User Story 1 - Keep the test session after a small clock correction (Priority: P1)
@@ -74,7 +105,7 @@ clock slightly, so that I don't have to start again.
 **Independent Test**: Step the system clock back at each point of the journey
 and check whether the session opens, answers and ends normally.
 
-**Acceptance scenarios**:
+Acceptance scenarios: the four rows below, and one more for User Story 2.
 
 | # | Given | When | Then |
 | --- | --- | --- | --- |
@@ -94,7 +125,7 @@ explain itself if it is something else.
 **Independent Test**: Make the application refuse the connection and read the
 test output.
 
-**Acceptance scenarios**:
+**Scenario**:
 
 1. **Given** a refused connection, **When** the end-to-end test fails, **Then**
    its output names the close code and the close reason.
@@ -104,6 +135,8 @@ test output.
 - **The allowed skew is zero**: every backward step is refused, as today.
 - **The clock steps back while a ticket is being issued**: the ticket is still
   valid and doesn't appear to be issued before its request began.
+- **Several small steps in a row**: if they add up to more than the allowed skew
+  before the clock has caught up, they count as one larger step.
 - **The clock steps back near a time limit**: no time limit gets longer than
   the one that was signed or configured.
 
@@ -112,8 +145,11 @@ test output.
 ### Functional Requirements
 
 - **FR-001**: A backward step of the system clock within the allowed skew MUST
-  NOT refuse or end a test session. *Q1 decides whether this applies, and to
-  which checks.*
+  NOT refuse or end a test session. This applies to the ticket and connection
+  check, the management application's link to the runtime, and the runtime's
+  admission and permit checks. The runtime MUST also accept a ticket whose
+  admission deadline is up to the allowed skew later than ten seconds after its
+  own clock, and then use the earlier time.
 - **FR-002**: A backward step larger than the allowed skew MUST be refused, and
   so MUST any backward step of the clock that measures elapsed time.
 - **FR-003**: Tolerating a step MUST NOT extend the validity of a ticket, the
@@ -121,8 +157,9 @@ test output.
   configured value.
 - **FR-004**: When the connection is refused in an end-to-end test, the test
   output MUST name the close code and reason.
-- **FR-005**: What the browser receives for a refusal MUST stay as it is. *Q2
-  asks whether the server also records that the clock was the cause.*
+- **FR-005**: What the browser receives for a refusal MUST stay as it is. The
+  server MUST write one log entry with a fixed code, and without content, for
+  each clock step that it refuses.
 
 ## Success Criteria
 
@@ -134,11 +171,15 @@ test output.
   and reason without a rerun or a debugger.
 - **SC-003**: All existing tests pass. An assertion changes only if it demands
   refusal of a small backward step.
+- **SC-004**: A refused clock step leaves exactly one log entry with its fixed
+  code, and a tolerated one leaves none.
 
 ## Assumptions
 
 - The allowed skew stays between zero and one second, and its configured values
   don't change.
-- Recovery after a step larger than the allowed skew stays as it is.
-- The files of feature 002 aren't edited. If Q1 allows small steps, this spec
-  records the new rule and the maintained documentation explains it.
+- Recovery after a step larger than the allowed skew stays as it is: the
+  application refuses test sessions until it restarts.
+- The files of feature 002 aren't edited. For small steps, this spec replaces
+  "Reject untrusted clocks, excessive skew or backward time" in its conversation
+  contract, and the maintained documentation explains the new rule.

@@ -1,9 +1,9 @@
 ---
 feature: 326-test-socket-clock
 issue: 326
-awaiting: human
-clarify: in-progress
-clarify_rounds: 0
+awaiting: agent
+clarify: passed
+clarify_rounds: 1
 plan: pending
 tasks: pending
 analyze: pending
@@ -44,3 +44,10 @@ as a person's answer or approval.
 
 - 2026-12-28 — scope: compared issue 326 with contract conversation.md L50-L54 of feature 002, which the issue doesn't mention: it says to reject backward time, so intent and security stay unknown until Q1 is answered. Probe on e0fccfc reproduced the CI failure with a 500 ms backward step
 - 2026-12-28 — clarify round 1: 2 question(s) posted as P326-1
+- 2026-12-28 — clarify round 1: 2 answered (Q1: A, Q2: A), 0 deferred. Source: pull/495#issuecomment-8156699438, decided by Copilot in the maintainer's local Allegro Project under the standing instruction in issue 176, not a personal decision of marvinbuss
+- 2026-12-28 — scope: Q1 changes the rule of conversation.md L50-L54, so intentChanged and security are now yes. A throwaway prototype on df5d7a9 kept sessions through steps of 1 to 900 ms on either or both applications and refused 1500 ms with one log entry
+- 2026-12-28 — agent decision Q3: apply the rule once per application where it reads the clock — the four checks and all other time limits then see the same time, and no check needs its own copy
+- 2026-12-28 — agent decision Q4: the runtime uses the earlier of the signed admission deadline and its own start plus ten seconds — a 20 ms step on the runtime failed on this fifth comparison, and the earlier time can only shorten the limit
+- 2026-12-28 — agent decision Q5: one log entry for each refused clock step, not for each refusal — cleanup would otherwise repeat it
+- 2026-12-28 — agent decision Q6: small steps that add up to more than the allowed skew count as one larger step — otherwise repeated steps could hide a large one
+- 2026-12-28 — clarify passed after 1 round(s); fresh scan found no remaining questions
