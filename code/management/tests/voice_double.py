@@ -8,13 +8,14 @@ import base64
 import json
 import struct
 from collections import deque
+from statistics import fmean
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 from websockets.exceptions import ConnectionClosedOK
 
 from management_app.adapters.backend_connection import TurnPermits
-from management_app.adapters.caller_voice_client import CallerVoiceClient
+from management_app.adapters.caller_voice_client import CallerVoiceClient, samples_of
 
 LOUD = struct.pack("<h", 4000) * 480
 # The silence of the voice model has peaks of up to 34.
@@ -40,6 +41,7 @@ class Session:
         self.acked, self.held = 0, deque()
         self.generation = 1
         self.controls, self.heard, self.played, self.closed_at = [], 0, 0, None
+        self.received = []
         self.ended = False
         self.id = "session-caller" if self.simulated else "session-allegro"
 
@@ -55,7 +57,9 @@ class Session:
             raise ConnectionClosedOK(None, None)
         if isinstance(data, bytes):
             assert not self.simulated, "the caller's side gets no sound"
-            if data[9:] == LOUD:
+            self.received.append(data[9:])
+            # The voice also counts through noise, which swings around zero.
+            if fmean(samples_of(data[9:])) > 2000:
                 self.heard += 1
                 self.runtime.hears()
             _, generation, sequence = struct.unpack(">BII", data[:9])
