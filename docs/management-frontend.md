@@ -80,6 +80,16 @@ In the legacy shell:
 - Below 768 px the sidebar collapses behind a **Menu** button. Every interactive element has a
   visible focus outline: 2 px `--focus`, 2 px offset, 6 px radius.
 
+## Browser protections
+
+These apply to both consoles, without a setting (feature 486):
+
+- **Frames:** no page can show the console in a frame. `create_app_from_environment` puts
+  `FrameProtection` (`management_app/frame_protection.py`) around the whole app, so pages, exported
+  files, API answers, errors and redirects all carry the headers. Don't set them on single routes.
+  A route may send its own content security policy; the browser applies both. A local start without
+  this entry point, such as `reflex run`, sends no such headers.
+
 ## Console v2 candidate
 
 `management_app/page_registry.py` defines the pages once. Each entry binds existing content

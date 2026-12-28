@@ -11,7 +11,7 @@ analyze_passes: 2
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: pending
+implement: in-progress
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -56,3 +56,4 @@ as a person's answer or approval.
 - 2026-12-28 — approval question Q4 posted
 - 2026-12-28 — approved for implementation: Q4 A for the spec, plan and tasks at 258e68d, with the agent decisions listed there (https://github.com/PerfectThymeTech/allegro/pull/487#issuecomment-8147073689). Decided by Copilot under the standing instruction (https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685), posted from the account of marvinbuss, not a personal decision of his. It does not cover merging
 - 2026-12-28 — scope compared with issue 486, the approval and the diff before T001: unchanged, no code yet. main at 05c76e1 is merged and only removes CI tooling
+- 2026-12-28 — T001 done: scope unchanged against the issue, the approval and 258e68d. Both new tests failed first for the missing headers. The page, API, file and redirect rows run in local mode, the error row is the refusal of the live app before its start. The three named test files pass except test_local_mode_keeps_the_existing_shell, which needs the prepared frontend folder, fails the same way without this change and passes when the compile step is skipped; ci.py quick at the end covers it. ci.py check passes. The image check runs in CI.

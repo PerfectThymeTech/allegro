@@ -19,6 +19,7 @@ from reflex_base.utils.exceptions import ReflexRuntimeError
 from starlette.types import ASGIApp
 
 from management_app import theme
+from management_app.frame_protection import FrameProtection
 from management_app.health import create_health_api, lifecycle
 from management_app.page_registry import RELEASE, V2, Registry
 from management_app.services.ports import ReadinessPort
@@ -162,7 +163,7 @@ def create_app_from_environment() -> ASGIApp:
     settings = Settings()
     require_frontend(settings.release_registry())
     if settings.mode != "live":
-        return app()
+        return FrameProtection(app())
     from granian.utils.proxies import wrap_asgi_with_proxy_headers
 
     from management_app.live import LiveManagementApplication
@@ -170,7 +171,9 @@ def create_app_from_environment() -> ASGIApp:
     # The ingress terminates TLS and is the only way in; the scheme checks need its forwarded proto.
     return cast(
         ASGIApp,
-        wrap_asgi_with_proxy_headers(LiveManagementApplication(settings), trusted_hosts="*"),
+        wrap_asgi_with_proxy_headers(
+            FrameProtection(LiveManagementApplication(settings)), trusted_hosts="*"
+        ),
     )
 
 

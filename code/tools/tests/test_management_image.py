@@ -337,6 +337,10 @@ labels = [os.environ.get("CALLER_" + key, "").encode() for key in (
 origin = os.environ["CALLER_PUBLIC_ORIGIN"]
 baked = start.BAKED.read_text().strip()
 
+def check_frame(response):
+    assert response.headers["content-security-policy"] == "frame-ancestors 'none'", response.url
+    assert response.headers["x-frame-options"] == "DENY", response.url
+
 def check_export(client):
     paths = {"/" + p: p for p in files | other}
     paths["/"] = "index.html"
@@ -360,6 +364,7 @@ def check_export(client):
         for encoding in ("identity", "gzip"):
             response = client.get(url, headers={"Accept-Encoding": encoding})
             assert response.status_code == (200 if found else 404), (url, response.status_code)
+            check_frame(response)
             compressed = encoding == "gzip" and expected + ".gz" in files
             assert response.headers.get("content-encoding") == ("gzip" if compressed else None), url
             body = response.content
@@ -372,11 +377,13 @@ with TestClient(app, base_url=origin) as client:
     assert client.get("/readyz").json()["status"] == "ready"
     anonymous = client.get("/auth/session")
     assert anonymous.status_code == 401
+    check_frame(anonymous)
     assert not any(label and label in anonymous.content for label in labels)
     check_export(client)
     target = "/channels" if selection == "v2" else "/settings"
     login = client.get("/auth/login", params={"returnTo": target}, follow_redirects=False)
     assert login.status_code == 303
+    check_frame(login)
     location = unquote_plus(login.headers["location"]).encode()
     assert not any(label and label in location for label in labels)
     state = parse_qs(urlsplit(login.headers["location"]).query)["state"][0]
