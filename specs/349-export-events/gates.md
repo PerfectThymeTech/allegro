@@ -6,8 +6,8 @@ clarify: passed
 clarify_rounds: 1
 plan: done
 tasks: done
-analyze: pending
-analyze_passes: 0
+analyze: in-progress
+analyze_passes: 3
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -56,3 +56,14 @@ as a person's answer or approval.
 - 2026-12-28 — plan created or updated
 - 2026-12-28 — corrected the size behind agent decision Q6: a stored conversation is at most 32 KiB, so 1,000 make about 33 MB plus names, not 43 MB; the decision stays
 - 2026-12-28 — tasks created or updated
+- 2026-12-28 — tasks completed before the first analyze pass: every constrained field of data-model.md is now cited
+- 2026-12-28 — analyze pass 1: 5 findings (0 CRITICAL, 0 HIGH, 3 MEDIUM, 2 LOW), all FRs covered by tasks; no size finding
+- 2026-12-28 — agent decision Q8 (F1, MEDIUM): the no-content test uses the real RecordClient with a fake HTTP answer — the synthetic records of the tests skip the client's field check, so they can't prove it
+- 2026-12-28 — agent decision Q9 (F2, MEDIUM): data-model.md says that an audit record can also exist when the role or the page is lost right after it was stored — it contradicted the plan and the spec's edge case
+- 2026-12-28 — agent decision Q10 (F3, MEDIUM): the proof that the export is inactive also runs the existing test that records are off in every environment file, and the deferral ends if records are switched on before this merges — principle X wants every environment compared
+- 2026-12-28 — agent decision Q11 (F4, LOW): one conversation reads 'Export ready: 1 conversation' and large counts read '1,000' — as the number on the page
+- 2026-12-28 — agent decision Q12 (F5, LOW): the environment name in the file is empty if the console has none, and the role is checked again after waiting for another export — both were left open
+- 2026-12-28 — analyze pass 2: 2 findings (0 CRITICAL, 0 HIGH, 0 MEDIUM, 2 LOW); the fixes of pass 1 hold
+- 2026-12-28 — agent decision Q13 (F6, LOW): tests also cover a second click while an export runs and the last message going away after a filter change — the spec asks for both and no test was named
+- 2026-12-28 — agent decision Q14 (F7, LOW): the largest files can fail to arrive on a slow connection, which the documentation will say — files expected in practice are about 2 MB, and a download endpoint would need a stored copy
+- 2026-12-28 — analyze pass 3: no findings; 11 of 11 FRs covered by 3 tasks, every data model field cited, all links resolve, size within limits

@@ -34,10 +34,16 @@ Measured with Reflex 0.11.0 on the machine of the design session, with synthetic
 The management container has 1 GiB of memory, which is why only one export runs at a time.
 Its memory use during an export wasn't measured.
 
+The file is one message to the browser, so the tab gets no other answer until it has arrived.
+The largest file needs a connection of a few Mbit/s: if it takes longer than about two
+minutes, the connection can end and nothing is saved, although the export is recorded. The
+files expected in practice, about 2 MB as in the last row, take seconds. The documentation says to narrow the filters then.
+
 ## What the tests prove
 
 No, 1, 1,000 and 1,001 matches; an incomplete result; a failed page in the middle; a failed
 name lookup; a failed audit write; the timeout; a tester, no role, and a role lost between
-two pages; leaving the page; a filter change during the run; a searched id; records that are
-off; no content, tool data or caller in the file; no filter value or conversation id in the
-audit record or the log; and existing audit records unchanged.
+two pages; leaving the page; a second click while an export runs; a filter change during the
+run, and one that removes the last message; a searched id; records that are off; no content,
+tool data or caller in the file; no filter value or conversation id in the audit record or
+the log; and existing audit records unchanged.

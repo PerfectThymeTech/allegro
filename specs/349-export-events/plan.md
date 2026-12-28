@@ -38,9 +38,9 @@ export and one browser journey. The cases are the risks named in
 
 ## How an export runs
 
-1. Check the editor role. Take the query that the page's rows came from: its filters, their
-   chosen names and its fixed period. If the page is about to load other filters, or an id
-   is searched, do nothing.
+1. Check the editor role, and again after waiting for another export. Take the query that the
+   page's rows came from: its filters, their chosen names and its fixed period. If the page is
+   about to load other filters, or an id is searched, do nothing.
 2. Read pages of 100, one after the other, and check the role again after each. The runtime
    returns a continuation token only if another conversation matches. A token after 1,000
    conversations therefore means too many: stop, and show the limit.
@@ -65,7 +65,7 @@ runtime and the legacy console don't change.
 | Threat or failure | Control |
 | --- | --- |
 | A tester or a signed-out person asks the server for an export | The role check comes before any read, after every page and before the file is sent; it refuses without data |
-| The file holds content or a caller | Only what `RecordClient` returned goes into the file. It refuses any field outside the fixed record of #118, which has no such field |
+| The file holds content or a caller | Only what `RecordClient` returned goes into the file. It refuses any field outside the fixed record of #118, which has no such field. A test sends such a field through the real client |
 | An export leaves no trace | The audit record is stored before the file is sent. If that fails, nothing downloads |
 | A partial file | The file is sent in one piece after the last read, never in parts |
 | Large exports use up memory or slow down others | At most 1,000 conversations, one export at a time per server, 60 seconds, one read at a time; the lines are built outside the event loop |
@@ -76,8 +76,10 @@ Cost: no new resource. An export makes at most ten record reads, one configurati
 starting revision and one audit write.
 
 Rollout: the button ships with the v2 shell. v2 is on in `int`, but conversation records are
-off in every environment, so the page lists nothing and the button stays disabled. Nothing
-here changes a setting.
+off in every environment, so the page lists nothing and the button stays disabled. An
+existing test proves the setting for every environment file, and nothing here changes one. If
+records are switched on before this merges, the deferral below no longer holds and the
+reviews are due before the merge.
 
 Success and failure checks: an editor gets a whole file and one audit record. A tester, a
 failed page in the middle, a failed audit write, 1,001 matches and records that are off give

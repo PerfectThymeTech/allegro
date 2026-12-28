@@ -22,8 +22,10 @@ An `AuditRecord` in the existing audit store with its existing retention.
 
 Integrity: both new fields are required for `conversations.export` and refused for every
 other action. The record accepts no other field, so ids, names and content can't enter it. It
-is written once, before the file is sent. An export that gives no file because of too many
-matches, a failed read or a refusal writes none.
+is written once, before the file is sent. An export that ends earlier, because of too many
+matches, a failed read or a refusal, writes none. If the editor loses the role or leaves the
+page right after the record was stored, or the storing takes too long, a record can exist
+without a file.
 
 Transition: nothing is migrated. The new fields are left out of every other record, so stored
 records and their duplicate check stay the same. After a revert, older code never reads an

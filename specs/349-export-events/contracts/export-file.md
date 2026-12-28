@@ -13,6 +13,7 @@ break. The name is `allegro-conversations-<export time>.jsonl`, with the time as
 - `filters` always has `from` (included) and `to` (excluded). Each chosen filter adds
   `channel`, `outcome`, `community`, `revision`, `agent` or `tool` with the id and the name
   that the page showed.
+- `environment` is the name in the console's sidebar, or empty if none is configured.
 - `count` is the number of lines that follow, 1 to 1,000.
 - `mayBeIncomplete` is `true` if the runtime reported for any page that it can't rule out
   further matches.

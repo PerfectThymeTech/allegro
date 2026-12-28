@@ -60,6 +60,8 @@ they aren't his personal decisions.
   one export at a time while others wait (agent decision Q6).
 - Q: What does the message say when conversations may be missing? → A: "Export ready: 128
   conversations. Some may be missing." (agent decision Q7).
+- Q: How does the message write the count? → A: Like the page: "1 conversation" and "1,000
+  conversations" (agent decision Q11).
 
 Visual decision: like the images of #133, a default button with the dataset icon at the right of the page header. "Export ready" uses the console's usual short confirmation. The limit and "Export failed" with **Retry** stay in a line below the header until the next export or filter change, because they ask the editor to act. Read heading, button, message, then filters. On narrow screens the button wraps below the heading.
 
