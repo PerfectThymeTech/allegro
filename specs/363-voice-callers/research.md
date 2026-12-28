@@ -31,6 +31,8 @@ Checked in the code on 2026-12-28.
   (`specs/004-int-environment-setup/research.md`), but older ones there showed a long answer within
   seconds. The runtime passes words on at once and holds back sound, so words would then run ahead.
 - A sample of 256 or more counts as speaking, as the runtime does today.
+- The voice model sends sound for the whole call, silence with peaks of up to 34 included (measured in
+  `int`, R8 of feature 008). So only sound of 256 or more shows that a side has something to say.
 - Today every voice session gets constant sound from a microphone. Whether the voice model also speaks
   without any input isn't documented, so the caller's side gets silence.
 - `append_context` takes at most 500 bytes per part; `split_reply` splits longer words.
