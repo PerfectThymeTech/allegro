@@ -5,7 +5,7 @@ awaiting: agent
 clarify: passed
 clarify_rounds: 1
 plan: done
-tasks: pending
+tasks: done
 analyze: pending
 analyze_passes: 0
 accepted_risks: 0
@@ -48,3 +48,4 @@ as a person's answer or approval.
 - 2026-12-28 — clarify round 1 answered in https://github.com/PerfectThymeTech/allegro/pull/506#issuecomment-8162382153 (Q1: A, Q2: A, Q3: A): 3 answered, 0 deferred. Decided by Copilot in the maintainer's local Allegro Project under the standing instruction https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685, posted from @marvinbuss's account; not personal decisions of his
 - 2026-12-28 — clarify passed after 1 round(s); decisions.py settled Q1 to Q3 and a fresh scan found no remaining questions
 - 2026-12-28 — plan created or updated: settlements of never sent requests run in own tasks, the stop repeats its end mark. A first design was dropped because a stop with an unreachable record took 19.3 instead of 10.0 s (research.md)
+- 2026-12-28 — tasks created: T001 reproduces both gaps, T002 fixes them
