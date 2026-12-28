@@ -193,20 +193,6 @@ def open_editor_page(page: Page) -> None:
     expect(page.get_by_role("heading", name="Community and Agent", exact=True)).to_be_visible()
 
 
-def press_mute_when_no_audio_is_queued(page: Page) -> None:
-    # The console ends a session that is muted while audio is still queued on its socket (it
-    # cannot recall queued frames), so press the button in the same task that sees an empty queue.
-    page.wait_for_function(
-        """() => {
-            const socket = window.syntheticMedia.socket;
-            if (!socket || socket.bufferedAmount !== 0) return false;
-            document.getElementById('test-mute').click();
-            return true;
-        }""",
-        timeout=EXPECT_TIMEOUT_MS,
-    )
-
-
 def runtime_events(host: dict, limit: int = 16) -> list[str]:
     # The runtime's own account of a session's end, which the browser assertion cannot show.
     return [" ".join(row.values()) for row in host["events"]()[-limit:]]
@@ -746,12 +732,11 @@ def test_console_synthetic_speech_pcm_mute_switches_and_confirmed_stop(
             window.syntheticMedia.oldGrant = {...window.syntheticMedia.lastGrant};
             window.syntheticMedia.oldClear = {...window.syntheticMedia.lastClear};
         }""")
-        press_mute_when_no_audio_is_queued(page)
+        mute = page.get_by_role("button", name="Mute input", exact=True)
+        mute.click()
         expect(page.locator("#test-capture")).to_have_text("Muted")
-        expect(page.get_by_role("button", name="Mute input", exact=True)).to_have_attribute(
-            "aria-pressed", "true"
-        )
-        press_mute_when_no_audio_is_queued(page)
+        expect(mute).to_have_attribute("aria-pressed", "true")
+        mute.click()
         expect(page.locator("#test-capture")).to_have_text("Active")
         page.wait_for_function("""window.syntheticMedia.lastGrant.captureEpoch >
             window.syntheticMedia.oldGrant.captureEpoch""")
