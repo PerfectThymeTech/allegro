@@ -1,8 +1,11 @@
 """What protects the console in every response and in its log (feature 486)."""
 
+import json
 from pathlib import Path
+from uuid import uuid4
 
 import pytest
+from reflex.state import FrontendEventExceptionState
 from starlette.responses import PlainTextResponse
 from starlette.testclient import TestClient
 
@@ -47,3 +50,44 @@ def test_a_policy_of_the_response_stays_beside_the_rule() -> None:
         NO_FRAMES,
     ]
     assert response.headers.get_list("x-frame-options") == ["DENY"]
+
+
+def test_an_error_from_the_browser_leaves_one_fixed_event(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    monkeypatch.setenv("REFLEX_WEB_WORKDIR", str(tmp_path))
+    monkeypatch.setenv("__REFLEX_SKIP_COMPILE", "true")
+    caplog.set_level("DEBUG")
+    text = "private-first\n2026-01-01 ERROR private-second\r\nprivate-last"
+    event = {
+        "name": f"{FrontendEventExceptionState.get_full_name()}.handle_frontend_exception",
+        "payload": {"info": text, "component_stack": text},
+    }
+    application = entrypoint.create_app()
+    with (
+        # As in live mode: Reflex looks up the app that handles an event in this context.
+        application._registration_context,
+        TestClient(application()) as client,
+        client.websocket_connect(
+            f"/_event/?EIO=4&transport=websocket&token={uuid4()}", headers={"upgrade": "websocket"}
+        ) as browser,
+    ):
+        browser.receive_text()
+        browser.send_text("40/_event,")
+        browser.receive_text()
+        # Reflex answers a message (43) and sends an update (42) once an event has run.
+        for report, done in (
+            (["client_error", {"error_type": text, "message": text}], "43"),
+            (["event", event], "42"),
+        ):
+            caplog.clear()
+            browser.send_text("42/_event,1" + json.dumps(report))
+            while not browser.receive_text().startswith(done):
+                pass
+            [logged] = [
+                json.loads(record.getMessage())
+                for record in caplog.records
+                if record.name == "management.events"
+            ]
+            assert (logged["event"], logged["outcome"]) == ("browser_error_reported", "failure")
+            assert "private" not in caplog.text

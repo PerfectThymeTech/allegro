@@ -523,6 +523,14 @@ the event's name or values. If the first event of a new connection is refused, o
 dropped, so that Reflex can still tell a page from before an update to reload. There is no list of
 events to maintain.
 
+### Errors from the browser
+
+When a page fails, the browser reports the error to the app with a message and a stack trace.
+Anyone who can open a socket can put any text there, also line breaks that look like further log
+entries. Reflex would log that text. The handler in `create_app` ignores it and logs only
+[`browser_error_reported`](runbooks/monitoring.md#frontend-and-status-events). So the log says that
+a page failed, but not why: reproduce the error and read the browser's own console.
+
 ### Personal draft isolation
 
 The [private draft contract](../specs/129-per-user-drafts/contracts/drafts.md)

@@ -325,6 +325,7 @@ UI_SAMPLES = [
     ("overview.kpis", {"range": "7d", "outcome": "failure", "duration": "over_5s"}),
     ("overview.traffic", {"range": "1h", "outcome": "success", "duration": "under_1s"}),
     ("reflex_event_refused", {"outcome": "failure"}),
+    ("browser_error_reported", {"outcome": "failure"}),
 ]
 ENVELOPE = {
     "timestamp",

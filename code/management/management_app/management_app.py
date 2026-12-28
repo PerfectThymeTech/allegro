@@ -59,6 +59,10 @@ def create_app(
     if personal:
         from management_app.state.drafts import draft_page
 
+    def browser_error(exception: Exception) -> None:
+        """Log only that a browser reported an error: the exception carries the browser's text."""
+        api.state.telemetry.record("browser_error_reported", outcome="failure")
+
     registration = RegistrationContext.ensure_context()
     context: AbstractContextManager[object]
     try:
@@ -70,6 +74,7 @@ def create_app(
     with context:
         application = rx.App(
             api_transformer=api,
+            frontend_exception_handler=browser_error,
             style={"letter_spacing": "0"},
             head_components=[
                 rx.el.style(theme.theme_css()),

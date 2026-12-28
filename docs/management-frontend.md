@@ -93,6 +93,10 @@ These apply to both consoles, without a setting (feature 486):
   address if there is none, and loads nothing until the person opens it. `services/formatted_text.py`
   makes the link, and `format()` in `components/live_audio_js.py` has no image element. This replaces
   the https images that FR-011 of `specs/006-modality-aware-agents` allows.
+- **Errors from the browser:** `create_app` gives Reflex its own `frontend_exception_handler`. An
+  error that a page reports leaves one
+  [`browser_error_reported`](runbooks/monitoring.md#frontend-and-status-events) in the log, without
+  any text from the browser. While you develop, read the error in the browser's console.
 
 ## Console v2 candidate
 
