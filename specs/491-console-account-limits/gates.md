@@ -11,8 +11,8 @@ analyze_passes: 4
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: pending
-converge: pending
+implement: done
+converge: in-progress
 converge_passes: 1
 converge_gap_passes: 0
 updated: 2026-12-28
@@ -76,3 +76,4 @@ as a person's answer or approval.
 - 2026-12-28 — analyze passed after 4 pass(es) at f3d411f, no accepted risk; waiting for approval
 - 2026-12-28 — approval requested as Q7 for the plan at f3d411f, because comment 8160019021 decides the access and asks for the correction, but doesn't approve the changed plan. The question also asks whether it stays Standard
 - 2026-12-28 — approved: Q7 A for the plan at f3d411f, with the spec and tasks unchanged (https://github.com/PerfectThymeTech/allegro/pull/493#issuecomment-8161764191). It stays Standard, because merging grants nothing and the access comes from Azure by hand, needs its own approval for each use, belongs to a named person and has an end date. Decided by Copilot under the standing instruction (https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685), posted from the account of marvinbuss, not a personal decision of his. It does not cover merging
+- 2026-12-28 — scope compared again after the approval with issue 491, its comments, the design approved at 9a64a1b and the full diff to main: nothing was added or lost. The read access to evaluation-records is part of the approved plan now, main moved by 489 and 504 without a conflict and is not merged, as asked in comment 8161764191. No new obligation
