@@ -1,13 +1,13 @@
 ---
 feature: 363-voice-callers
 issue: 363
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 1
 plan: done
 tasks: done
-analyze: in-progress
-analyze_passes: 2
+analyze: passed
+analyze_passes: 5
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -77,3 +77,5 @@ as a person's answer or approval.
 - 2026-12-28 — analyze pass 4 at commit:621ee5080d85e04615f8cbb97d5a22f2f3408d73: a second independent agent read the whole design against the code. A1 to A4 are fixed. New: B1 LOW, a caller's text full of quotation marks can exceed 16 KiB in the first message
 - 2026-12-28 — agent decision Q23 (B1, LOW): the first message can have 64 KiB like turn, and T001 tests the longest caller — a saved caller can always be started
 - 2026-12-28 — contract and T001 changed with Q23: plan and later gates reopened; the spec is unchanged
+- 2026-12-28 — analyze pass 5 at commit:b53137c5ac86ad0157d00a4ee795dbff834fbbee: the implementing agent reread all artifacts after Q23. B1 is fixed; every requirement has a task, the values agree and no principle is violated. No finding is left to fix; the word risk of Q21 is put to a person with the approval. Size: 5 tasks, 3 stories, within the limits
+- 2026-12-28 — analyze passed after 5 pass(es); waiting for approval (Q24)
