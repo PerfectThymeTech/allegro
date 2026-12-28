@@ -1,185 +1,33 @@
 ---
 feature: 502-records-fair-reading
-gate: clarify
-round: 1
-status: answered
-presentation_id: R502-1
+gate: analyze
+round: 2
+status: open
 ---
 
-# Clarify round 1: answered
+# Implementation approval
 
-All three answers came in [this comment](https://github.com/PerfectThymeTech/allegro/pull/507#issuecomment-8162052281). Decided by Copilot under the
-[standing instruction](https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685), posted from the account of
-marvinbuss, and not a personal decision of his.
+The analysis took two passes, and the last one found nothing left to fix. Answer in one pull request
+comment, for example `@copilot Q6: A`. The answered first round is in
+[`7e7fa4c`](https://github.com/PerfectThymeTech/allegro/blob/7e7fa4c76b40e1ae2a8768d4d763825bfe33c7f0/specs/502-records-fair-reading/questions.md).
 
-## Ready
+## Q6: Implementation approval
 
-None.
+**Question:** Do you approve the spec, plan and tasks at `e94808c` for implementation? Approving also confirms these agent decisions: Look: testers get no "Started by", and an ended read shows the messages that the Conversations page already has (no new element is needed); Q4: a new read after changed filters replaces the older read of the same tab, and "Show 50 more" waits for the number as today (it follows from one read at a time per person); Q5: the three LOW findings of the analysis are fixed in the plan and tasks (each closes a gap in the tests or documents, and none changes what the feature does).
 
-## Blocked
+Why it matters:
 
-None.
+- **Implementation starts automatically once you approve.** It has four small tasks, each with its tests and
+  documents.
+- **A second Conversations tab of the same person ends the read of the first.** The first tab then shows its
+  message with **Retry**.
+- **Longer storage times are refused from now on.** `int` has exactly 30 and 90 days, so nothing changes there.
+- **There is no separate privacy or security review of the design.** The issue asks for the Standard path, although
+  the harness counts this change as high-risk. The pull request still gets its normal reviews.
 
-## Settled
+**Recommended:** Option A: in a trial of the design, five tabs of one person took one of the runtime's four places, and a second person's read wasn't refused.
 
-- **Q1, which reads count:** A. The Conversations page only, over all tabs of a person. The Overview stays shared, and the export doesn't count.
-- **Q2, the older tab:** A. The messages the page already has, with Retry. Nothing repeats by itself.
-- **Q3, too long a time at the runtime:** A. It starts, takes calls, stores no records and logs a warning.
-
-# Record for the agent
-
-```json
-{
-  "presentation": {
-    "gate": "clarify",
-    "revision": "commit:ff7eea2ccefac8dba165a5d824a0d131827d03a8",
-    "presentation_id": "R502-1",
-    "ready_ids": [
-      "Q1",
-      "Q2",
-      "Q3"
-    ],
-    "prior_ids": []
-  },
-  "choices": [
-    {
-      "feature": "502-records-fair-reading",
-      "id": "Q1",
-      "question": "Which reads of records count for the limit of one at a time per person?",
-      "decision": "per-person-read-scope",
-      "scope": "Reads of records that the console starts",
-      "premises": [
-        "The runtime reads for four requests at once and refuses more",
-        "Each Conversations tab reads on its own today",
-        "The Overview shares one read between all people"
-      ],
-      "consequences": "Decides which reads can end each other and how many places one person can take",
-      "prerequisites": [],
-      "options": {
-        "A": "The list, \"Show 50 more\" and the number on the Conversations page, over all tabs of a person. The Overview stays shared: it can still take two of the four places for a moment",
-        "B": "As A, and the Overview reads separately for each person and counts too. More reads in total, and opening the Overview ends a read on the Conversations page"
-      },
-      "recommendation": "A",
-      "rationale": "Only the Conversations page starts reads for one person. The Overview already shares its reads and starts them at most once a minute per time range.",
-      "requirements": [
-        "specs/502-records-fair-reading/spec.md#FR-001"
-      ],
-      "findings": [],
-      "evidence": [
-        {
-          "feature": "502-records-fair-reading",
-          "authority": "human",
-          "author": "marvinbuss",
-          "answer": "The list, \"Show 50 more\" and the number on the Conversations page, over all tabs of a person. The Overview stays shared: it can still take two of the four places for a moment",
-          "source": "https://github.com/PerfectThymeTech/allegro/pull/507#issuecomment-8162052281",
-          "revision": "commit:ff7eea2ccefac8dba165a5d824a0d131827d03a8",
-          "scope": "Reads of records that the console starts",
-          "premises": [
-            "The runtime reads for four requests at once and refuses more",
-            "Each Conversations tab reads on its own today",
-            "The Overview shares one read between all people"
-          ],
-          "rationale": "Explicit reply to Q1 in clarify"
-        }
-      ],
-      "presented": {
-        "gate": "clarify",
-        "revision": "commit:ff7eea2ccefac8dba165a5d824a0d131827d03a8",
-        "presentation_id": "R502-1",
-        "status": "settled"
-      }
-    },
-    {
-      "feature": "502-records-fair-reading",
-      "id": "Q2",
-      "question": "What does an older Conversations tab show when a newer read of the same person ends its read?",
-      "decision": "replaced-read-state",
-      "scope": "A Conversations tab whose read was ended by the same person",
-      "premises": [
-        "The issue says that a newer read replaces the older",
-        "The page has messages with a retry for the list, more rows and the number"
-      ],
-      "consequences": "Decides the text and the retry in the older tab",
-      "prerequisites": [],
-      "options": {
-        "A": "The messages the page already has, such as \"Conversations unavailable\" with Retry. Nothing repeats by itself",
-        "B": "A new message that says another tab of yours is reading, with Retry",
-        "C": "It keeps loading and reads again by itself once the newer read is done"
-      },
-      "recommendation": "A",
-      "rationale": "It needs no new text, and two tabs can't keep ending each other's reads.",
-      "requirements": [
-        "specs/502-records-fair-reading/spec.md#FR-002"
-      ],
-      "findings": [],
-      "evidence": [
-        {
-          "feature": "502-records-fair-reading",
-          "authority": "human",
-          "author": "marvinbuss",
-          "answer": "The messages the page already has, such as \"Conversations unavailable\" with Retry. Nothing repeats by itself",
-          "source": "https://github.com/PerfectThymeTech/allegro/pull/507#issuecomment-8162052281",
-          "revision": "commit:ff7eea2ccefac8dba165a5d824a0d131827d03a8",
-          "scope": "A Conversations tab whose read was ended by the same person",
-          "premises": [
-            "The issue says that a newer read replaces the older",
-            "The page has messages with a retry for the list, more rows and the number"
-          ],
-          "rationale": "Explicit reply to Q2 in clarify"
-        }
-      ],
-      "presented": {
-        "gate": "clarify",
-        "revision": "commit:ff7eea2ccefac8dba165a5d824a0d131827d03a8",
-        "presentation_id": "R502-1",
-        "status": "settled"
-      }
-    },
-    {
-      "feature": "502-records-fair-reading",
-      "id": "Q3",
-      "question": "What does the runtime do if it still gets a storage time above the limit?",
-      "decision": "runtime-overlong-ttl",
-      "scope": "Start of the runtime with a storage time above 30 (test) or 90 (production) days",
-      "premises": [
-        "An invalid storage time for records switches recording off today and calls go on",
-        "An invalid storage time for the text history stops the start"
-      ],
-      "consequences": "Decides if a wrong storage time stops calls or only the recording",
-      "prerequisites": [],
-      "options": {
-        "A": "It starts and takes calls, stores no records and logs a warning",
-        "B": "It refuses to start, as it does for the text history. No calls until the value is corrected"
-      },
-      "recommendation": "A",
-      "rationale": "This is what the runtime does today with an invalid storage time for records. The check after the deployment then fails, so it isn't missed.",
-      "requirements": [
-        "specs/502-records-fair-reading/spec.md#FR-007"
-      ],
-      "findings": [],
-      "evidence": [
-        {
-          "feature": "502-records-fair-reading",
-          "authority": "human",
-          "author": "marvinbuss",
-          "answer": "It starts and takes calls, stores no records and logs a warning",
-          "source": "https://github.com/PerfectThymeTech/allegro/pull/507#issuecomment-8162052281",
-          "revision": "commit:ff7eea2ccefac8dba165a5d824a0d131827d03a8",
-          "scope": "Start of the runtime with a storage time above 30 (test) or 90 (production) days",
-          "premises": [
-            "An invalid storage time for records switches recording off today and calls go on",
-            "An invalid storage time for the text history stops the start"
-          ],
-          "rationale": "Explicit reply to Q3 in clarify"
-        }
-      ],
-      "presented": {
-        "gate": "clarify",
-        "revision": "commit:ff7eea2ccefac8dba165a5d824a0d131827d03a8",
-        "presentation_id": "R502-1",
-        "status": "settled"
-      }
-    }
-  ]
-}
-```
+| Option | Description |
+| --- | --- |
+| A | Approve: start implementation |
+| B | Request changes: describe them, or name an agent decision to overturn |
