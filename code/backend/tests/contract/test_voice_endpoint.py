@@ -869,8 +869,8 @@ def greeting_events(endpoint):
 def wait_for_failed_greeting(endpoint, sessions=1):
     """Wait until the greeting request of each session has failed and freed its model slot.
 
-    Without a greeting text the request fails at once. While it still runs, the runtime
-    truthfully refuses a delegation (`work_busy`) and reports cleanup `pending` at a stop.
+    Without a greeting text the request fails at once. While it still runs, a delegation
+    waits for it, and the runtime truthfully reports cleanup `pending` at a stop.
     """
     wait_for(lambda: len(greeting_events(endpoint)) == sessions)
     assert {event["outcome"] for event in greeting_events(endpoint)} == {"failure"}
@@ -1434,6 +1434,7 @@ def test_a_request_during_the_greeting_waits_for_its_place(endpoint, monkeypatch
                 [conversation.WORK_FAILED_LINE],
                 ["work_deadline_exceeded"],
             )
+            assert next_event(socket, "error")["reason"] == "runtime_unavailable"
             assert len(endpoint.requests) == before
             monkeypatch.setattr(controller.queue, "_speech_work_seconds", budget)
             finish_greeting(endpoint, ready)
