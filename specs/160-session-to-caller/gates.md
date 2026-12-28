@@ -1,8 +1,8 @@
 ---
 feature: 160-session-to-caller
 issue: 160
-awaiting: agent
-clarify: pending
+awaiting: human
+clarify: in-progress
 clarify_rounds: 0
 plan: pending
 tasks: pending
@@ -41,3 +41,6 @@ as a person's answer or approval.
 <!-- One bullet per accepted finding: `- <ID> (<SEVERITY>) <summary> — accepted by @user on YYYY-MM-DD: <reason>` -->
 
 ## History
+
+- 2026-12-28 — agent decision (visual): the button directly after Save to dataset, waiting and errors beside it, and the notice above the filled form — follows the image of the issue and reuses v2 components
+- 2026-12-28 — clarify round 1: 2 question(s) posted
