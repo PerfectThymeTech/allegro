@@ -1,13 +1,13 @@
 ---
 feature: 368-run-single-case
 issue: 368
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 1
 plan: done
 tasks: done
-analyze: in-progress
-analyze_passes: 1
+analyze: passed
+analyze_passes: 2
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -15,7 +15,7 @@ implement: pending
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
-updated: 2026-12-27
+updated: 2026-12-28
 ---
 
 # Gate ledger: 368-run-single-case
@@ -53,3 +53,7 @@ as a person's answer or approval.
 - 2026-12-27 — plan created or updated
 - 2026-12-27 — tasks created or updated
 - 2026-12-27 — analyze pass 1 (a8d4172 with the first tasks.md): 4 findings, none CRITICAL or HIGH: A1 (MEDIUM) no task proves that every environment leaves the feature off (Constitution X); A2 (MEDIUM) two checks leave out ci.py check, which CI runs on every push; A3 (LOW) the data model had a state that FR-008 doesn't name; A4 (LOW) the plan didn't say when the page stops reading
+- 2026-12-27 — agent decision Q5 (A1, A2, MEDIUM; A3, A4, LOW): correct each where it is: T003 compares the environments and T001 proves that nothing exists without the setting; every check includes ci.py check; an unreadable result is an Error; the page reads again only while the dialog is open — plain corrections that change no scope
+- 2026-12-28 — analyze pass 2 at 78a6337: 0 findings. All requirements have a task, and #470 at d527b1e sends messages only for Quality runs, so it changes nothing here
+- 2026-12-28 — analyze passed after 2 pass(es); waiting for approval
+- 2026-12-28 — approval question Q6 posted for the design at 78a6337, with the deferral of the security and privacy reviews to #273
