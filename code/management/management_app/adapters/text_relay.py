@@ -165,12 +165,13 @@ async def send_turn(
 ) -> AsyncGenerator[tuple[str, dict[str, Any]]]:
     """Send one turn and yield its checked events; without a text it opens a conversation.
 
-    `current` raises when the caller may no longer go on. It runs before the request and before
-    each event. An error of the backend raises `TurnFailure`. `settings` asks the backend for more,
-    such as `turn.timing`; an invalid timing is dropped and reported to `telemetry`.
+    `current` raises when the caller may no longer go on. It runs before and after acquiring the
+    workload token and before each event. A backend error raises `TurnFailure`. `settings` asks
+    the backend for more, such as `turn.timing`; an invalid timing is dropped and reported.
     """
     current()
     token = await credential.get_token(f"api://{audience}/.default")
+    current()
     if not token.token or not math.isfinite(token.expires_on):
         raise PermissionError("test_workload_expired")
     claims, signed = permits.mint(permit)
@@ -316,12 +317,25 @@ class TextRelay:
         client_sequence = 0
         stopping = False
 
+        def current_session() -> float:
+            current()
+            # Small corrections can add up even when each check sees acceptable UTC skew.
+            remaining = min(
+                (expires - utc(self._utc_now())).total_seconds() - self._skew,
+                SESSION_SECONDS - (self._monotonic() - started),
+            )
+            if remaining <= 0:
+                raise PermissionError("test_auth_expired")
+            return remaining
+
         async def send(kind: str, **fields: Any) -> None:
             nonlocal sequence
             sequence += 1
             message = {"type": kind, "sessionId": session_id, "sequence": sequence, "generation": 1}
+            raw = json.dumps(message | fields, separators=(",", ":"))
+            current_session()
             async with asyncio.timeout(1):
-                await browser.send_text(json.dumps(message | fields, separators=(",", ":")))
+                await browser.send_text(raw)
 
         async def finish(code: str = "stopped", status: str = "complete") -> None:
             await send("ended", code=code, cleanupStatus=status, correlationId=correlation)
@@ -381,7 +395,7 @@ class TextRelay:
                 transport=self._transport,
                 settings=self._settings,
                 telemetry=self._telemetry,
-                current=current,
+                current=current_session,
             )
             async with aclosing(turn_events):
                 async for kind, data in turn_events:
@@ -426,6 +440,7 @@ class TextRelay:
                 message = await browser.receive()
                 if message["type"] == "websocket.disconnect":
                     return
+                current_session()
                 raw = message.get("text")
                 if not isinstance(raw, str):
                     raise PermissionError("invalid_test_control")
@@ -458,7 +473,6 @@ class TextRelay:
                 seen[client_sequence] = digest
                 if len(seen) > 64:
                     seen.pop(next(iter(seen)))
-                current()
                 if kind == "text.submit":
                     text = value["text"]
                     if (
@@ -485,15 +499,9 @@ class TextRelay:
 
         async def watch() -> None:
             while not ended.is_set():
-                current()
-                # Small clock corrections can add up, so elapsed time ends the session too.
-                if (
-                    utc(self._utc_now()) + timedelta(seconds=self._skew) >= expires
-                    or self._monotonic() - started >= SESSION_SECONDS
-                ):
-                    raise PermissionError("test_auth_expired")
+                remaining = current_session()
                 try:
-                    async with asyncio.timeout(0.9):
+                    async with asyncio.timeout(min(0.9, remaining)):
                         await ended.wait()
                 except TimeoutError:
                     continue
@@ -518,7 +526,8 @@ class TextRelay:
                 "test.relay", "success", mode="text", reason="ready", correlation_id=correlation
             )
         worker_task = asyncio.create_task(worker())
-        tasks = {worker_task, asyncio.create_task(watch()), asyncio.create_task(reader())}
+        watch_task = asyncio.create_task(watch())
+        tasks = {worker_task, watch_task, asyncio.create_task(reader())}
         try:
             done, _ = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
             for task in done:
@@ -528,7 +537,11 @@ class TextRelay:
                 # so the backend slot is released before the console reports a clean end.
                 async with asyncio.timeout(TURN_SECONDS):
                     queue.put_nowait(None)
-                    await worker_task
+                    done, _ = await asyncio.wait(
+                        {worker_task, watch_task}, return_when=asyncio.FIRST_COMPLETED
+                    )
+                    for task in done:
+                        task.result()
                 if not ended.is_set():
                     await finish()
         finally:
@@ -537,3 +550,7 @@ class TextRelay:
                 task.cancel()
             # Not gather: it re-raises a child's bare CancelledError, which hides a server cancel.
             await asyncio.wait(tasks)
+            # Several tasks can detect expiry in the same loop cycle.
+            for task in tasks:
+                if not task.cancelled():
+                    task.exception()

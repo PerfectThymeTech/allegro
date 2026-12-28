@@ -1411,12 +1411,13 @@ clock-coherence tolerance from zero through one second. The resource factory mus
 matching `ManagementTestResources` with explicit RSA private key, bounded public-key allowlist,
 key ID and asynchronous workload credential. A backward step of the system clock within that
 tolerance neither refuses nor ends a test: both applications hold the time of their tests until
-the clock has caught up. This makes no ticket, admission or other limit longer. A larger step,
-or any step back of the clock that measures elapsed time, is still refused and logged as
-[`test.clock.refused`](runbooks/monitoring.md#diagnostic-events). Missing or unexpected test
-ports reject before bootstrap; ordinary manager permission alone does not grant test
-permission. Keep the private key in the approved credential boundary, never the document or
-browser.
+the clock has caught up. This makes no ticket, admission or other limit longer. The text relay
+checks its 600-second elapsed-time limit before forwarding a turn or reply, even if UTC has not
+caught up. A larger step, or any step back of the clock that measures elapsed time, is still
+refused and logged as [`test.clock.refused`](runbooks/monitoring.md#diagnostic-events). Missing
+or unexpected test ports reject before bootstrap; ordinary manager permission alone does not
+grant test permission. Keep the private key in the approved credential boundary, never the
+document or browser.
 
 The runtime separately requires its already-initialized owned authority, reviewed Foundry text
 and GPT-Live deployments/region/quota/retention, workload verifier and the corresponding public
