@@ -75,7 +75,7 @@ def test_sound_becomes_parts_with_words_times_and_one_agent(script, parts):
     assert parts_of(script) == parts
 
 
-async def call(voices, *, turns=3, minutes=5, keep=None, go_on=None, watch=None):
+async def call(voices, *, turns=3, minutes=5, setting="None", keep=None, go_on=None, watch=None):
     """Hold a call; what was kept, and how it ended."""
     loop, kept = asyncio.get_running_loop(), []
 
@@ -98,7 +98,10 @@ async def call(voices, *, turns=3, minutes=5, keep=None, go_on=None, watch=None)
     talk.deadline = loop.time() + minutes * 60
     async with client.open(side, "{}") as speaking, client.open(talk.permit) as answering:
         held = VoiceCall(
-            SimpleNamespace(limits=CallLimits(minutes=minutes, turns=turns)),
+            SimpleNamespace(
+                limits=CallLimits(minutes=minutes, turns=turns),
+                persona=SimpleNamespace(interruptions=setting),
+            ),
             talk,
             speaking,
             answering,
@@ -330,5 +333,75 @@ def test_after_a_slow_moment_the_times_are_still_those_of_the_sound():
         kept, _ = await call(voices)
         assert kept[0][5] - kept[0][4] == pytest.approx(1.0, abs=0.05)
         assert voices.allegro.played == 25
+
+    play(scenario)
+
+
+def long(text, seconds=4):
+    """An answer that stops once it hears the caller, as Allegro does."""
+
+    async def answer(allegro):
+        heard = allegro.heard
+        allegro.words(text)
+        for _ in range(round(seconds * 50)):
+            if allegro.heard > heard + 10:
+                allegro.interrupted()
+                return
+            await allegro.say("", 0.02)
+
+    return answer
+
+
+ONCE = "Once, during amounts"
+
+
+@pytest.mark.parametrize(
+    ("setting", "answers", "interrupted"),
+    [
+        ("None", [long("It costs 42 euros")], []),
+        # At the first number after the greeting, and only once.
+        (ONCE, [long("It costs 42 euros"), long("Again 42")], [1]),
+        # A number can be written as a word, so the third answer is interrupted without one.
+        (ONCE, [long("It costs forty euros")], [2]),
+        ("Often", [long("An answer")], [1, 3]),
+        # Allegro finishes first, so the next answer is tried.
+        ("Often", [long("Short", 1.6), long("An answer")], [2, 4]),
+        (ONCE, [long("It costs 42 euros", 0.3), long("Or 43")], [2]),
+        # The model decides about the answer that follows.
+        ("Only when bored", [long("An answer")], [1, 2]),
+    ],
+)
+def test_the_caller_interrupts_as_its_setting_says(setting, answers, interrupted):
+    async def scenario():
+        voices = Voices(answers=answers)
+        voices.greeting = "Hello, line 1"
+        voices.interrupts = [True, True, False, False]
+        kept, ending = await call(voices, turns=5, setting=setting)
+        assert ending == "turn_limit"
+        begun = {said[0]: said[4] for said in kept if said[1] == "caller"}
+        agents = [said for said in kept if said[1] == "agent"]
+        # The times alone show it: the caller begins before the agent stops.
+        assert [turn for turn, *_, ended in agents if begun.get(turn + 1, 999) < ended] == (
+            interrupted
+        )
+        # What the caller heard is told once, whole or up to the interruption.
+        assert [turn["heard"] for turn in voices.asked] == [[said[3]] for said in agents]
+        during = [turn["id"] - 1 for turn in voices.asked if turn["interrupting"]]
+        assert set(interrupted) <= set(during)
+
+    play(scenario)
+
+
+def test_what_allegro_says_in_spite_of_an_interruption_is_told_once():
+    async def scenario():
+        async def goes_on(allegro):
+            await allegro.say("First", 2)
+            await allegro.say(" and last", 3)
+
+        lines = [("go_on", "More"), ("go_on", "Wait"), ("goal_reached", "Thanks")]
+        voices = Voices(lines, [goes_on, None])
+        kept, _ = await call(voices, setting="Often")
+        assert kept[3][:4] == (1, "agent", "agent-welcome", "First and last")
+        assert [turn["heard"] for turn in voices.asked][1:3] == [["First"], ["and last"]]
 
     play(scenario)

@@ -275,6 +275,9 @@ flowchart LR
 - The voice model sends words without times, so they are assigned in the order in which they arrive.
   At the edge of an interrupted part the words can be a few off. If the model sends sound faster than
   it is played, the part can show clearly more words than were heard. The times stay exact.
+- The caller interrupts by its setting: never, once at the first number in digits (or else in the
+  third answer), or in every second answer. For any other text the text model decides. An
+  interruption shows in the times: the caller's part starts before Allegro's part stops.
 - Nothing is recorded, also where storage for recordings is active, and the recording service gets no
   request. Only the transcript with its times is kept.
 - The runtime starts its goodbye 25 seconds before its own limit of 10 minutes. So a caller with a

@@ -26,6 +26,8 @@ SILENCE_SECONDS: Final = 1.0
 HANDOVER_SECONDS: Final = 0.3
 # The caller decides again after this silence of both sides.
 QUIET_SECONDS: Final = 15
+# The caller interrupts once Allegro has spoken for this long, or at a number.
+INTERRUPT_SECONDS: Final = 1.5
 LAST_WORDS_SECONDS: Final = 5
 PING_SECONDS: Final = 3
 WATCH_SECONDS: Final = 1
@@ -165,6 +167,12 @@ class VoiceCall:
         self._expected = False
         # What the caller heard since it was asked last, and until when.
         self._heard: list[str] = []
+        # The part that the caller interrupts, and how many of its words it was told already.
+        self._told: tuple[Part, int] | None = None
+        self._setting, self._wants_to = caller.persona.interruptions, False
+        # The answer that was interrupted last; the greeting is the first one.
+        self._interrupted = 0
+        self._spoke_at = self._start
         self._heard_until = self._asked_until = self._asked_at = self._start
 
     async def hold(self) -> CallerEnding:
@@ -263,16 +271,19 @@ class VoiceCall:
             self._spoken.set()
         if self._expected and self._caller.part is not None:
             self._turn, self._expected = turn, False
+            self._spoke_at = self._caller.part.started
         part = self._agent.step(now, self._turn, answer, sound)
         self._talk.agent = self._agent.agent
         if part is not None:
             self._parts.put_nowait(part)
             self._heard_until = part.stopped
-            if part.text:
-                self._heard.append(part.text)
+            if part.turn < self._turn and part.stopped > self._spoke_at:
+                self._interrupted = part.turn + 1
+            if text := self._untold(part):
+                self._heard.append(text)
             if part.agent in self._closing:
                 return True
-        if self._caller_is_next(now):
+        if self._caller_is_next(now) or self._caller_interrupts(now):
             self._ready.set()
         return False
 
@@ -284,6 +295,37 @@ class VoiceCall:
             return True
         answered = self._heard_until > max(self._caller.stopped, self._asked_until)
         return answered and not self._expected
+
+    def _caller_interrupts(self, now: float) -> bool:
+        part, answer = self._agent.part, self._turn + 1
+        if (
+            part is None
+            or self._caller.part
+            or self._expected
+            or part.turn < self._turn
+            or self._turn >= self._limit
+            or part.agent in self._closing
+            or (self._told and self._told[0] is part)
+        ):
+            return False
+        long_enough = now - part.started >= INTERRUPT_SECONDS
+        match self._setting:
+            case "None":
+                return False
+            case "Once, during amounts":
+                if self._interrupted or answer == 1:
+                    return False
+                number = any(letter.isdecimal() for letter in part.text)
+                return number or (long_enough and answer >= 3)
+            case "Often":
+                return long_enough and answer - self._interrupted >= 2
+            case _:
+                return long_enough and self._wants_to
+
+    def _untold(self, part: Part) -> str:
+        """What the caller doesn't know yet of a part that it interrupted."""
+        told = self._told[1] if self._told and self._told[0] is part else 0
+        return "".join(part.words[told:]).strip()
 
     async def _decide(self) -> None:
         number = 0
@@ -310,14 +352,22 @@ class VoiceCall:
     async def _ask(self, number: int) -> Choice:
         heard: list[str] = []
         size = 0
+        part = self._agent.part
+        interrupting = part is not None and self._caller_interrupts(
+            asyncio.get_running_loop().time()
+        )
+        if part is not None and interrupting:
+            self._heard += [part.text] if part.text else []
+            self._told = part, len(part.words)
         for text in reversed(self._heard[-HEARD_TEXTS:]):
             size += len(text.encode("utf-8"))
             if size > HEARD_BYTES:
                 break
             heard.insert(0, text)
         self._heard, self._asked_until = [], self._heard_until
-        await self._speaking.send("turn", id=number, heard=heard, interrupting=False)
+        await self._speaking.send("turn", id=number, heard=heard, interrupting=interrupting)
         choice = await self._speaking.choices.get()
+        self._wants_to = choice.interrupt_next
         self._asked_at = asyncio.get_running_loop().time()
         self._ready.clear()
         return choice

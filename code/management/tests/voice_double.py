@@ -34,7 +34,10 @@ class Session:
         if isinstance(data, bytes):
             assert not self.simulated, "the caller's side gets no sound"
             self.heard += data[9:] == LOUD
-            sequence = struct.unpack(">BII", data[:9])[2]
+            _, generation, sequence = struct.unpack(">BII", data[:9])
+            if generation < self.generation:
+                # On its way when an interruption began a new one; the runtime drops it too.
+                return
             if sequence > self.runtime.credit_until:
                 return
             self.put("audio.credit", availableSamples=6000, acceptedAudioSequence=sequence)
@@ -96,6 +99,8 @@ class Voices:
         self.asked, self.sessions, self.tasks, self.refusals = [], [], set(), {}
         self.credit_until = 10**9
         self.greeting = "Hello"
+        # What the text model says about interrupting the next answer, turn by turn.
+        self.interrupts = []
 
     @property
     def caller(self):
@@ -138,8 +143,9 @@ class Voices:
 
     async def reply(self, turn):
         then, text = self.lines.pop(0) if self.lines else ("go_on", "More")
+        interrupts = self.interrupts.pop(0) if self.interrupts else False
         await asyncio.sleep(0.5)
-        self.caller.put("turn", id=turn["id"], next=then, interruptNext=False)
+        self.caller.put("turn", id=turn["id"], next=then, interruptNext=interrupts)
         if then == "wait":
             return
         await self.caller.say(text, 1.0 if text else 0)

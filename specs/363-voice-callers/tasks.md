@@ -22,7 +22,7 @@ If the work needs more than these tasks, T001 to T003 come first, and T004 and T
 
 ## Phase 2: Interruptions (US2)
 
-- [ ] T004 [US2] Let the caller interrupt by its setting in `code/management/management_app/services/voice_conversation.py`, as in the plan's table. (FR-005, FR-006)
+- [X] T004 [US2] Let the caller interrupt by its setting in `code/management/management_app/services/voice_conversation.py`, as in the plan's table. (FR-005, FR-006)
   - Tests first in `code/management/tests/unit/test_voice_conversation.py`: "None" never; "Once, during amounts" at the first number in digits, else in the third answer, and only once; "Often" every second answer; other text as the model says; if Allegro finishes first, the caller just speaks and the next answer is tried; an interruption is visible in the times.
   - Check: `uv run --locked pytest tests/unit/test_voice_conversation.py tests/integration/test_voice_calls.py` passes in `code/management`.
 
