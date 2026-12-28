@@ -538,7 +538,8 @@ tenant, including unpublished prompts, and sees the author's sign-in name
 ([decision](../specs/154-release-draft-review/spec.md#replaced-rules)). Testers,
 the runtime and anyone without an editor session cannot. The name is stored
 with the draft and deleted with it; it never enters receipts, audit records or
-logs. Overlap checks return only intersections with the draft's changed
+logs. A draft is deleted when its lifetime ends, counted from the last change of its
+content. The server refuses it from that moment, also if the store still returns it. Overlap checks return only intersections with the draft's changed
 targets, never who else changed them.
 
 The main threat is that reading turns into changing. The

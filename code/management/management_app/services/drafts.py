@@ -10,11 +10,14 @@ from uuid import uuid4
 from fastapi import HTTPException
 
 from management_app.adapters.audit_repository import AuditIdentityConflict, DraftAuditRepository
-from management_app.adapters.configuration_repository import Document, graph_document
+from management_app.adapters.configuration_repository import (
+    Document,
+    DraftConflict,
+    graph_document,
+)
 from management_app.adapters.draft_reader import DraftReader
 from management_app.adapters.draft_repository import (
     DecisionCommand,
-    DraftConflict,
     DraftRepository,
     DraftView,
     StoredDraft,

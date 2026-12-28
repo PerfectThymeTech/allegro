@@ -935,7 +935,8 @@ def test_store_deletes_drafts_stamps_and_receipts_at_their_deadlines_without_an_
         env.advance(timedelta(seconds=10))
         view = await repo.load(peer)
         await repo.commit(view, edit(view), operations[1], "draft.save")
-        # An acknowledgement and a later save keep each record's first deadline.
+        # An acknowledgement and a later save keep each record's first deadline; the save renews
+        # the draft.
         env.advance(timedelta(minutes=10))
         await repo.acknowledge(await repo.command(scope, operations[0]))
         view = await repo.load(scope)
@@ -950,8 +951,8 @@ def test_store_deletes_drafts_stamps_and_receipts_at_their_deadlines_without_an_
         assert len(stored("draft-v1-")) == 2
         for elapsed, drafts, receipts in (
             (repo.lifetime - 1, 2, {first, second}),
-            (repo.lifetime, 1, {first, second}),
-            (repo.lifetime + 10, 0, {first, second}),
+            (repo.lifetime + 10, 1, {first, second}),
+            (repo.lifetime + 610, 0, {first, second}),
             (repo.audit_seconds - 1, 0, {first, second}),
             (repo.audit_seconds, 0, {second}),
             (repo.audit_seconds + 10, 0, set()),
@@ -1028,7 +1029,9 @@ def test_acknowledgement_crossing_a_store_second_keeps_its_deadline(
     asyncio.run(scenario())
 
 
-def test_owner_versions_survive_delete_and_deadlines_do_not_slide(draft_store, configuration_graph):
+def test_owner_versions_survive_delete_and_only_changes_move_the_deadline(
+    draft_store, configuration_graph
+):
     repo, scope, env = draft_store
 
     async def scenario():
@@ -1060,8 +1063,14 @@ def test_owner_versions_survive_delete_and_deadlines_do_not_slide(draft_store, c
         env.advance(timedelta(minutes=50))
         later = await repo.load(scope)
         await repo.commit(later, edit(later), operation(env), "draft.save")
-        assert (await repo.load(scope)).created == saved.created
+        changed = await repo.load(scope)
+        assert changed.created == saved.created
+        assert changed.expires == env.now + timedelta(hours=1) > later.expires
         assert await repo.writer.read_active() == live
+        env.advance(timedelta(minutes=50))
+        # Reading it is not a change of the content.
+        opened = await repo.load(scope)
+        assert opened.expires == changed.expires
         env.advance(timedelta(minutes=10))
         with pytest.raises(DraftConflict):
             await repo.load(scope)

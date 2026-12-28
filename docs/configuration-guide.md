@@ -1046,7 +1046,9 @@ Neither selecting the v2 shell nor setting an environment variable enables it.
    the fixture exists. Unsaved typing does not follow you. Every editor of the
    environment can read your saved draft, including its prompts, but only you
    can change, discard, replace or publish it. Your sign-in name is stored with
-   the draft, shown to those editors and deleted with the draft.
+   the draft, shown to those editors and deleted with the draft. Each change of
+   the draft's content restarts its lifetime. Reading it, testing it or asking for
+   approval doesn't. After its lifetime the draft is deleted.
 2. Check the changed items. Editing a target again updates its entry; saving
    the original value removes it, not its audit history. Confirm **Discard**
    for one item or **Discard whole draft** to undo saved work without changing

@@ -16,11 +16,13 @@ from pydantic import Field
 
 from management_app.adapters.configuration_repository import (
     COMMAND_PREFIX,
+    CONFLICTS,
     COSMOS_METADATA,
     NEEDS_DRAFT,
     BatchOperation,
     Document,
     DraftCapacityExceeded,
+    DraftConflict,
     GuardedConfigurationRepository,
     PendingEntry,
     Publication,
@@ -50,11 +52,6 @@ OVERLAP_SCAN_SECONDS = 0.1
 
 
 # Cosmos answers 404, not 412, when a conditional replace or delete finds the item gone.
-CONFLICTS = (404, 409, 412)
-
-
-class DraftConflict(Exception):
-    """Reload before attempting another command."""
 
 
 class DraftReceiptConflict(Exception):
@@ -108,6 +105,7 @@ class DraftView:
     graph: Document
     stamps: dict[str, datetime]
     created: datetime | None
+    expires: datetime | None
     draft_id: str | None
     item_tag: str | None
     owner_tag: str | None
@@ -224,20 +222,24 @@ class DraftRepository:
         return sorted(matches)
 
     def check_deadline(self, view: DraftView) -> None:
-        """Refuse a saved draft past its absolute deadline, however long the reads took."""
-        if view.created is not None and view.created.timestamp() + self.lifetime <= self.clock():
+        """Refuse a saved draft from its expiry on, however long the reads took."""
+        if view.expires is not None and view.expires.timestamp() <= self.clock():
             raise DraftConflict
 
     def check_stored(self, item: Document, key: str, group: str) -> StoredDraft:
         """Validate a stored draft's own fields; its expiry is the caller's decision."""
         now = self.clock()
+        lifetime = timedelta(seconds=self.lifetime)
         stored = StoredDraft.model_validate_json(encoded(item))
         if (
             stored.id != "draft-v1-" + key
             or stored.owner != key
             or stored.namespace != group
             or stored.created.utcoffset() != timedelta(0)
-            or stored.expires != stored.created + timedelta(seconds=self.lifetime)
+            # Each change of the content renews the expiry, never beyond a whole lifetime from now.
+            or stored.expires.utcoffset() != timedelta(0)
+            or stored.expires < stored.created + lifetime
+            or stored.expires > datetime.fromtimestamp(now, UTC) + lifetime
             or stored.created.timestamp() > now
             or stored.ttl > self.lifetime + 1
             or len(encoded(item)) > SNAPSHOT_LIMIT
@@ -286,7 +288,7 @@ class DraftRepository:
                 != {
                     "id": "draft-owner-v1-" + key,
                     "organizationId": "default",
-                    "ttl": VIEW_SECONDS,
+                    "ttl": self.lifetime + VIEW_SECONDS,
                     "_etag": owner_tag,
                 }
             ):
@@ -300,6 +302,7 @@ class DraftRepository:
                 *live,
                 graph_document(live[0]),
                 {},
+                None,
                 None,
                 None,
                 None,
@@ -332,6 +335,7 @@ class DraftRepository:
             graph,
             stored.stamps,
             stored.created,
+            stored.expires,
             stored.draftId,
             stored.etag,
             owner_tag,
@@ -453,7 +457,12 @@ class DraftRepository:
         self, view: DraftView, receipt: DraftReceipt, item: Document | None
     ) -> list[BatchOperation]:
         key = owner_key(view.scope)
-        owner = {"id": "draft-owner-v1-" + key, "organizationId": "default", "ttl": VIEW_SECONDS}
+        owner: Document = {
+            "id": "draft-owner-v1-" + key,
+            "organizationId": "default",
+            # Outlives every page that was open when the draft ended, so none can bring it back.
+            "ttl": self.lifetime + VIEW_SECONDS,
+        }
         operations = [conditional(owner, view.owner_tag)]
         if item is not None:
             operations.append(conditional(item, view.item_tag))
@@ -674,10 +683,7 @@ class DraftRepository:
         graph = ConfigurationGraph.model_validate(graph).model_dump(mode="json", by_alias=True)
         now = datetime.fromtimestamp(self.clock(), UTC)
         created = view.created or now
-        expires = created + timedelta(seconds=self.lifetime)
-        ttl = int(expires.timestamp()) - int(now.timestamp())
-        if ttl <= 0:
-            raise DraftConflict
+        self.check_deadline(view)
         changes = compare(
             view.base,
             graph,
@@ -722,9 +728,9 @@ class DraftRepository:
                 "graph": graph,
                 "stamps": {c.key: c.edited_at.isoformat() for c in changes},
                 "created": created.isoformat(),
-                "expires": expires.isoformat(),
+                "expires": (now + timedelta(seconds=self.lifetime)).isoformat(),
                 # The store counts whole seconds and must not delete it before the deadline.
-                "ttl": ttl + 1,
+                "ttl": self.lifetime + 1,
             }
             if approval is not None:
                 item["approval"] = approval.document()

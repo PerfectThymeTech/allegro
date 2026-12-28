@@ -658,6 +658,16 @@ PENDING_CAPACITY = 24
 REVISION_ID = re.compile(r"^revision-[0-9a-f]{32}$")
 
 
+# The store refused a conditional write: gone, there already, or changed.
+CONFLICTS = (404, 409, 412)
+# How often a marker that is missing or behind is set to the live version before it is a conflict.
+MARKER_REPAIRS = 3
+
+
+class DraftConflict(Exception):
+    """Reload before attempting another command."""
+
+
 class DraftCapacityExceeded(Exception):
     """The disposable partition already holds `PENDING_CAPACITY` unexpired receipts.
 
@@ -1039,18 +1049,44 @@ class GuardedConfigurationRepository(CosmosConfigurationRepository):
         return item
 
     async def observe(self) -> tuple[Publication, str]:
-        document = await self._read(MARKER)
-        current = await super().read_active()
-        if not document or not current or not self.container.initialized:
-            raise RuntimeError("publication_marker_unavailable")
-        etag = document.get("_etag")
-        if (
-            not isinstance(etag, str)
-            or not re.fullmatch(r'"[^"]+"', etag)
-            or document != marker(current[0]["id"]) | {"_etag": etag}
-        ):
-            raise RuntimeError("publication_marker_invalid")
-        return current, etag
+        repairs = 0 if self.container.scans else MARKER_REPAIRS
+        while True:
+            document = await self._read(MARKER)
+            current = await super().read_active()
+            strict = self.container.scans
+            if not current or (strict and not (document and self.container.initialized)):
+                raise RuntimeError("publication_marker_unavailable")
+            etag = document.get("_etag") if document else None
+            if document is not None:
+                if not isinstance(etag, str) or not re.fullmatch(r'"[^"]+"', etag):
+                    raise RuntimeError("publication_marker_invalid")
+                if document == marker(current[0]["id"]) | {"_etag": etag}:
+                    return current, etag
+                # Only a marker that a direct publish left behind may be repaired.
+                behind = marker(str(document.get("revisionId"))) | {"_etag": etag}
+                if strict or document != behind:
+                    raise RuntimeError("publication_marker_invalid")
+            if repairs == 0:
+                raise DraftConflict
+            repairs -= 1
+            await self._repair_marker(marker(current[0]["id"]), etag)
+
+    async def _repair_marker(self, value: Document, etag: str | None) -> None:
+        """Set the marker to the live version, unless another writer just changed it."""
+        write: BatchOperation = (
+            ("create", (value,))
+            if etag is None
+            else ("replace", (MARKER, value), {"if_match_etag": etag})
+        )
+        try:
+            await self.container.execute_item_batch(
+                batch_operations=[write], partition_key="default", retry_write=0
+            )
+        except CosmosBatchOperationError as error:
+            if error.status_code not in CONFLICTS:
+                raise RuntimeError("configuration_store_unavailable") from None
+        except OSError:
+            raise RuntimeError("configuration_store_unavailable") from None
 
     async def read_active(self) -> Publication:
         self._observed.set(None)
@@ -1060,7 +1096,7 @@ class GuardedConfigurationRepository(CosmosConfigurationRepository):
 
     async def seed(self) -> Publication:
         async with self.container.setup:
-            if not self.container.initialized:
+            if self.container.scans and not self.container.initialized:
                 current = await super().read_active()
                 if current is None:
                     raise RuntimeError("configuration_not_initialized")

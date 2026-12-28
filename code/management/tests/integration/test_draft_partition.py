@@ -5,10 +5,15 @@ tests run on it too; here are only its queries, its expiry and its other readers
 """
 
 import asyncio
+import contextlib
 import copy
 import json
+from dataclasses import replace
+from datetime import UTC, datetime, timedelta
+from uuid import uuid4
 
 import pytest
+from azure.core.exceptions import ServiceResponseError
 
 from management_app.adapters import draft_partition
 from management_app.adapters.configuration_repository import (
@@ -16,7 +21,11 @@ from management_app.adapters.configuration_repository import (
     MARKER,
     PENDING_CAPACITY,
     CosmosConfigurationRepository,
+    DraftConflict,
+    GuardedConfigurationRepository,
     RevisionDamaged,
+    SyntheticPartition,
+    graph_document,
 )
 from management_app.adapters.draft_partition import (
     DRAFTS_QUERY,
@@ -25,6 +34,9 @@ from management_app.adapters.draft_partition import (
     RECEIPTS_QUERY,
     WAITING_QUERY,
 )
+from management_app.adapters.draft_repository import DraftRepository
+from management_app.security import DraftScope
+from tests.conftest import CosmosStandIn, live_partition
 from tests.contract.test_draft_review import (
     LIST,
     PATH,
@@ -43,6 +55,7 @@ from tests.integration.test_draft_recovery import (
     recovery_host,
     recovery_store,
 )
+from tests.integration.test_drafts import edit
 from tests.unit.test_security import security, signing_key
 
 __all__ = [
@@ -243,3 +256,237 @@ def test_readers_of_revisions_never_return_an_item_of_a_draft(host, validator, c
                 await plain.read_revision(key)
 
     asyncio.run(scenario())
+
+
+LIFETIME = 30 * 86400
+UNKNOWN = "revision-" + "0" * 32
+
+
+class Stopped(BaseException):
+    """The process ends here."""
+
+
+@pytest.fixture
+def desks(validator, configuration_graph, draft_environments):
+    """`desk()` opens the same container with nothing kept, as a restart or a second window."""
+    env = draft_environments[0]
+    store = CosmosStandIn(env.clock)
+
+    def desk():
+        writer = GuardedConfigurationRepository(live_partition(env, store), validator)
+        return DraftRepository(writer, env.clock, LIFETIME, 40 * 86400)
+
+    asyncio.run(desk().writer.initialize(configuration_graph, actor_id="manager"))
+    owner = env.owners[0]
+    scope = DraftScope(env.environment_ref, owner.tenant_id, owner.actor_id, "session")
+    return desk, scope, env, store
+
+
+def reviewed(repo, view):
+    return replace(view, version=repo.review_version(view, int(repo.clock())))
+
+
+async def act(repo, view, action="draft.save"):
+    """One write of the owner on this view; returns its operation."""
+    name = f"{datetime.fromtimestamp(repo.clock(), UTC).date()}-{uuid4().hex}"
+    if action == "publish":
+        await repo.publish(reviewed(repo, view), name, recheck=lambda scope: None)
+    else:
+        graph = graph_document(view.base) if action == "draft.discard" else edit(view)
+        await repo.commit(view, graph, name, action)
+    return name
+
+
+async def publish_directly(store, validator):
+    """The direct request, whose writer doesn't know the marker."""
+    plain = CosmosConfigurationRepository(container=store, validator=validator)
+    live, etag = await plain.read_active()
+    graph = graph_document(live)
+    graph["agents"][0]["prompt"] = PROMPT
+    return await plain.publish(graph, if_match=etag, actor_id="direct")
+
+
+def test_a_restart_keeps_the_draft_the_open_page_and_the_waiting_receipt(desks):
+    desk, scope, _, _ = desks
+
+    async def scenario():
+        name = await act(desk(), await desk().load(scope))
+        page, after = await desk().load(scope), desk()
+        assert await after.pending(scope, 24) == ([name], False)
+        await after.acknowledge(await after.command(scope, name))
+        assert await after.pending(scope, 24) == ([], False)
+        await act(after, page)
+        assert (await desk().load(scope)).graph == edit(page)
+
+    asyncio.run(scenario())
+
+
+@pytest.mark.parametrize("action", ["draft.save", "draft.discard", "publish"])
+@pytest.mark.parametrize("fault", ["before", "after", "lost"])
+def test_an_interrupted_step_leaves_all_of_it_or_nothing(desks, monkeypatch, action, fault):
+    desk, scope, _, store = desks
+    write = store.execute_item_batch
+
+    async def interrupted(**batch):
+        if fault != "before":
+            await write(**batch)
+        raise ServiceResponseError("synthetic") if fault == "lost" else Stopped
+
+    async def scenario():
+        await act(desk(), await desk().load(scope))
+        view, before = await desk().load(scope), copy.deepcopy(store.items)
+        with monkeypatch.context() as patch:
+            patch.setattr(store, "execute_item_batch", interrupted)
+            with contextlib.nullcontext() if fault == "lost" else pytest.raises(Stopped):
+                await act(desk(), view, action)
+        if fault == "before":
+            assert store.items == before
+            return
+        now = await desk().load(scope)
+        assert len((await desk().pending(scope, 24))[0]) == 2
+        assert (now.created is None) is (action != "draft.save")
+        assert (now.graph == view.graph) is (action == "publish")
+        assert now.live[0]["revisionNumber"] == (2 if action == "publish" else 1)
+
+    asyncio.run(scenario())
+
+
+@pytest.mark.parametrize("late", [False, True], ids=["store-deletes", "store-is-late"])
+def test_a_draft_ends_after_thirty_days_and_no_old_page_brings_it_back(desks, late):
+    desk, scope, env, store = desks
+
+    async def scenario():
+        empty = await desk().load(scope)
+        await act(desk(), empty)
+        env.advance(timedelta(seconds=LIFETIME - 1))
+        page = await desk().load(scope)
+        assert page.stamps
+        [key] = [key for key in store.items if key.startswith("draft-v1-")]
+        store.written[key] += 100 if late else -1
+        env.advance(timedelta(seconds=1))
+        if late:
+            with pytest.raises(DraftConflict):
+                await desk().load(scope)
+        assert not (await desk().load(scope)).stamps
+        for old in (empty, page):
+            for action in ("draft.save", "publish"):
+                with pytest.raises(DraftConflict):
+                    await act(desk(), old, action)
+        assert not (await desk().load(scope)).stamps
+
+    asyncio.run(scenario())
+
+
+@pytest.mark.parametrize("action", ["draft.save", "draft.discard", "draft.update", "draft.load"])
+def test_a_change_on_day_29_renews_the_draft_for_every_use(desks, action):
+    desk, scope, env, _ = desks
+
+    async def scenario():
+        await act(desk(), await desk().load(scope))
+        env.advance(timedelta(days=29))
+        repo, view = desk(), await desk().load(scope)
+        if action == "draft.update":
+            view = reviewed(repo, view)
+        # One change stays, so a discard here is the one of a part.
+        await repo.commit(view, edit(view), f"{env.now.date()}-{uuid4().hex}", action)
+        env.advance(timedelta(days=2))
+        view = await desk().load(scope)
+        assert view.stamps
+        # What testing and checking ask before they use the draft.
+        desk().check_deadline(view)
+        await act(desk(), view, "publish")
+        assert (await desk().load(scope)).live[0]["revisionNumber"] == 2
+
+    asyncio.run(scenario())
+
+
+@pytest.mark.parametrize("rivals", ["saves", "publishes", "publish-and-direct"])
+def test_of_two_writers_on_one_container_exactly_one_wins(desks, validator, rivals):
+    desk, scope, _, store = desks
+
+    async def scenario():
+        await act(desk(), await desk().load(scope))
+        view = await desk().load(scope)
+        action = "draft.save" if rivals == "saves" else "publish"
+        direct = rivals == "publish-and-direct"
+        results = await asyncio.gather(
+            act(desk(), view, action),
+            publish_directly(store, validator) if direct else act(desk(), view, action),
+            return_exceptions=True,
+        )
+        # The direct request answers a conflict with None.
+        assert sum(r is None or isinstance(r, DraftConflict) for r in results) == 1
+        assert not any(isinstance(r, RuntimeError) for r in results)
+        live = (await desk().load(scope)).live[0]
+        assert live["revisionNumber"] == (1 if rivals == "saves" else 2)
+
+    asyncio.run(scenario())
+
+
+def test_a_save_that_crosses_a_direct_publish_is_kept_and_then_gets_the_message(desks, validator):
+    desk, scope, _, store = desks
+
+    async def scenario():
+        held = await desk().load(scope)
+        await publish_directly(store, validator)
+        await act(desk(), held)
+        live = await CosmosConfigurationRepository(
+            container=store, validator=validator
+        ).read_active()
+        assert live[0]["agents"][0]["prompt"] == PROMPT
+        after = await desk().load(scope)
+        assert after.graph == edit(held)
+        for action in ("draft.save", "publish"):
+            with pytest.raises(DraftConflict):
+                await act(desk(), held if action == "draft.save" else after, action)
+        assert (await desk().load(scope)).graph == after.graph
+
+    asyncio.run(scenario())
+
+
+@pytest.mark.parametrize("missing", [False, True], ids=["behind", "missing"])
+def test_the_marker_is_set_to_the_live_version_for_the_next_draft(desks, validator, missing):
+    desk, scope, env, store = desks
+    peer = replace(scope, actor_id=env.owners[1].actor_id)
+
+    async def scenario():
+        await act(desk(), await desk().load(scope))
+        page = await desk().load(scope)
+        await publish_directly(store, validator)
+        if missing:
+            del store.items[MARKER]
+        await act(desk(), await desk().load(peer))
+        assert store.items[MARKER]["revisionId"] == store.items["active"]["revisionId"]
+        with pytest.raises(DraftConflict):
+            await act(desk(), page)
+        await act(desk(), await desk().load(peer), "publish")
+
+    asyncio.run(scenario())
+
+
+def test_a_marker_that_changes_after_each_repair_ends_in_the_conflict(desks, monkeypatch):
+    desk, scope, _, store = desks
+    write, repairs = store.execute_item_batch, []
+
+    async def outrun(**batch):
+        repairs.append(await write(**batch))
+        store.items[MARKER]["revisionId"] = UNKNOWN
+        return repairs[-1]
+
+    store.items[MARKER]["revisionId"] = UNKNOWN
+    monkeypatch.setattr(store, "execute_item_batch", outrun)
+    with pytest.raises(DraftConflict):
+        asyncio.run(desk().load(scope))
+    assert len(repairs) == 3
+
+
+def test_the_test_host_still_refuses_a_marker_that_is_behind(
+    validator, configuration_graph, draft_environments
+):
+    env = draft_environments[0]
+    container = SyntheticPartition(clock=env.clock, binding=env.binding)
+    writer = GuardedConfigurationRepository(container, validator)
+    asyncio.run(writer.initialize(configuration_graph, actor_id="manager"))
+    container.items[MARKER]["revisionId"] = UNKNOWN
+    with pytest.raises(RuntimeError, match="publication_marker_invalid"):
+        asyncio.run(writer.observe())
