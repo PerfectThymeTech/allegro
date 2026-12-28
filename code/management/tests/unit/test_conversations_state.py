@@ -13,7 +13,9 @@ from fastapi import HTTPException
 
 from management_app.adapters.record_client import RecordReadError
 from management_app.page_registry import LEGACY, V2
+from management_app.services.conversation_insights import Finding
 from management_app.state import conversations
+from management_app.state.conversation_insights import ConversationInsightsState
 from management_app.state.conversations import ConversationsServices, ConversationsState
 from tests.conversation_records import NOW, Records, handover, record, waits
 from tests.unit.test_overview_state import (  # noqa: F401  (fixture and helpers)
@@ -119,8 +121,8 @@ class Tab:
             event, *values = event if isinstance(event, tuple) else (event,)
             result = event.fn(self.state, *values)
             if asyncio.iscoroutine(result):
-                await result
-            elif result is not None and LOAD in (result if isinstance(result, list) else [result]):
+                result = await result
+            if result is not None and LOAD in (result if isinstance(result, list) else [result]):
                 await self.run(LOAD)
 
     def choice(self, kind, label):
@@ -718,6 +720,35 @@ def test_a_choice_that_was_not_offered_is_refused(tab):
     )
     assert len(tab.records.calls) == reads and tab.state.period == "Last 24 hours"
     assert {option.label for option in tab.state.chosen.values()} == {"All"}
+
+
+@pytest.mark.parametrize(
+    ("target", "applied", "search"),
+    [
+        ({"community": ("c-shop", "Shop")}, {"communityId": "c-shop"}, ""),
+        ({"agent": ("a-hello", "Reception")}, {"agentId": "a-hello"}, "Reception"),
+    ],
+)
+def test_a_finding_replaces_the_filters(tab, target, applied, search):
+    tab.records.items = [
+        record(
+            1,
+            firstCommunityId="c-shop",
+            revision={"id": "r14", "number": 14},
+            currentAgentId="a-hello",
+        )
+    ]
+    tab.go(OPTIONS, tab.choice("channel", "Text"), (SEARCH, "0" * 32))
+    insights = asyncio.run(tab.state.get_state(ConversationInsightsState))
+    insights._findings = (Finding("", 1, filters=target | {"revision": ("r14", "R14")}),)
+    reads = len(tab.records.calls)
+    for unknown in (1, -1):
+        tab.go((ConversationsState.show_insight, unknown))
+    assert len(tab.records.calls) == reads and tab.state.by_id
+    tab.go((ConversationsState.show_insight, 0))
+    assert tab.last_filters() == applied | {"revisionId": "r14"}
+    assert tab.state.period == "Last 7 days" and tab.state.search == search
+    assert tab.state.chosen["revision"].label == "R14" and not tab.state.by_id
 
 
 def test_choices_stay_when_a_newer_revision_lacks_them_or_options_cannot_be_read(tab):

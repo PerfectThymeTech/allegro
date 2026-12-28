@@ -391,9 +391,9 @@ flowchart LR
   can't tell an error from a failed case.
 
 The module is off by default. Its
-[value](configuration-guide.md#evaluation-storage) stays unset in every environment until both
-the privacy and security reviews in [#273](https://github.com/PerfectThymeTech/allegro/issues/273)
-are recorded.
+[value](configuration-guide.md#evaluation-storage) is on in `int` since 2026-12-28, for tests of the maintainer with made-up data.
+The reviews by another person in [#273](https://github.com/PerfectThymeTech/allegro/issues/273)
+are due before other people get access.
 
 ### What got worse in a draft
 
