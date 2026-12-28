@@ -6,8 +6,8 @@ clarify: passed
 clarify_rounds: 1
 plan: done
 tasks: done
-analyze: pending
-analyze_passes: 0
+analyze: passed
+analyze_passes: 2
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -51,3 +51,9 @@ as a person's answer or approval.
 - 2026-12-28 — clarify passed after 1 round(s); fresh scan found no remaining questions
 - 2026-12-28 — plan done: one shared calculation in the management app, read page by page within one of the runtime's four places; standard evidence
 - 2026-12-28 — tasks done: 3 tasks, tests first in each; every requirement has a task
+- 2026-12-28 — analyze pass 1: 2 findings, none CRITICAL or HIGH (A1 MEDIUM, A2 LOW); the plan changed before any approval, so tasks and analyze were reopened
+- 2026-12-28 — agent decision Q5 (A1, MEDIUM): a rule checks its time before each page and never cancels a page that has started, because the runtime could still work on it while the next rule reads, which would hold two of the four places
+- 2026-12-28 — A2 (LOW) fixed: the tasks are now under phases that name their user stories, so that the size check can count them
+- 2026-12-28 — tasks done again after the plan change: T001 also tests that no page is cancelled
+- 2026-12-28 — analyze pass 2: 0 findings; all requirements covered, 3 tasks, size within the limits
+- 2026-12-28 — analyze passed after 2 pass(es); waiting for approval

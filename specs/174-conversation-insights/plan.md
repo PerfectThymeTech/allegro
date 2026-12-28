@@ -72,10 +72,13 @@ calculation that is going on, check the role again. A user who leaves doesn't st
    - Interruptions: voice conversations of the live revision from the last seven days, then those of the revision
      before from the seven days up to the publication of the live one.
    - Moves: all conversations of the last seven days.
-3. A rule over its time is skipped. What it has read so far is dropped. A failed read ends the whole calculation.
+3. Before each page, the rule checks its time. If it's over, the rule is skipped and what it has read is dropped. A
+   page that has started is never cancelled, because the runtime could still work on it while the next rule reads. The
+   client ends it after at most five seconds.
+4. A failed read ends the whole calculation.
 
 With about 0.3 seconds for a page (an estimate, not measured), a rule reads some 12,000 conversations. The
-first person in an hour waits for up to two minutes in the worst case; the list never waits.
+first person in an hour waits a little over two minutes in the worst case; the list never waits.
 
 A result is kept for an hour, also with a skipped rule. **Retry** passes `again`, which only counts if the kept result
 has a skipped rule and no finding (Q4). A failure is never kept.
