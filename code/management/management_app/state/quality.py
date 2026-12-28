@@ -8,8 +8,7 @@ from typing import Any, Literal, cast
 import reflex as rx
 
 from management_app.models.evaluation import EvaluationRefused
-from management_app.models.evaluation_runs import COPY_ID, RUN_ITEMS
-from management_app.reflex_security import DraftEventGuard
+from management_app.models.evaluation_runs import COPY_ID, RUN_ITEMS, RunDetails
 from management_app.services.evaluation import Actor
 from management_app.services.quality_result import QualityResult
 from management_app.services.quality_runs import QualityOverview, QualityRuns
@@ -59,6 +58,10 @@ BEFORE = {"passed": "passed the gate", "failed": "failed the gate"}
 
 def _name(draft: bool, number: int) -> str:
     return f"{'Draft ' if draft else ''}R{number}"
+
+
+def tested_name(run: RunDetails) -> str:
+    return _name(COPY_ID.fullmatch(run.revision_id) is not None, run.revision_number)
 
 
 def unread_sentence(names: list[str]) -> str:
@@ -149,10 +152,7 @@ class QualityState(RunView, rx.State):
     @staticmethod
     def _service(session: Any, *, mutation: bool) -> tuple[Actor, QualityRuns]:
         state = evaluation_page.app_state()
-        actor = evaluation_page.actor_of(state, session, mutation=mutation)
-        guard, digest = state.overview_services.guard, ""
-        if actor.editor and isinstance(guard, DraftEventGuard):
-            digest = guard.draft_scope(session.session_id, session.client_token).session_digest
+        actor, digest = evaluation_page.drafting(state, session, mutation=mutation)
         return actor, state.quality_runs(digest)
 
     def _result(self) -> RunSummary | None:
@@ -186,8 +186,7 @@ class QualityState(RunView, rx.State):
         if seen.going_on:
             shown = progress(seen.going_on, PROGRESS)
             run = seen.going_on
-            tested = _name(COPY_ID.fullmatch(run.revision_id) is not None, run.revision_number)
-            title = f"Run {run.number} on {tested} is going on"
+            title = f"Run {run.number} on {tested_name(run)} is going on"
             detail = PROGRESS.get(shown["state"], PROGRESS["active"])
             return shown | {"state": "running", "title": title, "detail": detail}
         return banner_of(seen) | _numbers(seen)
