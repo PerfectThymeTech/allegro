@@ -1,7 +1,7 @@
 ---
 feature: 500-records-off-state
 issue: 500
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 0
 plan: done
@@ -47,3 +47,4 @@ as a person's answer or approval.
 - 2026-12-28 — clarify passed after 0 round(s): the full scan found no open choice, because issue 500 decides behavior, code and status
 - 2026-12-28 — analyze pass 1: two LOW findings, fixed by the agent: T002 named a condition that doesn't apply (the aggregate and live tests cover only store failures), and T003 and the quickstart missed test_overview_kpis_state.py
 - 2026-12-28 — analyze passed after 2 pass(es); waiting for approval
+- 2026-12-28 — approval requested for the design at f16f239
