@@ -24,7 +24,8 @@ from tests.unit.test_overview_state import (  # noqa: F401  (fixture and helpers
 )
 
 EXPORT = ConversationExportState.export
-TOO_MANY = "Exports hold at most 1,000 conversations. Narrow the filters."
+TOO_MUCH = "Too much for one export. Narrow the filters."
+LIVE = {"id": "revision-13", "number": 13}
 
 
 class Desk:
@@ -32,7 +33,7 @@ class Desk:
 
     def __init__(self, tab):  # noqa: F811
         self.tab, self.audited, self.logged, self.during = tab, [], [], None
-        tab.revisions["r13"] = PUBLISHED
+        tab.revisions[LIVE["id"]] = PUBLISHED
         self.serve(tab.records)
         self.state = tab.state.get_substate([ConversationExportState.get_name()])
         self.arrive()
@@ -94,12 +95,19 @@ def saved(event):
     return args["filename"], [json.loads(line) for line in text.splitlines()]
 
 
-def test_the_file_holds_each_match_once_as_stored_with_names(desk):
+def test_the_file_holds_each_match_once_as_returned_with_names(desk):
     moved = handover("a-billing", communityId="c-money")
     items = [
         record(1, 1, channels=["text"]),
-        record(2, 2, handovers=[moved], firstCommunityId="c-gone", currentCommunityId="c-money"),
-        record(3, 3, currentAgentId="a-gone", revision={"id": "r1", "number": 1}),
+        record(
+            2,
+            2,
+            handovers=[moved],
+            firstCommunityId="c-gone",
+            currentCommunityId="c-money",
+            revision=LIVE,
+        ),
+        record(3, 3, currentAgentId="a-gone", revision={"id": "revision-1", "number": 1}),
     ]
     desk.list(*items)
     desk.tab.go(desk.tab.choice("channel", "Voice"))
@@ -133,7 +141,7 @@ def test_the_file_holds_each_match_once_as_stored_with_names(desk):
     assert entry.actor_ref == conversation_export.editor_of(*desk.tab.session)
     assert entry.id == "audit-export-" + entry.correlation_id and entry.revision_id is None
     assert entry.filter_names == ["channel"] and entry.conversation_count == 2
-    assert not re.search(r"r13|0{20}|Voice|Integration", entry.model_dump_json())
+    assert not re.search(r"revision-|0{20}|Voice|Integration", entry.model_dump_json())
     assert desk.logged == [("success", 2)]
 
 
@@ -143,7 +151,7 @@ def test_the_file_holds_each_match_once_as_stored_with_names(desk):
         (1, False, "Export ready: 1 conversation"),
         (1000, False, "Export ready: 1,000 conversations"),
         (2, True, "Export ready: 2 conversations. Some may be missing."),
-        (1001, False, TOO_MANY),
+        (1001, False, TOO_MUCH),
         (0, False, "No conversations match these filters"),
     ],
 )
@@ -161,6 +169,37 @@ def test_an_export_holds_1_to_1000_conversations(desk, count, incomplete, messag
     else:
         assert event is None and desk.audited == [] and desk.logged == [("success", None)]
         assert (state.export_ready, state.export_problem) == ("", message)
+
+
+def test_a_test_on_a_draft_is_exported_with_unknown_names(desk, monkeypatch):
+    """It names a frozen copy, for which the repository raises an error."""
+    read = desk.tab.read_revision
+
+    async def strict(revision):
+        if not revision.startswith("revision-"):
+            raise RuntimeError("configuration_store_unavailable")
+        return await read(revision)
+
+    monkeypatch.setattr(desk.tab, "read_revision", strict)
+    desk.serve(desk.tab.records)
+    draft = {"id": "test-copy-1", "number": 1}
+    desk.list(record(1, 1, revision=LIVE), record(2, 2, revision=draft, firstCommunityId="c-money"))
+    _, (_, live, tested) = saved(desk.run())
+    assert live["names"]["agents"]["a-billing"] == "Billing Desk"
+    assert set(tested["names"]["agents"].values()) == {"Unknown agent"}
+    assert tested["names"]["communities"] == {"c-money": "Unknown community"}
+
+
+@pytest.mark.parametrize(("count", "pages"), [(200, 2), (1000, 3)])
+def test_an_export_stops_as_soon_as_its_lines_pass_10_mb(desk, count, pages):
+    desk.list(record(1))
+    # About 4 MB for each page of 100.
+    desk.tab.records.items = [record(number, padding="x" * 40_000) for number in range(count)]
+    before = len(desk.tab.records.of("list"))
+    event = desk.run()
+    assert len(desk.tab.records.of("list")) - before == pages
+    assert (event is not None) is (count == 200) and len(desk.audited) == (count == 200)
+    assert desk.state.export_problem == ("" if event else TOO_MUCH)
 
 
 def fail_second_page(desk, monkeypatch):
@@ -206,7 +245,7 @@ def refuse_reads(desk, monkeypatch):
     [fail_second_page, fail_names, fail_audit, run_out_of_time, switch_records_off, refuse_reads],
 )
 def test_any_failure_gives_no_file_and_says_so(desk, monkeypatch, fault):
-    desk.list(*(record(number) for number in range(120)))
+    desk.list(*(record(number, revision=LIVE) for number in range(120)))
     fault(desk, monkeypatch)
     assert desk.run() is None
     assert desk.state.export_problem == "Export failed" and not desk.state.exporting

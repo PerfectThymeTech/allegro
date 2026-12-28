@@ -375,7 +375,7 @@ def test_an_editor_exports_whole_files_with_the_keyboard(browser: Browser, host,
         choose(page, "Time", "Last 30 days")
         expect(page.get_by_text("1,001 conversations", exact=True)).to_be_visible()
         export.press("Enter")
-        expect(alert).to_contain_text("Exports hold at most 1,000 conversations.")
+        expect(alert).to_contain_text("Too much for one export. Narrow the filters.")
         check_axe(page)
         choose(page, "Channel", "Text")
         expect(page.get_by_text("1 conversation", exact=True)).to_be_visible()

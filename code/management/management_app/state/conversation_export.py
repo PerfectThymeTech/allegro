@@ -28,8 +28,9 @@ from management_app.state.evaluation_page import actor_of, app_state
 
 EXPORT_SECONDS = 60
 PAGE_SIZE = 100
+MAX_BYTES = 10_000_000
 UNKNOWN_COMMUNITY = "Unknown community"
-TOO_MANY = f"Exports hold at most {MAX_ROWS:,} conversations. Narrow the filters."
+TOO_MUCH = "Too much for one export. Narrow the filters."
 NO_MATCH = "No conversations match these filters"
 FAILED = "Export failed"
 
@@ -58,7 +59,7 @@ def editor_of(sid: str, token: str) -> str:
 
 
 def _named(record: Document, names: Names) -> Document:
-    """The record as stored, with the name of every agent and community in it."""
+    """The record as returned, with the name of every agent and community in it."""
     steps = record["handovers"]
     agents = {record["entryAgentId"], record["currentAgentId"]}
     agents.update(step[side] for step in steps for side in ("fromAgentId", "toAgentId"))
@@ -126,7 +127,7 @@ class ConversationExport:
         params = {**query.period, **query.filters, "pageSize": str(PAGE_SIZE)}
         names: dict[str, Names] = {}
         parts: list[str] = []
-        count, incomplete, more = 0, False, True
+        count, size, incomplete, more = 0, 0, False, True
         while more:
             answer = await self.records.list_records(params)
             await check()
@@ -135,13 +136,19 @@ class ConversationExport:
             incomplete = incomplete or answer["potentiallyIncomplete"]
             # The runtime returns a token only if another conversation matches.
             if count + more > MAX_ROWS:
-                return Export(TOO_MANY)
+                return Export(TOO_MUCH)
             params["continuationToken"] = cursor
             for revision in {item["revision"]["id"] for item in items} - names.keys():
-                document = await self.read_revision(revision)
+                # A test on a draft names a frozen copy, which has no revision to read.
+                known = revision.startswith("revision-")
+                document = await self.read_revision(revision) if known else None
                 names[revision] = Names() if document is None else Names.of(document)
             named = [_named(item, names[item["revision"]["id"]]) for item in items]
             parts.append(await asyncio.to_thread(_lines, named))
+            # JSON escapes all but ASCII, so each character is one byte.
+            size += len(parts[-1])
+            if size > MAX_BYTES:
+                return Export(TOO_MUCH)
         if not count:
             return Export(NO_MATCH)
         head = {

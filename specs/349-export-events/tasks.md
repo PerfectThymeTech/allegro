@@ -68,7 +68,7 @@ and no failure or missing role gives a file.
 Independent test: a match that tested a draft doesn't fail an export, and no file is larger
 than its limit.
 
-- [ ] T004 [US1] In `management_app/state/conversation_export.py`, look up names only for ids
+- [X] T004 [US1] In `management_app/state/conversation_export.py`, look up names only for ids
   that start with `revision-`, and stop with the message of FR-003 as soon as the lines are
   larger than 10 MB. Add one test for each to `tests/unit/test_conversation_export.py`, and
   the new message to `tests/browser/test_conversations.py`. Correct `docs/security.md`,

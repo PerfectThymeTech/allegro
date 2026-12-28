@@ -844,21 +844,28 @@ arguments or results, or who called. Times are in the
 matches the filters, not only the rows shown, as one JSON Lines file:
 
 - The first line holds the export time, the environment, the filters, the count and whether
-  conversations may be missing. Each further line is one conversation as the runtime stores it, with
+  conversations may be missing. Each further line is one conversation as the runtime returns it, with
   the names of its agents and communities. It never holds what was said, tool arguments or results,
   or who called.
-- An export holds at most 1,000 conversations. With more, nothing is saved and the page asks to
-  narrow the filters. The button is disabled while the rows load, without rows and while an id is
-  searched.
+- It also holds what the page doesn't show: the origin, the end reason, the codes of failed turns, the
+  action names of tools, and the ids of agents, communities, tools and revisions. The id of a text
+  conversation is also the id of its stored transcript; an editor can't open the transcript with it.
+- A conversation that tested a draft reads "Unknown agent" and "Unknown community".
+- An export holds at most 1,000 conversations and 10 MB. With more, nothing is saved and the page says
+  "Too much for one export. Narrow the filters." The button is disabled while the rows load, without
+  rows and while an id is searched.
 - "Export ready: 128 conversations" confirms the file. "Some may be missing." follows when the
   runtime reports that the result may be incomplete.
 - There is a whole file or none. If a read or the audit record fails, or the export takes longer than
   60 seconds, the page says "Export failed" with **Retry**. Each server runs one export at a time,
-  and the wait for another one counts. Leaving the page or losing the role ends the export.
+  and the wait for another one counts. Both limits cover reading and recording, not sending. Leaving
+  the page or losing the role ends the export.
 - The file reaches the browser over the page's own connection. Typical files are about 2 MB, the
-  largest about 33 MB. On a slow connection the largest may not arrive although the export is
+  largest about 10 MB. On a slow connection the largest may not arrive although the export is
   recorded; narrow the filters and export again.
-- The audit record `conversations.export` names the editor, the time, the filters used and the count.
+- The audit record `conversations.export` names the editor, the time, the names of the filters used and
+  the count. It stays as long as `configuration_audit_ttl` of the environment says. Paging through the
+  list by hand writes no audit record.
 - The console keeps no copy. Its access rules and retention don't cover the saved file, so treat it as
   sensitive and delete it when it is no longer needed. See [security](security.md).
 
