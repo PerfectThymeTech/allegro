@@ -33,7 +33,7 @@ because several of them change the same documents. Merge `main` before T001 and 
 
 **Goal**: Three places refuse more than 30 and 90 days. **Independent test**: each limit, and one second more, in each place.
 
-- [ ] T003 [US3] Set the limits of [contracts/storage-time.md](contracts/storage-time.md) in `code/infra/terraform/app_environment/variables.tf`, in `settings.py` and `composition.py` of `code/backend/src/caller_runtime/`, and in `code/tools/scripts/check_environment.py`.
+- [X] T003 [US3] Set the limits of [contracts/storage-time.md](contracts/storage-time.md) in `code/infra/terraform/app_environment/variables.tf`, in `settings.py` and `composition.py` of `code/backend/src/caller_runtime/`, and in `code/tools/scripts/check_environment.py`.
   - Tests first in `code/infra/terraform/app_environment/tests/records.tftest.hcl`: a plan with both limits works, and one second more, zero and a fraction are refused for each value through `expect_failures`.
   - Tests first in `code/backend/tests/unit/test_live_settings.py`: both limits are taken over; one second more for either value starts the runtime with records off and logs `record_settings_invalid` without the value. The options in `composition.py` accept both limits and refuse one second more.
   - Tests first in `code/tools/tests/test_check_environment.py`: the check passes with both limits, and fails for one second more of either value without showing it.

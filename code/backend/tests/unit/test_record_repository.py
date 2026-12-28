@@ -210,6 +210,14 @@ async def test_malformed_storage_is_not_a_miss_or_a_diagnostic(store, invalid):
     assert "private-store-details" not in str(error.value)
 
 
+async def test_a_record_stored_with_a_longer_time_than_allowed_now_stays_readable(store):
+    longer = RecordRepository(
+        container=store.replica("a"), utc_now=store.clock.utc_now, test_ttl_seconds=2_592_001
+    )
+    created = await longer.save(initial(store), mutation_id=FIRST)
+    assert await repository(store, "b").load("c1") == created
+
+
 @pytest.mark.parametrize("reserved", ["model:text", "model:voice"])
 async def test_model_ids_are_not_record_ids(store, reserved):
     with pytest.raises(ValueError):

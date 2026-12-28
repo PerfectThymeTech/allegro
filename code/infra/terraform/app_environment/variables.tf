@@ -278,10 +278,12 @@ variable "app_environment" {
 
   validation {
     condition = alltrue([
-      for ttl in [var.app_environment.application.record_production_ttl, var.app_environment.application.record_test_ttl] :
-      ttl >= 1 && ttl <= 2147483647 && floor(ttl) == ttl
+      for time in [
+        { ttl = var.app_environment.application.record_production_ttl, longest = 7776000 },
+        { ttl = var.app_environment.application.record_test_ttl, longest = 2592000 },
+      ] : time.ttl >= 1 && time.ttl <= time.longest && floor(time.ttl) == time.ttl
     ])
-    error_message = "Record TTLs must be positive whole seconds supported by Cosmos DB."
+    error_message = "record_production_ttl must be whole seconds from 1 to 7776000 (90 days), and record_test_ttl from 1 to 2592000 (30 days)."
   }
 
   validation {
