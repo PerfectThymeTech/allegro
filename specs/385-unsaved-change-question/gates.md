@@ -3,7 +3,7 @@ feature: 385-unsaved-change-question
 issue: 385
 awaiting: human
 clarify: in-progress
-clarify_rounds: 0
+clarify_rounds: 1
 plan: pending
 tasks: pending
 analyze: pending
@@ -44,3 +44,6 @@ as a person's answer or approval.
 
 - 2026-12-28 — agent decision (visual): no visible change, existing questions reused — the issue notes ask for no new question, text or look
 - 2026-12-28 — clarify round 1: 3 question(s) posted
+- 2026-12-28 — clarify round 1: 3 answered, 0 deferred. Q1 A (all typed fields that count as unsaved today on the four pages, one mark), Q2 A (Agent Studio and today's page ask only on links that load the console anew) and Q3 A (Datasets unchanged), presentation C385-1. Decided by Copilot under the standing instruction (https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685), posted from the account of marvinbuss in https://github.com/PerfectThymeTech/allegro/pull/477#issuecomment-8143265202; not personal decisions of his
+- 2026-12-28 — scope compared with issue 385, its notes, the answers and the full diff: unchanged and as recommended, feature artifacts only. A discarded trial showed that all four pages work with the shared mark alone, so no page is left out
+- 2026-12-28 — agent decision Q4 (FR-003): a change that the server refused but the field still shows counts as unsaved — leaving would lose it

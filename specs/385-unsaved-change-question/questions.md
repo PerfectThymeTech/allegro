@@ -2,17 +2,17 @@
 feature: 385-unsaved-change-question
 gate: clarify
 round: 1
-status: open
+status: answered
 presentation_id: C385-1
 ---
 
 # Open questions: clarify round 1
 
-Answer in one pull request comment that starts with `@copilot` and names the
-list **C385-1**, for example `@copilot C385-1 Q1: A, Q2: A, Q3: A`. `yes` accepts a
-recommendation, and a short answer has at most five words. Questions you leave
-out stay open. The observations behind them are in the
-[spec](spec.md#what-was-observed).
+All three questions of the list **C385-1** were answered in
+[this comment](https://github.com/PerfectThymeTech/allegro/pull/477#issuecomment-8143265202).
+Decided by Copilot under the [standing instruction](https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685),
+posted from the account of marvinbuss, and not personal decisions of his. The
+observations behind the questions are in the [spec](spec.md#what-was-observed).
 
 ```json
 {"presentation": {"gate": "clarify", "revision": "commit:9dc7e40f1b1edadf72588b7ccd5b46a809dfd812", "presentation_id": "C385-1", "ready_ids": ["Q1", "Q2", "Q3"], "prior_ids": []}}
@@ -45,6 +45,8 @@ Premises:
 
 Consequences: A touches the field components of all four pages, still without a server change.
 
+**Answer:** A, all typed fields that count as unsaved changes today on the four pages, with one shared mark.
+
 ## Q2: Links in Agent Studio and today's page
 
 **Question:** Should Agent Studio and today's configuration page keep opening other console pages without a question, because the text is still there on return?
@@ -70,6 +72,8 @@ Premises:
 
 Consequences: Decides what the link step of the browser test expects for today's page. It matters only with option A of Q1.
 
+**Answer:** A, only links that load the console anew ask, with the browser's own question.
+
 ## Q3: Datasets page
 
 **Question:** Should the Datasets page stay as it is, although the notes on the issue list it among the pages with their own question?
@@ -92,6 +96,8 @@ Premises:
 - The page and its state have no mark or question for unsaved changes.
 
 Consequences: B adds new behavior, so the scope record and the size of this repair change.
+
+**Answer:** A, Datasets stays as it is.
 
 ## Blocked
 
