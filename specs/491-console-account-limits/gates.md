@@ -11,8 +11,8 @@ analyze_passes: 2
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: in-progress
-converge: pending
+implement: done
+converge: in-progress
 converge_passes: 0
 converge_gap_passes: 0
 updated: 2026-12-28
@@ -63,3 +63,5 @@ as a person's answer or approval.
 - 2026-12-28 — T001 done: scope unchanged against the issue, the approval and 03a8f76. The two new tests failed first because the router had no clock to set and an account had no limit of its own. Now 10,000 unfinished sign-ins are kept and the oldest one makes room, an unfinished sign-in keeps only its flow data, and the 21st finished sign-in ends the first one of the same account. The tests of both named files pass, except the one that compiles the frontend: it needs the frontend folder and runs with ci.py quick at the end. ci.py check passes.
 - 2026-12-28 — T003 done before T002, as the approval allows, because pull request 483 was not on main yet: scope unchanged against the issue, the approval and 03a8f76. The section stands at the end of the runbook, next to the one for audio clips. Every container, partition, field and ID was compared with adapters/evaluation_store.py and the models, and the times with the branch of pull request 482, which merges cleanly with it. The walk on paper for a made-up archived dataset with three versions, once complete and once stopped after the first delete, ended with an empty result and an unchanged number of other documents. ci.py check passes. The full suite runs in CI, as the approval says.
 - 2026-12-28 — T002 done: scope unchanged against the issue, the approval and 03a8f76. The three new tests of the new behavior failed before the change; the one for the totals already passed, since those limits don't change. The named test files pass (114 passed, 1 left out: the compile test, which writes to the checkout and runs in ci.py quick). Seven deliberate breaks of the guard are each caught by a test. ci.py check passes. The pull request 483 is still not on main.
+- 2026-12-28 — main merged with 483. One conflict in DraftEventGuard.connect: the split of 483 is kept, with the check on the known pages from T002. LiveDraftGuard needs nothing. The named test files pass on the merge (159 passed).
+- 2026-12-28 — implementation complete: 3 of 3 tasks, scope unchanged against issue 491, the approval, 03a8f76 and the full diff to main
