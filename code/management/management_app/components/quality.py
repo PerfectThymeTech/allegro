@@ -16,6 +16,7 @@ from management_app.components.run_view import (
     follow_run,
     judge_list,
     refusal,
+    target_choice,
     unread_notice,
     verdict_chip,
 )
@@ -97,7 +98,8 @@ def _banner() -> rx.Component:
                             overflow_wrap="anywhere",
                         ),
                         rx.cond(
-                            ~running, verdict_chip(shown["state"].to(str), shown["label"].to(str))
+                            ~running & (shown["label"].to(str) != ""),
+                            verdict_chip(shown["state"].to(str), shown["label"].to(str)),
                         ),
                         style=_ROW,
                     ),
@@ -106,6 +108,7 @@ def _banner() -> rx.Component:
                         meter(shown["done"].to(str), [MeterSegment(shown["percent"].to(float))]),
                     ),
                     _numbers(shown),
+                    target_choice(QualityState),
                     _run_button(),
                     rx.cond(~QualityState.asks_to_start, refusal(QualityState)),
                     unread_notice(QualityState, QualityState.unread),

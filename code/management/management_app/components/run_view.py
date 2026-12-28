@@ -6,6 +6,7 @@ import reflex as rx
 
 from management_app.components.caller_try import NOTE, STACK, message_bubble
 from management_app.components.configuration_graph import Interval
+from management_app.components.control_selection import Choice, segmented
 from management_app.components.controls import button, chip
 from management_app.components.display import MeterSegment, meter, section_label
 from management_app.components.evaluation_page import ask
@@ -39,6 +40,30 @@ def follow_run(state: Any) -> rx.Component:
             state.follows,
             Interval.create(
                 seconds=SECONDS_BETWEEN_READS, visible_only=True, on_tick=state.read_runs
+            ),
+        ),
+    )
+
+
+def target_choice(state: Any, *, alone: bool = False) -> rx.Component:
+    """What to run on. During a run there is nothing to choose.
+
+    Without a draft only the live version is left; `alone` names it all the same.
+    """
+    labels = state.choices
+    return cast(
+        rx.Component,
+        rx.cond(
+            state.run_action == "start",
+            rx.cond(
+                labels["draft"],
+                segmented(
+                    "Run on",
+                    [Choice(key, cast(str, labels[key].to(str))) for key in ("draft", "live")],
+                    cast(rx.Var[str], state.target),
+                    on_change=state.choose,
+                ),
+                rx.el.p(labels["live"].to(str), margin="0") if alone else None,
             ),
         ),
     )

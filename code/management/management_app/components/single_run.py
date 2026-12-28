@@ -5,13 +5,13 @@ from typing import Any, cast
 import reflex as rx
 
 from management_app.components.caller_try import NOTE, STACK
-from management_app.components.control_selection import Choice, segmented
 from management_app.components.controls import button
 from management_app.components.run_view import (
     cancel_question,
     conversation_dialog,
     follow_run,
     refusal,
+    target_choice,
     unread_notice,
     verdict_chip,
 )
@@ -56,27 +56,6 @@ def case_row(case: Any, place: Any, shown: rx.Component) -> rx.Component:
     )
 
 
-def _choice() -> rx.Component:
-    """What the case runs on. While it runs there is nothing to choose."""
-    labels = cast(Any, SingleRunState.choices)
-    return cast(
-        rx.Component,
-        rx.cond(
-            SingleRunState.run_action == "start",
-            rx.cond(
-                labels["draft"],
-                segmented(
-                    "Run on",
-                    [Choice(key, cast(str, labels[key].to(str))) for key in ("draft", "live")],
-                    cast(rx.Var[str], SingleRunState.target),
-                    on_change=cast(Any, SingleRunState.choose),
-                ),
-                rx.el.p(labels["live"].to(str), margin="0"),
-            ),
-        ),
-    )
-
-
 def _answer() -> rx.Component:
     shown = cast(Any, SingleRunState.answer)
     return cast(
@@ -107,7 +86,7 @@ def _above() -> rx.Component:
         rx.fragment(
             follow_run(SingleRunState),
             refusal(SingleRunState),
-            rx.cond(SingleRunState.is_read, _choice()),
+            rx.cond(SingleRunState.is_read, target_choice(SingleRunState, alone=True)),
             rx.foreach(
                 cast(Any, SingleRunState.notes), lambda text: rx.el.p(text.to(str), style=NOTE)
             ),

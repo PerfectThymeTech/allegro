@@ -791,8 +791,12 @@ class MadeUpQuality(MadeUpRuns):
         if self.failing:
             raise EvaluationRefused("unavailable")
         seen = await super().overview(actor)
+        draft = Target("draft", "", 14) if actor.editor else None
+        live = Target("live", "made-up", 13)
         return QualityOverview(
-            target=Target("draft", "", 14) if actor.editor else Target("live", "made-up", 13),
+            target=draft or live,
+            draft=draft,
+            live=live,
             parts=Parts([], seen.callers, 0, [], 1, Estimate(3, 180, 0)),
             going_on=seen.going_on,
             busy="quality" if seen.going_on else None,
@@ -810,7 +814,7 @@ async def fixture_quality(step: str):
     """Set the page up, let its run go on or end, change the draft, or let reading fail or work."""
     if step == "new":
         double = MadeUpQuality()
-        api.state.quality_runs = lambda _digest: double
+        api.state.quality_runs = lambda _digest, _wish="draft": double
         return {"step": step}
     runs, now = api.state.quality_runs(""), datetime.now(UTC)
     if step == "next":

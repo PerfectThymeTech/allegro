@@ -219,6 +219,9 @@ class RunView(rx.State, mixin=True):
         latest = self._seen.latest
         return bool(latest and latest.summary and not latest.summary.scored)
 
+    def _keep(self) -> None:
+        """A read failed, so the page goes on with what it still shows."""
+
     def _conversation_to_show(self) -> tuple[int, int] | None:
         """The run and the position of a conversation that is read without being opened."""
         return None
@@ -329,6 +332,8 @@ async def _read(page: RunView) -> None:
             page._seen = seen
         elif denied:
             page._forget()
+        else:
+            page._keep()
         wanted = page._conversation_to_show()
     if wanted:
         await _read_conversation(page, wanted)

@@ -5,7 +5,7 @@ from collections.abc import Iterable
 from dataclasses import dataclass, field, replace
 from typing import Final, Literal
 
-from management_app.models.evaluation_runs import CallerItem, LiveRevision, RunDetails, RunItem
+from management_app.models.evaluation_runs import CallerItem, RunDetails, RunItem
 from management_app.models.judging import Result
 from management_app.services.evaluation_runs import EvaluationRuns
 from management_app.services.run_reading import Latest, latest_of
@@ -65,9 +65,9 @@ def compare(
 
 
 async def compared(
-    runs: EvaluationRuns, draft: Latest, live: LiveRevision, known: LiveRun | None
+    runs: EvaluationRuns, draft: Latest, live: str, known: LiveRun | None
 ) -> Comparison:
-    """Compare a draft's result with the newest finished run of the live version.
+    """Compare a draft's result with the newest finished run of this live version.
 
     A `known` run isn't read again. A slow or broken storage never holds up the page.
     """
@@ -86,8 +86,8 @@ async def compared(
     return Comparison("ready", found, labels)
 
 
-async def _read(runs: EvaluationRuns, live: LiveRevision) -> LiveRun | None:
-    run = await runs.store.finished_revision_run(live.id)
+async def _read(runs: EvaluationRuns, live: str) -> LiveRun | None:
+    run = await runs.store.finished_revision_run(live)
     if run is None:
         return None
     results = await runs.store.results(run.number)

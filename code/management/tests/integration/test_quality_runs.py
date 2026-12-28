@@ -331,14 +331,24 @@ def test_a_refused_start_stores_nothing(lab):
     play(scenario)
 
 
-def test_a_changed_draft_cannot_start_from_an_old_confirmation(lab):
+@pytest.mark.parametrize("change", ["draft changed", "draft gone", "live"])
+def test_a_target_that_isnt_the_one_of_now_starts_nothing(lab, change):
     async def scenario():
         board = Board(lab)
         await board.filled()
-        target = (await board.mine.overview(EDITOR)).target
-        lab.save(board.cookies[0], rename("Changed before confirming"))
+        shown = await board.mine.overview(EDITOR)
+        if change == "live":
+            board.live = {"id": "made-up-next-revision", "revisionNumber": 5}
+        elif change == "draft changed":
+            lab.save(board.cookies[0], rename("Changed before confirming"))
+        else:
+            view = lab.client.get("/draft/v1", headers=board.cookies[0]).json()
+            discard = command(view, action="discard", target="all", confirm="all")
+            lab.client.put("/draft/v1", headers=board.cookies[0], json=discard)
+        target = shown.live if change == "live" else shown.draft
         await refused(board.mine.start(EDITOR, target, 2), "conflict")
         assert not lab.stored() and not lab.audit.records
+        assert not [document for document in board.records.documents if "run-1" in document]
 
     play(scenario)
 
@@ -729,6 +739,31 @@ def test_failures_of_a_draft_are_compared_with_the_newest_finished_live_run(lab,
             nothing,
             nothing,
         ]
+
+    play(scenario)
+
+
+def test_an_editor_with_a_draft_runs_the_live_version_to_compare_with(lab):
+    async def scenario():
+        board = Board(lab)
+        await board.with_cases()
+        lab.save(board.cookies[0], rename("My draft"))
+        on_live = QualityRuns(board.service, lab.choices, lab.digest(board.cookies[0]), "live")
+        async with board.working(), board.scoring():
+            await board.scored(1, PASS, PASS, service=on_live)
+            assert lab.stored() == [] and board.run(1).get("draft") is None
+            shown = await on_live.overview(EDITOR)
+            assert (shown.target, shown.latest.run.number) == (shown.live, 1)
+            assert (shown.draft.kind, shown.comparison) == ("draft", None)
+            await board.scored(2, FAIL, FAIL)
+        mine = await board.mine.overview(EDITOR)
+        assert (mine.target, mine.live) == (mine.draft, shown.live)
+        assert mine.comparison.labels == {0: "new", 1: "new"}
+        # The wish of somebody who can't have a draft changes nothing.
+        for wish in ("draft", "live"):
+            service = QualityRuns(board.service, lab.choices, lab.digest(board.cookies[0]), wish)
+            tested = await service.overview(TESTER)
+            assert (tested.target, tested.draft) == (shown.live, None)
 
     play(scenario)
 
