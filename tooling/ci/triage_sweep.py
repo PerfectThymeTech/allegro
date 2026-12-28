@@ -306,7 +306,7 @@ def _kind(comment: dict) -> str:
     return word if word in ("apply", "reject", "explain") else "instructions"
 
 
-# --- The direct decision rule (specs/283-direct-review-decisions/contracts/decision-rule.md, changed by #335) ---
+# --- The direct decision rule (specs/283-direct-review-decisions/contracts/decision-rule.md, changed by #335 and #385) ---
 
 PR_URL = re.compile(r"https://[^#\s]+/pull/[1-9][0-9]*")
 
@@ -449,6 +449,10 @@ def finding_state(thread: dict, decides: Callable[[str], bool]) -> FindingState:
                      and (_unmodified_reply(c) or (c.get("lastEditedAt") or "") > decision.created)), {})
     if any((c.get("lastEditedAt") or "") > decision.created for c in (root, latest, answered)):
         return FindingState(entry, "human", "stale")
+    # A rejection in a resolved thread leaves nothing to do, whoever resolved it (#385). A later triage reply
+    # may not have known it, so there the steps below decide.
+    if decision.action == "reject" and thread["isResolved"] and not any(i > position for i, _ in replies):
+        return FindingState(entry, "handled", receipt=trusted[-1][1] if trusted else None)
     later = [(i, c, links(c)) for i, c in trusted if i > position]
     if any(found and found.conflict for _, _, found in later):
         return FindingState(entry, "human", "conflict")

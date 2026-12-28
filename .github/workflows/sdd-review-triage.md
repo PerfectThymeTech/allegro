@@ -13,6 +13,10 @@ on:
   pull_request:
     types: [labeled]
     names: [sdd:re-triage]
+    # By default, gh-aw skips a pull request that isn't the top of its stack, even
+    # when the ones above it are merged or closed. Nothing here starts on a push.
+    # This covers pull_request_review too.
+    max-stack: -1
   workflow_dispatch:
     inputs:
       item_number:
@@ -434,13 +438,10 @@ jobs:
     # model), and gates it and the agent: they are skipped only when no thread
     # needs action any more. Any other problem fails this job.
     needs: [pre_activation]
-    # The pre-check's result, and gh-aw's own activation conditions: members
-    # only, and in a stack of pull requests only the top one.
+    # The pre-check's result, and gh-aw's own activation condition: members only.
     if: >-
       vars.AGENTIC_WORKFLOWS == 'on' && needs.pre_activation.outputs.activated == 'true' &&
-      needs.pre_activation.outputs.needs_triage == 'true' &&
-      ((github.event_name != 'pull_request' && github.event_name != 'pull_request_review') ||
-      github.event.pull_request.stack == null || github.event.pull_request.stack.position == github.event.pull_request.stack.size)
+      needs.pre_activation.outputs.needs_triage == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -1392,11 +1393,11 @@ How this workflow carries out your decisions:
   your own, but carry out every person's pending decision exactly as in any
   other round: `apply` (verify the change and push, or cite a verified
   existing fix and resolve), `reject` (reply and resolve), and
-  `instructions` (follow them within the rubric). Never answer a decision
+  `instructions` (follow them). Never answer a decision
   with "triage round limit reached" or "resolve manually". Escalate a decided
-  thread only when you can't carry the decision out (for example a fix in
-  `.github/workflows/`), and say what blocks it. Never escalate a rejected
-  thread: the round fails if you do. For threads without a
+  thread only for a first doubt (procedure step 7) or when you can't carry the
+  decision out (for example a fix in `.github/workflows/`), and say what blocks
+  it. Never escalate a rejected thread: the round fails if you do. For threads without a
   decision, record what is already fixed, follow up on minor agent findings
   as the rubric allows and escalate the rest, giving the reason "triage round limit reached".
 - A pending comment with `explain_request: true` is a

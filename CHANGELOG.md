@@ -128,6 +128,14 @@ changelog. Harness pull requests (`sdd:exempt`) add a line under
   triage round handles the findings of both. Merge `main` into open pull
   requests so that this round also starts after a failed or cancelled
   spec-conformance review ([upgrade notes](docs/versioning.md#231-to-232)).
+- Upgraded from 2.3.2 to
+  [agentic-engineering 2.3.3](https://github.com/PerfectThymeTech/agentic-engineering/releases/tag/v2.3.3)
+  ([#232](https://github.com/PerfectThymeTech/allegro/issues/232)).
+  In upgrade pull requests, review triage no longer changes the template's
+  files. Pull requests in a stack are reviewed and triaged like any other, and
+  triage carries out a decision that a person confirms. Merge `main` into open
+  pull requests so that their reviews use the new workflow and rules
+  ([upgrade notes](docs/versioning.md#232-to-233)).
 
 ### Changed (Allegro differences from the template)
 

@@ -70,10 +70,10 @@ authoritative:
    `triage: reject <reason>` (reply and resolve, never escalate), and
    `triage: <instructions>`. The limit stops triage's own fixes, not
    the maintainer's. Never answer a decision with "round limit reached" or
-   "resolve manually"; escalate a decided thread only when you can't carry
-   the decision out (for example a `.github/workflows/` fix), and say what
-   blocks it. Answer `triage: explain` requests at any round count: they
-   change nothing and aren't a round. Then post the summary and stop.
+   "resolve manually"; escalate a decided thread only for a first doubt
+   (step 7) or when you can't carry the decision out (for example a
+   `.github/workflows/` fix), and say what blocks it.
+   Answer `triage: explain` requests at any round count: they change nothing and aren't a round. Then post the summary and stop.
 
 Judge each finding on its own. An open question about the approval, or another
 finding that waits for a person, never holds back a fix that meets the rubric.
@@ -96,6 +96,14 @@ finding that waits for a person, never holds back a fix that meets the rubric.
   shared asset is out of scope; escalate.
 - The fix is contained and you can verify it with the repository's tests or
   checks.
+
+**Template upgrades:** when the pull request changes `tooling/TEMPLATE_VERSION`
+and the repository isn't `PerfectThymeTech/agentic-engineering`, make no fixes
+on your own in `.github/`, `.specify/`, `docs/`, `tooling/` or `REVIEW.md`. You
+can't see which of these files the repository adapted, and a changed template
+file causes conflicts in the next upgrade. Reject the finding with the reason
+that the change belongs in the template. Escalate it instead if it would break
+this repository or is about the repository's own text.
 
 **Already fixed** when the head contains a fix for the finding, whoever made
 it. Record it as fixed, never as rejected: reply as for **Apply**, cite the
@@ -199,10 +207,8 @@ hold:
      **What verifies a fix**. Cite the landed commit and matching evidence
      and resolve; don't apply the change again.
    - `triage: reject <reason>`: reply `Not applied: <reason>` and resolve
-     the thread. If you doubt the decision, say so in one sentence of that
-     reply. Never escalate the thread again.
-   - `triage: <instructions>`: follow the instructions if they stay inside
-     the rubric's apply limits. Otherwise, escalate again and explain why.
+     the thread. Never escalate it again.
+   - `triage: <instructions>`: follow the instructions.
    - `triage: explain <question>`: a question, not a decision. Reply in the
      thread, starting with `💬 **Explained** ([question](<url>)):` (the link
      to the question comment tells the workflow it's answered), and answer
@@ -223,8 +229,16 @@ hold:
    `report_incomplete` with the reply's link and this reason, and publish
    nothing in the round.
 
-   A person's decision is final. It also comes before your own: when a
-   person decided a thread before your first reply in it, carry that out.
+   A person's decision is final, also over the rubric. It also comes before
+   your own: when a person decided a thread before your first reply in it,
+   carry that out. If an `apply` or instructions would do concrete harm, you
+   may escalate that once per thread.
+   When the person decides again, or a verified fix is already on the head,
+   carry the decision out or close the thread as fixed, even if you would have
+   fixed it differently. Name a remaining doubt in one sentence of that reply.
+   Still never commit secrets or weaken a security control, and edit an
+   approved requirement only if the person says so. A suspected conflict with
+   a requirement is only a doubt.
    In a thread that's already resolved, reply but don't resolve it again.
 
 8. Post one summary comment on the pull request, unless the run only

@@ -26,11 +26,13 @@
 > [2.3.0](https://github.com/PerfectThymeTech/agentic-engineering/releases/tag/v2.3.0)
 > on 2026-12-27 (diffed from `v2.2.1`), to
 > [2.3.1](https://github.com/PerfectThymeTech/agentic-engineering/releases/tag/v2.3.1)
-> on 2026-12-27 (diffed from `v2.3.0`), and to
+> on 2026-12-27 (diffed from `v2.3.0`), to
 > [2.3.2](https://github.com/PerfectThymeTech/agentic-engineering/releases/tag/v2.3.2)
-> on 2026-12-27 (diffed from `v2.3.1`).
-> `tooling/TEMPLATE_VERSION` is `2.3.2`, so the next upgrade diffs from the
-> `v2.3.2` tag as step 2 describes. "This repository uses …" in the upgrade
+> on 2026-12-27 (diffed from `v2.3.1`), and to
+> [2.3.3](https://github.com/PerfectThymeTech/agentic-engineering/releases/tag/v2.3.3)
+> on 2026-12-28 (diffed from `v2.3.2`).
+> `tooling/TEMPLATE_VERSION` is `2.3.3`, so the next upgrade diffs from the
+> `v2.3.3` tag as step 2 describes. "This repository uses …" in the upgrade
 > notes below means the template's repository; Allegro's choices for
 > `SDD_INTAKE_ASSIGN`, `SDD_AUTO_CONTINUE` and `SDD_TRIAGE` are the repository
 > variables that `tooling/repo/setup-repo.sh` sets. Allegro's own
@@ -89,7 +91,7 @@ changes in GitHub even if all workflow runs passed.
    # The template's tags go to their own namespace, so they never clash with yours.
    git fetch --no-tags template '+refs/tags/*:refs/template/tags/*'
    from="refs/template/tags/v$(cat tooling/TEMPLATE_VERSION)"
-   to=refs/template/tags/v2.3.2
+   to=refs/template/tags/v2.3.3
    paths=(.github tooling docs .specify REVIEW.md ':(exclude).specify/assessments')
    # Changed and new files. Conflicts make this command fail; that's expected.
    git diff --no-renames --diff-filter=d "$from" "$to" -- "${paths[@]}" | git apply --3way
@@ -104,10 +106,12 @@ changes in GitHub even if all workflow runs passed.
    the `git apply` command again. `No pathspec was given` only means that the
    template removed no files.
 
-   Resolve conflicts in the files you customized. In `*.lock.yml` files and the
-   generated `.specify/` metadata (`.registry` files, `integrations/`), take the
-   template's side: step 3 regenerates them. Check the removed files for
-   changes of your own (`git diff --cached --diff-filter=D`).
+   Resolve conflicts in the files you customized. In `*.lock.yml` files, take
+   the template's side: step 3 regenerates them. Do the same in the generated
+   `.specify/` metadata (`.registry` files, `integrations/`), but keep the
+   entries of your own extensions and presets: nothing brings them back. Check
+   the removed files for changes of your own
+   (`git diff --cached --diff-filter=D`).
 
    Keep your own versions of the constitution
    (`.specify/memory/constitution.md`), `.github/CODEOWNERS`,
@@ -130,9 +134,10 @@ changes in GitHub even if all workflow runs passed.
    steps it prints.
 5. **Open the upgrade pull request** with the `sdd:exempt` label, check that
    `tooling/TEMPLATE_VERSION` names the new version, and merge it through the
-   usual reviews. Agentic workflow prompts take effect after the merge, so
-   trigger one cheap live event afterwards (for example, an incomplete test
-   issue with `sdd:ready`), then delete it.
+   usual reviews. Review triage doesn't change the template's files there by
+   itself, because the fix belongs in the template. Agentic workflow prompts
+   take effect after the merge, so trigger one cheap live event afterwards (for
+   example, an incomplete test issue with `sdd:ready`), then delete it.
 6. **Then update your constitution** if the template's changed. It needs its
    own pull request with the `constitution` label, right after the upgrade is
    merged. Compare them with
@@ -142,6 +147,42 @@ changes in GitHub even if all workflow runs passed.
 ## Upgrade notes
 
 Upgrading across several releases? Follow every section from your version on.
+
+### 2.3.2 to 2.3.3
+
+A patch release with fixes for the reviews. Follow the
+[upgrade steps](#upgrade-a-repository-created-from-the-template), including
+`gh aw compile`. You need no new setting, secret or label, so you can skip
+`setup-repo.sh`. You can also skip **Spec Kit sync**.
+
+**In the upgrade pull request, answer findings in template files yourself.** Your
+old triage still runs there and can change these files. For each such finding,
+resolve the thread, then reply
+`triage: reject This belongs in the template.` If triage has already changed
+the file, revert its commit, unresolve the thread and resolve it yourself, then
+send the same reply. From the next upgrade on, triage rejects such findings or
+asks you.
+
+**After the upgrade is merged:**
+
+1. **Open pull requests.** Merge the upgraded default branch into them. Until
+   then, reviews and triage rounds there can still use the old workflow and
+   rules. In a stack, start with the lowest pull request, then merge each branch
+   into the one above it.
+2. **Missing reviews in a stack.** If the spec-conformance review of a ready pull
+   request was skipped, add `sdd:re-review` after that update.
+3. **Expect more reviews if you use stacks.** Before, marking a pull request ready
+   started the spec-conformance review only for the top one. Now every pull
+   request in the stack gets its own, and triage rounds for its findings. For
+   three ready pull requests, that's three first reviews instead of one. They
+   count towards the [daily AI limit](setup.md#daily-ai-credit-budget). To save
+   reviews, keep a pull request as a draft until you want it reviewed.
+
+**Only if you customized `sdd-review-triage.md`, `sdd-spec-review.md` or
+`review-triager.agent.md`:** both workflows need `max-stack: -1` under
+`pull_request`, and the `lock` job in `sdd-review-triage.md` must no longer have
+a condition on `stack`. Take the new rules for confirmed decisions in the triage
+workflow and its agent file together. Otherwise they contradict each other.
 
 ### 2.3.1 to 2.3.2
 
