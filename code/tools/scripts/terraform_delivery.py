@@ -54,6 +54,18 @@ REMOVABLE = frozenset(
     }
 )
 
+# Removing app_environment.evaluation.enabled deletes these grants of the console (#480, FR-010).
+SWITCHED_GRANTS = frozenset(
+    {
+        *(
+            "module.data_store.azurerm_cosmosdb_sql_role_assignment.this"
+            f'["management/evaluation-{name}"]'
+            for name in ("control", "records", "audit")
+        ),
+        "azurerm_role_assignment.evaluation[0]",
+    }
+)
+
 
 def unique_object(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
     result: dict[str, Any] = {}
@@ -316,8 +328,9 @@ def verify_plan(
 def plan_changes(document: dict[str, Any], *, allow_delete: bool = False) -> int:
     """Count resource/output changes; deletion is allowed only for a reviewed destroy plan.
 
-    The exceptions are replacing a resource in `REPLACEABLE`, and a plan that deletes exactly
-    the `REMOVABLE` addresses and changes no other resource.
+    The exceptions are replacing a resource in `REPLACEABLE`, deleting a grant in
+    `SWITCHED_GRANTS`, and a plan that deletes exactly the `REMOVABLE` addresses and changes no
+    other resource.
     """
     changes = document.get("resource_changes", [])
     if not isinstance(changes, list):
@@ -332,6 +345,10 @@ def plan_changes(document: dict[str, Any], *, allow_delete: bool = False) -> int
         if actions in (["delete", "create"], ["create", "delete"]) and (
             item.get("address") in REPLACEABLE
         ):
+            count += 1
+            changed = True
+            continue
+        if actions == ["delete"] and item.get("address") in SWITCHED_GRANTS:
             count += 1
             changed = True
             continue

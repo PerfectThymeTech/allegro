@@ -327,8 +327,10 @@ def check_evaluation(data: dict[str, Any], report: Report, file: str) -> None:
         report.error(file, prefix, "invalid_format")
     if get(data, "environment.location", report, file) != "swedencentral":
         report.error(file, "environment.location", "invalid_format")
-    if node.keys() - {"storage_account"}:
+    if node.keys() - {"storage_account", "enabled"}:
         report.error(file, prefix, "unknown_key")
+    if not isinstance(node.get("enabled", False), bool):
+        report.error(file, f"{prefix}.enabled", "invalid_format")
     path = f"{prefix}.storage_account"
     account = get(data, path, report, file)
     recordings = app.get("recordings")

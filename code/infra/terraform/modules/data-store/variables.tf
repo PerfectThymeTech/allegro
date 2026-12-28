@@ -59,9 +59,16 @@ variable "records_principal_id" {
 }
 
 variable "evaluation_storage" {
-  description = "Add three empty evaluation containers without TTL or data roles."
+  description = "Add the three evaluation containers, without expiry or data roles."
   type        = bool
   default     = false
+}
+
+variable "evaluation_enabled" {
+  description = "Let the management role use the evaluation containers, and expire runs, results and audit entries after 30 days."
+  type        = bool
+  default     = false
+  nullable    = false
 }
 
 variable "notifications_enabled" {
@@ -82,10 +89,13 @@ variable "data_roles" {
   validation {
     condition = alltrue([
       for name, role in var.data_roles : alltrue([
-        for c in role.containers : contains(["configuration", "configuration-audit", "call-sessions", "call-audit", "text-conversations"], c) || (c == "notifications" && name == "management" && var.notifications_enabled)
+        for c in role.containers : contains(["configuration", "configuration-audit", "call-sessions", "call-audit", "text-conversations"], c) || (name == "management" && (
+          (c == "notifications" && var.notifications_enabled) ||
+          (contains(["evaluation-control", "evaluation-records", "evaluation-audit"], c) && var.evaluation_storage && var.evaluation_enabled)
+        ))
       ])
     ])
-    error_message = "A data role may name only the five application containers, not conversation-records. Only the management role may also name notifications, while they are enabled."
+    error_message = "A data role may name only the five application containers, not conversation-records. Only the management role may also name notifications and the evaluation containers, each while it is enabled."
   }
 }
 

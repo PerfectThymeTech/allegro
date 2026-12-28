@@ -35,7 +35,7 @@ flowchart TD
   the run, the inputs and a one-day window. The workflow prints the hash and the number of changes, never the plan.
 - **Apply.** The apply job downloads the stored plan, checks the hash, the manifest and the inputs, and applies
   that exact plan. Nothing is re-planned. A deletion in a plan is blocked unless the plan was created with
-  `destroy`. There are two exceptions:
+  `destroy`. There are three exceptions:
   - the replacement of the text model deployment
     (`module.model_access.azurerm_cognitive_deployment.text`): a model change renames it, and Azure can only
     replace a deployment to rename it;
@@ -44,7 +44,13 @@ flowchart TD
     `azurerm_cognitive_account.synthetic` accounts, `azurerm_cognitive_deployment.synthetic[0]` and both
     `module.synthetic_endpoint` private endpoints) and creates, updates, replaces or deletes no other
     resource. A subset of them, a replacement of one of them, or any other change in the same plan stays
-    blocked with `terraform_destructive_plan_blocked`. Plan and apply both check it.
+    blocked with `terraform_destructive_plan_blocked`. Plan and apply both check it;
+  - the console's four grants on the evaluation storage: removing `app_environment.evaluation.enabled`
+    [switches it off](evaluation.md#switch-it-off) and deletes
+    `module.data_store.azurerm_cosmosdb_sql_role_assignment.this` for `management/evaluation-control`,
+    `management/evaluation-records` and `management/evaluation-audit`, and
+    `azurerm_role_assignment.evaluation[0]`. All or some of them may go, also next to creates and updates.
+    Replacing one of them, or deleting the storage itself, stays blocked.
 - **Failure.** A failed step prints `terraform_delivery_failed` with a fixed `reason` code, for example
   `terraform_destructive_plan_blocked`, and never the tool output.
 - **Check.** After an `app_environment` apply the job runs `check_environment.py` against the
@@ -74,8 +80,8 @@ variable through the environment, and is never printed.
 
 ## Repeat and drift checks
 
-For `int` also verify the [empty evaluation storage boundary](evaluation.md).
-No new rights, data, deletion or workload changes are part of that selection.
+For `int` also verify the [evaluation storage boundary](evaluation.md).
+Without its switch, no new rights, data, deletion or workload changes are part of that selection.
 Stop on any unexpected effect or missing isolation and cost evidence.
 
 `expect_no_changes: true` fails the plan when it contains any change. Run it after an apply to prove that a second

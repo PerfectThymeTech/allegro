@@ -49,6 +49,17 @@ variables {
   state                    = jsondecode(file("../../environments/int/int.tfvars.json")).state
   management_signin_secret = "mock-signin" # pragma: allowlist secret
   app_environment          = jsondecode(file("../../environments/int/int.tfvars.json")).app_environment
+  dev_app_environment = merge(
+    { for key, value in jsondecode(file("../../environments/int/int.tfvars.json")).app_environment :
+      key => value if !contains(["evaluation", "synthetic_evaluation", "recordings"], key)
+    },
+    {
+      application = merge(jsondecode(file("../../environments/int/int.tfvars.json")).app_environment.application, {
+        management_shell = "legacy"
+        shell_v2         = null
+      })
+    }
+  )
 }
 
 run "evaluation_omitted" {
@@ -191,10 +202,21 @@ run "reject_other_region" {
   expect_failures = [var.app_environment]
 }
 
+run "dev_without_evaluation" {
+  command = plan
+  variables {
+    environment     = merge(var.environment, { name = "dev" })
+    app_environment = var.dev_app_environment
+  }
+}
+
 run "reject_non_int_environment" {
   command = plan
   variables {
     environment = merge(var.environment, { name = "dev" })
+    app_environment = merge(var.dev_app_environment, {
+      evaluation = { storage_account = var.app_environment.evaluation.storage_account }
+    })
   }
   expect_failures = [var.app_environment]
 }
@@ -224,6 +246,122 @@ run "reject_shared_recording_account" {
   variables {
     app_environment = merge(var.app_environment, {
       recordings = { account_name = var.app_environment.evaluation.storage_account }
+    })
+  }
+  expect_failures = [var.app_environment]
+}
+
+# The switch. test_validate_environment.py compares these plans address by address.
+run "switched_off_explicitly" {
+  command = plan
+  variables {
+    app_environment = merge(var.app_environment, {
+      evaluation = merge(var.app_environment.evaluation, { enabled = false })
+    })
+  }
+  assert {
+    condition     = length(azurerm_role_assignment.evaluation) == 0 && !contains(keys(module.management_app.settings), "CALLER_EVALUATION_STORAGE")
+    error_message = "False must be the same as no value: storage without access and without the setting."
+  }
+}
+
+run "switch_on_after_apply" {
+  command   = plan
+  state_key = "evaluation-storage-repeat"
+  variables {
+    app_environment = merge(var.app_environment, {
+      evaluation = merge(var.app_environment.evaluation, { enabled = true })
+    })
+  }
+  assert {
+    condition = (
+      length(azurerm_role_assignment.evaluation) == 1 &&
+      azurerm_role_assignment.evaluation[0].role_definition_name == "Storage Blob Data Contributor" &&
+      azurerm_role_assignment.evaluation[0].principal_id == module.management_identity.principal_id &&
+      azurerm_role_assignment.evaluation[0].principal_type == "ServicePrincipal" &&
+      azurerm_role_assignment.evaluation[0].scope == "${module.evaluation_storage[0].id}/blobServices/default/containers/evaluation"
+    )
+    error_message = "Only the console may use the Blob container, and nothing else in the account."
+  }
+  assert {
+    condition     = module.management_app.settings["CALLER_EVALUATION_STORAGE"] == "https://${var.app_environment.evaluation.storage_account}.blob.core.windows.net"
+    error_message = "The console must get the address of the evaluation account."
+  }
+  assert {
+    condition     = !anytrue([for name in keys(module.runtime_app.settings) : strcontains(name, "EVALUATION")])
+    error_message = "The runtime must not get the setting."
+  }
+}
+
+run "switched_on_apply" {
+  command   = apply
+  state_key = "evaluation-storage-repeat"
+  variables {
+    app_environment = merge(var.app_environment, {
+      evaluation = merge(var.app_environment.evaluation, { enabled = true })
+    })
+  }
+}
+
+run "switch_off_after_apply" {
+  command   = plan
+  state_key = "evaluation-storage-repeat"
+  assert {
+    condition = (
+      length(module.evaluation_storage) == 1 && length(module.evaluation_endpoint) == 1 &&
+      length(azurerm_role_assignment.evaluation) == 0 &&
+      !contains(keys(module.management_app.settings), "CALLER_EVALUATION_STORAGE")
+    )
+    error_message = "Switching off must take the access and the setting and keep the storage."
+  }
+}
+
+run "reject_null_switch" {
+  command = plan
+  variables {
+    app_environment = merge(var.app_environment, { evaluation = merge(var.app_environment.evaluation, { enabled = null }) })
+  }
+  expect_failures = [var.app_environment]
+}
+
+run "reject_text_switch" {
+  command = plan
+  variables {
+    app_environment = merge(var.app_environment, { evaluation = merge(var.app_environment.evaluation, { enabled = "true" }) })
+  }
+  expect_failures = [var.app_environment]
+}
+
+run "reject_numeric_switch" {
+  command = plan
+  variables {
+    app_environment = merge(var.app_environment, { evaluation = merge(var.app_environment.evaluation, { enabled = 1 }) })
+  }
+  expect_failures = [var.app_environment]
+}
+
+run "reject_switch_without_account" {
+  command = plan
+  variables {
+    app_environment = merge(var.app_environment, { evaluation = { enabled = true } })
+  }
+  expect_failures = [var.app_environment]
+}
+
+run "reject_unknown_key_beside_the_switch" {
+  command = plan
+  variables {
+    app_environment = merge(var.app_environment, { evaluation = merge(var.app_environment.evaluation, { enabled = true, allow_real = true }) })
+  }
+  expect_failures = [var.app_environment]
+}
+
+run "reject_switch_outside_int" {
+  command = plan
+  variables {
+    environment = merge(var.environment, { name = "dev" })
+    app_environment = merge(var.dev_app_environment, {
+      evaluation = { storage_account = var.app_environment.evaluation.storage_account, enabled = true }
     })
   }
   expect_failures = [var.app_environment]

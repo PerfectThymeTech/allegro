@@ -19,7 +19,7 @@ SHELL_SETTINGS = {
     "CALLER_ENVIRONMENT_DESCRIPTION",
     "CALLER_TENANT_DISPLAY_NAME",
 }
-# Off in every environment until the review in #273 is recorded, so Terraform doesn't know it.
+# Off in every environment until the reviews in #273. Terraform sets it only behind its switch.
 EVALUATION_STORAGE = "CALLER_EVALUATION_STORAGE"
 # Off in every environment until the reviews in #297. Terraform sets it only behind its switch.
 NOTIFICATION_STORAGE = "CALLER_NOTIFICATION_STORAGE"
@@ -144,18 +144,11 @@ def test_runtime_names_match_in_the_contract_terraform_and_application() -> None
 def test_management_names_match_in_the_contract_terraform_and_application() -> None:
     expected = contract_names("Management")
     assert expected, "the contract table was not found"
-    optional = (
-        RECORDING_STORE
-        | SHELL_SETTINGS
-        | {
-            NOTIFICATION_STORAGE,
-            DRAFT_STORAGE,
-            APPROVER_ROLE,
-        }
-    )
+    optional = RECORDING_STORE | SHELL_SETTINGS
+    optional |= {EVALUATION_STORAGE, NOTIFICATION_STORAGE, DRAFT_STORAGE, APPROVER_ROLE}
     assert terraform_names("management_app") == expected | optional
     management = application_names(ROOT / "code/management/management_app/settings.py")
-    assert management == expected | optional | {EVALUATION_STORAGE, DRAFT_APPROVAL, QUALITY_GATE}
+    assert management == expected | optional | {DRAFT_APPROVAL, QUALITY_GATE}
     assert RECORDING_FLAG not in management
 
 
@@ -218,15 +211,17 @@ def test_only_the_switch_sets_a_storage_and_no_other_environment_uses_it(
         assert (value in text) == (path.name in users), path.name
 
 
-def test_no_environment_sets_the_optional_storage() -> None:
-    files = [
-        path
-        for path in (ROOT / "code/infra").rglob("*")
-        if path.suffix in {".tf", ".json", ".tfvars"} and ".terraform" not in path.parts
-    ]
-    assert TERRAFORM in files
+def test_only_the_switch_sets_the_evaluation_storage_and_no_environment_uses_it() -> None:
+    text = TERRAFORM.read_text(encoding="utf-8")
+    assert re.search(rf"local\.evaluation_enabled \? \{{\s+{EVALUATION_STORAGE} = ", text)
+    assert text.count(EVALUATION_STORAGE) == 1
+    files = [path for path in (ROOT / "code/infra/environments").rglob("*") if path.is_file()]
+    assert files
     for path in files:
         assert EVALUATION_STORAGE not in path.read_text(encoding="utf-8"), path.name
+        if path.name.endswith(".tfvars.json"):
+            app = json.loads(path.read_text(encoding="utf-8"))["app_environment"]
+            assert "enabled" not in (app.get("evaluation") or {}), path.name
 
 
 def test_the_drafts_switch_changes_one_setting_and_no_resource() -> None:

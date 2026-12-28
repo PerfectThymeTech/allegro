@@ -103,6 +103,64 @@ run "reject_evaluation_audit_grant" {
   expect_failures = [var.data_roles]
 }
 
+run "evaluation_switch_adds_the_consoles_grants_and_the_expiry" {
+  command = plan
+  variables {
+    evaluation_storage = true
+    evaluation_enabled = true
+    data_roles = merge(var.data_roles, {
+      management = { principal_id = "00000000-0000-4000-8000-000000000011", containers = ["configuration", "configuration-audit", "call-audit", "evaluation-control", "evaluation-records", "evaluation-audit"] }
+    })
+  }
+  assert {
+    condition = (
+      azurerm_cosmosdb_sql_container.this["evaluation-control"].default_ttl == null &&
+      azurerm_cosmosdb_sql_container.this["evaluation-records"].default_ttl == 2592000 &&
+      azurerm_cosmosdb_sql_container.this["evaluation-audit"].default_ttl == 2592000
+    )
+    error_message = "Runs, results and their audit entries expire after 30 days, the datasets and judges never."
+  }
+  assert {
+    condition = (
+      length(azurerm_cosmosdb_sql_role_assignment.this) == 8 &&
+      alltrue([for name in ["control", "records", "audit"] :
+        azurerm_cosmosdb_sql_role_assignment.this["management/evaluation-${name}"].principal_id == "00000000-0000-4000-8000-000000000011"
+      ])
+    )
+    error_message = "The console must get one grant for each evaluation container."
+  }
+}
+
+run "evaluation_switch_without_storage_adds_nothing" {
+  command = plan
+  variables {
+    evaluation_enabled = true
+  }
+  assert {
+    condition     = length(azurerm_cosmosdb_sql_container.this) == 5 && length(azurerm_cosmosdb_sql_role_assignment.this) == 5
+    error_message = "The switch alone must not create a container or a grant."
+  }
+}
+
+run "reject_an_evaluation_grant_without_storage" {
+  command = plan
+  variables {
+    evaluation_enabled = true
+    data_roles         = { management = { principal_id = "00000000-0000-4000-8000-000000000011", containers = ["evaluation-records"] } }
+  }
+  expect_failures = [var.data_roles]
+}
+
+run "reject_an_evaluation_grant_to_the_runtime" {
+  command = plan
+  variables {
+    evaluation_storage = true
+    evaluation_enabled = true
+    data_roles         = { runtime = { principal_id = "00000000-0000-4000-8000-000000000010", containers = ["evaluation-records"] } }
+  }
+  expect_failures = [var.data_roles]
+}
+
 run "notifications_off_is_the_same_as_absent" {
   command = plan
   variables {
