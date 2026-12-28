@@ -125,6 +125,7 @@ from management_app.services.single_runs import SingleRuns
 from management_app.services.test_revisions import NamedRevisions, RevisionChoices
 from management_app.services.turn_judging import OwnSessions, TurnJudging
 from management_app.settings import Display, Settings
+from management_app.state.conversation_export import ConversationExport
 from management_app.state.conversations import ConversationsServices
 from management_app.state.editor_draft import EditorServices
 from management_app.state.live_now import LiveNowServices
@@ -907,6 +908,13 @@ async def compose_management(
                     read_revision=repository.read_revision,
                     read_active=repository.read_active,
                     list_revisions=repository.list_revisions,
+                    telemetry=telemetry,
+                )
+                api.state.conversation_export = ConversationExport(
+                    records=api.state.record_client,
+                    read_revision=repository.read_revision,
+                    audit=audit.record,
+                    environment=resolved.display.name if resolved.display is not None else "",
                     telemetry=telemetry,
                 )
             if request.tests is not None and signer is not None and startup.test_relay is not None:

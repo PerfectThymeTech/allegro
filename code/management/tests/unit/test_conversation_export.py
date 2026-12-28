@@ -9,14 +9,12 @@ import httpx
 import pytest
 import reflex as rx
 
-from management_app.adapters.record_client import RecordClient
 from management_app.page_registry import LEGACY, V2
 from management_app.state import conversation_export
 from management_app.state.conversation_export import ConversationExport, ConversationExportState
 from management_app.state.conversations import ConversationsState
-from tests.contract.test_record_client import AUDIENCE, ENDPOINT, PAGE, RECORD
-from tests.contract.test_status_api import Credential
-from tests.conversation_records import Records, handover, record
+from tests.contract.test_record_client import PAGE, RECORD, client
+from tests.conversation_records import handover, record
 from tests.unit.test_conversations_state import PUBLISHED, Tab, tab  # noqa: F401  (fixture)
 from tests.unit.test_overview_state import (  # noqa: F401  (fixture and helpers)
     TESTER,
@@ -80,7 +78,8 @@ class Desk:
 
 
 @pytest.fixture
-def desk(tab):  # noqa: F811
+def desk(tab, monkeypatch):  # noqa: F811
+    monkeypatch.setattr(conversation_export, "app_state", lambda: tab.app)
     return Desk(tab)
 
 
@@ -98,9 +97,9 @@ def saved(event):
 def test_the_file_holds_each_match_once_as_stored_with_names(desk):
     moved = handover("a-billing", communityId="c-money")
     items = [
-        record(1, channels=["text"]),
-        record(2, handovers=[moved], firstCommunityId="c-gone", currentCommunityId="c-money"),
-        record(3, currentAgentId="a-gone", revision={"id": "r1", "number": 1}),
+        record(1, 1, channels=["text"]),
+        record(2, 2, handovers=[moved], firstCommunityId="c-gone", currentCommunityId="c-money"),
+        record(3, 3, currentAgentId="a-gone", revision={"id": "r1", "number": 1}),
     ]
     desk.list(*items)
     desk.tab.go(desk.tab.choice("channel", "Voice"))
@@ -145,7 +144,7 @@ def test_the_file_holds_each_match_once_as_stored_with_names(desk):
         (1000, False, "Export ready: 1,000 conversations"),
         (2, True, "Export ready: 2 conversations. Some may be missing."),
         (1001, False, TOO_MANY),
-        (0, False, "No conversations match these filters."),
+        (0, False, "No conversations match these filters"),
     ],
 )
 def test_an_export_holds_1_to_1000_conversations(desk, count, incomplete, message):
@@ -206,7 +205,7 @@ def refuse_reads(desk, monkeypatch):
     "fault",
     [fail_second_page, fail_names, fail_audit, run_out_of_time, switch_records_off, refuse_reads],
 )
-def test_any_failure_gives_no_file_and_can_be_retried(desk, monkeypatch, fault):
+def test_any_failure_gives_no_file_and_says_so(desk, monkeypatch, fault):
     desk.list(*(record(number) for number in range(120)))
     fault(desk, monkeypatch)
     assert desk.run() is None
@@ -214,9 +213,8 @@ def test_any_failure_gives_no_file_and_can_be_retried(desk, monkeypatch, fault):
     assert desk.logged == [("failure", None)]
     assert len(desk.audited) == (fault is fail_audit)
 
-    monkeypatch.undo()
     # Other filters remove the message.
-    desk.state._wanted += 1
+    desk.tab.go(ConversationsState.load)
     assert desk.state.export_problem == ""
 
 
@@ -229,7 +227,7 @@ def test_without_rows_or_with_a_searched_id_nothing_is_read(desk):
     assert desk.state.rows and desk.run() is None
     # A new choice waits for its rows.
     desk.tab.go((ConversationsState.search_for, ""))
-    desk.state.period = "7d"
+    desk.state.period = "Last 7 days"
     assert desk.run() is None
     assert desk.silent() and desk.logged == []
 
@@ -288,17 +286,8 @@ def test_an_answer_with_content_or_a_caller_gives_no_file(desk, extra):
     desk.list(record(1))
     answer = PAGE | {"items": [RECORD | extra]}
 
-    async def export():
-        transport = httpx.MockTransport(lambda _: httpx.Response(200, json=answer))
-        async with httpx.AsyncClient(transport=transport) as client:
-            desk.serve(
-                RecordClient(
-                    endpoint=ENDPOINT, audience=AUDIENCE, credential=Credential(), client=client
-                )
-            )
-            return await desk.export()
-
-    event = asyncio.run(export())
+    desk.serve(client(lambda _: httpx.Response(200, json=answer)))
+    event = desk.run()
     if extra:
         assert event is None and desk.state.export_problem == "Export failed"
         assert desk.audited == []

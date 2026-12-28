@@ -31,7 +31,7 @@ records stay as they are.
 Independent test: a known set of conversations gives a file that holds each of them once,
 and no failure or missing role gives a file.
 
-- [ ] T002 [US1] Add `management_app/state/conversation_export.py` as in
+- [X] T002 [US1] Add `management_app/state/conversation_export.py` as in
   [How an export runs](plan.md#how-an-export-runs), with the file of
   [the contract](contracts/export-file.md) and the messages of the spec (FR-002 to FR-009).
   Fill the record as in `data-model.md` `ExportAudit.id`, `ExportAudit.timestamp`,
