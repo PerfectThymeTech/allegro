@@ -11,7 +11,7 @@ analyze_passes: 2
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: in-progress
+implement: done
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -61,3 +61,7 @@ as a person's answer or approval.
 - 2026-12-28 — scope reassessed with the finished T002 diff and before T003: issue, contract line and approved design are unchanged; the code change is in the text adapter and the conversation service as planned, admission and the greeting itself are untouched
 - 2026-12-28 — T003: the endpoint guide and both runbooks describe the wait, and each changed sentence was read against the plan; the first draft of these three files was pushed with the T002 commit 373744c by mistake, the final wording and the tick follow in the T003 commit
 - 2026-12-28 — scope reassessed before T004: unchanged; the diff holds this directory, the two backend files, the test table and the three documents of the plan
+- 2026-12-28 — regression {"requirement":"specs/006-modality-aware-agents/contracts/voice-live.md#L42","test":"code/backend/tests/contract/test_voice_endpoint.py::test_a_request_during_the_greeting_waits_for_its_place","revision":"snapshot:8caf20da0fb0e4034201c7caadb868d4bf8569f022f9e87381e9aed9ad07fd29","expected":"A voice request that arrives while the greeting's request still runs waits for it within its own 30-second budget and is then answered.","actual":"A voice request that arrives while the greeting's request still runs waits for it within its own 30-second budget and is then answered.","result":"pass"}
+- 2026-12-28 — T004: on 70b7cab7 the full backend tests passed (2289 passed, the table among them) and ci.py check passed (1959 passed, 9 skipped)
+- 2026-12-28 — scope reassessed after the last task: issue, contract line and approved design are unchanged; the final diff holds this directory, the two backend files, the test table and the three documents of the plan
+- 2026-12-28 — implementation complete

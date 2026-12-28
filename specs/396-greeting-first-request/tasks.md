@@ -25,7 +25,7 @@ spec's requirements.
 
 ## Phase 2: Verification
 
-- [ ] T004 Run the full backend tests and the repository check (FR-005, SC-002).
+- [X] T004 Run the full backend tests and the repository check (FR-005, SC-002).
   Check: `uv run --locked python -m pytest -q` passes, and from the repository root `uv run --project code/tools --locked python code/tools/scripts/ci.py check` passes. Project checks must be green before merge.
 
 ## Dependencies and execution order
