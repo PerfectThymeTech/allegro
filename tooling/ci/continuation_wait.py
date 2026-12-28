@@ -6,6 +6,9 @@ review is due (code_review.py). While a paused session still runs, or one is run
 writes `handoff=<key>`. The `start` job of SDD gates then starts the sweep, or this script's own workflow, which
 waits off the sweep lock and then starts the sweep. Only the sweep may relay or start a review. `person=<text>`
 says what only a person can do about the reviews; SDD gates puts it into the notice.
+
+GitHub starts no SDD gates during a merge conflict. There the conflict scan (notify.py conflict) asks
+`during_conflict` instead, and a wait that ends during a conflict starts that scan again.
 """
 
 from __future__ import annotations
@@ -41,9 +44,8 @@ def waiter_ids(repo: str, pr: int, key: str, since: str, deadline: float | None 
     return [run["id"] for page in pages for run in page["workflow_runs"] if run["display_title"] == title]
 
 
-def start_sweep(repo: str, pr: int, deadline: float) -> None:
-    args = ["workflow", "run", "sdd-triage-sweep.yml", "--repo", repo, "--ref", os.environ["DEFAULT_BRANCH"],
-            "-f", f"pr={pr}"]
+def start(repo: str, workflow: str, deadline: float, *inputs: str) -> None:
+    args = ["workflow", "run", workflow, "--repo", repo, "--ref", os.environ["DEFAULT_BRANCH"], *inputs]
     if os.environ.get("DRY_RUN") in ("1", "true"):
         print("DRY RUN: gh " + " ".join(args))
     else:
@@ -53,6 +55,25 @@ def start_sweep(repo: str, pr: int, deadline: float) -> None:
 def write_output(line: str) -> None:
     with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
         output.write(line + "\n")
+
+
+def assess(repo: str, pr: dict, *, deadline: float | None = None) -> tuple[dict, dict, list[dict]]:
+    trusted = continuation.comment_trust(continuation.write_checker(
+        repo, os.environ.get("BLOCKED_USERS", ""), strict=True, deadline=deadline))
+    return continuation.assess(repo, pr, trusted, continuation.run_started(repo, deadline=deadline), deadline=deadline)
+
+
+def during_conflict(repo: str, pr: dict, deadline: float) -> str | None:
+    """What moves a pull request with a merge conflict on: a handoff key while a Copilot session runs, `sweep`
+    to continue paused work, '' when the next session is about to start, or None when only a person can."""
+    sessions = continuation.agent_sessions(continuation.branch_runs(repo, pr["head"]["ref"], deadline=deadline))
+    if any(run["status"] != "completed" for run in sessions):
+        return continuation.handoff_key(pr, sessions[-1])
+    if continuation.enabled(os.environ.get("SDD_AUTO_CONTINUE")):
+        decision, *_ = assess(repo, pr, deadline=deadline)
+        if decision.get("expected"):
+            return "sweep" if decision["action"] == "relay" else ""
+    return None
 
 
 def from_gates(repo: str, number: int) -> str:
@@ -67,9 +88,7 @@ def from_gates(repo: str, number: int) -> str:
             and not continuation.triage_on_request() and not continuation.triage_busy_reason(pr)):
         sweep = "a Copilot review thread waits for triage"
     if copilot and continuation.enabled(os.environ.get("SDD_AUTO_CONTINUE")):
-        trusted = continuation.comment_trust(continuation.write_checker(repo, os.environ.get("BLOCKED_USERS", ""),
-                                                                        strict=True))
-        decision, _, sessions = continuation.assess(repo, pr, trusted, continuation.run_started(repo))
+        decision, _, sessions = assess(repo, pr)
         reason = decision["reason"]
         if decision["action"] in ("relay", "stop"):
             sweep = sweep or reason
@@ -118,7 +137,10 @@ def wait(repo: str, number: int, key: str) -> str:
             if min(ids) < run_id:
                 return "an earlier run owns this handoff"
         if all(run["status"] == "completed" for run in sessions):
-            start_sweep(repo, number, deadline)
+            if pr.get("mergeable") is False:
+                start(repo, "sdd-conflicts.yml", deadline)
+                return "session completed during a merge conflict; requested a conflict scan"
+            start(repo, "sdd-triage-sweep.yml", deadline, "-f", f"pr={number}")
             return "session completed; requested a fresh sweep"
         delay = min(started + POLL_SECONDS, deadline) - time.monotonic()
         if delay > 0:

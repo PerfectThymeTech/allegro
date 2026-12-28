@@ -25,6 +25,7 @@ def load(name, path):
 
 notify = load("notify_pr_state", "tooling/ci/notify.py")
 status_block = load("status_block", "tooling/ci/status_block.py")
+import auto_continue  # noqa: E402  (tooling/ci, on the path since status_block.py was loaded)
 GATES = ROOT / ".specify/extensions/agentic/scripts/python/gates.py"
 
 BOT = {"login": "github-actions[bot]"}
@@ -49,10 +50,10 @@ def pull(number=7, mergeable=False, state="dirty", ref="copilot/x", sha="a" * 40
 
 
 def session(status, path="dynamic/copilot-swe-agent/copilot"):
-    return {"path": path, "status": status}
+    return {"path": path, "status": status, "id": 5, "created_at": "2026-12-07T11:00:00Z"}
 
 
-class ConflictNoticeTest(unittest.TestCase):
+class ConflictNoticeTest(CheckoutTestCase):
     discovery = "repos/o/r/pulls?state=open&per_page=100"
     head_query = "repos/o/r/pulls?state=open&head=o%3Arelease&per_page=100"
     base_query = "repos/o/r/pulls?state=open&base=release&per_page=100"
@@ -70,6 +71,11 @@ class ConflictNoticeTest(unittest.TestCase):
             self.waits.append(seconds)
             self.now += seconds
 
+        def gh_text(args, deadline):
+            if deadline <= self.now:
+                raise subprocess.TimeoutExpired("gh", 0)
+            return gh(*args, timeout=deadline - self.now)
+
         def gh(*args, **kwargs):
             writing = args[:3] == ("api", "--method", "POST")
             path = args[3] if writing else args[-1]
@@ -80,10 +86,12 @@ class ConflictNoticeTest(unittest.TestCase):
                     raise subprocess.CalledProcessError(1, args, stderr="HTTP 403: Resource not accessible")
                 posted.append((args[3], kwargs.get("input_text", "")))
                 return (responses or {}).get(path, 'HTTP/2.0 201 Created\r\n\r\n{"id":42}')
-            if args[:3] == ("api", "--paginate", "--slurp"):
+            if args[:3] == ("api", "--paginate", "--slurp") and "/actions/runs?" not in path:
                 listed.append(path)
             if responses and path in responses:
                 response = responses[path]
+                if isinstance(response, subprocess.TimeoutExpired):
+                    self.now += kwargs["timeout"] - cost
                 if isinstance(response, Exception):
                     raise response
                 return response
@@ -96,17 +104,20 @@ class ConflictNoticeTest(unittest.TestCase):
             if args[:2] == ("api", "repos/o/r/issues/3"):
                 return json.dumps({"user": {"login": "carol"}})
             if "/actions/runs?" in path:
-                return json.dumps({"workflow_runs": list(sessions)})
+                return json.dumps([{"workflow_runs": list(sessions)}])
             number = args[1].rsplit("/", 1)[-1]
             seq = reads[number]
             return json.dumps(seq.pop(0) if len(seq) > 1 else seq[0])
 
-        with patch.dict(os.environ, {"GITHUB_REPOSITORY": "o/r", "SDD_MAINTAINERS": team}), \
+        Path("output").write_text("", encoding="utf-8")
+        with patch.dict(os.environ, {"GITHUB_REPOSITORY": "o/r", "SDD_MAINTAINERS": team, "GITHUB_OUTPUT": "output"}), \
                 patch.object(notify, "gh", side_effect=gh), \
+                patch.object(auto_continue, "gh_text", side_effect=gh_text), \
                 patch.object(notify.time, "monotonic", side_effect=lambda: self.now), \
                 patch.object(notify.time, "sleep", side_effect=sleep), redirect_stdout(StringIO()) as output:
             self.code = notify.main(["conflict", *argv])
         self.output = output.getvalue()
+        self.start = Path("output").read_text(encoding="utf-8")
         return posted, listed
 
     def assert_incomplete(self, stage):
@@ -126,7 +137,7 @@ class ConflictNoticeTest(unittest.TestCase):
         second = pull(8, True, "clean", ref="release", base="stable")
         target = pull(9, ref="fix", base="release")
         excluded = [pull(10, ref="Release"), pull(11, ref="release", repo="fork/r"),
-                    pull(12, ref="release", draft=True), {**pull(13, ref="release"), "state": "closed"}]
+                    {**pull(13, ref="release"), "state": "closed"}]
         responses = {self.head_query: json.dumps([[second, *excluded], [first]]),
                      self.base_query: json.dumps([[second], [target]])}
         posted, listed = self.run_conflict({7: [first], 8: [second], 9: [target]}, argv=["--branch=release"],
@@ -151,10 +162,10 @@ class ConflictNoticeTest(unittest.TestCase):
         self.assertNotIn(branch, self.output)
 
     def test_branch_rechecks_both_refs_and_eligibility_after_discovery(self):
-        current = [pull(7, ref="renamed"), pull(8, ref="Release"), pull(9, ref="release", draft=True),
+        current = [pull(7, ref="renamed"), pull(8, ref="Release"),
                    pull(10, ref="release", repo="fork/r"), {**pull(11, ref="release"), "state": "closed"},
                    pull(12, ref="fix", base="Release")]
-        responses = {self.head_query: json.dumps([[pull(n, ref="release") for n in range(7, 12)]]),
+        responses = {self.head_query: json.dumps([[pull(n, ref="release") for n in (7, 8, 10, 11)]]),
                      self.base_query: json.dumps([[pull(12, base="release")]])}
         posted, listed = self.run_conflict({pr["number"]: [pr] for pr in current}, argv=["--branch=release"],
                                           responses=responses)
@@ -253,7 +264,7 @@ class ConflictNoticeTest(unittest.TestCase):
                 self.assertIn("#8", self.output)
 
     def test_missing_eligibility_or_contradictory_evidence_is_not_clean_or_publishable(self):
-        for change in ({"state": None}, {"draft": None}, {"draft": 0}, {"head": {"repo": None}},
+        for change in ({"state": None}, {"head": {"repo": None}},
                        {"number": 8}, {"number": "7"}, {"mergeable": True}, {"mergeable_state": "clean"},
                        {"mergeable": None, "mergeable_state": "blocked"}, {"mergeable": 0}):
             with self.subTest(change=change):
@@ -300,7 +311,7 @@ class ConflictNoticeTest(unittest.TestCase):
         posted, _ = self.run_conflict({7: [pull()]}, cost=10)
         self.assertEqual(len(posted), 1)
         for path, at, timeout in self.calls:
-            self.assertEqual(timeout, 480 - at, path)
+            self.assertEqual(timeout, (465 if "/actions/runs?" in path else 480) - at, path)
         posted, _ = self.run_conflict({7: [pull()], 8: [pull(8)]}, cost=240)
         self.assertEqual(posted, [])
         self.assertEqual(len(self.calls), 2)
@@ -313,10 +324,14 @@ class ConflictNoticeTest(unittest.TestCase):
         self.assert_incomplete("deadline")
         self.assertIn("#7", self.output)
 
-    def test_skips_drafts(self):
-        posted, _ = self.run_conflict({7: [pull(draft=True)], 8: [pull(number=8)]})
-        self.assertEqual([p[0] for p in posted], ["repos/o/r/issues/8/comments"])
-        self.assertEqual(self.run_conflict({7: [pull(draft=True)]}, argv=["--number", "7"])[0], [])
+    def test_continuation_timeout_leaves_time_for_the_conflict_notice(self):
+        path = "repos/o/r/actions/runs?branch=copilot%2Fx&event=dynamic&per_page=100"
+        posted, _ = self.run_conflict({7: [pull()]}, responses={path: subprocess.TimeoutExpired("gh", 465)})
+        self.assertEqual([endpoint for endpoint, _ in posted], ["repos/o/r/issues/7/comments"])
+        self.assertIn("Couldn't check whether Copilot", self.output)
+        self.assertIn(("repos/o/r/issues/7/comments", 465, 15), self.calls)
+        self.assertEqual(self.start, "")
+        self.assertEqual(self.code, 0)
 
     def test_a_refused_comment_doesnt_stop_the_scan(self):
         posted, _ = self.run_conflict({7: [pull()], 8: [pull(number=8)]}, fail=(7,))
@@ -325,7 +340,7 @@ class ConflictNoticeTest(unittest.TestCase):
         self.assertEqual(sum(path == "repos/o/r/issues/7/comments" for path, _, _ in self.calls), 1)
 
     def test_final_read_discards_stale_notices_after_history_and_recipient_lookup(self):
-        for last in ({**pull(), "state": "closed"}, pull(draft=True), pull(repo="fork/r"),
+        for last in ({**pull(), "state": "closed"}, pull(repo="fork/r"),
                      pull(mergeable=True, state="clean"), pull(ref="renamed"), pull(base="other")):
             with self.subTest(last=last):
                 first = pull(base="release") if last["base"]["ref"] == "other" else pull(ref="release")
@@ -375,7 +390,8 @@ class ConflictNoticeTest(unittest.TestCase):
                 self.assertEqual(posted, [])
                 self.assert_incomplete("#7")
                 self.assertEqual(listed.count("repos/o/r/issues/7/comments?per_page=100"), 2)
-                self.assertTrue(all(at < 480 and timeout == 480 - at for _, at, timeout in self.calls))
+                self.assertTrue(all(at < 480 and timeout == 480 - at for p, at, timeout in self.calls
+                                    if "/actions/runs?" not in p))
                 if cost:
                     self.assertIn("deadline", self.output)
 
@@ -427,10 +443,26 @@ class ConflictNoticeTest(unittest.TestCase):
         self.assertEqual(len(self.run_conflict({7: [pull()]}, [forged], ["--number", "7"])[0]), 1)
 
     def test_a_running_session_resolves_the_conflict_itself(self):
-        self.assertEqual(self.run_conflict({7: [pull()]}, sessions=[session("in_progress")])[0], [])
+        """The scan stays quiet and has the session's end waited for, also for drafts (#398)."""
+        for draft in (False, True):
+            conflicted = {7: [pull(draft=draft)]}
+            self.assertEqual(self.run_conflict(conflicted, sessions=[session("in_progress")])[0], [])
+            self.assertEqual(self.code, 0)
+            self.assertRegex(self.start, r"^start=7=[0-9a-f]{64}\n$")
+            for others in ([session("completed")],
+                           [session("in_progress", "dynamic/agents/copilot-pull-request-reviewer")]):
+                self.assertEqual(len(self.run_conflict(conflicted, sessions=others)[0]), 1)
+                self.assertEqual(self.start, "")
+
+    def test_existing_notice_does_not_prevent_waiting_for_a_session(self):
+        conflicted = {7: [pull(draft=True)]}
+        posted, _ = self.run_conflict(conflicted)
+        notice = {"id": 42, "user": BOT, "created_at": "2026-12-07T12:00:00Z", "body": posted[0][1]}
+
+        posted, _ = self.run_conflict(conflicted, [notice], sessions=[session("in_progress")])
+        self.assertEqual(posted, [])
         self.assertEqual(self.code, 0)
-        for others in ([session("completed")], [session("in_progress", "dynamic/agents/copilot-pull-request-reviewer")]):
-            self.assertEqual(len(self.run_conflict({7: [pull()]}, sessions=others)[0]), 1)
+        self.assertRegex(self.start, r"^start=7=[0-9a-f]{64}\n$")
 
     def test_waits_for_github_to_compute_mergeability(self):
         unknown = pull(mergeable=None, state="unknown")
@@ -768,6 +800,72 @@ class HarnessNoticeTest(NoticeTestCase):
                 refused = subprocess.CalledProcessError(1, "gh", stderr=error)
                 self.assertEqual(self.edited(merge_ref_error=refused, code=code), [])
                 self.assertIn(message, self.out)
+
+
+class QueueNoticeTest(NoticeTestCase):
+    """#400: the merge queue removed the pull request because of a check."""
+
+    def run_queue(self, reason="failed_checks", suites=(), comments=(), state="OPEN", at="2026-12-28T06:21:50Z"):
+        # The last event isn't a removal once the pull request has a new commit or is queued again.
+        event = {"createdAt": at, "reason": reason, "beforeCommit": {
+            "url": "https://github.com/o/r/commit/abc", "checkSuites": {"nodes": list(suites)}}} if reason else {}
+        answer = {"data": {"repository": {"pullRequest": {"state": state, "timelineItems": {"nodes": [event]}}}}}
+        return self.run_notice(["queue", "--number", "7"], {"graphql": answer, "repos/o/r/pulls/7": pull()},
+                               {self.COMMENTS + "?per_page=100": comments})
+
+    @staticmethod
+    def suite(run_id, *runs):
+        return {"workflowRun": {"url": f"https://github.com/o/r/actions/runs/{run_id}"}, "checkRuns": {"nodes": [
+            {"name": name, "conclusion": conclusion, "completedAt": f"2026-12-28T06:{minute}:00Z", "isRequired": required,
+             "url": f"https://github.com/o/r/runs/{run_id}{minute}"} for name, conclusion, minute, required in runs]}}
+
+    def test_names_the_check_that_failed_first_next_to_what_else_is_open(self):
+        # allegro#474, plus an optional workflow that failed earlier and a job that the first failure cancelled.
+        ci = self.suite(2, ("Project checks", "FAILURE", 21, True), ("Runtime tests", "FAILURE", 15, False),
+                        ("Browser tests", "CANCELLED", 14, False))
+        suites = [self.suite(1, ("Optional scan", "FAILURE", 10, False)), self.suite(3), ci]
+        waiting = self.announced(notify.waiting_body(["carol"], ["A question"], "sdd:needs-input"))
+        body, = self.run_queue(suites=suites, comments=[waiting])
+        self.assertTrue(body.startswith("🔔 @carol @alice: the merge queue removed this pull request, because "
+                                        "[`Runtime tests`](https://github.com/o/r/runs/215) failed "
+                                        "([run](https://github.com/o/r/actions/runs/2))."), body)
+        self.assertIn("select **Merge when ready** again", body)
+        self.assertIn("`@copilot merge main into this branch and fix the check \"Runtime tests\"", body)
+        self.assertIn("A question", body)
+        self.assertEqual(self.edits, [("DELETE", None)], "one comment stays")
+
+        self.assertEqual(self.run_queue(suites=suites, comments=[self.announced(body)]), [], "once per removal")
+        self.assertEqual(self.edits, [])
+        self.assertEqual(len(self.run_queue(suites=suites, comments=[self.announced(body)], at="2026-12-28T09:00:00Z")), 1)
+        for change in ({"reason": None}, {"reason": "manual"}, {"reason": "merged"}, {"state": "MERGED"}):
+            with self.subTest(change=change):
+                self.assertEqual(self.run_queue(comments=[self.announced(body)], **change), [])
+                (method, left), = self.edits
+                self.assertEqual(method, "PATCH")
+                self.assertNotIn("merge queue", left)
+                self.assertIn("A question", left)
+
+    def test_says_what_happened_to_a_required_check_and_never_blames_an_optional_one(self):
+        gate, optional = ("SDD gates", "FAILURE", 24, True), ("Optional scan", "FAILURE", 10, False)
+        checks = "([checks](https://github.com/o/r/commit/abc/checks))"
+        for reason, runs, expected in (
+                ("failed_checks", [gate], "[`SDD gates`](https://github.com/o/r/runs/124) failed ([run]"),
+                ("failed_checks", [("CI", "STARTUP_FAILURE", 21, True)], "[`CI`](https://github.com/o/r/runs/121) failed to start"),
+                ("failed_checks", [optional], f"a required check failed {checks}"),
+                ("checks_timed_out", [], f"a required check didn't finish in time {checks}"),
+                ("checks_timed_out", [gate], f"a required check didn't finish in time {checks}"),
+                ("checks_timed_out", [("CI", "TIMED_OUT", 25, True), gate], "[`CI`](https://github.com/o/r/runs/125) timed out")):
+            with self.subTest(reason=reason, runs=runs):
+                body, = self.run_queue(reason=reason, suites=[self.suite(1, *runs)])
+                self.assertIn(expected, body)
+
+    def test_the_gate_runs_after_every_removal_but_a_merge_and_in_the_queue(self):
+        workflow = (ROOT / ".github/workflows/sdd-gates.yml").read_text(encoding="utf-8")
+        self.assertRegex(workflow, r"(?m)^    types: \[opened, .*\bdequeued\]$")
+        # A skipped required check counts as passed, so a manual removal must not skip it.
+        self.assertIn("\n    if: github.event.reason != 'MERGE'\n", workflow.split("\n  gates:\n")[1].split("\n    steps:\n")[0])
+        step = workflow.split("- name: Say which check failed in the merge queue\n")[1].split("\n\n  start:\n")[0]
+        self.assertIn("        if: ${{ !cancelled() && steps.pr.outputs.same_repo == 'true' }}\n", step)
 
 
 class HeldRunsNoticeTest(NoticeTestCase):

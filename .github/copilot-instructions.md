@@ -52,13 +52,17 @@ non-negotiable.
 - Review threads are handled by the SDD review triage
   (`.github/agents/review-triager.agent.md`): it applies, rejects, or
   escalates each one. Never resolve an escalated thread without a person's
-  decision. To post one for them, first resolve the threads they rejected,
-  then send all `triage:` replies in one review.
+  decision. To post one for them, first resolve the threads they rejected or
+  whose fix they verified, then send all `triage:` replies in one review. Write
+  `triage: fixed <commit>` when the finding was right and is fixed (leave the
+  thread open if triage should verify the fix), and `triage: reject <reason>`
+  only when it's wrong or not wanted.
 
 ## Working in parallel
 
 - Edit only your own feature directory. Never rename, renumber, or edit
-  another feature's `specs/` directory.
+  another feature's `specs/` directory. If you merge another open pull
+  request's branch to build on it, write `Builds on #N` in the description.
 - Idea assessments are the one per-issue exception inside `.specify/`: an
   assessment owns only `.specify/assessments/<NNN>-<slug>/`.
 - Shared assets (the rest of `.specify/`, `tooling/`, `.github/`, and the

@@ -109,6 +109,9 @@ engine:
 # Keep an explicit model (gh-aw 1.3+ would otherwise route by cost).
 model-routing: false
 timeout-minutes: 30
+# About twice what the most expensive run used. The daily limit also counts this
+# much for a cancelled run without usage data (docs/setup.md#daily-ai-credit-budget).
+max-ai-credits: 400
 # The firewall's allowlist for the agent. To let triage check external
 # sources, add their hosts here and uncomment `web-fetch:` under tools (a
 # GET-only fetch tool; the firewall re-checks redirects). Don't rely on
@@ -350,16 +353,13 @@ post-steps:
       overwrite: true
       retention-days: 1
 safe-outputs:
-  # The finish job comments on the pull request when the lock or the publishing
-  # job (which also pushes) fails, so those failures need no issue too. Other
-  # failures, such as an agent crash or a used-up daily budget, still open one.
-  report-failed-jobs: false
-  report-failure-as-issue: ["!code_push_failures"]
-  # The denied job comments on the pull request with the denied commands, so a
-  # missing tool needs no issue. Don't exclude `missing_tool` above instead: an
-  # excluded category also hides a crash or timeout in the same round.
-  report-missing-tool:
-    report-as-failure: false
+  # The pull request says what went wrong, so no failure opens an issue: the
+  # finish job comments on failed and skipped rounds, the denied job on denied
+  # commands. `report-issues` doesn't cover the publishing job's own issue for
+  # an incomplete result.
+  report-issues: false
+  report-incomplete:
+    create-issue: false
   steps:
     - name: Verify live decisions and handoffs before publication
       if: needs.lock.outputs.inline_guards != ''
@@ -1033,6 +1033,8 @@ jobs:
       # Whether triage pushed with GH_AW_AGENT_TOKEN, not the GITHUB_TOKEN fallback.
       AGENT_TOKEN_SET: ${{ secrets.GH_AW_AGENT_TOKEN != '' }}
       LOCK_RESULT: ${{ needs.lock.result }}
+      ACTIVATION_RESULT: ${{ needs.activation.result }}
+      DETECTION_RESULT: ${{ needs.detection.result }}
       SAFE_OUTPUTS_RESULT: ${{ needs.safe_outputs.result }}
       AGENT_RESULT: ${{ needs.agent.result }}
       # Threads that this round had no room for.
@@ -1070,8 +1072,10 @@ jobs:
           again="$(note "Review triage continues")"
           # A round can also fail because someone pushed: then it starts again on
           # the new head. Other failures may have landed only part of the work.
-          # After a failed lock job the agent never ran. No issue reports either.
-          if [[ " ${LOCK_RESULT} ${AGENT_RESULT} ${SAFE_OUTPUTS_RESULT} " == *" failure "* ]]; then
+          # After a failed lock job the agent never ran. No issue reports any of
+          # these, so the comment is the only message.
+          if [[ " ${LOCK_RESULT} ${ACTIVATION_RESULT} ${AGENT_RESULT} ${DETECTION_RESULT} ${SAFE_OUTPUTS_RESULT} " == *" failure "* ]]; then
+            comment=""
             started="$(jq -r '.head // empty' <<<"${EVIDENCE:-null}")"
             if [ -z "${PUSHED_SHA}" ] && [ -n "${started}" ] && [ "${started}" != "${head_sha}" ]; then
               again="The branch moved."
@@ -1081,6 +1085,10 @@ jobs:
               if [ -n "${stopped}" ]; then
                 comment="Review triage stopped this round before it published anything ([run](${RUN_URL})). ${stopped}"
               fi
+            elif [ "${SAFE_OUTPUTS_RESULT}" != "success" ]; then
+              comment="Review triage failed before it published anything ([run](${RUN_URL})). Check the failed step, then add the \`sdd:re-triage\` label to start the round again."
+            fi
+            if [ -n "${comment}" ]; then
               gh pr comment "${PR}" --repo "${repo}" --body "${comment}" \
                 || echo "::warning::Couldn't comment about the failed round."
             fi
