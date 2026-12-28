@@ -1,7 +1,7 @@
 ---
 feature: 326-test-socket-clock
 issue: 326
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 1
 plan: done
@@ -9,8 +9,8 @@ tasks: done
 analyze: passed
 analyze_passes: 3
 accepted_risks: 0
-approval: pending
-approved_by:
+approval: approved
+approved_by: marvinbuss
 implement: pending
 converge: pending
 converge_passes: 0
@@ -64,3 +64,5 @@ as a person's answer or approval.
 - 2026-12-28 — tasks checked against the updated plan: no change needed
 - 2026-12-28 — analyze passed after 3 pass(es); waiting for approval. Pass 3 at 5e9097c: 5 FR and 4 SC covered by 2 tasks, 0 findings, 0 accepted risks, checklist complete
 - 2026-12-28 — approval of 5e9097c asked as Q11, with the track of principle X and agent decisions Q3 to Q10
+- 2026-12-28 — approved for implementation at 5e9097c on the Standard track in https://github.com/PerfectThymeTech/allegro/pull/495#issuecomment-8157611773, with the agent decisions listed under Q11: decided by Copilot under the standing instruction https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685, posted from the account of marvinbuss as principle XI allows since version 8.1.0, not a personal decision of his. No merge.
+- 2026-12-28 — scope compared before T001: issue 326, the contract of feature 002 and the design at 5e9097c are unchanged; the branch has no product change, and main at dde52b5 adds no reader of test time. Scope unchanged.
