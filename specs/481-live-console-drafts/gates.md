@@ -1,7 +1,7 @@
 ---
 feature: 481-live-console-drafts
 issue: 481
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 1
 plan: done
@@ -83,3 +83,6 @@ as a person's answer or approval.
 - 2026-12-28 — agent decision Q19 (I5, MEDIUM): T001 and T002 name all three existing tests whose expectation changes with the lifetime, and the scan through the memory counts as a part that only the test host has — FR-006 changes the rule, and two of the tests weren't named
 - 2026-12-28 — tasks updated: still five, same order; Q19 added
 - 2026-12-28 — analyze pass 5 at 93a5488, with a fourth read-only review: 2 finding(s) posted as questions in P481-5. P1 HIGH: the plan stores the publisher's name for good, against docs/security.md and the reason given for Q1. I6 MEDIUM: a fourth existing test depends on expired items, so the statement of pass 4 that no other test changes was wrong
+- 2026-12-28 — Q20 answered A by marvinbuss in https://github.com/PerfectThymeTech/allegro/pull/483#issuecomment-8146189863 for P481-5: the publisher's name is not kept, it goes with the draft. Plan, research, quickstart and T002 changed
+- 2026-12-28 — Q21 answered A by marvinbuss in https://github.com/PerfectThymeTech/allegro/pull/483#issuecomment-8146189863 for P481-5: one rule for expired items in T001 replaces the list of tests
+- 2026-12-28 — scope compared on resume: issue, spec and impacts unchanged; plan and tasks changed only by Q20 and Q21, so tasks, analyze and approval were reset

@@ -14,7 +14,7 @@ Rationale: Enhanced (high-risk in the harness), because unpublished content and 
 
 Checks: the existing draft tests on both partitions, and new tests only for what the real container does differently, all listed in [quickstart.md](quickstart.md); then `ci.py check`, `terraform test`, one keyboard journey in the browser with the live builder and partition, and the required CI jobs.
 
-Impact: on merge nothing changes for anyone, because no environment has the setting. The disposable test host changes in two points: the lifetime counts from the last change, and the history names who published a draft.
+Impact: on merge nothing changes for anyone, because no environment has the setting. The disposable test host changes in one point: the lifetime counts from the last change.
 
 Rollout: only the management app and one optional Terraform value. Switching drafts on is a separate change after the reviews below: set `drafts_enabled`, review the new fingerprint, deploy. Callers, the runtime and the backend aren't touched.
 
@@ -133,8 +133,8 @@ built.
 **Setting**: `CALLER_DRAFT_STORAGE` works like `CALLER_NOTIFICATION_STORAGE`, see
 [the contract](contracts/live-drafts.md). Approval (#355) and the quality gate (#465) still stop the start.
 
-**Name in the history**: a direct publish stores who published. A draft publish doesn't hand the name over, so
-switching drafts on would lose it. `DraftRepository.publish` passes the author's name.
+**Name in the history**: unchanged. The author's name goes with the draft (Q20). A version published from a draft
+holds the publisher's ID but no name, so Releases shows "Author not recorded" for it, as in the test host.
 
 ## Page
 
@@ -197,7 +197,7 @@ names the reviewers; owning the issue isn't reviewing it. Until they are recorde
 code/management/management_app/
 ├── adapters/draft_partition.py            new: the partition on the real container
 ├── adapters/configuration_repository.py   shared questions, marker repair in the live variant
-├── adapters/draft_repository.py, adapters/draft_reader.py     async questions, expiry, owner marker, name
+├── adapters/draft_repository.py, adapters/draft_reader.py     async questions, expiry, owner marker
 ├── services/drafts.py, services/draft_review.py, services/draft_recovery.py   await them, accept both
 ├── composition.py                         live builder and wiring
 ├── reflex_security.py, security.py        live guard and authority

@@ -2,7 +2,7 @@
 feature: 481-live-console-drafts
 gate: analyze
 round: 5
-status: open
+status: answered
 presentation_id: P481-5
 ---
 
@@ -24,6 +24,8 @@ approve the implementation. The answered first round is in
 ```
 
 ## Ready
+
+> Answered in P481-5: Q20: A, Q21: A, by marvinbuss in https://github.com/PerfectThymeTech/allegro/pull/483#issuecomment-8146189863
 
 ## Q20: Name of the publisher
 

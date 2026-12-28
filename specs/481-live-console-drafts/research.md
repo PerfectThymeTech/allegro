@@ -17,8 +17,8 @@ Read on `main` at `a31f5e0`.
 
 ## Findings
 
-**The test host loses the publisher's name.** A direct publish stores the name with the version. A draft publish
-doesn't hand it over. In the real console that would be a step back, so it is fixed here with one argument.
+**A version published from a draft has no publisher's name.** A direct publish stores the name with the version, a
+draft publish only the ID. That stays (Q20): the documents say that the name is deleted with the draft.
 
 **The runtime needs no change.** It asks the console for the version that the permit names. In the test host this
 route also knows the frozen copies. The live composition doesn't pass them yet, neither there nor to the gateway

@@ -32,7 +32,7 @@ uv run --project code/tools --locked python code/tools/scripts/ci.py check
 | A tester uses Overview, Test Lab and Quality while drafts are on, and gets no draft | FR-009 |
 | An editor whose role is gone at the next sign-in gets no draft | FR-016 |
 | A slow and a failed overlap query leave out only the hint | FR-017 |
-| Publishing a draft sends the notification and stores the name of the publisher | FR-012 |
+| Publishing a draft sends the notification, and neither the version, the receipt nor the audit record holds the author's name | FR-012 |
 | Known text is in no log, metric or audit record | FR-011 |
 | No Terraform example sets the setting, and `drafts_enabled` changes only that one | FR-001, FR-013 |
 
@@ -46,7 +46,7 @@ process, so the integration tests prove the real composition and the restart.
 1. An editor changes a prompt and saves it as a draft. The live version stays.
 2. They leave, sign in again and find the draft.
 3. They test it in Test Lab, run Quality on it and publish it with a note. The new version is live, the
-   draft is gone, and the history names them.
+   draft is gone, and the history shows the version.
 
 ## Undo
 
