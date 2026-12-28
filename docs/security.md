@@ -630,8 +630,8 @@ An environment can also [require a passed quality result](configuration-guide.md
   code. Conversations and judges' reasons never enter it, audit records or logs.
 
 The independent security and privacy reviews are part of
-[#273](https://github.com/PerfectThymeTech/allegro/issues/273) and must be finished before the
-result is required or the evaluation setting is switched on anywhere.
+[#273](https://github.com/PerfectThymeTech/allegro/issues/273). Those by another person must be
+finished before the result is required or other people get access to an environment with evaluation.
 
 A release note is content. It is checked for secrets and stored only in the
 published revision, which only editors can read. It never enters drafts,
@@ -905,9 +905,10 @@ environment.
 
 ## Audio clips of dataset cases
 
-Off everywhere. The independent security and privacy reviews in
-[#273](https://github.com/PerfectThymeTech/allegro/issues/273) must be recorded before
-[the setting](configuration-guide.md#evaluation-storage) is turned on. Only made-up audio is
+With [the evaluation setting](configuration-guide.md#evaluation-storage), which is
+on in `int` since 2026-12-28, for tests of the maintainer with made-up data.
+The reviews by another person in [#273](https://github.com/PerfectThymeTech/allegro/issues/273)
+are due before other people get access. Only made-up audio is
 allowed, never a recorded call or a real person's data. The app can't recognize a real voice, so
 this rule depends on the editors.
 
