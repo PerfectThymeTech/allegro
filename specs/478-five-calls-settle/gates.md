@@ -1,7 +1,7 @@
 ---
 feature: 478-five-calls-settle
 issue: 478
-awaiting: agent
+awaiting: human
 clarify: pending
 clarify_rounds: 0
 plan: pending
@@ -45,3 +45,4 @@ as a person's answer or approval.
 - 2026-12-28 — reproduced in a scratch copy: five settlements in step in every round, four tries: one of five gives up; with only the first read in step all five succeed
 - 2026-12-28 — tries needed in step for five calls: 5 for settle, fence and heartbeat; release writes twice, so with 8 one of five fails and with 10 all succeed; reserve not probed
 - 2026-12-28 — failed run 52235843761: not the retry limit. The calls of that test share one event loop and its store never yields; 0 version conflicts measured. A fifth settlement 0.25 s late gives the same result (four stopped, fifth cleanup_pending in about 1 ms); 0.18 s late passes. Why it was late in CI is not proven
+- 2026-12-28 — clarify round 1 published as P478C1: Q1 failed load test, Q2 number of tries
