@@ -131,9 +131,19 @@ def _failure(state: Any, row: Any) -> rx.Component:
         rx.el.li(
             rx.el.div(
                 rx.el.strong(row["caller"].to(str)),
+                rx.cond(
+                    row["label"],
+                    rx.fragment(
+                        " ",
+                        rx.cond(
+                            label == "New in your draft",
+                            chip(label, variant="danger", size="sm"),
+                            chip(label, size="sm"),
+                        ),
+                    ),
+                ),
                 " · ",
                 row["judge"].to(str),
-                rx.cond(row["label"], rx.fragment(" ", chip(label, size="sm"))),
                 min_width="0",
             ),
             rx.el.div(row["reason"].to(str), overflow_wrap="anywhere"),
