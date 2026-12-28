@@ -21,7 +21,7 @@ ledger, not here. Paths without a folder are below `code/management/`.
 
 **Independent test**: The two extended tests in `code/management/tests/browser/test_theme.py`.
 
-- [ ] T002 [US3] Extend the checks of the first background and the main button in `code/management/tests/browser/test_theme.py` (plan steps 3 and 4; FR-006, FR-007)
+- [X] T002 [US3] Extend the checks of the first background and the main button in `code/management/tests/browser/test_theme.py` (plan steps 3 and 4; FR-006, FR-007)
   Extend `test_the_first_paint_is_already_in_the_stored_theme` to 12 cases: Login, No access and Role required, both system themes, no stored choice and the opposite one. In `test_primary_actions_use_the_button_gradient_with_white_text` measure the real **Stay signed in** button of a short session. The behavior exists, so both pass at once and need the proof below.
   Check: `uv run --project code/management --locked python -m pytest -q -m browser code/management/tests/browser/test_theme.py -k "first_paint or primary_actions"` passes, and fails with the third and fourth flaw of the [quickstart](quickstart.md).
 
