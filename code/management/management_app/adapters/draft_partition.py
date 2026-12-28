@@ -1,0 +1,235 @@
+"""Personal drafts in the container and partition of the live version.
+
+Publishing changes the draft and the live version in one transaction, which works only within one
+partition. Every query stays in it, has a limit and gives up in time; nothing here logs.
+"""
+
+import asyncio
+import hmac
+from collections.abc import AsyncIterable, Callable
+from datetime import datetime
+
+from azure.core.exceptions import AzureError
+from azure.cosmos.exceptions import CosmosBatchOperationError, CosmosResourceNotFoundError
+
+from management_app.adapters.configuration_repository import (
+    COMMAND_PREFIX,
+    COSMOS_METADATA,
+    MARKER,
+    PENDING_CAPACITY,
+    REVISION_ID,
+    BatchOperation,
+    ContainerPort,
+    Document,
+    DraftStore,
+    PendingEntry,
+    committed_metadata,
+)
+
+STORE_SECONDS = 5
+OVERLAP_SECONDS = 1
+OPEN_DRAFTS = 100
+# One more than a page can ask for, so that it knows whether there are more.
+RECEIPTS = 1001
+VERSION_KEY_LABEL = b"allegro-draft-view-version-v1"
+UNREADABLE_SECONDS = 86400
+
+DRAFTS_QUERY = 'SELECT TOP @limit * FROM c WHERE c.kind = "draft-v1" AND c.namespace = @group'
+OVERLAPS_QUERY = (
+    "SELECT TOP @limit c.kind, c.namespace, c.owner, c.stamps, c.expires FROM c "
+    'WHERE c.kind = "draft-v1" AND c.namespace = @group AND c.owner != @own'
+)
+RECEIPTS_QUERY = (
+    f'SELECT TOP @limit * FROM c WHERE STARTSWITH(c.id, "{COMMAND_PREFIX}") '
+    "AND c.draftId = @draft ORDER BY c.receipt.timestamp DESC"
+)
+WAITING_QUERY = (
+    "SELECT TOP @limit c.id, c.owner, c.receipt.audit_deadline AS deadline FROM c "
+    f'WHERE STARTSWITH(c.id, "{COMMAND_PREFIX}") AND c.id > @after '
+    "AND NOT IS_DEFINED(c.acknowledged) ORDER BY c.id"
+)
+OWNER_WAITING_QUERY = WAITING_QUERY.replace(" ORDER BY", " AND c.owner = @owner ORDER BY")
+
+
+def _own_fields(document: Document) -> Document:
+    """The item as it was written, with its ETag and without the store's other fields."""
+    return {
+        key: value
+        for key, value in document.items()
+        if key == "_etag" or key not in COSMOS_METADATA
+    }
+
+
+class DraftPartition(DraftStore):
+    """Answers the questions of the draft services with queries instead of memory."""
+
+    scans = False
+
+    def __init__(
+        self,
+        container: ContainerPort,
+        *,
+        environment_ref: str,
+        signing_key: bytes,
+        clock: Callable[[], float],
+    ) -> None:
+        self._container = container
+        self._environment_ref = environment_ref
+        self.clock = clock
+        # The same after a restart, so that a page from before it can still save.
+        self.version_key = hmac.digest(signing_key, VERSION_KEY_LABEL, "sha256")
+        self.setup = asyncio.Lock()
+        self.initialized = False
+        self.guarded = False
+        # Where the next look for waiting receipts goes on, for the host and for each owner.
+        self._after: dict[str | None, str] = {}
+
+    @property
+    def environment_ref(self) -> str:
+        return self._environment_ref
+
+    async def read_item(
+        self, *, item: str, partition_key: str, initial_headers: dict[str, str]
+    ) -> Document:
+        async with asyncio.timeout(STORE_SECONDS):
+            document = await self._container.read_item(
+                item=item, partition_key=partition_key, initial_headers=initial_headers
+            )
+        return _own_fields(document)
+
+    async def execute_item_batch(
+        self, *, batch_operations: list[BatchOperation], partition_key: str, retry_write: int
+    ) -> list[Document]:
+        ids = {
+            args[0]["id"] if action == "create" else args[0]
+            for action, args, *_ in batch_operations
+        }
+        if self.guarded and "active" in ids and MARKER not in ids:
+            raise RuntimeError("unguarded_publication")
+        try:
+            async with asyncio.timeout(STORE_SECONDS):
+                return await self._container.execute_item_batch(
+                    batch_operations=batch_operations,
+                    partition_key=partition_key,
+                    retry_write=retry_write,
+                )
+        except CosmosBatchOperationError:
+            raise
+        except AzureError:
+            # The batch may be stored all the same: the caller looks for its own receipt.
+            raise ConnectionError("draft_store_unavailable") from None
+
+    def query_items(
+        self,
+        *,
+        query: str,
+        parameters: list[dict[str, object]],
+        partition_key: str,
+        max_item_count: int,
+    ) -> AsyncIterable[Document]:
+        return self._container.query_items(
+            query=query,
+            parameters=parameters,
+            partition_key=partition_key,
+            max_item_count=max_item_count,
+        )
+
+    async def _query(
+        self, query: str, limit: int, values: dict[str, object], seconds: float = STORE_SECONDS
+    ) -> list[Document]:
+        try:
+            async with asyncio.timeout(seconds):
+                return [
+                    row
+                    async for row in self.query_items(
+                        query=query,
+                        parameters=[
+                            {"name": f"@{key}", "value": value}
+                            for key, value in {"limit": limit, **values}.items()
+                        ],
+                        partition_key="default",
+                        max_item_count=limit,
+                    )
+                ]
+        except AzureError:
+            raise RuntimeError("draft_store_unavailable") from None
+
+    async def draft_rows(self, group: str) -> list[Document]:
+        return self._all_open(await self._query(DRAFTS_QUERY, OPEN_DRAFTS + 1, {"group": group}))
+
+    async def overlap_rows(self, group: str, own: str) -> list[Document]:
+        return self._all_open(
+            await self._query(
+                OVERLAPS_QUERY, OPEN_DRAFTS + 1, {"group": group, "own": own}, OVERLAP_SECONDS
+            )
+        )
+
+    @staticmethod
+    def _all_open(rows: list[Document]) -> list[Document]:
+        if len(rows) > OPEN_DRAFTS:
+            raise RuntimeError("draft_limit_reached")
+        return [_own_fields(row) for row in rows]
+
+    async def receipt_rows(self, draft_id: str) -> list[Document]:
+        rows = await self._query(RECEIPTS_QUERY, RECEIPTS, {"draft": draft_id})
+        # The reader sorts by time. This decides between equal times: the end of a draft is last.
+        rows.sort(
+            key=lambda row: (row.get("ended") is True, row.get("_ts", 0), row["id"]), reverse=True
+        )
+        return [_own_fields(row) for row in rows]
+
+    async def revision_metadata(self, identifier: str) -> Document | None:
+        if not REVISION_ID.fullmatch(identifier):
+            return None
+        try:
+            item = await self.read_item(
+                item=identifier,
+                partition_key="default",
+                initial_headers={"x-ms-consistency-level": "Strong"},
+            )
+        except CosmosResourceNotFoundError:
+            return None
+        return committed_metadata(item, identifier)
+
+    async def _waiting(self, limit: int, owner: str | None) -> tuple[list[PendingEntry], bool]:
+        """At most `limit` waiting receipts by ID, and whether there are more.
+
+        A look goes on behind the last one and then from the start, so a receipt that can't be
+        delivered never holds up the others.
+        """
+        query = WAITING_QUERY if owner is None else OWNER_WAITING_QUERY
+        filters: dict[str, object] = {} if owner is None else {"owner": owner}
+        after = self._after.pop(owner, COMMAND_PREFIX)
+        rows = await self._query(query, limit + 1, {"after": after} | filters)
+        if after != COMMAND_PREFIX and (left := limit + 1 - len(rows)) > 0:
+            first = await self._query(query, left, {"after": COMMAND_PREFIX} | filters)
+            rows += [row for row in first if row["id"] <= after]
+        more = len(rows) > limit
+        if more:
+            self._after[owner] = rows[limit - 1]["id"]
+        now = self.clock()
+        entries = []
+        for row in rows[:limit]:
+            try:
+                deadline = datetime.fromisoformat(row["deadline"]).timestamp()
+            except KeyError, TypeError, ValueError:
+                # Stays in the pass, which reads the receipt and reports it as a conflict.
+                deadline = now + UNREADABLE_SECONDS
+            # A receipt expires at the whole second of its deadline.
+            if int(deadline) > now:
+                operation = row["id"].removeprefix(COMMAND_PREFIX)
+                entries.append(PendingEntry(str(row.get("owner")), operation, deadline))
+        return entries, more
+
+    async def owner_pending(self, owner: str, limit: int) -> tuple[list[str], bool]:
+        entries, more = await self._waiting(limit, owner)
+        return [entry.operation for entry in entries], more
+
+    async def pending_snapshot(self, limit: int = PENDING_CAPACITY) -> list[PendingEntry]:
+        entries, _ = await self._waiting(limit, None)
+        return sorted(entries, key=lambda entry: (entry.deadline, entry.operation))
+
+    async def pending_count(self) -> int:
+        """How many receipts wait, at most one more than a pass takes."""
+        entries, more = await self._waiting(PENDING_CAPACITY, None)
+        return len(entries) + more

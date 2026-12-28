@@ -13,6 +13,7 @@ from fastapi.testclient import TestClient
 
 from management_app.reflex_security import DraftEventGuard
 from management_app.security import COOKIE, DraftAccess
+from tests.conftest import live_partition
 from tests.unit.test_security import ORIGIN
 from tests.unit.test_security import security as security
 from tests.unit.test_security import signing_key as signing_key
@@ -147,7 +148,7 @@ def draft_host(
     from management_app.adapters.audit_repository import DisposableAuditSink
     from management_app.adapters.configuration_repository import GuardedConfigurationRepository
     from management_app.adapters.draft_repository import DraftRepository
-    from management_app.composition import compose_synthetic_drafts
+    from tests.conftest import compose_drafts
     from tests.unit.test_configuration_bootstrap_audit import AuditContainerDouble
 
     env = access.authority
@@ -183,7 +184,7 @@ def draft_host(
         await harness.teardown()
 
     app = FastAPI(lifespan=lifespan)
-    drafts = compose_synthetic_drafts(
+    drafts = compose_drafts(
         app, access, repo, sink, env.manual, notifications=notifications, **options
     )
     assert drafts.guard.access is access
@@ -191,8 +192,13 @@ def draft_host(
     return app, sink, harness
 
 
-@pytest.fixture
+MEMORY_ONLY = pytest.mark.parametrize("draft_api", ["memory"], indirect=True)
+
+
+@pytest.fixture(params=["memory", "container"])
 def draft_api(request, draft_access, configuration_graph, validator):
+    if request.param == "container":
+        draft_access.authority.container = live_partition(draft_access.authority)
     app, sink, harness = draft_host(
         draft_access, configuration_graph, validator, expect_pending=expects_pending(request)
     )
@@ -519,6 +525,7 @@ def test_later_save_invalidates_review_without_losing_newer_work(draft_api):
     assert len(sink.documents) == 2
 
 
+@MEMORY_ONLY
 def test_review_only_intersects_saved_targets_and_warning_failure_is_advisory(
     draft_api, monkeypatch
 ):
@@ -1011,6 +1018,7 @@ def fill_pending(container, clock, count, owner="synthetic-owner"):
     )
 
 
+@MEMORY_ONLY
 @pytest.mark.teardown_pending
 def test_capacity_refuses_every_mutation_once_without_reconciling(
     draft_api, validator, monkeypatch, caplog

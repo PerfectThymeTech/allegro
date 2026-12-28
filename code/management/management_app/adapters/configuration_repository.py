@@ -14,12 +14,13 @@ import hashlib
 import json
 import re
 import time
+from abc import ABC, abstractmethod
 from collections import OrderedDict
 from collections.abc import AsyncIterable, AsyncIterator, Callable, Iterable
 from contextvars import ContextVar
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
-from typing import Any, Protocol
+from typing import Any, ClassVar, Protocol
 from uuid import uuid4
 
 from azure.cosmos.exceptions import (
@@ -685,10 +686,92 @@ class SyntheticBinding:
     environment_ref: str
 
 
+def committed_metadata(item: object, identifier: str) -> Document | None:
+    """When and by whom a revision was published, or None if the item isn't that revision."""
+    if not isinstance(item, dict) or item.get("id") != identifier:
+        return None
+    # Fields every committed revision has; anything else must not become an audit record.
+    number = item.get("revisionNumber")
+    if item.get("organizationId") != "default" or type(number) is not int or number < 1:
+        return None
+    metadata = {key: item.get(key) for key in ("id", "createdAt", "createdBy")}
+    if not all(isinstance(value, str) for value in metadata.values()):
+        return None
+    try:
+        publication_record(metadata)
+    except KeyError, TypeError, ValueError:
+        return None
+    return metadata
+
+
+class DraftStore(ABC):
+    """What the draft services ask of the partition that holds drafts and the live version."""
+
+    # Rows are the whole partition in memory: the caller filters them and limits its scan.
+    scans: ClassVar[bool]
+    clock: Callable[[], float]
+    version_key: bytes
+    guarded: bool
+    initialized: bool
+    setup: asyncio.Lock
+
+    @property
+    @abstractmethod
+    def environment_ref(self) -> str | None: ...
+
+    @abstractmethod
+    async def read_item(
+        self, *, item: str, partition_key: str, initial_headers: dict[str, str]
+    ) -> Document: ...
+
+    @abstractmethod
+    async def execute_item_batch(
+        self, *, batch_operations: list[BatchOperation], partition_key: str, retry_write: int
+    ) -> list[Document]: ...
+
+    @abstractmethod
+    def query_items(
+        self,
+        *,
+        query: str,
+        parameters: list[dict[str, object]],
+        partition_key: str,
+        max_item_count: int,
+    ) -> AsyncIterable[Document]: ...
+
+    @abstractmethod
+    async def draft_rows(self, group: str) -> Iterable[Document]:
+        """The open drafts of one environment and tenant."""
+
+    @abstractmethod
+    async def overlap_rows(self, group: str, own: str) -> Iterable[Document]:
+        """Which items the drafts of the other owners in the group change."""
+
+    @abstractmethod
+    async def receipt_rows(self, draft_id: str) -> Iterable[Document]:
+        """The receipts of a draft; among equal times, the last written first."""
+
+    @abstractmethod
+    async def owner_pending(self, owner: str, limit: int) -> tuple[list[str], bool]:
+        """Operations of an owner whose audit record still waits, and whether there are more."""
+
+    @abstractmethod
+    async def pending_snapshot(self, limit: int = PENDING_CAPACITY) -> list[PendingEntry]:
+        """Waiting receipts of all owners, the oldest deadline first."""
+
+    @abstractmethod
+    async def pending_count(self) -> int: ...
+
+    @abstractmethod
+    async def revision_metadata(self, identifier: str) -> Document | None:
+        """Committed revision metadata only; never validates the configuration graph."""
+
+
 @dataclass
-class SyntheticPartition:
+class SyntheticPartition(DraftStore):
     """Disposable, single-partition local storage. Never wraps a client or live container."""
 
+    scans: ClassVar[bool] = True
     items: dict[str, Document] = field(default_factory=dict, repr=False)
     clock: Callable[[], float] = field(default=time.time, repr=False)
     # The disposable environment this partition belongs to; the draft host must match it.
@@ -788,21 +871,29 @@ class SyntheticPartition:
         """Committed revision metadata only; never fetches or validates the configuration graph."""
         if not isinstance(identifier, str) or not REVISION_ID.fullmatch(identifier):
             return None
-        item = self.items.get(identifier)
-        if not isinstance(item, dict) or item.get("id") != identifier:
-            return None
-        # Fields every committed revision has; anything else must not become an audit record.
-        number = item.get("revisionNumber")
-        if item.get("organizationId") != "default" or type(number) is not int or number < 1:
-            return None
-        metadata = {key: item.get(key) for key in ("id", "createdAt", "createdBy")}
-        if not all(isinstance(value, str) for value in metadata.values()):
-            return None
-        try:
-            publication_record(metadata)
-        except KeyError, TypeError, ValueError:
-            return None
-        return metadata
+        return committed_metadata(self.items.get(identifier), identifier)
+
+    async def draft_rows(self, group: str) -> Iterable[Document]:
+        return self.items.values()
+
+    async def overlap_rows(self, group: str, own: str) -> Iterable[Document]:
+        return self.items.values()
+
+    async def receipt_rows(self, draft_id: str) -> Iterable[Document]:
+        # The partition keeps the order of writing, which decides between equal times.
+        return reversed(self.items.values())
+
+    async def owner_pending(self, owner: str, limit: int) -> tuple[list[str], bool]:
+        index = self.pending_receipts.get(owner)
+        now = int(self.clock())
+        # Same `floor` cutoff as `_prune`, without writing or pruning on a read.
+        due = [key for key, deadline in (index or {}).items() if int(deadline) > now]
+        if not index or not due:
+            return [], False
+        keys = due[:limit]
+        # Rotate even if the first delivery consumes the whole recovery budget.
+        index.move_to_end(keys[0])
+        return [key.removeprefix(COMMAND_PREFIX) for key in keys], len(due) > limit
 
     async def execute_item_batch(
         self, *, batch_operations: list[BatchOperation], partition_key: str, retry_write: int
@@ -880,19 +971,19 @@ def marker(revision_id: str) -> Document:
 
 
 class GuardedConfigurationRepository(CosmosConfigurationRepository):
-    """Only the disposable host's publishers participate in the shared marker protocol."""
+    """Only the publishers of a store with drafts participate in the shared marker protocol."""
 
-    container: SyntheticPartition
+    container: DraftStore
 
     def __init__(
         self,
-        container: SyntheticPartition,
+        container: DraftStore,
         validator: ConfigurationValidator,
         *,
         approval_required: bool = False,
         quality_required: bool = False,
     ):
-        if not isinstance(container, SyntheticPartition):
+        if not isinstance(container, DraftStore):
             raise ValueError("synthetic_partition_required")
         super().__init__(
             container=container,

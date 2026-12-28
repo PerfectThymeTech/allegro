@@ -1,4 +1,4 @@
-"""Owner-bound point reads and conditional writes on the disposable partition only."""
+"""Owner-bound reads and conditional writes in the partition of the live version."""
 
 import asyncio
 import hashlib
@@ -195,18 +195,22 @@ class DraftRepository:
         ):
             raise DraftConflict
 
-    def overlaps(self, view: DraftView) -> list[str]:
-        return self.overlapping(owner_key(view.scope), namespace(view.scope), view.stamps.keys())
+    async def overlaps(self, view: DraftView) -> list[str]:
+        return await self.overlapping(
+            owner_key(view.scope), namespace(view.scope), view.stamps.keys()
+        )
 
-    def overlapping(self, own: str, group: str, keys: Set[str]) -> list[str]:
+    async def overlapping(self, own: str, group: str, keys: Set[str]) -> list[str]:
         """The given items that an unexpired draft of another owner in the group also changes."""
         if not keys:
             return []
+        container = self.writer.container
+        rows = await container.overlap_rows(group, own)
         now = self.clock()
         matches: set[str] = set()
         deadline = monotonic() + OVERLAP_SCAN_SECONDS
-        for index, item in enumerate(self.writer.container.items.values()):
-            if index >= OVERLAP_SCAN_LIMIT or monotonic() >= deadline:
+        for index, item in enumerate(rows):
+            if container.scans and (index >= OVERLAP_SCAN_LIMIT or monotonic() >= deadline):
                 raise TimeoutError("draft_overlap_unavailable")
             if (
                 item.get("kind") == "draft-v1"
@@ -235,7 +239,7 @@ class DraftRepository:
             or stored.created.utcoffset() != timedelta(0)
             or stored.expires != stored.created + timedelta(seconds=self.lifetime)
             or stored.created.timestamp() > now
-            or stored.ttl > self.lifetime
+            or stored.ttl > self.lifetime + 1
             or len(encoded(item)) > SNAPSHOT_LIMIT
         ):
             raise ValueError("invalid_draft")
@@ -335,17 +339,8 @@ class DraftRepository:
             stored.approval,
         )
 
-    def pending(self, scope: DraftScope, limit: int) -> tuple[list[str], bool]:
-        index = self.writer.container.pending_receipts.get(owner_key(scope))
-        now = int(self.clock())
-        # Same `floor` cutoff as the index prune, without writing or pruning on a read.
-        due = [key for key, deadline in (index or {}).items() if int(deadline) > now]
-        if not index or not due:
-            return [], False
-        keys = due[:limit]
-        # Rotate even if the first delivery consumes the whole recovery budget.
-        index.move_to_end(keys[0])
-        return [key.removeprefix(COMMAND_PREFIX) for key in keys], len(due) > limit
+    async def pending(self, scope: DraftScope, limit: int) -> tuple[list[str], bool]:
+        return await self.writer.container.owner_pending(owner_key(scope), limit)
 
     async def command(self, scope: DraftScope, operation: str) -> StoredCommand:
         identifier = COMMAND_PREFIX + operation
@@ -509,7 +504,7 @@ class DraftRepository:
         if ttl <= 0:
             raise DraftConflict
         item = {key: value for key, value in item.items() if key not in COSMOS_METADATA}
-        item |= {"approval": approval.document(), "ttl": ttl}
+        item |= {"approval": approval.document(), "ttl": ttl + 1}
         if len(encoded(item)) + 256 > SNAPSHOT_LIMIT:
             raise ValueError("draft_too_large")
         return item
@@ -728,7 +723,8 @@ class DraftRepository:
                 "stamps": {c.key: c.edited_at.isoformat() for c in changes},
                 "created": created.isoformat(),
                 "expires": expires.isoformat(),
-                "ttl": ttl,
+                # The store counts whole seconds and must not delete it before the deadline.
+                "ttl": ttl + 1,
             }
             if approval is not None:
                 item["approval"] = approval.document()

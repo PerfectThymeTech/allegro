@@ -1,4 +1,4 @@
-"""Read-only drafts API of the disposable editor host: `GET /draft/v1/drafts` and one draft.
+"""Read-only drafts API: `GET /draft/v1/drafts` and one draft.
 
 Every editor may read every draft of the host. Each call checks the session and the editor role
 again, and errors are `application/problem+json` that never contain draft content or a name.
@@ -64,7 +64,7 @@ def create_router(service: DraftReview) -> APIRouter:
     @router.get("/draft/v1/drafts")
     async def drafts(request: Request) -> JSONResponse:
         async def read(scope: DraftScope) -> Document:
-            return service.list(scope)
+            return await service.list(scope)
 
         return await answer(request, read)
 

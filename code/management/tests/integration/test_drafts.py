@@ -18,8 +18,8 @@ from management_app.adapters.configuration_repository import (
     SyntheticPartition,
 )
 from management_app.adapters.draft_repository import DraftConflict, DraftRepository
-from management_app.composition import compose_synthetic_drafts
 from management_app.security import DraftScope
+from tests.conftest import compose_drafts, live_partition
 from tests.contract.test_drafts import command, headers, publish
 from tests.contract.test_drafts import draft_access as draft_access
 from tests.contract.test_drafts import draft_api as draft_api
@@ -33,7 +33,7 @@ def reopen(access, validator, sink, lifetime=3600):
     env = access.authority
     writer = GuardedConfigurationRepository(env.container, validator)
     app = FastAPI()
-    compose_synthetic_drafts(
+    compose_drafts(
         app, access, DraftRepository(writer, env.clock, lifetime, 86400), sink, env.manual
     )
     return TestClient(app, base_url=ORIGIN)
@@ -507,7 +507,10 @@ def test_user_reads_do_no_cross_owner_work_and_keep_their_shape(draft_api, monke
         assert sentinel not in caplog.text
 
 
-@pytest.fixture(params=["local", "double"])
+STORE_MEMORY_ONLY = pytest.mark.parametrize("draft_store", ["local", "double"], indirect=True)
+
+
+@pytest.fixture(params=["local", "double", "container"])
 def draft_store(request, validator, draft_environments, draft_access):
     from management_app.adapters.audit_repository import DisposableAuditSink
     from tests.contract.test_drafts import (
@@ -519,10 +522,12 @@ def draft_store(request, validator, draft_environments, draft_access):
     from tests.unit.test_configuration_bootstrap_audit import AuditContainerDouble
 
     env = draft_environments[0]
+    if request.param == "container":
+        env.container = live_partition(env)
     container = (
-        env.container
-        if request.param == "double"
-        else SyntheticPartition(clock=env.clock, binding=env.binding)
+        SyntheticPartition(clock=env.clock, binding=env.binding)
+        if request.param == "local"
+        else env.container
     )
     writer = GuardedConfigurationRepository(container, validator)
     owner = env.owners[0]
@@ -542,7 +547,7 @@ def draft_store(request, validator, draft_environments, draft_access):
         container.pending_receipts.clear()
         sink.documents.clear()
 
-    drafts = compose_synthetic_drafts(FastAPI(), draft_access, repo, sink, env.manual)
+    drafts = compose_drafts(FastAPI(), draft_access, repo, sink, env.manual)
     harness = TeardownHarness(
         drafts.recovery, env.manual, dispose, expect_pending=expects_pending(request)
     )
@@ -753,12 +758,12 @@ def test_overlap_is_scoped_and_never_includes_expired_keys(draft_store, configur
             view = await repo.load(other)
             await repo.commit(view, edit(view), operation(env), "draft.save")
         owner = await repo.load(scope)
-        assert not repo.overlaps(owner)
+        assert not await repo.overlaps(owner)
         peer = await repo.load(replace(scope, actor_id=env.owners[1].actor_id))
         await repo.commit(peer, edit(peer), operation(env), "draft.save")
-        assert repo.overlaps(owner) == list(owner.stamps)
+        assert await repo.overlaps(owner) == list(owner.stamps)
         env.advance(timedelta(hours=1))
-        assert not repo.overlaps(owner)
+        assert not await repo.overlaps(owner)
 
     asyncio.run(scenario())
 
@@ -769,6 +774,7 @@ def edit(view):
     return graph
 
 
+@STORE_MEMORY_ONLY
 def test_owner_recovery_stays_scoped_while_the_index_records_deadlines(
     draft_store, configuration_graph
 ):
@@ -786,17 +792,18 @@ def test_owner_recovery_stays_scoped_while_the_index_records_deadlines(
         view = await repo.load(peer)
         theirs = operation(env)
         await repo.commit(view, edit(view), theirs, "draft.save")
-        assert repo.pending(scope, 2) == (mine[:2], True)
-        assert repo.pending(scope, 8) == ([mine[1], mine[2], mine[0]], False)
-        assert repo.pending(peer, 8) == ([theirs], False)
+        assert await repo.pending(scope, 2) == (mine[:2], True)
+        assert await repo.pending(scope, 8) == ([mine[1], mine[2], mine[0]], False)
+        assert await repo.pending(peer, 8) == ([theirs], False)
         assert await container.pending_count() == 4
         env.advance(timedelta(seconds=repo.audit_seconds))
         assert await container.pending_count() == 0
-        assert repo.pending(scope, 8) == repo.pending(peer, 8) == ([], False)
+        assert await repo.pending(scope, 8) == await repo.pending(peer, 8) == ([], False)
 
     asyncio.run(scenario())
 
 
+@STORE_MEMORY_ONLY
 def test_owner_reads_skip_expired_receipts_without_a_prior_write_or_host_count(
     draft_store, configuration_graph
 ):
@@ -816,9 +823,9 @@ def test_owner_reads_skip_expired_receipts_without_a_prior_write_or_host_count(
         await repo.commit(view, edit(view), live, "draft.save")
         env.advance(timedelta(seconds=repo.audit_seconds - repo.lifetime - 1))
         items, index = copy.deepcopy(container.items), copy.deepcopy(container.pending_receipts)
-        assert repo.pending(scope, 1) == ([live], False)
+        assert await repo.pending(scope, 1) == ([live], False)
         env.advance(timedelta(seconds=repo.lifetime + 1))
-        assert repo.pending(scope, 8) == ([], False)
+        assert await repo.pending(scope, 8) == ([], False)
         assert container.items == items
         assert container.pending_receipts.keys() == index.keys()
         assert {key: set(rows) for key, rows in container.pending_receipts.items()} == {
@@ -909,6 +916,7 @@ def test_two_tabs_reading_an_expired_draft_both_get_a_conflict(
     asyncio.run(scenario())
 
 
+@STORE_MEMORY_ONLY
 def test_store_deletes_drafts_stamps_and_receipts_at_their_deadlines_without_an_owner_read(
     draft_store, configuration_graph, monkeypatch
 ):
@@ -979,7 +987,11 @@ def test_store_keeps_a_draft_until_its_exact_deadline_within_a_second(
         assert (await repo.load(scope)).graph == saved
         env.advance(timedelta(seconds=created + repo.lifetime - env.clock()))
         await container.pending_snapshot()
-        assert not any(key.startswith("draft-v1-") for key in container.items)
+        if container.scans:
+            assert not any(key.startswith("draft-v1-") for key in container.items)
+        else:
+            with pytest.raises(DraftConflict):
+                await repo.load(scope)
         assert not (await repo.load(scope)).stamps
 
     asyncio.run(scenario())
