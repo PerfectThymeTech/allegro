@@ -2,7 +2,7 @@
 feature: 521-play-delete-recording
 gate: clarify
 round: 1
-status: open
+status: answered
 presentation_id: P521C1
 ---
 
@@ -15,6 +15,8 @@ recommendation. Questions that you leave out stay open.
 They belong to the [spec at `e36bcc9`](https://github.com/PerfectThymeTech/allegro/blob/e36bcc939dc89bffccb50330aa5b0817b7a1a8d3/specs/521-play-delete-recording/spec.md).
 The place on the page needs no answer unless you want another one: a "Recording" part at the
 top of the **Session** tab, with "Earlier recordings" below it.
+
+All three are answered: [answer](https://github.com/PerfectThymeTech/allegro/pull/523#issuecomment-8167717840) by @marvinbuss. Q1: A, Q2: B with the sentence "couldn't be found, may still show up after a reload", Q3: A.
 
 ## Ready
 

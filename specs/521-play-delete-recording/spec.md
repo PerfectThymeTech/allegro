@@ -27,7 +27,7 @@
     "data": {"value": "yes", "fact": "The browser remembers the last ten recordings of each user; nothing new is stored on the server"},
     "access": {"value": "yes", "fact": "The runtime's right to replace a stored recording is removed if creating and extending work without it; who may play and delete stays the same"},
     "security": {"value": "yes", "fact": "The storage right of the runtime changes, and the server keeps checking the tester for every request"},
-    "privacy": {"value": "yes", "fact": "A tester's recorded voice becomes playable on a page, and the browser keeps recording ids"},
+    "privacy": {"value": "yes", "fact": "A tester's recorded voice becomes playable on a page, and the browser keeps the ids and start times of recordings"},
     "breaking": {"value": "no", "fact": "No address, setting or stored format changes, and recording stays off in every environment"},
     "destructive": {"value": "yes", "fact": "A tester can delete a recording for good after confirming a question"},
     "irreversible": {"value": "yes", "fact": "A deleted recording has no copy and can't be restored"}
@@ -40,6 +40,18 @@ Acceptance scenarios: new cases for a recording that is ready, not ready, incomp
 Visual decision: a "Recording" part at the top of the Session tab in Test Lab, above the session facts. Reading order: the recording of the session that just ended (its state or its player, the length and the deletion day, then Delete), then "Earlier recordings", newest first, each with the same player. It uses the existing v2 components, and there is no new page or tab.
 
 Diagram decision: not required
+
+## Clarifications
+
+### Session 2026-12-28
+
+Round 1, presentation P521C1, [answer](https://github.com/PerfectThymeTech/allegro/pull/523#issuecomment-8167717840) by @marvinbuss:
+
+- Q: May the browser remember when each recording started, next to its ID? → A: Yes, the ID and the start time, nothing else. (Q1: FR-001, FR-006, FR-007)
+- Q: How long after the end of a session should the page wait before it says that the recording couldn't be stored? → A: One minute. The sentence says that the recording couldn't be found, and that it may still show up after a reload. (Q2: FR-002, FR-003)
+- Q: Should the page check the earlier recordings only when the tester opens the Session tab? → A: Yes, only then. (Q3: FR-007, FR-009)
+
+The same comment adds one rule for FR-012: if finishing a recording needs the wider right, for example for its metadata, the role stays as it is and one sentence says so.
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -55,7 +67,7 @@ A tester ends a recorded voice session and plays it in the panel of that session
 
 1. **Given** a voice session with **Record this session** has ended and its recording is ready, **When** the tester opens the Session tab, **Then** it shows play and pause, a position to jump to, the length and the day on which the recording is deleted.
 2. **Given** the recording isn't ready yet, **When** the session has ended, **Then** the tab says so and shows the player as soon as the recording is there, without a reload.
-3. **Given** the recording couldn't be stored, **When** the waiting time is over, **Then** the tab says so in one sentence and shows no player.
+3. **Given** the recording isn't there one minute after the session ended, **When** the minute is over, **Then** one sentence says that it couldn't be found and may still show up after a reload, and there is no player.
 4. **Given** the recording is incomplete, **When** it is shown, **Then** the stored part can be played and one sentence says that it is incomplete.
 5. **Given** the tester starts a session with the choice on and the server accepts it, **When** the session runs, **Then** the page says "Recording is on" and doesn't promise that storing works.
 
@@ -84,16 +96,16 @@ A tester comes back to Test Lab in the same browser and plays an earlier recordi
 **Acceptance Scenarios**:
 
 1. **Given** twelve recorded sessions in this browser, **When** the tester reloads, **Then** the last ten can be played and the two oldest aren't listed.
-2. **Given** a remembered recording was deleted elsewhere, has expired or belongs to somebody else, **When** the list is shown, **Then** it isn't in the list, and nothing hints at it.
+2. **Given** a remembered recording was deleted elsewhere, has expired or belongs to somebody else, **When** the tester opens the Session tab, **Then** it isn't in the list, and nothing hints at it.
 3. **Given** another tester signs in with the same browser, **When** they open Test Lab, **Then** they see only their own recordings.
 4. **Given** recording is off in the environment, **When** no recording exists, **Then** nothing of this feature shows. **When** a remembered recording still exists, **Then** it can be played and deleted.
 
 ### Edge Cases
 
-- The session had no sound at all, so nothing was stored: this counts as "couldn't be stored".
+- The session had no sound at all, so nothing was stored: after one minute the page says that the recording couldn't be found.
 - The server refuses the request to record: the page says "This session is not recorded.", as today, and nothing is remembered.
 - The tester leaves the page while the session runs: the recording appears in the list the next time, if it was stored.
-- The server gives the same answer for "not ready", "not stored", "deleted" and "somebody else's". Only time tells the first two apart, and the page never guesses the reason.
+- The server gives the same answer for "not ready", "not stored", "deleted" and "somebody else's". Only time tells the first two apart, so the page says "couldn't be found" and never guesses the reason.
 - The server is busy or can't be reached: the page says that the recording can't be loaded right now and offers a retry. It doesn't call the recording missing or forget it.
 - A recording is deleted or expires while it plays: playing stops and the entry disappears at the next request that finds it gone.
 - A new session starts while a recording plays: playing stops, so that the microphone doesn't pick it up.
@@ -107,16 +119,16 @@ A tester comes back to Test Lab in the same browser and plays an earlier recordi
 
 - **FR-001**: After a recorded voice session ends, the Session tab MUST show its recording with play and pause, a position to jump to, the length and the day of deletion.
 - **FR-002**: While the recording isn't ready, the tab MUST say so and MUST show the recording as soon as it is there, without a reload.
-- **FR-003**: If the recording isn't there after the waiting time [NEEDS CLARIFICATION: how long, Q2], the tab MUST say in one sentence that it couldn't be stored.
+- **FR-003**: If the recording isn't there one minute after the session ended, the tab MUST say in one sentence that it couldn't be found and may still show up after a reload.
 - **FR-004**: The stored part of an incomplete recording MUST be playable, and one sentence MUST say that it is incomplete.
 - **FR-005**: **Delete** MUST ask first. After confirmation the recording MUST be gone, also after a reload. If deleting fails, the page MUST say so and keep the recording.
-- **FR-006**: The browser MUST remember only the last ten recordings, separately for each user. What it remembers about each one [NEEDS CLARIFICATION: only the id, or also the start time, Q1]. It MUST NOT keep audio, a storage address or conversation content.
-- **FR-007**: After a reload, the tab MUST list the remembered recordings that the server still gives to this tester, newest first, and leave out all others without a hint. When it asks the server [NEEDS CLARIFICATION: when the tab or when the page opens, Q3].
+- **FR-006**: The browser MUST remember only the last ten recordings, separately for each user. It MUST keep the ID and the start time of each one and nothing else: no audio, no storage address and no conversation content.
+- **FR-007**: After a reload, the tab MUST list the remembered recordings that the server still gives to this tester, newest first, and leave out all others without a hint. It MUST ask the server about them only when the tester opens the Session tab. The recording of the session that just ended is checked right after the end.
 - **FR-008**: While a session is recorded, Test Lab MUST say "Recording is on" and MUST NOT promise that storing works.
 - **FR-009**: Where recording is off, nothing of this feature MUST show, except recordings that still exist.
 - **FR-010**: Only the tester who recorded MUST be able to play and delete, and the server MUST check it for every request. The addresses under `/v1/recordings` MUST stay as they are.
 - **FR-011**: No storage address MUST reach the browser, and no audio MUST reach a log.
-- **FR-012**: The runtime MUST be able to create and extend a recording but not to replace one. If creating and extending need the wider right, it stays, and the infrastructure code and `docs/security.md` MUST say why.
+- **FR-012**: The runtime MUST be able to create and extend a recording but not to replace one. If creating, extending or finishing needs the wider right, the role stays as it is, and the infrastructure code and `docs/security.md` MUST say why in one sentence.
 - **FR-013**: Everything MUST work with the keyboard and a screen reader, in both themes and at a width of 320 px. State changes MUST be announced without moving the focus.
 - **FR-014**: Playing MUST stop when a new session starts. At most one recording MUST play at a time.
 - **FR-015**: Tests MUST cover not ready, incomplete, deleted, somebody else's and a reload, with one browser test.
@@ -125,7 +137,7 @@ A tester comes back to Test Lab in the same browser and plays an earlier recordi
 ### Key Entities
 
 - **Recording**: the stored sound of one voice session in Test Lab, with the tester as its owner. It is ready, incomplete or not available, and it is deleted 30 days after it started.
-- **Remembered recording**: an entry in this browser for one user that points to a recording. It gives no right to it.
+- **Remembered recording**: an entry in this browser for one user, with the ID and the start time of a recording. It gives no right to it.
 
 ## Success Criteria *(mandatory)*
 

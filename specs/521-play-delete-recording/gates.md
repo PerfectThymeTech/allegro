@@ -1,9 +1,9 @@
 ---
 feature: 521-play-delete-recording
 issue: 521
-awaiting: human
-clarify: in-progress
-clarify_rounds: 0
+awaiting: agent
+clarify: passed
+clarify_rounds: 1
 plan: pending
 tasks: pending
 analyze: pending
@@ -44,3 +44,6 @@ as a person's answer or approval.
 
 - 2026-12-28 — agent decision (visual): a Recording part at the top of the Session tab, then Earlier recordings, newest first — the issue asks for a small part in the panel of the ended session and no new page
 - 2026-12-28 — clarify round 1: 3 question(s) posted
+- 2026-12-28 — scope compared on resume: issue #521 unchanged, no new comments, diff holds feature artifacts only; impacts unchanged
+- 2026-12-28 — clarify round 1: 3 answered, 0 deferred (https://github.com/PerfectThymeTech/allegro/pull/523#issuecomment-8167717840, @marvinbuss)
+- 2026-12-28 — clarify passed after 1 round(s); fresh scan found no remaining questions
