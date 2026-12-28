@@ -2,7 +2,8 @@
 """Tell people when SDD work starts waiting on them (sdd-gates.yml and the intake workflows).
 
 A pull request has one notice comment with a section for each open item:
-questions, an approval, escalated threads, a merge conflict, or a finished draft.
+questions, an approval, escalated threads, a merge conflict, a failed check in the
+merge queue, or a finished draft.
 A hint about outdated review automation joins them, but never comes alone.
 GitHub notifies people only about new comments, so something new replaces the
 comment, and every other change edits it. When nothing is open, the comment is
@@ -26,13 +27,21 @@ Commands:
       `sdd:review` and `gates.py check --require merge` passes for
       LEDGER_DIR): ask the requester and the maintainers to select **Ready for
       review**, if the evaluated head is still live. PHASE and LEDGER_DIR come from the environment.
+  queue --number N
+      When the merge queue removed the pull request because of a check: mention
+      the requester and the maintainers once per removal, and name the job that
+      failed first. The section goes away once the pull request has a new commit,
+      is queued again or is no longer open. Reads the live state on every SDD
+      gates run, also in the queue, because GitHub can send the event late.
   conflict [--number N | --branch=REF]
-      For open pull requests from this repository, drafts excluded, that
+      For open pull requests from this repository, also drafts, that
       conflict with their base branch (the one numbered N, those from or
       into the exact branch REF, or all when neither selector is given):
       mention the requester and the maintainers once per conflict, and say how
-      to resolve it. The next scan or SDD gates run after it's resolved
-      removes that section. GitHub doesn't run pull_request
+      to resolve it. While a Copilot session runs, or when automatic
+      continuation can go on, write the output `start` instead (pairs of a
+      pull request and `sweep` or a handoff key, continuation_wait.py). The
+      next scan or SDD gates run after it's resolved removes that section. GitHub doesn't run pull_request
       workflows on a conflicted pull request, so CI and SDD gates stay silent
       until then (sdd-conflicts.yml). Incomplete scans fail with instructions
       for running a full check manually. If GitHub still hasn't computed a
@@ -105,15 +114,18 @@ CODEOWNERS = Path(".github/CODEOWNERS")
 GATES = Path(".specify/extensions/agentic/scripts/python/gates.py")
 NOTIFIER = "github-actions[bot]"
 COMMENT_LIMIT = 60000  # GitHub allows 65536; the rest is for the notice's other sections.
+FIXED_THREAD_GUIDANCE = (
+    "If it's already fixed, reply `triage: fixed <commit>`. Resolve the thread first only if you've verified the fix; "
+    "otherwise leave it open for triage to verify"
+)
 # SDD gates' job has five minutes; review enrichment must leave time for the waiting post itself.
 ENRICH_SECONDS = 60
 REVIEW_READ_ERRORS = (subprocess.SubprocessError, OSError, ValueError, LookupError, TypeError, AttributeError)
-AGENT_PATH = "dynamic/copilot-swe-agent/copilot"  # Copilot cloud agent's Actions runs, as in auto_continue.py
 NOT_PEOPLE = {"copilot", "copilot-swe-agent", "github-actions", "ghost"}
 LOGIN_RE = re.compile(r"^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$")
 MARKER_RE = re.compile(r"<!-- sdd-notify:(?P<kind>\S+)(?P<attrs>(?: [a-z]+=\S*)*) -->")
 # A section of the notice comment: its text up to its marker.
-SECTION_RE = re.compile(r"(.*?<!-- sdd-notify:(waiting|done|conflict|harness)\b[^>]*-->)\s*", re.S)
+SECTION_RE = re.compile(r"(.*?<!-- sdd-notify:(waiting|done|conflict|queue|harness)\b[^>]*-->)\s*", re.S)
 SAFE_VALUE_RE = re.compile(r"[^A-Za-z0-9:._|,=+-]")
 CLOSES_RE = re.compile(r"\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)(?:\s*:)?\s+#(\d+)\b", re.I)
 
@@ -312,7 +324,7 @@ def escalation_reason(repo: str, number: int, notified: list[str], threads: list
     if needs_help:
         lines += ["", "  To decide, or to change a decision, reply in each thread with "
                   "`triage: apply`, `triage: reject <reason>` or `triage: <instructions>`. "
-                  "Ask `triage: explain <question>` for detail without deciding"]
+                  f"{FIXED_THREAD_GUIDANCE}. Ask `triage: explain <question>` for detail without deciding"]
     return "\n".join(lines)
 
 
@@ -342,7 +354,8 @@ def waiting_reasons(phase: str, awaiting_human: bool, escalated: int, needs_info
         reasons.append(f"{escalated} escalated review thread(s). Open the PR's escalated conversations. "
                        "For an undecided thread, reply inline with "
                        "`triage: apply`, `triage: reject <reason>`, or `triage: <instructions>` "
-                       "(`triage: explain <question>` for more detail first)")
+                       "(`triage: explain <question>` for more detail first). "
+                       f"{FIXED_THREAD_GUIDANCE}")
     return reasons
 
 
@@ -377,6 +390,30 @@ def conflict_body(people: list[str], base: str, head_sha: str) -> str:
         f"Ask Copilot with one comment: `@copilot merge {base} into this branch and resolve the conflicts`. "
         "If Copilot is waiting on your answers, add that request to the same comment. Or resolve them yourself.",
         "", marker("conflict", head=head_sha)])
+
+
+def queue_body(people: list[str], base: str, removed: dict) -> str:
+    """`removed` is the removal event of QUEUE_QUERY. Name a job only from the run of a required check. A job that
+    collects others fails after the one that caused it."""
+    commit, timed_out = removed["beforeCommit"], removed["reason"] == "checks_timed_out"
+    failed = [(run["conclusion"] == "CANCELLED", run["completedAt"] or "~", run["name"], run["url"], run["conclusion"], suite)
+              for suite in commit["checkSuites"]["nodes"] if any(r["isRequired"] for r in suite["checkRuns"]["nodes"])
+              for run in suite["checkRuns"]["nodes"] if not timed_out or run["conclusion"] == "TIMED_OUT"]
+    if failed:
+        *_, name, url, conclusion, suite = min(failed, key=lambda f: f[:3])
+        name, run = one_line(name).replace("`", "'"), suite["workflowRun"]
+        problem = {"TIMED_OUT": "timed out", "STARTUP_FAILURE": "failed to start"}.get(conclusion, "failed")
+        cause = f"[`{name}`]({url}) {problem}" + (f" ([run]({run['url']}))" if run else "")
+        fix = f'the check "{name}", which {problem} in the merge queue: {url}'
+    else:
+        problem, url = "didn't finish in time" if timed_out else "failed", f"{commit['url']}/checks"
+        cause = f"a required check {problem} ([checks]({url}))"
+        fix = f"the required check that {problem} in the merge queue: {url}"
+    return "\n".join([
+        f"🔔 {mention_line(people)}: the merge queue removed this pull request, because {cause}.",
+        "If that has nothing to do with this change, select **Merge when ready** again. Otherwise ask Copilot with "
+        f"one comment: `@copilot merge {base} into this branch and fix {fix}`.",
+        "", marker("queue", removed=removed["createdAt"])])
 
 
 def closing_issue(body: str) -> str:
@@ -441,18 +478,6 @@ def publish(repo: str, number: str, updates: dict[str, str | None], new: bool = 
             gh("api", "--method", "DELETE", f"repos/{repo}/issues/comments/{comment}", timeout=timeout())
     except (subprocess.SubprocessError, OSError, ValueError, LookupError, TypeError):
         print(f"::warning::Couldn't remove an outdated notice on #{number}.")
-
-
-def copilot_running(repo: str, branch: str, timeout: float | None = None) -> bool:
-    """Whether a Copilot session works on the branch. Its Actions run tells; the timeline's start events don't,
-    because code reviews also write them and never a finish. A failed read never holds back a notice."""
-    try:
-        runs = gh_json(f"repos/{repo}/actions/runs?branch={quote(branch, safe='')}&event=dynamic&per_page=100",
-                       timeout=timeout)["workflow_runs"]
-        return any(run["path"] == AGENT_PATH and run["status"] != "completed" for run in runs)
-    except (subprocess.CalledProcessError, ValueError, LookupError, TypeError) as err:
-        print(f"::warning::Couldn't check for a running Copilot session on {branch}: {err}")
-        return False
 
 
 def answered(repo: str, pr: dict, people: list[str]) -> bool:
@@ -603,6 +628,46 @@ def cmd_waiting(repo: str, args: argparse.Namespace) -> int:
     return 0
 
 
+# The last of these events tells whether a removal still stands. One page of checks is enough: only failed ones count.
+QUEUE_QUERY = """query($owner: String!, $name: String!, $number: Int!) {
+  repository(owner: $owner, name: $name) { pullRequest(number: $number) {
+    state
+    timelineItems(last: 1, itemTypes: [REMOVED_FROM_MERGE_QUEUE_EVENT, ADDED_TO_MERGE_QUEUE_EVENT, PULL_REQUEST_COMMIT,
+                                       HEAD_REF_FORCE_PUSHED_EVENT]) {
+      nodes { ... on RemovedFromMergeQueueEvent {
+        createdAt reason
+        beforeCommit { url checkSuites(first: 50) { nodes {
+          workflowRun { url }
+          checkRuns(first: 50, filterBy: {checkType: LATEST, conclusions: [FAILURE, TIMED_OUT, STARTUP_FAILURE, CANCELLED]}) {
+            nodes { name conclusion completedAt url isRequired(pullRequestNumber: $number) }
+          }
+        } } }
+      } }
+    }
+  } }
+}"""
+
+
+def cmd_queue(repo: str, args: argparse.Namespace) -> int:
+    owner, name = repo.split("/", 1)
+    pr = json.loads(gh("api", "graphql", "-F", f"owner={owner}", "-F", f"name={name}", "-F", f"number={args.number}",
+                       "-f", f"query={QUEUE_QUERY}"))["data"]["repository"]["pullRequest"]
+    removed = (pr["timelineItems"]["nodes"] or [{}])[-1]
+    if pr["state"] != "OPEN" or removed.get("reason") not in ("failed_checks", "checks_timed_out"):
+        publish(repo, args.number, {"queue": None})
+        print("No failed check in the merge queue waits on a person.")
+        return 0
+    comments = gh_list(f"repos/{repo}/issues/{args.number}/comments?per_page=100")
+    if marker("queue", removed=removed["createdAt"]) in read_notice(comments)[1].get("queue", ""):
+        print("The notice already says so.")
+        return 0
+    live = gh_json(f"repos/{repo}/pulls/{args.number}")
+    if people := recipients(repo, live):
+        publish(repo, args.number, {"queue": queue_body(people, live["base"]["ref"], removed)}, new=True)
+        print(f"Told {', '.join(people)} that the merge queue removed the pull request.")
+    return 0
+
+
 def merge_ready(ledger_dir: str) -> bool:
     """Whether the ledger passes the merge check: every gate, every task, no open question."""
     if not ledger_dir:
@@ -672,7 +737,7 @@ def valid_branch_ref(ref: object) -> bool:
 
 def conflict_eligible(repo: str, pr: dict, branch: str | None) -> bool | None:
     """Only explicit exclusions can skip a PR without a fresh read."""
-    if pr.get("state") == "closed" or pr.get("draft") is True:
+    if pr.get("state") == "closed":
         return False
     head = pr.get("head")
     source = head.get("repo") if isinstance(head, dict) else None
@@ -689,9 +754,7 @@ def conflict_eligible(repo: str, pr: dict, branch: str | None) -> bool | None:
             return None
         if branch not in (head_ref, base_ref):
             return False
-    if pr.get("state") == "open" and pr.get("draft") is False:
-        return True
-    return None
+    return True if pr.get("state") == "open" else None
 
 
 def readable_comment(comment: dict) -> bool:
@@ -714,6 +777,8 @@ class ConflictState(NamedTuple):
 class ConflictScan:
     """One budget for discovery, shared polling rounds and publication."""
 
+    NOTICE_RESERVE_SECONDS = 15
+
     def __init__(self, repo: str, branch: str | None = None):
         self.repo = repo
         self.branch = branch
@@ -722,6 +787,7 @@ class ConflictScan:
         self.team = None
         self.pending: dict[str, int] = {}  # PR number → publication preparations
         self.unknown: set[str] = set()  # PR numbers whose last read found no mergeability yet
+        self.start: list[str] = []  # what the workflow starts instead of a notice
 
     def remaining(self) -> float:
         left = self.deadline - time.monotonic()
@@ -808,8 +874,19 @@ class ConflictScan:
             raise ValueError
         if pr["body"] is not None and not isinstance(pr["body"], str):
             raise ValueError
+        self.pr = pr
         return ConflictState(head["ref"], head["sha"], base["ref"], base["sha"],
                              closing_issue(pr["body"] or ""), author)
+
+    def following(self) -> str | None:
+        """A failed read never holds back a notice."""
+        import continuation_wait  # here: some workflows check out only this file
+
+        try:
+            return continuation_wait.during_conflict(self.repo, self.pr, self.deadline - self.NOTICE_RESERVE_SECONDS)
+        except (subprocess.CalledProcessError, subprocess.TimeoutExpired, ValueError, LookupError, TypeError) as err:
+            print(f"::warning::Couldn't check whether Copilot works on #{self.pr['number']} or continues: {err}")
+            return None
 
     def poll(self, number: str) -> bool:
         """Retry unresolved reads and changed preparations, never an attempted write."""
@@ -831,11 +908,12 @@ class ConflictScan:
             comments, complete = self.pages(f"repos/{self.repo}/issues/{number}/comments?per_page=100")
             if not complete or not all(map(readable_comment, comments)):
                 raise ValueError
+            if (following := self.following()) is not None:
+                self.start += [f"{number}={following}"] if following else []
+                print(f"#{number}: no notice, because Copilot works on the branch or continues soon.")
+                return True
             if "conflict" in read_notice(comments)[1]:
                 print(f"#{number}: already notified about this conflict.")
-                return True
-            if copilot_running(self.repo, conflict.head_ref, self.remaining()):
-                print(f"#{number}: Copilot is working on the branch and merges `{conflict.base_ref}` itself.")
                 return True
             stage = "recipients"
             if self.team is None:
@@ -920,7 +998,12 @@ class ConflictScan:
 
 
 def cmd_conflict(repo: str, args: argparse.Namespace) -> int:
-    return ConflictScan(repo, args.branch).run(args.number)
+    scan = ConflictScan(repo, args.branch)
+    code = scan.run(args.number)
+    if scan.start and os.environ.get("GITHUB_OUTPUT"):
+        with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
+            output.write(f"start={' '.join(scan.start)}\n")
+    return code
 
 
 # --- Older review automation (`harness`) ---------------------------------------
@@ -1263,6 +1346,8 @@ def main(argv: list[str] | None = None) -> int:
     ready.add_argument("--number", required=True)
     ready.add_argument("--requester", default="")
     ready.add_argument("--issue", default="")
+    queue = sub.add_parser("queue", help="say which check made the merge queue remove the pull request")
+    queue.add_argument("--number", required=True)
     conflict = sub.add_parser("conflict")
     scope = conflict.add_mutually_exclusive_group()
     scope.add_argument("--number", help="check only this pull request")
@@ -1287,7 +1372,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "conflict":
         return cmd_conflict(os.environ.get("GITHUB_REPOSITORY", ""), args)
     repo = os.environ["GITHUB_REPOSITORY"]
-    commands = {"waiting": cmd_waiting, "ready": cmd_ready, "harness": cmd_harness,
+    commands = {"waiting": cmd_waiting, "ready": cmd_ready, "queue": cmd_queue, "harness": cmd_harness,
                 "held": cmd_held, "diverted": cmd_diverted, "denied": cmd_denied,
                 "continue-stopped": cmd_continue_stopped}
     return commands[args.command](repo, args)

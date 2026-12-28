@@ -729,6 +729,38 @@ class SddGatesTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "merge cleanly"):
             verify(base, first, (conflict, first))
 
+    def test_the_queue_counts_the_same_changes_as_the_pull_requests_own_run(self):
+        """#397: the branch still has a squash-merged feature, and the group's commit hides a change that the base has, too."""
+        def git(*args):
+            return subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@e", *args], check=True,
+                                  capture_output=True, text=True).stdout.strip()
+
+        def commit(text, *directories):
+            Path("shared.py").write_text(text, encoding="utf-8")
+            git("add", "--", "shared.py", *directories)
+            git("commit", "-q", "-m", "x")
+            return git("rev-parse", "HEAD")
+
+        fork = commit("a\n1\n2\n3\nb\n")
+        shutil.copytree(self.feature, "specs/005-other")
+        commit("a\n1\n2\n3\nb\n", "specs/005-other")
+        own = commit("A\n1\n2\n3\nb\n", "specs/007-login")
+        git("checkout", "-q", fork)
+        git("checkout", own, "--", "specs/005-other")
+        base = commit("A\n1\n2\n3\nB\n", "specs/005-other")
+        group = git("commit-tree", git("merge-tree", "--write-tree", base, own), "-p", base, "-m", "x")
+        self.assertEqual(git("diff", "--name-only", base, group, "--", "shared.py"), "")
+        env = {"GITHUB_EVENT_NAME": "merge_group", "HEAD_SHA": group, "BASE_SHA": base, "APPROVAL_HISTORY": own,
+               "QUEUE_ENTRIES": "entries.json", "QUEUE_PR": "14", "QUEUE_BASE_REF": "main"}
+        Path("entries.json").write_text("[]", encoding="utf-8")
+        member = sdd_gates._changed(fork, own)
+        with patch.dict(os.environ, env), patch.object(sdd_gates, "queue_members", return_value={own: member}), \
+                patch.object(sdd_gates, "evaluate", side_effect=InterruptedError) as evaluate, \
+                self.assertRaises(InterruptedError):
+            sdd_gates.main()
+        self.assertEqual(evaluate.call_args.args[0],
+                         ["shared.py", *(p for p in member if p.startswith("specs/007-login/"))])
+
     def test_earlier_exemption_only_skips_its_own_ledger_after_attribution(self):
         env = {"GITHUB_EVENT_NAME": "merge_group", "HEAD_SHA": "c" * 40, "BASE_SHA": "b" * 40,
                "QUEUE_ENTRIES": "entries.json", "QUEUE_PR": "2", "QUEUE_BASE_REF": "main",
@@ -738,6 +770,7 @@ class SddGatesTest(unittest.TestCase):
             Path("entries.json").write_text(json.dumps([{"pullRequest": earlier}]))
             members = {"d" * 40: ["specs/007-login/spec.md"], "a" * 40: ["docs/new.md"]}
             with patch.dict(os.environ, env, clear=True), redirect_stdout(StringIO()), \
+                    patch.object(sdd_gates, "still_different", side_effect=lambda paths, *_: paths), \
                     patch.object(sdd_gates, "queue_members", return_value=members) as verify:
                 self.assertEqual(sdd_gates.main(), expected)
                 verify.assert_called_once()
@@ -783,6 +816,62 @@ class SddGatesTest(unittest.TestCase):
             git("update-ref", "refs/remotes/origin/main", tip)
             self.assertEqual(status_block.current_base({"ref": "main", "sha": stored}), base)
         self.assertEqual(status_block.current_base({"ref": "main", "sha": landed}), landed)
+
+    def test_a_feature_can_build_on_another_open_pull_request(self):
+        """#397: the other feature's unchanged directory is a note in a draft and blocks a ready pull request."""
+        def git(*args):
+            return subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@e", *args], check=True,
+                                  capture_output=True, text=True).stdout.strip()
+
+        def commit(*paths):
+            git("add", "--", *paths)
+            git("commit", "-q", "-m", "x")
+            return git("rev-parse", "HEAD")
+
+        def check(tip, *expected, ok, base=None, listed=True, **changes):
+            git("update-ref", "refs/remotes/origin/main", base or main)
+            head = git("rev-parse", "HEAD")
+            pulls = [{"number": 14, "body": "Closes #7", "head": {"sha": head}},
+                     {"number": 12, "body": "Closes #5", "head": {"sha": tip}}]
+            env = {**os.environ, "GITHUB_EVENT_NAME": "workflow_dispatch", "BASE_SHA": main, "BASE_REF": "main",
+                   "HEAD_SHA": head, "IS_DRAFT": "true", "PR_BODY": "Closes #7", "QUEUE_PR": "14",
+                   "GITHUB_REPOSITORY": "o/r", **changes}
+            env = {k: v for k, v in env.items() if k not in ("GITHUB_OUTPUT", "GITHUB_STEP_SUMMARY", "APPROVAL_HISTORY")}
+            with patch.dict(os.environ, env, clear=True), redirect_stdout(StringIO()) as out, \
+                    patch.object(sdd_gates.auto_continue, "gh_pages", return_value=[pulls],
+                                 side_effect=None if listed else OSError("offline")):
+                self.assertEqual(sdd_gates.main(), int(not ok), out.getvalue())
+            for text in expected:
+                self.assertIn(text, out.getvalue())
+            return out.getvalue()
+
+        first, two = "Merge #12 first", "exactly one feature directory; found specs/005-other, specs/007-login"
+        main = commit(".specify")
+        shutil.copytree(self.feature, "specs/005-other")
+        Path("src").mkdir()
+        inherited = Path("src/other.py")
+        inherited.write_text("value = 1\n", encoding="utf-8")
+        built_on = commit("specs/005-other", str(inherited))
+        check(built_on, first, ok=True)  # Before the session wrote its own spec.
+        Path("src/login.py").write_text("value = 2\n", encoding="utf-8")
+        commit("src/login.py")
+        check(built_on, first, "Behavior changes without a feature spec: `src/login.py`.", ok=False)
+        inherited.write_text("value = 3\n", encoding="utf-8")
+        commit(str(inherited))
+        check(built_on, first, "Behavior changes without a feature spec: `src/login.py`, `src/other.py`.", ok=False)
+        commit("specs/007-login")
+        self.assertIn("specs/007-login", check(built_on, first, ok=True))
+        check(built_on, first, ok=False, IS_DRAFT="false")
+        check("e" * 40, "Can't tell whether `specs/005-other`", ok=True)
+        check(built_on, "Can't tell whether `specs/005-other`", ok=False, listed=False, IS_DRAFT="false")
+        check(main, two, ok=False)  # The other branch doesn't have this directory.
+
+        squashed = git("commit-tree", f"{built_on}^{{tree}}", "-p", main, "-m", "x")
+        self.assertNotIn("specs/005-other", check(main, base=squashed, ok=True))
+
+        Path("specs/005-other/plan.md").write_text("Changed here", encoding="utf-8")
+        commit("specs/005-other")
+        check(built_on, two, ok=False)
 
     def test_existing_feature_must_be_closed_by_the_pull_request(self):
         paths = ["src/app.py", "specs/007-login/spec.md"]
@@ -1018,7 +1107,7 @@ class GateScriptsSourceTest(unittest.TestCase):
         for call in calls:
             with self.subTest(call=call):
                 self.assertTrue(call.startswith('"${HARNESS}/'), call)
-        self.assertEqual(self.WORKFLOW.count("HARNESS: ${{ steps.harness.outputs.dir }}"), 5)
+        self.assertEqual(self.WORKFLOW.count("HARNESS: ${{ steps.harness.outputs.dir }}"), 6)
 
     def pick(self, event="pull_request", change_ci=False, has_base=True, from_merge=True):
         """Runs the step in a temporary repository: main changed gate.py after the feature branched; the
@@ -2220,8 +2309,9 @@ class SpecReviewThreadTest(unittest.TestCase):
         return {"id": rid, "user": {"login": login}, "state": "COMMENTED", "body": body,
                 "html_url": f"{self.URL}#pullrequestreview-{rid}"}
 
-    def start_triage(self, *pages, inline=(), threads=(), fail=""):
-        """Run every step of the start_triage job; return its exit code, the posted comments and the `gh` calls."""
+    def start_triage(self, *pages, inline=(), threads=(), fail="", state="OPEN", report=None):
+        """Run the steps of the start_triage job, or with `report` (its environment) only the last one; return the
+        exit code, the posted comments and the `gh` calls."""
         bash, jq = shutil.which("bash"), shutil.which("jq")
         if not bash or not jq:
             self.skipTest("bash or jq isn't installed")
@@ -2241,11 +2331,11 @@ case "$*" in
   "api --paginate repos/octo/repo/pulls/14/comments?per_page=100"*) jq -r "$filter" comments.json ;;
   "api --method POST repos/octo/repo/pulls/14/comments --input -"*) jq -c . >> posted.json ;;
   "pr view 14 --repo octo/repo --json "*) jq -r "$filter" pull.json ;;
-  "workflow run sdd-review-triage.lock.yml "*) ;;
+  "workflow run sdd-review-triage.lock.yml "*|"pr comment 14 "*) ;;
   *) echo "unexpected gh call: $*" >&2; exit 1 ;;
 esac
 '''
-        pull = {"headRefOid": "a" * 40, "files": [{"path": "code/a file.py"}, {"path": "b.py"}]}
+        pull = {"state": state, "headRefOid": "a" * 40, "files": [{"path": "code/a file.py"}, {"path": "b.py"}]}
         nodes = [{"isResolved": resolved, "comments": {"nodes": [{"databaseId": root}]}}
                  for root, *_, resolved in threads]
         comments = [{"id": root} for root, *_ in threads]
@@ -2259,9 +2349,11 @@ esac
                 Path(tmp, name).write_bytes(text.encode("utf-8"))
             env = dict(os.environ, PATH=os.pathsep.join([tmp, os.path.dirname(jq), os.environ.get("PATH", "")]),
                        GITHUB_REPOSITORY="octo/repo", GITHUB_RUN_ID="77", PR="14", DEFAULT_BRANCH="main",
-                       EVENT_ACTOR="owner", AW_CONTEXT="", FAIL=fail)
-            # The last step also runs after a failed one.
-            result = subprocess.run([bash, "-c", "chmod +x gh sleep; bash step0.sh; first=$?; bash step1.sh && exit $first"], cwd=tmp,
+                       EVENT_ACTOR="owner", AW_CONTEXT="", FAIL=fail, GITHUB_SERVER_URL="https://github.com",
+                       AI_LIMIT="5000", RUN_URL="u", **(report or {}))
+            # Triage also starts after a failed first step.
+            steps = "bash step2.sh" if report else "bash step0.sh; first=$?; bash step1.sh && exit $first"
+            result = subprocess.run([bash, "-c", f"chmod +x gh sleep; {steps}"], cwd=tmp,
                                     env=env, capture_output=True, text=True, encoding="utf-8", timeout=30,
                                     stdin=subprocess.DEVNULL)
             read = lambda name: Path(tmp, name).read_text(encoding="utf-8").splitlines()
@@ -2278,7 +2370,7 @@ esac
         spec = (ROOT / ".github/workflows/sdd-spec-review.lock.yml").read_text(encoding="utf-8")
         self.assertRegex(spec, r"- name: Start the SDD review triage\n +if: always\(\) && vars\.SDD_TRIAGE != 'on-request'\n")
         sweep = TriageSweepTest()
-        for value, action, text in (("On-Request", "skip", "1 open: fix and resolve them, or add `sdd:re-triage`"),
+        for value, action, text in (("On-Request", "skip", "1 open: fix them, resolve the threads and reply `triage: fixed <commit>`, or add `sdd:re-triage`"),
                                     ("sometimes", "dispatch", "1 waiting for triage: the SDD review triage handles them")):
             with self.subTest(value), patch.dict(os.environ, {"SDD_TRIAGE": value}):
                 self.assertEqual(sweep.plan()[0], action)
@@ -2374,6 +2466,26 @@ esac
         result, _, calls = self.start_triage([self.review()], fail="workflow run")
         self.assertNotEqual(result.returncode, 0)
         self.assertEqual(len([call for call in calls if call.startswith("workflow run")]), 3, "retried twice")
+
+    def test_a_run_that_leaves_no_review_says_so_because_no_issue_does(self):
+        ours, earlier = self.review(), dict(self.review(run=76, rid=4), commit_id="a" * 40)
+        for why, reviews, result, limited, state, expected in (
+                ("the agent failed", [earlier], "skipped", "false", "OPEN", "Check the failed step, then add the `sdd:re-review`"),
+                ("the daily limit", [], "skipped", "true", "OPEN", "daily limit of 5000 AI credits"),
+                ("an incomplete result", [], "success", "false", "OPEN", "Check the failed step"),
+                ("someone else quotes this run", [self.review(login="octocat")], "failure", "false", "OPEN", "Check the failed step"),
+                ("reviewed", [ours], "success", "false", "OPEN", None),
+                ("reviewed, then a later step failed", [ours], "failure", "false", "OPEN", None),
+                ("this commit was already reviewed", [earlier], "success", "false", "OPEN", None),
+                ("merged meanwhile", [], "failure", "false", "MERGED", None)):
+            with self.subTest(why):
+                run, _, calls = self.start_triage(reviews, state=state, report={"SAFE_OUTPUTS_RESULT": result, "LIMITED": limited})
+                self.assertEqual(run.returncode, 0, run.stderr)
+                comments = [c for c in calls if c.startswith("pr comment 14")]
+                self.assertEqual(len(comments), 1 if expected else 0)
+                if expected:
+                    self.assertIn("ended without a review ([run](u))", comments[0])
+                    self.assertIn(expected, comments[0])
 
     def test_triage_also_starts_after_a_failed_or_cancelled_review(self):
         # The sweep leaves Copilot's findings to this job. gh-aw would add that threat detection succeeded.
@@ -3274,25 +3386,16 @@ class TriageWorkflowTest(unittest.TestCase):
         # The finish job (status-only, it runs whatever detection found) doesn't read the agent's artifacts.
         self.assertNotIn("triage-denials", jobs.split("\n  finish:\n", 1)[1])
 
-    def test_missing_tools_do_not_open_issues_but_incomplete_rounds_and_failures_do(self):
-        safe_outputs = self.block("\nsafe-outputs:\n", "\njobs:\n", 0)
-        self.assertIn("  report-missing-tool:\n    report-as-failure: false\n", safe_outputs)
-        self.assertIn('  report-failure-as-issue: ["!code_push_failures"]\n', safe_outputs)
-
-        lock = (ROOT / ".github/workflows/sdd-review-triage.lock.yml").read_text(encoding="utf-8")
-        for step_id, settings in (
-            ("missing_tool", ('GH_AW_MISSING_TOOL_CREATE_ISSUE: "false"',)),
-            ("report_incomplete", ('GH_AW_REPORT_INCOMPLETE_CREATE_ISSUE: "true"',)),
-            ("handle_agent_failure", (
-                'GH_AW_MISSING_TOOL_REPORT_AS_FAILURE: "false"',
-                'GH_AW_FAILURE_REPORT_AS_ISSUE: "true"',
-                r'GH_AW_FAILURE_EXCLUDED_CATEGORIES_FILTER: "[\"code_push_failures\"]"',
-            )),
-        ):
-            with self.subTest(step=step_id):
-                step = lock.split(f"\n        id: {step_id}\n", 1)[1].split("\n      - ", 1)[0]
-                for setting in settings:
-                    self.assertIn(f"\n          {setting}\n", step)
+    def test_no_failure_of_a_review_or_a_round_opens_an_issue(self):
+        # gh-aw has several switches for this. The publishing job's own issue isn't covered by `report-issues`.
+        for workflow in ("sdd-review-triage", "sdd-spec-review"):
+            lock = (ROOT / f".github/workflows/{workflow}.lock.yml").read_text(encoding="utf-8")
+            with self.subTest(workflow):
+                switches = re.findall(r'(GH_AW_(?:MISSING_TOOL_CREATE_ISSUE|REPORT_INCOMPLETE_CREATE_ISSUE|'
+                                      r'FAILURE_REPORT_AS_ISSUE|REPORT_FAILED_JOBS)): "(\w+)"', lock)
+                self.assertGreaterEqual(len(switches), 3)
+                self.assertEqual({value for _, value in switches}, {"false"})
+                self.assertNotIn("create_report_incomplete_issue", lock)
 
     def test_the_round_runs_on_the_routed_model_and_threat_detection_stays_strong(self):
         frontmatter = self.WORKFLOW.split("\n---\n", 1)[0]
@@ -3335,7 +3438,7 @@ class TriageWorkflowTest(unittest.TestCase):
 
     def finish(self, current_head, failed_run=True, pushed=False, agent_token="true", pr_runs="0", safe_outputs="success",
                lock="success", annotations="fail", overflow="0", actor="owner", agent="success", state="OPEN", started="",
-               limited="false", told="", gates=""):
+               limited="false", told="", gates="", activation="success", detection="success"):
         """Runs the finish job's step with a fake `gh`; returns the `gh` calls it made."""
         bash, jq = shutil.which("bash"), shutil.which("jq")
         if not bash or not jq:
@@ -3385,7 +3488,7 @@ esac
                        FAILED_RUN="1" if failed_run else "0", GATES=gates,
                        GITHUB_REPOSITORY="octo/repo", PUSHED_SHA=old if pushed else "", SAFE_OUTPUTS_RESULT=safe_outputs,
                        GITHUB_RUN_ID="7", GITHUB_RUN_ATTEMPT="1", ANNOTATIONS=annotations,
-                       LOCK_RESULT=lock, RUN_URL="u", AGENT_TOKEN_SET=agent_token, PR_RUNS=pr_runs,
+                       LOCK_RESULT=lock, ACTIVATION_RESULT=activation, DETECTION_RESULT=detection, RUN_URL="u", AGENT_TOKEN_SET=agent_token, PR_RUNS=pr_runs,
                        DEFAULT_BRANCH="main", EVENT_ACTOR=actor, AW_CONTEXT="", OVERFLOW=overflow, AGENT_RESULT=agent,
                        STATE=state, EVIDENCE=json.dumps({"head": started}) if started else "", LIMITED=limited,
                        AI_LIMIT="5000", TOLD=told, GITHUB_SERVER_URL="https://github.com")
@@ -3393,12 +3496,20 @@ esac
                            capture_output=True, text=True, encoding="utf-8")
             return log.read_text(encoding="utf-8").splitlines()
 
-    def test_finish_comments_on_the_failures_that_open_no_issue(self):
-        for results, comments in (({}, 0), ({"safe_outputs": "failure"}, 1),
-                                  ({"lock": "failure", "safe_outputs": "skipped"}, 1)):
+    def test_finish_comments_on_every_failed_round_because_no_issue_does(self):
+        retry = "failed before it published anything ([run](u)). Check the failed step, then add the `sdd:re-triage` label"
+        for results, comment in (({}, None), ({"safe_outputs": "failure"}, "couldn't finish this round"),
+                                 ({"lock": "failure", "safe_outputs": "skipped"}, "couldn't finish this round"),
+                                 ({"activation": "failure", "agent": "skipped", "safe_outputs": "skipped"}, retry),
+                                 ({"agent": "failure", "safe_outputs": "skipped"}, retry),
+                                 ({"detection": "failure", "safe_outputs": "skipped"}, retry),
+                                 ({"agent": "failure"}, None),
+                                 ({"agent": "cancelled", "safe_outputs": "cancelled"}, None)):
             with self.subTest(**results):
-                calls = self.finish(current_head=None, **results)
-                self.assertEqual(sum(c.startswith("pr comment 14") for c in calls), comments)
+                comments = [c for c in self.finish(current_head=None, **results) if c.startswith("pr comment 14")]
+                self.assertEqual(len(comments), 1 if comment else 0)
+                if comment:
+                    self.assertIn(comment, comments[0])
 
     def test_finish_starts_the_next_batch_only_after_a_published_round(self):
         def batches(**options):

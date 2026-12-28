@@ -192,7 +192,7 @@ def test_local_mode_keeps_the_existing_shell(monkeypatch: pytest.MonkeyPatch) ->
     for name in complete():
         monkeypatch.delenv(name, raising=False)
     monkeypatch.setenv("CALLER_RECORDING_ENVIRONMENT", "int")
-    assert not isinstance(create_app_from_environment(), LiveManagementApplication)
+    assert not isinstance(create_app_from_environment().__wrapped__, LiveManagementApplication)
 
 
 def assert_published_console(pages):
@@ -233,7 +233,9 @@ def test_container_and_factory_must_agree_before_serving(monkeypatch, tmp_path, 
     with pytest.raises(StartupError, match="^settings_invalid$"):
         create_app_from_environment()
     start.main()
-    assert isinstance(create_app_from_environment().__wrapped__, LiveManagementApplication)
+    assert isinstance(
+        create_app_from_environment().__wrapped__.__wrapped__, LiveManagementApplication
+    )
     monkeypatch.setenv("CALLER_MANAGEMENT_SHELL", "legacy" if selected.v2 else "v2")
     with pytest.raises(StartupError, match="^settings_invalid$"):
         create_app_from_environment()
@@ -501,7 +503,7 @@ def test_a_required_approval_that_cannot_work_opens_no_client(monkeypatch) -> No
 def test_live_mode_returns_the_composing_application(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("CALLER_MODE", "live")
     application = create_app_from_environment()
-    assert isinstance(getattr(application, "__wrapped__", None), LiveManagementApplication)
+    assert isinstance(application.__wrapped__.__wrapped__, LiveManagementApplication)
 
 
 def test_live_mode_takes_the_scheme_from_the_ingress(monkeypatch: pytest.MonkeyPatch) -> None:

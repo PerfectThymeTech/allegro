@@ -428,6 +428,8 @@ approvals behind them.
 |--------|---------|
 | The environment is reachable by anyone | The allow-list is required when public access is on. `int` sets the explicit open range `0.0.0.0/0` so GitHub-hosted runners, whose addresses change, can reach it; validation reports a warning. With an open range, **sign-in, roles and permits are the only access control**: the health endpoints and the sign-in page are reachable by anyone, and every data endpoint needs sign-in plus a role, or a signed permit. Health endpoints carry no conversation or dependency detail. See [Public access](runbooks/public-access.md) |
 | Open tenant sign-in | Anyone in the tenant can reach the sign-in. Editing and testing need the editor or tester role, which the identity script assigns to the configured group only |
+| Another site shows the console in a frame and tricks a signed-in person into clicking | Every HTTP response of the management app forbids it with `Content-Security-Policy: frame-ancestors 'none'` and `X-Frame-Options: DENY`, also files, errors, redirects and the refusal before the app has started. `management_app/frame_protection.py` wraps the whole app, so no route can forget it. A policy that a response has already stays beside it. This isn't a complete content security policy |
+| An image in an agent's reply makes a tester's browser call a foreign address | The page builds no image element. The server turns an image into a link with its description, or with its address if there is none, so the browser loads nothing until the person opens it. Only `https:` addresses can be opened, in a new tab without a referrer. A person who opens the link still tells that address about the visit |
 | Sign-in secret or permit private key exposed | Written to the vault through the management API, never printed or logged, read only by the management app through its identity, held in the protected remote state and never in files or logs. The sign-in secret is valid for at most 90 days |
 | State storage on a public endpoint | Identity-only access, shared keys off, anonymous access off, versioning, soft delete, a delete lock, and writer roles scoped to two containers |
 | Public images leak code or secrets | The Trivy scan for secrets and HIGH or CRITICAL vulnerabilities blocks publishing; tags are immutable. Publishing exposes the application code, which the owner accepts |
@@ -520,6 +522,14 @@ logs only [`reflex_event_refused`](runbooks/monitoring.md#frontend-and-status-ev
 the event's name or values. If the first event of a new connection is refused, only this event is
 dropped, so that Reflex can still tell a page from before an update to reload. There is no list of
 events to maintain.
+
+### Errors from the browser
+
+When a page fails, the browser reports the error to the app with a message and a stack trace.
+Anyone who can open a socket can put any text there, also line breaks that look like further log
+entries. Reflex would log that text. The handler in `create_app` ignores it and logs only
+[`browser_error_reported`](runbooks/monitoring.md#frontend-and-status-events). So the log says that
+a page failed, but not why: reproduce the error and read the browser's own console.
 
 ### Personal draft isolation
 

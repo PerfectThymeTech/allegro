@@ -136,6 +136,16 @@ changelog. Harness pull requests (`sdd:exempt`) add a line under
   triage carries out a decision that a person confirms. Merge `main` into open
   pull requests so that their reviews use the new workflow and rules
   ([upgrade notes](docs/versioning.md#232-to-233)).
+- Upgraded from 2.3.3 to
+  [agentic-engineering 2.4.0](https://github.com/PerfectThymeTech/agentic-engineering/releases/tag/v2.4.0)
+  ([#232](https://github.com/PerfectThymeTech/allegro/issues/232)).
+  The pull request now says which check failed in the merge queue and when a
+  review or triage round failed, instead of opening an issue for the round. A
+  paused draft with a merge conflict continues by itself. A feature can build on
+  another open pull request (`Builds on #N`), and `triage: fixed` records that a
+  finding was right and is fixed. A review or triage run can use at most 400 AI
+  credits. Merge `main` into open pull requests
+  ([upgrade notes](docs/versioning.md#233-to-240)).
 
 ### Changed (Allegro differences from the template)
 

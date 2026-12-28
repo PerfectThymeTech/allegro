@@ -12,6 +12,10 @@
 # Pushes made with GITHUB_TOKEN (review triage) don't start workflows, and a
 # pull request's branch starts this only once it contains this file; the next
 # push to the default branch covers both.
+# During a conflict, SDD gates can't start automatic continuation either. So
+# this scan starts the triage sweep when a Copilot session ended with work
+# left. While a session still runs, it starts sdd-continuation-wait.yml, which
+# starts this scan again when the session ends.
 # A push to the default branch also checks for pull requests that still run an
 # older copy of the review automation: pull request events run review triage,
 # the spec-conformance review, and the triage sweep's waiter from the pull
@@ -47,6 +51,8 @@ jobs:
     if: github.actor != 'dependabot[bot]' && github.event.deleted != true
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    outputs:
+      start: ${{ steps.scan.outputs.start }}
     concurrency:
       # GitHub ignores case here, so Fix and fix share a queue. The next push
       # to either one, or the next full scan, covers a replaced scan.
@@ -64,9 +70,12 @@ jobs:
           persist-credentials: false
 
       - name: Mention people on conflicted pull requests
+        id: scan
         env:
           GH_TOKEN: ${{ github.token }}
           SDD_MAINTAINERS: ${{ vars.SDD_MAINTAINERS }}
+          SDD_AUTO_CONTINUE: ${{ vars.AGENTIC_WORKFLOWS == 'on' && vars.SDD_AUTO_CONTINUE || '' }}
+          BLOCKED_USERS: ${{ vars.GH_AW_GITHUB_BLOCKED_USERS }}
         run: |
           set -euo pipefail
           : "${SDD_CONFLICT_DEADLINE:?Missing deadline. Retry via Actions → SDD conflicts → Run workflow on the default branch.}"
@@ -120,3 +129,31 @@ jobs:
             exit 1
           fi
           python3 tooling/ci/notify.py harness
+
+  start:
+    name: Continue conflicted pull requests
+    # Its own job, because the scan runs the pushed commit's script, which must
+    # not get this token. Both workflows run from the default branch and check
+    # the live state again.
+    needs: conflicts
+    if: ${{ !cancelled() && vars.AGENTIC_WORKFLOWS == 'on' && needs.conflicts.outputs.start != '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - name: Start the triage sweep, or the wait for the session to end
+        env:
+          GH_TOKEN: ${{ github.token }}
+          START: ${{ needs.conflicts.outputs.start }}
+        run: |
+          set -euo pipefail
+          for item in ${START}; do
+            if [[ ! "${item}" =~ ^([1-9][0-9]*)=(sweep|[0-9a-f]{64})$ ]]; then
+              echo "::error::Expected a pull request number with \`sweep\` or a full handoff digest."
+              exit 1
+            fi
+            run=(sdd-triage-sweep.yml)
+            if [ "${BASH_REMATCH[2]}" != sweep ]; then run=(sdd-continuation-wait.yml -f handoff="${BASH_REMATCH[2]}"); fi
+            gh workflow run "${run[@]}" -f pr="${BASH_REMATCH[1]}" --repo "${GITHUB_REPOSITORY}" --ref "${DEFAULT_BRANCH}"
+          done

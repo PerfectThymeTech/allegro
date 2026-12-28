@@ -260,18 +260,23 @@ gh variable set SDD_TRIAGE --body on-request
 ```
 
 Then only the `sdd:re-triage` label starts a round, also to carry out a
-`triage:` reply. Open findings still block the merge. Fix them and resolve their
-threads, or add the label. Everything else, such as the next review and
-automatic continuation, works as before. `auto` is the default.
+`triage:` reply. Open findings still block the merge. Fix them, resolve their
+threads and reply `triage: fixed <commit>`, or add the label. Everything else,
+such as the next review and automatic continuation, works as before. `auto` is
+the default.
 
 ## Daily AI credit budget
 
 Each agentic workflow may use a limited number of AI credits (AIC) in a rolling
-24 hours. Above that, gh-aw doesn't start its agent and opens an issue that ends
-in *exceeded daily AI credits budget*. For review triage, a comment on the pull
-request says so too. The workflow runs again once enough of the usage is more
-than 24 hours old, but events it stopped aren't repeated: add the label again or
-rerun the workflow.
+24 hours. Above that, gh-aw doesn't start its agent. For the spec-conformance
+review and review triage, a comment on the pull request says so. The other
+workflows open an issue that ends in *exceeded daily AI credits budget*. The
+workflow runs again once enough of the usage is more than 24 hours old, but
+events it stopped aren't repeated: add the label again or rerun the workflow.
+
+A cancelled run without usage data counts as the most that one run may use: 400
+credits for these two workflows (`max-ai-credits` in their `.md` files), 1,000
+for the others.
 
 gh-aw's own limit is 5,000, which review triage can reach on a busy day. If you
 haven't set one, `setup-repo.sh` sets 15,000, which **allows up to three times
@@ -295,11 +300,13 @@ open:
 | A finished draft to mark ready | Pull request |
 | A review that only a person can start now | Pull request |
 | A merge conflict | Pull request ([conflict scans](#conflict-scans-and-recovery)) |
+| A check that failed in the merge queue | Pull request |
 
 GitHub notifies you only about new comments. So a new question, approval
-request, finished draft or conflict replaces the comment, and everything else
-edits it. More escalated threads don't notify you again while earlier ones
-wait. Once nothing is open on an open pull request, its comment disappears.
+request, finished draft, conflict or failed check in the queue replaces the
+comment, and everything else edits it. More escalated threads don't notify you
+again while earlier ones wait. Once nothing is open on an open pull request,
+its comment disappears.
 
 No notice comes for a question that you answered in a comment after the last
 push, or for a conflict while a Copilot session runs there: the session merges
@@ -630,8 +637,12 @@ inside that marked block, and keep your own instructions outside it, because
 an [upgrade](versioning.md) replaces it as a unit. `Harness checks` fails when
 the block is damaged or a rule is copied elsewhere.
 
-Agent profiles and hooks always load from the default branch, so a change
-takes effect after it merges.
+Hooks and the profiles of `sdd-developer` and `idea-assessor` always load from
+the default branch, so a change takes effect after it merges. The profiles of
+`spec-reviewer` and `review-triager` do so only when the automation starts the
+run. When an event of the pull request starts it, they load from the base commit
+that GitHub stored for the pull request. So after a change, merge the default
+branch into open pull requests.
 
 ### Session time limit and budget
 
@@ -728,7 +739,7 @@ overwrites them. Every change goes in its own `sdd:exempt` pull request.
 | The ledger, the agentic commands, or commit behavior | `tooling/speckit/extensions/agentic/`, `tooling/speckit/config/git-config.yml` | Same |
 | Merge gates or the assessment outcome | `tooling/ci/` | `SDD gates` runs these scripts from the default branch, so a merged fix reaches every open pull request. Keep accepting the arguments that older workflow copies pass |
 | Agentic workflows | `.github/workflows/<name>.md` | Run `gh aw compile` and commit the lock file. Open pull requests pick it up when their branch is updated |
-| Agent profiles | `.github/agents/*.agent.md` | Takes effect after the merge. If you change a `model:`, run `gh aw compile` |
+| Agent profiles | `.github/agents/*.agent.md` | Takes effect after the merge; for `spec-reviewer` and `review-triager`, also merge the default branch into open pull requests ([why](#one-source-for-the-agents-rules)). If you change a `model:`, run `gh aw compile` |
 | An action's version | `.github/workflows/*.yml` | Pin the full commit SHA with a `# vX.Y.Z` comment |
 
 `python3 -m unittest discover -s tooling/tests` runs the harness tests.
