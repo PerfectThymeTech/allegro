@@ -12,7 +12,7 @@ answered yet.
 
 **Independent test**: The regression test of T001.
 
-- [ ] T001 [US1] Reproduce `FR-011` with `code/management/tests/browser/test_judges.py::test_a_change_without_an_answer_is_not_lost_without_a_question`; expected failure: the page reloads without a question while the server's answer is held back; fix task T002
+- [X] T001 [US1] Reproduce `FR-011` with `code/management/tests/browser/test_judges.py::test_a_change_without_an_answer_is_not_lost_without_a_question`; expected failure: the page reloads without a question while the server's answer is held back; fix task T002
   Add the test at the end of the file, with today's configuration page and Judges as rows (FR-001 to FR-004; SC-001, SC-002). Use the existing hosts and helpers. Hold back the server's messages and type. A reload asks, and after "stay" the text is still there. A link asks on Judges and keeps the page; on today's page it doesn't ask, and the text is there on return. Let the messages through, type on, save, and wait until the page shows that it is saved; a reload then asks nothing. Order the steps by events and states, use no pause, and change no existing test.
   Check: `uv run --project code/management --locked python -m pytest code/management/tests/browser/test_judges.py -k without_an_answer -q` must fail in both rows for the stated reason, not in setup. `uv run --project code/tools --locked python code/tools/scripts/ci.py check` passes.
 - [ ] T002 [US1] Fix `FR-011` in `code/management/management_app/components/controls.py`; rerun `code/management/tests/browser/test_judges.py::test_a_change_without_an_answer_is_not_lost_without_a_question`
