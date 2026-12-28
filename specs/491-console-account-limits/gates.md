@@ -1,7 +1,7 @@
 ---
 feature: 491-console-account-limits
 issue: 491
-awaiting: agent
+awaiting: human
 clarify: in-progress
 clarify_rounds: 0
 plan: pending
@@ -43,3 +43,4 @@ as a person's answer or approval.
 ## History
 
 - 2026-12-28 — agent decision (visual): no change on any page; a page over the limit is refused as at today's total limit — the issue asks only for the refusal
+- 2026-12-28 — clarify round 1: 1 question(s) posted
