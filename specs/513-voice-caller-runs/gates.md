@@ -1,13 +1,13 @@
 ---
 feature: 513-voice-caller-runs
 issue: 513
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 1
 plan: done
 tasks: done
 analyze: in-progress
-analyze_passes: 1
+analyze_passes: 2
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -57,3 +57,5 @@ as a person's answer or approval.
 - 2026-12-28 — agent decision Q10 (F8, LOW): a call checks its item before each part is stored — nothing follows an ending that was seen, and judges never read such a call
 - 2026-12-28 — plan and tasks changed with Q6 to Q10: tasks and later gates reopened; the spec is unchanged
 - 2026-12-28 — tasks updated: T001 and T002 have the tests of Q6 to Q10; still three tasks
+- 2026-12-28 — analyze pass 2 at commit:70aa61bb6bc15a56f785260a5c659730344dcb10: F3, F5, F7 and F8 are resolved. F4 reappeared after remediation and is now HIGH: repeating a slow read can hide a cancel, so Q7 is reopened for a person and the agent decision Q7 no longer stands. The independent review agent also read the design for security and privacy (access to drafts, both permits, draft tools, stored transcripts, judges' input, logs and audit, cost) and has no finding there. F1, F2 and F6 are unchanged
+- 2026-12-28 — analyze pass 2: 4 finding(s) posted as questions (P513-2: Q4, Q3, Q7, Q5)
