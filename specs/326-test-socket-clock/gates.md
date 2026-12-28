@@ -7,7 +7,7 @@ clarify_rounds: 1
 plan: done
 tasks: done
 analyze: in-progress
-analyze_passes: 1
+analyze_passes: 2
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -58,3 +58,7 @@ as a person's answer or approval.
 - 2026-12-28 — analyze pass 1 at c6bc474: 3 finding(s) (C1 MEDIUM, I1 LOW, C2 LOW), all in tasks.md, settled as agent decisions
 - 2026-12-28 — agent decision Q8 (C1, MEDIUM): scenario 4 is also tested at the existing checks — a test of the new class alone can't pass before the fix, as SC-001 wants
 - 2026-12-28 — agent decision Q9 (I1, C2, LOW): T001 names the first failure of its runtime cases, and T002 cites the data model fields itself — each task then stands on its own
+- 2026-12-28 — analyze pass 2 at 20dc540: 1 finding (A1 MEDIUM), the plan didn't name the track of principle X
+- 2026-12-28 — agent decision Q10 (A1, MEDIUM): the plan proposes Standard, says why, and names the threats — principle X asks for the track before implementation, and the approver decides whether it is Enhanced
+- 2026-12-28 — plan updated for A1; tasks, analysis and approval reset
+- 2026-12-28 — tasks checked against the updated plan: no change needed

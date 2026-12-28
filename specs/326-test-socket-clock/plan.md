@@ -13,7 +13,7 @@ Rationale: One wrapper where each application reads the clock covers all four ch
 
 Checks: The new end-to-end test fails before the fix and passes after it; the unit tests of both clocks pass, and so do ci.py check, ci.py quick and ci.py e2e. Project checks run the complete suite.
 
-Impact: Clock checks that guard tickets and admission accept a step of at most one second back. Steadied time is never earlier than the system clock, so no signed or configured limit is reached later. The runtime reads the same clock for conversation records and history, so their times can be up to one second ahead of the system clock until it has caught up.
+Impact: Clock checks that guard tickets and admission accept a step of at most one second back. Steadied time is never earlier than the system clock, so no signed or configured limit is reached later. The checks of tickets, permits and sessions already stop one allowed skew before their limit, so a tolerated step doesn't stretch it in elapsed time either. The runtime reads the same clock for conversation records and history, so their times can be up to one second ahead of the system clock until it has caught up.
 
 Rollout: Both applications ship with the normal deployment, in either order. No setting, message or stored data changes, so versions can be mixed; a small step on the application that isn't updated yet is refused as today.
 
@@ -62,6 +62,15 @@ checker. No new dependency, setting, store, hosting or infrastructure.
 | Time from the elapsed-time clock only | Many small corrections would add up in a long-running process |
 | No tolerance, only better test output | Testers would still lose sessions |
 
+## Threats
+
+| Threat | Answer |
+| --- | --- |
+| A ticket or permit is used after it expired | Steadied time is never earlier than the system clock, and the checks stop one skew early |
+| A ticket is used twice | Single use doesn't depend on the clock rule and doesn't change |
+| Someone who controls the host's clock turns it back in small steps | Steps that add up to more than the skew before the clock has caught up are refused. Whoever controls the host's clock can already mislead every check |
+| The log entry reveals content or floods the log | Fixed codes only, one entry for each refused step |
+
 ## Known limits
 
 - After a larger step, the checks that compare both clocks refuse until the
@@ -81,8 +90,14 @@ Checked before and after the design.
 - **IV**: each application keeps its own clock; no message between them changes.
 - **VII**: the log entry follows the shared schema and is in the runbook.
 - **IX**: the end-to-end test comes first and fails without the fix.
-- **X, XI**: high-risk track; the ledger names the decisions and who made them.
-  Nothing is built before the approval.
+- **X**: Standard is proposed, and the approver decides. The change alters no
+  identity, role, grant, signature or handling of data, lengthens no limit, costs
+  nothing and can be reverted. It does relax a clock rule that guards tickets.
+  Whoever counts that as changed trust chooses Enhanced, and then a security
+  review of this design comes before the approval. "High-risk" above only decides
+  which files the feature needs.
+- **XI**: the ledger names the decisions and who made them. Nothing is built
+  before the approval.
 - **XIII**: feature 002's directory isn't edited; this spec replaces its rule for
   small steps.
 - **XIV**: separate agents review the change, and a person merges it.
