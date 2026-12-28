@@ -24,8 +24,15 @@ No, once it was sent.
 - Closing the connection isn't a confirmation. The runtime therefore already
   counts such a request until its 60-second limit.
 
-Before it was sent, nothing runs at the provider. `_settle_unsent` already gives
-the place back at once.
+Before it was sent, nothing runs at the provider, so the place can be given back.
+`_settle_unsent` does this once the adapter knows the attempt.
+
+One gap remained. `begin_attempt` writes the attempt and then reads it back. A
+task that was cancelled between the two left a recorded attempt that nobody knew,
+so nobody settled it, and every later request of that kind in the session ended
+with `work_busy`. The spec review found this for the greeting. A normal answer
+that the caller interrupts at that moment, and a capability request, have the
+same gap, so `begin_attempt` closes it for all of them.
 
 ## Alternatives rejected
 
@@ -34,6 +41,7 @@ the place back at once.
 | Start the greeting in background mode to make it cancellable | Changes the greeting, which the decisions in the issue rule out, and [background mode requires `store=true`](https://learn.microsoft.com/en-us/azure/foundry/openai/how-to/responses), while the greeting's request uses `store=False` |
 | Close the connection and give the place back | Two requests could run at once |
 | Retry on `work_busy` | Would also wait for other work of the caller (FR-005), and needs a retry interval |
+| Settle a cancelled attempt in each adapter | The adapter doesn't know the attempt yet, and each one would need the same code |
 | Wait in `services/admission.py` | It serves every kind of request and doesn't know which one is the greeting's |
 | Wait for all background requests (`drained()`) | Would also wait for the caller's own earlier requests (FR-005) |
 | Hold back the delegation in `api/voice.py` | The remarks and the budget start when the delegation is accepted |
@@ -62,4 +70,9 @@ scenarios passed again with it.
   of scope here.
 - A greeting's request without a clear result can hold its place for up to 60
   seconds, longer than the caller's 30-second budget.
+- When the store doesn't confirm a cancelled attempt in time, the attempt stays
+  recorded and blocks its place until the session ends, as before.
+- A Live attempt that is cancelled while it is being recorded isn't settled as
+  unsent: admission accepts only a closure receipt, or the release of the
+  session. A session has one Live connection, so no later request waits for it.
 - How often the fault happens on `int` is unknown.

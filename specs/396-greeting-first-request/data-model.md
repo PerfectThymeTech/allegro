@@ -9,6 +9,7 @@ Only voice requests wait for it.
 | Not started, or no attempt recorded | no | starts at once |
 | Attempt recorded, request running | yes | waits |
 | Skipped or late, request still running | yes | waits |
+| Skipped while its attempt is being recorded | until the attempt is confirmed and settled | waits for that |
 | Skipped before its request was sent | no, once settled | starts at once |
 | Request ended with a clear result | no | starts at once |
 | Request failed without a clear result | yes, until 60 seconds after its start | waits, and may run out of budget |
