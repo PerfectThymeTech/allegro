@@ -119,9 +119,14 @@ Accessible use: No new control or text. The existing reasons at the publish butt
 | The model retires on 2027-08-24 | The runbook names the date |
 
 **Disabled increment** (constitution, Principle X). No environment gets a value here, and the tests of *Success and
-failure checks* prove that nothing changes without them. The reviews by the affected domain owners are therefore
-asked to wait for [#273](https://github.com/PerfectThymeTech/allegro/issues/273), and must be done before a value
-is selected. The approval of this plan decides that. The reviews of the pull request aren't deferred.
+failure checks* prove that nothing changes without them. Taking the lines out undoes each. Two independent reviews are therefore asked
+to wait for [#273](https://github.com/PerfectThymeTech/allegro/issues/273), owner @marvinbuss, who names other people:
+
+- **Security**: how the real console enforces the gate. Due before the gate is selected in any environment.
+- **Platform**: the deletion that the delivery accepts, and the cost of the deployment. Due before the model is
+  selected in any environment.
+
+The approval of this plan decides that. The reviews of the pull request aren't deferred.
 
 ## Project Structure
 

@@ -6,7 +6,7 @@ clarify: passed
 clarify_rounds: 1
 plan: done
 tasks: done
-analyze: pending
+analyze: in-progress
 analyze_passes: 0
 accepted_risks: 0
 approval: pending
@@ -50,3 +50,4 @@ as a person's answer or approval.
 - 2026-12-28 — clarify scan 2: nothing left to ask
 - 2026-12-28 — plan created or updated
 - 2026-12-28 — tasks created or updated
+- 2026-12-28 — plan updated before analysis: names the two deferred reviews and their owner; tasks updated: full field names and two more documents
