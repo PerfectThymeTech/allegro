@@ -67,3 +67,9 @@ seconds. Its other limits stay.
 - The settlement of a note that was confirmed in time still runs before the cancel
   returns, as today. Whether a stop can then take longer than ten seconds wasn't
   measured; this fix doesn't change it.
+- If a stop already waits for the lock while the note is still unconfirmed, it marks
+  the end before the late settlement gets the lock. Voice calls still ended with
+  `complete` (9 of 9 runs), because closing GPT-Live needs the same lock. A text
+  turn has no GPT-Live. If its own time ends in the same moment as the note's, its
+  slot could stay taken until the regular sweep. This was found by reading, not by
+  a test. Such a turn reports no cleanup status.

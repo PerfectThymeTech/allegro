@@ -11,8 +11,8 @@ analyze_passes: 2
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: pending
-converge: pending
+implement: done
+converge: in-progress
 converge_passes: 0
 converge_gap_passes: 0
 updated: 2026-12-28
@@ -59,3 +59,5 @@ as a person's answer or approval.
 - 2026-12-28 — scope reassessed before T002 and against its diff: issue 505, the voice endpoint documentation and the approved design at 5b0bc4b are unchanged; the diff holds the three planned source files and the load test, and the tests of T001 are unchanged
 - 2026-12-28 — regression {"requirement":"docs/conversation-endpoints.md#voice-endpoint","test":"code/backend/tests/unit/test_admission.py::test_an_attempt_whose_own_time_ends_while_it_is_recorded_is_settled","revision":"snapshot:1b3481086ebe090d7c95b4cf086a220bf4dffe0f1c60d1c84f39100f67873c8a","expected":"A voice call that is stopped shortly after its greeting was cancelled reports cleanup complete once everything is closed, also when the greeting's time ended while its request was being recorded. No time limit gets longer.","actual":"A voice call that is stopped shortly after its greeting was cancelled reports cleanup complete once everything is closed, also when the greeting's time ended while its request was being recorded. No time limit gets longer.","result":"pass"}
 - 2026-12-28 — T002 observed with the fix: the T001 command passes (7) and so do the three named test files (492 tests, run in four parallel parts). With the 0.5 second block after the first or third greeting's note the load test passes, and on the unfixed source its new check fails because an attempt stays open. A stop with an unreachable record takes 10.0 seconds with and without the fix. The repository check passes
+- 2026-12-28 — implementation complete
+- 2026-12-28 — converge pass 1, observed in addition: a stop that already waits for the lock while the note is unconfirmed marks the end before the late settlement runs. A temporary voice test still ended with complete in 9 of 9 runs. A text turn whose own time ends in that same moment is a limit in research.md, found by reading only
