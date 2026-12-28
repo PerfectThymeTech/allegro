@@ -1,7 +1,7 @@
 ---
 feature: 174-conversation-insights
 issue: 174
-awaiting: agent
+awaiting: human
 clarify: in-progress
 clarify_rounds: 0
 plan: pending
@@ -44,3 +44,4 @@ as a person's answer or approval.
 
 - 2026-12-28 — scope: spec records the issue; its only comment is from the intake bot; read against the code of main at 9f52e33
 - 2026-12-28 — agent decision (visual): one full-width card between header and filters, one row per finding with icon, sentence and action — the issue's image shows this form, and the filters don't change the card
+- 2026-12-28 — clarify round 1: 3 question(s) posted (P174-C1)
