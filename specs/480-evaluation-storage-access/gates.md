@@ -1,8 +1,8 @@
 ---
 feature: 480-evaluation-storage-access
 issue: 480
-awaiting: agent
-clarify: pending
+awaiting: human
+clarify: in-progress
 clarify_rounds: 0
 plan: pending
 tasks: pending
@@ -43,3 +43,4 @@ as a person's answer or approval.
 ## History
 
 - 2026-12-28 — agent decision (visual): update the existing architecture diagram with the console's access as a dashed part that exists only when switched on — no page changes, and the diagram says today that nothing has access
+- 2026-12-28 — clarify round 1: 2 question(s) posted
