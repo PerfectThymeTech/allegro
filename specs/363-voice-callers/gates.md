@@ -74,3 +74,6 @@ as a person's answer or approval.
 - 2026-12-28 — agent decision Q21 (A1, MEDIUM): Q15 stays, and the design says that words run ahead of the sound if the voice model sends faster than real time; #273 measures it before switching on — times aren't affected, and the measurements in specs/004 disagree. The approval question names it
 - 2026-12-28 — agent decision Q22 (A2 MEDIUM, A3 and A4 LOW): the new path picks the caller's voice from the runtime's list as in Q8, the runtime's own goodbye names the Goodbye agent, and T002 names evaluation_talk.py — each closes a gap without a new message or task
 - 2026-12-28 — plan and tasks changed with Q21 and Q22: plan and later gates reopened; the spec is unchanged
+- 2026-12-28 — analyze pass 4 at commit:621ee5080d85e04615f8cbb97d5a22f2f3408d73: a second independent agent read the whole design against the code. A1 to A4 are fixed. New: B1 LOW, a caller's text full of quotation marks can exceed 16 KiB in the first message
+- 2026-12-28 — agent decision Q23 (B1, LOW): the first message can have 64 KiB like turn, and T001 tests the longest caller — a saved caller can always be started
+- 2026-12-28 — contract and T001 changed with Q23: plan and later gates reopened; the spec is unchanged

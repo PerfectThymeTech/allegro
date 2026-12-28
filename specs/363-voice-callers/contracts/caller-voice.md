@@ -12,7 +12,7 @@
 ## `WS /v1/evaluation/caller-voice` (runtime)
 
 Only for the management app: `wss`, sub-protocol `caller.simulated.v1`, sign-in as for
-`/v1/conversations/voice`. The first message has at most 16 KiB, `turn` at most 64 KiB and all others at
+`/v1/conversations/voice`. The first message and `turn` have at most 64 KiB and all others at
 most 8 KiB. Unknown fields are refused.
 
 | From | Message | Meaning |
