@@ -1,13 +1,13 @@
 ---
 feature: 497-image-pages-match
 issue: 497
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 0
 plan: done
 tasks: done
-analyze: in-progress
-analyze_passes: 1
+analyze: passed
+analyze_passes: 2
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -53,3 +53,5 @@ as a person's answer or approval.
 - 2026-12-28 — agent decision Q2 (C1, MEDIUM; I2, LOW): T002 also runs the composition and connection tests, all from code/management — editor_asgi changes, and the plan had two ways to run the tests
 - 2026-12-28 — agent decision Q3 (I1, LOW): the plan names 8 MB for the third set, as measured — the plan and the research had different sizes
 - 2026-12-28 — tasks updated after analyze pass 1
+- 2026-12-28 — analyze passed after 2 pass(es), the second on d5f6d719 without findings; waiting for approval
+- 2026-12-28 — approval requested as Q4 for the design at d5f6d719
