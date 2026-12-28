@@ -39,6 +39,8 @@ after the merge, and code and documents name WCAG 2.2 AA.
 Visual decision: The look stays. Existing controls change only in size, distance and scroll margin, in the shared components or the theme. The one new part is a row of four small **Move** buttons (left, up, down, right) with the look of the existing small icon buttons, in the inspector of the selected community or agent, below its name and labels and above its tabs.
 Diagram decision: not required
 
+Acceptance scenarios: the numbered cases under the four user stories below cover the focus, the size, moving and finding a card without dragging, the first background, the main button of the session warning, the theme button and the documents.
+
 ## Clarifications
 
 ### Session 2026-12-28
