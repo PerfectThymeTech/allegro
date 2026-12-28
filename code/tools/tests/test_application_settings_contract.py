@@ -157,11 +157,15 @@ def test_the_runtime_tuning_settings_come_only_from_the_optional_tuning_object()
         assert re.search(rf'{key}\s*=\s*local\.tuning\.{key} == null \? "" :', main)
 
 
+<<<<<<< HEAD
 @pytest.mark.parametrize(
     ("value", "setting"),
     [("notifications_enabled", NOTIFICATION_STORAGE), ("drafts_enabled", DRAFT_STORAGE)],
 )
 def test_only_the_switch_sets_a_storage_and_no_environment_uses_it(value, setting) -> None:
+=======
+def test_only_the_switch_sets_the_notification_storage_and_only_int_uses_it() -> None:
+>>>>>>> origin/main
     switch = re.search(
         value + r" \? \{\s+(\w+) = \"enabled\"\s+\} : \{\}",
         TERRAFORM.read_text(encoding="utf-8"),
@@ -171,7 +175,12 @@ def test_only_the_switch_sets_a_storage_and_no_environment_uses_it(value, settin
     assert files
     for path in files:
         text = path.read_text(encoding="utf-8")
+<<<<<<< HEAD
         assert value not in text and setting not in text, path.name
+=======
+        assert NOTIFICATION_STORAGE not in text, path.name
+        assert ("notifications_enabled" in text) == (path.name == "int.tfvars.json"), path.name
+>>>>>>> origin/main
 
 
 def test_no_environment_sets_the_optional_storage() -> None:

@@ -7,9 +7,9 @@ calls behind the Status and Settings pages are in [conversation endpoints](conve
 
 ## Pages, Routes and Roles
 
-The management image defaults to **legacy** in every environment, including `int`.
-The table below describes that default. Only an explicitly reviewed `int` release can
-select the [Console v2 candidate](#console-v2-candidate).
+The management image defaults to **legacy**, and every environment except `int` uses it.
+The table below describes that default. Only `int` can select the
+[Console v2 candidate](#console-v2-candidate), and it does [since 2026-12-28](#activation).
 
 | Page | Route | Editor | Tester | Purpose |
 |------|-------|--------|--------|---------|
@@ -833,8 +833,12 @@ See also [who may see what](security.md).
 
 ### Activation
 
-The checked-in `int` environment remains unselected. Activation requires the environment
-owner's authorization and a matching [selector, display settings and fingerprint](environments.md#console-v2-display-settings).
+The checked-in `int` environment selects Console v2 since 2026-12-28, by decision of the maintainer
+and for the maintainer's own tests with made-up data. It takes effect with the next deployment. The
+independent reviews in [#297](https://github.com/PerfectThymeTech/allegro/issues/297) and
+[#299](https://github.com/PerfectThymeTech/allegro/issues/299) are still open. Every other
+environment stays on the legacy console. Activation requires the environment owner's authorization
+and a matching [selector, display settings and fingerprint](environments.md#console-v2-display-settings).
 Track the serving revision and the shell owner's visual checks in the
 [rollout handoff](https://github.com/PerfectThymeTech/allegro/issues/297).
 
@@ -1582,10 +1586,9 @@ Console v2 shows the [Test Lab conversation](configuration-guide.md#test-lab-con
 at `/test`. `_test` in `management_app/page_registry.py` binds `pages/test_lab.py`
 only when `registry.v2`; today's console keeps `pages/test_console.py`. Both pages
 share the `LiveAudio` engine, `TestConsoleState` and the same server checks. The page's own
-browser code is `components/lab_audio_js.py`. Console v2 is off in every
-environment, so no one sees this page yet. The two independent reviews in
-[#299](https://github.com/PerfectThymeTech/allegro/issues/299) come before it is
-switched on.
+browser code is `components/lab_audio_js.py`. Console v2 is on only in
+`int`, for tests of the maintainer with made-up data. The two independent reviews in
+[#299](https://github.com/PerfectThymeTech/allegro/issues/299) are still open.
 
 ```mermaid
 flowchart TD
