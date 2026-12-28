@@ -976,6 +976,15 @@ def test_relay_initial_clock_cannot_predate_verified_signed_issuance(active_rela
     assert not displayed and not sent
 
 
+def test_relay_refuses_an_elapsed_time_clock_that_goes_back(active_relay_case):
+    client, browser, _, permit, credentials, sent, displayed, _, ticks, _ = active_relay_case
+    client._time()
+    ticks[0] -= 0.25
+    run_relay(client, browser, permit)
+    credentials.get_token.assert_not_awaited()
+    assert not displayed and not sent
+
+
 def test_relay_accepts_documented_bounded_work_error_message_id(active_relay_case):
     client, browser, runtime, permit, credentials, sent, displayed, clock, ticks, envelope = (
         active_relay_case

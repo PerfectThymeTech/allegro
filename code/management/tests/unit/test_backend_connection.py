@@ -3,7 +3,7 @@
 import asyncio
 import contextlib
 import json
-from datetime import timedelta
+from datetime import datetime, timedelta
 from functools import partial
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
@@ -207,7 +207,17 @@ def greeting_reply(conversation="conversation-1", text="Synthetic greeting"):
 
 
 def run_text_session(
-    handler, texts, *, validate=None, idle_seconds=None, opening=None, named=None, **client_options
+    handler,
+    texts,
+    *,
+    validate=None,
+    idle_seconds=None,
+    opening=None,
+    named=None,
+    clock=None,
+    skew=0,
+    browser_factory=Browser,
+    **client_options,
 ):
     from management_app.adapters.backend_connection import TurnPermits
     from management_app.adapters.test_session_client import TestSessionClient
@@ -239,17 +249,17 @@ def run_text_session(
             return ActiveRevision("published-fixture", 7, "welcome", idle_seconds)
         return ActiveRevision("published-fixture", 7, "welcome")
 
-    clock = [permit.issued_at]
+    clock = clock or [permit.issued_at, 2.0]
     signer = SimpleNamespace(sign=lambda claims: "signed-" + claims.request_id)
-    browser = Browser(texts)
+    browser = browser_factory(texts)
     client = TestSessionClient(
         endpoint="https://runtime.fixture.example",
         audience="11111111-2222-4333-8444-555555555555",
         approved_hosts=frozenset({"runtime.fixture.example"}),
         credential=SimpleNamespace(get_token=tokens),
         utc_now=lambda: clock[0],
-        monotonic=lambda: 2.0,
-        max_clock_skew_seconds=0,
+        monotonic=lambda: clock[1],
+        max_clock_skew_seconds=skew,
         permits=TurnPermits(signer, lambda: clock[0]),
         active_revision=revision,
         http_transport=httpx.MockTransport(dispatch),
@@ -747,6 +757,69 @@ def test_lost_console_session_ends_the_text_session_before_any_request():
 
     assert not requests and tokens.await_count == 0
     assert browser.closed is not None and browser.closed[0] == 1008
+
+
+@pytest.mark.parametrize("boundary", ["input", "reply", "stop"])
+def test_small_clock_corrections_do_not_extend_a_text_session(boundary):
+    clock = [datetime.fromisoformat(permit_document()["issuedAt"]), 2.0]
+    fourth_turn = asyncio.Event()
+    turns = 0
+
+    class DeadlineBrowser(Browser):
+        async def receive(self):
+            if self._index != 4:
+                return await super().receive()
+            await fourth_turn.wait()
+            self._index += 1
+            if boundary == "stop":
+                # Let the relay enter its stop wait before crossing the deadline.
+                asyncio.get_running_loop().call_later(0.02, expire)
+            if boundary == "input":
+                expire()
+                value = {"type": "text.submit", "text": self.texts.pop(0)}
+            else:
+                value = {"type": "stop"}
+            return {
+                "type": "websocket.receive",
+                "text": json.dumps(value | {"sessionId": self._session, "sequence": self._index}),
+            }
+
+        async def send_text(self, raw):
+            await super().send_text(raw)
+            if self.displayed[-1].get("text") == "Answer 4":
+                fourth_turn.set()
+
+    def expire():
+        clock[0] += timedelta(seconds=0.1)
+        clock[1] += 0.1
+
+    async def handler(request):
+        nonlocal turns
+        turns += 1
+        # The first four turns each lose about 900 ms to small UTC corrections.
+        if turns <= 4:
+            clock[0] += timedelta(seconds=149.1)
+            clock[1] += 150 if turns < 4 else 149.95
+        if turns == 4:
+            if boundary == "reply":
+                expire()
+            elif boundary == "stop":
+                fourth_turn.set()
+                await asyncio.Event().wait()
+        return reply(text=f"Answer {turns}")
+
+    browser, requests, _ = run_text_session(
+        handler, ["Question"] * 5, clock=clock, skew=1, browser_factory=DeadlineBrowser
+    )
+
+    assert len(requests) == 4
+    expected = 4 if boundary == "input" else 3
+    assert [
+        message["text"]
+        for message in browser.displayed
+        if message.get("messageId") == "message-1" and message["type"] == "text.delta"
+    ] == [f"Answer {number}" for number in range(1, expected + 1)]
+    assert browser.closed == (1008, "test_unavailable")
 
 
 def test_one_console_session_sends_one_correlation_id_to_the_runtime_and_shows_it_in_its_own_end():

@@ -99,6 +99,7 @@ TEST_MEASUREMENTS = {
 TEST_MODES = frozenset({"text", "speech"})
 # Warning-level events that name why a test failed: class and fixed code names, bounded timings.
 DIAGNOSTICS = {
+    "test.clock.refused": frozenset(),
     "test.admission.failure": frozenset(),
     "test.live.failure": frozenset(),
     "test.model.failure": frozenset(),
@@ -603,7 +604,7 @@ class Telemetry:
         self,
         name: str,
         *,
-        mode: str,
+        mode: str | None = None,
         correlation_id: str | None = None,
         error: str | None = None,
         code: object = None,
@@ -611,7 +612,9 @@ class Telemetry:
     ) -> None:
         """Record why a test failed; an error or code outside the closed shape is dropped."""
         allowed = DIAGNOSTICS.get(name)
-        if allowed is None or mode not in TEST_MODES:
+        # A refused clock step belongs to no session, so it alone has no mode.
+        unscoped = name == "test.clock.refused"
+        if allowed is None or (mode is not None if unscoped else mode not in TEST_MODES):
             raise ValueError("unsafe_diagnostic")
         values = dict(numbers or {})
         if not values.keys() <= allowed or any(
@@ -632,8 +635,9 @@ class Telemetry:
             "correlation_id": sanitize_correlation_id(correlation_id),
             "trace_id": format(context.trace_id, "032x") if context.is_valid else "",
             "span_id": format(context.span_id, "016x") if context.is_valid else "",
-            "kind": "voice" if mode == "speech" else "text",
         }
+        if mode is not None:
+            event["kind"] = "voice" if mode == "speech" else "text"
         for field, value in (("error_class", error), ("error_code", code)):
             if isinstance(value, str) and DIAGNOSTIC_NAME.fullmatch(value):
                 event[field] = value
