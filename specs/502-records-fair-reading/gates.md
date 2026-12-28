@@ -11,8 +11,8 @@ analyze_passes: 2
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: in-progress
-converge: pending
+implement: done
+converge: in-progress
 converge_passes: 0
 converge_gap_passes: 0
 updated: 2026-12-28
@@ -63,3 +63,5 @@ as a person's answer or approval.
 - 2026-12-28 — T003 done, scope compared and unchanged: before the change one second above each limit was accepted by the plan, the runtime and the check; afterwards the 15 record runs in Terraform, the backend tests and the check tests pass with ci.py check; the environment files are unchanged
 - 2026-12-28 — T004 done, scope compared and unchanged: the start order test fails when only the dependency of the runtime on the data store is removed, and passes on the unchanged Terraform; the security document was compared with the code; 226 tools tests and ci.py check pass; ci.py quick runs once at the end instead of ci.py test, as the maintainer asked
 - 2026-12-28 — CI job Native checks failed on 41b249d in test_conversation_export.py; cause was the shared tab fixture changed in T001, which did not find the export's child state; product code unchanged; fixture corrected, 184 tests in the four related files pass
+- 2026-12-28 — implementation complete
+- 2026-12-28 — scope comparison before pass 1: issue 502, the answers R502-1 and Q6 and the design approved at e94808c compared with the full diff to main at 9f52e33; no requirement or impact added or dropped; the only edit after T004 is a test fixture
