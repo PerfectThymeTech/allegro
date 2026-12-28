@@ -1,13 +1,13 @@
 ---
 feature: 160-session-to-caller
 issue: 160
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 1
 plan: done
 tasks: done
 analyze: in-progress
-analyze_passes: 3
+analyze_passes: 4
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -75,3 +75,5 @@ as a person's answer or approval.
 - 2026-12-28 — agent decision Q15 (V1, MEDIUM): the browser journey of T004 makes the second caller from a test that has ended, with a dialog open when the form arrives — the spec names both cases and no check covered them; no extra test is needed
 - 2026-12-28 — agent decision Q16 (V2, MEDIUM): the quickstart and the tasks run ci.py frontend before browser tests — only that command installs the browser
 - 2026-12-28 — tasks updated: the journey of T004 and the preparation of browser tests follow Q15 and Q16
+- 2026-12-28 — analyze pass 4, own full pass and an independent agent reviewer at 0aceed7f: Q15 and Q16 hold, nothing new; only U1 is open
+- 2026-12-28 — analyze pass 4: 1 finding posted as question (Q17, presentation P160-2)

@@ -1,57 +1,45 @@
 ---
 feature: 160-session-to-caller
-gate: clarify
-round: 1
-status: answered
-presentation_id: P160-1
+gate: analyze
+round: 4
+status: open
+presentation_id: P160-2
 ---
 
-# Open questions: clarify round 1
+# Open questions: analyze pass 4
 
-Both are answered: Q1: A, Q2: A, in
-[this comment](https://github.com/PerfectThymeTech/allegro/pull/474#issuecomment-8136920823)
-from @marvinbuss's account. Copilot decided them under the
-[standing instruction](https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685).
-They are recorded in the [spec](spec.md#clarifications).
+One question is left before the approval. It comes separately because the problem came back after
+the agent's own fix, and then a person has to decide. After the answer, the agent changes the plan,
+checks everything once more and asks for the approval.
 
 ```json
-{"presentation": {"gate": "clarify", "revision": "commit:2caa226a28e6cd8a15bd2d9d8d52c8525a275b4f", "presentation_id": "P160-1", "ready_ids": ["Q1", "Q2"], "prior_ids": []}}
+{"presentation": {"gate": "analyze", "revision": "commit:0aceed7f3bde2d181c9f51e54706f0e82c18c9a5", "presentation_id": "P160-2", "ready_ids": ["Q17"], "prior_ids": ["P160-1"]}}
+```
+
+### Analysis scan
+
+```json
+{"revision": "commit:0aceed7f3bde2d181c9f51e54706f0e82c18c9a5", "pass": 4, "finding_ids": ["U1"]}
 ```
 
 ## Ready
 
-## Q1: Opening the form during a running test
+## Q17: Who opens the form
 
-**Question:** When the caller is written, should the form open by itself although that ends a test that is still running? (FR-011)
+**Question:** Who should open the form when the caller is written, so that it never opens after Test Lab has already shown the 30-second error? (U1, HIGH; reappeared after remediation)
 
-Why it matters: the form is on another page, and leaving Test Lab ends a running test and removes its conversation from the page.
+Why it matters: today's plan lets the page confirm that it still waits, and then the server opens the form. If the connection is lost between the two, Test Lab shows the error after 30 seconds, but the form still opens later and ends the test that should go on.
 
-**Recommended:** Option A: it matches the first acceptance criterion and needs no extra step. After an error the test goes on, as the issue asks.
-
-| Option | Description |
-| --- | --- |
-| A | The form opens by itself. While the caller is being written, Test Lab says that opening the form ends the test. |
-| B | Test Lab shows **Open form** when the caller is written. The test goes on until the editor chooses it. |
-| C | The button is off until the test has ended. |
-
-Depends on: none. Covers: [FR-011](spec.md#functional-requirements).
-Scope, premises and consequences: Console v2 only. Leaving Test Lab ends a running test today. The answer decides the last step in Test Lab and the browser journey.
-
-## Q2: How the conversation reaches the server
-
-**Question:** May the open page send the conversation to the server when the editor chooses the button, as Judge this turn does? (FR-012)
-
-Why it matters: the issue takes the conversation "from the test page on the server", but the server has no copy of it. Only the browser does.
-
-**Recommended:** Option A: it works like Judge this turn (#372) and adds no new copy of a conversation. An editor could change the text that they send, but that only affects their own form.
+**Recommended:** Option A: nothing can come between the check and the opening, and the extra confirmation goes away. The console's command palette already opens pages this way.
 
 | Option | Description |
 | --- | --- |
-| A | The page sends it with the click. The server checks that the session is the editor's own, passes the text on and doesn't keep it. |
-| B | The server keeps its own copy of every test's conversation while the test runs, and uses that. |
+| A | The open page opens the form itself, in the same step in which it checks its clock and the click. The server only says that the caller is ready and keeps the text for the Simulated callers page. When the 30 seconds are over, the page shows the error, opens nothing and tells the server to remove the text. |
+| B | Keep the design. The page stops its clock when it confirms, and Test Lab says that the form is opening. If the connection is lost at exactly that moment, the form can open later than 30 seconds after the click, without an error before it. |
+| Short | Your own solution (10 words or fewer) |
 
-Depends on: none. Covers: [FR-012](spec.md#functional-requirements).
-Scope, premises and consequences: Console v2 only. Only the browser has the conversation today. The answer decides what the server receives and keeps, and what the privacy review covers.
+Depends on: none. Covers: U1, [FR-008 and FR-011](spec.md#functional-requirements), [SC-001](spec.md#measurable-outcomes).
+Scope, premises and consequences: Console v2 only. The answer decides the last step in Test Lab, how the text reaches the form, and the test with a delayed answer in T004. The [plan](https://github.com/PerfectThymeTech/allegro/blob/0aceed7f3bde2d181c9f51e54706f0e82c18c9a5/specs/160-session-to-caller/plan.md#decisions-left-to-the-plan) has the current design. The independent reviewer rates it HIGH; the agent rates it MEDIUM, because the moment is very short.
 
 ## Blocked
 
@@ -59,4 +47,10 @@ None.
 
 ## Settled
 
-None.
+- Q1 and Q2 were [answered in clarify](https://github.com/PerfectThymeTech/allegro/pull/474#issuecomment-8136920823).
+- Q3 to Q16 are agent decisions, listed with their reasons in the [ledger](gates.md). The approval
+  question will name each one, so that you can overturn it.
+
+## How to answer
+
+Comment on the pull request, for example `@copilot P160-2 Q17: A`.
