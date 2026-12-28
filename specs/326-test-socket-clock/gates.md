@@ -11,7 +11,7 @@ analyze_passes: 3
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: pending
+implement: in-progress
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -66,3 +66,4 @@ as a person's answer or approval.
 - 2026-12-28 — approval of 5e9097c asked as Q11, with the track of principle X and agent decisions Q3 to Q10
 - 2026-12-28 — approved for implementation at 5e9097c on the Standard track in https://github.com/PerfectThymeTech/allegro/pull/495#issuecomment-8157611773, with the agent decisions listed under Q11: decided by Copilot under the standing instruction https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685, posted from the account of marvinbuss as principle XI allows since version 8.1.0, not a personal decision of his. No merge.
 - 2026-12-28 — scope compared before T001: issue 326, the contract of feature 002 and the design at 5e9097c are unchanged; the branch has no product change, and main at dde52b5 adds no reader of test time. Scope unchanged.
+- 2026-12-28 — reproduction {"requirement":"specs/002-multimodal-agent-management/contracts/conversation.md#L50-L54","test":"code/e2e/tests/test_live_journey.py::test_a_small_clock_step_keeps_the_test_session","revision":"snapshot:8977ad74d05ab72f2953a173d55ea9b5ba88f85deb27f4d8168261121aead3ec","expected":"A valid ticket opens its test session although the system clock steps back slightly, and a refused connection shows its close code and reason in the test output.","actual":"All 12 cases fail. A step of 20 or 900 ms back on the management clock before the connection closes it before it is accepted, with 1008 test_permission_denied; during the session it ends with 1008 test_unavailable. On the runtime clock the session fails with upstream_unavailable before the connection and ends with 1008 unauthorized during it.","result":"fail"}

@@ -12,7 +12,9 @@ import base64
 import json
 import struct
 import time
-from contextlib import ExitStack
+from collections.abc import Callable, Iterator
+from contextlib import ExitStack, contextmanager
+from datetime import datetime, timedelta
 from types import SimpleNamespace
 from typing import Any
 from unittest.mock import AsyncMock, Mock
@@ -32,6 +34,7 @@ from management_app.adapters.backend_connection import correlation_for
 from management_app.adapters.configuration_repository import graph_document
 from management_app.live import build_live_management, reviewed_fingerprint
 from management_app.settings import Settings as ManagementSettings
+from starlette.websockets import WebSocketDisconnect
 
 from tests.doubles import AuditStore, ConfigurationStore, Cosmos, RuntimeStore
 
@@ -397,6 +400,16 @@ def receive_until(socket: Any, kind: str) -> list[dict[str, Any]]:
     raise AssertionError(f"no {kind} message: {[item['type'] for item in seen]}")
 
 
+@contextmanager
+def connected(client: TestClient, url: str, **options: Any) -> Iterator[Any]:
+    """Open a connection; if the app refuses or ends it, name the close code and reason."""
+    try:
+        with client.websocket_connect(url, **options) as socket:
+            yield socket
+    except WebSocketDisconnect as closed:
+        raise AssertionError(f"connection closed with {closed.code} {closed.reason}") from closed
+
+
 def test_a_tester_gets_a_model_reply_through_both_apps_and_one_correlation_id(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -424,7 +437,8 @@ def test_a_tester_gets_a_model_reply_through_both_apps_and_one_correlation_id(
         assert ticket.status_code == 200, ticket.text
         permit = ticket.json()["permit"]
 
-        with client.websocket_connect(
+        with connected(
+            client,
             f"wss://{MANAGEMENT_HOST}" + ticket.json()["socketPath"],
             subprotocols=["caller.console.v1"],
             headers=headers,
@@ -486,6 +500,99 @@ def test_a_tester_gets_a_model_reply_through_both_apps_and_one_correlation_id(
     assert "synthetic-sign-in-credential" not in json.dumps(world.audit.records)
     assert not world.calls.records
     assert not any(e["event"].startswith("recording.") for e in runtime_events)
+
+
+def steppable_clocks(monkeypatch: pytest.MonkeyPatch, apps: str) -> Callable[[int], None]:
+    """Let the test step back the system clock that these apps read."""
+    step = timedelta()
+
+    class Clock(datetime):
+        @classmethod
+        def now(cls, tz: Any = None) -> datetime:
+            return datetime.now(tz) - step
+
+    def back(milliseconds: int) -> None:
+        nonlocal step
+        step = timedelta(milliseconds=milliseconds)
+
+    modules = {
+        "management": ["management_app.composition", "management_app.api.test_sessions"],
+        "runtime": ["caller_runtime.live"],
+    }
+    for app in apps.split("+"):
+        for module in modules[app]:
+            monkeypatch.setattr(f"{module}.datetime", Clock)
+    return back
+
+
+@contextmanager
+def ticket_issued(
+    monkeypatch: pytest.MonkeyPatch, apps: str
+) -> Iterator[tuple[Callable[[], Any], Callable[[int], None]]]:
+    """Both apps with a fresh text ticket: one function opens its connection, one steps the clocks."""
+    world = Journey(monkeypatch)
+    world.publish(PUBLISHED_PROMPT)
+    world.management.api.state.ready = True
+    step_back = steppable_clocks(monkeypatch, apps)
+    headers = bearer_headers()
+    with TestClient(
+        Hosts(world.runtime, world.management.api), base_url=MANAGEMENT_ORIGIN
+    ) as client:
+        ticket = client.post(
+            "/v1/console/tickets", json={"mode": "text", "requestId": "step-1"}, headers=headers
+        )
+        assert ticket.status_code == 200, ticket.text
+
+        @contextmanager
+        def session() -> Iterator[Any]:
+            with connected(
+                client,
+                f"wss://{MANAGEMENT_HOST}" + ticket.json()["socketPath"],
+                subprotocols=["caller.console.v1"],
+                headers=headers,
+            ) as socket:
+                socket.send_json(
+                    {
+                        "type": "authenticate",
+                        "permit": ticket.json()["permit"],
+                        "requestId": "step-1",
+                    }
+                )
+                yield socket
+
+        yield session, step_back
+
+
+@pytest.mark.parametrize("moment", ["before", "during"])
+@pytest.mark.parametrize("milliseconds", [20, 900])
+@pytest.mark.parametrize("apps", ["management", "runtime", "management+runtime"])
+def test_a_small_clock_step_keeps_the_test_session(
+    monkeypatch: pytest.MonkeyPatch, apps: str, milliseconds: int, moment: str
+) -> None:
+    with ticket_issued(monkeypatch, apps) as (session, step_back):
+        if moment == "before":
+            step_back(milliseconds)
+        with session() as socket:
+            opened = receive_until(socket, "ready")[-1]
+            receive_until(socket, "text.completed")
+            if moment == "during":
+                step_back(milliseconds)
+            message = {"sessionId": opened["sessionId"], "sequence": 1}
+            socket.send_json({**message, "type": "text.submit", "text": "Hello?"})
+            reply = receive_until(socket, "text.completed")
+            assert "".join(m["text"] for m in reply if m["type"] == "text.delta") == MODEL_REPLY
+            socket.send_json({**message, "type": "stop", "sequence": 2})
+            assert receive_until(socket, "ended")[-1]["cleanupStatus"] == "complete"
+
+
+def test_a_refused_connection_names_its_close_code_and_reason(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    with ticket_issued(monkeypatch, "management") as (session, step_back):
+        step_back(1500)
+        refused = pytest.raises(AssertionError, match="closed with 1008 test_permission_denied")
+        with refused, session():
+            pass
 
 
 class Live:
@@ -558,8 +665,8 @@ def speech(client, api, headers, request_record):
     with ExitStack() as stack:
         # Route the relay's real authenticated upgrade back through the same ASGI portal.
         async def connect(url, *, additional_headers, subprotocols, **options):
-            connection = client.websocket_connect(
-                url, headers=additional_headers, subprotocols=subprotocols
+            connection = connected(
+                client, url, headers=additional_headers, subprotocols=subprotocols
             )
             peer = await asyncio.to_thread(stack.enter_context, connection)
 
@@ -580,7 +687,8 @@ def speech(client, api, headers, request_record):
             payload["record"] = True
         ticket = client.post("/v1/console/tickets", json=payload, headers=headers)
         assert ticket.status_code == 200
-        with client.websocket_connect(
+        with connected(
+            client,
             f"wss://{MANAGEMENT_HOST}" + ticket.json()["socketPath"],
             subprotocols=["caller.console.v1"],
             headers=headers,
