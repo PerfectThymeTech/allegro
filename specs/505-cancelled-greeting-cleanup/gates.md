@@ -11,8 +11,8 @@ analyze_passes: 3
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: in-progress
-converge: pending
+implement: done
+converge: in-progress
 converge_passes: 1
 converge_gap_passes: 0
 updated: 2026-12-28
@@ -79,3 +79,5 @@ as a person's answer or approval.
 - 2026-12-28 — analyze pass 3 at 24c1b77: no new finding. Spec, plan and tasks differ from the design approved at 5b0bc4b only in the revision, the Evidence reason and the ticked tasks. The two known differences between plan.md and the code are named above and were approved with the review round
 - 2026-12-28 — approved for implementation (Q6: A) for the design at 24c1b77 in https://github.com/PerfectThymeTech/allegro/pull/506#issuecomment-8168186777, including one commit that takes the fix out and one that puts it back. Decided by Copilot under the standing instruction https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685, posted from the account of marvinbuss; not a personal decision of his. Merging is not covered
 - 2026-12-28 — reproduction {"requirement":"docs/conversation-endpoints.md#voice-endpoint","test":"code/backend/tests/unit/test_admission.py::test_an_attempt_whose_own_time_ends_while_it_is_recorded_is_settled","revision":"snapshot:e0bdc469d55065269f9810e38dddeae121c7da6f1e901139ba89d2ff3c986a6f","expected":"A voice call that is stopped shortly after its greeting was cancelled reports cleanup complete once everything is closed, also when the greeting's time ended while its request was being recorded. No time limit gets longer.","actual":"With the fix taken out, all three cases of the current test fail: the request was recorded as attempted once and settled zero times, for a model request, for a tool request and when the first reads of the record fail.","result":"fail"}
+- 2026-12-28 — regression {"requirement":"docs/conversation-endpoints.md#voice-endpoint","test":"code/backend/tests/unit/test_admission.py::test_an_attempt_whose_own_time_ends_while_it_is_recorded_is_settled","revision":"snapshot:d864db731b0f5bfd1b00e4c57c82184c93c36a71bb57d7c86f1a8d320584ff3b","expected":"A voice call that is stopped shortly after its greeting was cancelled reports cleanup complete once everything is closed, also when the greeting's time ended while its request was being recorded. No time limit gets longer.","actual":"A voice call that is stopped shortly after its greeting was cancelled reports cleanup complete once everything is closed, also when the greeting's time ended while its request was being recorded. No time limit gets longer.","result":"pass"}
+- 2026-12-28 — the fix is back unchanged: everything under code is identical to 1684956, and the named test passes again in all three cases
