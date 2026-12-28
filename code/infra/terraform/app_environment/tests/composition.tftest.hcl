@@ -801,3 +801,28 @@ run "the_current_key_cannot_also_be_a_previous_key" {
 
   expect_failures = [var.app_environment]
 }
+
+run "drafts_are_off_without_a_value" {
+  command = plan
+  assert {
+    condition     = !contains(keys(module.management_app.settings), "CALLER_DRAFT_STORAGE")
+    error_message = "Without the value, the console must not get the setting."
+  }
+}
+
+run "drafts_need_the_explicit_switch" {
+  command = plan
+  variables {
+    app_environment = merge(var.app_environment, {
+      data_store = merge(var.app_environment.data_store, { drafts_enabled = true })
+    })
+  }
+  assert {
+    condition = (
+      module.management_app.settings["CALLER_DRAFT_STORAGE"] == "enabled" &&
+      !contains(keys(module.management_app.settings), "CALLER_NOTIFICATION_STORAGE") &&
+      !contains(keys(module.runtime_app.settings), "CALLER_DRAFT_STORAGE")
+    )
+    error_message = "The switch must add one setting, and only to the console."
+  }
+}

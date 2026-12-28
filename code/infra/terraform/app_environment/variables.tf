@@ -141,6 +141,8 @@ variable "app_environment" {
       notifications_enabled = optional(bool, false)
       # Creates the conversation records storage, its access and alert. It can't be taken back with this value.
       records_storage_enabled = optional(bool, false)
+      # Adds only the console's setting. Drafts use the configuration container and its access.
+      drafts_enabled = optional(bool, false)
     })
 
     secret_store = object({

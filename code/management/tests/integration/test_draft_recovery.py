@@ -38,7 +38,7 @@ from management_app.security import DraftAccess, DraftScope
 from management_app.services.configuration_publication import ConfigurationRejected
 from management_app.services.draft_recovery import RecoveryParameters
 from management_app.services.drafts import DraftService
-from tests.conftest import ManualClock
+from tests.conftest import ManualClock, compose_drafts, live_partition
 from tests.contract.test_drafts import (
     ORIGIN,
     TEARDOWN_CLOCK_SECONDS,
@@ -67,13 +67,15 @@ def served(app):
     return paths
 
 
-@pytest.fixture(params=["local", "double"])
+@pytest.fixture(params=["local", "double", "container"])
 def recovery_store(request, validator, configuration_graph, draft_environments):
     env = draft_environments[0]
+    if request.param == "container":
+        env.container = live_partition(env)
     container = (
-        env.container
-        if request.param == "double"
-        else SyntheticPartition(clock=env.clock, binding=env.binding)
+        SyntheticPartition(clock=env.clock, binding=env.binding)
+        if request.param == "local"
+        else env.container
     )
     writer = GuardedConfigurationRepository(container, validator)
     asyncio.run(writer.initialize(configuration_graph, actor_id=env.owners[0].actor_id))
@@ -117,6 +119,9 @@ def test_a_reviewed_publish_without_a_quality_decision_writes_nothing(recovery_s
     asyncio.run(scenario())
 
 
+STORE_MEMORY_ONLY = pytest.mark.parametrize("recovery_store", ["local", "double"], indirect=True)
+
+
 def record_reads(container, monkeypatch):
     reads = []
     original = container.read_item
@@ -129,6 +134,7 @@ def record_reads(container, monkeypatch):
     return reads
 
 
+@STORE_MEMORY_ONLY
 def test_index_counts_orders_and_prunes_only_unexpired_metadata(recovery_store):
     repo, env, scopes = recovery_store
     container = repo.writer.container
@@ -146,13 +152,13 @@ def test_index_counts_orders_and_prunes_only_unexpired_metadata(recovery_store):
             first,
             later[0],
         ]
-        assert repo.pending(scopes[1], 8) == ([first], False)
+        assert await repo.pending(scopes[1], 8) == ([first], False)
 
         env.advance(timedelta(seconds=AUDIT_SECONDS - 10))
         assert await container.pending_count() == 2
         assert [entry.operation for entry in await container.pending_snapshot()] == later
         assert owner_key(scopes[1]) not in container.pending_receipts
-        assert repo.pending(scopes[1], 8) == ([], False)
+        assert await repo.pending(scopes[1], 8) == ([], False)
 
         stored = await repo.command(scopes[0], later[0])
         await repo.acknowledge(stored)
@@ -216,6 +222,7 @@ def test_host_receipt_read_binds_owner_actor_index_and_deadline(recovery_store, 
     asyncio.run(scenario())
 
 
+@STORE_MEMORY_ONLY
 def test_revision_metadata_read_returns_only_committed_fields(recovery_store, monkeypatch):
     repo, env, _ = recovery_store
     container = repo.writer.container
@@ -287,6 +294,7 @@ def receipt_batch(env, n):
     return [("create", (item,))]
 
 
+@STORE_MEMORY_ONLY
 def test_capacity_refuses_new_receipts_before_any_write(recovery_store, monkeypatch):
     repo, env, scopes = recovery_store
     container = repo.writer.container
@@ -341,6 +349,7 @@ def test_capacity_refuses_new_receipts_before_any_write(recovery_store, monkeypa
     asyncio.run(scenario())
 
 
+@STORE_MEMORY_ONLY
 def test_capacity_is_never_exceeded_under_concurrent_batches(recovery_store):
     repo, env, _ = recovery_store
     container = repo.writer.container
@@ -471,7 +480,7 @@ def recovery_host(request, recovery_store, draft_access):
         container.pending_receipts.clear()
         sink.documents.clear()
 
-    drafts = compose_synthetic_drafts(FastAPI(), draft_access, repo, sink, env.manual)
+    drafts = compose_drafts(FastAPI(), draft_access, repo, sink, env.manual)
     harness = TeardownHarness(
         drafts.recovery, env.manual, dispose, expect_pending=expects_pending(request)
     )
@@ -604,9 +613,9 @@ def test_pass_overrun_is_cut_at_the_budget_and_skipped_ticks_alert(
         attempts = record_attempts(repo, env, monkeypatch)
         original = container.pending_snapshot
 
-        async def slow_snapshot(limit):
+        async def slow_snapshot(limit, **kwargs):
             await env.manual.sleep(13)
-            return await original(limit)
+            return await original(limit, **kwargs)
 
         monkeypatch.setattr(container, "pending_snapshot", slow_snapshot)
         origin = env.clock()
@@ -642,7 +651,12 @@ def test_pass_overrun_is_cut_at_the_budget_and_skipped_ticks_alert(
 
 
 @pytest.mark.teardown_pending
-@pytest.mark.parametrize("poison", ["owner", "index"])
+@pytest.mark.parametrize(
+    ("recovery_store", "poison"),
+    [(store, "owner") for store in ("local", "double", "container")]
+    + [(store, "index") for store in ("local", "double")],
+    indirect=["recovery_store"],
+)
 def test_poisoned_head_conflicts_and_the_rest_are_delivered(recovery_host, caplog, poison):
     recovery, repo, env, scopes, sink = recovery_host
     container = repo.writer.container
@@ -736,7 +750,7 @@ def test_outage_for_the_whole_window_never_claims_delivery_after_the_cutoff(
             assert len(at_risk) >= 2 and all(event["count"] == 1 for event in at_risk)
             assert all("correlation_id" not in event for event in at_risk)
 
-            async def unavailable(limit):
+            async def unavailable(limit, **kwargs):
                 raise RuntimeError("synthetic index outage")
 
             with monkeypatch.context() as patch:
@@ -859,7 +873,7 @@ def test_two_hosts_and_the_owner_deliver_one_record_and_one_acknowledgement(
 ):
     recovery, repo, env, scopes, sink = recovery_host
     container = repo.writer.container
-    other = compose_synthetic_drafts(FastAPI(), draft_access, repo, sink, env.manual).recovery
+    other = compose_drafts(FastAPI(), draft_access, repo, sink, env.manual).recovery
     owner = env.owners[0]
     scope = draft_access.require(request_for(draft_access.identity.sessions.issue(owner)))
     service = DraftService(draft_access, repo, recovery.audit)
@@ -913,6 +927,7 @@ def test_every_receipt_is_retried_within_the_gap_until_its_cutoff(recovery_host,
     asyncio.run(scenario())
 
 
+@STORE_MEMORY_ONLY
 def test_builder_refuses_unsafe_parameters_sinks_repositories_and_clocks(
     recovery_store, draft_access
 ):
@@ -1055,6 +1070,7 @@ def test_builder_refuses_any_route_in_the_draft_namespace(recovery_store, draft_
     assert app.routes == before
 
 
+@STORE_MEMORY_ONLY
 def test_builder_keeps_unrelated_routes(recovery_store, draft_access):
     repo, env, _ = recovery_store
     app = FastAPI()
@@ -1127,7 +1143,7 @@ def teardown_host(recovery_store, draft_access, *, expect_pending):
         container.pending_receipts.clear()
         sink.documents.clear()
 
-    recovery = compose_synthetic_drafts(FastAPI(), draft_access, repo, sink, env.manual).recovery
+    recovery = compose_drafts(FastAPI(), draft_access, repo, sink, env.manual).recovery
     harness = TeardownHarness(recovery, env.manual, dispose, expect_pending=expect_pending)
     return harness, sink
 
@@ -1160,10 +1176,10 @@ def test_teardown_outcome_fails_unless_expected_and_always_disposes(
     container = repo.writer.container
     harness, sink = teardown_host(recovery_store, draft_access, expect_pending=marked)
 
-    async def unavailable(*args):
+    async def unavailable(*args, **kwargs):
         raise RuntimeError("synthetic index outage")
 
-    async def stalled(*args):
+    async def stalled(*args, **kwargs):
         await env.manual.sleep(10 * TEARDOWN_CLOCK_SECONDS)
         return []
 
