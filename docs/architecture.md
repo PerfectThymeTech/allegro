@@ -675,7 +675,7 @@ to pending and cannot turn a manifest into live approval.
 An editor can test their own draft in Test Lab without publishing it. The runtime never reads the
 draft: it reads a frozen copy that exists for one test session, or for one run of the
 [Quality page](management-frontend.md#quality). Published revisions are tested the
-same way, without the copy. Both are off with Console v2, and drafts exist only in the test host
+same way, without the copy. Both need Console v2, which is on only in `int`, and drafts exist only in the test host
 until [#298](https://github.com/PerfectThymeTech/allegro/issues/298).
 
 ```mermaid
