@@ -48,15 +48,19 @@ function useCallerConfigurationLeaveGuard(dirty) {
 """
 
 # A field whose control doesn't mark itself carries the server's text in `data-server-text`.
-GUARD_CODE = """
+GUARD_CODE = r"""
 function CallerConfigurationLeaveGuard({dirty}) {
     useCallerConfigurationLeaveGuard(dirty);
     useEffect(() => {
         const marked = new Map();
         const mark = ({target}) => {
             if (target.dataset?.serverText === undefined || marked.has(target)) return;
-            marked.set(target, allegroMarkUnanswered(target, () =>
-                target.isConnected && target.value !== target.dataset.serverText));
+            marked.set(target, allegroMarkUnanswered(target, () => {
+                const {serverText} = target.dataset;
+                if (!target.isConnected || serverText === undefined) return false;
+                return target.value !== serverText.replace(
+                    /\r\n?|\n/g, target instanceof HTMLTextAreaElement ? "\n" : "");
+            }));
         };
         const warn = event => {
             if (!allegroHasUnanswered()) return;
