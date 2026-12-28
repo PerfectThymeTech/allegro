@@ -91,7 +91,8 @@ text is empty.
 The limits are in the [contract](contracts/storage-time.md). They go into the validation in `variables.tf`, into
 `_record_ttl` and its two callers in the runtime's `settings.py`, into the options in `composition.py` and into
 `settings_complete` in `check_environment.py`. The runtime keeps its way of handling an invalid value.
-`record_repository.py` stays able to read stored records with a longer time.
+`record_repository.py` stays able to read stored records with a longer time. Zero, negative values and fractions stay
+refused in all three places.
 
 ### Start order (US4)
 
@@ -107,7 +108,8 @@ role and assignment in the module `data-store`, because only then does the depen
 - **Deletion**: besides the two model items, the list of recently ended text conversations has no expiry. Each of its
   up to 100 entries holds the conversation's id, an order number made from the start time, and the time until which it
   counts (22 seconds after the end). There is no content. An entry that no longer counts leaves the list when a later
-  test conversation ends, so the last ones can stay for a long time.
+  test conversation ends, so the last ones can stay for a long time. The section also says that 90 and 30 days are the
+  longest times that can be set, not only the defaults.
 
 ## Threats, failures and cost
 
@@ -117,7 +119,7 @@ role and assignment in the module `data-store`, because only then does the depen
 | Two tabs keep ending each other's reads | Nothing repeats by itself |
 | An ended read keeps its place at the runtime | Ending it closes the connection, and the runtime then frees the place, as `test_four_shared_read_slots_and_disconnect_cleanup` proves today |
 | All four places are taken anyway | Still possible when one person, the Overview, an export and a second person read at the same moment, but no longer through one person's tabs. More places are out of scope |
-| A tab is closed while it reads | The place becomes free when the read finishes or the person starts a newer one |
+| A tab is closed, or the person signs out, while it reads | The read ends by its deadline of 10 seconds, or earlier when it finishes or the person starts a newer one. Then the place is free |
 | The name reaches a tester's browser although the page hides it | The server doesn't send it, and a test checks the state of the page |
 | Someone sets a longer storage time | Refused before the deployment. If it reaches the runtime anyway, nothing is recorded and the check fails |
 | Cost | None. Reads take as long as before ([research.md](research.md), R2) |

@@ -6,8 +6,8 @@ clarify: passed
 clarify_rounds: 1
 plan: done
 tasks: done
-analyze: pending
-analyze_passes: 0
+analyze: in-progress
+analyze_passes: 1
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -50,3 +50,6 @@ as a person's answer or approval.
 - 2026-12-28 — clarify passed after 1 round(s); fresh scan found no remaining questions
 - 2026-12-28 — plan created or updated: design tried in a scratch copy; pause of the runtime measured; Constitution X Standard as the issue decides
 - 2026-12-28 — tasks created or updated: 4 tasks, one per user story
+- 2026-12-28 — analyze pass 1 at 172bf56: 3 LOW findings (C1 closed tab during a read, C2 options and other invalid values, C3 longest times in docs/security.md), no CRITICAL, HIGH or SIZE
+- 2026-12-28 — agent decision Q5 (C1 to C3, LOW): the missing tests and one sentence are added to the plan and tasks — each closes a gap in the proof or the documents and changes no behavior
+- 2026-12-28 — plan and tasks updated for Q5; tasks checked again against the plan
