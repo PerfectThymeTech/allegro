@@ -54,3 +54,5 @@ as a person's answer or approval.
 - 2026-12-28 — plan, research, data model and quickstart written; numbers from the scratch copy
 - 2026-12-28 — tasks written: T001 failing test, T002 fix, T003 load test
 - 2026-12-28 — analyze pass 1: 2 LOW findings (F1: no task checks FR-002 and FR-003; F2: T002 is pushed without the repository check); no size limit exceeded
+- 2026-12-28 — agent decision Q3 (F1, LOW): T002 checks that the diff shows only the constant, its comment and the five loop lines — that proves FR-002 and FR-003 without another test
+- 2026-12-28 — agent decision Q4 (F2, LOW): T002 also runs the repository check before its push — otherwise a style error would show only in T003

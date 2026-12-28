@@ -16,7 +16,7 @@ ledger, not here.
   Check: `uv run --project code/backend --locked python -m pytest code/backend/tests/unit/test_admission.py -k five_calls_in_step -q` fails at the settlement.
 - [ ] T002 [US1] Fix `guarantees` G1 in `code/backend/src/caller_runtime/services/admission.py`; rerun `code/backend/tests/unit/test_admission.py::test_five_calls_in_step_each_settle_and_release`
   Add `AUTHORITY_ATTEMPTS = 10` with a comment that says why, and use it in the loops of `reserve`, `_change`, `fence_for_cleanup`, `release` and `heartbeat`. Change nothing else in them (FR-001 to FR-003). In the same commit, adapt `test_admission_conflicts_are_four_attempts_without_replacing_session`: it expects ten writes, and its name no longer says four.
-  Check: the T001 command passes, `grep -n "range(4)" code/backend/src/caller_runtime/services/admission.py` finds nothing, and `uv run --project code/backend --locked python -m pytest code/backend/tests/unit/test_admission.py -q` passes.
+  Check: the T001 command passes, `grep -n "range(4)" code/backend/src/caller_runtime/services/admission.py` finds nothing, and `uv run --project code/backend --locked python -m pytest code/backend/tests/unit/test_admission.py -q` passes. The diff of `admission.py` shows only the constant, its comment and the five loop lines, so no deadline changes and no waiting is added (FR-002, FR-003). `uv run --project code/tools --locked python code/tools/scripts/ci.py check` passes before the push.
 
 ## Phase 2: User Story 2 - The load test fails only for a real fault (P2)
 
