@@ -45,6 +45,10 @@ flowchart LR
 With [notifications](platform.md#notifications-of-the-console) switched on, the management identity
 also gets data access to `notifications`. No other identity does.
 
+With [evaluation](evaluation.md#switch-it-on) switched on, the management identity also gets data access
+to `evaluation-control`, `evaluation-records` and `evaluation-audit`, and `Storage Blob Data
+Contributor` on the Blob container `evaluation` only. No other identity does.
+
 Data roles are scoped to single containers, and the data store has no key or connection string in use.
 
 ## Network

@@ -128,6 +128,8 @@ class _Counter(ConfigurationModel):
         default="evaluation-run-counter-v1", alias="recordType"
     )
     last_number: int = Field(alias="lastNumber", ge=1)
+    # The container's default expiry must not delete the counter: numbers would start again.
+    ttl: Literal[-1] = -1
 
 
 _NUMBER: TypeAdapter[int] = TypeAdapter(int)
