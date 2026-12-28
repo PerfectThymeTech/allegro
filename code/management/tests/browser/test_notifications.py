@@ -142,3 +142,20 @@ def test_a_failed_first_read_can_be_tried_again_and_then_finds_nothing(
     finally:
         context.close()
         storage(notified_host)
+
+
+def test_opening_the_bell_shows_a_publish_from_the_last_minute(browser: Browser, notified_host):
+    context, page = sign_in(browser, notified_host, "lee")
+    panel = page.get_by_role("dialog", name="Notifications", exact=True)
+    opener = page.locator(".caller-bell")
+    try:
+        opener.click()
+        expect(panel.get_by_role("link").filter(has_text="R4 published")).to_be_visible()
+        page.keyboard.press("Escape")
+        expect(panel).to_have_count(0)
+        with client(notified_host) as api:
+            publish(api, notified_host, "Greet the caller.\nAnswer from release 5.")
+        opener.click()
+        expect(panel.get_by_role("link").filter(has_text="R5 published")).to_be_visible()
+    finally:
+        context.close()

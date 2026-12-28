@@ -176,6 +176,63 @@ def test_security_audit_rejects_content_bearing_fields() -> None:
         )
 
 
+AUDIT_RECORD = {
+    "id": "audit-fixture",
+    "organizationId": "default",
+    "timestamp": "2026-12-28T16:12:34.093000Z",
+    "action": "authorization.check",
+    "outcome": "denied",
+    "actor_ref": "anonymous",
+    "revision_id": None,
+    "correlation_id": "correlation-fixture",
+    "reason_code": "permission_denied",
+}
+EXPORT_RECORD = AUDIT_RECORD | {
+    "action": "conversations.export",
+    "outcome": "success",
+    "reason_code": "conversations_exported",
+    "filter_names": ["outcome", "time"],
+    "conversation_count": 1000,
+}
+
+
+@pytest.mark.parametrize("record", [AUDIT_RECORD, EXPORT_RECORD], ids=["older", "export"])
+def test_an_audit_record_is_stored_with_exactly_its_fields(record):
+    from management_app.adapters.audit_repository import LocalAuditRepository
+    from management_app.services.audit import AuditRecord, AuditService
+
+    content = json.dumps(record, separators=(",", ":"))
+    assert AuditRecord.model_validate_json(content).model_dump_json(by_alias=True) == content
+    repository = LocalAuditRepository()
+    service = AuditService(repository=repository)
+    assert asyncio.run(service.record(AuditRecord.model_validate_json(content))) is True
+    assert repository.records == {record["id"]: record}
+
+
+@pytest.mark.parametrize(
+    "record",
+    [
+        {key: value for key, value in EXPORT_RECORD.items() if key != "filter_names"},
+        {key: value for key, value in EXPORT_RECORD.items() if key != "conversation_count"},
+        EXPORT_RECORD | {"filter_names": ["tool_timeout"]},
+        EXPORT_RECORD | {"conversation_count": 0},
+        EXPORT_RECORD | {"conversation_count": 1001},
+        AUDIT_RECORD | {"filter_names": []},
+        AUDIT_RECORD | {"conversation_count": 1},
+    ],
+    ids=["no-filters", "no-count", "value", "none", "too-many", "other-filters", "other-count"],
+)
+def test_an_export_record_needs_both_fields_and_no_other_action_has_them(record):
+    from pydantic import ValidationError
+
+    from management_app.services.audit import AuditRecord
+
+    # The unchanged records are valid, so only the changed field can be refused.
+    AuditRecord.model_validate_json(json.dumps(EXPORT_RECORD))
+    with pytest.raises(ValidationError):
+        AuditRecord.model_validate_json(json.dumps(record))
+
+
 def test_revocation_audit_survives_authority_changes_without_reapplying_mutations(
     validator, capability_graph
 ):

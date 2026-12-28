@@ -44,6 +44,7 @@ from caller_runtime.api.status import StatusBindings
 from caller_runtime.api.status import create_router as create_status_router
 from caller_runtime.api.text import create_router as create_text_router
 from caller_runtime.api.voice import create_router as create_voice_router
+from caller_runtime.clock import SteadyClock
 from caller_runtime.domain.caller_voice import Caller, other_voice, voice_instructions
 from caller_runtime.domain.configuration import RevisionCache, RevisionSnapshot
 from caller_runtime.domain.conversation import (
@@ -251,6 +252,10 @@ class ConversationRuntime:
         self.options, self.owner_id = options, owner_id
         self.recording = recording
         self._container_factory, self._credential_factory = container_factory, credential_factory
+        self._telemetry: Telemetry | None = None
+        utc_now = SteadyClock(
+            utc_now, monotonic, options.max_clock_skew_seconds, self._clock_refused
+        )
         self._workload_identity, self._utc_now, self._monotonic = (
             workload_identity,
             utc_now,
@@ -287,7 +292,6 @@ class ConversationRuntime:
         self.admission: TestAdmissionService | None = None
         self.observations: CleanupObservations | None = None
         self._sessions: dict[str, ConversationExecutor] = {}
-        self._telemetry: Telemetry | None = None
         self.history: TextHistoryRepository | None = None
         self.records: RecordWriter | None = None
         self._history_ok_at: float | None = None
@@ -307,6 +311,10 @@ class ConversationRuntime:
             utc_now=utc_now,
             monotonic=monotonic,
         )
+
+    def _clock_refused(self) -> None:
+        if self._telemetry is not None:
+            self._telemetry.diagnostic("test.clock.refused", code="clock_unavailable")
 
     @property
     def active_sessions(self) -> tuple[str, ...]:
