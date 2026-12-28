@@ -11,13 +11,17 @@
 Without the v2 console the setting has no effect, like `CALLER_NOTIFICATION_STORAGE`. With
 `CALLER_DRAFT_APPROVAL` or `CALLER_QUALITY_GATE` the console still refuses to start.
 
+Removing the setting also stops the recovery of audit records. The runbook says what to check before.
+
 Terraform: `app_environment.data_store.drafts_enabled`, optional, `false` by default. `true` sets the value above
 for the management app only. No resource or role depends on it.
 
 ## Requests
 
 The existing private requests below `/draft/v1` are served as in the test host, with the same fields, codes and
-limits. Without the setting they don't exist.
+limits. Without the setting they don't exist. The rule for requests from outside stays: changes to
+these paths are refused before they reach the app. Reads reach it and need the editor's session, the exact
+origin and HTTPS.
 
 | Who | May |
 | --- | --- |

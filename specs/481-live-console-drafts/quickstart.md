@@ -19,7 +19,7 @@ uv run --project code/tools --locked python code/tools/scripts/ci.py check
 
 | Expect | Proves |
 | --- | --- |
-| The existing draft tests pass with the memory partition and with `DraftPartition` | FR-004, FR-008, FR-009, SC-005, SC-006 |
+| The existing draft tests pass with the memory partition and with `DraftPartition`, except those of parts that only the test host has | FR-004, FR-008, FR-009, SC-005, SC-006 |
 | The real live composition is started again on the same container: a fresh partition, key and repository find the draft; a page from before stays valid; a waiting receipt is delivered | FR-005, FR-011, SC-002 |
 | A stop before the batch, after it and with a lost answer leaves a whole state for save, discard and publish | FR-005, FR-007, SC-002 |
 | A draft is there one second before 30 days from its last change and gone after them, also if the store still returns it; a change on day 29 renews it, opening doesn't | FR-006, SC-004 |
@@ -27,6 +27,8 @@ uv run --project code/tools --locked python code/tools/scripts/ci.py check
 | Missing marker, marker behind, a direct request and the default prompts: the next draft works, an open one gets the message | FR-015 |
 | All kinds of draft items beside revisions: history, restore, runtime, start and direct request never see them | FR-010 |
 | Without the setting: no draft item, no draft route, today's guard and fingerprint. Another value stops the start | FR-001, FR-002, SC-007 |
+| Quality marks the failures of a draft that are new compared with the live version | FR-004 |
+| A record that waits when the setting is removed is delivered when drafts are on again | FR-011 |
 | A tester uses Overview, Test Lab and Quality while drafts are on, and gets no draft | FR-009 |
 | An editor whose role is gone at the next sign-in gets no draft | FR-016 |
 | A slow and a failed overlap query leave out only the hint | FR-017 |

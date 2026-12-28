@@ -6,8 +6,8 @@ clarify: passed
 clarify_rounds: 1
 plan: done
 tasks: done
-analyze: pending
-analyze_passes: 0
+analyze: in-progress
+analyze_passes: 1
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -52,3 +52,17 @@ as a person's answer or approval.
 - 2026-12-28 — clarify scan of the corrected spec: no open or ambiguous point; answers Q1 to Q4 still apply
 - 2026-12-28 — plan created or updated
 - 2026-12-28 — tasks created or updated
+- 2026-12-28 — analysis started; no earlier approval exists
+- 2026-12-28 — analyze pass 1 at 911dc0a: 9 findings, no CRITICAL. I1, G1 and U3 MEDIUM; C1, U1, U2, U4, I2 and D1 LOW. The skill's heuristic rates a missing field citation (C1) HIGH; rated LOW here, because the constructor already requires the value and only a reference is missing. The approval question names this
+- 2026-12-28 — agent decision Q5 (I1, MEDIUM): SC-006 names the exception for tests of parts that only the test host has — they test memory that the container doesn't have
+- 2026-12-28 — agent decision Q6 (G1, MEDIUM): T004 checks that Quality marks a draft's new failures — FR-004 names this and nothing checked it
+- 2026-12-28 — agent decision Q7 (U3, MEDIUM): audit records that wait when the setting is removed are delivered when it returns, and the runbook asks to check first — a recovery without the setting would break FR-002
+- 2026-12-28 — agent decision Q8 (C1, LOW): T003 cites draft-command-v1.ttl — only the reference was missing
+- 2026-12-28 — agent decision Q9 (U1, LOW): more than 100 open drafts count as a failed read, and a history query asks for 1001 — same behavior as the scan limit today
+- 2026-12-28 — agent decision Q10 (U2, LOW): the marker is repaired at most three times, then the known conflict — no endless loop
+- 2026-12-28 — agent decision Q11 (U4, LOW): refusing a draft keeps the connection of a signed-in tester — testers share the pages
+- 2026-12-28 — agent decision Q12 (I2 and D1, LOW): corrected the sentences about requests from outside and about the derived key — the earlier wording was wrong or double
+- 2026-12-28 — clarify, plan and tasks reopened for the fixes of analyze pass 1; the design wasn't approved yet
+- 2026-12-28 — clarify scan of the spec after Q5: only the exception in SC-006 is new; no open or ambiguous point, answers Q1 to Q4 still apply
+- 2026-12-28 — plan updated and checked against the spec: Q7, Q9, Q10 and Q11 included, constitution check unchanged
+- 2026-12-28 — tasks updated: still five, same order; checks for Q6 to Q12 added

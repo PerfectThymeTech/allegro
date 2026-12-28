@@ -54,6 +54,7 @@ personal decisions of his.
 - Q3: May the direct update request and the default prompts command still change the live version while drafts are on? → A: Yes, both keep working as today (FR-015)
 - Q4: Is it enough that a removed editor role ends draft access when the current sign-in expires? → A: Yes, as everywhere in the real console (FR-016)
 - Given for the plan in the same comment: a slow or failed overlap check only leaves out the hint and never blocks saving (FR-017)
+- Q: Which existing draft tests can't run against the real console's way of storing drafts? → A: Only those of parts that the test host alone has: its index and limit in memory, its disposal and its separate builder (SC-006) (agent decision Q5)
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -178,7 +179,7 @@ An environment that doesn't switch drafts on notices nothing.
 - **SC-003**: In all tested conflicts exactly one writer succeeds, and the other keeps all unsaved edits.
 - **SC-004**: A draft is available until 30 days after its last change and in no case later.
 - **SC-005**: No tested attempt by another person changes, tests or publishes a draft.
-- **SC-006**: Every existing draft test passes against the real console's way of storing drafts as well as the test host's.
+- **SC-006**: Every existing draft test passes against the real console's way of storing drafts as well as the test host's. Only the tests of parts that the test host alone has are excepted.
 - **SC-007**: Without the setting, all existing checks pass unchanged, no draft item is written, and the reviewed fingerprint stays the same.
 
 ## Out of Scope

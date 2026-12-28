@@ -6,7 +6,7 @@
 
 The draft code is finished and stays. It gets a second partition that reads and writes the real container
 `configuration`, a small builder for the live composition, and one setting. The existing draft tests run
-against both partitions.
+against both partitions, except those of parts that only the test host has.
 
 Evidence: {"track": "high-risk", "reason": "intentChanged, interaction, interface, data, access, security, privacy, destructive", "required": ["spec", "ledger", "scope", "expected outcome", "visual decision", "acceptance scenarios", "plan", "rationale", "checks", "research", "data model", "quickstart", "flow", "layout", "reading order", "accessible use", "contract", "compatibility", "integrity", "transition", "impact", "rollout", "success and failure checks", "recovery", "diagram", "diagram index", "tasks", "current scope"]}
 
@@ -20,7 +20,7 @@ Rollout: only the management app and one optional Terraform value. Switching dra
 
 Success and failure checks: tests prove that without the setting no draft item is written and the fingerprint is the one of today, that a publish changes the live version and ends the draft in one transaction or changes neither, that of two writers one succeeds, that a stop at any point loses no draft and no audit record, and that nobody but the owner can change, test or publish a draft.
 
-Recovery: remove the setting, restore the reviewed fingerprint from before and restart. Saving then publishes at once as today, and stored drafts stay unused until they expire. Published versions stay valid, because they are ordinary revisions. An older console ignores the draft items. Nothing stored has to be changed or deleted.
+Recovery: remove the setting, restore the reviewed fingerprint from before and restart. Saving then publishes at once as today, and stored drafts stay unused until they expire. Published versions stay valid, because they are ordinary revisions. The recovery of audit records stops too: a record that still waits after an interruption is delivered when drafts are on again, if its retention hasn't ended by then. The runbook therefore says to remove the setting only when the log reports no waiting record. An older console ignores the draft items. Nothing stored has to be changed or deleted.
 
 ## Technical Context
 
@@ -57,8 +57,8 @@ today becomes an async method of both:
 | Question | In memory | On the container |
 | --- | --- | --- |
 | Which items do colleagues' drafts change? | scan with a limit | one query for owner, stamps and expiry, never content; at most 100 drafts and 1 second |
-| Which drafts are open? | scan with a limit | one query, at most 100 |
-| What happened to this draft? | scan, in the order of writing | one query by draft |
+| Which drafts are open? | scan with a limit | one query, at most 100; more counts as a failed read |
+| What happened to this draft? | scan, in the order of writing | one query by draft, newest first, one more than the 1000 that a page can ask for |
 | Which audit records are still to deliver? | index in memory | one query for receipts that aren't acknowledged |
 | Key for the versions of a view | random at each start | derived with HMAC from the console's signing key and a fixed label |
 
@@ -82,8 +82,8 @@ direct request and the default prompts. Only the draft builder gets a `GuardedCo
 - **A direct publish** doesn't know the marker. It changes the live pointer, so a draft publish that read
   before it is refused. An open draft keeps the ETag it started from, so its owner gets the known message.
 - **The marker** can be missing or behind: at the first start, after such a publish, or after a time without
-  the setting. The guarded reader then sets it to the live version with a conditional write and reads again.
-  The test host keeps its strict check.
+  the setting. The guarded reader then sets it to the live version with a conditional write and reads again, at most
+  three times, and then answers with the known conflict. The test host keeps its strict check.
 - **Two editors who save at the same instant** both renew the marker, and one of them can get the message for
   a conflict and saves again. The test host behaves the same.
 
@@ -112,7 +112,7 @@ doesn't change. It builds, from what the live composition already has:
 - `DraftRecovery`, started and stopped by `ManagedStartup` like the other tasks.
 - An event guard for pages. The guard of the test host refuses everyone but editors. In the real console
   testers use the same pages, so the live guard keeps the normal sign-in check and asks for the editor role
-  only for drafts.
+  only for drafts. Refusing a draft doesn't close the connection of someone who is signed in.
 
 With the setting the pages get this guard, and with it their existing draft mode. Without it nothing of this is
 built.
