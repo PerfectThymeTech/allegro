@@ -37,7 +37,7 @@ The choice of the target is part of the dialog, so both stories are built togeth
 
 ## Phase 3: Documentation and proof
 
-- [ ] T003 Describe the single run and how it differs from a Quality run in `docs/architecture.md`, the button and the dialog in `docs/management-frontend.md`, the owner rule and what is stored in `docs/security.md`, and the new tests in `docs/testing.md`. Merge `main`, and run all checks and the tests of [quickstart.md](quickstart.md) (FR-015, FR-018)
+- [X] T003 Describe the single run and how it differs from a Quality run in `docs/architecture.md`, the button and the dialog in `docs/management-frontend.md`, the owner rule and what is stored in `docs/security.md`, and the new tests in `docs/testing.md`. Merge `main`, and run all checks and the tests of [quickstart.md](quickstart.md) (FR-015, FR-018)
   - Search `code/infra` and `.github` for `CALLER_EVALUATION_STORAGE`, and compare with `main`. Expected: no environment sets it, and this change touches neither folder.
   - Check: the tests in [quickstart.md](quickstart.md) pass.
 
