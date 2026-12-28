@@ -43,12 +43,14 @@ export and one browser journey. The cases are the risks named in
    about to load other filters, or an id is searched, do nothing.
 2. Read pages of 100, one after the other, and check the role again after each. The runtime
    returns a continuation token only if another conversation matches. A token after 1,000
-   conversations therefore means too many: stop, and show the limit.
+   conversations therefore means too many: stop, and show the message of the limits.
 3. Look up the names in the revision that each conversation started with. Each revision is
-   read once per export. A revision or id that doesn't exist reads "Unknown agent" or
-   "Unknown community"; a failed read fails the export. The page's own lookup hides such
-   failures, so the export doesn't use it.
-4. Turn each page into lines at once, and put the first line in front at the end.
+   read once per export. Only ids that start with `revision-` are looked up: a test on a draft
+   names a frozen copy, for which the repository raises an error. Such an id, and a revision or
+   id that doesn't exist, reads "Unknown agent" or "Unknown community"; a failed read fails the
+   export. The page's own lookup hides such failures, so the export doesn't use it.
+4. Turn each page into lines at once. If all lines so far are larger than 10 MB, stop, and
+   show the message of the limits. Put the first line in front at the end.
 5. If the editor is still on the page, write the audit record. Then check once more that the
    role is there and the editor is still on the page, and send the file.
 
@@ -68,22 +70,21 @@ runtime and the legacy console don't change.
 | The file holds content or a caller | Only what `RecordClient` returned goes into the file. It refuses any field outside the fixed record of #118, which has no such field. A test sends such a field through the real client |
 | An export leaves no trace | The audit record is stored before the file is sent. If that fails, nothing downloads |
 | A partial file | The file is sent in one piece after the last read, never in parts |
-| Large exports use up memory or slow down others | At most 1,000 conversations, one export at a time per server, 60 seconds, one read at a time; the lines are built outside the event loop |
+| Large exports use up memory or slow down others | At most 1,000 conversations and 10 MB; reading and recording take at most 60 seconds, one export at a time per server and one read at a time; the lines are built outside the event loop |
 | Filters or ids reach the logs | The log event accepts only outcome, duration and count |
 | The file outlives the console's rules | The documentation says that access rules and retention no longer cover it |
 
 Cost: no new resource. An export makes at most ten record reads, one configuration read per
 starting revision and one audit write.
 
-Rollout: the button ships with the v2 shell. v2 is on in `int`, but conversation records are
-off in every environment, so the page lists nothing and the button stays disabled. An
-existing test proves the setting for every environment file, and nothing here changes one. If
-records are switched on before this merges, the deferral below no longer holds and the
-reviews are due before the merge.
+Rollout: the button ships with the v2 shell, which is on in `int`. While conversation records
+are off, the page lists nothing and the button stays disabled. A separate change switches
+records on in `int`, probably before this merges; nothing here changes an environment file.
+The review that had to come first is done, see below.
 
-Success and failure checks: an editor gets a whole file and one audit record. A tester, a
-failed page in the middle, a failed audit write, 1,001 matches and records that are off give
-no file.
+Success and failure checks: an editor gets a whole file and one audit record, also when a
+match tested a draft. A tester, a failed page in the middle, a failed audit write, 1,001
+matches, lines above 10 MB and records that are off give no file.
 
 Recovery: revert the change. Audit records already written stay valid and expire as usual.
 Downloaded files stay with the editors.
@@ -93,11 +94,11 @@ Evidence: {"track": "high-risk", "reason": "intentChanged, interaction, interfac
 ## Constitution Check
 
 Passes before and after design with **one exception**: the independent security and privacy
-reviews of the design are deferred under the disabled increment exception (X). An independent
-review agent does both before records are on in `int`, and another person before other people
-or real callers use an environment with records. Owner @marvinbuss, activation issue #287,
-details in the [ledger](gates.md). The approval must confirm it. Pull request reviews aren't
-deferred.
+reviews of the design were deferred under the disabled increment exception (X). An independent
+review agent has [done both](https://github.com/PerfectThymeTech/allegro/issues/287#issuecomment-8158947566)
+on the code at `60c3b5f`. The review by another person stays due before other people or real
+callers use an environment with records. Owner @marvinbuss, activation issue #287, details in
+the [ledger](gates.md). Pull request reviews aren't deferred.
 
 The server checks every read, and an export is recorded before it is handed over. Docs change
 with the code (III). Every log event is in the monitoring runbook (VII). Tests come first,

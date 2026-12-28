@@ -14,7 +14,8 @@ break. The name is `allegro-conversations-<export time>.jsonl`, with the time as
   `channel`, `outcome`, `community`, `revision`, `agent` or `tool` with the id and the name
   that the page showed.
 - `environment` is the name in the console's sidebar, or empty if none is configured.
-- `count` is the number of lines that follow, 1 to 1,000.
+- `count` is the number of lines that follow, 1 to 1,000. Together they take at most 10 MB
+  (10,000,000 bytes).
 - `mayBeIncomplete` is `true` if the runtime reported for any page that it can't rule out
   further matches.
 
@@ -29,7 +30,8 @@ one more:
 ```
 
 `names` holds every agent and community id that the line contains, with its name in the
-revision that the conversation started with, or "Unknown agent" or "Unknown community".
+revision that the conversation started with, or "Unknown agent" or "Unknown community". A test on
+a draft names a frozen copy (`test-copy-…`) in `revision`, so all its names are unknown.
 
 The file never holds what was said, tool arguments or results, or who called. The record has
 no field for them, and the reader refuses fields that it doesn't know.

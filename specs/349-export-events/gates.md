@@ -2,17 +2,17 @@
 feature: 349-export-events
 issue: 349
 awaiting: agent
-clarify: passed
+clarify: pending
 clarify_rounds: 1
-plan: done
-tasks: done
-analyze: passed
+plan: pending
+tasks: pending
+analyze: pending
 analyze_passes: 3
 accepted_risks: 0
-approval: approved
-approved_by: marvinbuss
-implement: done
-converge: in-progress
+approval: pending
+approved_by:
+implement: pending
+converge: pending
 converge_passes: 0
 converge_gap_passes: 0
 updated: 2026-12-28
@@ -82,3 +82,5 @@ as a person's answer or approval.
 - 2026-12-28 — converge pass 1, not completed: ci.py quick was too slow for this session and was stopped in its backend half, so its tests ran split over four processes. All management quick tests pass (4344) after one fix in 966809f: two tests in tests/unit/test_time_source.py failed because a new file that writes or exports a time must be listed there with its reason; the export is listed, its times are in UTC. Three of four backend parts pass (1018), the fourth had not finished; this feature changes no backend file
 - 2026-12-28 — on 966809f ci.py check passes (1504), as do the browser cases of the page (12) and the export, audit, log and audit privacy tests (146, with the frontend folder that quick creates). The header also matches the dark image of issue 133. Open: a complete quick run, then the comparison and its record. Foundation CI was cancelled on 60c3b5f and on the two heads before it, so it proves nothing yet
 - 2026-12-28 — paused in converge after pass 0: session time budget
+- 2026-12-28 — resumed: comment 8158946426 with three points of an independent review (https://github.com/PerfectThymeTech/allegro/pull/496#issuecomment-8158946426). Main has nothing new
+- 2026-12-28 — scope reassessed: issue #349 is unchanged, but the comment changes the approved design at 232b43a: FR-003 gets a limit of 10 MB and one message for both limits, FR-004 says as the runtime returns it, a conversation that tested a draft gets unknown names without a lookup, and the first deferred review is done. No new impact; all approved evidence stays required. The spec change reopens every gate; T001 to T003 stay ticked because their code is on this branch, T004 is new

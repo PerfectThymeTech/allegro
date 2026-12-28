@@ -62,3 +62,19 @@ and no failure or missing role gives a file.
   Check: `uv run --no-sync python -m pytest -q tests/browser/test_conversations.py`, `ci.py
   quick` and `ci.py check` pass; the new cases fail before the change. The header matches the
   images of #133.
+
+## Phase 3: US1 — Points of the independent review (P1)
+
+Independent test: a match that tested a draft doesn't fail an export, and no file is larger
+than its limit.
+
+- [ ] T004 [US1] In `management_app/state/conversation_export.py`, look up names only for ids
+  that start with `revision-`, and stop with the message of FR-003 as soon as the lines are
+  larger than 10 MB. Add one test for each to `tests/unit/test_conversation_export.py`, and
+  the new message to `tests/browser/test_conversations.py`. Correct `docs/security.md`,
+  `docs/management-frontend.md` and `docs/runbooks/monitoring.md`: what the file holds beyond
+  the page, the sizes, what the limits cover, "as the runtime returns it", how long the audit
+  record stays, and that paging through the list writes none.
+  Check: `uv run --no-sync python -m pytest -q tests/unit/test_conversation_export.py
+  tests/unit/test_conversations_state.py tests/browser/test_conversations.py` and `ci.py
+  check` pass; the two new tests fail before the change.

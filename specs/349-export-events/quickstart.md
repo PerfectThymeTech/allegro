@@ -12,7 +12,7 @@ uv run --no-sync python -m pytest -q tests/browser/test_conversations.py
 ```
 
 - File: 1,000 matches give 1,001 lines of valid JSON, each conversation once. 1,001 matches
-  give no file and the limit text.
+  give no file and the text of the limits, as do lines above 10 MB.
 - Safety: a failed page in the middle and a failed audit write give no file, "Export failed"
   and **Retry**. Each file has exactly one audit record with the same time and count.
 - Access: a tester sees no button, and a direct request reads nothing.

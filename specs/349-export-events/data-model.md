@@ -23,7 +23,7 @@ An `AuditRecord` in the existing audit store with its existing retention.
 Integrity: both new fields are required for `conversations.export` and refused for every
 other action. The record accepts no other field, so ids, names and content can't enter it. It
 is written once, before the file is sent. An export that ends earlier, because of too many
-matches, a failed read or a refusal, writes none. If the editor loses the role or leaves the
+or too large matches, a failed read or a refusal, writes none. If the editor loses the role or leaves the
 page right after the record was stored, or the storing takes too long, a record can exist
 without a file.
 
@@ -41,5 +41,5 @@ The log event `conversations.export`.
 | `duration_ms` | From the click to the end, including the wait |
 | `count` | Conversations in the file. Only if a file was sent |
 
-Too many matches, none, and an editor who left the page count as `success` without a count.
+Too many or too large matches, none, and an editor who left the page count as `success` without a count.
 Refused requests write no event.

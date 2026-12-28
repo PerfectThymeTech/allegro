@@ -15,7 +15,7 @@ their own tool.
 ```sdd-scope
 {
   "repair": false,
-  "expected": "Editors download up to 1,000 conversations that match the filters of the Conversations page as one JSON Lines file of events, times and names.",
+  "expected": "Editors download up to 1,000 conversations, at most 10 MB, that match the filters of the Conversations page as one JSON Lines file of events, times and names.",
   "source": null,
   "impact": {
     "internalOnly": {"value": "no", "fact": "Editors get a new button on the Conversations page of the v2 shell"},
@@ -41,17 +41,24 @@ Acceptance scenarios: US1 1-7, US2 1-3 and US3 1-3 below are new cases.
 
 [Round 1 answers](https://github.com/PerfectThymeTech/allegro/pull/496#issuecomment-8156700242), posted from @marvinbuss's account.
 Copilot decided them under his [standing instruction](https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685);
-they aren't his personal decisions.
+they aren't his personal decisions. The entries that name the review come from
+[a later comment](https://github.com/PerfectThymeTech/allegro/pull/496#issuecomment-8158946426) from the
+same account, posted after an independent review of the code.
 
 - Q: May an editor export while a complete conversation id is in the search field? → A: No,
   the button is disabled while an id is searched (Q1 A).
 - Q: What happens when the page can't be sure that the filters found every matching
   conversation? → A: Export, and say in the message and in the file's first line that
   conversations may be missing (Q2 A).
-- Q: Can the independent security and privacy reviews wait? → A: Yes, in two steps. An
-  independent review agent that had no part in the design reviews both before records are on
-  in `int`. Another person does so before other people or real callers use an environment
-  with records. Both are recorded in #287 (Q3, own answer).
+- Q: Can the independent security and privacy reviews wait? → A: Yes, in two steps (Q3, own
+  answer). The first is done: an independent review agent that had no part in the design or
+  the code [reviewed both](https://github.com/PerfectThymeTech/allegro/issues/287#issuecomment-8158947566).
+  The review by another person stays due before other people or real callers use an
+  environment with records. #287 records both.
+- Q: How large may a file be? → A: At most 10 MB. A larger export stops with the message of
+  the limit of 1,000 conversations, reworded so that it is right for both (review).
+- Q: What does the file say for a conversation that tested a draft? → A: It names a frozen
+  copy instead of a revision, so its agents and communities read as unknown (review).
 - Q: Which environment name does the file hold? → A: The one in the page's sidebar, for
   example "Integration" (agent decision Q4).
 - Q: How does the file hold the names? → A: Each conversation keeps its stored fields and
@@ -79,16 +86,17 @@ and compare the file with it. Try no, 1, 1,000 and 1,001 matches.
 
 **Acceptance Scenarios**:
 
-1. **Given** an editor and 1 to 1,000 matching conversations, **When** they select
-   **Export events**, **Then** the browser downloads a JSON Lines file and a message
+1. **Given** an editor and 1 to 1,000 matching conversations of at most 10 MB, **When** they
+   select **Export events**, **Then** the browser downloads a JSON Lines file and a message
    says "Export ready: 128 conversations", with the actual count.
 2. **Given** the file, **Then** its first line holds the export time, the
    environment, the filters and the count, and each further line is one conversation
-   as it is stored, with the names of its agents and communities.
+   as the runtime returns it, with the names of its agents and communities.
 3. **Given** the file, **Then** it never holds what was said, tool arguments or
    results, or who called.
-4. **Given** more than 1,000 conversations match, **Then** nothing downloads and the
-   message says "Exports hold at most 1,000 conversations. Narrow the filters."
+4. **Given** more than 1,000 conversations match or their lines take more than 10 MB,
+   **Then** nothing downloads and the message says "Too much for one export. Narrow the
+   filters."
 5. **Given** no conversation matches, **Then** the button is disabled.
 6. **Given** a complete conversation id is searched, **Then** the button is disabled, also
    when the page lists that conversation.
@@ -144,6 +152,8 @@ directly. Remove an editor's role during an export.
   the other way round.
 - A name that can't be found reads "Unknown agent" or "Unknown community". Failing to
   read the names at all fails the export.
+- A conversation that tested a draft has no revision whose names could be read. It is
+  exported with "Unknown agent" and "Unknown community", and doesn't fail the export.
 
 ## Requirements *(mandatory)*
 
@@ -154,13 +164,13 @@ directly. Remove an editor's role during an export.
 - **FR-002**: An export MUST hold every conversation that matches the page's filters and
   period, once each, newest first. The button MUST be disabled while the page lists none and
   while a complete conversation id is searched.
-- **FR-003**: An export MUST hold at most 1,000 conversations. If more match, nothing may
-  download and the page MUST say "Exports hold at most 1,000 conversations. Narrow the
-  filters."
+- **FR-003**: An export MUST hold at most 1,000 conversations, and their lines together at
+  most 10 MB (10,000,000 bytes). If more match or the lines are larger, reading MUST stop,
+  nothing may download and the page MUST say "Too much for one export. Narrow the filters."
 - **FR-004**: The file MUST be JSON Lines. Its first line MUST hold the export time, the
   name of the environment, the filters with their chosen values, the count and whether
-  conversations may be missing. Each further line MUST hold one conversation as it is
-  stored, with the names of its agents and communities.
+  conversations may be missing. Each further line MUST hold one conversation as the runtime
+  returns it, with the names of its agents and communities.
 - **FR-005**: The file MUST NOT hold what was said, tool arguments or results, or who
   called.
 - **FR-006**: The browser MUST get the file only when it is complete. Any failure MUST
@@ -189,7 +199,7 @@ directly. Remove an editor's role during an export.
 
 - **SC-001**: An editor gets last week's tool timeouts as a file with at most three
   choices and one click.
-- **SC-002**: For a known set of up to 1,000 conversations, the file holds each matching
+- **SC-002**: For a known set within the limits of FR-003, the file holds each matching
   one exactly once and no other, and every line can be read as JSON.
 - **SC-003**: No failure, at any point of an export, leaves a partial or unrecorded file.
 - **SC-004**: No export contains content of a conversation or who called, and nobody
@@ -205,8 +215,7 @@ directly. Remove an editor's role during an export.
   has for that.
 - What happens to a downloaded file is the editor's responsibility. The documentation
   says that the console's access rules and retention no longer apply to it.
-- Conversation records are switched off in every environment, so nothing can be exported
-  yet. This feature switches nothing on. #488 prepares records in `int`; the reviews of Q3
-  are due as answered there.
+- Conversation records are off in every environment today. A separate change switches them
+  on in `int`, probably before this merges. This feature switches nothing on.
 - Out of scope: CSV, scheduled exports, sending the file anywhere, exporting single
   conversations, and any change to the runtime.
