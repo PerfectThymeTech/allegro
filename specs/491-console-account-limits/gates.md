@@ -5,14 +5,14 @@ awaiting: agent
 clarify: passed
 clarify_rounds: 1
 plan: done
-tasks: done
-analyze: passed
+tasks: pending
+analyze: pending
 analyze_passes: 2
 accepted_risks: 0
-approval: approved
-approved_by: marvinbuss
-implement: done
-converge: converged
+approval: pending
+approved_by:
+implement: pending
+converge: pending
 converge_passes: 1
 converge_gap_passes: 0
 updated: 2026-12-28
@@ -69,3 +69,6 @@ as a person's answer or approval.
 - 2026-12-28 — converged after 1 pass(es); tests green
 - 2026-12-28 — review round after convergence, three points as the maintainer asked in comment 8158386561. First, DraftEventGuard forgets closed pages before it notes the known ones, so a refused page whose time is over no longer keeps its place. The extended test failed before the fix and passes now. Second, the runbook waits until a query shows no run without an end, and says what to do when the judge is the only one of a simulated caller. Third, a list of ID and _etag of all other documents replaces the count. By this instruction the runbook differs from the plan in two places: the list instead of the number, and read access to evaluation-records for the query of open runs. The queries were compared with the code and not run against a real Cosmos DB. All 96 tests of test_drafts.py and ci.py check pass. The scope is unchanged, no gate reopens
 - 2026-12-28 — CI repair after convergence, as the maintainer asked in comment 8159523077. Both browser jobs of run 52348403773 failed in test_studio.py and test_studio_inspector.py, because the browser host signs the same person in for every test and the new limit then ended the first sign-in, which the whole file uses. The test host now raises the limit when it starts, and only in its own process, because other tests import the same module. The product and its limit tests are unchanged. main is merged with 482 without a conflict, so the 30 days in the runbook are now true. Both studio files (81 passed) and test_test_lab.py (95 passed) pass completely, the limit tests pass in one process with the tests that import the test app (445 passed), and ci.py check passes. The scope is unchanged against issue 491, the approval and 03a8f76, no gate reopens
+- 2026-12-28 — decision in https://github.com/PerfectThymeTech/allegro/pull/493#issuecomment-8160019021: the person who deletes gets read access to evaluation-records, only for the query for open runs and with an end date, because without it nobody could check that no run needs the item. Each use still needs its own approval. Decided by Copilot under the standing instruction (https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685), posted from the account of marvinbuss, not a personal decision of his
+- 2026-12-28 — scope compared with issue 491, spec.md, the approval at 03a8f76 and the full diff to main at 46f3699, which is merged: spec, tasks and code are unchanged, but the access in the plan grows. The plan now names this access. Its steps 3 and 5 follow the runbook as the maintainer decided in 8160019021 and 8158386561: scoring has finished too, and a list of ID and _etag replaces the number. A plan change that touches access needs a new approval, so tasks and the later gates are reopened
+- 2026-12-28 — walk on paper through the changed step of the runbook, with a made-up dataset and a run with judges that has ended and has no judgedAt yet. The query before returned nothing for it, so the deletion could start while the worker still read the dataset. The new one returns it until the worker sets judgedAt, and then nothing. A cancelled run with an item that still runs is returned until it has ended and is scored, a try until it has ended, and a run without judges and callers only until it has ended, because nothing scores it. The conditions are the ones of UNJUDGED in adapters/evaluation_run_store.py, and services/judging.py sets judgedAt for every ended run, also a cancelled one. Not run against a real Cosmos DB

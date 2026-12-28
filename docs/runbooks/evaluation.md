@@ -219,8 +219,8 @@ the console and stored runs expect each of them. There is no way back except fro
    end date, and only these two roles. Never use the identity of the console.
    - `Cosmos DB Built-in Data Contributor` with the scope `/dbs/<database>/colls/evaluation-control`, for
      the deletion.
-   - `Cosmos DB Built-in Data Reader` with the scope `/dbs/<database>/colls/evaluation-records`, for the
-     query for open runs.
+   - `Cosmos DB Built-in Data Reader` with the scope `/dbs/<database>/colls/evaluation-records`, only
+     for the query for open runs.
 
    Data Explorer also needs read access to the Cosmos DB account.
 2. Open the account in the Azure portal from a host that reaches the private endpoint: Data Explorer →
@@ -252,12 +252,15 @@ the console and stored runs expect each of them. There is no way back except fro
 ### Delete it
 
 1. Wait until all runs have ended, or cancel them in the console. A cancelled run can still have a
-   conversation that goes on, and the console doesn't show everybody's runs. So go on only when this query
-   on the container `evaluation-records` returns nothing:
+   conversation that goes on, and the console doesn't show everybody's runs. An ended run counts as open
+   until it is scored, because scoring still reads the dataset, the caller and the judge. So go on only when
+   this query on the container `evaluation-records` returns nothing:
 
    ```sql
    SELECT c.id, c.state FROM c
-   WHERE c.recordType IN ('evaluation-run-v1', 'evaluation-try-v1') AND IS_NULL(c.endedAt)
+   WHERE (c.recordType IN ('evaluation-run-v1', 'evaluation-try-v1') AND IS_NULL(c.endedAt))
+   OR (c.recordType = 'evaluation-run-v1' AND (IS_DEFINED(c.judges) OR IS_DEFINED(c.callers))
+   AND NOT IS_DEFINED(c.judgedAt))
    ```
 
 2. Only for a judge: remove it in the console from each simulated caller in this result. Otherwise these

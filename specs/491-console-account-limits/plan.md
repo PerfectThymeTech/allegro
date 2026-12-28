@@ -93,16 +93,19 @@ instead. `LiveDraftGuard`, which #483 adds, uses the same `connect` and needs no
 
 A section "Remove a dataset, judge or simulated caller" in `docs/runbooks/evaluation.md`, next to "Audio clips":
 
-1. **Access**: approval, a named person, and temporary data access of their own to the container
-   `evaluation-control` only, from a host that reaches the private endpoint. It ends with the work.
+1. **Access**: approval for each use, a named person, and temporary data access of their own, from a host that
+   reaches the private endpoint: write access to the container `evaluation-control`, and read access to
+   `evaluation-records` only for the query that shows whether a run is open or still to be scored. Without it
+   nobody could check that no run needs the item. Both have an end date and end with the work.
 2. **Find**: a query by name over the stored versions, because older versions can have another name, and archived
    items aren't in the lists of the console. It gives the ID of the item. A second query by this ID returns the
    item and all its versions. Its result is written down as the list to delete.
-3. **First**: runs with the item have ended or are cancelled. A judge is first removed from the simulated
-   callers that use it.
+3. **First**: no run is open or still to be scored, because both still read the item. A judge is first removed
+   from the simulated callers that use it.
 4. **Delete**: the item document, then each version of the list. In this order the console never shows an item
    that has lost a version. If the work stops halfway, the query by ID still finds the rest.
-5. **Check**: the query by ID returns nothing, the number of the other items is as before, and the pages work.
+5. **Check**: the query by ID returns nothing, the list of ID and `_etag` of all other documents is as before the
+   deletion, and the pages work.
 6. **What stays**: the table of the data model.
 
 `docs/security.md` describes the limits (FR-011).
@@ -118,6 +121,7 @@ A section "Remove a dataset, judge or simulated caller" in `docs/runbooks/evalua
 | An account signs in again and again | It only ends its own sign-ins. Other accounts are never touched |
 | Building the MSAL application again fails | The sign-in fails as for any problem with the sign-in service, and the person can start again |
 | The wrong item is deleted | The query by ID comes first and its result is the list. The backup can restore |
+| The person who deletes reads other runs and conversations | The role covers all of `evaluation-records` and can't be limited to one query. So each use needs an approval, and the access is personal and has an end date |
 | A run still uses the item | Runs end first. A run that starts in between fails and says so; it changes nothing |
 | 10,000 sign-ins and 5,000 pages fill the memory | They need about 16 MB and 2 MB of 1 GiB |
 
