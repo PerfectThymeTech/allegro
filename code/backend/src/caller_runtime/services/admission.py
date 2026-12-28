@@ -56,6 +56,10 @@ OperationResult = TypeVar("OperationResult")
 MEDIA_RECHECK_SECONDS = 0.5
 # The watcher rechecks once per second; one check (read plus workload identity) shares this.
 WATCH_CHECK_SECONDS = 0.9
+# All calls write one record, and a write that loses to another one is tried again. A call that
+# ends writes twice, so with five calls the others can win eight times first: nine tries are
+# needed, and one is spare. The deadline of each operation still limits the time.
+AUTHORITY_ATTEMPTS = 10
 
 
 class AdmissionError(RuntimeError):
@@ -324,7 +328,7 @@ class TestAdmissionService:
         deadline = self._deadline(boundary)
         desired_id = "test-" + uuid4().hex
         try:
-            for _attempt in range(4):
+            for _attempt in range(AUTHORITY_ATTEMPTS):
                 current = await self.repository.read(deadline=deadline)
                 authority, now = self._candidate(current)
                 self._permit_current(permit, now)
@@ -445,7 +449,7 @@ class TestAdmissionService:
         transform: Callable[[TestSlot, datetime], TestSlot],
     ) -> TestSlot:
         try:
-            for _attempt in range(4):
+            for _attempt in range(AUTHORITY_ATTEMPTS):
                 current = await self.repository.read(deadline=deadline)
                 authority = current.authority
                 slot = self._owned_authority(authority, session_id, self.owner_id, epoch)
@@ -942,7 +946,7 @@ class TestAdmissionService:
             local_fence.set()
             self._ended_now(session_id)
         try:
-            for _attempt in range(4):
+            for _attempt in range(AUTHORITY_ATTEMPTS):
                 current = await self.repository.read(deadline=deadline)
                 slot = current.slot(session_id)
                 if slot is None or slot.owner_epoch != owner_epoch:
@@ -991,7 +995,7 @@ class TestAdmissionService:
             raise AdmissionError("capacity_unavailable")
         try:
             async with lock:
-                for _attempt in range(4):
+                for _attempt in range(AUTHORITY_ATTEMPTS):
                     current = await self.repository.read(deadline=deadline)
                     candidate, now = self._candidate(current)
                     slot = next(
@@ -1162,7 +1166,7 @@ class TestAdmissionService:
         """Write this owner's heartbeat; False when it holds no slot and has no entry to clear."""
         deadline = self._deadline()
         try:
-            for _attempt in range(4):
+            for _attempt in range(AUTHORITY_ATTEMPTS):
                 current = await self.repository.read(deadline=deadline)
                 if self.owner_id not in current.known_owner_ids:
                     return False

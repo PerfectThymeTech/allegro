@@ -16,7 +16,13 @@ from contextlib import ExitStack
 
 import pytest
 
-from tests.contract.test_voice_endpoint import WORKLOAD, authority_slots, wait_for
+from tests.contract.test_voice_endpoint import (
+    WORKLOAD,
+    authority_slots,
+    finish_greeting,
+    hold_greeting,
+    wait_for,
+)
 from tests.contract.test_voice_endpoint import admission_case as admission_case
 from tests.contract.test_voice_endpoint import authority_store as authority_store
 from tests.contract.test_voice_endpoint import endpoint as endpoint
@@ -162,14 +168,14 @@ def test_slow_welcome_agent_cancels_every_voice_greeting_and_keeps_sessions_list
     from caller_runtime.api import voice
 
     monkeypatch.setattr(voice, "VOICE_GREETING_SECONDS", 0.3)
-    endpoint.controls["greeting"], endpoint.controls["greeting_block"] = "Too late", True
+    hold_greeting(endpoint, "Too late")
     with ExitStack() as stack:
         sessions = open_voice_sessions(endpoint, stack)
         wait_for(lambda: len(greeting_events(endpoint, "voice")) == SLOTS, timeout=6)
         events = greeting_events(endpoint, "voice")
         assert all((e["outcome"], e["reason_code"]) == ("failure", "deadline") for e in events)
-        release_model(endpoint)
-        time.sleep(0.2)
+        for _socket, ready in sessions:
+            finish_greeting(endpoint, ready)
         # Nothing is spoken late, and Live silence never blocks the session.
         assert not any(general_commentary(provider) for provider in endpoint.provider_sockets)
         for socket, ready in sessions:
