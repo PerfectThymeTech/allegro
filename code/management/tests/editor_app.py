@@ -81,8 +81,9 @@ from management_app.services.judging import Choice
 from management_app.services.notifications import Notifications
 from management_app.services.overview_kpis import OverviewKpis
 from management_app.services.overview_traffic import OverviewTraffic
-from management_app.services.quality_runs import Parts, QualityOverview, Target
+from management_app.services.quality_runs import Parts, QualityOverview
 from management_app.services.run_summary import summarize
+from management_app.services.run_target import Target
 from management_app.services.test_revisions import NamedRevisions, RevisionChoices
 from management_app.services.turn_judging import OwnSessions, TurnJudging
 from management_app.settings import Display, Settings

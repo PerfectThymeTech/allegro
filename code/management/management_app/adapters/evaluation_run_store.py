@@ -31,6 +31,7 @@ from management_app.models.evaluation_runs import (
     OPEN_RUNS,
     Answer,
     CallerTry,
+    DatasetRef,
     Message,
     Run,
     RunInfo,
@@ -61,14 +62,17 @@ UNJUDGED: Final = (
     "AND (IS_DEFINED(c.judges) OR IS_DEFINED(c.callers)) AND NOT IS_DEFINED(c.judgedAt) "
     "ORDER BY c.number"
 )
+# Older Quality runs have `quality` and no purpose.
+_IS_QUALITY = "(IS_DEFINED(c.quality) OR c.purpose = 'quality')"
 # At most one run with callers is open, so the newest one that ended is always among these.
 CALLER_RUNS: Final = (
     "SELECT TOP 2 VALUE c.number FROM c WHERE c.recordType = 'evaluation-run-v1' "
-    "AND IS_DEFINED(c.callers) AND NOT IS_DEFINED(c.quality) ORDER BY c.number DESC"
+    "AND IS_DEFINED(c.callers) AND NOT IS_DEFINED(c.quality) AND NOT IS_DEFINED(c.purpose) "
+    "ORDER BY c.number DESC"
 )
 _QUALITY_RUN = (
     "SELECT TOP 1 VALUE c.number FROM c WHERE c.recordType = 'evaluation-run-v1' "
-    "AND IS_DEFINED(c.quality) "
+    f"AND {_IS_QUALITY} "
 )
 DRAFT_RUN: Final = (
     f"{_QUALITY_RUN}AND IS_DEFINED(c.draft) AND c.startedBy = @reader ORDER BY c.number DESC"
@@ -83,9 +87,19 @@ DATASET_RUN: Final = (
 # Only one of these is open at a time.
 OPEN_LONG_RUNS: Final = (
     "SELECT VALUE c.number FROM c WHERE c.recordType = 'evaluation-run-v1' "
-    "AND IS_NULL(c.endedAt) AND (IS_DEFINED(c.callers) OR IS_DEFINED(c.quality)) "
+    f"AND IS_NULL(c.endedAt) AND (IS_DEFINED(c.callers) OR {_IS_QUALITY}) "
     "ORDER BY c.number"
 )
+_SINGLE_RUN = (
+    "SELECT TOP 1 VALUE c.number FROM c WHERE c.recordType = 'evaluation-run-v1' "
+    "AND c.purpose = 'single' AND c.startedBy = @starter "
+)
+# CASE is a word of the query language, so the field needs the brackets.
+SINGLE_RUN: Final = (
+    f"{_SINGLE_RUN}AND c.items[0].datasetId = @dataset AND c.items[0].datasetVersion = @version "
+    'AND c.items[0]["case"] = @case ORDER BY c.number DESC'
+)
+OPEN_SINGLE_RUN: Final = f"{_SINGLE_RUN}AND IS_NULL(c.endedAt) ORDER BY c.number DESC"
 ANSWERS: Final = "SELECT * FROM c WHERE c.recordType = 'evaluation-answer-v1' AND c.item = @item"
 # A try whose conversation never opened isn't the last one, so the one before stays.
 LAST_TRY: Final = (
@@ -232,15 +246,20 @@ class EvaluationRunStore:
 
         return await self._guarded(write)
 
-    async def start(self, build: Callable[[int], Run], *, long: bool = False) -> Run:
+    async def start(
+        self, build: Callable[[int], Run], *, long: bool = False, single: str | None = None
+    ) -> Run:
         """Store the run that `build` returns for the next number, unless too many are open.
 
-        Only one open run can be `long`: a Quality run or one with simulated callers.
+        Only one open run can be `long`: a Quality run or one with simulated callers. `single`
+        is the person who starts a single run, because each can have only one that is open.
         """
 
         async def check() -> None:
             if long and await self.open_long_run() is not None:
                 raise EvaluationRefused("conflict")
+            if single is not None and await self.open_single_run(single) is not None:
+                raise EvaluationRefused("conflict", (("run", "open"),))
             if len(await self.open_runs()) >= OPEN_RUNS:
                 raise EvaluationRefused("limit_reached")
 
@@ -333,7 +352,18 @@ class EvaluationRunStore:
         found = await self._stored_runs(DATASET_RUN, dataset=dataset, reader=reader)
         return next(iter(found), None)
 
-    async def _stored_runs(self, query: str, **parameters: str) -> list[Run]:
+    async def single_run(self, starter: str, dataset: DatasetRef, case: int) -> Run | None:
+        """The newest single run that this person started for this case."""
+        found = await self._stored_runs(
+            SINGLE_RUN, starter=starter, dataset=dataset.id, version=dataset.version, case=case
+        )
+        return next(iter(found), None)
+
+    async def open_single_run(self, starter: str) -> int | None:
+        """The number of the single run of this person that hasn't ended."""
+        return next(iter(await self._numbers(OPEN_SINGLE_RUN, starter=starter)), None)
+
+    async def _stored_runs(self, query: str, **parameters: str | int) -> list[Run]:
         found = [await self.run(number) for number in await self._numbers(query, **parameters)]
         return [run for run, _ in filter(None, found)]
 
@@ -387,9 +417,9 @@ class EvaluationRunStore:
         """The numbers of the runs with judges that miss results, oldest first."""
         return await self._numbers(UNJUDGED)
 
-    async def _numbers(self, query: str, **parameters: str) -> list[int]:
+    async def _numbers(self, query: str, **parameters: str | int) -> list[int]:
         async def read() -> list[int]:
-            rows = self._query(query, **parameters)
+            rows = self._query(query, BUCKET, **parameters)
             return [_NUMBER.validate_python(row) async for row in rows]
 
         return await self._guarded(read)

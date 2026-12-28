@@ -23,7 +23,7 @@ _DRAFT: Final = RevisionChoice(kind="draft")
 
 @dataclass(frozen=True, slots=True)
 class Target:
-    """What a run would test: the person's own draft, or else the live version."""
+    """What a run would test: the person's own draft or the live version."""
 
     kind: Literal["draft", "live"]
     id: str
@@ -63,15 +63,20 @@ class RunTargets:
         self._runs, self._choices, self._session = runs, choices, session
 
     async def chosen(self, actor: Actor) -> tuple[Target, DraftView | None]:
-        """The target and, for a draft, the exact snapshot that it identifies."""
+        """The own draft with the exact snapshot that it identifies, or else the live version."""
+        return await self.own(actor) or (await self.live(), None)
+
+    async def own(self, actor: Actor) -> tuple[Target, DraftView] | None:
         found = await _answered(self._choices.draft(self._session)) if actor.editor else None
-        if found is not None:
-            view, fingerprint = found
-            number = view.live[0]["revisionNumber"] + 1
-            target = Target("draft", view.draft_id or "", number, fingerprint)
-            return target, view
+        if found is None:
+            return None
+        view, fingerprint = found
+        number = view.live[0]["revisionNumber"] + 1
+        return Target("draft", view.draft_id or "", number, fingerprint), view
+
+    async def live(self) -> Target:
         live = await self._runs.live_revision()
-        return Target("live", live.id, live.number), None
+        return Target("live", live.id, live.number)
 
     async def start(
         self,

@@ -173,7 +173,7 @@ class QualityRuns:
             [(ref.id, ref.version) for ref in parts.datasets],
             conversations=1 if parts.callers else None,
             total=parts.estimate.conversations,
-            quality=True,
+            purpose="quality",
             revision=revision,
             draft=draft,
         )

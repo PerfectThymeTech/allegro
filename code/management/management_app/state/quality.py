@@ -12,8 +12,9 @@ from management_app.models.evaluation_runs import COPY_ID, RUN_ITEMS
 from management_app.reflex_security import DraftEventGuard
 from management_app.services.evaluation import Actor
 from management_app.services.quality_result import QualityResult
-from management_app.services.quality_runs import QualityOverview, QualityRuns, Target
+from management_app.services.quality_runs import QualityOverview, QualityRuns
 from management_app.services.run_summary import RunSummary
+from management_app.services.run_target import Target
 from management_app.state import evaluation_page
 from management_app.state.run_view import (
     FAILED_START,
