@@ -12,7 +12,7 @@ Read on `main` at `a31f5e0`.
 | The owner's marker lives as long as the draft, plus 900 seconds | It is part of the version of a view. If it ends first, an open page gets a false conflict | Leaving it out of the version, which would let an old empty page bring a draft back |
 | The key comes from the signing key of the console, with HMAC and its own label | A restart changes nothing, and there is no new secret. The derived key can't be used to sign permits | A new secret; a random key in the container |
 | No limit for waiting receipts in the live console | They are stored and expire. A limit would stop every editor while the audit store is slow | The limit of 24 of the test host |
-| A live event guard that asks for the editor role only for drafts | Testers use Overview, Test Lab and Quality in the real console | The guard of the test host, which disconnects them |
+| A live event guard that asks for the editor role only for drafts | Testers use Overview and Quality in the real console; Test Lab needs the editor role as well | The guard of the test host, which disconnects them |
 | `data_store.drafts_enabled` beside `notifications_enabled` | Same form, same place. It sets one app setting and no resource | A free text value |
 
 ## Findings

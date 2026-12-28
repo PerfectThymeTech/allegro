@@ -29,7 +29,7 @@ uv run --project code/tools --locked python code/tools/scripts/ci.py check
 | Without the setting: no draft item, no draft route, today's guard and fingerprint. Another value stops the start | FR-001, FR-002, SC-007 |
 | Quality marks the failures of a draft that are new compared with the live version | FR-004 |
 | A record that waits when the setting is removed is delivered when drafts are on again | FR-011 |
-| A tester uses Overview, Test Lab and Quality while drafts are on, and gets no draft | FR-009 |
+| A tester keeps Overview and Quality while drafts are on, and gets no draft. Test Lab needs the editor role as well, with and without drafts | FR-009 |
 | An editor whose role is gone at the next sign-in gets no draft | FR-016 |
 | A slow and a failed overlap query leave out only the hint | FR-017 |
 | Publishing a draft sends the notification, and neither the version, the receipt nor the audit record holds the author's name | FR-012 |
