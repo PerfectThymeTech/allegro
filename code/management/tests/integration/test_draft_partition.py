@@ -146,6 +146,25 @@ def test_the_101st_open_draft_makes_the_list_unavailable_but_no_save(host):
 
 
 @CONTAINER
+def test_expired_items_do_not_use_the_open_draft_or_overlap_limit(host):
+    client, access, ada, ben = host
+    env = access.authority
+    save(client, ben, graph=edited(client, ben, prompt=PROMPT))
+    copies_of(
+        env.container,
+        "draft-v1-",
+        101,
+        owner=lambda number, _: f"{number:064x}",
+        draftId=lambda number, _: f"{number:032x}",
+        expires=lambda *_: env.now.isoformat(),
+    )
+    save(client, ada, graph=edited(client, ada, prompt=PROMPT + " too"))
+    assert len(drafts(client, ada)) == 2
+    review = client.get(PATH + "/review", headers=ada).json()
+    assert review["overlaps"] and not review["overlapUnavailable"]
+
+
+@CONTAINER
 def test_a_history_beyond_its_limit_still_shows_how_the_draft_ended(host, monkeypatch):
     client, access, ada, _ = host
     monkeypatch.setattr(draft_partition, "RECEIPTS", 3)

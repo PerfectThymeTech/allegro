@@ -440,6 +440,7 @@ class CosmosStandIn:
                 if row.get("kind") == "draft-v1"
                 and row["namespace"] == values["group"]
                 and row["owner"] != values.get("own")
+                and row["expires"] > values["now"]
             ]
             if query == draft_partition.OVERLAPS_QUERY:
                 fields = ("kind", "namespace", "owner", "stamps", "expires")

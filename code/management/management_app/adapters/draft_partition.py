@@ -7,7 +7,7 @@ partition. Every query stays in it, has a limit and gives up in time; nothing he
 import asyncio
 import hmac
 from collections.abc import AsyncIterable, Callable
-from datetime import datetime
+from datetime import UTC, datetime
 
 from azure.core.exceptions import AzureError
 from azure.cosmos.exceptions import CosmosBatchOperationError, CosmosResourceNotFoundError
@@ -34,10 +34,11 @@ RECEIPTS = 1001
 VERSION_KEY_LABEL = b"allegro-draft-view-version-v1"
 UNREADABLE_SECONDS = 86400
 
-DRAFTS_QUERY = 'SELECT TOP @limit * FROM c WHERE c.kind = "draft-v1" AND c.namespace = @group'
+OPEN_FILTER = 'WHERE c.kind = "draft-v1" AND c.namespace = @group AND c.expires > @now'
+DRAFTS_QUERY = f"SELECT TOP @limit * FROM c {OPEN_FILTER}"
 OVERLAPS_QUERY = (
     "SELECT TOP @limit c.kind, c.namespace, c.owner, c.stamps, c.expires FROM c "
-    'WHERE c.kind = "draft-v1" AND c.namespace = @group AND c.owner != @own'
+    f"{OPEN_FILTER} AND c.owner != @own"
 )
 RECEIPTS_QUERY = (
     f'SELECT TOP @limit * FROM c WHERE STARTSWITH(c.id, "{COMMAND_PREFIX}") '
@@ -155,12 +156,19 @@ class DraftPartition(DraftStore):
             raise RuntimeError("draft_store_unavailable") from None
 
     async def draft_rows(self, group: str) -> list[Document]:
-        return self._all_open(await self._query(DRAFTS_QUERY, OPEN_DRAFTS + 1, {"group": group}))
+        now = datetime.fromtimestamp(self.clock(), UTC).isoformat()
+        return self._all_open(
+            await self._query(DRAFTS_QUERY, OPEN_DRAFTS + 1, {"group": group, "now": now})
+        )
 
     async def overlap_rows(self, group: str, own: str) -> list[Document]:
+        now = datetime.fromtimestamp(self.clock(), UTC).isoformat()
         return self._all_open(
             await self._query(
-                OVERLAPS_QUERY, OPEN_DRAFTS + 1, {"group": group, "own": own}, OVERLAP_SECONDS
+                OVERLAPS_QUERY,
+                OPEN_DRAFTS + 1,
+                {"group": group, "own": own, "now": now},
+                OVERLAP_SECONDS,
             )
         )
 
