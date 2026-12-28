@@ -21,11 +21,11 @@ They are about the [specification at f5c587c](https://github.com/PerfectThymeTec
 
 ## Q1: Run all callers
 
-**Question:** Should **Run all callers** on the Simulated callers page also make calls, or only a run on the Quality page? (FR-001)
+**Question:** Should "Run all callers" on the Simulated callers page also make calls, or only a run on the Quality page? (FR-001)
 
 Why it matters: That page repeats each caller up to 10 times. Because calls run one after another, a single voice caller could then keep a run busy for up to 100 minutes.
 
-**Recommended:** Option A: the issue describes only the Quality page, and only its runs count for the release gate. **Try one call** stays the way to call from the other page.
+**Recommended:** Option A: the issue describes only the Quality page, and only its runs count for the release gate. "Try one call" stays the way to call from the other page.
 
 | Option | Description |
 | --- | --- |
