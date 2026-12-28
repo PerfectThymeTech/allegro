@@ -1,9 +1,9 @@
 ---
 feature: 481-live-console-drafts
 issue: 481
-awaiting: human
-clarify: in-progress
-clarify_rounds: 0
+awaiting: agent
+clarify: passed
+clarify_rounds: 1
 plan: pending
 tasks: pending
 analyze: pending
@@ -45,3 +45,6 @@ as a person's answer or approval.
 - 2026-12-28 — specified from issue #481; compared with #298 and the draft code on main
 - 2026-12-28 — agent decision (visual): reuse the existing draft pages unchanged — the issue rules out new pages and texts
 - 2026-12-28 — clarify round 1: 4 question(s) posted (P481-1)
+- 2026-12-28 — resumed: clarify round 1 answers; scope reassessed against issue #481, #298, main (#474, #475 merged) and the diff: unchanged
+- 2026-12-28 — clarify round 1: 4 answered (Q1: A, Q2: A, Q3: A, Q4: A), 0 deferred — https://github.com/PerfectThymeTech/allegro/pull/483#issuecomment-8144975096, account @marvinbuss, decided by Copilot under the standing instruction in #176
+- 2026-12-28 — clarify passed after 1 round(s); fresh scan found no remaining questions

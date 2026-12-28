@@ -2,13 +2,17 @@
 feature: 481-live-console-drafts
 gate: clarify
 round: 1
-status: open
+status: answered
 presentation_id: P481-1
 ---
 
 # Open questions: clarify round 1
 
 Presentation ID: **P481-1**
+
+**Answered:** Q1: A, Q2: A, Q3: A, Q4: A in [this comment](https://github.com/PerfectThymeTech/allegro/pull/483#issuecomment-8144975096) from the account of
+@marvinbuss, decided by Copilot under the
+[standing instruction](https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685).
 
 Answer in one pull request comment. To accept all recommendations:
 `@copilot P481-1 Q1: yes, Q2: yes, Q3: yes, Q4: yes`

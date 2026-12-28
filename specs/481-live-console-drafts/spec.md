@@ -25,7 +25,7 @@
     "interaction": {"value": "yes", "fact": "The existing draft pages, texts and messages of the test host appear in the real console; none is new"},
     "interface": {"value": "yes", "fact": "Adds one optional setting for each environment and serves the existing private draft requests in the real console"},
     "data": {"value": "yes", "fact": "Unpublished content and the author's name are stored durably beside the live configuration, with their own expiry"},
-    "access": {"value": "yes", "fact": "No new role or grant, but editors get private content that must stay with its owner, and whether colleagues may read it is open"},
+    "access": {"value": "yes", "fact": "No new role or grant, but every editor can read colleagues' drafts, and only the owner can change one"},
     "security": {"value": "yes", "fact": "The real console enforces who owns a draft for the first time, and every publish must keep the draft and the live version consistent"},
     "privacy": {"value": "yes", "fact": "Stores the author's sign-in name and unpublished prompts, and deletes them after 30 days without a change"},
     "breaking": {"value": "no", "fact": "Without the setting nothing changes, and no environment sets it here"},
@@ -40,6 +40,20 @@ Acceptance scenarios: new cases for saving, returning after a restart, expiry, t
 Visual decision: no new visuals. The real console shows the existing draft pages and messages of the test host, unchanged.
 
 Diagram decision: required
+
+## Clarifications
+
+### Session 2026-12-28
+
+Answers from the account of @marvinbuss in [this comment](https://github.com/PerfectThymeTech/allegro/pull/483#issuecomment-8144975096). Copilot decided them under the
+[standing instruction](https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685); they aren't
+personal decisions of his.
+
+- Q1: May every editor of the real console read colleagues' open drafts, with the author's sign-in name? → A: Yes, as in the test host (FR-009)
+- Q2: Can this be planned, built and merged switched off, with the reviews of #298 done before anyone switches drafts on? → A: Yes. The reviews stay open in #298 (FR-013)
+- Q3: May the direct update request and the default prompts command still change the live version while drafts are on? → A: Yes, both keep working as today (FR-015)
+- Q4: Is it enough that a removed editor role ends draft access when the current sign-in expires? → A: Yes, as everywhere in the real console (FR-016)
+- Given for the plan in the same comment: a slow or failed overlap check only leaves out the hint and never blocks saving (FR-017)
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -97,8 +111,9 @@ Nobody else can change, test or publish an editor's draft.
 
 **Acceptance Scenarios**:
 
-1. **Given** a colleague's draft, **When** another editor tries to change, discard, test, check or publish it, **Then** the console refuses and the draft is unchanged.
-2. **Given** a draft, **When** a tester or a person without a session asks for it, **Then** they get no draft content.
+1. **Given** a colleague's draft, **When** another editor opens it from Releases, **Then** they can read it with the author's name, as in the test host.
+2. **Given** a colleague's draft, **When** another editor tries to change, discard, test, check or publish it, **Then** the console refuses and the draft is unchanged.
+3. **Given** a draft, **When** a tester or a person without a session asks for it, **Then** they get no draft content.
 
 ### User Story 5 - Leave drafts off (Priority: P1)
 
@@ -121,6 +136,7 @@ An environment that doesn't switch drafts on notices nothing.
 - The first start with drafts on, or a start after versions went live without drafts, works without a manual repair.
 - An old page that was opened before a draft was discarded, published or expired can't bring that draft back.
 - The list of revisions, history, restore, the runtime and the start of the console ignore stored draft items.
+- The live version changes through the direct request or the default prompts command: open drafts are kept, and their owners get the message for a changed live version.
 - The store can't be reached: the existing message for unavailable drafts appears, and nothing is half done.
 - A stored draft that no longer passes today's checks behaves as in the test host.
 
@@ -136,12 +152,15 @@ An environment that doesn't switch drafts on notices nothing.
 - **FR-006**: A draft MUST be deleted 30 days after its last change. Every change to its content counts, including discarding a part of it and updating it to a new live version. Opening, testing or checking it doesn't.
 - **FR-007**: Publishing MUST change the live version and end the draft in one step, or change neither.
 - **FR-008**: A change based on an older draft or an older live version MUST be refused with the message of the test host, and MUST lose neither the stored draft nor the unsaved edits. This MUST also hold for a second console or another writer at the same moment.
-- **FR-009**: Only its owner MUST be able to change, discard, test, check or publish a draft. Testers and people without an editor's session MUST get no draft content.
+- **FR-009**: Only its owner MUST be able to change, discard, test, check or publish a draft. Every editor of the same environment MUST be able to read colleagues' open drafts, read-only and with the author's sign-in name. Testers and people without an editor's session MUST get no draft content.
 - **FR-010**: Everything that reads the live configuration or its history MUST ignore draft items.
 - **FR-011**: Logs, metrics and audit records MUST contain no draft content. Draft actions MUST leave the same audit records as in the test host, also when the console stops between the action and its record.
 - **FR-012**: When an environment has notifications, publishing a draft MUST notify colleagues as publishing does in the real console today.
-- **FR-013**: The change MUST need no new container, role or account, and MUST NOT switch drafts on in any environment.
+- **FR-013**: The change MUST need no new container, role or account, and MUST NOT switch drafts on in any environment. The documents MUST say that the reviews of #298 are due before anyone does.
 - **FR-014**: The documents MUST describe the setting, how to switch it on and off, what is stored and for how long, and MUST say for each open point of #298 whether this change settles it or why it doesn't matter while one person uses `int`.
+- **FR-015**: The direct update request and the default prompts command MUST keep working while drafts are on. An editor whose draft started earlier then gets the message for a changed live version, and the next draft works without a repair.
+- **FR-016**: Someone who loses the editor role MUST lose draft access at the latest when their current sign-in expires, as on every page of the real console. Their draft stays until it expires.
+- **FR-017**: When the check for colleagues' overlapping changes is slow or fails, the console MUST leave out the hint, as the test host does, and MUST NOT block a save.
 
 ### Key Entities
 
