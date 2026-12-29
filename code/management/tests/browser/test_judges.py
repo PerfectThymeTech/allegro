@@ -7,8 +7,10 @@ from typing import NamedTuple
 import pytest
 from axe_playwright_python.sync_playwright import Axe
 from playwright.sync_api import Browser, Locator, Page, expect
+from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
 
 from tests.browser import test_configuration_editor as todays
+from tests.browser.test_command_palette import wait_until
 from tests.browser.test_display import _check_visual_contrast
 from tests.browser.test_releases import DISPLAY, client
 
@@ -633,11 +635,98 @@ def test_a_change_without_an_answer_is_not_lost_without_a_question(
         # The next change opens the connection again that the browser closed with its question.
         field.press("End")
         field.press_sequentially("?")
-        page.get_by_role("button", name=row.save, exact=True).click()
+        save = page.get_by_role("button", name=row.save, exact=True)
+        try:
+            save.click()
+        except PlaywrightTimeoutError:
+            state = "missing"
+            if save.count():
+                state = "enabled" if save.is_enabled() else "disabled"
+            # CI shows only the line of a failure, so each page and state has its own.
+            match name, state:
+                case "today", "missing":
+                    pytest.fail("Today's configuration page: Save draft is missing")
+                case "today", "disabled":
+                    pytest.fail("Today's configuration page: Save draft is disabled")
+                case "today", "enabled":
+                    pytest.fail("Today's configuration page: Save draft is enabled, not clickable")
+                case "judges", "missing":
+                    pytest.fail("Judges: Save is missing")
+                case "judges", "disabled":
+                    pytest.fail("Judges: Save is disabled")
+                case "judges", "enabled":
+                    pytest.fail("Judges: Save is enabled, not clickable")
+            raise
         row.saved(page)
         asked.clear()
         page.reload()
         expect(row.field(page)).to_have_value(typed + "?")
         assert asked == []
+    finally:
+        context.close()
+
+
+@pytest.mark.parametrize("change", ["typed", "save"])
+def test_an_answer_during_the_question_does_not_ask_again_or_break_the_page(
+    browser: Browser, judges_host, change: str
+):
+    context, page = open_task_success(browser, judges_host)
+    save = page.get_by_role("button", name="Save", exact=True)
+    asked: list[str] = []
+    held: list | None = None
+
+    def stay(dialog) -> None:
+        nonlocal held
+        asked.append(dialog.type)
+        answers, held = held or [], None
+        for socket, message in answers:
+            socket.send(message)
+        dialog.dismiss()
+
+    def relay(socket) -> None:
+        server = socket.connect_to_server()
+        socket.on_message(server.send)
+        server.on_message(
+            lambda message: socket.send(message) if held is None else held.append((socket, message))
+        )
+
+    def answered(dirty: str) -> bool:
+        return any(f'"dirty_rx_state_":{dirty}' in str(message) for _socket, message in held or [])
+
+    page.on("dialog", stay)
+    try:
+        page.route_web_socket(re.compile("_event"), relay)
+        page.reload()
+        field = page.get_by_role("textbox", name="Instructions", exact=True)
+        expect(field).to_have_value(re.compile(r"\S"))
+        typed = field.input_value() + "!"
+        address = page.url
+
+        field.press("End")
+        if change == "typed":
+            held = []
+            field.press_sequentially("!")
+            wait_until(page, lambda: answered("true"))
+        else:
+            field.press_sequentially("!")
+            expect(save).to_be_enabled()
+            held = []
+            save.click()
+            wait_until(page, lambda: answered("false"))
+
+        with page.expect_event("dialog"):
+            page.get_by_test_id("nav-studio").click()
+        if change == "save":
+            expect(editor(page)).to_contain_text("Version 2")
+        expect(field).to_have_value(typed)
+        expect(page).to_have_url(address)
+
+        field.press("End")
+        field.press_sequentially("?")
+        save.click()
+        expect(editor(page)).to_contain_text("Version 2" if change == "typed" else "Version 3")
+        expect(field).to_have_value(typed + "?")
+        expect(page).to_have_url(address)
+        assert asked == ["confirm"]
     finally:
         context.close()

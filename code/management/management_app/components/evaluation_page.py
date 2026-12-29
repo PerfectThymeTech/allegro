@@ -17,8 +17,11 @@ function AllegroEvaluationLeave({dirty, pending, onLeave}) {
     const blocker = useBlocker(({currentLocation, nextLocation}) =>
         (dirty || pending || allegroHasUnanswered())
         && currentLocation.pathname !== nextLocation.pathname);
+    // An answer can render the finished question once more before its choice shows.
+    const handled = useRef(null);
     useEffect(() => {
-        if (blocker.state !== "blocked") return;
+        if (blocker.state !== "blocked" || handled.current === blocker) return;
+        handled.current = blocker;
         const unsaved = dirty || allegroHasUnanswered();
         if (!unsaved || window.confirm("Discard your unsaved changes?")) {
             onLeave();
@@ -42,7 +45,7 @@ class LeaveQuestion(rx.Component):
 
     def add_imports(self) -> ImportDict:
         return {
-            "react": [ImportVar(tag="useEffect")],
+            "react": [ImportVar(tag="useEffect"), ImportVar(tag="useRef")],
             "react-router": [ImportVar(tag="useBlocker", install=False)],
         }
 
