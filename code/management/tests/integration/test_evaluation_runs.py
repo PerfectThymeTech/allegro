@@ -50,6 +50,7 @@ from tests.evaluation_double import (
 )
 from tests.unit.test_backend_connection import sse
 from tests.unit.test_metrics import points
+from tests.voice_double import Voices
 
 NOW = datetime(2026, 12, 26, 23, 59, tzinfo=UTC)
 DATASET_ID = f"dataset-{7:032x}"
@@ -764,7 +765,7 @@ class Queue(Setup):
 
     def __init__(self):
         super().__init__()
-        self.runtime, self.model = Runtime(), ModelPlaces()
+        self.runtime, self.model, self.voices = Runtime(), ModelPlaces(), Voices()
         self.caller_replies, self.caller_asked = [], []
 
     def clock(self):
@@ -812,6 +813,7 @@ class Queue(Setup):
             send,
             partial(ask_caller, self, partial(self.model.taken, trying=False)),
             self.read_revision,
+            self.voices.client(self.clock),
             issuer="made-up-issuer",
             audience="made-up-audience",
             tenant_id="made-up-tenant",

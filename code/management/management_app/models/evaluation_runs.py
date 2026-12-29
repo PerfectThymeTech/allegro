@@ -36,6 +36,8 @@ CallerEnding = Literal["goal_reached", "gave_up", "turn_limit", "minute_limit", 
 OPEN_RUNS: Final = 6
 RUN_ITEMS: Final = 200
 RUNNING_ITEMS: Final = 3
+# A run makes its calls one after another, so they decide how long it takes.
+RUN_CALLS: Final = 20
 LISTED_RUNS: Final = 50
 ITEM_TIME: Final = timedelta(minutes=10)
 NO_START_TIME: Final = timedelta(minutes=60)
@@ -132,6 +134,8 @@ class CallerItem(Stored):
     ended_at: AwareDatetime | None = None
     caller: str | None = None
     conversation_id: str | None = None
+    # Left out for a written conversation, so that those stored before keep their form.
+    channel: Literal["voice"] | None = Field(default=None, exclude_if=lambda value: value is None)
 
 
 class Counts(Stored):

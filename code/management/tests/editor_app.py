@@ -82,7 +82,7 @@ from management_app.services.conversation_insights import Finding as Insight
 from management_app.services.conversation_insights import Insights, InsightsUnavailable
 from management_app.services.evaluation import Actor, EvaluationService
 from management_app.services.evaluation_clips import Clips
-from management_app.services.evaluation_runs import Estimate, TextCaller, details
+from management_app.services.evaluation_runs import Estimate, PlannedCaller, details
 from management_app.services.judging import Choice, ModelPlaces
 from management_app.services.notifications import Notifications
 from management_app.services.overview_kpis import OverviewKpis
@@ -767,7 +767,7 @@ class MadeUpRuns:
             summary = summarize(ended[-1], self.results(ended[-1]), self.judges)
             latest = Latest(details(ended[-1]), [self.caller], summary)
         open_run = going_on[0] if going_on else None
-        return Overview([TextCaller(self.caller, 60)], 1, open_run, False, latest)
+        return Overview([PlannedCaller(self.caller, 60)], 1, open_run, False, latest)
 
     async def start(self, actor, conversations, total):
         self.begin(actor, conversations, total)

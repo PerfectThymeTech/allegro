@@ -18,7 +18,7 @@ from management_app.services.evaluation import Actor
 from management_app.services.evaluation_runs import (
     Estimate,
     EvaluationRuns,
-    TextCaller,
+    PlannedCaller,
     case_seconds,
     details,
     estimated,
@@ -35,7 +35,7 @@ class Parts:
     """What a run holds, and how much of it is left out because it isn't text."""
 
     datasets: list[DatasetRef]
-    callers: list[TextCaller]
+    callers: list[PlannedCaller]
     cases: int
     datasets_left_out: list[str]
     callers_left_out: int

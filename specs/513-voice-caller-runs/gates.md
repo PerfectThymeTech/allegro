@@ -11,7 +11,7 @@ analyze_passes: 4
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: pending
+implement: in-progress
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -78,3 +78,6 @@ as a person's answer or approval.
 - 2026-12-29 — tasks updated for Q13; still 3 tasks
 - 2026-12-29 — analyze pass 4 at commit:2be9aaf2a88f4522ca7661bcf4eaf28f25b162a4: F9 and F10 of pass 3 are resolved with the answer of P513-3. The implementing agent read the changed parts against all artifacts, the code and the constitution, and an independent review agent read them against the code, also for security and privacy, where it found no problem. It asked for two details of the cancel in words, that a call is put in memory with the lock before it reads the run, and that places are given back before an end is stored. Both only spell out Q13, need no decision and are in the plan at this commit. 0 findings
 - 2026-12-29 — approval for implementation of the design at commit:2be9aaf2a88f4522ca7661bcf4eaf28f25b162a4, given in advance with Q13 for the design at 66f8ced plus this answer (https://github.com/PerfectThymeTech/allegro/pull/517#issuecomment-8168918243). Decided by Copilot, in the maintainer's local Allegro Project, under the standing instruction (https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685), posted from the account of marvinbuss as principle XI allows since version 8.1.0, and not as a personal decision of his. It confirms the agent decisions Q6, Q8, Q9, Q10, Q11, Q12 and the visual one, and the deferral of the reviews as the plan describes it (Q4). It doesn't cover merging
+- 2026-12-29 — scope compared with issue #513, the approved design at 2be9aaf and the full diff before T001: unchanged, no application code yet
+- 2026-12-29 — T001: the new tests failed before the queue made calls and pass now. All 306 tests of the named files and ci.py check pass. The lock and the one task that a cancel reaches live in EvaluationRuns as planned. TextCaller is named PlannedCaller now, because it also stands for a voice caller
+- 2026-12-29 — scope compared before T002 (issue 513, approved design, full diff): unchanged. The diff has only the queue of T001, its tests and the ledger

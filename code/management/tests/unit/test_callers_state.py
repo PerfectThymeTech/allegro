@@ -19,7 +19,7 @@ from management_app.page_registry import V2
 from management_app.services.caller_runs import Overview
 from management_app.services.caller_tries import Conversation
 from management_app.services.evaluation import Actor, EvaluationService
-from management_app.services.evaluation_runs import TextCaller
+from management_app.services.evaluation_runs import PlannedCaller
 from management_app.services.run_summary import ConversationSummary, RunSummary
 from management_app.state import callers
 from management_app.state.caller_runs import (
@@ -736,7 +736,7 @@ def overview(callers=1) -> Overview:
         RunCaller(id=f"caller-{number:032x}", version=1, name="Made up", judges=[])
         for number in range(callers)
     ]
-    return Overview([TextCaller(entry, 60) for entry in entries], 0, None, False, None)
+    return Overview([PlannedCaller(entry, 60) for entry in entries], 0, None, False, None)
 
 
 def test_an_older_answer_never_replaces_a_newer_one(library):
