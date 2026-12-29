@@ -9,24 +9,33 @@ from types import SimpleNamespace
 import pytest
 
 from management_app.adapters.caller_voice_client import samples_of
-from management_app.models.evaluation import CallLimits
+from management_app.models.evaluation import CallLimits, TurnTakingJudge
+from management_app.models.evaluation_runs import Message
 from management_app.services.caller_background import noise_steps
 from management_app.services.evaluation_talk import Ended, Talk, Talks
+from management_app.services.turn_taking import longest_wait, taken
 from management_app.services.voice_conversation import Speaker, VoiceCall, mixed
+from tests.evaluation_double import TURN_TAKING_JUDGE
 from tests.integration.test_evaluation_runs import NOW, play
 from tests.voice_double import LOUD, QUIET, Voices
 
 
-def parts_of(script):
-    """Play (steps, sound, words or agents) for one side; its parts as steps and words."""
+def played(script):
+    """Play (steps, sound, words or agents) for one side; its parts."""
     speaker, step, found = Speaker("agent", "one", 0.0), 0, []
     for steps, pcm, said in script:
         for _ in range(steps):
             if part := speaker.step(step * 0.02, 1, said, pcm):
-                begun, ended = round(part.started * 50), round(part.stopped * 50)
-                found.append((part.agent, begun, ended, part.text))
+                found.append(part)
             said, step = [], step + 1
     return found
+
+
+def parts_of(script):
+    return [
+        (part.agent, round(part.started * 50), round(part.stopped * 50), part.text)
+        for part in played(script)
+    ]
 
 
 def words(text):
@@ -79,6 +88,31 @@ def test_sound_becomes_parts_with_words_times_and_one_agent(script, parts):
     assert parts_of(script) == parts
 
 
+@pytest.mark.parametrize(
+    ("pause", "during", "stretches"),
+    [
+        # A gap between two words doesn't split a stretch, and 0.3 seconds do.
+        (14, [], [(10, 49, 0)]),
+        (15, [], [(10, 30, 0), (45, 50, 2)]),
+        # Words that come in the pause belong to the sound after it.
+        (20, words(" It"), [(10, 30, 0), (50, 55, 2)]),
+    ],
+)
+def test_a_pause_splits_a_part_into_stretches_with_the_words_before_each(pause, during, stretches):
+    script = [
+        (10, QUIET, words("Your ")),
+        (20, LOUD, words("card.")),
+        (pause, QUIET, during),
+        (5, LOUD, words(" comes")),
+        (60, QUIET, []),
+    ]
+    (part,) = played(script)
+    assert [
+        (round(heard.started * 50), round(heard.stopped * 50), part.words_before(heard))
+        for heard in part.stretches
+    ] == stretches
+
+
 async def call(
     voices,
     *,
@@ -99,8 +133,9 @@ async def call(
     async def nothing():
         pass
 
-    async def stored(turn, speaker, agent, text, times):
+    async def stored(turn, speaker, agent, text, stretches):
         await asyncio.sleep(0.1)
+        times = stretches[0].started_at, stretches[-1].stopped_at
         begun, ended = ((moment - NOW).total_seconds() for moment in times)
         kept.append((turn, speaker, agent, text, begun, ended))
 
@@ -319,7 +354,8 @@ def test_slow_storage_does_not_delay_the_sound_and_no_room_ends_the_call():
         voices = Voices([("goal_reached", "Thanks")])
         assert (await call(voices, keep=slow))[1] == "goal_reached"
         assert len(stored) == 2
-        assert (stored[1][4][0] - stored[0][4][1]).total_seconds() < 3
+        greeting, thanks = (said[4] for said in stored)
+        assert (thanks[0].started_at - greeting[-1].stopped_at).total_seconds() < 3
 
         voices = Voices()
         voices.credit_until = 20
@@ -394,6 +430,45 @@ def long(text, seconds=4):
             await allegro.say("", 0.02)
 
     return answer
+
+
+@pytest.mark.parametrize(
+    ("then", "result"),
+    [
+        ("Your new card comes on Monday.", ("fail", 2)),
+        ("It comes on Monday.", ("pass", 3)),
+    ],
+)
+def test_the_times_of_a_call_show_a_sentence_that_starts_again(then, result):
+    async def scenario():
+        messages = []
+
+        async def keep(turn, speaker, agent, text, stretches):
+            start, stop = stretches[0].started_at, stretches[-1].stopped_at
+            messages.append(
+                Message(
+                    run=1,
+                    position=len(messages),
+                    turn=turn,
+                    speaker=speaker,
+                    text=text,
+                    at=start,
+                    started_at=start,
+                    stopped_at=stop,
+                    stretches=stretches,
+                )
+            )
+
+        answers = [long("Your new card comes on Monday."), long(then), "Goodbye"]
+        voices = Voices([("go_on", "A card")] * 3, answers)
+        assert (await call(voices, setting="Often", keep=keep))[1] == "turn_limit"
+        found = taken(TurnTakingJudge.model_validate(TURN_TAKING_JUDGE), messages)
+        assert (found.outcome, found.turn) == result
+        assert ("whole sentence again" in found.reason) == (found.outcome == "fail")
+        # Allegro answers half a second after the caller.
+        assert longest_wait(messages) == pytest.approx(500, abs=100)
+
+    play(scenario)
 
 
 ONCE = "Once, during amounts"

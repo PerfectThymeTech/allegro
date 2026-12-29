@@ -34,10 +34,13 @@ from management_app.state.judges import (
     CHANNELS,
     CURRENT_BUTTON,
     GATE_LABEL,
+    LIMITS,
     MENU_LABEL,
     NEW_BUTTON,
     NEW_TYPES,
+    OVERLAP_RULE,
     READS,
+    RESTART_RULE,
     SCALES,
     TOOL_USE_RULE,
     UNCHECKED,
@@ -58,6 +61,9 @@ SOUND_NOTE = (
     "This judge hears a call only while a run makes it. The sound isn't stored, so you can't try "
     "the judge on an earlier call."
 )
+RUN_NOTE = (
+    "This judge checks the voice calls of a run with simulated callers, so it can't be tried here."
+)
 ARCHIVE_NOTE = "This can't be undone. Simulated callers may still use this judge."
 
 
@@ -76,13 +82,25 @@ def _effect(judge: Any) -> rx.Component:
     )
 
 
-def _listens(judge: Any) -> Any:
-    return judge["type"].to(str) == "speech_tone"
+def _listens(judge: Any) -> rx.Var[bool]:
+    return cast(rx.Var[bool], judge["type"].to(str) == "speech_tone")
+
+
+def _times(judge: Any) -> rx.Var[bool]:
+    return cast(rx.Var[bool], judge["type"].to(str) == "turn_taking")
 
 
 def _row(judge: Any) -> rx.Component:
     return selectable_row(
-        cast(rx.Component, rx.cond(_listens(judge), icon_tile("i-mic"), icon_tile("i-judge"))),
+        cast(
+            rx.Component,
+            rx.match(
+                judge["type"].to(str),
+                ("speech_tone", icon_tile("i-mic")),
+                ("turn_taking", icon_tile("i-clock")),
+                icon_tile("i-judge"),
+            ),
+        ),
         judge["name"].to(str),
         rx.el.span(
             judge["typeLabel"].to(str),
@@ -157,10 +175,14 @@ def _reading() -> rx.Component:
                         ),
                     ),
                 ),
-                facts(
-                    ("Reads", texts["reads"].to(str)),
-                    ("Applies to", texts["appliesTo"].to(str)),
-                    ("Channels", texts["channels"].to(str)),
+                rx.cond(
+                    _times(judge),
+                    _fixed(),
+                    facts(
+                        ("Reads", texts["reads"].to(str)),
+                        ("Applies to", texts["appliesTo"].to(str)),
+                        ("Channels", texts["channels"].to(str)),
+                    ),
                 ),
             ),
             rx.el.div(section_label("Release gate"), rx.el.p(texts["gate"].to(str), margin="0")),
@@ -210,6 +232,50 @@ def _sources() -> rx.Component:
                 class_name="allegro-control allegro-segments",
             ),
             style=GROUP,
+        ),
+    )
+
+
+def _fixed() -> rx.Component:
+    """What a judge for turn-taking checks. Nobody can choose it."""
+    return facts(
+        ("Applies to", APPLIES_TO["callers"]),
+        ("Channels", CHANNELS["voice"]),
+    )
+
+
+def _turn_taking() -> rx.Component:
+    seconds = cast(Any, JudgesState.seconds)
+    return cast(
+        rx.Component,
+        rx.el.div(
+            *(
+                field(
+                    f"judge-{name}",
+                    label,
+                    text_input(
+                        seconds[name].to(str),
+                        on_change=cast(Any, JudgesState.set_limit)(name),
+                        reset_id=cast(rx.Var[int], JudgesState.reset_id),
+                    ),
+                    hint="Seconds, from 0.1 to 30.0",
+                )
+                for name, label in LIMITS.items()
+            ),
+            rx.el.p(OVERLAP_RULE, style=MUTED),
+            switch(
+                "Starting the whole sentence again fails",
+                cast(Any, JudgesState.draft)["restartFails"].to(bool),
+                on_change=cast(Any, JudgesState.fail_restart),
+                show_state=True,
+                described_by="judge-restart-rule",
+            ),
+            rx.el.p(RESTART_RULE, id="judge-restart-rule", style=MUTED),
+            _fixed(),
+            display="grid",
+            grid_template_columns="minmax(0, 1fr)",
+            justify_items="start",
+            gap=f"{var('v-14')} {var('sp-14')}",
         ),
     )
 
@@ -305,7 +371,8 @@ def _threshold() -> rx.Component:
 
 def _editing() -> rx.Component:
     draft, dirty = cast(Any, JudgesState.draft), cast(rx.Var[bool], JudgesState.dirty)
-    asks_a_model, listens = draft["type"].to(str) == "model", _listens(draft)
+    asks_a_model = draft["type"].to(str) == "model"
+    listens, times = _listens(draft), _times(draft)
     return cast(
         rx.Component,
         rx.el.div(
@@ -337,7 +404,7 @@ def _editing() -> rx.Component:
                     ),
                     byte_limit=8192,
                 ),
-                _rule(),
+                rx.cond(times, _turn_taking(), _rule()),
             ),
             rx.cond(
                 listens,
@@ -354,10 +421,17 @@ def _editing() -> rx.Component:
                             ),
                             _sources(),
                         ),
-                        facts(("Reads", cast(Any, JudgesState.texts)["reads"].to(str))),
+                        rx.cond(
+                            ~times, facts(("Reads", cast(Any, JudgesState.texts)["reads"].to(str)))
+                        ),
                     ),
-                    _choice("Applies to", "appliesTo", APPLIES_TO),
-                    _choice("Channels", "channels", CHANNELS),
+                    rx.cond(
+                        ~times,
+                        rx.fragment(
+                            _choice("Applies to", "appliesTo", APPLIES_TO),
+                            _choice("Channels", "channels", CHANNELS),
+                        ),
+                    ),
                     _threshold(),
                 ),
             ),
@@ -591,7 +665,12 @@ def _library() -> rx.Component:
                 JudgesState.selected != "",
                 rx.el.div(
                     _detail(),
-                    rx.cond(JudgesState.can_edit & ~_listens(JudgesState.saved), judge_try()),
+                    rx.cond(
+                        JudgesState.can_edit & ~_listens(JudgesState.saved),
+                        rx.cond(
+                            _times(JudgesState.saved), inline_notice("info", RUN_NOTE), judge_try()
+                        ),
+                    ),
                     display="grid",
                     align_items="start",
                     gap=f"{var('v-14')} {var('sp-14')}",

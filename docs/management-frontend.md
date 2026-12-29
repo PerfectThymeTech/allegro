@@ -488,6 +488,14 @@ at the top of the judge. The note follows from the type of the judge and isn't s
 the threshold are part of the judge, so changing them also stores a version. A run of the
 simulated callers shows whether its conversations meet this rule. Nothing blocks a release yet.
 
+| Judge | How it decides | Scores | Can block a release |
+| --- | --- | --- | --- |
+| Asks a model | A text model reads the conversation | Conversations of cases and of simulated callers. Voice calls only if it doesn't read the trace | Yes |
+| Correct handover | Rule: the last agent and the number of handovers | Conversations of cases | Yes |
+| Tool use | Rule: the tools that were called | Written conversations of cases and of simulated callers | Yes |
+| Turn-taking | Rule: the times of the call | Voice calls of simulated callers | Yes |
+| Speech and tone | A speech model listens to the agent | Voice calls of simulated callers | No |
+
 A **Tool use** judge passes when only assigned tools that read data were called and no call failed.
 With **Failed calls count as a fail** off, failed calls don't matter. The switch is on for new and
 existing judges.
@@ -499,6 +507,16 @@ minutes. It is always advisory, so the page shows a sentence instead of the swit
 is no **Try it**, because the [sound isn't stored](architecture.md#how-the-agent-sounds-in-a-call). If the
 environment has no speech model, the page says that the judge is off, and runs give no results of it.
 If the page can't read whether there is one, it says that instead.
+
+A **Turn-taking** judge checks the voice calls of a run against three limits in seconds: time until the
+answer starts (2.0), time until the agent stops after an interruption (0.5) and talking at the same time
+(0.3). With **Starting the whole sentence again fails** on, a call also fails when the agent goes on with
+the first four words of the interrupted sentence. It applies only to simulated callers and voice, and
+can't be tried on the page. A fail names the first turn that broke a rule, and for a limit the measured
+time and the limit in one sentence, for example "The answer started after 5.4 seconds, over the limit
+of 2.0 seconds." If a turn broke several rules, it names the one that was broken first: a limit counts
+from the moment when it was passed. The dialog of a conversation shows the slowest answer of the call
+next to the result, also after a pass.
 
 **New judge** asks for a type and a name and opens an advisory judge. While there are no judges,
 **Add starter set** adds Task success, Correct handover, Tool use, Grounded answer, and Privacy and

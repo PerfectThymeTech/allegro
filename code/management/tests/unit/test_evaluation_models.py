@@ -1,12 +1,13 @@
 """Formats and limits of made-up callers, datasets and judges."""
 
 import copy
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 import pytest
+from pydantic import ValidationError
 
 from management_app.models.evaluation import EvaluationRefused, dump, parse, summary
-from management_app.models.evaluation_runs import CallerItem, Run
+from management_app.models.evaluation_runs import CallerItem, Message, Run
 from tests.evaluation_double import (
     CALLER,
     DATASET,
@@ -14,7 +15,10 @@ from tests.evaluation_double import (
     JUDGE,
     SPEECH_JUDGE,
     TOOL_USE_JUDGE,
+    TURN_TAKING_JUDGE,
 )
+
+NOW = datetime(2026, 12, 29, 10, tzinfo=UTC)
 
 
 def changed(document, path, value):
@@ -41,6 +45,7 @@ def refusal(kind, document):
         ("judge", HANDOVER_JUDGE),
         ("judge", TOOL_USE_JUDGE),
         ("judge", SPEECH_JUDGE),
+        ("judge", TURN_TAKING_JUDGE),
     ],
 )
 def test_each_kind_keeps_its_fields_and_lists_leave_out_long_text(kind, document):
@@ -83,6 +88,12 @@ CASE = DATASET["cases"][0]
         ("judge", JUDGE, ("gateThreshold",), 80, 79, "out_of_range"),
         ("judge", JUDGE, ("gateThreshold",), 100, 101, "out_of_range"),
         ("judge", HANDOVER_JUDGE, ("maxHandovers",), 10, 11, "out_of_range"),
+        ("judge", TURN_TAKING_JUDGE, ("answerMs",), 30_000, 30_100, "out_of_range"),
+        ("judge", TURN_TAKING_JUDGE, ("stopMs",), 100, 0, "out_of_range"),
+        ("judge", TURN_TAKING_JUDGE, ("overlapMs",), 200, 250, "invalid"),
+        ("judge", TURN_TAKING_JUDGE, ("scale",), "pass_fail", "one_to_five", "not_allowed"),
+        ("judge", TURN_TAKING_JUDGE, ("appliesTo",), "callers", "both", "not_allowed"),
+        ("judge", TURN_TAKING_JUDGE, ("channels",), "voice", "both", "not_allowed"),
     ],
 )
 def test_a_value_beyond_its_limit_is_refused(kind, document, path, allowed, refused, code):
@@ -126,7 +137,41 @@ def test_only_a_call_says_its_channel_so_older_items_keep_their_form():
     assert call.model_dump(mode="json", by_alias=True) == stored | {"channel": "voice"}
 
 
-NOW = datetime(2026, 1, 1, tzinfo=UTC)
+def test_a_part_of_a_call_keeps_its_stretches_and_an_older_one_its_form():
+    def part(*stretches):
+        kept = [
+            {
+                "startedAt": NOW + timedelta(seconds=start),
+                "stoppedAt": NOW + timedelta(seconds=stop),
+                "words": words,
+            }
+            for start, stop, words in stretches
+        ]
+        return old | {"stretches": kept}
+
+    old = {"run": 1, "position": 0, "turn": 1, "speaker": "agent", "text": "On Friday."}
+    times = {"at": NOW, "startedAt": NOW, "stoppedAt": NOW + timedelta(seconds=4)}
+    assert "stretches" not in dump(Message.model_validate(old | {"at": NOW}))
+    old |= times
+    assert "stretches" not in dump(Message.model_validate(old))
+    kept = Message.model_validate(part((0, 1, 0), (2, 4, 2)))
+    assert [stretch["words"] for stretch in dump(kept)["stretches"]] == [0, 2]
+    for wrong in (
+        [],
+        [(0, 3, 0)],
+        [(1, 4, 0)],
+        [(0, 2, 0), (1, 4, 1)],
+        [(0, 1, 1), (2, 4, 0)],
+        [(0, 1, 1), (2, 4, 2)],
+        [(0, 1, 0), (2, 4, 3)],
+    ):
+        with pytest.raises(ValidationError):
+            Message.model_validate(part(*wrong))
+    without = {key: value for key, value in part((0, 4, 0)).items() if key not in times}
+    with pytest.raises(ValidationError):
+        Message.model_validate(without | {"at": NOW})
+
+
 SCORED = {
     "id": "run-1",
     "number": 1,

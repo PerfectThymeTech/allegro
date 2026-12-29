@@ -18,11 +18,11 @@ from management_app.adapters.evaluation_run_store import EvaluationRunStore
 from management_app.adapters.judge_client import JudgeClient
 from management_app.models.configuration import RevisionDamaged
 from management_app.models.evaluation import EvaluationRefused, parse
-from management_app.models.evaluation_runs import LISTED_RUNS, Message
+from management_app.models.evaluation_runs import LISTED_RUNS, JudgeRef, Message
 from management_app.models.judging import Result
 from management_app.services.evaluation import EvaluationService
 from management_app.services.judging import Judging, JudgingTask
-from management_app.services.run_reading import latest_of
+from management_app.services.run_reading import conversation_of, latest_of
 from tests.evaluation_double import (
     CALLER,
     DATASET,
@@ -31,6 +31,7 @@ from tests.evaluation_double import (
     JUDGE_ID,
     PRIVATE,
     TOOL_USE_JUDGE,
+    TURN_TAKING_JUDGE,
     AuditDouble,
     RecordsDouble,
 )
@@ -760,6 +761,64 @@ def test_a_judge_gets_the_parts_of_a_call_by_turn_and_by_when_they_began(said, t
     play(scenario)
 
 
+@pytest.mark.parametrize(
+    ("channel", "measured", "result"),
+    [
+        ("voice", True, ("fail", None)),
+        ("voice", False, ("not_applicable", "no_times")),
+        ("text", False, ("not_applicable", "channel")),
+    ],
+)
+def test_turn_taking_is_decided_from_the_times_without_asking(channel, measured, result):
+    async def scenario():
+        bench = Bench()
+        await bench.add_judge(1, TURN_TAKING_JUDGE)
+        await bench.add_caller(channel=channel)
+        spoken = channel == "voice"
+        await bench.service.start(EDITOR, calls=spoken, conversations=None if spoken else 1)
+        for position, speaker in enumerate(("caller", "agent")):
+            times = {"at": NOW + timedelta(seconds=10 * position)}
+            if spoken:
+                times |= {"started_at": times["at"], "stopped_at": times["at"] + timedelta(0, 1)}
+            if measured:
+                heard = {key: times[key] for key in ("started_at", "stopped_at")}
+                times["stretches"] = [heard | {"words": 0}]
+            said = {"turn": 1, "speaker": speaker, "text": "Hello."}
+            await bench.store.add_message(Message(run=1, position=position, **said, **times))
+        run, _ = await bench.store.run(1)
+        talk = await bench.judging.conversation(run, run.items[0])
+        ref = JudgeRef(id=JUDGE_ID, version=1)
+        found = await bench.judging.score(run, run.items[0], talk, ref)
+        assert (found.outcome, found.cause) == result and bench.asked == []
+
+    play(scenario)
+
+
+@pytest.mark.parametrize(("limit", "outcome"), [(2000, "fail"), (9000, "pass")])
+def test_a_call_shows_its_slowest_answer_only_for_the_check_of_turn_taking(limit, outcome):
+    async def scenario():
+        bench = Bench()
+        timing = await bench.add_judge(1, TURN_TAKING_JUDGE | {"answerMs": limit})
+        await bench.add_caller(channel="voice", judges=[timing, await bench.add_judge(2)])
+        await bench.service.start(EDITOR, calls=True)
+        for position, speaker in enumerate(("caller", "agent")):
+            start = NOW + timedelta(seconds=10 * position)
+            times = {"started_at": start, "stopped_at": start + timedelta(seconds=1)}
+            said = {"turn": 1, "speaker": speaker, "text": "Hello.", "at": start, **times}
+            stretches = [times | {"words": 0}]
+            await bench.store.add_message(
+                Message(run=1, position=position, stretches=stretches, **said)
+            )
+        run, _ = await bench.store.run(1)
+        talk = await bench.judging.conversation(run, run.items[0])
+        found = await bench.judging.score(run, run.items[0], talk, run.judges_of(run.items[0])[0])
+        shown = await conversation_of(bench.service, run, 0)
+        assert found.outcome == outcome
+        assert [score.longest_wait for score in shown.scores] == [9000, None]
+
+    play(scenario)
+
+
 async def called(bench, *, purpose="quality", state="finished"):
     """A run of two calls that has ended: one with 20 voice turns, and one that broke off."""
     judge = await bench.add_judge(1, JUDGE | {"gate": True, "channels": "both"})
@@ -804,11 +863,12 @@ def test_a_scored_quality_run_keeps_its_numbers_and_never_changes_them():
     play(scenario)
 
 
-def test_a_case_that_its_dataset_lacks_is_damage_and_not_an_error():
+@pytest.mark.parametrize("wrong", [{"case": 99}, {"datasetVersion": 2}])
+def test_a_case_that_its_dataset_lacks_is_damage_and_not_an_error(wrong):
     async def scenario():
         bench = Bench()
         await bench.talked(JUDGE)
-        bench.run()["items"][0]["case"] = 99
+        bench.run()["items"][0].update(wrong)
         run, _ = await bench.store.run(1)
         assert (await latest_of(bench.service, run, None)).summary is None
 

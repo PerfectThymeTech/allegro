@@ -20,6 +20,7 @@ Cause = Literal[
     "channel",
     "no_expected_agent",
     "no_trace",
+    "no_times",
     "no_usable_answer",
     "unavailable",
     "trace_gone",
@@ -32,7 +33,7 @@ Cause = Literal[
 ]
 
 NOT_APPLICABLE: Final = frozenset(
-    {"channel", "no_expected_agent", "no_trace", "call_too_long", "agent_silent"}
+    {"channel", "no_expected_agent", "no_trace", "no_times", "call_too_long", "agent_silent"}
 )
 Reason = Annotated[
     str, StringConstraints(min_length=1, max_length=300, pattern=r"^[^\x00-\x1f\x7f]+$")

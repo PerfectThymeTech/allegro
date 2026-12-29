@@ -244,10 +244,28 @@ class SpeechJudge(SpeechJudgeSummary):
     rubric: Annotated[str, _long_text(8192)]
 
 
+Limit = Annotated[int, Field(ge=100, le=30_000, multiple_of=100)]
+
+
+class TurnTakingJudge(_Judge):
+    """Compares the times of a caller's voice call with limits in milliseconds."""
+
+    type: Literal["turn_taking"]
+    scale: Literal["pass_fail"]
+    applies_to: Literal["callers"] = Field(alias="appliesTo")
+    channels: Literal["voice"]
+    answer_ms: Limit = Field(alias="answerMs")
+    stop_ms: Limit = Field(alias="stopMs")
+    overlap_ms: Limit = Field(alias="overlapMs")
+    restart_fails: bool = Field(alias="restartFails")
+
+
+# Each group of judge types has its one name here.
+RuleJudge = HandoverJudge | ToolUseJudge | TurnTakingJudge
 # The judges that read a conversation. The speech judge gets none of its words.
-ReadingJudge = ModelJudge | HandoverJudge | ToolUseJudge
-JudgeSummary = ModelJudgeSummary | HandoverJudge | ToolUseJudge | SpeechJudgeSummary
+ReadingJudge = ModelJudge | RuleJudge
 Judge = Annotated[ReadingJudge | SpeechJudge, Field(discriminator="type")]
+JudgeSummary = ModelJudgeSummary | RuleJudge | SpeechJudgeSummary
 Content = Caller | Dataset | ReadingJudge | SpeechJudge
 _FORMATS: dict[Kind, TypeAdapter[Any]] = {
     "caller": TypeAdapter(Caller),

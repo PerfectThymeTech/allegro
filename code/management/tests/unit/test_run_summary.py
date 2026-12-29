@@ -10,7 +10,13 @@ from management_app.models.evaluation_runs import Counts, Run
 from management_app.models.judging import Finding, Result, unjudged_call
 from management_app.services.judging import Talk
 from management_app.services.run_summary import summarize
-from tests.evaluation_double import HANDOVER_JUDGE, JUDGE, SPEECH_JUDGE, TOOL_USE_JUDGE
+from tests.evaluation_double import (
+    HANDOVER_JUDGE,
+    JUDGE,
+    SPEECH_JUDGE,
+    TOOL_USE_JUDGE,
+    TURN_TAKING_JUDGE,
+)
 
 NOW = datetime(2026, 1, 1, tzinfo=UTC)
 CALLERS = [f"caller-{digit:032x}" for digit in (1, 2)]
@@ -27,9 +33,12 @@ JUDGES = {
     "tools": TOOL_USE_JUDGE | {"gate": True, "appliesTo": "both", "channels": "both"},
     "speech": SPEECH_JUDGE,
 }
-IDS = {name: f"judge-{digit:032x}" for digit, name in enumerate(JUDGES)}
+# These need the times of a call, so the table of what each judge is asked leaves them out.
+TIMED = {"timed": TURN_TAKING_JUDGE, "timed gate": TURN_TAKING_JUDGE | {"gate": True}}
+IDS = {name: f"judge-{digit:032x}" for digit, name in enumerate(JUDGES | TIMED)}
 VERSIONS = {
-    (IDS[name], 1): parse("judge", content | {"name": name}) for name, content in JUDGES.items()
+    (IDS[name], 1): parse("judge", content | {"name": name})
+    for name, content in (JUDGES | TIMED).items()
 }
 
 
@@ -58,7 +67,7 @@ def summary(judges, talks, *, state="finished", scored=True, cases=(), case_judg
             )
             found |= {
                 "error": {"cause": "unavailable"},
-                "not_applicable": {"cause": "no_expected_agent"},
+                "not_applicable": {"cause": "no_times" if name in TIMED else "no_expected_agent"},
             }.get(outcome, {"turn": 0, "reason": f"{name} says so"})
             case = {"dataset_id": DATASET["id"], "dataset_version": 1, "position": position}
             results.append(
@@ -248,6 +257,30 @@ def test_a_call_that_misses_a_threshold_fails_the_run_and_a_judge_without_its_tr
     found = summary(judges, [FAIL], cases=[PASS], case_judges=["gate"], channel="voice")
     assert (found.verdict, found.called, found.cases) == ("failed", (0, 1), (1, 1))
     assert summary(judges, [PASS], channel="voice").verdict == "passed"
+
+
+@pytest.mark.parametrize(
+    ("name", "slow", "verdict", "percentage"),
+    [
+        ("timed", 2, "passed", 90),
+        ("timed gate", 1, "passed", 95),
+        ("timed gate", 2, "failed", 90),
+    ],
+)
+def test_turn_taking_blocks_a_run_only_with_its_gate(name, slow, verdict, percentage):
+    """Of 20 calls some are too slow. One more has no times, which would lower the rate."""
+    outcomes = ["pass"] * (20 - slow) + ["fail"] * slow + ["not_applicable"]
+    talks = [PASS | {name: outcome} for outcome in outcomes]
+    found = summary([name, "gate"], talks, channel="voice")
+    row = found.judges[0]
+    assert (found.verdict, row.counted, row.percentage) == (verdict, 20, percentage)
+
+
+def test_a_call_without_times_doesnt_count_for_the_pass_rate_of_its_run():
+    talks = [{"timed gate": outcome} for outcome in ("pass", "fail", "not_applicable")]
+    for some in (talks, talks[:2]):
+        found = summary(["timed gate"], some, channel="voice")
+        assert (found.verdict, found.share) == ("failed", (1, 2))
 
 
 @pytest.mark.parametrize(

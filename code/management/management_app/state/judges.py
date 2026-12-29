@@ -4,8 +4,10 @@ The typed text stays in this state. No message, log or record repeats it.
 """
 
 import asyncio
+import re
 from collections.abc import AsyncIterator
 from copy import deepcopy
+from decimal import Decimal
 from typing import Any, Literal
 
 import reflex as rx
@@ -32,6 +34,12 @@ TYPES = {
     "correct_handover": "Rule",
     "tool_use": "Rule",
     "speech_tone": "Listens to calls · 1 to 5",
+    "turn_taking": "Audio check · timing, interruptions",
+}
+LIMITS = {
+    "answerMs": "Time until the answer starts",
+    "stopMs": "Time until the agent stops after an interruption",
+    "overlapMs": "Talking at the same time",
 }
 SCALES = {"pass_fail": "Pass or fail", "one_to_five": "1 to 5"}
 READS = {"transcript": "Transcript", "trace": "Trace", "case": "Case"}
@@ -44,7 +52,15 @@ FIELDS = {
     "maxHandovers": "Handovers",
     "gateThreshold": "Pass rate",
     "gate": "Release gate",
-}
+} | LIMITS
+OVERLAP_RULE = (
+    "Talking at the same time counts only when the agent starts while the caller is still "
+    "speaking, not while the caller interrupts."
+)
+RESTART_RULE = (
+    "The agent starts again when it goes on with the first four words of the interrupted "
+    "sentence, or with all of them if the sentence is shorter."
+)
 TOOL_USE_RULE = "Passes when only assigned tools that read data were called"
 UNCHECKED = (
     "Nobody has compared this judge with people yet. It can be wrong and stop a good version."
@@ -70,6 +86,7 @@ NEW_TYPES = {
     "correct_handover": "Correct handover",
     "tool_use": "Tool use",
     "speech_tone": "Speech and tone",
+    "turn_taking": "Turn-taking",
 }
 NEW_JUDGE = {
     "gate": False,
@@ -99,6 +116,15 @@ NEW_CONTENT: dict[str, dict[str, Any]] = {
             "that is spoken? Give 5 when all three are right in the whole call, 3 when a caller "
             "would notice a flaw, and 1 when the agent is hard to understand or sounds unfriendly."
         ),
+    },
+    "turn_taking": {
+        "reads": ["transcript"],
+        "appliesTo": "callers",
+        "channels": "voice",
+        "answerMs": 2000,
+        "stopMs": 500,
+        "overlapMs": 300,
+        "restartFails": True,
     },
 }
 # A judge of sound never blocks a release and is never unsure, so it has no such settings.
@@ -210,6 +236,25 @@ def _effect(judge: dict[str, Any]) -> str:
     return f"A release is blocked when fewer than {judge['gateThreshold']}% of conversations pass."
 
 
+def _seconds(judge: dict[str, Any]) -> dict[str, str]:
+    """The limits as text in seconds. What isn't a number stays as it was typed."""
+    limits = {name: judge[name] for name in LIMITS if name in judge}
+    return {
+        name: f"{limit / 1000:.1f}" if isinstance(limit, int) else limit
+        for name, limit in limits.items()
+    }
+
+
+def _turn_taking(judge: dict[str, Any]) -> str:
+    seconds = _seconds(judge)
+    return (
+        f"Passes when the answer starts within {seconds['answerMs']} seconds, the agent stops "
+        f"within {seconds['stopMs']} seconds after an interruption and both talk at the same "
+        f"time for at most {seconds['overlapMs']} seconds. {OVERLAP_RULE} Starting the whole "
+        f"sentence again {'fails' if judge['restartFails'] else 'passes'}. {RESTART_RULE}"
+    )
+
+
 def _refusal(error: Exception, done: str = "saved") -> str:
     return refusal(error, done, "judge", FIELDS, {})
 
@@ -283,6 +328,8 @@ class JudgesState(rx.State):
             "tool_use": TOOL_USE_RULE
             + (" and no call failed." if judge.get("failedCallsFail", True) else "."),
         }
+        if judge["type"] == "turn_taking":
+            rules["turn_taking"] = _turn_taking(judge)
         return {
             "type": TYPES[judge["type"]],
             "rule": rules.get(judge["type"], ""),
@@ -299,6 +346,10 @@ class JudgesState(rx.State):
     def effect(self) -> str:
         """What the gate does with the values in the controls, saved or not."""
         return _effect(self.draft)
+
+    @rx.var
+    def seconds(self) -> dict[str, str]:
+        return _seconds(self.draft)
 
     def _link(self) -> str:
         return str(self.router.url.query_parameters.get("judge", ""))
@@ -605,6 +656,18 @@ class JudgesState(rx.State):
         self.draft.pop("failedCallsFail", None)
         if not on:
             self.draft["failedCallsFail"] = False
+
+    @rx.event
+    def set_limit(self, name: str, value: str, _edit: int, reset: int) -> None:
+        if reset != self.reset_id or name not in LIMITS:
+            return
+        text = value.strip().replace(",", ".")
+        number = Decimal(text) * 1000 if re.fullmatch(r"[0-9]{1,6}(\.[0-9]{1,3})?", text) else None
+        self.draft[name] = value if number is None else int(number)
+
+    @rx.event
+    def fail_restart(self, on: bool) -> None:
+        self.draft["restartFails"] = on
 
     @rx.event
     def set_gate(self, on: bool) -> None:
