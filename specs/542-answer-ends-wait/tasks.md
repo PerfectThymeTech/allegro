@@ -47,7 +47,7 @@ is `uv run --project code/tools --locked python code/tools/scripts/ci.py check`.
 
 **Independent test**: Let the voice model say its first word only after the limit.
 
-- [ ] T005 [US1] Give the first word of an answer 4 seconds and count late words in `code/backend/src/caller_runtime/services/conversation.py`, step 1 of the plan (FR-001)
+- [X] T005 [US1] Give the first word of an answer 4 seconds and count late words in `code/backend/src/caller_runtime/services/conversation.py`, step 1 of the plan (FR-001)
   Tests first, in `integration/test_answer_delivery.py`: the first word comes after 2.5 seconds with the real limit, and it comes after the limit but before the second attempt; both are sent once, with no event, recorded as delivered, and the later parts follow. The caller speaks, the voice model reacts, and the answer comes again. Shorten the new limit where a test needs a silent voice model. Update "An answer that nobody heard" and the diagram in `docs/conversation-endpoints.md`, and `test.delivery` in `docs/runbooks/monitoring.md`.
   Check: `<pytest> tests/integration tests/unit tests/contract/test_voice_endpoint.py tests/load/test_handover_capacity.py` and `<check>` pass.
 

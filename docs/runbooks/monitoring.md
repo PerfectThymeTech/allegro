@@ -218,7 +218,7 @@ structured schema (`event`, `outcome`, `reason_code`, `kind` = `voice` or `text`
 | `test.greeting` | failure | `deadline` | `greeting_seconds` (time of first audio, or 5.0 if none) | Voice: no greeting audio within 5 s, the request was cancelled. Text: the greeting arrived late |
 | `test.greeting` | success | `skipped` | none | Voice only: the caller spoke or a delegation arrived before the greeting |
 | `test.speech_parts` | success | `ready` | `parts`, `dropped_parts` | A spoken reply needed more than one part, or parts were dropped |
-| `test.delivery` | success | `caller_spoke`, `no_words` | none | Voice only: nobody heard an answer, so it was sent once more (feature 542) |
+| `test.delivery` | success | `caller_spoke`, `no_words` | none | Voice only: nobody heard an answer, so it was sent once more (feature 542). `no_words` means no word of GPT-Live within 4 seconds. If words come later but before the second attempt, the answer counts as heard and there is no event |
 | `test.delivery` | failure | `caller_spoke`, `no_words`, `newer_request`, `closing`, `budget` | none | Voice only: an answer was not delivered. The reason says why it was lost, or why it wasn't sent again |
 | `test.progress` | success | `still_working`, `waiting_for_input`, `completed`, `failed`, `cancellation_confirmed` | none | A progress update was delivered |
 | `test.progress` | failure | `rate_limited`, `stale` | none | An update was suppressed |

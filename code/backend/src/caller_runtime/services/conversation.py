@@ -132,11 +132,13 @@ PART_ACK_SECONDS = 2.0
 # Parts stop this close to the end of the work budget, so a long reply never fails the item.
 PART_MARGIN_SECONDS = 0.25
 # GPT-Live drops an answer appended while it starts speaking a remark (int, 2026-12-03), so the
-# answer waits for a line sent just before it: its first words come within this time. An answer
-# without a word of GPT-Live in this time was not spoken either (feature 542)...
+# answer waits for a line sent just before it: its first words come within this time...
 REMARK_START_SECONDS = 2.0
 # ...and the hold never lasts longer than this after that line.
 REMARK_HOLD_SECONDS = 8.0
+# An answer without a word of GPT-Live in this time was not spoken (feature 542). Longer than for a
+# remark: on int, first words of an answer came up to 2.35 s after it.
+ANSWER_START_SECONDS = 4.0
 # One work item failing within its own budget; the session and its slot stay usable.
 # Failures bounded to one work item: the session continues and the item's entries are kept. The
 # step limit is one of them, so a refused handover at the limit stays recorded (feature 007).
@@ -1795,8 +1797,8 @@ class ConversationExecutor:
         """Send what the caller must hear, and once more when it was lost (feature 542).
 
         GPT-Live drops an answer when the caller speaks just as it arrives. The second attempt
-        waits until both sides are quiet; a newer request, the end of the call or `over`
-        prevents it. Returns whether words of GPT-Live followed."""
+        waits until both sides are quiet; late words of GPT-Live, a newer request, the end of the
+        call or `over` prevent it. Returns whether words of GPT-Live followed."""
         for again in (False, True):
             newest, sent = self._newest_request, time.monotonic()
             await send()
@@ -1804,7 +1806,9 @@ class ConversationExecutor:
             if lost is None:
                 return True
             if not again:
-                refused = await self._quiet(item, over)
+                refused = await self._quiet(item, over, sent)
+                if self._heard_late(sent):
+                    return True
                 if refused is None:
                     self._event("test.delivery", "success", reason=lost)
                     # What the caller said before the second attempt doesn't cut its later parts.
@@ -1824,14 +1828,20 @@ class ConversationExecutor:
                 return "newer_request"
             if self._caller_words_at > sent:
                 return "caller_spoke"
-            if time.monotonic() - sent >= REMARK_START_SECONDS:
+            if time.monotonic() - sent >= ANSWER_START_SECONDS:
                 return "no_words"
             await asyncio.sleep(0.05)
         return None
 
-    async def _quiet(self, item: WorkItem, over: Callable[[], bool]) -> str | None:
-        """Wait until nobody speaks; returns why nothing more can be sent for this item."""
-        while True:
+    def _heard_late(self, sent: float) -> bool:
+        """GPT-Live spoke what was sent at `sent` after all. Once the caller has spoken, its words
+        are a reaction to the caller instead."""
+        return self._assistant_words_at >= sent >= self._caller_words_at
+
+    async def _quiet(self, item: WorkItem, over: Callable[[], bool], sent: float) -> str | None:
+        """Wait until nobody speaks or what was sent at `sent` is heard late; returns why nothing
+        more can be sent for this item."""
+        while not self._heard_late(sent):
             if self._closing_started or self._failed:
                 return "closing"
             if self._newest_request is None or self._newest_request[0] != item.receipt.task_id:
@@ -1842,6 +1852,7 @@ class ConversationExecutor:
             if time.monotonic() - words >= wait_feedback.SPEAKING_SECONDS:
                 return None
             await asyncio.sleep(0.05)
+        return None
 
     def _nearly_spent(self, work: WorkBudget) -> bool:
         return work.remaining(self.utc_now()) <= 2 * PART_MARGIN_SECONDS

@@ -2,7 +2,8 @@
 
 The cases run the composed runtime with the scripted GPT-Live double, which says only what a
 test lets it say. The times are shortened: no word within 0.6 s means that GPT-Live stays silent,
-and 0.2 s without a word means that nobody is speaking.
+and 0.2 s without a word means that nobody is speaking. Only the case of a slow first word uses the
+real limit.
 """
 
 import asyncio
@@ -12,7 +13,11 @@ from datetime import timedelta
 import pytest
 
 from caller_runtime.domain.conversation import SPEECH_WORK_SECONDS
-from caller_runtime.services.conversation import CLARIFY_LINE, WORK_FAILED_LINE
+from caller_runtime.services.conversation import (
+    ANSWER_START_SECONDS,
+    CLARIFY_LINE,
+    WORK_FAILED_LINE,
+)
 from caller_runtime.services.session_end import FALLBACK_CANCELLED_GOODBYE
 from caller_runtime.services.speech_parts import ANSWER_NOTE
 from tests.contract.test_voice_endpoint import endpoint as endpoint
@@ -53,6 +58,7 @@ def quick_delivery(monkeypatch):
     monkeypatch.setattr(wait_feedback, "FIRST_REMARK_SECONDS", 30.0)
     monkeypatch.setattr(wait_feedback, "SPEAKING_SECONDS", 0.2)
     monkeypatch.setattr(conversation, "REMARK_START_SECONDS", 0.6)
+    monkeypatch.setattr(conversation, "ANSWER_START_SECONDS", 0.6)
     monkeypatch.setattr(conversation, "CLOSE_SECONDS", conversation.RELEASE_RESERVE_SECONDS + 0.5)
 
 
@@ -128,7 +134,7 @@ def test_a_lost_answer_is_not_sent_again_when_the_call_is_ending(
 
     clock = admission_case[3]
     # Only the end of the call can end this wait for the first word.
-    monkeypatch.setattr(conversation, "REMARK_START_SECONDS", 30.0)
+    monkeypatch.setattr(conversation, "ANSWER_START_SECONDS", 30.0)
     endpoint.controls.update(goodbye=GOODBYE, clarity=True, stream_block=True)
     signed_in_until = clock.utc_now() + timedelta(seconds=40)
     with endpoint.connect() as socket:
@@ -197,6 +203,59 @@ def test_an_answer_that_is_spoken_is_sent_once(endpoint, results, late_words):
         time.sleep(0.9)
         assert len(answers(provider, REQUEST)) == 1
         assert deliveries(endpoint) == []
+        wait_for(lambda: results() == [GIVEN])
+        assert hang_up(browser)["code"] == "stopped"
+
+
+@pytest.mark.parametrize(
+    ("limit", "quiet", "first_word"),
+    [
+        pytest.param(ANSWER_START_SECONDS, 0.2, 2.5, id="within the real limit"),
+        # The caller's last words hold the second attempt back, so there is time for a late word.
+        pytest.param(0.3, 2.0, 0.6, id="after the limit, before the second attempt"),
+    ],
+)
+def test_an_answer_with_a_slow_first_word_is_sent_once(
+    endpoint, results, monkeypatch, limit, quiet, first_word
+):
+    from caller_runtime.services import conversation, wait_feedback
+
+    monkeypatch.setattr(conversation, "ANSWER_START_SECONDS", limit)
+    monkeypatch.setattr(wait_feedback, "SPEAKING_SECONDS", quiet)
+    reply = "This sentence is one part of a long answer to the caller. " * 12
+    endpoint.controls.update(clarity=True, stream_block=True, reply=reply)
+    with endpoint.connect() as socket:
+        browser, provider = start(endpoint, socket)
+        asked(endpoint, browser, provider, REQUEST)
+        release_model(endpoint)
+        wait_for(lambda: commentary(provider, REQUEST))
+        time.sleep(first_word)
+        assert len(commentary(provider, REQUEST)) == 1
+        speak(endpoint, "This sentence")
+        wait_for(lambda: len(results()) == 1, timeout=10)
+        # Long enough for a second attempt after these words.
+        time.sleep(quiet + 0.3)
+        assert "".join(commentary(provider, REQUEST)) == ANSWER_NOTE + reply
+        assert deliveries(endpoint) == []
+        assert results() == [f"[Result given to the voice assistant] {reply}"]
+        assert hang_up(browser)["code"] == "stopped"
+
+
+def test_words_that_react_to_the_caller_are_not_the_answer(endpoint, results):
+    endpoint.controls.update(clarity=True, stream_block=True)
+    with endpoint.connect() as socket:
+        browser, provider = start(endpoint, socket)
+        asked(endpoint, browser, provider, REQUEST)
+        release_model(endpoint)
+        wait_for(lambda: answers(provider, REQUEST))
+        caller_says(endpoint, " Are you still checking?", end_ms=1000)
+        time.sleep(0.1)
+        speak(endpoint, "Yes, one moment.")
+        wait_for(lambda: len(answers(provider, REQUEST)) == 2)
+        speak(endpoint, ANSWER)
+        time.sleep(0.9)
+        assert len(answers(provider, REQUEST)) == 2
+        assert deliveries(endpoint) == [("success", "caller_spoke")]
         wait_for(lambda: results() == [GIVEN])
         assert hang_up(browser)["code"] == "stopped"
 

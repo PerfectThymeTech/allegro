@@ -436,9 +436,11 @@ working agents get those (see [configuration guide](configuration-guide.md#setti
 - **An answer that nobody heard.** GPT-Live drops an answer when the caller speaks just as it
   arrives. The first part therefore counts as spoken only when words of GPT-Live follow it. When
   the caller speaks first (late words of the request itself don't count) or no word comes within
-  2 seconds, the runtime sends the part once more, as soon as nobody has said a word for 0.5
-  seconds. It isn't sent again after a newer delegation, once the call is ending or at the work
-  budget. An answer that stays unheard is recorded as `not_delivered`, so the agents see
+  4 seconds, the runtime sends the part once more, as soon as nobody has said a word for 0.5
+  seconds. Words of GPT-Live that come after the 4 seconds but before the second attempt still
+  count, unless the caller has spoken since the part was sent: then they are a reaction to the
+  caller. The part isn't sent again after a newer delegation, once the call is ending or at the
+  work budget. An answer that stays unheard is recorded as `not_delivered`, so the agents see
   `[Not delivered]` in the shared history. Each case is reported as
   [`test.delivery`](runbooks/monitoring.md#greeting-spoken-parts-and-progress-events).
 - **Progress.** An agent's `report_progress` update is sent as `session.commentary.append` with
@@ -477,7 +479,7 @@ sequenceDiagram
     R->>L: session.commentary.append (progress, reply parts)
     alt words of GPT-Live follow
         L-->>B: answer audio (via runtime)
-    else the caller speaks first, or no word within 2 s
+    else the caller speaks first, or no word within 4 s
         R->>L: the first part once more, when nobody speaks
     end
 ```
