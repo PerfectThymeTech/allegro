@@ -542,6 +542,56 @@ def test_a_stop_during_running_work_is_not_reported_as_failed_work(endpoint, mon
     assert "test.work" not in {event["event"] for event in events}
 
 
+@pytest.mark.parametrize("stop_first", [False, True])
+def test_a_voice_stop_waits_for_the_settlement_of_an_unsent_greeting(
+    endpoint, monkeypatch, stop_first
+):
+    from caller_runtime.adapters.foundry_text import FoundryTextAdapter
+    from caller_runtime.adapters.gpt_live import GptLiveSession
+    from caller_runtime.services.admission import AdmissionError, TestAdmissionService
+
+    perform, settle = TestAdmissionService.perform, TestAdmissionService._settle
+    settle_attempt = TestAdmissionService.settle_attempt
+    closes = GptLiveSession if stop_first else FoundryTextAdapter
+    close, closed, settling = closes.close, asyncio.Event(), threading.Event()
+
+    async def refuse_greeting(self, intent, operation, **options):
+        # The start-up check makes the first two attempts, one model and one voice.
+        if intent.number == 3:
+            raise AdmissionError("work_deadline_exceeded")
+        return await perform(self, intent, operation, **options)
+
+    async def late_settle(self, intent, **options):
+        # The stop has marked the end and closed GPT-Live before this asks for the lock.
+        if stop_first and intent.number == 3:
+            settling.set()
+            await closed.wait()
+        return await settle_attempt(self, intent, **options)
+
+    async def held_settle(self, intent, settlement_ref, *arguments):
+        if settlement_ref.startswith("model-unsent-"):
+            settling.set()
+            await closed.wait()
+            await asyncio.sleep(0.3)
+        return await settle(self, intent, settlement_ref, *arguments)
+
+    async def closing(self, **options):
+        await close(self, **options)
+        closed.set()
+        await asyncio.sleep(0)
+
+    monkeypatch.setattr(TestAdmissionService, "perform", refuse_greeting)
+    monkeypatch.setattr(TestAdmissionService, "settle_attempt", late_settle)
+    monkeypatch.setattr(TestAdmissionService, "_settle", held_settle)
+    monkeypatch.setattr(closes, "close", closing)
+    with endpoint.connect() as socket:
+        socket.send_json(endpoint.message(1))
+        ready = socket.receive_json()
+        wait_for(settling.is_set)
+        stop(socket, ready)
+    assert not authority_slots(endpoint)
+
+
 @pytest.mark.parametrize("steps", range(8))
 def test_handler_teardown_keeps_a_server_cancel_that_lands_during_it(endpoint, steps):
     import anyio
