@@ -83,12 +83,7 @@ def test_an_editor_runs_everything_with_the_keyboard_and_a_tester_reads_the_resu
             "Response time of the last runs: first 1.2 s, last 1.8 s, lowest 1.2 s, highest 1.8 s",
         ):
             expect(result.get_by_role("img", name=line, exact=True)).to_be_visible()
-        reach(page, button("Response time"))
-        how = page.get_by_role("tooltip")
-        expect(how).to_contain_text("95 % of the voice turns are faster")
-        expect(button("Response time")).to_have_accessible_description(re.compile("95 %"))
-        check_accessible(page)
-        page.keyboard.press("Escape")
+        expect(result.get_by_text("95 % of the voice turns are faster")).to_be_visible()
         expect(part(page, "Simulated callers")).to_contain_text("1 of 3 passed")
         check(page)
 
@@ -145,8 +140,7 @@ def test_an_editor_runs_everything_with_the_keyboard_and_a_tester_reads_the_resu
 
         reading, tester = open_quality(browser, callers_host, roles="tester", **look)
         expect(part(tester, "Result")).to_contain_text("R13 fails the gate")
-        # Only the explanation, and nothing that starts or cancels a run.
-        expect(part(tester, "Result").get_by_role("button")).to_have_text(["Response time"])
+        expect(part(tester, "Result").get_by_role("button")).to_have_count(0)
         expect(part(tester, "Failed conversations").get_by_role("button")).to_have_count(2)
         reading.close()
 

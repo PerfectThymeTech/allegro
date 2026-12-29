@@ -71,41 +71,11 @@ def _measured(shown: Any, name: str) -> rx.Component:
     )
 
 
-def _explained() -> rx.Component:
-    """The name of the response time, which says on pointer and focus how it is calculated."""
-    how = "quality-response-time-how"
-    return cast(
-        rx.Component,
-        rx.fragment(
-            rx.tooltip(
-                rx.el.button(
-                    "Response time",
-                    type="button",
-                    # Stays when the tooltip closes, for example because the page scrolls.
-                    aria_describedby=how,
-                    padding="0",
-                    border="0",
-                    background="none",
-                    color="inherit",
-                    font="inherit",
-                    text_align="start",
-                    text_decoration="underline dotted",
-                    text_underline_offset="3px",
-                    min_height="24px",
-                    cursor="help",
-                ),
-                content=RESPONSE_TIME,
-                class_name="allegro-tooltip",
-            ),
-            rx.el.span(RESPONSE_TIME, id=how, hidden=True),
-        ),
-    )
-
-
 def _numbers(shown: Any) -> rx.Component:
     live, called = shown["live"].to(str), shown["response"]
     rate = "Pass rate", _measured(shown, "rate")
-    response = _explained(), _measured(shown, "response")
+    explained = rx.el.p(RESPONSE_TIME, **NOTE)
+    response = "Response time", rx.fragment(_measured(shown, "response"), explained)
     own = [
         ("Judges below threshold", shown["below"].to(str)),
         ("Last run", time_display(shown["ended"].to(str), mode="stamp")),

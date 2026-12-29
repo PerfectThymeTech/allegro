@@ -659,7 +659,7 @@ module](architecture.md#evaluation-module) runs, scores and decides.
   Without such a judge there is no verdict and no pass rate, and its conversations are counted as
   "without a verdict", not as failed. Errors never count as passed.
 - A run with calls also has a **Response time**: from the end of the caller's turn until the agent is
-  heard, and 95 % of the voice turns are faster. Pointer or focus on the name explains it. The page says
+  heard, and 95 % of the voice turns are faster. A short text below it explains the number. The page says
   **Too few voice turns** with fewer than 20 that count and **Not measured** for a run that was scored
   before the number existed. [How it is calculated](architecture.md#response-time-and-the-last-runs).
 - The pass rate and the response time each have a small line of the last eight finished runs that

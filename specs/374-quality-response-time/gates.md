@@ -11,7 +11,7 @@ analyze_passes: 3
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: in-progress
+implement: done
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -71,3 +71,6 @@ as a person's answer or approval.
 - 2026-12-29 — plan, quickstart and T003 updated for the visible explanation; still three tasks, no other change
 - 2026-12-29 — analyze pass 3 at commit:7bf99d7c6c77201e23aa47208e749a3765a3ab9d: the implementing agent read spec, plan, tasks, data model, research and quickstart again in full against each other and the constitution. Only FR-008, its scenario, the matching parts of the plan, quickstart and T003, and the checks changed. Every requirement has a task. 0 findings. No independent agent read this small change
 - 2026-12-29 — approval for implementation of the design at commit:7bf99d7c6c77201e23aa47208e749a3765a3ab9d: marvinbuss decided the visible text and asked to continue T003 with it in https://github.com/PerfectThymeTech/allegro/pull/532#issuecomment-8173628519. This covers exactly the change since the design approved before at commit:12599fcbcf68d3fc843e6f5f2d900f2acd813913, which is otherwise unchanged. The same comment confirms the agent decisions Q3 and Q4, the older image and leaving out ci.py quick
+- 2026-12-29 — T003: the browser check for the visible text was changed first and seen failing, because the text was hidden, and passes now. tests/browser/test_quality.py passes with 3 tests, at 1440 px light and 320 px dark with axe. The other five test files of the three tasks ran together: 199 passed. ci.py check passes on this code. A tester sees no button in Result again. ci.py quick was left out as the maintainer asked, because CI runs everything once the pull request is ready
+- 2026-12-29 — scope compared after T003 (issue 374, approved design at 7bf99d7, full diff): unchanged. The diff has the numbers of a run, the two queries, the Quality page, their tests, the docs and this feature directory. No setting, route, container or index was added
+- 2026-12-29 — implementation complete
