@@ -72,6 +72,36 @@ def test_an_agent_progress_report_restarts_the_timer():
     assert wait.remark(25.0) == REMARK_CUES[1]
 
 
+def test_the_first_words_of_gpt_live_count_as_the_first_remark():
+    # Words, and the remarks that follow: words after the first remark don't move the next one.
+    for words, expected in (
+        ([], [2.5, 12.5, 22.5]),
+        ([1.0], [11.0, 21.0]),
+        ([-0.5], [9.5, 19.5]),
+        ([-9.0], [2.5, 12.5, 22.5]),
+        ([1.0, 2.0], [12.0, 22.0]),
+        ([5.0], [2.5, 12.5, 22.5]),
+    ):
+        wait, said, now = WaitFeedback(started=0.0), [], -10.0
+        while now <= 25.0:
+            if now in words:
+                wait.words(now)
+            if now >= 0 and wait.remark(now) is not None:
+                said.append(now)
+            now += 0.25
+        assert said == expected, words
+
+
+def test_words_from_before_a_late_transcript_are_no_first_remark():
+    wait = WaitFeedback(started=0.0)
+    wait.words(-1.0)
+    wait.caller(0.5)
+    assert wait.ready_at() == 2.5
+    wait.words(1.0)
+    wait.caller(1.5)
+    assert wait.ready_at() == 11.0
+
+
 def test_no_remark_while_the_caller_or_gpt_live_speaks_words():
     wait = WaitFeedback(started=0.0)
     # The caller is speaking when the first remark is due: it waits until 0.5 s of quiet.

@@ -489,8 +489,8 @@ While a delegated request is being worked on, the caller hears that the work goe
 | Time since the delegation | If no answer output yet |
 |---------------------------|-------------------------|
 | 0 s | the quiet update (thinking, see above) |
-| 2.5 s | the first spoken remark |
-| every 10 s after the last remark or agent progress report | another remark, at most 10 per wait |
+| 2.5 s | the first spoken remark, unless GPT-Live has said something itself since the request |
+| every 10 s after the last remark or agent progress report, or after GPT-Live's own first words | another remark, at most 10 per wait |
 
 - **Remarks.** The runtime appends one cue from a closed list as `session.commentary.append` with
   the delegation id, and GPT-Live says it in the language of the conversation. Each cue asks for
@@ -501,7 +501,9 @@ While a delegated request is being worked on, the caller hears that the work goe
   (a transcript delta in the last 0.5 seconds) waits until both are quiet. Output audio without a
   transcript does not hold it back.
 - **Progress counts.** An agent's `still_working` update restarts the 10-second timer, so remarks
-  and updates do not pile up.
+  and updates do not pile up. Words that GPT-Live says itself after the caller's request and before
+  the first remark or report, such as "Sure, I'm on it", count as the first remark: the next one
+  comes 10 seconds after the last of them. Words after a remark or report do not move the next one.
 - **End.** The wait ends at the answer's first output (or a `completed`, `waiting_for_input`,
   `failed` or `cancellation_confirmed` update), when the work fails (the fixed failure line is
   then spoken, never a remark after it), when it is cancelled, at the work budget (30 seconds) and
@@ -533,7 +535,7 @@ sequenceDiagram
     R->>T: work (budget 30 s)
     R->>L: thinking.append(quiet note)
     R->>W: start(delegation)
-    W->>L: +2.5 s commentary(remark cue 1) → first remark
+    W->>L: +2.5 s, or 10 s after its own words: commentary(remark cue 1)
     loop every 10 s while no answer
         W->>L: commentary(next remark cue) when nobody is speaking words
     end

@@ -722,6 +722,9 @@ class ConversationExecutor:
             telemetry=self._telemetry,
             correlation_id=self._cleanup_correlation,
         )
+        if self._assistant_words_at > self._caller_words_at:
+            # GPT-Live has already reacted to the request ("Sure, I'm on it").
+            wait.words(self._assistant_words_at)
         self._waits[task_id] = wait
 
         async def say(cue: str) -> None:

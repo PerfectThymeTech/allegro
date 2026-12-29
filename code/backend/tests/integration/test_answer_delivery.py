@@ -15,7 +15,7 @@ from caller_runtime.services.speech_parts import ANSWER_NOTE
 from tests.contract.test_voice_endpoint import endpoint as endpoint
 from tests.contract.test_voice_endpoint import release_model, wait_for
 from tests.integration.test_conversation import reviewed_runtime_options as reviewed_runtime_options
-from tests.integration.test_voice_session_end import caller_says, speak, start
+from tests.integration.test_voice_session_end import caller_says, forwarded, speak, start
 from tests.integration.test_voice_wait_feedback import (
     ANSWER,
     answers,
@@ -175,6 +175,33 @@ def test_an_answer_waits_for_words_of_the_voice_model(endpoint):
         wait_for(lambda: answers(provider, REQUEST))
         speak(endpoint, ANSWER)
         assert commentary(provider, REQUEST) == [ANSWER_NOTE + ANSWER]
+        assert hang_up(browser)["code"] == "stopped"
+
+
+@pytest.mark.parametrize("words", ["after the caller", "before the caller", "late transcript"])
+def test_only_words_after_the_caller_replace_the_first_remark(endpoint, monkeypatch, words):
+    from caller_runtime.services import wait_feedback
+
+    monkeypatch.setattr(wait_feedback, "FIRST_REMARK_SECONDS", 0.3)
+    monkeypatch.setattr(wait_feedback, "REMARK_EVERY_SECONDS", 3.0)
+    endpoint.controls.update(clarity=True, stream_block=True)
+    with endpoint.connect() as socket:
+        browser, provider = start(endpoint, socket)
+        endpoint.controls["prepare"] = False
+        browser.capture()
+        wait_for(lambda: forwarded(provider) == 1)
+        if words == "after the caller":
+            caller_says(endpoint, "Synthetic caller request")
+        spoken = time.monotonic()
+        speak(endpoint, "Sure, I'm on it.")
+        if words == "before the caller":
+            caller_says(endpoint, "Synthetic caller request")
+        delegate(endpoint, REQUEST)
+        if words == "late transcript":
+            caller_says(endpoint, "Synthetic caller request")
+        wait_for(lambda: commentary(provider, REQUEST), timeout=10)
+        assert (time.monotonic() - spoken >= 3.0) is (words == "after the caller")
+        release_model(endpoint)
         assert hang_up(browser)["code"] == "stopped"
 
 
