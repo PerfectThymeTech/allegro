@@ -12,7 +12,7 @@ accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
 implement: done
-converge: pending
+converge: in-progress
 converge_passes: 2
 converge_gap_passes: 1
 updated: 2026-12-29
@@ -90,3 +90,5 @@ as a person's answer or approval.
 - 2026-12-29 — T005 check: ci.py check passed on the staged code, with 1675 tests passed and 12 skipped
 - 2026-12-29 — regression {"requirement":"specs/008-allegro-platform-hardening/contracts/voice-session.md#wait-sequence","test":"code/backend/tests/integration/test_voice_wait_feedback.py::test_an_answer_lost_to_the_caller_is_sent_again_once","revision":"snapshot:cfd7913074d74a3ce68697c2e99c7f198baabe0accdae6901dc968cfbd695d9f","expected":"In a voice call, an answer that the caller did not hear is sent again once, unless a newer request has replaced it. Words about waiting are said before the answer and apart from it. After the answer nothing says that work is still going on, and the quiet update is never spoken.","actual":"In a voice call, an answer that the caller did not hear is sent again once, unless a newer request has replaced it. Words about waiting are said before the answer and apart from it. After the answer nothing says that work is still going on, and the quiet update is never spoken.","result":"pass"}
 - 2026-12-29 — implementation complete: T005 done and main merged; the tests for the waits and the delivery pass on the merged code, a short converge pass follows
+- 2026-12-29 — converge pass 3 compared: code, tests and documents match FR-001, User Story 1 and the comment of the maintainer, no gap found. Not recorded as converged, because four jobs of the full suite in CI were still running at the end of the session
+- 2026-12-29 — paused in converge after pass 2: session time budget
