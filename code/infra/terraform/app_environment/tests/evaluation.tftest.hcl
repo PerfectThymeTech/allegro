@@ -48,11 +48,12 @@ variables {
   environment              = jsondecode(file("../../environments/int/int.tfvars.json")).environment
   state                    = jsondecode(file("../../environments/int/int.tfvars.json")).state
   management_signin_secret = "mock-signin" # pragma: allowlist secret
-  # The storage alone, whatever int has switched on: each run below sets the switch itself.
+  # The evaluation storage alone, whatever int has switched on: each run below sets the switch itself.
   app_environment = merge(jsondecode(file("../../environments/int/int.tfvars.json")).app_environment, {
     evaluation = {
       storage_account = jsondecode(file("../../environments/int/int.tfvars.json")).app_environment.evaluation.storage_account
     }
+    recordings = null
   })
   dev_app_environment = merge(
     { for key, value in jsondecode(file("../../environments/int/int.tfvars.json")).app_environment :

@@ -6,9 +6,14 @@ audio for checks. Never attach audio, peaks, credentials, raw requests, provider
 storage paths to an incident. See [policy](../security.md#test-voice-recordings),
 [API](../conversation-endpoints.md#test-recordings-v1) and [alerts](monitoring.md#recording-alerts).
 
-## Unbound delivery and reversal
+## Where it stands
 
-Leave all environments unbound. Verify [the disabled upgrade](../../specs/122-test-voice-recordings/quickstart.md#disabled-increment-fr-002-and-sc-001)
+`int` is bound with `enabled: false`. The storage, its grants, the hourly sweep and the alerts are
+there, and nothing is recorded. Right after the first deployment, the alerts `heartbeat` and
+`pending` can fire until the first sweep has succeeded. Recording follows after that, and once Test
+Lab can play and delete a recording ([#521](https://github.com/PerfectThymeTech/allegro/issues/521)).
+
+Leave all other environments unbound. Verify [the disabled upgrade](../../specs/122-test-voice-recordings/quickstart.md#disabled-increment-fr-002-and-sc-001)
 against the unchanged inputs: no new settings, grants, storage, recording alerts, playback
 routes or sweep. Reject bad inputs without replacing the working configuration. To undo
 this source increment, revert it through review. Check the previous application pair in
