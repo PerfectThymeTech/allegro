@@ -497,7 +497,8 @@ or another version is live. Nothing is lost.
 A management image from before the
 [Speech and tone judge](https://github.com/PerfectThymeTech/allegro/issues/373) can't read a stored judge
 of this type. Once someone has added one, [switch evaluation off](evaluation.md#switch-it-off) before
-you go back to such an image. Archiving the judge isn't enough, because its versions stay stored. The
+you go back to such an image. If the [release gate](platform.md#release-gate-of-the-console) is on, switch
+it off in the same change, because the console doesn't start with the gate and without evaluation. Archiving the judge isn't enough, because its versions stay stored. The
 runtime image can go back at any time: the judge's results then become **Error**.
 
 1. Select the complete image reference (repository and tag or digest) independently for each app:
