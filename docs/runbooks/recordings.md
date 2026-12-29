@@ -8,11 +8,11 @@ storage paths to an incident. See [policy](../security.md#test-voice-recordings)
 
 ## Where it stands
 
-`int` is bound with `enabled: false`. The storage, its grants, the hourly sweep and the alerts are
-there, and nothing is recorded. Right after the first deployment, the alerts `heartbeat` and
-`pending` can fire until the first sweep has succeeded. Recording follows once both images contain
-[#521](https://github.com/PerfectThymeTech/allegro/issues/521), after that sweep and after the check
-of the rights in step 3 of [Before enabling capture](#before-enabling-capture).
+`int` records since 2026-12-29, for one person and with made-up data. The proof of the first successful
+sweep (step 3) is in [#267](https://github.com/PerfectThymeTech/allegro/issues/267). A session is recorded
+only if the tester switches it on for that session. The first real recording is the check of the rights in step 4
+of [Before enabling capture](#before-enabling-capture). To stop recording, set `enabled` to `false`
+and deploy: the storage, the hourly sweep and the alerts stay.
 
 Leave all other environments unbound. Verify [the disabled upgrade](../../specs/122-test-voice-recordings/quickstart.md#disabled-increment-fr-002-and-sc-001)
 against the unchanged inputs: no new settings, grants, storage, recording alerts, playback
