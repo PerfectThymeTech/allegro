@@ -11,7 +11,7 @@ analyze_passes: 1
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: pending
+implement: in-progress
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -47,3 +47,4 @@ as a person's answer or approval.
 - 2026-12-29 — analyze passed after 1 pass(es): no finding, 2 tasks, all requirements covered. Waiting for approval
 - 2026-12-29 — approved for implementation by @marvinbuss: Q1 A for the design at 1a3dff9, https://github.com/PerfectThymeTech/allegro/pull/558#issuecomment-8190112391
 - 2026-12-29 — scope reassessed before T001: main merged with 550. Issue, approved design and names of the changed functions are the same, 546 and 552 were already in the base of the design. Scope unchanged
+- 2026-12-29 — reproduction {"requirement":"specs/007-shared-conversation-history/contracts/voice-live.md#delegation-handling","test":"code/backend/tests/integration/test_conversation.py::test_a_cut_off_voice_request_is_partial_after_the_voice_model_spoke","revision":"snapshot:e93463f8f6c0b48d4b58a02f517ccd6749d9a5d685b867befce43384f53b2478","expected":"When the caller's transcript has not caught up at the end of the transcription wait, the caller's last recorded words of that request are marked as partial, also if they were recorded before because the voice model spoke.","actual":"In both cases the words of the caller reach Routing without the mark that the rest is not transcribed, because the speaker change recorded them as complete.","result":"fail"}

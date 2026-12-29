@@ -12,7 +12,7 @@ voice model spoke.
 
 **Independent test**: The regression of T001.
 
-- [ ] T001 [US1] Reproduce `delegation-handling` (FR-001) with `code/backend/tests/integration/test_conversation.py::test_a_cut_off_voice_request_is_partial_after_the_voice_model_spoke`; expected failure: the caller's words reach the agent without `[rest not transcribed]`; fix task T002
+- [X] T001 [US1] Reproduce `delegation-handling` (FR-001) with `code/backend/tests/integration/test_conversation.py::test_a_cut_off_voice_request_is_partial_after_the_voice_model_spoke`; expected failure: the caller's words reach the agent without `[rest not transcribed]`; fix task T002
   Two cases at the voice endpoint (SC-001): the voice model speaks before the request arrives, and during the wait. In both, the caller's words end before the request's offset and the rest never arrives. The input of Routing must end with the caller's words with the mark, followed by the words of the voice model.
   Check: `uv run --directory code/backend --no-sync python -m pytest -q tests/integration/test_conversation.py -k cut_off_voice_request` fails for both cases because the mark is missing.
 - [ ] T002 [US1] Fix `delegation-handling` (FR-001) in `code/backend/src/caller_runtime/services/conversation.py`; rerun `code/backend/tests/integration/test_conversation.py::test_a_cut_off_voice_request_is_partial_after_the_voice_model_spoke`
