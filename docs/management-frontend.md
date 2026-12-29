@@ -517,7 +517,7 @@ An editor changes every value on one form:
   other text.
 - Three backgrounds add a [sound to a voice call](architecture.md#evaluation-module): Train, light
   noise; Street; Busy office. Capital letters and spaces at the edges don't matter. "Quiet" and any
-  other text, such as "Street, loud", add none.
+  other text, such as "Street, loud", add none. A line below the field says so.
 - A call lasts 1 to 10 minutes and has 1 to 50 turns. There are 1 to 10 success criteria.
 - The channel is Voice or Text.
 - **Scored by** needs at least one judge and offers only those that fit the channel and don't score

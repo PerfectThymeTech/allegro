@@ -16,7 +16,7 @@ not here. Don't touch a file of runs, and don't write that somebody has listened
 
 ## Phase 2: Say which backgrounds have a sound (US1)
 
-- [ ] T002 [US1] Add the line of help to the Background field in `code/management/management_app/components/caller_editor.py`, with the names from the table of T001. Describe it in `docs/management-frontend.md`. (FR-007, FR-010)
+- [X] T002 [US1] Add the line of help to the Background field in `code/management/management_app/components/caller_editor.py`, with the names from the table of T001. Describe it in `docs/management-frontend.md`. (FR-007, FR-010)
   - Tests first in the journey in `code/management/tests/browser/test_callers.py`: the line names the three backgrounds, the field is described by it and by the message for an empty field, and the existing checks with axe and at 320 px pass.
   - Check: `uv run --locked pytest tests/unit/test_callers_state.py tests/browser/test_callers.py` passes in `code/management`, and `uv run --project code/tools --locked python code/tools/scripts/ci.py check` passes in the repository root.
 
