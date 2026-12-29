@@ -3,6 +3,7 @@
 import asyncio
 import copy
 import dataclasses
+import inspect
 import json
 import logging
 from datetime import timedelta
@@ -122,6 +123,8 @@ class Tab:
             result = event.fn(self.state, *values)
             if asyncio.iscoroutine(result):
                 result = await result
+            elif inspect.isasyncgen(result):
+                result = [sent async for sent in result]
             if result is not None and LOAD in (result if isinstance(result, list) else [result]):
                 await self.run(LOAD)
 
@@ -226,6 +229,23 @@ def test_a_failed_number_keeps_the_rows(tab):
     tab.records.failing = set()
     tab.go(LOAD)
     assert not tab.state.count_failed and tab.state.count == "1 conversation"
+
+
+@pytest.mark.parametrize(
+    ("kind", "event"), [("list", LOAD), ("number", LOAD), ("list", MORE)], ids=str
+)
+def test_records_off_in_any_read_stay_until_another_answer(tab, kind, event):
+    tab.records.items = [record(n) for n in range(60)]
+    tab.go(LOAD)
+    tab.records.off = {kind}
+    tab.go(event)
+    assert tab.state.off and not tab.state.loading and not tab.state.more_loading
+    assert not (tab.state.failed or tab.state.count_failed or tab.state.more_failed)
+    tab.state._reset()
+    assert tab.state.off
+    tab.records.off, tab.records.failing = set(), {"list"}
+    tab.go(LOAD)
+    assert not tab.state.off and tab.state.failed
 
 
 def test_a_failed_next_page_keeps_the_rows_and_tries_the_same_period_again(tab):

@@ -713,13 +713,15 @@ setting the entry is missing and the answer is the same as before; an empty or i
 
 ## Conversation record reads
 
-The [OpenAPI 1.1.0 contract](../code/contracts/conversation-records.openapi.json) is for
+The [OpenAPI 1.2.0 contract](../code/contracts/conversation-records.openapi.json) is for
 the management **server**, using HTTPS and the same workload identity and role as
 `GET /v1/status`. A browser cookie or conversation permit is not sufficient. Responses use
 `Cache-Control: no-store`. The management client rejects redirects and invalid response shapes.
 
 With metadata recording off, authorization and validation still apply. Valid reads return
-`503 records_unavailable` without contacting the store or reporting a record-store failure.
+`503 records_off` (since 1.2.0) without contacting the store or reporting a record-store
+failure. When the store can't be read, the code stays `records_unavailable`. Both have the same
+status, so an older console treats them alike.
 Status uses local observations only. Ordinary text saves retain existing order markers but
 introduce none. Invalid metadata configuration disables that feature with the fixed warning
 `record_settings_invalid`; it does not change independent voice audio or text history settings.
@@ -740,13 +742,15 @@ sequenceDiagram
         R->>R: Validate parameters and capacity
         alt Invalid input
             R-->>M: 400
+        else No record store
+            R-->>M: 503 records_off
         else Valid and admitted
             R->>D: Point read or query committed records
             D-->>R: Candidates
             R->>R: Exclude expired records and apply lifecycle deadlines
             R-->>M: List page, detail, aggregates or live array, or 404 for absent detail
         else Unavailable, overloaded or timed out
-            R-->>M: 503 without partial data
+            R-->>M: 503 records_unavailable without partial data
         end
     end
 ```
@@ -904,7 +908,8 @@ Do not interpret an unavailable store as zero conversations.
 | 401 | `unauthorized` | Workload verification failed |
 | 403 | `forbidden` | Transport or access denied |
 | 404 | `record_not_found` | Unknown or expired detail id |
-| 503 | `records_unavailable` | Disabled, busy, dependency failure, invalid stored data, response over 4 MiB or five-second deadline exceeded |
+| 503 | `records_unavailable` | Busy, dependency failure, invalid stored data, response over 4 MiB or five-second deadline exceeded |
+| 503 | `records_off` | The runtime has no record store, so retrying doesn't help |
 
 ## Test recordings v1
 

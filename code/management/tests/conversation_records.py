@@ -2,7 +2,7 @@
 
 from datetime import UTC, datetime, timedelta
 
-from management_app.adapters.record_client import RecordReadError
+from management_app.adapters.record_client import RecordReadError, RecordsOff
 
 NOW = datetime(2026, 12, 26, 12, tzinfo=UTC)
 
@@ -70,12 +70,14 @@ class Records:
 
     def __init__(self):
         self.items, self.calls, self.failing, self.incomplete = [], [], set(), set()
-        self.during = None
+        self.during, self.off = None, set()
 
     async def _matching(self, kind, params):
         self.calls.append((kind, dict(params)))
         if self.during is not None:
             await self.during(kind)
+        if kind in self.off:
+            raise RecordsOff("records_off")
         if kind in self.failing:
             raise RecordReadError("http_status_503")
         exact = {

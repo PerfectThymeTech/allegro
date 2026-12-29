@@ -8,12 +8,19 @@ from fastapi import FastAPI
 from reflex_base.registry import RegistrationContext
 
 from management_app.services.audible_latency import Latency
-from management_app.services.overview_kpis import KEEP_SECONDS, RANGES, Figure, OverviewKpis
+from management_app.services.overview_kpis import (
+    KEEP_SECONDS,
+    RANGES,
+    Figure,
+    KpisOff,
+    OverviewKpis,
+)
 from management_app.state.overview_traffic import (
     OverviewTrafficState,
     hand_over,
     is_current,
     keep_focus,
+    leave,
 )
 
 # The label of the Conversations card, and what both changes are compared with.
@@ -56,6 +63,13 @@ def _reader() -> OverviewKpis:
     return reader
 
 
+async def forget(page: Any) -> None:
+    """Records are off: no figure from before shows again, also none that is still being read."""
+    page._clear()
+    page.off = True
+    (await page.get_state(OverviewTrafficState))._begin(clear=True)
+
+
 async def _read(page: Any, *, announce: bool) -> AsyncIterator[Any]:
     async with page:
         key, session = page.range, page.router.session
@@ -66,20 +80,27 @@ async def _read(page: Any, *, announce: bool) -> AsyncIterator[Any]:
         # A refresh that overtakes a load announces the result in its place.
         announce = announce or cards.shown_for != key
     who = (session.session_id, session.client_token)
+    off = False
     try:
         found, answer, seconds = await _reader().read(*who, key)
-    except Exception:
+    except Exception as error:
         found, answer, seconds = None, None, KEEP_SECONDS
+        off = isinstance(error, KpisOff)
     async with page:
-        current = found is not None and await is_current(page, number, key)
+        newest = await is_current(page, number, key)
+        leaving = off and newest and not page.off
+        current = found is not None and newest
         recovered = ["kpi-conversations", "kpi-resolved"] if current and page.error else []
         if current and page.latency_error and found and found["latency"]:
             recovered.append("kpi-latency")
+    if leaving:
+        yield rx.call_script(leave("overview-records", "overview-range"))
     if recovered:
         yield rx.call_script(keep_focus(*recovered))
     async with page:
         if not await is_current(page, number, key):
             return
+        page.off = off
         if found is None:
             page._clear()
             page.error, page.latency_error = UNAVAILABLE, LATENCY_UNAVAILABLE
@@ -111,6 +132,8 @@ class OverviewKpiState(rx.State):
     loading: bool = True
     error: str = ""
     latency_error: str = ""
+    # The runtime has no conversation records. Only an answer changes it, never a new read.
+    off: bool = False
     seconds: int = KEEP_SECONDS
     announcement: str = ""
 

@@ -2,13 +2,15 @@
 
 import asyncio
 from types import SimpleNamespace
+from unittest.mock import AsyncMock, Mock
 
 import pytest
 from fastapi import HTTPException
 
 from management_app.components.configuration_graph import Interval
-from management_app.services.overview_kpis import KpisUnavailable, figures, periods
+from management_app.services.overview_kpis import KpisOff, KpisUnavailable, figures, periods
 from management_app.state import overview_kpis as module
+from management_app.state.live_now import LiveNow, LiveNowState
 from management_app.state.overview_kpis import EMPTY, NO_LATENCY, OverviewKpiState
 from management_app.state.overview_traffic import OverviewTrafficState
 from tests.unit.test_overview_kpis import NOON, answer, with_latency
@@ -87,6 +89,71 @@ def reader(monkeypatch):
 
 
 FAILED = ("", "", "Metrics unavailable", False)
+
+
+def test_records_off_stay_until_another_answer_and_move_the_focus_once(monkeypatch):
+    replies = [KpisOff(), KpisOff(), KpisUnavailable(), KpisOff(), result("24h", 11)]
+    double = Mock(read=AsyncMock(side_effect=replies))
+    monkeypatch.setattr(module, "_reader", lambda: double)
+    page, seen = Page(), []
+    for _ in range(5):
+        page._clear()
+        before = page.off
+        sent = asyncio.run(run(OverviewKpiState.refresh, page))
+        seen.append((before, page.off, any("overview-records" in str(event) for event in sent)))
+    assert seen == [
+        (False, True, True),
+        (True, True, False),
+        (True, False, False),
+        (False, True, True),
+        (True, False, False),
+    ]
+
+
+class Live:
+    """The state of Live now beside the cards of `page`, with the answers of its reads."""
+
+    def __init__(self, page, *answers):
+        self.page, self.router, self.live = page, page.router, LiveNow()
+        self.read = AsyncMock(side_effect=answers)
+
+    def _services(self):
+        return self
+
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, *_):
+        return None
+
+    async def get_state(self, _):
+        return self.page
+
+    async def refresh(self):
+        return [sent async for sent in LiveNowState.refresh.fn(self, 1)]
+
+
+def test_no_earlier_figure_comes_back_when_live_now_finds_records_off_first(reader):
+    async def scenario():
+        page = Page()
+        live = Live(page, LiveNow(off=True), LiveNow(off=True), LiveNow(total=1))
+        reader.answer("24h", result("24h", 10))
+        await run(OverviewKpiState.load, page)
+        reader.answers.clear()
+        late = asyncio.create_task(run(OverviewKpiState.refresh, page))
+        await asyncio.sleep(0)
+        assert (page.shown()[0], page.cards.shown_for) == ("10", "24h")
+        assert [len(await live.refresh()) for _ in range(3)] == [1, 0, 0]
+        reader.answer("24h", result("24h", 11))
+        await late
+        assert live.live.total == 1 and page.off
+        assert (page.shown(), page.cards.shown_for) == (("", "", "", True), "")
+        reader.answers.clear()
+        reader.answer("24h", result("24h", 12))
+        await run(OverviewKpiState.refresh, page)
+        assert not page.off and page.shown() == ("12", "75%", "", False)
+
+    asyncio.run(scenario())
 
 
 @pytest.mark.parametrize("late", [result("24h", 11), KpisUnavailable()], ids=["result", "failure"])
