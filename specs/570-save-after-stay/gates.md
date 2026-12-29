@@ -72,3 +72,5 @@ as a person's answer or approval.
 - 2026-12-29 — implementation complete
 - 2026-12-29 — converge comparison for pass 1 not counted yet: all 35 keys of the spec, plan, tasks, constitution and tests compared with the code at 681227f, no gap found; two jobs of the CI run for that commit were still running, so the proof of the full suite is missing
 - 2026-12-29 — paused in converge after pass 0: session time budget
+- 2026-12-29 — resumed: converge pass 1
+- 2026-12-29 — scope comparison on resume: issue, approved design in the history of the pull request and the full diff compared; spec and plan unchanged since 5fcf8098, tasks changed only in their checkboxes, no new impact; main has not moved
