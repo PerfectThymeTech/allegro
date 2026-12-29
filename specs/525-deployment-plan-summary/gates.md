@@ -6,8 +6,8 @@ clarify: passed
 clarify_rounds: 1
 plan: done
 tasks: done
-analyze: pending
-analyze_passes: 0
+analyze: in-progress
+analyze_passes: 1
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -50,3 +50,7 @@ as a person's answer or approval.
 - 2026-12-29 — clarify passed after 1 round(s); fresh scan found no remaining questions
 - 2026-12-29 — plan created or updated
 - 2026-12-29 — tasks created or updated
+- 2026-12-29 — analyze pass 1 at 54a3018: 2 findings: D1 (MEDIUM, plan.md, track of principle X and threats not recorded), C1 (LOW, tasks.md T002, docs/security.md missing)
+- 2026-12-29 — agent decision Q5 (D1): propose the Standard track and record threats, failures and cost; no right, trust or handling of values changes, and the approver decides whether it is Enhanced
+- 2026-12-29 — agent decision Q6 (C1): one row in the threat table of docs/security.md, in T002; principle III asks for the document in the same change
+- 2026-12-29 — plan and T002 changed after analyze pass 1; tasks rechecked

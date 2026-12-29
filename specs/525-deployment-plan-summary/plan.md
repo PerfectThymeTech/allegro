@@ -83,6 +83,8 @@ Diagram: In the flow "What a run does", the plan step also leads to a new box "J
 
 Diagram index: The diagram keeps its place in `docs/runbooks/terraform-delivery.md`, so no index changes.
 
+The threat table in `docs/security.md` gains one row for the public summary.
+
 The [research](research.md) has the sources and rejected alternatives, and the
 [data model](data-model.md) lists what may become public.
 
@@ -96,18 +98,35 @@ Success and failure checks: Before the merge, the tests use a plan with marked v
 
 Recovery: Revert the commit; no data or infrastructure needs to be restored. If a value ever appears, delete the workflow run, which removes its summary, replace the value if it is a secret, and revert. Until then the reviewer reads the private plan as today.
 
+## Threats and cost
+
+| Threat | Answer | What remains |
+| --- | --- | --- |
+| A value from the plan becomes public | The function writes only the facts in the [data model](data-model.md); tests mark values and look for them | A provider that used a value as a first-level name. No provider here does |
+| An address or name changes the layout or adds a link | Code blocks, `?` for characters that can't be printed, plain names only | None known |
+| The approver trusts wrong or cut numbers | Complete counts, a note about left-out addresses, no numbers for a plan that can't be interpreted | The private plan stays the authority |
+| An attacker learns when something changes | The addresses are public already, and the runs with their times too | Which objects change is new. The maintainer decided this in #525 |
+
+Cost: none. No resource, model call or longer run.
+
 ## Constitution Check
 
 Checked before and after the design; no violations.
 
 - **II**: only permitted facts leave the script. Sensitive and ordinary values are
   treated alike, so a missing mark on a value can't expose it.
-- **III**: the runbook and its diagram change in the same commit as the code.
+- **III**: the runbook with its diagram and the threat table change in the same commit as
+  the code.
 - **VIII**: the plan is still never committed or logged. The list helps the reviewer, who
   still reviews the exact private plan. No infrastructure changes.
 - **IX**: the tests are committed and seen to fail before the change.
-- **X, XI, XIII, XIV**: a person approves before any test or code. No shared asset
-  changes. Separate agents review it, and a person merges it.
+- **X**: Standard is proposed, and the approver decides. No right or trust changes, the
+  script reads the plan already, no value leaves it, and a revert undoes the change. The
+  harness asks for high-risk evidence because the output is public, so threats, failures,
+  cost and recovery are above. If the approver counts it as changed handling of sensitive
+  data, it is Enhanced and needs an independent review of the design first.
+- **XI, XIII, XIV**: a person approves before any test or code. No shared asset changes.
+  Separate agents review it, and a person merges it.
 - **XVI**: two small functions in the existing script, no new module or dependency.
 - Not affected: I, IV to VII, XV, XVII, XVIII. XII is retired.
 
@@ -117,4 +136,5 @@ Checked before and after the design; no violations.
 code/tools/scripts/terraform_delivery.py      # the text and its writing
 code/tools/tests/test_terraform_delivery.py   # new tests
 docs/runbooks/terraform-delivery.md           # description and diagram
+docs/security.md                              # one row in the threat table
 ```
