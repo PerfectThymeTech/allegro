@@ -7,10 +7,9 @@ from management_app.models.evaluation import (
     Dataset,
     EvaluationDamaged,
     EvaluationRefused,
-    HandoverJudge,
     Judge,
-    ModelJudge,
-    ToolUseJudge,
+    ReadingJudge,
+    SpeechJudge,
 )
 from management_app.models.evaluation_runs import (
     CallerEnding,
@@ -172,7 +171,7 @@ async def _judges(runs: EvaluationRuns, refs: list[JudgeRef]) -> dict[tuple[str,
     for key in dict.fromkeys((ref.id, ref.version) for ref in refs):
         version = await runs.datasets.version(*key)
         content = version and version.content
-        if not isinstance(content, ModelJudge | HandoverJudge | ToolUseJudge):
+        if not isinstance(content, ReadingJudge | SpeechJudge):
             raise EvaluationDamaged
         found[key] = content
     return found

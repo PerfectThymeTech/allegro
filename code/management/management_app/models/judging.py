@@ -8,7 +8,8 @@ from pydantic import AwareDatetime, Field, StringConstraints, model_validator
 from management_app.models.capabilities import Identifier
 from management_app.models.evaluation import (
     HandoverJudge,
-    ModelJudgeSummary,
+    JudgeSummary,
+    SpeechJudgeSummary,
     ToolUseJudge,
     judge_summary,
 )
@@ -25,9 +26,14 @@ Cause = Literal[
     "trace_shortened",
     "too_long",
     "refused",
+    "call_too_long",
+    "agent_silent",
+    "sound_gone",
 ]
 
-NOT_APPLICABLE: Final = frozenset({"channel", "no_expected_agent", "no_trace"})
+NOT_APPLICABLE: Final = frozenset(
+    {"channel", "no_expected_agent", "no_trace", "call_too_long", "agent_silent"}
+)
 Reason = Annotated[
     str, StringConstraints(min_length=1, max_length=300, pattern=r"^[^\x00-\x1f\x7f]+$")
 ]
@@ -64,12 +70,12 @@ class Finding(Stored):
         return self
 
 
-def misfit(
-    judge: ModelJudgeSummary | HandoverJudge | ToolUseJudge, *, caller: bool, spoken: bool = False
-) -> Cause | None:
+def misfit(judge: JudgeSummary, *, caller: bool, spoken: bool = False) -> Cause | None:
     """Why a judge can never score this kind of conversation, if it can't."""
     if judge.channels == ("text" if spoken else "voice"):
         return "channel"
+    if isinstance(judge, SpeechJudgeSummary):
+        return None
     # Nobody says which agent a simulated caller should end with.
     if caller and isinstance(judge, HandoverJudge):
         return "no_expected_agent"

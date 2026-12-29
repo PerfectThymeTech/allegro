@@ -27,6 +27,9 @@ SHOWN_FAILURES = 3
 CAUSES = CASE_CAUSES | {
     "no_expected_agent": "Nobody says which agent a caller should end with.",
     "no_trace": "The tool calls and handovers of a call aren't stored.",
+    "call_too_long": "The call took longer than 10 minutes, which is too long to listen to.",
+    "agent_silent": "The agent said nothing in this call.",
+    "sound_gone": "The sound of this call is gone, so nobody could listen to it in time.",
 }
 VERDICTS = {
     "passed": ("Passed", "Every judge that can block a release reached its threshold."),

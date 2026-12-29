@@ -111,6 +111,15 @@ TOOL_USE_JUDGE: dict[str, Any] = {
     "gateThreshold": 95,
     "unsureToPeople": False,
 }
+SPEECH_JUDGE: dict[str, Any] = {
+    "type": "speech_tone",
+    "name": "Speech and tone",
+    "scale": "one_to_five",
+    "rubric": "Is the voice clear and friendly?",
+    "appliesTo": "callers",
+    "channels": "voice",
+    "gate": False,
+}
 
 
 PRIVATE = "synthetic-private-storage-details"

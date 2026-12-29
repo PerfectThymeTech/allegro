@@ -5,7 +5,7 @@ from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 from typing import Literal
 
-from management_app.models.evaluation import EvaluationDamaged, Judge
+from management_app.models.evaluation import EvaluationDamaged, Judge, SpeechJudge
 from management_app.models.evaluation_runs import CallerItem, JudgeRef, Run, RunItem
 from management_app.models.judging import Result, misfit
 
@@ -159,7 +159,7 @@ def summarize(
             ref.version,
             version.name,
             version.gate,
-            version.gate_threshold,
+            0 if isinstance(version, SpeechJudge) else version.gate_threshold,
             passed[ref.id, ref.version],
             errors[ref.id, ref.version],
             counted[ref.id, ref.version],

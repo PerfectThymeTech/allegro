@@ -12,7 +12,7 @@ from collections.abc import AsyncGenerator, Callable, Iterator
 from contextlib import aclosing
 from dataclasses import dataclass
 from datetime import datetime, timedelta
-from typing import Any, Final, Literal, Protocol
+from typing import TYPE_CHECKING, Any, Final, Literal, Protocol
 
 import httpx
 from azure.core.exceptions import AzureError
@@ -22,6 +22,9 @@ from management_app.adapters.text_relay import TURN_SECONDS as TURN_LIMIT
 from management_app.adapters.text_relay import TurnFailure
 from management_app.models.evaluation_runs import ITEM_TIME, RUNNING_ITEMS, TryReason
 from management_app.models.test_session import NamedRevision, StartPermit
+
+if TYPE_CHECKING:
+    from management_app.services.agent_sound import AgentSound
 
 # One technical caller per conversation: the runtime allows each caller one at a time.
 CALLERS: Final = tuple(f"evaluation-{number}" for number in range(1, RUNNING_ITEMS + 1))
@@ -90,6 +93,8 @@ class Talk:
     deadline: float = math.inf
     # The agent that answers after a handover. The Welcome agent answers first.
     agent: str | None = None
+    # What the agent said in a call that a judge listens to.
+    sound: AgentSound | None = None
 
     @property
     def left(self) -> float:
