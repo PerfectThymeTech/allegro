@@ -6,11 +6,11 @@ clarify: passed
 clarify_rounds: 0
 plan: done
 tasks: done
-analyze: in-progress
-analyze_passes: 1
+analyze: passed
+analyze_passes: 2
 accepted_risks: 0
-approval: pending
-approved_by:
+approval: approved
+approved_by: marvinbuss
 implement: pending
 converge: pending
 converge_passes: 0
@@ -50,3 +50,6 @@ as a person's answer or approval.
 - 2026-12-29 — approval requested as Q1 for the design at 3159a395
 - 2026-12-29 — answer to Q1 received: approved by @marvinbuss with one addition, the same check in the nested editor test (https://github.com/PerfectThymeTech/allegro/pull/541#issuecomment-8179607314); the addition goes into spec, plan, T001 and T002 before the approval is recorded, so clarify and the later gates are rescanned
 - 2026-12-29 — clarify passed after a fresh scan of the changed spec: the addition is settled by the maintainer's answer and nothing else is open; plan and tasks carry it as FR-004
+- 2026-12-29 — analyze passed after 2 pass(es): the second pass covers the addition and has no findings
+- 2026-12-29 — approved for implementation by @marvinbuss with Q1: A (https://github.com/PerfectThymeTech/allegro/pull/541#issuecomment-8179607314); the approval covers the design at 3159a395 and the addition, written down at 95d42cfe, and he asked for no new approval of it; he starts the Windows run of T003
+- 2026-12-29 — scope reassessed before T001: issue #344, FR-002 of spec 271 and the approved design are unchanged, and the diff holds only this feature's artifacts; no gate reopens

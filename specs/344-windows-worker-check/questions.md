@@ -2,7 +2,7 @@
 feature: 344-windows-worker-check
 gate: analyze
 round: 1
-status: open
+status: answered
 ---
 
 # Implementation approval
@@ -29,3 +29,8 @@ separate problem, which this pull request doesn't solve.
 | --- | --- |
 | A | Approve: comment `@copilot Q1: A` on the pull request. |
 | B | Request changes: comment `@copilot Q1: B` and describe them, for example `also the nested editor test`. |
+
+**Answer:** [A, approved](https://github.com/PerfectThymeTech/allegro/pull/541#issuecomment-8179607314)
+by @marvinbuss on 2026-12-29, with one addition: the nested editor test uses the
+same check. The design at `95d42cfe` contains it, without a new question, as he
+asked. He starts the Windows run himself after T002.
