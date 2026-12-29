@@ -233,6 +233,68 @@ jobs:
       - name: Check all fetched history
         run: python -I -S code/tools/scripts/check_publication.py check --require-complete
 
+  # Decides whether a pull request needs the jobs below. It doesn't if only
+  # files under specs/ differ from its base, or from its newest commit with a
+  # green CI run that included `Project checks`. If this job is skipped or
+  # fails, they run. Your own expensive jobs opt in with the same two lines,
+  # `needs` and `if`, as `project` (docs/setup.md).
+  changes:
+    name: Changed files
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      checks: read
+      contents: read
+      pull-requests: read
+    outputs:
+      code: ${{ steps.compare.outputs.code }}
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2 # the test merge and its parents: base, then head
+
+      - name: Compare with the base and the last green commit
+        id: compare
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          only_specs() {
+            git diff --quiet --ignore-submodules=none "$1" "$2" -- . ':(exclude,glob)specs/**'
+          }
+          # Bounded: 100 commits is GitHub's page size, and the query costs 21 of
+          # the 1,000 GraphQL points an hour that GITHUB_TOKEN has.
+          last_green() {
+            # shellcheck disable=SC2016 # the $names are GraphQL variables
+            gh api graphql -f owner="${GITHUB_REPOSITORY%/*}" -f name="${GITHUB_REPOSITORY#*/}" -F pr="${PR}" -f query='
+              query($owner: String!, $name: String!, $pr: Int!) {
+                repository(owner: $owner, name: $name) { pullRequest(number: $pr) {
+                  commits(last: 100) { nodes { commit { oid checkSuites(first: 20) { nodes {
+                    conclusion
+                    checkRuns(first: 1, filterBy: {checkName: "Project checks", checkType: LATEST}) { nodes { conclusion } }
+                  } } } } }
+                } }
+              }' | jq -r '[.data.repository.pullRequest.commits.nodes[].commit
+                | select(any(.checkSuites.nodes[]; .conclusion == "SUCCESS" and .checkRuns.nodes[0].conclusion == "SUCCESS"))
+                | .oid] | last // empty'
+          }
+          code=true
+          if ! git rev-parse --quiet --verify HEAD^2 >/dev/null; then
+            echo "Not a test merge commit: running everything."
+          elif only_specs HEAD^1 HEAD; then
+            code=false
+            echo "This pull request changes only specs/."
+          elif green="$(last_green)" && [[ -n "${green}" ]] &&
+              git fetch --quiet --depth=1 origin "${green}" && only_specs "${green}" HEAD^2; then
+            code=false
+            echo "Only specs/ changed since ${green}, which passed."
+          else
+            echo "Code changed, or no green commit to compare with: running everything."
+          fi
+          echo "code=${code}" >>"${GITHUB_OUTPUT}"
+
   # native, browser and runtime share the full suite; windows-validation.yml runs all of
   # their steps in one job outside the required checks.
   native:
@@ -270,9 +332,15 @@ jobs:
         run: uv run --project code/tools --locked python code/tools/scripts/ci.py test --only management-core
       - name: Prove starter assertion failure and restoration
         run: uv run --project code/tools --locked python code/tools/scripts/verify_failure_gate.py
+      - name: Validate documentation and render Mermaid
+        run: uv run --project code/tools --locked python code/tools/scripts/verify_docs.py
+      - name: Compare the published contract with its approved source in specs/
+        run: uv run --directory code/backend --locked python -m pytest -q tests/contract/test_record_schema.py
 
   browser:
     name: Console browser tests ${{ matrix.half }} of 2 (ubuntu-24.04)
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
     runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
@@ -309,6 +377,8 @@ jobs:
 
   runtime:
     name: Runtime tests and audit (ubuntu-24.04)
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
@@ -338,13 +408,13 @@ jobs:
         run: uv run --project code/tools --locked python code/tools/scripts/ci.py frontend
       - name: Test the conversation runtime
         run: uv run --project code/tools --locked python code/tools/scripts/ci.py test --only backend
-      - name: Validate documentation and render Mermaid
-        run: uv run --project code/tools --locked python code/tools/scripts/verify_docs.py
       - name: Audit hashed Python and resolved frontend dependencies
         run: uv run --project code/tools --locked python code/tools/scripts/audit_dependencies.py
 
   images:
     name: Linux image health and browser smoke
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -379,6 +449,8 @@ jobs:
 
   terraform:
     name: Terraform tests, structure and security scan
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -410,6 +482,8 @@ jobs:
 
   e2e:
     name: In-process end-to-end journey
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -428,25 +502,28 @@ jobs:
 
   project:
     name: Project checks
-    needs: [native, browser, runtime, images, terraform, e2e, candidate-history]
-    # Runs even when an application job failed or was skipped, so the required
-    # check always reports instead of staying pending.
+    needs: [changes, native, browser, runtime, images, terraform, e2e, candidate-history]
+    # Runs even when a job failed or was skipped, so the required check always
+    # reports instead of staying pending.
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
+      # A skipped job passes only in a pull request where `changes` succeeded and
+      # found nothing but specs/ files. Two jobs must always run.
       - name: Require every application job to pass
         env:
-          RESULTS: ${{ join(needs.*.result, ' ') }}
+          EVENT: ${{ github.event_name }}
+          JOBS: ${{ toJSON(needs) }}
         run: |
-          read -ra outcomes <<< "${RESULTS}"
-          if (( ${#outcomes[@]} != 7 )); then
-            echo "::error::Missing required project job result."
+          if ! jq -e --arg event "${EVENT}" '
+            ($event == "pull_request" and .changes.result == "success"
+              and .changes.outputs.code == "false") as $only_specs
+            | .changes.result == (if $event == "pull_request" then "success" else "skipped" end)
+              and all(.native, ."candidate-history"; .result == "success")
+              and all(.browser, .runtime, .images, .terraform, .e2e;
+                .result == "success" or ($only_specs and .result == "skipped"))
+          ' <<<"${JOBS}" >/dev/null; then
+            echo "::error::An application job did not succeed: $(jq -c 'map_values(.result)' <<<"${JOBS}")"
             exit 1
           fi
-          for result in "${outcomes[@]}"; do
-            if [ "${result}" != "success" ]; then
-              echo "::error::An application job did not succeed (results: ${RESULTS})."
-              exit 1
-            fi
-          done
