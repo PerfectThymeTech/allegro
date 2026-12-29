@@ -1,7 +1,7 @@
 ---
 feature: 344-windows-worker-check
 issue: 344
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 0
 plan: done
@@ -56,3 +56,4 @@ as a person's answer or approval.
 - 2026-12-29 — reproduction {"requirement":"specs/271-windows-timeout-cleanup/spec.md#FR-002","test":"code/tools/tests/test_smoke.py::test_worker_check_on_windows_waits_and_reports_a_survivor","revision":"snapshot:281d8717a6bf388e8f7a91cac7116a1e2e66d00848ff1d9d2d7480b0eb0cc520","expected":"The check of a command's worker passes on Windows when the worker was stopped, even if Windows still lists it for a moment, and fails when the worker survives.","actual":"The check failed at once with AssertionError in both cases, because it compared the state running with a zombie and never waited for the worker.","result":"fail"}
 - 2026-12-29 — regression {"requirement":"specs/271-windows-timeout-cleanup/spec.md#FR-002","test":"code/tools/tests/test_smoke.py::test_worker_check_on_windows_waits_and_reports_a_survivor","revision":"snapshot:01bd9b09bea4f65a8990bdec849618125ad6c61a17ff57554ac48b4182816910","expected":"The check of a command's worker passes on Windows when the worker was stopped, even if Windows still lists it for a moment, and fails when the worker survives.","actual":"The check of a command's worker passes on Windows when the worker was stopped, even if Windows still lists it for a moment, and fails when the worker survives.","result":"pass"}
 - 2026-12-29 — T002 checked on Linux: all seven cases of the T001 command, all 50 tests of test_smoke.py and the quick check pass (1677 passed, 12 skipped); the real process cases passed ten more times in a row; with the Windows branch forced, a real process that ended after half a second was accepted and one that kept running failed after five seconds; the cleanup in ci.py is unchanged. Windows itself is not proven yet, that is T003
+- 2026-12-29 — T003 waits for @marvinbuss: he starts the Windows validation on this branch and reports the result (https://github.com/PerfectThymeTech/allegro/pull/541#issuecomment-8179607314); no question is open, and converge follows T003
