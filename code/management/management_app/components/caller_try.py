@@ -8,8 +8,6 @@ from management_app.components.caller_listen_js import ListenIn
 from management_app.components.configuration_graph import Interval
 from management_app.components.controls import button, chip
 from management_app.components.display import card, facts
-from management_app.components.evaluation_page import reader
-from management_app.components.formatted_text_js import MessageText
 from management_app.components.states import inline_notice
 from management_app.components.time_display import time_display
 from management_app.state.caller_try import CallerTryState
@@ -36,7 +34,7 @@ def message_bubble(message: Any) -> rx.Component:
                 time_display(message["at"].to(str), mode="second"),
                 style=NOTE,
             ),
-            MessageText.create(text=message["text"].to(str), tree=message["tree"].to(dict)),
+            rx.el.div(message["text"].to(str), white_space="pre-wrap", overflow_wrap="anywhere"),
             key=message["position"].to(str),
             max_width="88%",
             justify_self=rx.cond(caller, "end", "start"),
@@ -204,11 +202,9 @@ def caller_try() -> rx.Component:
                     ),
                 ),
             ),
-            reader(
-                key=CallerTryState.selected,
-                on_shown=cast(Any, CallerTryState.open_panel)(CallerTryState.selected),
-            ),
             aria_label="Last conversation",
             min_width="0",
+            key=CallerTryState.selected,
+            on_mount=cast(Any, CallerTryState.open_panel),
         ),
     )

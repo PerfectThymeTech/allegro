@@ -68,17 +68,17 @@ def _shown(latest: Latest | None) -> dict[str, str]:
     if summary is None or summary.verdict is None:
         return shown | {"state": "damaged"}
     label, sentence = VERDICTS[summary.verdict]
-    passed, counted = summary.share
-    others = len(summary.failures) - SHOWN_FAILURES
+    ended = len(summary.conversations) - summary.count("cancelled")
+    failed = summary.count("failed")
+    others = failed - SHOWN_FAILURES
     return shown | {
         "verdict": summary.verdict,
         "label": label,
         "sentence": STOPS.get(run.reason or "", sentence)
         if summary.verdict == "stopped"
         else sentence,
-        "passed": f"{passed} of {counted} passed{'' if summary.scored else ' so far'}"
-        if counted
-        else "",
+        "passed": f"{summary.count('passed')} of {ended} passed"
+        + ("" if summary.scored else " so far"),
         "beside": " · ".join(beside(summary)),
         "others": f"{many(others, 'more conversation')} failed." if others > 0 else "",
     }
@@ -138,18 +138,16 @@ class CallerRunsState(RunView, CallersState):
         if latest is None or latest.summary is None:
             return {}
         name, summary = f"Run {latest.run.number}", latest.summary
-        ended = {row.caller for row in summary.conversations if row.standing != "cancelled"}
         shown = {}
         for row in self.rows:
-            passed, counted = summary.callers.get(row["id"], (0, -1))
-            if counted < 0:
+            passed, ended = summary.callers.get(row["id"], (0, -1))
+            if ended < 0:
                 shown[row["id"]] = f"Not in run {latest.run.number}"
-            elif not counted:
-                without = "no verdict" if row["id"] in ended else "cancelled"
-                shown[row["id"]] = f"{name}: {without}"
+            elif not ended:
+                shown[row["id"]] = f"{name}: cancelled"
             else:
                 so_far = "" if summary.scored else " so far"
-                shown[row["id"]] = f"{name}: {passed} of {counted} passed{so_far}"
+                shown[row["id"]] = f"{name}: {passed} of {ended} passed{so_far}"
         return shown
 
     @rx.event

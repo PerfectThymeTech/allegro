@@ -113,39 +113,31 @@ def failure_rows(
     """The failed conversations to show, first one of each caller, then their next ones.
 
     With labels by position the new ones come first, then those that weren't compared.
-    Those that only an advisory judge failed come last. They are never compared.
     """
 
     def label(found: ConversationSummary) -> Label:
         return (labels or {}).get(found.position, "not_compared")
 
     names = {caller.id: caller.name for caller in latest.callers}
-    seen: Counter[tuple[str | None, bool]] = Counter()
+    seen: Counter[str | None] = Counter()
     ranked: list[tuple[int, ConversationSummary]] = []
-    for found in summary.failures:
-        group = found.caller, bool(found.advised_by)
-        ranked.append((seen[group], found))
-        seen[group] += 1
+    for found in summary.conversations:
+        if found.standing == "failed":
+            ranked.append((seen[found.caller], found))
+            seen[found.caller] += 1
     ranked.sort(key=lambda entry: entry[0])
     if labels is not None:
         ranked.sort(key=lambda entry: [*LABELS].index(label(entry[1])))
-    ranked.sort(key=lambda entry: bool(entry[1].advised_by))
     return [
         {
             "position": str(found.position),
             "caller": names.get(found.caller, "Simulated caller")
             if found.caller
             else latest.cases.get(found.position, "Dataset case"),
-            "judge": found.advised_by or found.judge or "",
-            "reason": (found.advice if found.advised_by else found.reason) or "",
+            "judge": found.judge or "",
+            "reason": found.reason or "",
         }
-        | (
-            {"label": "advisory"}
-            if found.advised_by
-            else {"label": LABELS[label(found)]}
-            if labels is not None
-            else {}
-        )
+        | ({"label": LABELS[label(found)]} if labels is not None else {})
         for _, found in ranked[:limit]
     ]
 
@@ -193,7 +185,7 @@ class RunView(rx.State, mixin=True):
     shows_all: bool = False
     # The conversation in the dialog: its caller and how it ended.
     dialog: dict[str, str] = {}
-    transcript: list[dict[str, Any]] = []
+    transcript: list[dict[str, str]] = []
     scores: list[dict[str, str]] = []
     # What the service of the page answered. It has `going_on`, `open_run` and `latest`.
     _seen: Any = None

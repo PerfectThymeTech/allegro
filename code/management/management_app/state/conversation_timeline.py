@@ -39,8 +39,6 @@ class Names:
     agents: Mapping[str, tuple[str, str]] = field(default_factory=dict)
     communities: Mapping[str, str] = field(default_factory=dict)
     tools: Mapping[str, str] = field(default_factory=dict)
-    # For an agent that isn't in this revision.
-    unknown: str = UNKNOWN_AGENT
 
     @classmethod
     def of(cls, revision: Mapping[str, Any]) -> Names:
@@ -51,7 +49,7 @@ class Names:
         )
 
     def agent(self, key: str) -> str:
-        return self.agents.get(key, (self.unknown, ""))[0]
+        return self.agents.get(key, (UNKNOWN_AGENT, ""))[0]
 
 
 @dataclass(frozen=True, slots=True)

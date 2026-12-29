@@ -297,14 +297,14 @@ class QualityState(RunView, rx.State):
     @rx.var
     def failed_others(self) -> str:
         summary = self._result()
-        others = len(summary.failures) - SHOWN_FAILURES if summary else 0
+        others = summary.count("failed") - SHOWN_FAILURES if summary else 0
         return f"Show all {others + SHOWN_FAILURES}" if others > 0 and not self.shows_all else ""
 
     @rx.var
     def comparison_note(self) -> str:
         """How to see what is new, if a conversation failed and nothing says it yet."""
-        comparison, summary = self._seen.comparison if self._seen else None, self._result()
-        if comparison is None or summary is None or not summary.count("failed"):
+        comparison = self._seen.comparison if self._seen else None
+        if comparison is None or not self.failures:
             return ""
         return NOTES.get(comparison.state, "").format(self.choices["live"])
 
