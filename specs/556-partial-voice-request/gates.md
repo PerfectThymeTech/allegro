@@ -1,13 +1,13 @@
 ---
 feature: 556-partial-voice-request
 issue: 556
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 0
 plan: done
 tasks: done
-analyze: pending
-analyze_passes: 0
+analyze: passed
+analyze_passes: 1
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -44,3 +44,4 @@ as a person's answer or approval.
 
 - 2026-12-29 — clarify passed after 0 round(s): the full scan found no open choice. Issue 556 decides the behavior, the late words, the test and the place of the fix. Assumptions, to be confirmed with the approval: earlier words that never became a request count to the next request, as the runtime already does it, only the last entry of a request gets the mark, and the mark stays when the missing words arrive later
 - 2026-12-29 — plan and tasks written: two tasks. The planned fix was tried in a scratch copy outside the repository. research.md has the results and what the trial did not cover
+- 2026-12-29 — analyze passed after 1 pass(es): no finding, 2 tasks, all requirements covered. Waiting for approval
