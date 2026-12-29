@@ -1,9 +1,9 @@
 ---
 feature: 155-turn-taking-check
 issue: 155
-awaiting: human
-clarify: in-progress
-clarify_rounds: 0
+awaiting: agent
+clarify: passed
+clarify_rounds: 1
 plan: pending
 tasks: pending
 analyze: pending
@@ -44,3 +44,6 @@ as a person's answer or approval.
 
 - 2026-12-29 — agent decision (visual): one more choice and row on the Judges page, limits above the switch and the gate, slowest answer below the sentence — matches the mock-up and the existing components
 - 2026-12-29 — clarify round 1: 4 question(s) posted
+- 2026-12-29 — clarify round 1: 4 answered, 0 deferred. Q1 to Q4: A, from https://github.com/PerfectThymeTech/allegro/pull/534#issuecomment-8172703642, decided by Copilot in the maintainer's local Allegro Project under the standing instruction in issue 176 (issuecomment-8077649685), posted from the account of marvinbuss as principle XI allows since version 8.1.0, and not as a personal decision of his. The reconciliation script settled all four
+- 2026-12-29 — scope compared on resume with issue 155, the answers above and the diff (documents only): the answers add one optional stored field to a part of a call, and the slowest answer is calculated instead of stored. sdd-scope is updated, the track stays high-risk
+- 2026-12-29 — clarify passed after 1 round(s); fresh scan found no remaining questions

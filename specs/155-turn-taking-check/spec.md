@@ -20,11 +20,11 @@
     "intentChanged": {"value": "yes", "fact": "The judges of today only read what was said; this one checks when it was said"},
     "interaction": {"value": "yes", "fact": "New judge offers a third kind of check with three limits and one switch, and a result shows the slowest answer of the call"},
     "interface": {"value": "yes", "fact": "The stored form of a judge, which two versions of the app can read side by side, gets a new type; the runtime gets no new request"},
-    "data": {"value": "yes", "fact": "Judges get a new type, and results get the slowest answer; whether a call keeps more times is question Q1"},
+    "data": {"value": "yes", "fact": "Judges get a new type, and a stored part of a call gets one optional field with the times of its stretches; the slowest answer is calculated when a result is shown"},
     "access": {"value": "no", "fact": "Editors change judges and testers read them, as today"},
     "security": {"value": "no", "fact": "No new connection, permission or secret; the check only reads what a run has stored"},
     "privacy": {"value": "no", "fact": "Only times and results are added, no sound, and the sentence of a result quotes no words of the call"},
-    "breaking": {"value": "yes", "fact": "Stored judges and runs keep their form, but the app version before this feature can't read a judge of the new type, so a rollback needs a plan"},
+    "breaking": {"value": "yes", "fact": "Stored judges and runs keep their form, but the app version before this feature can't read a judge of the new type or a call with the new field, so a rollback needs a plan"},
     "destructive": {"value": "no", "fact": "Nothing stored is changed or deleted"},
     "irreversible": {"value": "no", "fact": "Judges of the new type stay stored after a rollback and can be read again by a later version"}
   }
@@ -33,9 +33,20 @@
 
 Acceptance scenarios: new cases for quick and slow answers, an interruption, a restart, a different wording, talking at the same time, calls that can't be checked, the settings and the roles, listed under the user stories below.
 
-Visual decision: the Judges page keeps its structure and reading order. "Turn-taking" is one more choice of **New judge** and one more row of the list, with a clock icon and the line "Audio check · timing, interruptions". Its editor shows, from top to bottom, the name, the three limits in seconds, the switch and the release gate, with the existing v2 components. In the dialog of a conversation, the result shows Pass or Fail first, then the sentence, then the slowest answer of the call.
+Visual decision: the Judges page keeps its structure and reading order. "Turn-taking" is one more choice of **New judge** and one more row of the list, with a clock icon and the line "Audio check · timing, interruptions". Its editor shows, from top to bottom, the name, the three limits in seconds, one sentence that says when talking at the same time counts, the switch, one sentence that says what starting again means, and the release gate, with the existing v2 components. In the dialog of a conversation, the result shows Pass or Fail first, then the sentence, then the slowest answer of the call.
 
 Diagram decision: required
+
+## Clarifications
+
+### Session 2026-12-29
+
+Answers to P155-1 in [comment 8172703642](https://github.com/PerfectThymeTech/allegro/pull/534#issuecomment-8172703642), decided by Copilot in the maintainer's local Allegro Project under the [standing instruction](https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685).
+
+- Q: May a voice call of a run also store each short stretch of speech? → A: Yes, in one optional field of the stored part of a call, only with times and the number of words up to each stretch. Calls without it are "Not applicable" because they are older (Q1, FR-005, FR-012).
+- Q: Does the limit for talking at the same time also apply while the caller interrupts? → A: No, only the time until the agent stops counts then. The form says so in one sentence (Q2, FR-002, FR-008).
+- Q: How many first words must be the same for a restart? → A: The first four, or all words of a shorter sentence, but at least two. The form says so in one sentence (Q3, FR-002, FR-009).
+- Q: What if the agent never answers a turn? → A: It fails, and the wait counts as the slowest answer. A turn that the end of the call cuts off doesn't count (Q4, FR-006, FR-011).
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -56,7 +67,7 @@ An editor opens a voice call of a run and reads whether the agent took turns wel
 5. **Given** an interruption and the switch on, **When** the agent starts again with the first words of the same sentence, **Then** the result is Fail and says so.
 6. **Given** the same call and the switch off, **When** the check reads it, **Then** the restart doesn't fail it.
 7. **Given** an interruption, **When** the agent goes on where it stopped or says it differently, **Then** this passes with the switch on or off.
-8. **Given** a text conversation or a call without measured times, **When** the check reads it, **Then** the result is "Not applicable" with the reason and doesn't count.
+8. **Given** a text conversation, or a call from before this feature without measured times, **When** the check reads it, **Then** the result is "Not applicable" with the reason and doesn't count. For the older call, the reason says that it is older than this check.
 
 ---
 
@@ -78,8 +89,10 @@ An editor adds the check, chooses limits that fit the agent and decides whether 
 
 ### Edge Cases
 
-- The caller never gets an answer: see question Q4.
-- The call ends right after the caller's last words: this turn has no answer to measure, so it doesn't count.
+- The caller waits, never gets an answer and speaks again: this fails if the wait is longer than the limit, and the wait counts as the slowest answer.
+- A caller interrupts, and the agent stops after 0.4 seconds: this passes with a stop limit of 0.5 seconds, although both were audible for more than 0.3 seconds.
+- The agent starts while the caller is still speaking: this fails if both are audible for longer than the limit.
+- The end of the call cuts a turn off before its answer: it has no answer to measure, so it doesn't count.
 - The caller doesn't interrupt anybody: only the answers and talking at the same time are checked.
 - The caller interrupts the greeting: this counts like any other interruption.
 - One agent hands over to another: the pause between the two agents isn't an answer to the caller.
@@ -94,28 +107,28 @@ An editor adds the check, chooses limits that fit the agent and decides whether 
 **The judge**
 
 - **FR-001 New kind of judge**: **New judge** offers "Turn-taking". It applies only to simulated callers and only to voice, uses fixed rules without a model, and gives Pass or Fail.
-- **FR-002 Settings**: It has three limits in seconds and one switch: time until the answer starts (2.0), time until the agent stops after an interruption (0.5), talking at the same time (0.3), and "Starting the whole sentence again fails" (on). Each limit accepts one decimal place, and the first one also accepts values above the slowest answers measured so far (9.3 s).
+- **FR-002 Settings**: It has three limits in seconds and one switch: time until the answer starts (2.0), time until the agent stops after an interruption (0.5), talking at the same time (0.3), and "Starting the whole sentence again fails" (on). Each limit accepts one decimal place, and the first one also accepts values above the slowest answers measured so far (9.3 s). The form says in one plain sentence each when talking at the same time counts and what starting again means.
 - **FR-003 Release gate**: A new turn-taking judge doesn't count for the release gate until an editor switches that on. After that, the threshold works like for any other judge.
 - **FR-004 Versions and roles**: Every saved change makes a new version. Editors change judges; testers only read them and their results.
 
 **The rules**
 
-- **FR-005 What is measured**: All values come from the times when each side was audible, at the level the runtime already uses for the first audio of an answer. Which times a call keeps is question Q1.
-- **FR-006 Answer**: The time from the end of the caller's words to the first audible sound of the agent's answer must not be longer than the limit. What counts when no answer comes is question Q4.
+- **FR-005 What is measured**: All values come from the times when each side was audible, at the level the runtime already uses for the first audio of an answer. For each side, a call keeps each audible stretch, split at every silence of 0.3 seconds or more, with its start, its stop and how many words of the part came before it. The transcript stays as it is.
+- **FR-006 Answer**: The time from the end of the caller's words to the first audible sound of the agent's answer must not be longer than the limit. If no answer comes and the caller speaks again, the wait until then counts as the time, also as the slowest answer. A turn that the end of the call cuts off doesn't count.
 - **FR-007 Stopping**: After the caller interrupts, the agent must be silent within the limit.
-- **FR-008 Talking at the same time**: Both sides must not be audible together for longer than the limit. How this fits with an interruption is question Q2.
-- **FR-009 Starting again**: If the agent starts the interrupted sentence again with its first words, the switch decides whether this fails. Going on or saying it differently passes. How many words count is question Q3.
+- **FR-008 Talking at the same time**: Both sides must not be audible together for longer than the limit. This limit applies when the agent starts while the caller is still speaking. When the caller interrupts the agent, only FR-007 applies.
+- **FR-009 Starting again**: If the agent starts the interrupted sentence again with its first words, the switch decides whether this fails. Going on or saying it differently passes. The first words are the first four, or all words of a shorter sentence, but at least two. Capital letters and punctuation don't matter.
 
 **Results**
 
 - **FR-010 Sentence**: A result is Pass or Fail with one sentence. A fail names the first turn that broke a limit and, for a limit, the measured value. The sentence quotes no words of the call.
 - **FR-011 Slowest answer**: Next to the result, in the dialog of a conversation that exists today, stands the slowest answer of the call, also when the call passed.
-- **FR-012 Not applicable**: A text conversation or a call without measured times is "Not applicable" with the reason. It doesn't count for the pass rate or the release gate.
+- **FR-012 Not applicable**: A text conversation or a call without measured times is "Not applicable" with the reason. For a call, the reason is that it is older than the check. It doesn't count for the pass rate or the release gate.
 - **FR-013 Stored judges and runs**: Judges, runs and results from before this feature stay readable and keep their verdict.
 
 **Operation**
 
-- **FR-014 What is kept**: Only times and results are kept, never sound. They expire with the run.
+- **FR-014 What is kept**: Only times, numbers of words and results are kept, never sound and no words a second time. They expire with the run.
 - **FR-015 No content in logs**: Logs, traces and audit records hold no words of a call and no instructions. A test sends known made-up words and instructions through a call of a run and finds none of them there.
 - **FR-016 Availability**: The check exists only in v2 and only with the evaluation setting.
 - **FR-017 Accessibility**: The new parts work with the keyboard, in both themes and at 320 px, and show a result in words, not only by color.
@@ -124,8 +137,8 @@ An editor adds the check, chooses limits that fit the agent and decides whether 
 ### Key Entities
 
 - **Turn-taking judge**: A judge with three limits, one switch and the release gate.
-- **Result of the check**: Pass, Fail or Not applicable, the first turn that broke a limit, one sentence, and the slowest answer of the call.
-- **Times of a call**: When each side was audible, stored with the conversation.
+- **Result of the check**: Pass, Fail or Not applicable, the first turn that broke a limit, one sentence. The slowest answer of the call is calculated from its times and shown next to it.
+- **Times of a call**: The audible stretches of each side, stored with the conversation in one optional field of a part.
 
 ## Success Criteria *(mandatory)*
 

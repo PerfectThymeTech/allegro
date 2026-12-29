@@ -2,7 +2,7 @@
 feature: 155-turn-taking-check
 gate: clarify
 round: 1
-status: open
+status: answered
 presentation_id: P155-1
 ---
 
@@ -93,3 +93,7 @@ Why it matters: After 15 seconds of silence, the simulated caller speaks again. 
 
 Depends on: none. Covers: [FR-006](spec.md#functional-requirements).
 Scope, premises and consequences: The rules of the check. The simulated caller speaks again after 15 seconds of silence on both sides. With A, the check needs no extra setting. With B or C, a silent agent doesn't block a release through this check.
+
+## Settled
+
+Q1: A, Q2: A, Q3: A, Q4: A, all in [comment 8172703642](https://github.com/PerfectThymeTech/allegro/pull/534#issuecomment-8172703642) for P155-1. The spec has the answers under *Clarifications*.
