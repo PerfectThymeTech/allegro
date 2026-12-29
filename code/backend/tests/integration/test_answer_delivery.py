@@ -171,6 +171,51 @@ def test_a_lost_answer_is_not_sent_again_after_the_time_limit(endpoint, admissio
         assert hang_up(browser)["code"] == "stopped"
 
 
+@pytest.mark.parametrize("after", ["the answer", "the answer and the caller", "nothing"])
+def test_the_first_word_may_come_after_the_time_limit(
+    endpoint, admission_case, results, monkeypatch, after
+):
+    from caller_runtime.services import conversation
+    from caller_runtime.services.delegation import DelegationQueue
+
+    clock, limit = admission_case[3], 5
+    create = DelegationQueue.__init__
+
+    def short(self, **options):
+        create(self, **options)
+        self._speech_work_seconds = limit
+
+    monkeypatch.setattr(DelegationQueue, "__init__", short)
+    monkeypatch.setattr(conversation, "ANSWER_START_SECONDS", limit + 1.0)
+    reply = "This sentence is one part of a long answer to the caller. " * 12
+    endpoint.controls.update(clarity=True, stream_block=True, reply=reply)
+    with endpoint.connect() as socket:
+        browser, provider = start(endpoint, socket)
+        asked(endpoint, browser, provider, REQUEST)
+        release_model(endpoint)
+        wait_for(lambda: commentary(provider, REQUEST))
+        clock.advance(limit)
+        # The real time passes the limit too, while the answer waits for its first word.
+        time.sleep(limit + 0.2)
+        if after != "nothing":
+            speak(endpoint, "This sentence")
+        if after == "the answer and the caller":
+            caller_says(endpoint, " Thanks.", end_ms=1000)
+        wait_for(lambda: len(results()) == (1 if after == "nothing" else 2))
+        # Neither a second attempt nor the failure sentence follows.
+        (first,) = commentary(provider, REQUEST)
+        first = first.removeprefix(ANSWER_NOTE)
+        assert reply.startswith(first) and len(first) < len(reply)
+        if after == "nothing":
+            assert results() == [f"[Not delivered] {reply}"]
+            assert deliveries(endpoint) == [("failure", "budget")]
+        else:
+            given = f"[Result given to the voice assistant] {first}"
+            assert results() == [given, f"[Not delivered] {reply[len(first) :]}"]
+            assert deliveries(endpoint) == []
+        assert hang_up(browser)["code"] == "stopped"
+
+
 def test_later_parts_of_a_lost_answer_are_not_sent(endpoint, results):
     reply = "This sentence is one part of a long answer to the caller. " * 20
     endpoint.controls.update(clarity=True, stream_block=True, reply=reply)

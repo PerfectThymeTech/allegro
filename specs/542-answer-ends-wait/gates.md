@@ -13,8 +13,8 @@ approval: approved
 approved_by: marvinbuss
 implement: done
 converge: in-progress
-converge_passes: 2
-converge_gap_passes: 1
+converge_passes: 3
+converge_gap_passes: 2
 updated: 2026-12-29
 ---
 
@@ -92,3 +92,6 @@ as a person's answer or approval.
 - 2026-12-29 — implementation complete: T005 done and main merged; the tests for the waits and the delivery pass on the merged code, a short converge pass follows
 - 2026-12-29 — converge pass 3 compared: code, tests and documents match FR-001, User Story 1 and the comment of the maintainer, no gap found. Not recorded as converged, because four jobs of the full suite in CI were still running at the end of the session
 - 2026-12-29 — paused in converge after pass 2: session time budget
+- 2026-12-29 — resumed: converge pass 3 with a new full comparison. Scope compared: the issue, the comments of the maintainer, the approved spec, plan and tasks and the full diff agree, no requirement or impact is new, and the approval stands
+- 2026-12-29 — converge pass 3, full, all keys compared on commit b8bfb67: one gap in T005, high, FR-001 with FR-004, FR-005 and the research decision that the wait for the first word may pass the time limit of the work. The timeout around the whole request still ended at that limit. An answer that was sent in its last 4 seconds and heard after it was cut off: the caller got the failure sentence after the answer, and the answer was not recorded. If nobody heard it, the record and the event were missing. The old test missed it because it moves only the clock of the test. Next repair: T005 reopened, no new task
+- 2026-12-29 — T005 completed again: the wait for the first word may now pass the time limit of the work, and everything else in the delivery keeps its own limit. If the caller speaks after such a late first word, the rest of the answer is dropped without a note, because the late note ended the call. The new test has three cases with the real time limit: the answer is heard, it is heard and the caller speaks, and nobody hears it. All three failed before their fix. The tests that T005 names pass, 2012 tests, and the repository check passes

@@ -1419,7 +1419,7 @@ class ConversationExecutor:
         reply_bytes = 0
         first_text = False
         progress_round = False
-        async with asyncio.timeout(item.receipt.work.remaining(self.utc_now())):
+        async with asyncio.timeout(item.receipt.work.remaining(self.utc_now())) as limit:
             while True:
                 slot = await self._gate(item)
                 if progress_round:
@@ -1613,6 +1613,9 @@ class ConversationExecutor:
                         segment = self._speech.get(item.receipt.task_id)
                         if segment is None:
                             raise PermissionError("stale_generation")
+                        # `_speak` keeps the limit itself: only the wait for the first word may
+                        # pass it, so that a heard answer isn't cut off as failed work.
+                        limit.reschedule(None)
                         delivered, dropped = await self._speak(
                             item, segment, item.receipt.delegation_id, answer
                         )
@@ -1733,11 +1736,11 @@ class ConversationExecutor:
         try:
             for index, part in enumerate(parts):
                 if index:
-                    if self._interrupted.is_set():
-                        interrupted = True
-                        break
                     if work.remaining(self.utc_now()) <= PART_MARGIN_SECONDS:
                         # The work budget is spent; the rest is dropped without a note.
+                        break
+                    if self._interrupted.is_set():
+                        interrupted = True
                         break
                 last = index == len(parts) - 1
                 if index:
