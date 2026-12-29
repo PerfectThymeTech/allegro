@@ -8,10 +8,13 @@ from functools import partial
 import pytest
 
 from caller_runtime.services import modality_defaults
+from caller_runtime.services.speech_parts import ANSWER_NOTE
 from tests.doubles import model_capped, model_reply, model_stream
 from tests.unit.test_admission import admission_case as admission_case
 from tests.unit.test_admission import authority_store as authority_store
 from tests.unit.test_admission import live_case as live_case
+
+pytestmark = pytest.mark.usefixtures("answers_are_spoken")
 
 
 def handoff_to(body, description):
@@ -1138,7 +1141,7 @@ def test_speech_delegation_uses_shared_executor_and_exact_id_without_guessing(
         assert len(appended) == 1 and appended[0]["delegation_id"] == "delegation-bound"
         assert len(appended[0]["content"].encode("utf-8")) <= 500
         if clear:
-            assert appended[0]["content"] == "Synthetic shared streamed reply"
+            assert appended[0]["content"] == ANSWER_NOTE + "Synthetic shared streamed reply"
             assert (
                 requests[0]["instructions"] == VOICE_PLATFORM_RULES + "\n\nSynthetic routing prompt"
             )
@@ -1244,7 +1247,7 @@ def test_long_speech_reply_is_delivered_in_paced_parts(
         assert all(len(e["content"].encode("utf-8")) <= 500 for e in spoken + notes)
         assert WORK_FAILED_LINE not in json.dumps(spoken)
         if scenario_name in {"acknowledged", "unacknowledged"}:
-            assert "".join(e["content"] for e in spoken) == LONG_SPOKEN_REPLY
+            assert "".join(e["content"] for e in spoken) == ANSWER_NOTE + LONG_SPOKEN_REPLY
             assert len(spoken) >= 5 and not notes
             assert all("event_id" in e for e in spoken[:-1]) and "event_id" not in spoken[-1]
         elif scenario_name == "interrupted":
@@ -1454,7 +1457,7 @@ def test_speech_handover_keeps_the_socket_and_announces_the_agent_at_the_same_ge
         # The answer goes to the delegation that asked, on the one Live session (FR-013).
         final = [event for event in socket.sent if event["type"] == "session.commentary.append"]
         assert len(final) == 1 and final[0]["delegation_id"] == "delegation-initial"
-        assert final[0]["content"] == "Synthetic shared streamed reply"
+        assert final[0]["content"] == ANSWER_NOTE + "Synthetic shared streamed reply"
         changes = [message for message in messages if message["type"] == "agent.changed"]
         assert [(m["agentId"], m["generation"]) for m in changes] == [
             ("routing", slot.generation),
@@ -2243,7 +2246,7 @@ def test_correlated_fragments_go_to_the_active_agent_within_the_speech_budget(
         assert max(controls["timeouts"][0].values()) == 60
         final = [event for event in socket.sent if event["type"] == "session.commentary.append"]
         assert len(final) == 1 and final[0]["delegation_id"] == "delegation-fragments"
-        assert final[0]["content"] == "Synthetic shared streamed reply"
+        assert final[0]["content"] == ANSWER_NOTE + "Synthetic shared streamed reply"
         assert (
             controller.queue.lookup(
                 accepted.receipt.task_id,
@@ -2323,7 +2326,7 @@ def test_slow_speech_delegation_has_no_holding_line_then_fails_alone_and_next_de
         release.set()
         assert await asyncio.wait_for(processing, 5)
         # Only this item failed: without a final state the caller hears the fallback line.
-        assert said("delegation-slow") == [WORK_FAILED_LINE]
+        assert said("delegation-slow") == [ANSWER_NOTE + WORK_FAILED_LINE]
         assert [
             (e["outcome"], e["reason_code"])
             for e in telemetry.events
@@ -2340,7 +2343,7 @@ def test_slow_speech_delegation_has_no_holding_line_then_fails_alone_and_next_de
         await asyncio.wait_for(adapter.drained(), 5)
         await delegate("delegation-next")
         assert await controller.process_next(emit=emit)
-        assert said("delegation-next") == ["Synthetic shared streamed reply"]
+        assert said("delegation-next") == [ANSWER_NOTE + "Synthetic shared streamed reply"]
         observed = (
             await repository.read(deadline=asyncio.get_running_loop().time() + 1)
         ).authority.slots[0]
@@ -2809,7 +2812,7 @@ def test_failure_line_stands_in_only_without_a_final_progress_state(
             last = controller.history.entries[-1]
             assert last.items()[0]["content"] == "Status (failed): The lookup failed."
         else:
-            assert spoken == [WORK_FAILED_LINE] and reasons == ["fallback_line"]
+            assert spoken == [ANSWER_NOTE + WORK_FAILED_LINE] and reasons == ["fallback_line"]
         await segment.close()
         await controller.close()
 
@@ -2856,7 +2859,10 @@ def test_speech_progress_is_spoken_with_the_delegation_and_shown_in_the_browser(
             if e["type"] == "session.commentary.append"
             and e["delegation_id"] == "delegation-progress"
         ]
-        assert spoken == ["Checking that for you.", "Synthetic shared streamed reply"]
+        assert spoken == [
+            "Checking that for you.",
+            ANSWER_NOTE + "Synthetic shared streamed reply",
+        ]
         assert [m for m in messages if m["type"] == "progress"] == [
             {
                 "type": "progress",

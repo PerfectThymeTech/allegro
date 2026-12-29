@@ -1,6 +1,11 @@
 import pytest
 
-from caller_runtime.services.speech_parts import QUIET_HANDOVER, split_reply
+from caller_runtime.services.speech_parts import (
+    ANSWER_NOTE,
+    QUIET_HANDOVER,
+    answer_parts,
+    split_reply,
+)
 
 
 def _check(text: str, parts: list[str]) -> None:
@@ -52,9 +57,24 @@ def test_every_part_is_bounded_and_joins_back(text):
     _check(text, split_reply(text))
 
 
-def test_quiet_handover_is_short_and_fixed():
-    assert QUIET_HANDOVER == "Request received; the application is working on it."
+def test_quiet_handover_is_an_instruction_that_says_nothing_about_waiting():
+    assert QUIET_HANDOVER.startswith("Never read this message aloud. Do not ")
+    assert not any(word in QUIET_HANDOVER for word in ("working", "received", "wait"))
     assert len(QUIET_HANDOVER.encode("utf-8")) <= 500
+
+
+@pytest.mark.parametrize(
+    "text", ["Short answer.", "a" * 2048, "ä€" * 400, "One sentence of the answer. " * 60]
+)
+def test_the_first_part_of_an_answer_leaves_room_for_the_fixed_text(text):
+    parts = answer_parts(text)
+    _check(text, parts)
+    assert len((ANSWER_NOTE + parts[0]).encode("utf-8")) <= 500
+
+
+def test_a_blank_answer_has_no_parts_and_leading_space_is_dropped():
+    assert answer_parts(" \n ") == []
+    assert answer_parts("\n Hello.") == ["Hello."]
 
 
 def test_dropped_note_is_prefixed_capped_and_split_into_at_most_three_parts():

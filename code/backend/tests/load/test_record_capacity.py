@@ -417,6 +417,9 @@ class VoiceSession:
     async def accept_transcript(self, event, **kwargs):
         pass
 
+    def after_request(self, generation, end_ms):
+        return True
+
     def interrupt_speech(self):
         pass
 
