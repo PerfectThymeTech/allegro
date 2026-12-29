@@ -23,7 +23,7 @@ fail, and is pushed as one commit. Record observed results in the ledger, not he
 
 **Independent test**: Delete a recording, reload and look for it.
 
-- [ ] T002 [US2] Delete a recording after a question in `code/management/management_app/components/lab_recordings.py` (step 6 of the plan; FR-005, FR-010, FR-013, FR-015, FR-016)
+- [X] T002 [US2] Delete a recording after a question in `code/management/management_app/components/lab_recordings.py` (step 6 of the plan; FR-005, FR-010, FR-013, FR-015, FR-016)
   Test first: extend `test_lab_recordings` in `code/management/tests/browser/test_lab_recordings.py` with the row about deleting: cancel, 503, 204 and a reload, the focus after each, a 404 after **Delete**, and a session that has expired or belongs to somebody else, which deletes and forgets nothing; expected failure: there is no **Delete**. Describe deleting in `docs/management-frontend.md` and `docs/configuration-guide.md`.
   Check: the two commands of T001 pass, and so does `uv run --project code/management --locked python -m pytest -q code/management/tests/contract/test_recordings.py`, unedited.
 

@@ -5,7 +5,7 @@ import json
 import re
 import time
 import wave
-from urllib.parse import urlsplit
+from uuid import uuid4
 
 import pytest
 from playwright.sync_api import expect
@@ -21,6 +21,7 @@ pytestmark = pytest.mark.browser
 DAY = 86_400_000
 GONE = "The recording couldn't be found. It may still show up after a reload."
 BUSY = "The recording can't be loaded right now."
+KEPT = "The recording wasn't deleted. Try again."
 CUT = "This recording is incomplete."
 MEMORY = """() => Object.entries(localStorage)
     .filter(([key]) => key.startsWith('caller-lab-recordings:'))
@@ -51,6 +52,7 @@ class Lab:
 
     def __init__(self, context, host, user):
         self.context, self.host, self.user, self.answers = context, host, user, {}
+        self.deletion, self.deleted = 204, []
         self.asked, self.next, self.available = [], recording(1), True
         self.page = page = context.new_page()
         page.set_viewport_size({"width": 320, "height": 800})
@@ -76,7 +78,12 @@ class Lab:
         expect(self.page.get_by_role("button", name="Start voice")).to_be_enabled(timeout=5000)
 
     def answer(self, route):
-        identifier, action = urlsplit(route.request.url).path.split("/")[3:5]
+        identifier, _, action = route.request.url.partition("/v1/recordings/")[2].partition("/")
+        if route.request.method == "DELETE":
+            assert route.request.headers["x-csrf-token"]
+            self.deleted.append(identifier)
+            return route.fulfill(status=self.deletion)
+        action = action.partition("?")[0]
         self.asked.append(identifier)
         if action == "audio":
             sound = io.BytesIO()
@@ -122,6 +129,20 @@ class Lab:
         dialog = self.page.get_by_role("dialog")
         dialog.get_by_role("radio", name="Voice").check()
         dialog.get_by_role("button", name="Start", exact=True).click()
+
+    def remember(self, key, value):
+        self.page.evaluate(
+            "([key, value]) => localStorage.setItem(key, value)", [key, json.dumps(value)]
+        )
+
+    def delete(self, answer="Delete recording"):
+        button = self.part.get_by_role("button", name="Delete recording of").first
+        button.press("Enter")
+        question = self.page.get_by_role("dialog")
+        expect(question).to_contain_text("You can't undo this.")
+        question.get_by_role("button", name=answer, exact=True).press("Enter")
+        expect(question).to_be_hidden()
+        return button
 
     def paused(self):
         return self.players.evaluate_all("players => players.map(player => player.paused)")
@@ -211,9 +232,7 @@ def test_lab_recordings(lab):
         ({"damaged": True}, {}, 0, False),
     ):
         lab.answers = everything | changed
-        page.evaluate(
-            "([key, value]) => localStorage.setItem(key, value)", [key, json.dumps(remembered)]
-        )
+        lab.remember(key, remembered)
         lab.open(lab.user)
         expect(page.get_by_role("switch", name="Record this session")).to_be_hidden()
         assert lab.asked == []
@@ -229,8 +248,55 @@ def test_lab_recordings(lab):
             expect(players).to_have_count(3)
             expect(part.get_by_text(BUSY)).to_have_count(0)
 
+    # Deleting needs a yes. Without one, or if the server fails, everything stays.
+    lab.answers = everything
+    lab.remember(key, known[:4])
+    lab.open(lab.user)
+    lab.show()
+    expect(players).to_have_count(4)
+    expect(lab.delete("Cancel")).to_be_focused()
+    assert lab.deleted == []
+    for lab.deletion, left in ((503, 4), (204, 3), (404, 2)):
+        button = lab.delete()
+        expect(part.get_by_text(KEPT)).to_have_count(int(left == 4))
+        expect(players).to_have_count(left)
+        expect(button if left == 4 else part.get_by_role("heading")).to_be_focused()
+        expect(lab.said).to_have_text(KEPT if left == 4 else "The recording was deleted.")
+    assert lab.deleted == [recording(1), recording(1), recording(2)]
+    assert page.evaluate(MEMORY) == [[key, known[2:4]]]
+
+    # The session belongs to somebody else by now, or has expired.
+    signed_in = "**/auth/session*"
+    page.route(
+        signed_in,
+        lambda route: route.fulfill(json=route.fetch().json() | {"actor_ref": str(uuid4())}),
+    )
+    lab.delete()
+    expect(part.get_by_text(KEPT)).to_have_count(1)
+    page.unroute(signed_in)
+    page.route(signed_in, lambda route: route.fulfill(status=401))
+    lab.delete()
+    expect(page.get_by_test_id("sign-in").first).to_be_visible()
+    page.unroute(signed_in)
+    assert len(lab.deleted) == 3
+    assert page.evaluate(MEMORY) == [[key, known[2:4]]]
+
+    # The last ones, which stay gone after a reload.
+    lab.deletion = 204
+    lab.open(lab.user)
+    lab.show()
+    for left in (1, 0):
+        lab.delete()
+        expect(players).to_have_count(left)
+    expect(part).to_be_hidden()
+    expect(page.get_by_role("tab", name="Session")).to_be_focused()
+    lab.open(lab.user)
+    lab.show()
+    expect(part).to_be_hidden()
+    assert lab.asked == []
+
     # Somebody else in the same browser.
-    page.evaluate("([key, value]) => localStorage.setItem(key, value)", [key, json.dumps(known)])
+    lab.remember(key, known)
     other = Lab(lab.context, lab.host, "recorder-other")
     other.show()
     expect(other.page.get_by_role("tabpanel", name="Session")).to_contain_text("Revision")

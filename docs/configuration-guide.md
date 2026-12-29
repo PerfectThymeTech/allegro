@@ -1337,7 +1337,8 @@ shows a player, the length and the day of deletion, usually within seconds. If t
 nothing after a minute, it says that the recording couldn't be found and may still show up
 after a reload. It also says if a recording is incomplete or couldn't be stored. Under
 **Earlier recordings** are your last ten from this browser, also if recording has been
-switched off since. Another browser or another tester doesn't see them.
+switched off since. Another browser or another tester doesn't see them. **Delete** removes
+a recording for good after a question.
 
 The central voice backend, not the browser, enforces availability for **all** authorized test
 clients. Terraform's `app_environment.recordings` binds `account_name` and `enabled` (default

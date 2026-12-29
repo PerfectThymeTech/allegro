@@ -18,6 +18,7 @@ _RECORDINGS_CODE = r"""
 const CALLER_RECORDING_LIFE = 30 * 86400000, CALLER_RECORDINGS_KEPT = 10;
 const CALLER_RECORDING_BUSY = "The recording can't be loaded right now.";
 const CALLER_RECORDING_CUT = "This recording is incomplete.";
+const CALLER_RECORDING_KEPT = "The recording wasn't deleted. Try again.";
 const CALLER_RECORDING_TEXT = {
     waiting: "Waiting for the recording…",
     ready: "The recording is ready.",
@@ -97,6 +98,30 @@ const createCallerRecordings = (owner, changed) => {
                 if (list.gone || opened !== list.opened) return;
             }
         },
+        async remove(id) {
+            const entry = entries.get(id);
+            if (!entry || entry.deleting) return;
+            Object.assign(entry, {deleting: true, kept: false});
+            changed();
+            let status = 0;
+            try {
+                // A fresh token, and proof that the same tester is still signed in.
+                const session = await callerLoadSession("test");
+                if (session?.actor_ref === owner &&
+                    callerSessionStatus(session, "test") === "allowed")
+                    status = (await fetch("/v1/recordings/" + id, {
+                        method: "DELETE", credentials: "same-origin", cache: "no-store",
+                        headers: {"x-csrf-token": session.csrf}
+                    })).status;
+            } catch {}
+            const deleted = status === 204 || status === 404;
+            if (deleted) callerWriteRecordings(owner, known => known.filter(one => one.id !== id));
+            if (list.gone) return;
+            if (deleted) entries.delete(id);
+            else Object.assign(entry, {deleting: false, kept: true});
+            say(deleted ? "The recording was deleted." : CALLER_RECORDING_KEPT);
+            changed();
+        },
         accept(id) {
             const entry = {id, at: Date.now()};
             callerWriteRecordings(owner, known => [entry, ...known]);
@@ -123,8 +148,12 @@ const createCallerRecordings = (owner, changed) => {
     };
     return list;
 };
+const callerRecordingAction = (text, onClick, names) => createElement("button", {
+    type: "button", onClick, ...names,
+    className: "allegro-control allegro-button allegro-button-default allegro-size-sm"
+}, text);
 function CallerRecording({entry, list}) {
-    const choice = useCallerPreference("timeZone");
+    const choice = useCallerPreference("timeZone"), question = useRef(null);
     const when = callerFormatTime(new Date(entry.at), "datetime", choice);
     const until = new Date(entry.at + CALLER_RECORDING_LIFE);
     const seconds = Math.max(1, Math.round(entry.length / 1000));
@@ -142,15 +171,25 @@ function CallerRecording({entry, list}) {
                     if (other !== event.currentTarget) other.pause();
             },
             onError() { void list.check(entry.id, true); }
-        }));
+        }),
+        callerRecordingAction("Delete", () => question.current.showModal(),
+            {"aria-label": "Delete recording of " + when, "aria-disabled": !!entry.deleting}),
+        entry.kept && createElement("p", {className: "allegro-error"}, CALLER_RECORDING_KEPT),
+        createElement("dialog", {ref: question, "aria-labelledby": "delete-" + entry.id},
+            createElement("h4", {id: "delete-" + entry.id},
+                "Delete the recording of " + when + "?"),
+            createElement("p", null, "You can't undo this."),
+            createElement("div", null,
+                callerRecordingAction("Cancel", () => question.current.close()),
+                callerRecordingAction("Delete recording", () => {
+                    question.current.close();
+                    void list.remove(entry.id);
+                }))));
 }
 function CallerRecordingRetry({text, onRetry}) {
     return createElement("div", {className: "caller-recording"},
         createElement("p", null, text),
-        createElement("button", {
-            type: "button", onClick: onRetry,
-            className: "allegro-control allegro-button allegro-button-default allegro-size-sm"
-        }, "Try again"));
+        callerRecordingAction("Try again", onRetry));
 }
 function CallerLabRecordings({open}) {
     const session = useCallerSession(), [, redraw] = useReducer(count => count + 1, 0);
@@ -252,6 +291,22 @@ def lab_recordings(opened: rx.Var[bool]) -> rx.Component:
                     "justify_items": "start",
                 },
                 "& .caller-recording audio": {"width": "100%"},
+                "& .caller-recording dialog": {
+                    "background": var("surface"),
+                    "color": var("fg"),
+                    "border": f"1px solid {var('control-line')}",
+                    "border_radius": var("r-10"),
+                    "margin": "auto",
+                    "padding": var("sp-14"),
+                    "max_width": "min(90vw, 28rem)",
+                },
+                "& .caller-recording h4": {"margin": "0", "font_size": var("fs-14")},
+                "& .caller-recording dialog p": {"margin_block": var("v-14")},
+                "& .caller-recording dialog div": {
+                    "display": "flex",
+                    "flex_wrap": "wrap",
+                    "gap": var("sp-8"),
+                },
             },
         ),
     )

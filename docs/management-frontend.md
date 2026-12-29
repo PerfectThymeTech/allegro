@@ -1782,6 +1782,10 @@ stateDiagram-v2
   for them one after the other, and only when the tab opens. One that is gone or belongs to somebody
   else isn't shown, but it isn't forgotten either: the server gives the same answer for both.
 - **Playing** one stops the others, and a new session stops all. Sound loads only on play.
+- **Deleting** asks first. Then the page loads the session again for a fresh token, and sends nothing
+  if somebody else has signed in or the session has expired. The page and the browser forget the
+  recording when the server has deleted it or no longer has it. After any other answer it stays, with
+  “The recording wasn't deleted. Try again.”
 
 **Save to dataset** in the header opens the dialog of `components/save_case.py` with its state in
 `state/save_case.py`; [Conversations](#conversations) uses the same dialog. It is offered only to

@@ -70,3 +70,6 @@ as a person's answer or approval.
 - 2026-12-29 — T001 first failure: the page still said This session is recorded instead of Recording is on; no recording part existed yet
 - 2026-12-29 — T001 done: test_lab_recordings passes in both themes, 148 tests in the three named browser files pass, test_test_page.py unedited, ci.py check passes
 - 2026-12-29 — scope before T002 unchanged: issue 521, the approved design and the diff still cover playing, deleting, texts and the narrower right; no new impact
+- 2026-12-29 — T002 first failure: no Delete button in the recording part
+- 2026-12-29 — T002 done: cancel, 503, 204, 404, another tester, an expired session and a reload pass in both themes; 265 tests in the four named files pass, test_recordings.py unedited; ci.py check passes after wrapping one long line
+- 2026-12-29 — scope before T003 unchanged: only the runtime right, its Terraform test and its two documents remain
