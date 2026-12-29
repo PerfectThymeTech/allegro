@@ -24,6 +24,34 @@ def test_the_three_roots_and_every_module_are_discovered(module):
     assert {"network", "container-app", "permit-key", "model-access", "evaluation-storage"} <= names
 
 
+@pytest.mark.parametrize("failures", [2, 3])
+def test_a_failed_provider_download_is_tried_again_twice(
+    module, monkeypatch, tmp_path, capsys, failures
+):
+    tool = tmp_path / "terraform"
+    tool.touch()
+    calls, waits = [], []
+
+    def execute(binary, arguments, *, directory, values):
+        calls.append(directory)
+        if len(calls) <= failures:
+            raise subprocess.CalledProcessError(1, arguments)
+
+    monkeypatch.setattr(module, "tool_path", lambda: tool)
+    monkeypatch.setattr(module, "require_toolchain", lambda: tool)
+    monkeypatch.setattr(module, "execute", execute)
+    monkeypatch.setattr(module.time, "sleep", waits.append)
+    if failures == 3:
+        with pytest.raises(subprocess.CalledProcessError):
+            module.prepare()
+        assert calls == [module.ROOTS[0]] * 3
+    else:
+        module.prepare()
+        assert calls == [module.ROOTS[0]] * 2 + [*module.ROOTS, *module.modules()]
+    assert waits == [5, 20]
+    assert "terraform_init_state: CalledProcessError" in capsys.readouterr().err
+
+
 def test_check_runs_fmt_validate_and_test_for_each_root_and_module(module, monkeypatch):
     calls = []
 
