@@ -381,6 +381,7 @@ def test_lab_recordings(lab):
     lab.deletion = 204
     lab.open(lab.user)
     lab.show()
+    expect(players).to_have_count(3)
     for left in (2, 1, 0):
         lab.delete()
         expect(players).to_have_count(left)
