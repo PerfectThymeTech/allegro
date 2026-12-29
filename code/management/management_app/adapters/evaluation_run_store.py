@@ -227,8 +227,9 @@ def _speech_audit_records(job: SpeechJob) -> list[Document]:
     due = [record("started", "start", job.started_at, actorId=job.started_by)]
     if job.cancelled_at is not None:
         due.append(record("cancelled", "cancel", job.cancelled_at, actorId=job.cancelled_by))
-    elif job.ended_at is not None:
-        due.append(record("finished", "finish", job.ended_at, state=job.state, reason=job.reason))
+    # A version saved meanwhile makes a cancelled or failed job a finished one: a second record.
+    if job.ended_at is not None and job.state != "cancelled":
+        due.append(record(job.state, "finish", job.ended_at, state=job.state, reason=job.reason))
     return due
 
 
@@ -622,7 +623,13 @@ class EvaluationRunStore:
     async def settle_job(self, job: SpeechJob) -> SpeechJob:
         if not await self._recorded(job):
             return job
-        return await self.change_job(job.number, lambda current: current.changed(settled=True))
+
+        def settled(current: SpeechJob) -> SpeechJob:
+            # Another end has another record.
+            same = current.ended_at == job.ended_at and current.state == job.state
+            return current.changed(settled=True) if same else current
+
+        return await self.change_job(job.number, settled)
 
     async def _recorded(self, run: Run | CallerTry | SpeechJob) -> bool:
         """Write the records that are due; True when the run has ended and isn't settled yet."""

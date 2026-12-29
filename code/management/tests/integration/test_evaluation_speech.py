@@ -226,8 +226,6 @@ def test_a_restart_and_an_archived_dataset_fail_the_job():
         speaking.speech = speaking.instance()
         async with speaking.working():
             assert await speaking.over() == ("failed", "interrupted")
-        assert len(speaking.blobs.blobs) == 1, "the old instance could still save it"
-        await speaking.cleaned()
         assert speaking.nothing_left()
 
         speaking = Speaking()
@@ -235,6 +233,8 @@ def test_a_restart_and_an_archived_dataset_fail_the_job():
         await speaking.evaluation.archive(EDITOR, "dataset", DATASET_ID, 1)
         async with speaking.working():
             assert await speaking.over() == ("failed", "archived")
+        assert len(speaking.blobs.blobs) == 3, "another instance could still save them"
+        await speaking.cleaned()
         assert speaking.nothing_left()
 
     play(scenario)
@@ -271,8 +271,7 @@ def test_a_save_without_an_answer_gives_one_version_or_none(stored, then):
         if state == "finished":
             assert (len(speaking.versions()), len(speaking.blobs.blobs)) == (2, 3)
         else:
-            if then == "restart":
-                await speaking.cleaned()
+            await speaking.cleaned()
             assert speaking.nothing_left()
 
     play(scenario)
@@ -298,11 +297,23 @@ def test_a_cancel_during_the_save_waits_and_changes_nothing():
     play(scenario)
 
 
-@pytest.mark.parametrize("new_instance", ["ends_the_job", "cancels_it", "works_on_it"])
-def test_a_save_of_the_old_instance_keeps_its_clips_and_adds_the_cases_once(new_instance):
+@pytest.mark.parametrize("began", [True, False], ids=["began_it", "did_not_begin_it"])
+@pytest.mark.parametrize(
+    ("meanwhile", "audited"),
+    [
+        ("recover", ["start", "finish failed", "finish finished"]),
+        ("cancel", ["start", "cancel", "finish finished"]),
+        ("work", ["start", "finish finished"]),
+    ],
+)
+def test_a_saved_version_wins_over_what_another_instance_does_meanwhile(meanwhile, audited, began):
     async def scenario():
         speaking = Speaking()
         await speaking.begin()
+        first, second = speaking.speech, speaking.instance()
+        for _ in range(3):
+            assert await first.work()
+        saver, other = (first, second) if began else (second, first)
         save, saving = speaking.evaluation.save, asyncio.Event()
 
         async def slow(*arguments):
@@ -311,19 +322,18 @@ def test_a_save_of_the_old_instance_keeps_its_clips_and_adds_the_cases_once(new_
             await save(*arguments)
 
         speaking.evaluation.save = slow
-        async with speaking.working():
-            await saving.wait()
-            new = speaking.instance()
-            if new_instance == "ends_the_job":
-                await new.recover()
-            if new_instance == "cancels_it":
-                await new.cancel(EDITOR, 1)
-            await new.work()
-            await asyncio.sleep(10)
+        saved = asyncio.create_task(saver.work())
+        await saving.wait()
+        await getattr(other, meanwhile)(*((EDITOR, 1) if meanwhile == "cancel" else ()))
+        await other.work()
+        await saved
         await speaking.cleaned()
-        ended = {"ends_the_job": "failed", "cancels_it": "cancelled", "works_on_it": "finished"}
-        assert speaking.job["state"] == ended[new_instance]
+        job = speaking.job
+        assert (job["state"], job["reason"], job["settled"]) == ("finished", None, True)
+        assert job["cancelledBy"] == (EDITOR.key if meanwhile == "cancel" else None)
         assert (len(speaking.versions()), len(speaking.blobs.blobs)) == (2, 3)
+        records = speaking.audit.documents.values()
+        assert [f"{one['action']} {one.get('state', '')}".strip() for one in records] == audited
 
     play(scenario)
 

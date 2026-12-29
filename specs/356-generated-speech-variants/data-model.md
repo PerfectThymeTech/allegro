@@ -34,12 +34,13 @@ no text.
 ```text
 waiting → active → finished            all cases are in one new version
 waiting → cancelled                    nothing was made
-active  → cancelled or failed          no version, clips deleted
+active  → cancelled or failed          no version, clips deleted at once or by the clean-up
+cancelled or failed → finished         another instance was already saving the version
 ```
 
 Reasons of `failed`: `unusable_answer`, `refused`, `unavailable`, `too_long`, `too_large`, `archived`, `conflict`,
 `time_limit` (18 hours), `interrupted`. `refused` means that the runtime didn't accept the request itself.
 
-Integrity: The job changes only on condition of its ETag and under the lock of the runs. The new version is written by one existing batch, so all cases are in it or none. Clips are deleted only after a check that no version uses them, and at once only by the instance that began the job. After a restart they stay for the hourly clean-up, because the instance before can still save the version. A dataset has at most one open job, checked under the same lock.
+Integrity: The job changes only on condition of its ETag and under the lock of the runs. The new version is written by one existing batch, so all cases are in it or none. Clips are deleted at once only if the job ended before all of them were made, because then no instance can save the version. If all exist, they stay for the hourly clean-up, which deletes them unless a version uses them. A saved version always wins: the instance that saved it sets the job to finished, keeps who canceled it and writes the audit record of the finish, too. A dataset has at most one open job, checked under the same lock.
 
 Transition: No migration. Cases without `variant` stay valid and keep their form, and the counter goes on. An older image refuses a dataset version with a variant as `unavailable`; other datasets and versions work as before, and its clean-up keeps the clips. It ignores speech jobs, because it reads its own record types only. So once variants are saved, don't go back to an older image, as with the clips of #318.

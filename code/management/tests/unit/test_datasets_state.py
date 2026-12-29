@@ -1181,11 +1181,15 @@ def test_only_an_editor_starts_or_cancels_speech_by_calling_the_events(page, rol
     asyncio.run(scenario())
 
 
-def test_after_a_restart_the_page_does_not_claim_that_no_case_was_added():
-    ended = {"state": "failed", "reason": "interrupted", "difference": None, "settled": True}
-    sentence = datasets_speech._sentence(SpeechJob.model_construct(**ended))
-    assert sentence.endswith("Check the newest version before you start again.")
-    assert datasets_speech.KEPT not in sentence
+@pytest.mark.parametrize(
+    ("clips", "expected"), [(2, datasets_speech.KEPT), (3, datasets_speech.UNSURE)]
+)
+@pytest.mark.parametrize("ended", [("failed", "interrupted"), ("cancelled", None)])
+def test_with_all_clips_the_page_does_not_claim_that_no_case_was_added(ended, clips, expected):
+    job = SpeechJob.model_construct(
+        state=ended[0], reason=ended[1], settled=True, clips=[None] * clips, total=3
+    )
+    assert datasets_speech._sentence(job).endswith(f" {expected}")
 
 
 def test_without_storage_for_audio_speech_is_off_for_that_reason(page):

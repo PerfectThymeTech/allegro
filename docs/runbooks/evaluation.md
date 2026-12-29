@@ -164,10 +164,11 @@ in a row fail: unused clips then stay longer than 24 hours.
 
 ### Generated speech
 
-A job for [generated speech](../architecture.md#evaluation-module) deletes its own clips when it ends without a
-version. If that fails, it tries again, and the hourly clean-up finds what is left. The clips of a job that was
-active at a restart always wait for this clean-up, because during a deployment the old console can still save the
-version. So a job can have ended as `interrupted` although the newest version has its cases.
+A job for [generated speech](../architecture.md#evaluation-module) that ends before all its clips are made deletes
+them at once. If that fails, it tries again, and the hourly clean-up finds what is left. After a cancel or an error
+at the very end, when all clips exist, they go with this clean-up within 24 hours, unless a version uses them. During
+a deployment the other console can still save such a job. It then ends as finished, although the audit also has a
+cancel or a failure.
 
 | Limit | Value |
 | --- | --- |

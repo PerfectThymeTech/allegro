@@ -237,7 +237,8 @@ sequenceDiagram
   this number along, so another number of cases is never made.
 - While a job is open, the page shows its progress instead of the buttons, also after a reload and to
   testers. Only editors can cancel.
-- At the end the page shows the new version, or why no case was added. It never quotes a case.
+- At the end the page shows the new version, or why no case was added. It never quotes a case. After a cancel or
+  an error at the very end, it says to check the newest version, because another instance can have saved it.
 - Editors should listen to new cases with numbers. In the place of digits, the runtime accepts any number in
   English or German words, so a wrong number isn't noticed. Numbers in other
   languages, and times such as "7:30 Uhr", should be written as words.

@@ -1,9 +1,9 @@
 """Make spoken cases for a dataset in the background: all of them in one new version, or none.
 
 The queue of the runs calls `work` when no run waits, and each call speaks one case. So a run waits
-for one case at most. A job that ends without a version deletes its clips, but only after a check
-that no version uses them, because the answer of a save can get lost. During a deployment the
-instance before can still save the version, so clips from before a restart wait for `Clips.clean`.
+for one case at most. A job that ends before all its clips are made deletes them at once. With all of
+them, another instance can still save the version during a deployment, or the answer of a save got
+lost. Then the clips wait for `Clips.clean`, which asks the versions, and a saved version always wins.
 """
 
 import asyncio
@@ -255,8 +255,6 @@ class EvaluationSpeech:
         self._client, self._fetch_status, self._detector = client, fetch_status, detector
         # The case, by job and position, whose first try had other words.
         self._tried: tuple[int, int] | None = None
-        # The last job that this instance began. Only its clips can be deleted at once.
-        self._own: int | None = None
         # Whether the storage can have a job to work on. Only then is it asked for one.
         self._due = True
         self._waits()
@@ -388,8 +386,6 @@ class EvaluationSpeech:
                         else job
                     ),
                 )
-            if job.active_at == moment:
-                self._own = job.number
         try:
             if job.active_at is not None and moment - job.active_at >= JOB_TIME:
                 raise _Failed("time_limit")
@@ -533,9 +529,16 @@ class EvaluationSpeech:
         raise _Failed("conflict")
 
     async def _ended(self, number: int, state: SpeechState, **fields: Any) -> SpeechJob:
-        """End an open job, as finished if a version has its cases. The caller holds the lock."""
+        """End an open job, as finished if a version has its cases. The caller holds the lock.
+
+        `finished` means that the version is saved, so it also replaces an end by another instance.
+        """
+
+        def final(job: SpeechJob) -> bool:
+            return job.state == "finished" or (job.ended_at is not None and state != "finished")
+
         job = await self._job(number)
-        if job.ended_at is not None:
+        if final(job):
             return job
         if (
             state != "finished"
@@ -543,12 +546,10 @@ class EvaluationSpeech:
             and await self._clips.used(job.clips)
         ):
             state, fields = "finished", {}
-        moment = self._runs.clock()
+        end = {"reason": None, "difference": None, "settled": False} | fields
+        end |= {"state": state, "ended_at": self._runs.clock()}
         job = await self._runs.store.change_job(
-            number,
-            lambda job: (
-                job.changed(state=state, ended_at=moment, **fields) if job.ended_at is None else job
-            ),
+            number, lambda job: job if final(job) else job.changed(**end)
         )
         self._runs.log(
             "evaluation.speech",
@@ -561,13 +562,13 @@ class EvaluationSpeech:
         return job
 
     async def _settled(self, job: SpeechJob) -> SpeechJob:
-        """Write the audit records of an ended job, and delete its clips if it has no version.
+        """Write the audit records of an ended job, and delete its clips if some are missing.
 
-        Another instance could still save a job that it began, so its clips stay for the clean-up.
+        With all clips, there can be a version that this instance doesn't know yet.
         """
         if job.settled:
             return job
-        if job.state != "finished" and job.number == self._own:
+        if len(job.clips) < job.total:
             await self._clips.discard(job.clips)
         return await self._runs.store.settle_job(job)
 
