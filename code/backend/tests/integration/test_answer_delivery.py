@@ -251,7 +251,9 @@ def test_only_the_check_of_the_first_word_gets_more_time(endpoint, monkeypatch, 
         wait_for(lambda: answers(provider, REQUEST, WORK_FAILED_LINE), timeout=10)
         # Without the end of the work, the first step would never return.
         ended = reached[1] - began
-        assert limit <= ended < limit + extra if stuck.startswith("before") else ended >= limit + extra
+        assert (
+            limit <= ended < limit + extra if stuck.startswith("before") else ended >= limit + extra
+        )
         speak(endpoint, WORK_FAILED_LINE)
         assert hang_up(browser)["code"] == "stopped"
 
@@ -303,9 +305,7 @@ def test_only_new_speech_drops_the_later_parts(endpoint, results, caller):
         wait_for(lambda: commentary(provider, REQUEST))
         # Both come right after the first words of the answer; the request was made at 40 ms.
         speak(endpoint, "This sentence")
-        caller_says(
-            endpoint, " about my invoice", end_ms=40 if caller.startswith("late") else 1000
-        )
+        caller_says(endpoint, " about my invoice", end_ms=40 if caller.startswith("late") else 1000)
         wait_for(lambda: results())
         time.sleep(0.2)
         sent = "".join(commentary(provider, REQUEST)).removeprefix(ANSWER_NOTE)
