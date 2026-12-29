@@ -574,3 +574,28 @@ def test_every_place_says_the_same_about_a_run(lab, state):
         )
 
     play(scenario)
+
+
+@pytest.mark.parametrize("broken", [False, True])
+def test_a_call_counts_for_the_gate_like_a_text_conversation(lab, broken):
+    async def scenario():
+        gate = Gate(lab)
+        await gate.prepared(draft=False)
+        await gate.add_caller(digit=6, channel="voice", judges=[f"judge-{1:032x}"])
+        # The call is the last conversation, and the only one that doesn't pass.
+        gate.replies = [PASS, PASS, FAIL]
+        if broken:
+            gate.voices.refusals = {"caller": "voice_unavailable"}
+        async with gate.working(), gate.scoring():
+            await gate.service.start(
+                gate.editor, [(DATASET_ID, 1)], conversations=1, calls=True, purpose="quality"
+            )
+            await gate.until(lambda: gate.run().get("judgedAt"), minutes=24 * 60)
+        result = await gate.result(draft=False)
+        ended = [talk.standing for talk in result.latest.summary.conversations]
+        assert (result.state, ended) == (
+            "failed",
+            ["passed", "passed", "error" if broken else "failed"],
+        )
+
+    play(scenario)

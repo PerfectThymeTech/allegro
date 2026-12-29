@@ -13,6 +13,7 @@ import reflex as rx
 
 from management_app.models.evaluation_runs import RunDetails
 from management_app.services.evaluation import Actor
+from management_app.services.evaluation_runs import is_call
 from management_app.services.quality_comparison import Label
 from management_app.services.run_reading import CallerConversation, Latest, Score
 from management_app.services.run_summary import ConversationSummary, RunSummary, passes
@@ -23,7 +24,10 @@ from management_app.state.judge_try import RESULTS as OUTCOMES
 
 SECONDS = 10
 SHOWN_FAILURES = 3
-CAUSES = CASE_CAUSES | {"no_expected_agent": "Nobody says which agent a caller should end with."}
+CAUSES = CASE_CAUSES | {
+    "no_expected_agent": "Nobody says which agent a caller should end with.",
+    "no_trace": "The tool calls and handovers of a call aren't stored.",
+}
 VERDICTS = {
     "passed": ("Passed", "Every judge that can block a release reached its threshold."),
     "failed": ("Failed", "A judge that can block a release is below its threshold."),
@@ -120,6 +124,7 @@ def failure_rows(
         return (labels or {}).get(found.position, "not_compared")
 
     names = {caller.id: caller.name for caller in latest.callers}
+    calls = {item.position for item in latest.run.items if is_call(item)}
     seen: Counter[tuple[str | None, bool]] = Counter()
     ranked: list[tuple[int, ConversationSummary]] = []
     for found in summary.failures:
@@ -138,6 +143,7 @@ def failure_rows(
             else latest.cases.get(found.position, "Dataset case"),
             "judge": found.advised_by or found.judge or "",
             "reason": (found.advice if found.advised_by else found.reason) or "",
+            "voice": "Voice" if found.position in calls else "",
         }
         | (
             {"label": "advisory"}
@@ -397,5 +403,5 @@ async def _read_conversation(page: RunView, wanted: tuple[int, int]) -> None:
             page.dialog |= {"state": "failed", "unread": unread}
             return
         page.dialog |= {"state": "shown", "unread": ""} | _heading(shown)
-        page.transcript = shown_messages(shown.messages)
+        page.transcript = shown_messages(shown.messages, spoken=shown.spoken)
         page.scores = [_score(score) for score in shown.scores]

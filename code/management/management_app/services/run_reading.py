@@ -22,6 +22,7 @@ from management_app.models.evaluation_runs import (
     RunDetails,
     RunItem,
     TryReason,
+    as_spoken,
 )
 from management_app.models.judging import Result
 from management_app.services.evaluation_runs import EvaluationRuns, details
@@ -64,6 +65,7 @@ class CallerConversation:
     expected_agent: str | None = None
     dataset_id: str | None = None
     caller_id: str | None = None
+    spoken: bool = False
 
 
 async def latest_of(
@@ -121,13 +123,16 @@ async def conversation_of(runs: EvaluationRuns, run: Run, position: int) -> Call
             dataset_id=item.dataset_id,
         )
     callers = run.callers or []
+    messages = await runs.store.messages(run.number, position)
+    spoken = item.channel == "voice"
     return CallerConversation(
         caller=next(entry.name for entry in callers if entry.id == item.simulated_caller.id),
         ending=item.ending,
         reason=item.reason,
-        messages=await runs.store.messages(run.number, position),
+        messages=as_spoken(messages) if spoken else messages,
         scores=scores,
         caller_id=item.simulated_caller.id,
+        spoken=spoken,
     )
 
 

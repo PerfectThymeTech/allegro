@@ -635,14 +635,25 @@ module](architecture.md#evaluation-module) runs, scores and decides.
   R13**. It decides whose result the page shows and what the button runs. The page starts with the
   draft each time it opens. While a run goes on there is no choice.
 - **Run all on Draft R14** runs every text case of the datasets for the quality gate and every text
-  caller once. It keeps the text cases from mixed datasets and names datasets without any text cases
-  in the dialog. Without an own draft the button names the live version. The dialog shows the number
-  of conversations, about how long they take and which tools the live version doesn't allow. With
+  caller once, and then makes one [call](architecture.md#calls-in-a-run) with every voice caller. It
+  keeps the text cases from mixed datasets and names datasets without any text cases in the dialog.
+  Without an own draft the button names the live version. The dialog shows the number of
+  conversations, about how long they take and which tools the live version doesn't allow. With
   nothing to run or more than 200 conversations it can't start. If the target or count changes after
   the dialog opens, nothing starts until the editor confirms the refreshed details.
+- With voice callers the dialog also says how many calls there are and how many minutes they take at
+  most. With more than 20 it says how many callers to switch off. It names every voice caller
+  without a judge that can both block a release and score a call: such calls get no verdict, so the run
+  can pass even if they fail. Judges that are only for text can't score a call, and neither can judges
+  that need the tool calls of a conversation, because a call doesn't store them. Old callers with both
+  channels are left out.
+- **Cancel run** ends a call at once and written conversations after their current turn.
 - A run on a draft uses a frozen copy. Later changes don't affect the run but make its result **out of
   date**, until the draft has the same content again. A new or discarded draft starts as **Not run**, and
   so does a run that was cancelled or stopped.
+- A result gets out of date only when the content of the draft changes. After you add a simulated caller, a
+  judge or a test case, or after a new version of the app, the last result still counts and doesn't say that
+  something is missing. Run everything again before you rely on it.
 - The banner says that the version **passes the gate** or **fails the gate**, with the pass rate, the
   number of judges below their threshold and the time. Only judges that can block a release count.
   Without such a judge there is no verdict and no pass rate, and its conversations are counted as
@@ -651,8 +662,9 @@ module](architecture.md#evaluation-module) runs, scores and decides.
   pages.
 - Three failed conversations are listed with the judge's reason and **Show all** lists the rest.
   Those that only an advisory judge failed come last and are marked **advisory**. They don't change
-  the verdict and aren't compared with the live version. Each opens its transcript. Above it are the expected outcome of a test case and a link to its dataset, or
-  a link to the simulated caller.
+  the verdict and aren't compared with the live version. Each opens its transcript. A call has the
+  mark **Voice**, and its transcript has the time of each part. Above it are the expected outcome of
+  a test case and a link to its dataset, or a link to the simulated caller.
 - Each failure of a draft has a label that [compares it with the live
   version](architecture.md#what-got-worse-in-a-draft), in this order:
 

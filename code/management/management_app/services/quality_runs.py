@@ -1,12 +1,13 @@
 """Run every case and caller against the person's own draft or the live version, for one page."""
 
 import asyncio
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from functools import partial
 from typing import Literal
 
 from management_app.models.evaluation import Case, EvaluationDamaged, EvaluationRefused
 from management_app.models.evaluation_runs import (
+    RUN_CALLS,
     RUN_ITEMS,
     DatasetRef,
     LiveRevision,
@@ -18,7 +19,7 @@ from management_app.services.evaluation import Actor
 from management_app.services.evaluation_runs import (
     Estimate,
     EvaluationRuns,
-    TextCaller,
+    PlannedCaller,
     case_seconds,
     details,
     estimated,
@@ -32,10 +33,10 @@ from management_app.services.test_revisions import RevisionChoices, limited_tool
 
 @dataclass(frozen=True, slots=True)
 class Parts:
-    """What a run holds, and how much of it is left out because it isn't text."""
+    """What a run holds, and how much of it is left out."""
 
     datasets: list[DatasetRef]
-    callers: list[TextCaller]
+    callers: list[PlannedCaller]
     cases: int
     datasets_left_out: list[str]
     callers_left_out: int
@@ -43,6 +44,18 @@ class Parts:
     estimate: Estimate
     # The names of current datasets that can't be read. With one of them no run can start.
     unread: list[str] = field(default_factory=list)
+    # The callers that a run calls, one after the other.
+    voices: list[PlannedCaller] = field(default_factory=list)
+
+    @property
+    def call_minutes(self) -> int:
+        """What the calls take at most: the sum of the callers' own limits."""
+        return sum(caller.seconds for caller in self.voices) // 60
+
+    @property
+    def unjudged(self) -> list[str]:
+        """The names of the callers whose calls get no verdict."""
+        return [caller.entry.name for caller in self.voices if caller.unjudged]
 
 
 @dataclass(frozen=True, slots=True)
@@ -143,7 +156,7 @@ class QualityRuns:
         current, snapshot = own or (await self._targets.live(), None)
         if (current, parts.estimate.conversations) != (target, total):
             raise EvaluationRefused("conflict")
-        if total > RUN_ITEMS:
+        if total > RUN_ITEMS or len(parts.voices) > RUN_CALLS:
             raise EvaluationRefused("limit_reached")
         if not total:
             raise EvaluationRefused("invalid", (("run", "empty"),))
@@ -155,8 +168,8 @@ class QualityRuns:
 
     async def cancel(self, actor: Actor, number: int) -> RunDetails:
         self._runs.require_editor(actor)
-        await self._found(actor, number)
-        return await self._runs.cancel(actor, number)
+        # Nothing is read before, so a slow storage doesn't keep a call going.
+        return await self._runs.cancel(actor, number, quality=True)
 
     async def conversation(self, actor: Actor, number: int, position: int) -> CallerConversation:
         return await conversation_of(self._runs, await self._found(actor, number), position)
@@ -191,15 +204,21 @@ class QualityRuns:
                 seconds.extend(case_seconds(case) for case in text)
             else:
                 excluded.append(item.summary["name"])
-        callers, callers_left_out = await self._runs.text_callers()
+        callers, voices, both = await self._runs.callers()
+        texts = estimated(seconds + [caller.seconds for caller in callers])
         return Parts(
             datasets=found,
             callers=callers,
             cases=len(seconds),
             datasets_left_out=excluded,
-            callers_left_out=callers_left_out,
-            estimate=estimated(seconds + [caller.seconds for caller in callers]),
+            callers_left_out=both,
+            estimate=replace(
+                texts,
+                conversations=texts.conversations + len(voices),
+                seconds=texts.seconds + sum(caller.seconds for caller in voices),
+            ),
             unread=unread,
+            voices=voices,
         )
 
     async def _cases(self, dataset: DatasetRef) -> list[Case] | str:
@@ -215,6 +234,7 @@ class QualityRuns:
             actor,
             [(ref.id, ref.version) for ref in parts.datasets],
             conversations=1 if parts.callers else None,
+            calls=bool(parts.voices),
             total=parts.estimate.conversations,
             purpose="quality",
             revision=revision,

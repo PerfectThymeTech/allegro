@@ -111,10 +111,12 @@ def summarize(
         listed = [
             (ref, judge(ref), found.get((item.position, ref.id))) for ref in run.judges_of(item)
         ]
+        caller = isinstance(item, CallerItem)
+        spoken = isinstance(item, CallerItem) and item.channel == "voice"
         return [
             (ref, version, result)
             for ref, version, result in listed
-            if misfit(version, caller=isinstance(item, CallerItem)) is None
+            if misfit(version, caller=caller, spoken=spoken) is None
             and (result is None or result.outcome != "not_applicable")
         ]
 

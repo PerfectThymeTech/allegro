@@ -82,7 +82,7 @@ from management_app.services.conversation_insights import Finding as Insight
 from management_app.services.conversation_insights import Insights, InsightsUnavailable
 from management_app.services.evaluation import Actor, EvaluationService
 from management_app.services.evaluation_clips import Clips
-from management_app.services.evaluation_runs import Estimate, TextCaller, details
+from management_app.services.evaluation_runs import Estimate, PlannedCaller, details
 from management_app.services.judging import Choice, ModelPlaces
 from management_app.services.notifications import Notifications
 from management_app.services.overview_kpis import OverviewKpis
@@ -786,7 +786,7 @@ class MadeUpRuns:
             summary = summarize(ended[-1], self.results(ended[-1]), self.judges)
             latest = Latest(details(ended[-1]), [self.caller], summary)
         open_run = going_on[0] if going_on else None
-        return Overview([TextCaller(self.caller, 60)], 1, open_run, False, latest)
+        return Overview([PlannedCaller(self.caller, 60)], 1, open_run, False, latest)
 
     async def start(self, actor, conversations, total):
         self.begin(actor, conversations, total)
@@ -910,6 +910,25 @@ class MadeUpQuality(MadeUpRuns):
     changed = failing = passing = False
     live_run = None
 
+    def begin(self, actor, conversations, total):
+        """The conversations after the first one are calls."""
+        super().begin(actor, conversations, total)
+        run = self.runs[-1]
+        calls = [item.model_copy(update={"channel": "voice"}) for item in run.items[1:]]
+        self.runs[-1] = run.changed(items=[run.items[0], *calls])
+
+    @staticmethod
+    def parts(callers):
+        voices = [
+            PlannedCaller(
+                RunCaller(id=f"caller-{digit:032x}", version=1, name=name, judges=[]),
+                360,
+                unjudged=name == "Worried Anna",
+            )
+            for digit, name in ((3, "Worried Anna"), (4, "Calm Ben"))
+        ]
+        return Parts([], callers, 0, [], 1, Estimate(3, 780, 0), voices=voices)
+
     def wishing(self, wish):
         """The same runs for the choice of one request."""
         self.wish = wish
@@ -942,7 +961,7 @@ class MadeUpQuality(MadeUpRuns):
                 target=live,
                 draft=draft,
                 live=live,
-                parts=Parts([], seen.callers, 0, [], 1, Estimate(3, 180, 0)),
+                parts=self.parts(seen.callers),
                 going_on=None,
                 busy=None,
                 latest=self.live_run,
@@ -956,7 +975,7 @@ class MadeUpQuality(MadeUpRuns):
             target=draft or live,
             draft=draft,
             live=live,
-            parts=Parts([], seen.callers, 0, [], 1, Estimate(3, 180, 0)),
+            parts=self.parts(seen.callers),
             going_on=seen.going_on,
             busy="quality" if seen.going_on else None,
             latest=seen.latest,
