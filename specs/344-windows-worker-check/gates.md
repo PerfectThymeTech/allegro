@@ -12,7 +12,7 @@ accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
 implement: done
-converge: pending
+converge: in-progress
 converge_passes: 0
 converge_gap_passes: 0
 updated: 2026-12-29
@@ -61,3 +61,4 @@ as a person's answer or approval.
 - 2026-12-29 — implementation complete
 - 2026-12-29 — the regression test is rerun because the merges of main changed the code around it; all seven cases of the T001 command pass
 - 2026-12-29 — regression {"requirement":"specs/271-windows-timeout-cleanup/spec.md#FR-002","test":"code/tools/tests/test_smoke.py::test_worker_check_on_windows_waits_and_reports_a_survivor","revision":"snapshot:fbafb033b521c9e338b177c033cf4c0e62373f0386864211b468e60bd0876226","expected":"The check of a command's worker passes on Windows when the worker was stopped, even if Windows still lists it for a moment, and fails when the worker survives.","actual":"The check of a command's worker passes on Windows when the worker was stopped, even if Windows still lists it for a moment, and fails when the worker survives.","result":"pass"}
+- 2026-12-29 — scope reassessed before converge pass 1: issue #344 with the maintainer's comment on it, FR-002 of spec 271, the design approved at 3159a395 with the addition at 95d42cfe, and the full diff against main match; the code change is two test files, ci.py is unchanged, and no gate reopens
