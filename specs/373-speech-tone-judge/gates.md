@@ -6,7 +6,7 @@ clarify: passed
 clarify_rounds: 1
 plan: done
 tasks: done
-analyze: pending
+analyze: in-progress
 analyze_passes: 0
 accepted_risks: 0
 approval: pending
@@ -50,3 +50,5 @@ as a person's answer or approval.
 - 2026-12-29 — clarify scan 2: nothing left to ask. The sound, its limits, the model, the review and every failure have an answer
 - 2026-12-29 — plan created: runtime operation for sound, sound in memory in the console, one kind of judge
 - 2026-12-29 — tasks created: 3 tasks, 3 phases
+- 2026-12-29 — analyze pass 1 at commit:d32dca518f18717485d17652737871f612d63545: 0 CRITICAL, 0 HIGH, 1 MEDIUM, 3 LOW. F1 MEDIUM: no rule for a request that is under way when the 10 minutes end. F2 LOW: no task tested US3/AC3. F3 LOW: two calls could be sent at once although the runtime takes one. F4 LOW: hashing and encoding 19 MB could pause live calls
+- 2026-12-29 — agent decision (F1 to F4): a request under way may finish and keeps its place, no new one is made; US3/AC3 gets a test in T002; the console sends one call at a time; the runtime hashes and encodes outside the event loop. Each closes a gap inside the approved limits and changes no requirement

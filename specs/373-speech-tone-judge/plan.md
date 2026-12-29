@@ -52,7 +52,8 @@ Checked before and after design; no violation.
 open it. The model gets fixed instructions with the editor's text as the system message, and the user
 message holds only the sound. So what is said can't become an instruction, and the instructions also say
 that everything heard is data. The model has no tools. Only a complete answer with exactly a whole score
-from 1 to 5 and one sentence counts.
+from 1 to 5 and one sentence counts. The hash and the encoding of the sound are computed outside the event
+loop, so that live calls don't pause.
 
 If #531 is on `main` when this is built, its client for the speech model is used. If not, a small one
 for listening is added.
@@ -78,7 +79,10 @@ was cancelled keeps nothing either.
 | no sound: waited too long, no place, app restarted | Error, "sound is gone" |
 | sound is there | asked at most twice, as in #139. While the model is busy or away, again until the sound is gone |
 
-The sound is sent in pieces without a second copy. It is dropped when all results of the call are stored.
+The console sends one call at a time and in pieces, so sending needs no second copy. It doesn't take a
+place from the judges that read. If a request is under way when the 10 minutes end, it may finish within its
+own time limit, and the sound keeps its place until then. No new request is made after that. The sound is
+dropped when all results of the call are stored.
 
 ### Console: no model
 
