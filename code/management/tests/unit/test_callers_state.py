@@ -567,7 +567,7 @@ def test_only_what_an_agent_writes_is_formatted():
 def test_the_button_says_why_it_is_off_and_starts_the_saved_version_only(library):
     started = []
 
-    async def start(_actor, caller_id, version):
+    async def start(_actor, caller_id, version, *, record):
         started.append((caller_id, version))
         raise EvaluationRefused("busy")
 
@@ -606,7 +606,7 @@ def test_the_button_says_why_it_is_off_and_starts_the_saved_version_only(library
 def test_a_voice_caller_can_be_called_and_only_an_editor_starts_and_ends(library, roles):
     calls, answer = [], asyncio.Event()
 
-    async def start(_actor, caller_id, _version):
+    async def start(_actor, caller_id, _version, *, record):
         calls.append(caller_id)
         await answer.wait()
 
@@ -698,6 +698,57 @@ def test_after_a_handover_the_page_names_the_agent_that_answers_next(library):
             assert (panel.panel["state"], panel.panel["agent"]) == ("running", "Welcome")
 
     play(scenario)
+
+
+def test_the_choice_to_record_is_off_after_each_start_and_each_change_of_the_caller(library):
+    voice = library.app.caller_tries = SimpleNamespace()
+    library.store(CALLER_ID, HOTEL | {"channel": "voice"})
+    starts, found, possible = [], [None], [True]
+
+    async def start(_actor, _caller_id, _version, *, record):
+        starts.append(record)
+        found[0] = replace(talk(), spoken=True, recorded=record)
+
+    async def last(_actor, _caller_id):
+        return found[0]
+
+    async def recordable(_actor):
+        return possible[0]
+
+    voice.start, voice.last, voice.recordable = start, last, recordable
+    page = library.page(EDITOR, link=CALLER_ID)
+    panel = Panel(page)
+
+    asyncio.run(CallerTryState.open_panel.fn(panel, CALLER_ID))
+    assert panel.offers_recording and not panel.record and panel.only_text
+    CallerTryState.choose_recording.fn(panel, True)
+    assert not panel.only_text
+    asyncio.run(CallerTryState.act.fn(panel, "start"))
+    # The running call is recorded, and the choice for the next one is off.
+    assert starts == [True] and not panel.record and not panel.only_text
+    assert not panel.offers_recording
+    recording = f"r_{'a' * 32}_{'b' * 32}"
+    ended = talk(result="goal_reached")
+    found[0] = replace(ended, spoken=True, recorded=True, recording=recording)
+    asyncio.run(CallerTryState.read_again.fn(panel))
+    assert panel.panel["recording"] == recording and panel.offers_recording
+    asyncio.run(CallerTryState.act.fn(panel, "start"))
+    assert starts == [True, False] and panel.only_text
+
+    found[0] = None
+    asyncio.run(CallerTryState.open_panel.fn(panel, CALLER_ID))
+    CallerTryState.choose_recording.fn(panel, True)
+    library.visit(page, CARD_ID)
+    asyncio.run(CallerTryState.open_panel.fn(panel, CARD_ID))
+    assert not panel.record
+
+    # It isn't offered when nothing can be recorded, and a choice from before doesn't count.
+    possible[0] = False
+    asyncio.run(CallerTryState.open_panel.fn(panel, CARD_ID))
+    CallerTryState.choose_recording.fn(panel, True)
+    assert not panel.offers_recording
+    asyncio.run(CallerTryState.act.fn(panel, "start"))
+    assert starts[-1] is False
 
 
 def test_someone_who_loses_the_role_no_longer_sees_the_messages(library):

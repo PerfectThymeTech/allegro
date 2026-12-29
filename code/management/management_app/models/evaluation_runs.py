@@ -23,6 +23,7 @@ from pydantic import (
 from pydantic.alias_generators import to_camel
 
 from management_app.models.capabilities import ConfigurationModel, Identifier
+from management_app.models.recording import RecordingId, RunId
 from management_app.targets import MIN_VOICE_TURNS
 
 RunState = Literal["waiting", "active", "finished", "cancelled", "stopped"]
@@ -295,6 +296,14 @@ class Answer(Stored):
     texts: list[str] = Field(repr=False)
 
 
+def check_recording(recording: str | None, recordings: str | None) -> None:
+    """A result only names a recording of its own call or run."""
+    if recording is not None and (
+        recordings is None or not recording.startswith(f"r_{recordings}_")
+    ):
+        raise ValueError("invalid_recording")
+
+
 class TryItem(Stored):
     """The conversation of a simulated caller; `caller` is the technical caller, as in a run."""
 
@@ -310,6 +319,7 @@ class TryItem(Stored):
     conversation_id: str | None = None
     # Left out for a written conversation, so that those stored before keep their form.
     channel: Literal["voice"] | None = Field(default=None, exclude_if=lambda value: value is None)
+    recording: RecordingId | None = Field(default=None, exclude_if=lambda value: value is None)
 
 
 class CallerTry(Stored):
@@ -332,6 +342,8 @@ class CallerTry(Stored):
     ended_at: AwareDatetime | None = None
     counts: Counts
     items: list[TryItem] = Field(min_length=1, max_length=1)
+    # The ID of its recordings, only if whoever started this call chose to record it.
+    recordings: RunId | None = Field(default=None, exclude_if=lambda value: value is None)
     # The try has ended and both of its audit records are stored.
     settled: bool = False
 
@@ -355,6 +367,9 @@ class CallerTry(Stored):
         running = [item.state == "running", self.state == "active", self.ended_at is None]
         if len(set(running)) != 1:
             raise ValueError("invalid_try_end")
+        if self.recordings is not None and item.channel != "voice":
+            raise ValueError("invalid_recordings")
+        check_recording(item.recording, self.recordings)
         return self
 
     def changed(self, **fields: Any) -> CallerTry:

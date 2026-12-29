@@ -983,7 +983,8 @@ days, also those of other testers, are removed when somebody opens Test Lab in t
 grants nothing, because the server checks the owner on every request. Somebody else who uses the same
 browser profile can read the object ID, the IDs and the times, but not play the recordings.
 
-The [recording flow](architecture.md#test-voice-recording) is not authorization to deploy.
+The [recording flow](architecture.md#test-voice-recording) and the flow of a
+[recorded simulated call](architecture.md#recording-a-simulated-call) are not authorization to deploy.
 Non-production test recording, including `int`, needs no separate jurisdictional review.
 **Before any production recording**, review recording, consent and disclosure requirements
 for every applicable jurisdiction and approve the data handling and access controls. No such

@@ -72,6 +72,8 @@ class CallerConversation:
     dataset_id: str | None = None
     caller_id: str | None = None
     spoken: bool = False
+    # The recording of the call. Without one, the call wasn't recorded.
+    recording: str | None = None
 
 
 async def latest_of(

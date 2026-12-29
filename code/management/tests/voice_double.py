@@ -160,6 +160,8 @@ class Voices:
         # Allegro answers half a second after it heard the caller last.
         self.answering = None
         self.greeting = "Hello"
+        # What `ready` says about a recording: an answer, or a function of the claim.
+        self.recording = None
         # What the text model says about interrupting the next answer, turn by turn.
         self.interrupts = []
 
@@ -196,7 +198,11 @@ class Voices:
         if session.simulated:
             session.put("ready", expiresAt="made-up")
             return
-        session.put("ready", agentId="agent-welcome")
+        claim = json.loads(session.start["permit"]).get("recording")
+        named = {}
+        if claim is not None and self.recording is not None:
+            named = {"recording": self.recording(claim)}
+        session.put("ready", agentId="agent-welcome", **named)
         session.put("audio.credit", availableSamples=6000, acceptedAudioSequence=0)
         self.work(self.greet())
 

@@ -3,12 +3,15 @@
 import asyncio
 import json
 import logging
+import re
 from contextlib import asynccontextmanager
+from datetime import UTC, datetime, timedelta
 
 import pytest
 
 from management_app.adapters.judge_client import JudgeFailed
 from management_app.services.caller_tries import CallerTries
+from management_app.services.evaluation_talk import recording_possible
 from tests.evaluation_double import PRIVATE
 from tests.integration.test_evaluation_runs import (
     CALLER_ID,
@@ -35,6 +38,10 @@ class Tries(Queue):
         super().__init__()
         self.runtime.origins = {"simulated_caller"}
         self.voices = Voices()
+        self.can_record = self.recordable
+
+    async def recordable(self):
+        return True
 
     @asynccontextmanager
     async def working(self):
@@ -46,6 +53,7 @@ class Tries(Queue):
                 self.model,
                 self.read_revision,
                 self.voices.client(self.clock),
+                self.can_record,
             )
             task = asyncio.create_task(self.tries.run())
             try:
@@ -55,8 +63,12 @@ class Tries(Queue):
                 task.cancel()
                 await asyncio.gather(task, return_exceptions=True)
 
-    def start(self, version=1):
-        return self.tries.start(EDITOR, CALLER_ID, version)
+    def start(self, version=1, **choice):
+        return self.tries.start(EDITOR, CALLER_ID, version, **choice)
+
+    def claims(self):
+        """What each voice session asked to record: the caller's side first, then Allegro's."""
+        return [json.loads(side.start["permit"]).get("recording") for side in self.voices.sessions]
 
     def last(self):
         return self.tries.last(EDITOR, CALLER_ID)
@@ -484,3 +496,180 @@ def test_a_try_and_a_run_with_callers_share_three_places():
             assert (await tries.over()).result == "turn_limit"
 
     play(scenario)
+
+
+ENDS = "e" * 32
+
+
+def recorded(claim):
+    return {"active": True, "id": f"r_{claim['runId']}_{ENDS}"}
+
+
+def recordable_call(channel="voice", **choice):
+    """A caller that says one thing, and a function that holds its call until it is over."""
+    tries = Tries()
+    tries.voices = Voices([("goal_reached", "Thanks")])
+    tries.voices.recording = recorded
+
+    async def called():
+        await tries.add_caller(channel=channel)
+        async with tries.working():
+            await tries.start(**choice)
+            return await tries.over()
+
+    return tries, called
+
+
+def test_with_the_choice_only_the_answering_side_is_recorded(caplog):
+    caplog.set_level(logging.DEBUG)
+
+    async def scenario():
+        tries, called = recordable_call(record=True)
+        tries.voices.greeting = PRIVATE
+        found = await called()
+        caller, answering = tries.claims()
+        stored = tries.stored()
+        assert caller is None
+        assert re.fullmatch(r"[0-9a-f]{32}", stored["recordings"])
+        assert answering == {
+            "v": 1,
+            "requested": True,
+            "source": "simulated_caller",
+            "runId": stored["recordings"],
+            "ownerId": EDITOR.key,
+        }
+        [item] = stored["items"]
+        assert found.recording == item["recording"] == f"r_{stored['recordings']}_{ENDS}"
+        assert found.result == "goal_reached"
+
+    play(scenario)
+    assert PRIVATE not in caplog.text
+
+
+@pytest.mark.parametrize(("channel", "choice"), [("voice", {}), ("text", {"record": True})])
+def test_without_the_choice_and_for_text_nothing_is_recorded(channel, choice):
+    async def scenario():
+        tries, called = recordable_call(channel, **choice)
+        tries.caller_replies = [says("", "gave_up")]
+        found = await called()
+        assert found.recording is None and not any(tries.claims())
+        assert "recordings" not in tries.stored()
+        assert "recording" not in tries.stored()["items"][0]
+
+    play(scenario)
+
+
+@pytest.mark.parametrize(
+    "said",
+    [
+        None,
+        {"active": False},
+        {"active": True},
+        {"active": True, "id": "t_" + ENDS},
+        {"active": True, "id": f"r_{'0' * 32}_{ENDS}"},
+        {"active": True, "id": 7},
+        "broken",
+        [],
+    ],
+)
+def test_a_call_that_cant_be_recorded_takes_place_without_a_recording(said):
+    async def scenario():
+        calls = []
+        for answer in (recorded, lambda claim: said):
+            tries, called = recordable_call(record=True)
+            tries.voices.recording = answer
+            calls.append(await called())
+        kept, lost = calls
+        assert kept.recording and lost.recording is None
+        assert (kept.result, spoken(kept)) == (lost.result, spoken(lost))
+
+    play(scenario)
+
+
+def test_who_joins_a_call_that_goes_on_doesnt_change_its_choice():
+    async def scenario():
+        for first in (False, True):
+            tries, _ = recordable_call()
+            tries.voices.lines = []
+            await tries.add_caller(channel="voice", minutes=1)
+            async with tries.working():
+                assert await tries.start(record=first) == await tries.start(record=not first)
+                found = await tries.over()
+                assert bool(found.recording) == first and len(tries.voices.sessions) == 2
+
+    play(scenario)
+
+
+def test_each_new_call_names_its_own_recording():
+    async def scenario():
+        tries, _ = recordable_call()
+        await tries.add_caller(channel="voice")
+        async with tries.working():
+            tries.voices.refusals = {"allegro": "capacity_exceeded"}
+            await refused(tries.start(record=True), "unavailable")
+            tries.voices.refusals = {}
+            await tries.start(record=True)
+            found = await tries.over(2)
+            assert found.recording.startswith(f"r_{tries.stored(2)['recordings']}_")
+            assert tries.stored(2)["recordings"] != tries.stored(1)["recordings"]
+            assert "recording" not in tries.stored(1)["items"][0]
+
+    play(scenario)
+
+
+NOW = datetime(2026, 1, 1, tzinfo=UTC)
+
+
+def voice(**fields):
+    known = {
+        "checkedAt": NOW.isoformat(),
+        "testRecordingAvailable": True,
+        "simulatedRecordingAvailable": True,
+    }
+    return {"voice": known | fields}
+
+
+@pytest.mark.parametrize(
+    ("status", "possible"),
+    [
+        (voice(), True),
+        (voice(checkedAt=(NOW - timedelta(seconds=59)).isoformat()), True),
+        (voice(testRecordingAvailable=False), False),
+        (voice(simulatedRecordingAvailable=False), False),
+        ({"voice": {"checkedAt": NOW.isoformat(), "testRecordingAvailable": True}}, False),
+        (voice(checkedAt=(NOW - timedelta(seconds=60)).isoformat()), False),
+        (voice(checkedAt=(NOW + timedelta(seconds=6)).isoformat()), False),
+        (voice(checkedAt="broken"), False),
+        ({}, False),
+        (RuntimeError(PRIVATE), False),
+        ("late", False),
+        # There is no storage for recordings.
+        (None, False),
+    ],
+)
+def test_recording_is_offered_only_while_everything_for_it_is_there(status, possible, caplog):
+    async def fetch():
+        if status == "late":
+            await asyncio.sleep(60)
+        if isinstance(status, Exception):
+            raise status
+        return status
+
+    async def scenario():
+        can_record = recording_possible(
+            None if status is None else fetch, lambda: NOW, fresh_seconds=60, skew_seconds=5
+        )
+        started = asyncio.get_running_loop().time()
+        assert await can_record() == possible
+        assert asyncio.get_running_loop().time() - started <= 3
+        tries, called = recordable_call(record=True)
+        tries.can_record = can_record
+        found = await called()
+        # A start that asks for it anyway still makes the call.
+        assert found.result == "goal_reached" and bool(found.recording) == possible
+        assert any(tries.claims()) == possible
+        assert await tries.tries.recordable(EDITOR) == possible
+        await refused(tries.tries.recordable(TESTER), "forbidden")
+
+    play(scenario)
+    assert PRIVATE not in caplog.text

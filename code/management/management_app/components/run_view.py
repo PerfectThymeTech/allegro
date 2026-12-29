@@ -10,6 +10,7 @@ from management_app.components.control_selection import Choice, segmented
 from management_app.components.controls import button, chip
 from management_app.components.display import MeterSegment, meter, section_label
 from management_app.components.evaluation_page import ask
+from management_app.components.lab_recordings import call_recording
 from management_app.components.states import inline_notice
 from management_app.theme import var
 
@@ -258,6 +259,15 @@ def conversation_dialog(
                     rx.cond(
                         step == "shown",
                         rx.fragment(
+                            rx.cond(
+                                shown["channel"].to(str) == "voice",
+                                call_recording(
+                                    shown["recording"].to(str),
+                                    shown["started"].to(str),
+                                    ended=cast(Any, rx.Var.create(True)),
+                                    left=shown["left"].to(str),
+                                ),
+                            ),
                             rx.el.ol(
                                 rx.foreach(state.transcript, message_bubble),
                                 aria_label="Messages",

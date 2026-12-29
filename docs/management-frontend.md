@@ -504,7 +504,8 @@ A **Speech and tone** judge listens to the agent in the calls of voice callers i
 score from 1 to 5 with one sentence. Its instructions say what to listen for and name the accent to
 expect. Everything else is fixed: the scale, voice calls of simulated callers, and calls of up to 10
 minutes. It is always advisory, so the page shows a sentence instead of the switch for the gate. There
-is no **Try it**, because the [sound isn't stored](architecture.md#how-the-agent-sounds-in-a-call). If the
+is no **Try it**, because this judge [hears a call only while a run makes it](architecture.md#how-the-agent-sounds-in-a-call).
+It never uses a recording, so it can't be tried on an earlier call. If the
 environment has no speech model, the page says that the judge is off, and runs give no results of it.
 If the page can't read whether there is one, it says that instead.
 
@@ -621,8 +622,16 @@ conversation, with its limits, model calls and storage. A caller with the channe
 - What an agent writes is formatted like in Test Lab, with the same script
   (`components/formatted_text_js.py`). Embedded HTML and images stay text or links, and nothing loads
   by itself. What a caller writes, and what is said in a voice call, stays plain text.
-- For a voice call the panel says "Only the transcript is kept", because no call is recorded. What
-  each side says appears once it has finished, in the order in which the sides started to speak.
+- **Record the calls** is offered for a voice caller while calls
+  [can be recorded](architecture.md#recording-a-simulated-call). It is off again after each start and
+  for each other caller, and it is never saved with a caller. Its note says that the recordings are
+  deleted after 30 days. Without it, the panel says "Only the transcript is kept".
+- After a call, the player of Test Lab stands above the transcript, here and in the dialog of a run. It
+  plays both voices, pauses and jumps, and starting it stops any other player. Otherwise one sentence
+  says that the call wasn't recorded, that the recording is being stored, that it can no longer be
+  played, or that it can't be reached right now, then with **Try again**. An incomplete recording can be
+  played and says so. Editors and testers can play it.
+- What each side says appears once it has finished, in the order in which the sides started to speak.
   If the call ends in the middle of a sentence, the transcript keeps what was heard until then. After
   **End call**, a new live version or an error it doesn't keep that sentence.
 - A voice call shows as running until its last parts and its result are stored. If an editor selects

@@ -695,6 +695,7 @@ class MadeUpTries:
         self.busy = False
         # Whether another instance of the app holds the call.
         self.elsewhere = False
+        self.can_record = False
 
     @contextmanager
     def listen(self, _actor, _number):
@@ -706,7 +707,10 @@ class MadeUpTries:
             sound.put_nowait(struct.pack("<h", 300) * 480)
         yield sound
 
-    async def start(self, actor, caller_id, version):
+    async def recordable(self, _actor):
+        return self.can_record
+
+    async def start(self, actor, caller_id, version, *, record=False):
         if not actor.editor:
             raise EvaluationRefused("forbidden")
         if self.busy:
@@ -716,6 +720,12 @@ class MadeUpTries:
         self.talks[caller_id] = Conversation(
             number, version, 7, now, actor.name, None, "running", [], caller_id == CALLER_ID
         )
+        if record:
+            self.talks[caller_id] = replace(
+                self.talks[caller_id],
+                recorded=True,
+                recording=f"r_{'a' * 32}_{number:032x}",
+            )
         self.say("agent", "Welcome to the made-up hotel line.")
         return number
 
@@ -766,6 +776,12 @@ async def fixture_tries(step: str):
         tries.say("agent", FORMATTED)
     elif step in {"busy", "free"}:
         tries.busy = step == "busy"
+    elif step in {"recordable", "unrecordable"}:
+        tries.can_record = step == "recordable"
+    elif step == "past":
+        for caller_id, talk in tries.talks.items():
+            ended = talk.ended_at and talk.ended_at - timedelta(minutes=2)
+            tries.talks[caller_id] = replace(talk, ended_at=ended)
     elif step in {"here", "elsewhere"}:
         tries.elsewhere = step == "elsewhere"
     else:

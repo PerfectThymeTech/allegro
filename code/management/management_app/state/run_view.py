@@ -18,7 +18,7 @@ from management_app.services.quality_comparison import Label
 from management_app.services.run_reading import CallerConversation, Latest, Score
 from management_app.services.run_summary import ConversationSummary, RunSummary, passes
 from management_app.state.caller_try import RESULTS as ENDINGS
-from management_app.state.caller_try import SIGN_IN, shown_messages, why
+from management_app.state.caller_try import SIGN_IN, shown_messages, storing, why
 from management_app.state.judge_try import CAUSES as CASE_CAUSES
 from management_app.state.judge_try import RESULTS as OUTCOMES
 
@@ -186,6 +186,10 @@ def _heading(shown: CallerConversation) -> dict[str, str]:
         "expected_agent": shown.expected_agent or "",
         "dataset_id": shown.dataset_id or "",
         "caller_id": shown.caller_id or "",
+        "channel": "voice" if shown.spoken else "text",
+        "recording": shown.recording or "",
+        "started": shown.messages[0].at.isoformat() if shown.messages else "",
+        "left": storing(shown.messages[-1].at if shown.messages else None),
     }
     if shown.dataset and not shown.reason:
         return about | {"sentence": f"A test case of {shown.dataset}."}

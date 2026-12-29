@@ -1338,6 +1338,9 @@ choice. Reloads and other tabs never inherit it. If availability cannot be verif
 control stays hidden and you can still make an unrecorded call. The Test Lab page
 offers the same choice and activates nothing. Browser tests simulate it.
 
+Voice calls of simulated callers have [their own choice](management-frontend.md#simulated-callers),
+**Record the calls**. It also starts off each time, and it needs the same storage and activation.
+
 After the call, open the **Session** tab in Test Lab to listen to the recording. The tab
 shows a player, the length and the day of deletion, usually within seconds. If there is
 nothing after a minute, it says that the recording couldn't be found and may still show up

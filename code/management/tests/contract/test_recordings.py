@@ -225,6 +225,16 @@ def test_http_ranges_apply_to_selected_representation(audio, track, start, first
         audio.store.read_window.assert_not_awaited()
 
 
+def test_a_second_tester_plays_a_call_and_nobody_asks_whether_new_ones_can_be_recorded(audio):
+    # The routes have the storage and nothing that knows whether recording is on right now.
+    audio.item.id, audio.item.source, audio.item.run_id = MEMBER, "simulated_caller", RUN
+    path = AUDIO.replace(LAB, MEMBER)
+    for actor in (ACTOR, "second-tester"):
+        heard = audio.client.get(path, headers=browser(audio.identity, actor))
+        assert heard.status_code == 200 and heard.content[:4] == b"RIFF"
+    missing(audio.client.get(path, headers=browser(audio.identity, "outsider", ())))
+
+
 @pytest.mark.parametrize("state", ["incomplete", "failed"])
 def test_partial_prefix_supports_full_suffix_and_open_ranges(audio, state):
     audio.store.open.return_value = media(state)
