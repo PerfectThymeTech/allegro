@@ -2,11 +2,14 @@
 feature: 542-answer-ends-wait
 gate: clarify
 round: 1
-status: open
+status: answered
 presentation_id: P542C1
 ---
 
 # Open questions: clarify round 1
+
+Answered on 2026-12-29 with option A for Q1, Q2 and Q3 in
+[this comment](https://github.com/PerfectThymeTech/allegro/pull/546#issuecomment-8179923198).
 
 Presentation ID: **P542C1**
 
