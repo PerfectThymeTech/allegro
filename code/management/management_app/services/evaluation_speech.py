@@ -1,9 +1,10 @@
 """Make spoken cases for a dataset in the background: all of them in one new version, or none.
 
 The queue of the runs calls `work` when no run waits, and each call speaks one case. So a run waits
-for one case at most. A job that ends before all its clips are made deletes them at once. With all of
-them, another instance can still save the version during a deployment, or the answer of a save got
-lost. Then the clips wait for `Clips.clean`, which asks the versions, and a saved version always wins.
+for one case at most. A job that ends before all its clips are made deletes them at once. With all
+of them, another instance can still save the version during a deployment, or the answer of a save
+got lost. Then the clips wait for `Clips.clean`, which asks the versions, and a saved version
+always wins.
 """
 
 import asyncio
