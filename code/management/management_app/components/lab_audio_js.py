@@ -518,8 +518,14 @@ const createLabEngine = (events, authorized = null) =>
             cleanupStatus === "complete" && this.canChoose()) void this.startFresh(replacement);
     }
 
+    recorded(id) {
+        this.events.recorded?.(id);
+        return "Recording is on";
+    }
+
     report(status, code, cleanupStatus) {
         super.report(status, code, cleanupStatus);
+        this.events.follow?.(status, this.terminal);
         this.awaitingMic = false;
         if (this.terminal) this.element("channel-dialog")?.close();
         const labels = {permission: "Connecting…", starting: "Connecting…",
@@ -570,7 +576,9 @@ function CallerLabAudio({
             turn: (...shown) => callbacks.current.onTurn?.(...shown),
             conversation: answered => callbacks.current.onConversation?.(answered),
             voice: () => callbacks.current.voice,
-            revision: () => callbacks.current.revision
+            revision: () => callbacks.current.revision,
+            recorded: id => window.__callerRecordings?.accept(id),
+            follow: (status, terminal) => window.__callerRecordings?.follow(status, terminal)
         });
         running.current = engine;
         const listeners = new AbortController(), options = {signal: listeners.signal};

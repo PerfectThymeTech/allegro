@@ -218,7 +218,7 @@ CONTROL_CODE = r"""
                 value.audioFormat.sampleRate !== 24000 || value.audioFormat.channels !== 1))
                 throw Error("invalid_audio_format");
             if (this.available) this.write("record-note", value.recording?.active ?
-                "This session is recorded." : "This session is not recorded.");
+                this.recorded(value.recording.id) : "This session is not recorded.");
             clearTimeout(this.startTimer); this.serverSequence = 1;
             this.snapshot = Object.fromEntries(["sessionId", "revisionId", "revisionNumber",
                 "agentId", "expiresAt", "idleExpiresAt", "generation"]
@@ -705,6 +705,7 @@ class CallerTestEngine {
             if (element) element.disabled = status !== "ready" || this.mode !== "speech";
         }
     }
+    recorded() { return "This session is recorded."; }
     current(epoch) { return !this.terminal && epoch === this.epoch; }
     playing(active) {
         clearTimeout(this.idleTimer);
