@@ -186,9 +186,22 @@ def test_slow_welcome_agent_cancels_every_voice_greeting_and_keeps_sessions_list
                 assert event["type"] in {"audio.credit", "transcript.delta", "agent.changed"}
             assert event["nonce"] == "alive"
             socket.send_bytes(struct.pack(">BII", 1, ready["generation"], 1) + b"\x05\0" * 480)
+
+        def models():
+            return [slot.resources["model"] for slot in authority_slots(endpoint)]
+
+        wait_for(lambda: all(model.settled == model.attempted for model in models()))
+        # A greeting cancelled before it was sent is withdrawn, or was never recorded after the
+        # two attempts of the start-up check.
+        withdrawn = [
+            model
+            for model in models()
+            if model.attempted < 3 or model.settlement_ref.startswith("model-unsent-")
+        ]
+        sent = endpoint.controls.get("greeting_requests", [])
+        assert len(sent) + len(withdrawn) == SLOTS
         for socket, ready in sessions:
             stop(socket, ready, 2)
-    assert len(endpoint.controls["greeting_requests"]) == SLOTS
     assert not authority_slots(endpoint)
 
 

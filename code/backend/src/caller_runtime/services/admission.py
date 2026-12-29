@@ -12,9 +12,9 @@ owner's heartbeat is 20 s old. Every write by an owner that holds a slot refresh
 import asyncio
 import math
 import time
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Coroutine
 from datetime import UTC, datetime, timedelta
-from typing import Final, Protocol, Self, TypeVar
+from typing import Any, Final, Protocol, Self, TypeVar
 from uuid import uuid4
 
 from pydantic import model_validator
@@ -133,6 +133,8 @@ class TestAdmissionService:
         self._cleanup_verifier = cleanup_verifier
         self._settlement_observer = settlement_observer
         self._dispatched: dict[tuple[str, ResourceKind], str] = {}
+        # Settlements of attempts that were never sent; a cancel of their caller spares them.
+        self._unsent: set[asyncio.Task[None]] = set()
         self._writes = 0
         self._media: tuple[AuthoritySnapshot, float, int] | None = None
         self._media_lock = asyncio.Lock()
@@ -495,7 +497,8 @@ class TestAdmissionService:
 
         If the caller is cancelled or the call ends once a model or capability attempt may be
         stored, nobody else knows it. It is then confirmed within its deadline and settled as
-        unsent before the cancellation or the refusal goes on.
+        unsent before the cancellation or the refusal goes on. If its deadline passes first, it
+        is settled in the background.
         """
         if session_id not in self._locks or session_id not in self._startup:
             raise AdmissionError("stale_owner")
@@ -571,7 +574,11 @@ class TestAdmissionService:
                     reason: BaseException = error
                     if not writing:
                         recording.cancel()
-                    withdrawal = asyncio.create_task(self._withdraw(recording, kind, attempt_id))
+                    withdrawal = asyncio.create_task(
+                        self._withdraw(
+                            recording, kind, attempt_id, session_id, owner_epoch, writing=writing
+                        )
+                    )
                     while not withdrawal.done():
                         try:
                             await asyncio.wait({withdrawal})
@@ -584,22 +591,85 @@ class TestAdmissionService:
             return intent
 
     async def _withdraw(
-        self, recording: asyncio.Task[TestSlot], kind: ResourceKind, attempt_id: str
+        self,
+        recording: asyncio.Task[TestSlot],
+        kind: ResourceKind,
+        attempt_id: str,
+        session_id: str,
+        owner_epoch: int,
+        *,
+        writing: bool,
     ) -> None:
         """Settle an attempt that no caller got; the caller holds the session's lock.
 
-        An attempt that can't be confirmed or settled in time stays recorded.
+        If the write can't be confirmed in time, the attempt is looked up again in the
+        background, so that the caller doesn't wait any longer.
         """
         try:
-            intent = (await recording).resources[kind].attempt
-            if intent is None or intent.attempt_id != attempt_id:
+            try:
+                slot = await recording
+            except AdmissionError:
+                if writing:
+                    self.finish_unsent(
+                        self._withdraw_late(kind, attempt_id, session_id, owner_epoch)
+                    )
                 return
             settlement_ref = f"{kind}-unsent-{uuid4().hex}"
-            if self._settlement_observer is not None:
-                self._settlement_observer.record(intent, settlement_ref)
-            await self._settle(intent, settlement_ref, None, self._deadline())
+            await self._settle_recorded(slot, kind, attempt_id, settlement_ref, self._deadline())
         except Exception:
             pass
+
+    async def _withdraw_late(
+        self, kind: ResourceKind, attempt_id: str, session_id: str, owner_epoch: int
+    ) -> None:
+        """Try to settle the attempt until one deadline ends.
+
+        The session's lock is kept between the tries, so that a stop waits for the settlement.
+        All tries share one reference, because the cleanup accepts only one for an attempt.
+        """
+        settlement_ref = f"{kind}-unsent-{uuid4().hex}"
+        try:
+            async with self._locks[session_id]:
+                deadline = self._deadline()
+                async with asyncio.timeout_at(deadline):
+                    while True:
+                        try:
+                            current = await self.repository.read(deadline=deadline)
+                            slot = self._owned(current, session_id, self.owner_id, owner_epoch)
+                            await self._settle_recorded(
+                                slot, kind, attempt_id, settlement_ref, deadline
+                            )
+                            return
+                        except AuthorityUnavailable:
+                            pass
+                        except AdmissionError as error:
+                            if error.code not in {"authority_unavailable", "authority_conflict"}:
+                                raise
+                        await asyncio.sleep(0.25)
+        except Exception:
+            pass
+
+    async def _settle_recorded(
+        self,
+        slot: TestSlot,
+        kind: ResourceKind,
+        attempt_id: str,
+        settlement_ref: str,
+        deadline: float,
+    ) -> None:
+        intent = slot.resources[kind].attempt
+        if intent is None or intent.attempt_id != attempt_id:
+            return
+        if self._settlement_observer is not None:
+            self._settlement_observer.record(intent, settlement_ref)
+        await self._settle(intent, settlement_ref, None, deadline)
+
+    def finish_unsent(self, settlement: Coroutine[Any, Any, None]) -> asyncio.Task[None]:
+        """Run the settlement of an unsent attempt in its own task, which no caller cancels."""
+        task = asyncio.create_task(settlement)
+        self._unsent.add(task)
+        task.add_done_callback(self._unsent.discard)
+        return task
 
     @staticmethod
     def _restart_idle(slot: TestSlot, now: datetime) -> TestSlot:
