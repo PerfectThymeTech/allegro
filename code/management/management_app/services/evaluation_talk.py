@@ -8,7 +8,7 @@ import asyncio
 import math
 import secrets
 from collections import deque
-from collections.abc import AsyncGenerator, Callable, Iterator
+from collections.abc import AsyncGenerator, Awaitable, Callable, Iterator
 from contextlib import aclosing
 from dataclasses import dataclass
 from datetime import datetime, timedelta
@@ -21,7 +21,7 @@ from management_app.adapters.backend_connection import correlation_for
 from management_app.adapters.text_relay import TURN_SECONDS as TURN_LIMIT
 from management_app.adapters.text_relay import TurnFailure
 from management_app.models.evaluation_runs import ITEM_TIME, RUNNING_ITEMS, TryReason
-from management_app.models.test_session import NamedRevision, StartPermit
+from management_app.models.test_session import NamedRevision, RecordingRequest, StartPermit
 
 if TYPE_CHECKING:
     from management_app.services.agent_sound import AgentSound
@@ -29,6 +29,8 @@ if TYPE_CHECKING:
 # One technical caller per conversation: the runtime allows each caller one at a time.
 CALLERS: Final = tuple(f"evaluation-{number}" for number in range(1, RUNNING_ITEMS + 1))
 LONGEST_PAUSE: Final = 60
+# How long a page or a call waits to learn whether recording is possible.
+STATUS_LIMIT: Final = 3
 # Longer than any item takes, so a running item this old was left behind by another instance.
 ABANDONED_TIME: Final = timedelta(minutes=12)
 
@@ -95,6 +97,8 @@ class Talk:
     agent: str | None = None
     # What the agent said in a call that a judge listens to.
     sound: AgentSound | None = None
+    # The recording of this call, if its starter chose one and the runtime makes it.
+    recording: str | None = None
 
     @property
     def left(self) -> float:
@@ -134,6 +138,36 @@ def _can_wait(error: Exception, talk: Talk) -> bool:
     )
 
 
+def recording_possible(
+    fetch_status: Callable[[], Awaitable[dict[str, Any]]] | None,
+    now: Callable[[], datetime],
+    *,
+    fresh_seconds: float,
+    skew_seconds: float,
+) -> Callable[[], Awaitable[bool]]:
+    """Whether the calls of simulated callers can be recorded now; any doubt means no.
+
+    Without a storage for recordings there is no `fetch_status`.
+    """
+
+    async def possible() -> bool:
+        if fetch_status is None:
+            return False
+        try:
+            async with asyncio.timeout(STATUS_LIMIT):
+                voice = (await fetch_status())["voice"]
+            age = (now() - datetime.fromisoformat(voice["checkedAt"])).total_seconds()
+            return (
+                voice["testRecordingAvailable"] is True
+                and voice["simulatedRecordingAvailable"] is True
+                and -skew_seconds <= age < fresh_seconds
+            )
+        except Exception:
+            return False
+
+    return possible
+
+
 class Talks:
     """Opens conversations with the runtime and sends their turns."""
 
@@ -157,6 +191,7 @@ class Talks:
         *,
         mode: Literal["text", "speech"] = "text",
         described: str | None = None,
+        recording: RecordingRequest | None = None,
     ) -> StartPermit:
         """The permit of one conversation; `TurnPermits` makes a fresh one for every turn.
 
@@ -166,6 +201,8 @@ class Talks:
         named: dict[str, Any] = {} if revision is None else {"revision": revision}
         if described is not None:
             named["callerSha256"] = described
+        if recording is not None:
+            named["recording"] = recording
         now = self._clock()
         return StartPermit(
             iss=self._issuer,

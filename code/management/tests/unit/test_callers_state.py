@@ -14,12 +14,20 @@ from reflex.istate.data import ReflexURL, RouterData, SessionData
 
 from management_app.adapters.evaluation_store import EvaluationStore
 from management_app.models.evaluation import EvaluationRefused
-from management_app.models.evaluation_runs import Message, RunCaller
+from management_app.models.evaluation_runs import (
+    CallerItem,
+    CallerTry,
+    Counts,
+    Message,
+    Run,
+    RunCaller,
+    TryItem,
+)
 from management_app.page_registry import V2
 from management_app.services.caller_runs import Overview
 from management_app.services.caller_tries import Conversation
 from management_app.services.evaluation import Actor, EvaluationService
-from management_app.services.evaluation_runs import PlannedCaller
+from management_app.services.evaluation_runs import PlannedCaller, deletable
 from management_app.services.formatted_text import to_tree
 from management_app.services.run_summary import ConversationSummary, RunSummary
 from management_app.state import callers
@@ -567,7 +575,7 @@ def test_only_what_an_agent_writes_is_formatted():
 def test_the_button_says_why_it_is_off_and_starts_the_saved_version_only(library):
     started = []
 
-    async def start(_actor, caller_id, version):
+    async def start(_actor, caller_id, version, *, record):
         started.append((caller_id, version))
         raise EvaluationRefused("busy")
 
@@ -606,7 +614,7 @@ def test_the_button_says_why_it_is_off_and_starts_the_saved_version_only(library
 def test_a_voice_caller_can_be_called_and_only_an_editor_starts_and_ends(library, roles):
     calls, answer = [], asyncio.Event()
 
-    async def start(_actor, caller_id, _version):
+    async def start(_actor, caller_id, _version, *, record):
         calls.append(caller_id)
         await answer.wait()
 
@@ -698,6 +706,57 @@ def test_after_a_handover_the_page_names_the_agent_that_answers_next(library):
             assert (panel.panel["state"], panel.panel["agent"]) == ("running", "Welcome")
 
     play(scenario)
+
+
+def test_the_choice_to_record_is_off_after_each_start_and_each_change_of_the_caller(library):
+    voice = library.app.caller_tries = SimpleNamespace()
+    library.store(CALLER_ID, HOTEL | {"channel": "voice"})
+    starts, found, possible = [], [None], [True]
+
+    async def start(_actor, _caller_id, _version, *, record):
+        starts.append(record)
+        found[0] = replace(talk(), spoken=True, recorded=record)
+
+    async def last(_actor, _caller_id):
+        return found[0]
+
+    async def recordable(_actor):
+        return possible[0]
+
+    voice.start, voice.last, voice.recordable = start, last, recordable
+    page = library.page(EDITOR, link=CALLER_ID)
+    panel = Panel(page)
+
+    asyncio.run(CallerTryState.open_panel.fn(panel, CALLER_ID))
+    assert panel.offers_recording and not panel.record and panel.only_text
+    CallerTryState.choose_recording.fn(panel, True)
+    assert not panel.only_text
+    asyncio.run(CallerTryState.act.fn(panel, "start"))
+    # The running call is recorded, and the choice for the next one is off.
+    assert starts == [True] and not panel.record and not panel.only_text
+    assert not panel.offers_recording
+    recording = f"r_{'a' * 32}_{'b' * 32}"
+    ended = talk(result="goal_reached")
+    found[0] = replace(ended, spoken=True, recorded=True, recording=recording)
+    asyncio.run(CallerTryState.read_again.fn(panel))
+    assert panel.panel["recording"] == recording and panel.offers_recording
+    asyncio.run(CallerTryState.act.fn(panel, "start"))
+    assert starts == [True, False] and panel.only_text
+
+    found[0] = None
+    asyncio.run(CallerTryState.open_panel.fn(panel, CALLER_ID))
+    CallerTryState.choose_recording.fn(panel, True)
+    library.visit(page, CARD_ID)
+    asyncio.run(CallerTryState.open_panel.fn(panel, CARD_ID))
+    assert not panel.record
+
+    # It isn't offered when nothing can be recorded, and a choice from before doesn't count.
+    possible[0] = False
+    asyncio.run(CallerTryState.open_panel.fn(panel, CARD_ID))
+    CallerTryState.choose_recording.fn(panel, True)
+    assert not panel.offers_recording
+    asyncio.run(CallerTryState.act.fn(panel, "start"))
+    assert starts[-1] is False
 
 
 def test_someone_who_loses_the_role_no_longer_sees_the_messages(library):
@@ -900,3 +959,63 @@ def test_without_the_evaluation_setting_no_run_is_read(library):
     asyncio.run(CallerRunsState.read_runs.fn(cards))
     library.app.caller_runs.overview.assert_not_awaited()
     assert cards.run_card["state"] == "loading"
+
+
+@pytest.mark.parametrize("kind", ["call", "run"])
+def test_only_who_started_it_gets_the_recordings_to_delete_and_only_after_the_end(kind):
+    now, group = datetime.now(UTC), "a" * 32
+
+    def stored(*, ended=True, recorded=True, chosen=True, age=timedelta(minutes=1)):
+        fields = {
+            "simulated_caller": {"id": CARD_ID, "version": 1},
+            "channel": "voice",
+            "state": "finished" if ended else "running",
+            "ending": "goal_reached" if ended else None,
+            "recording": f"r_{group}_{'b' * 32}" if recorded else None,
+        }
+        run = {
+            "number": 1,
+            "revision_id": "made-up-revision",
+            "revision_number": 7,
+            "started_at": now - age,
+            "started_by": "starter",
+            "started_by_name": "Made-up Editor",
+            "ended_at": now if ended else None,
+            "state": "finished" if ended else "active",
+            "recordings": group if chosen else None,
+        }
+        counts = Counts(**dict.fromkeys(Counts.model_fields, 0) | {fields["state"]: 1})
+        if kind == "call":
+            item = TryItem(**fields, started_at=now, caller="made-up")
+            return CallerTry(**run, id="try-1", active_at=now, counts=counts, items=[item])
+        item = CallerItem(position=0, **fields)
+        callers = [RunCaller(id=CARD_ID, version=1, name="Lost card", judges=[])]
+        more = {"datasets": [], "purpose": "quality", "callers": callers}
+        return Run(**run, **more, id="run-1", counts=counts, items=[item])
+
+    starter = Actor("starter", "Made-up Editor", True, False)
+    for how, reader, found in (
+        ({}, starter, group),
+        ({}, Actor("another", "Made-up Editor", True, True), None),
+        ({"ended": False}, starter, None),
+        ({"recorded": False}, starter, None),
+        ({"recorded": False, "chosen": False}, starter, None),
+        ({"age": timedelta(days=30, seconds=-60)}, starter, group),
+        ({"age": timedelta(days=30)}, starter, None),
+    ):
+        assert deletable(stored(**how), reader) == found, how
+
+
+def test_the_panel_offers_to_delete_only_what_the_service_names(library):
+    found = [None]
+
+    async def last(_actor, _caller_id):
+        return found[0]
+
+    library.app.caller_tries = SimpleNamespace(last=last)
+    panel = Panel(library.page(EDITOR, link=CARD_ID))
+    ended = replace(talk(result="goal_reached"), spoken=True, recorded=True)
+    for named in ("a" * 32, None):
+        found[0] = replace(ended, deletable=named)
+        asyncio.run(CallerTryState.open_panel.fn(panel, CARD_ID))
+        assert panel.panel["deletable"] == (named or "")

@@ -115,6 +115,28 @@ def test_only_the_authorized_actor_reaches_the_operation(access, action, source,
         access.operation.assert_not_awaited()
 
 
+@pytest.mark.parametrize("goes_on", [False, True])
+def test_only_the_starter_learns_whether_the_run_goes_on(access, goes_on):
+    access.item.id, access.item.source, access.item.run_id = MEMBER, "simulated_caller", RUN
+    access.gate.service.goes_on = AsyncMock(return_value=goes_on)
+    others = [
+        browser(access.identity, "editor", (EDITOR,)),
+        browser(access.identity, "other", (TESTER,)),
+    ]
+    for headers in others:
+        missing(invoke(access, "delete_run", RUN, headers))
+    # The same person's ID in another tenant is somebody else.
+    access.item.owner_key = hashlib.sha256(f"another-tenant\0{ACTOR}".encode()).hexdigest()
+    missing(invoke(access, "delete_run", RUN, browser(access.identity, roles=(EDITOR,))))
+    access.item.owner_key = OWNER
+    access.gate.service.goes_on.assert_not_awaited()
+    access.operation.assert_not_awaited()
+    result = invoke(access, "delete_run", RUN, browser(access.identity, roles=(EDITOR,)))
+    assert result.status_code == (409 if goes_on else 204)
+    assert access.operation.await_count == (not goes_on)
+    access.gate.service.goes_on.assert_awaited_once_with(RUN, NOW - timedelta(seconds=60))
+
+
 @pytest.mark.parametrize("action", ["play", "peaks", "delete"])
 def test_foreign_open_expired_and_invalid_targets_are_identical_to_missing(access, action):
     headers = browser(access.identity) | {"Range": "bytes=invalid"}
@@ -223,6 +245,16 @@ def test_http_ranges_apply_to_selected_representation(audio, track, start, first
     assert item["action"] == "play" and item["outcome"] == "success"
     if last < 44:
         audio.store.read_window.assert_not_awaited()
+
+
+def test_a_second_tester_plays_a_call_and_nobody_asks_whether_new_ones_can_be_recorded(audio):
+    # The routes have the storage and nothing that knows whether recording is on right now.
+    audio.item.id, audio.item.source, audio.item.run_id = MEMBER, "simulated_caller", RUN
+    path = AUDIO.replace(LAB, MEMBER)
+    for actor in (ACTOR, "second-tester"):
+        heard = audio.client.get(path, headers=browser(audio.identity, actor))
+        assert heard.status_code == 200 and heard.content[:4] == b"RIFF"
+    missing(audio.client.get(path, headers=browser(audio.identity, "outsider", ())))
 
 
 @pytest.mark.parametrize("state", ["incomplete", "failed"])

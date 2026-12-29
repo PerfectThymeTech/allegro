@@ -21,6 +21,7 @@ from management_app.services.evaluation_runs import (
     EvaluationRuns,
     PlannedCaller,
     case_seconds,
+    deletable,
     details,
     estimated,
 )
@@ -88,6 +89,8 @@ class QualityOverview:
     comparison: Comparison | None = None
     # None without a finished result, or when it can't be read.
     trend: Trend | None = None
+    # What the reader may delete now: the ID that the recordings of `latest` share.
+    deletable: str | None = None
 
     @property
     def open_run(self) -> bool:
@@ -139,6 +142,7 @@ class QualityRuns:
             trend=trend,
             draft=own[0] if own else None,
             live=live,
+            deletable=deletable(result.stored, actor) if result.stored else None,
         )
 
     async def _comparison(
@@ -174,8 +178,18 @@ class QualityRuns:
         except Exception:
             return None
 
-    async def start(self, actor: Actor, target: Target, total: int) -> RunDetails:
-        """Queue all of it, unless the target or the total isn't the one that the editor saw."""
+    async def recordable(self, actor: Actor) -> bool:
+        """Whether a page can offer to record the calls of the next run."""
+        self._runs.require_editor(actor)
+        return await self._runs.recordable()
+
+    async def start(
+        self, actor: Actor, target: Target, total: int, *, record: bool = False
+    ) -> RunDetails:
+        """Queue all of it, unless the target or the total isn't the one that the editor saw.
+
+        With `record` its calls are recorded, as long as that is possible.
+        """
         self._runs.require_editor(actor)
         parts = await self._parts()
         if parts.unread:
@@ -193,7 +207,7 @@ class QualityRuns:
         if busy is not None:
             raise EvaluationRefused("conflict")
         return await self._targets.start(
-            actor, target, snapshot, partial(self._queue, actor, parts)
+            actor, target, snapshot, partial(self._queue, actor, parts, record)
         )
 
     async def cancel(self, actor: Actor, number: int) -> RunDetails:
@@ -258,7 +272,12 @@ class QualityRuns:
             return "not_found"
 
     async def _queue(
-        self, actor: Actor, parts: Parts, revision: LiveRevision, draft: RunDraft | None
+        self,
+        actor: Actor,
+        parts: Parts,
+        record: bool,
+        revision: LiveRevision,
+        draft: RunDraft | None,
     ) -> RunDetails:
         return await self._runs.start(
             actor,
@@ -269,4 +288,5 @@ class QualityRuns:
             purpose="quality",
             revision=revision,
             draft=draft,
+            record=record,
         )

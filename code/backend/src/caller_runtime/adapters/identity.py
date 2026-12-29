@@ -133,8 +133,8 @@ class TestPermitVerifier(_PermitVerifier):
                 or (now + self._skew).timestamp() >= permit.expires_epoch
             ):
                 raise ValueError("expired_permit")
-            if recording and permit.mode == "speech" and permit.origin is not None:
-                # A simulated call is never recorded.
+            if recording and permit.caller_sha256 is not None:
+                # Only the side that answers a simulated call records it, with both voices.
                 raise PermissionError("invalid_test_permit")
             if recording:
                 if permit.mode != "speech":

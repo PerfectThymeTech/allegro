@@ -21,8 +21,9 @@ def test_permit_examples_omit_unrequested_recording_and_bind_runs() -> None:
         claim = permits[source]["recording"]
         assert claim["source"] == source and claim["v"] == 1 and claim["requested"] is True
         if source == "test_lab":
-            assert "runId" not in claim
+            assert "runId" not in claim and "ownerId" not in claim
         else:
+            assert permits[source]["origin"] == "simulated_caller" and claim["ownerId"]
             assert len(bytes.fromhex(claim["runId"])) == 16
 
 

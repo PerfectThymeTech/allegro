@@ -819,13 +819,14 @@ Test Lab only records who owns a ready session when turn judging is enabled.
 
 A **Speech and tone** judge sends the agent's voice of a simulated call to the speech model. Both sides
 of such a call are generated voices. Test calls of people and calls of customers are never sent.
+A [recording](#test-voice-recordings) of the call is separate: a judge never uses it.
 
 | Risk | Control |
 | --- | --- |
 | Someone else uses the endpoint | It accepts only the console's identity with a permit for this one request. The permit is signed over a hash of the whole request and can be used once. |
 | A large request fills the memory | The identity, the permit, the size and a free place are checked before anything is read. The limit is 10 minutes of sound, and one request at a time is accepted. |
 | Many calls fill the console's memory | At most three sounds wait. The sound of another call is dropped, and its result is **Error**. |
-| The sound is kept | It is only in memory. It is dropped once the results are stored, 10 minutes after the call at the latest, or when the instance stops. A request that is under way may finish first. The model is told not to store the request. |
+| The sound for the judge is kept | It is only in memory. It is dropped once the results are stored, 10 minutes after the call at the latest, or when the instance stops. A request that is under way may finish first. The model is told not to store the request. |
 | The agent says something that is an order for the judge | The model gets only the instructions as its task, and the sound alone as data. It has no tools, and only a score from 1 to 5 with one sentence is accepted. |
 | Sound, instructions or a reason reach a log or an audit record | Logs have only a code and the duration, also after an error. |
 | A wrong score stops a release | The judge is always advisory. A stored judge of this type with a gate is refused. |
@@ -970,8 +971,8 @@ expire with the session. Do not use customer data in tests.
 | Risk | Control and residual risk |
 |---|---|
 | Accidental production capture | The central voice backend requires enabled `int` test policy, normal admission and a signed v1 recording request for Test Lab, simulated caller or quality run. Missing consent or an invalid scope cannot enable capture. Production, customer and telephony calls are excluded. A model, browser field or deployment mode cannot grant permission. Protect the issuer and review every new ingress separately. |
-| Unintended collection | Disclose owner-only playback and 30-day expiry before microphone permission. Require a fresh affirmative Test page choice every time. Record only received caller and sent assistant PCM; microphone mute sends nothing, reply mute affects local listening only. Synthetic runs bind the starter and run ID. Store timing, peaks, completeness, sizes, leg, conversation, revision, source, start, environment and pseudonymous owner, not transcripts, prompts or model payloads. Speech itself can reveal sensitive information. |
-| Unauthorized playback or deletion | Management verifies identity, environment, object scope and expiry on every request, including seeks and peaks. Test page: owning tester only. Synthetic: environment tester or editor may listen; only the starter may delete an item or drained run. Enforce browser origin and CSRF on mutations. An ID grants nothing; denials look like missing objects. |
+| Unintended collection | Disclose owner-only playback and 30-day expiry before microphone permission. Require a fresh affirmative Test page choice every time. Record only received caller and sent assistant PCM; microphone mute sends nothing, reply mute affects local listening only. Synthetic runs bind the starter and run ID: the signed claim names the starter, because the actor of such a permit is only the technical name of the call. The runtime takes this name only together with the origin of a simulated call. The caller's side can't record, so each call is recorded at most once. Store timing, peaks, completeness, sizes, leg, conversation, revision, source, start, environment and pseudonymous owner, not transcripts, prompts or model payloads. Speech itself can reveal sensitive information. |
+| Unauthorized playback or deletion | Management verifies identity, environment, object scope and expiry on every request, including seeks and peaks. Test page: owning tester only. Synthetic: environment tester or editor may listen; only the starter may delete an item or drained run through the API, and the pages always delete all recordings of a call or run together. The console checks the end of a call or run on the server, 60 seconds after it at the earliest, and tells only its owner that it still goes on. Only the starter's page offers it, and the server checks the owner again. Enforce browser origin and CSRF on mutations. An ID grants nothing; denials look like missing objects. |
 | Exfiltration | Keep the private `recordings` container in the environment subscription and region, encrypted at rest, over TLS 1.2+ via private endpoint and DNS. Use local redundancy only. Disable public and shared-key access. Scope managed identities to the container: runtime only `add/action`, so it can create and extend a recording but not replace one; management read/list/delete. Check inherited grants too. Stream inline with private no-store responses, no storage URL, SAS, key or download action. Authorized listeners can still copy output; restrict tester membership and investigate unusual access. |
 | Retained copies | Deny access 30 days from UTC start, not last play. Delete the entire object including metadata and peaks by creation-age lifecycle plus hourly expiry sweep; verify absence by day 31. Allow earlier finalized owner or drained-run erasure. No versioning, soft delete, snapshots, independent exports or backup restores. No dataset copy here; #158 must check both permissions and disclose destination rules without extending source lifetime. |
 | Missing evidence or content in logs | Reserve a management `call-audit` record before disclosure or mutation; fail closed on outage. Record actor key, target ID, action, UTC time, outcome and run count, including denials. Completed audit TTL is one day; unfinished run progress lasts at most 31 days from the first request. Restrict audit and StorageDelete diagnostics to authorized operators. Never log media, peaks, credentials or conversation content. |
@@ -982,7 +983,8 @@ days, also those of other testers, are removed when somebody opens Test Lab in t
 grants nothing, because the server checks the owner on every request. Somebody else who uses the same
 browser profile can read the object ID, the IDs and the times, but not play the recordings.
 
-The [recording flow](architecture.md#test-voice-recording) is not authorization to deploy.
+The [recording flow](architecture.md#test-voice-recording) and the flow of a
+[recorded simulated call](architecture.md#recording-a-simulated-call) are not authorization to deploy.
 Non-production test recording, including `int`, needs no separate jurisdictional review.
 **Before any production recording**, review recording, consent and disclosure requirements
 for every applicable jurisdiction and approve the data handling and access controls. No such

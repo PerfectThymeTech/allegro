@@ -1,13 +1,14 @@
 """Formats and limits of made-up callers, datasets and judges."""
 
 import copy
+import json
 from datetime import UTC, datetime, timedelta
 
 import pytest
 from pydantic import ValidationError
 
 from management_app.models.evaluation import EvaluationRefused, dump, parse, summary
-from management_app.models.evaluation_runs import CallerItem, Message, Run
+from management_app.models.evaluation_runs import CallerItem, CallerTry, Message, Run
 from tests.evaluation_double import (
     CALLER,
     DATASET,
@@ -215,3 +216,83 @@ def test_only_a_run_with_numbers_says_so_and_older_runs_keep_their_form():
 def test_numbers_that_dont_fit_the_run_are_damage(fields):
     with pytest.raises(ValueError, match="invalid_run_figures"):
         Run.model_validate(SCORED | fields)
+
+
+OWN, OTHER = "a" * 32, "b" * 32
+
+
+def one_call(*, recordings=None, **item):
+    """One call of a caller as it is stored."""
+    fields = {} if recordings is None else {"recordings": recordings}
+    at = datetime(2026, 1, 1, tzinfo=UTC)
+    call = {
+        "simulatedCaller": {"id": "caller-" + "0" * 32, "version": 1},
+        "startedAt": at,
+        "caller": "made-up-place",
+        "channel": "voice",
+    }
+    return {
+        "id": "try-1",
+        "number": 1,
+        "revisionId": "made-up-revision",
+        "revisionNumber": 1,
+        "startedAt": at,
+        "startedBy": "made-up-editor-id",
+        "startedByName": "Made-up Editor",
+        "activeAt": at,
+        "counts": {"waiting": 0, "running": 1, "finished": 0, "failed": 0, "cancelled": 0},
+        "items": [call | item],
+    } | fields
+
+
+def test_a_call_names_only_a_recording_of_its_own():
+    for fields in ({}, {"recordings": OWN}):
+        stored = CallerTry.model_validate(one_call(**fields)).model_dump(mode="json", by_alias=True)
+        assert stored.get("recordings") == fields.get("recordings")
+        assert "recording" not in stored["items"][0]
+    call = CallerTry.model_validate(one_call(recordings=OWN, recording=f"r_{OWN}_{OTHER}"))
+    assert call.item.recording == f"r_{OWN}_{OTHER}"
+    for damaged in (
+        {"recording": f"r_{OWN}_{OTHER}"},
+        {"recordings": OTHER, "recording": f"r_{OWN}_{OTHER}"},
+        {"recordings": OWN, "recording": f"t_{OWN}"},
+        {"recordings": "1"},
+        {"recordings": OWN, "channel": None},
+    ):
+        with pytest.raises(ValidationError):
+            CallerTry.model_validate(one_call(**damaged))
+    with pytest.raises(ValidationError):
+        call.changed(recordings=OTHER)
+
+
+def test_a_run_names_only_recordings_of_its_own_calls():
+    caller = {"id": f"caller-{5:032x}", "version": 1}
+    names = [caller | {"name": "Made-up caller", "judges": SCORED["judges"]}]
+
+    def run(*items, **fields):
+        done = {"simulatedCaller": caller, "state": "finished", "ending": "gave_up"}
+        items = [done | {"position": place} | item for place, item in enumerate(items)]
+        counts = SCORED["counts"] | {"finished": len(items)}
+        return SCORED | {"callers": names, "items": items, "counts": counts} | fields
+
+    call, own = {"channel": "voice"}, {"recording": f"r_{OWN}_{OTHER}"}
+    before = Run.model_validate(run({}, call)).model_dump(mode="json", by_alias=True)
+    assert "recordings" not in before
+    assert not any("recording" in item for item in before["items"])
+    recorded = Run.model_validate(run({}, call | own, call, recordings=OWN))
+    stored = recorded.model_dump(mode="json", by_alias=True)
+    assert stored["recordings"] == OWN
+    assert [item.get("recording") for item in stored["items"]] == [None, own["recording"], None]
+    assert Run.model_validate_json(json.dumps(stored)) == recorded
+    for damaged in (
+        run({}, call | own),
+        run({}, call | own, recordings=OTHER),
+        run(own, call, recordings=OWN),
+        run({}, recordings=OWN),
+        run({}, call, recordings=OWN, purpose=None),
+        run({}, call, recordings="1"),
+        run({}, call | {"recording": f"t_{OWN}"}, recordings=OWN),
+        SCORED | {"recordings": OWN},
+    ):
+        with pytest.raises(ValidationError):
+            Run.model_validate(damaged)

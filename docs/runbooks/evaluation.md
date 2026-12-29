@@ -383,6 +383,7 @@ returns. The search by name also works as long as one version with that name is 
 | --- | --- | --- |
 | `evaluation-audit` | Who changed the item and when, with its ID and without content | 30 days after the record was written |
 | `evaluation-records` | Runs with the item, their conversations and results. They can repeat its content | 30 days after the last change |
+| Blob container `recordings` | [Recordings of calls](recordings.md) with the item, if their starter chose it. They can repeat its content as speech | 30 days after the start of the call. Whoever started the call or run can delete them earlier |
 | Blob container `evaluation` | Audio clips of a dataset | The hourly clean-up, once they are older than 22 hours |
 | Continuous backup of Cosmos DB | The item, its versions, runs and audit records, but no clips | 7 or 30 days, by `backup_tier` of the environment |
 

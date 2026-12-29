@@ -58,8 +58,8 @@ GROUP = {
 GONE = "This judge doesn't exist or was archived."
 SCORE_NOTE = "On the 1 to 5 scale, a score of 4 or more counts as passed."
 SOUND_NOTE = (
-    "This judge hears a call only while a run makes it. The sound isn't stored, so you can't try "
-    "the judge on an earlier call."
+    "This judge hears a call only while a run makes it. It never uses a recording, so you can't "
+    "try the judge on an earlier call."
 )
 RUN_NOTE = (
     "This judge checks the voice calls of a run with simulated callers, so it can't be tried here."

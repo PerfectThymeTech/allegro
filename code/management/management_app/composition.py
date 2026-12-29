@@ -78,6 +78,7 @@ from management_app.api.recordings import create_router as recording_router
 from management_app.api.releases import create_router as releases_router
 from management_app.api.runtime_configuration import create_router as runtime_router
 from management_app.api.runtime_test_revision import create_router as named_revision_router
+from management_app.api.status import CACHE_SECONDS
 from management_app.api.status import create_router as status_router
 from management_app.api.voice_samples import create_router as voice_samples_router
 from management_app.clock import SteadyClock
@@ -115,6 +116,7 @@ from management_app.services.evaluation import EvaluationService
 from management_app.services.evaluation_clips import Clips
 from management_app.services.evaluation_runs import EvaluationRuns, EvaluationTask
 from management_app.services.evaluation_speech import EvaluationSpeech
+from management_app.services.evaluation_talk import recording_possible
 from management_app.services.judging import Judging, JudgingTask
 from management_app.services.notifications import Notifications, Sender
 from management_app.services.overview_kpis import OverviewKpis
@@ -1004,6 +1006,14 @@ async def compose_management(
                 and signer is not None
             ):
                 resolved.evaluation_runs.metrics = metrics
+                can_record = recording_possible(
+                    status_client.fetch
+                    if resolved.recordings is not None and status_client is not None
+                    else None,
+                    test_clock,
+                    fresh_seconds=CACHE_SECONDS,
+                    skew_seconds=request.tests.max_clock_skew_seconds,
+                )
                 api.state.evaluation_runs = EvaluationRuns(
                     resolved.evaluation,
                     resolved.evaluation_runs,
@@ -1014,6 +1024,7 @@ async def compose_management(
                     if startup.notifications
                     else None,
                     has_speech_model=status_client.has_speech_model if status_client else None,
+                    can_record=can_record,
                 )
                 permits = JudgePermits(
                     issuer=request.tests.issuer,
@@ -1099,6 +1110,7 @@ async def compose_management(
                     api.state.judging.places,
                     repository.read_revision,
                     voice,
+                    can_record,
                 )
                 api.include_router(
                     caller_audio_router(
@@ -1110,6 +1122,8 @@ async def compose_management(
                 )
             if resolved.recordings is not None:
                 resolved.recordings.metrics = metrics
+                if resolved.evaluation_runs is not None:
+                    resolved.recordings.goes_on = resolved.evaluation_runs.goes_on
                 startup.expiry = Expiry(resolved.recordings, telemetry)
             if resolved.recordings is not None and request.tests is not None:
                 api.state.recording_access = RecordingAccess(

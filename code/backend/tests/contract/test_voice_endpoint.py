@@ -159,6 +159,7 @@ def endpoint(
             requests=requests,
             runtime=runtime,
             recorder=recorder,
+            tenant=assertion.tenant_id,
             clock=clock,
             repository=repository,
             controls=controls,
@@ -216,6 +217,8 @@ def stop_recording_case(endpoint, socket, ready):
     indirect=True,
 )
 def test_only_an_enabled_test_path_reserves_after_admission(endpoint):
+    from caller_runtime.domain.conversation import owner_key
+
     policy = endpoint.runtime.recording
     for number, source in enumerate(("legacy", "test_lab", "simulated_caller", "quality_run"), 1):
         endpoint.recorder.reset_mock()
@@ -236,7 +239,12 @@ def test_only_an_enabled_test_path_reserves_after_admission(endpoint):
                 assert start.source == source and start.run_id == PERMITS[source]["recording"].get(
                     "runId"
                 )
-                assert start.owner_key == authority_slots(endpoint)[0].actor_key
+                # A simulated call belongs to its starter, not to the technical name of the call.
+                starter = PERMITS[source]["recording"].get("ownerId", f"manager-{number}")
+                assert start.owner_key == owner_key(endpoint.tenant, starter)
+                assert (start.owner_key == authority_slots(endpoint)[0].actor_key) is (
+                    source == "test_lab"
+                )
                 assert ready["recording"] == {"active": True, "id": start.id}
                 assert start.id.startswith(f"r_{start.run_id}_" if start.run_id else "t_")
             else:
@@ -247,7 +255,9 @@ def test_only_an_enabled_test_path_reserves_after_admission(endpoint):
                 )
             stop_recording_case(endpoint, socket, ready)
         if endpoint.recorder.reserve.called:
-            endpoint.recorder.reserve.return_value.release.assert_called_once()
+            # Only the first call counts.
+            released = endpoint.recorder.reserve.return_value.release.call_args_list
+            assert released[0].args == (None,)
 
 
 @pytest.mark.parametrize("endpoint", [(True, "int", "test")], indirect=True)

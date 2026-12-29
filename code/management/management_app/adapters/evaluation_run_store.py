@@ -14,7 +14,7 @@ from functools import partial
 from typing import Any, Final, Literal
 
 from azure.cosmos.exceptions import CosmosBatchOperationError, CosmosHttpResponseError
-from pydantic import Field, TypeAdapter
+from pydantic import AwareDatetime, Field, TypeAdapter
 
 from management_app.adapters.audit_repository import AuditContainer
 from management_app.adapters.configuration_repository import (
@@ -114,12 +114,16 @@ SINGLE_RUN: Final = (
 )
 OPEN_SINGLE_RUN: Final = f"{_SINGLE_RUN}AND IS_NULL(c.endedAt) ORDER BY c.number DESC"
 ANSWERS: Final = "SELECT * FROM c WHERE c.recordType = 'evaluation-answer-v1' AND c.item = @item"
-# A try whose conversation never opened isn't the last one, so the one before stays.
+# A try without a conversation isn't the last one, so the one before stays. A recording counts:
+# otherwise, nobody could find and delete it.
 LAST_TRY: Final = (
     "SELECT TOP 1 VALUE c.number FROM c WHERE c.recordType = 'evaluation-try-v1' "
     "AND c.items[0].simulatedCaller.id = @caller "
-    "AND (IS_NULL(c.endedAt) OR c.items[0].messages > 0) ORDER BY c.number DESC"
+    "AND (IS_NULL(c.endedAt) OR c.items[0].messages > 0 OR IS_DEFINED(c.items[0].recording)) "
+    "ORDER BY c.number DESC"
 )
+# Runs and tries alike. Only those whose starter chose to record have the ID.
+RECORDED_END: Final = "SELECT VALUE c.endedAt FROM c WHERE c.recordings = @recordings"
 UNSETTLED_TRIES: Final = (
     "SELECT VALUE c.number FROM c WHERE c.recordType = 'evaluation-try-v1' "
     "AND c.settled = false ORDER BY c.number"
@@ -151,6 +155,7 @@ class _Counter(ConfigurationModel):
 
 
 _NUMBER: TypeAdapter[int] = TypeAdapter(int)
+_END: TypeAdapter[datetime | None] = TypeAdapter(AwareDatetime | None)
 
 
 def _document(stored: ConfigurationModel, bucket: str, **fields: str) -> Document:
@@ -460,7 +465,7 @@ class EvaluationRunStore:
         return [run for run, _ in filter(None, found)]
 
     async def last_try(self, caller_id: str) -> CallerTry | None:
-        """The running try of a caller, or else its newest one with a conversation."""
+        """The running try of a caller, or else its newest with a conversation or a recording."""
 
         async def read() -> list[int]:
             rows = self._query(LAST_TRY, caller=caller_id)
@@ -508,6 +513,19 @@ class EvaluationRunStore:
     async def unjudged(self) -> list[int]:
         """The numbers of the runs with judges that miss results, oldest first."""
         return await self._numbers(UNJUDGED)
+
+    async def goes_on(self, recordings: str, since: datetime) -> bool:
+        """Whether the run or try with these recordings goes on or ended after `since`.
+
+        One that isn't there any more doesn't.
+        """
+
+        async def read() -> bool:
+            rows = self._query(RECORDED_END, recordings=recordings)
+            ends = [_END.validate_python(row) async for row in rows]
+            return any(ended is None or ended > since for ended in ends)
+
+        return await self._guarded(read)
 
     async def _numbers(self, query: str, **parameters: str | int) -> list[int]:
         async def read() -> list[int]:

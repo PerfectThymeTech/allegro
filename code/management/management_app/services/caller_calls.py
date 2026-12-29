@@ -13,6 +13,8 @@ from management_app.adapters.caller_voice_client import (
 )
 from management_app.models.evaluation import Caller
 from management_app.models.evaluation_runs import CallerEnding
+from management_app.models.recording import RECORDING
+from management_app.models.test_session import StartPermit
 from management_app.services.evaluation_talk import Talk, Talks
 from management_app.services.voice_conversation import KeepPart, Listeners, VoiceCall
 
@@ -20,6 +22,15 @@ from management_app.services.voice_conversation import KeepPart, Listeners, Voic
 START_SECONDS: Final = 60
 # How often a call of a run is checked, and how long a check takes at most.
 CHECK_SECONDS: Final = 0.5
+
+
+def _recording(said: Any, permit: StartPermit) -> str | None:
+    """The ID of the recording that the permit asked for. Anything else means that there is none."""
+    asked, found = permit.recording, said.get("id") if isinstance(said, dict) else None
+    if asked is None or not isinstance(found, str) or said.get("active") is not True:
+        return None
+    known = RECORDING.fullmatch(found) and found.startswith(f"r_{asked.run_id}_")
+    return found if known else None
 
 
 async def hold_call(
@@ -47,6 +58,7 @@ async def hold_call(
     )
     async with voice.open(permit, text) as speaking, voice.open(talk.permit) as answering:
         talk.conversation, talk.opened_at = answering.session_id, clock()
+        talk.recording = _recording(answering.recording, talk.permit)
         talk.deadline = asyncio.get_running_loop().time() + talk.time.total_seconds()
         call = VoiceCall(
             caller,

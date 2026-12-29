@@ -494,6 +494,12 @@ read a run with calls, so an unfinished one stops every new run. If the newest r
 version has calls, **Quality** also says there that the storage can't be reached, until the newer image is back
 or another version is live. Nothing is lost.
 
+Before you go back to images without the [recorded calls of simulated
+callers](https://github.com/PerfectThymeTech/allegro/issues/549), end or cancel recorded calls and runs. Then
+deploy the runtime first and the console second. The old console can't read calls and runs that were started
+with **Record the calls**, until the newer image is back. Never edit or delete these records. Often it is
+enough to switch recording off: the choice disappears, and existing recordings still play and expire.
+
 A management image from before the [Speech and tone
 judge](https://github.com/PerfectThymeTech/allegro/issues/373) can't read a stored judge of this type. Once
 someone has added one, [switch evaluation off](evaluation.md#switch-it-off) before you go back to such an

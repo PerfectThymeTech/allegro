@@ -695,6 +695,7 @@ class MadeUpTries:
         self.busy = False
         # Whether another instance of the app holds the call.
         self.elsewhere = False
+        self.can_record = False
 
     @contextmanager
     def listen(self, _actor, _number):
@@ -706,7 +707,10 @@ class MadeUpTries:
             sound.put_nowait(struct.pack("<h", 300) * 480)
         yield sound
 
-    async def start(self, actor, caller_id, version):
+    async def recordable(self, _actor):
+        return self.can_record
+
+    async def start(self, actor, caller_id, version, *, record=False):
         if not actor.editor:
             raise EvaluationRefused("forbidden")
         if self.busy:
@@ -716,6 +720,12 @@ class MadeUpTries:
         self.talks[caller_id] = Conversation(
             number, version, 7, now, actor.name, None, "running", [], caller_id == CALLER_ID
         )
+        if record:
+            self.talks[caller_id] = replace(
+                self.talks[caller_id],
+                recorded=True,
+                recording=f"r_{'a' * 32}_{number:032x}",
+            )
         self.say("agent", "Welcome to the made-up hotel line.")
         return number
 
@@ -738,7 +748,9 @@ class MadeUpTries:
             raise EvaluationRefused("forbidden")
         for caller_id, talk in self.talks.items():
             if talk.number == number:
-                ended = replace(talk, result="cancelled", ended_at=datetime.now(UTC))
+                run = "a" * 32 if talk.recorded else None
+                now = datetime.now(UTC)
+                ended = replace(talk, result="cancelled", ended_at=now, deletable=run)
                 self.talks[caller_id] = ended
 
     async def last(self, _actor, caller_id):
@@ -766,6 +778,12 @@ async def fixture_tries(step: str):
         tries.say("agent", FORMATTED)
     elif step in {"busy", "free"}:
         tries.busy = step == "busy"
+    elif step in {"recordable", "unrecordable"}:
+        tries.can_record = step == "recordable"
+    elif step == "past":
+        for caller_id, talk in tries.talks.items():
+            ended = talk.ended_at and talk.ended_at - timedelta(minutes=2)
+            tries.talks[caller_id] = replace(talk, ended_at=ended)
     elif step in {"here", "elsewhere"}:
         tries.elsewhere = step == "elsewhere"
     else:
@@ -921,6 +939,8 @@ class MadeUpQuality(MadeUpRuns):
 
     def __init__(self) -> None:
         super().__init__()
+        # How long ago the calls ended.
+        self.ago = timedelta()
         self.judges[JUDGE_IDS[2], 1] = parse("judge", TURN_TAKING_JUDGE)
 
     def begin(self, actor, conversations, total):
@@ -1004,11 +1024,19 @@ class MadeUpQuality(MadeUpRuns):
             limited=[],
             comparison=comparison,
             trend=Trend([67, 33], [1240, 1840]),
+            deletable=next((run.recordings for run in self.runs if run.ended_at), None)
+            if actor.editor
+            else None,
         )
 
-    async def start(self, actor, target, total):
+    async def recordable(self, _actor):
+        return True
+
+    async def start(self, actor, target, total, *, record=False):
         if target.kind == "draft":
             self.begin(actor, 3, total)
+            if record:
+                self.record()
             return
         # A run on the live version ends at once, and everything passes in it.
         other, now = MadeUpQuality(), datetime.now(UTC)
@@ -1018,14 +1046,29 @@ class MadeUpQuality(MadeUpRuns):
         found = (await MadeUpRuns.overview(other, actor)).latest
         self.live_run = replace(found, figures=self.measured(100, 1240))
 
+    def record(self):
+        """Every call of the run that goes on gets a recording."""
+        run, items = self.runs[-1], []
+        for item in run.items:
+            recording = f"r_{'a' * 32}_{item.position:032x}" if item.position else None
+            items.append(item.model_copy(update={"recording": recording}) if recording else item)
+        self.runs[-1] = run.changed(items=items, recordings="a" * 32, purpose="quality")
+
     @staticmethod
     def measured(rate, time):
         return RunFigures(pass_rate=rate, response_ms=time, voice_turns=20)
 
     async def conversation(self, actor, number, position):
         found = await super().conversation(actor, number, position)
+        said = [line.model_copy(update={"at": line.at - self.ago}) for line in found.messages]
+        found = replace(found, messages=said)
         if position != 0:
-            return replace(found, caller_id=self.caller.id)
+            run = self.runs[number - 1]
+            recording = run.items[position].recording
+            about = {"spoken": True, "recording": recording}
+            ended = run.ended_at and run.ended_at - self.ago
+            about |= {"started_at": run.started_at - self.ago, "ended_at": ended}
+            return replace(found, caller_id=self.caller.id, **about)
         return replace(
             found,
             dataset="Made-up bookings",
@@ -1046,6 +1089,8 @@ async def fixture_quality(step: str):
         runs.go_on("finished")
     elif step == "end":
         runs.go_on("finished", 200, state="finished", ended_at=now, judged_at=now)
+    elif step == "past":
+        runs.ago = timedelta(minutes=2)
     elif step == "change":
         runs.changed = True
     elif step in {"fail", "work"}:

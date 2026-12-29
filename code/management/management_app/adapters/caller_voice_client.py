@@ -111,6 +111,8 @@ class Side:
         self.session_id: str = ready["sessionId"]
         # The agent that speaks first; the caller's side has none.
         self.agent: str | None = ready.get("agentId")
+        # What the runtime says about a recording. It never decides whether the call goes on.
+        self.recording: Any = ready.get("recording")
         self._frames = RelayFrames(
             mode="speech", session_id=self.session_id, generation=ready["generation"]
         )

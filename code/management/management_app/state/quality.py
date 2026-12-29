@@ -3,6 +3,7 @@
 Messages and reasons stay in this state and go to nobody but the reader. No log repeats them.
 """
 
+import asyncio
 from copy import copy
 from functools import partial
 from typing import Any, Literal, cast
@@ -24,6 +25,7 @@ from management_app.services.run_target import Target
 from management_app.state import evaluation_page
 from management_app.state.run_view import (
     FAILED_START,
+    SECONDS,
     SHOWN_FAILURES,
     STOPS,
     VERDICTS,
@@ -263,6 +265,9 @@ class QualityState(RunView, rx.State):
     # Whose result the page shows, if there is a draft.
     target: Literal["draft", "live"] = "draft"
     asks_to_start: bool = False
+    # The choice for the next run. It is off each time the question opens.
+    record: bool = False
+    _recordable: bool = False
     # What is wrong with the draft, for its owner.
     problems: list[str] = []
     _seen: QualityOverview | None = None
@@ -405,6 +410,22 @@ class QualityState(RunView, rx.State):
         return self._result() is not None
 
     @rx.var
+    def has_calls(self) -> bool:
+        """Also for a run without a result, because its calls can be heard all the same."""
+        hidden = self.banner["state"] in {"loading", "running"}
+        return bool(self.recorded_calls) and not hidden
+
+    @rx.var
+    def deletable(self) -> str:
+        """The ID that the listed recordings share, for the person who may delete them."""
+        return (self._seen.deletable or "") if self._seen and self.has_calls else ""
+
+    @rx.var
+    def offers_recording(self) -> bool:
+        seen = self._confirmation
+        return self._recordable and seen is not None and bool(seen.parts.voices)
+
+    @rx.var
     def start(self) -> dict[str, str]:
         """What the dialog says before the start."""
         seen = self._confirmation or self._seen
@@ -462,16 +483,37 @@ class QualityState(RunView, rx.State):
         return type(self).read_runs
 
     @rx.event
-    def act_on_run(self, action: Literal["start", "cancel"]) -> None:
+    def act_on_run(self, action: Literal["start", "cancel"]) -> Any:
         """Ask before the start or the cancel, whichever the button said when it was pressed."""
         if self.run_busy or self._seen is None or action != self.run_action:
-            return
+            return None
         self._runs_refused, self.problems = "", []
         if action == "cancel":
             self._ask_to_cancel()
         elif not self.off and not self.asks_to_start:
             self._confirmation = self._seen
-            self.asks_to_start = True
+            self.asks_to_start, self.record, self._recordable = True, False, False
+            if self._seen.parts.voices:
+                return type(self).read_recordable
+        return None
+
+    @rx.event(background=True)
+    async def read_recordable(self) -> None:
+        """Offer the choice once it is known that calls can be recorded. Any doubt means no."""
+        async with self:
+            session, service_for = self.router.session, self._service
+        try:
+            actor, service = service_for(session, mutation=False)
+            async with asyncio.timeout(SECONDS):
+                recordable = await service.recordable(actor)
+        except Exception:
+            recordable = False
+        async with self:
+            self._recordable = recordable
+
+    @rx.event
+    def choose_recording(self, on: bool) -> None:
+        self.record = on
 
     @rx.event
     def keep_waiting(self, _open: bool = False) -> None:
@@ -492,11 +534,13 @@ class QualityState(RunView, rx.State):
                 return
             self._runs_doing, self._runs_refused, self.problems = "start", "", []
             target, total = seen.target, seen.parts.estimate.conversations
+            # A choice that isn't offered any more doesn't count.
+            record = self.record and self.offers_recording
         problems: list[str] = []
 
         async def ask(actor: Actor, service: QualityRuns) -> None:
             try:
-                await service.start(actor, target, total)
+                await service.start(actor, target, total, record=record)
             except EvaluationRefused as refused:
                 problems.extend(text for field, text in refused.problems if field == "draft")
                 raise

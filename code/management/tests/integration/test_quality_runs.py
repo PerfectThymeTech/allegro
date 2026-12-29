@@ -23,6 +23,7 @@ from management_app.services.quality_runs import QualityRuns
 from management_app.state.quality import QualityState, banner_of
 from tests.contract.test_drafts import command, draft_access, publish
 from tests.evaluation_double import DATASET, JUDGE, JUDGE_ID, TOOL_USE_JUDGE
+from tests.integration.test_caller_tries import ENDS, recorded
 from tests.integration.test_evaluation_runs import (
     DATASET_ID,
     EDITOR,
@@ -38,7 +39,7 @@ from tests.integration.test_evaluation_runs import (
 )
 from tests.integration.test_judging import PASS, Bench
 from tests.integration.test_test_copies import lab, rename
-from tests.integration.test_voice_calls import long, slowly
+from tests.integration.test_voice_calls import long, slowly, with_recordings
 from tests.unit.test_permission_ordering import attempt
 from tests.unit.test_security import security, signing_key
 from tests.voice_double import Voices
@@ -84,10 +85,12 @@ class Board(Bench):
         if draft:
             self.lab.save(self.cookies[0], rename("My draft"))
 
-    async def started(self, service=None, actor=EDITOR):
+    async def started(self, service=None, actor=EDITOR, **choice):
         service = service or self.mine
         shown = await service.overview(actor)
-        return await service.start(actor, shown.target, shown.parts.estimate.conversations)
+        return await service.start(
+            actor, shown.target, shown.parts.estimate.conversations, **choice
+        )
 
     async def scored(self, number, *replies, **who):
         """Start a run and wait until its judges have given these answers."""
@@ -1019,5 +1022,51 @@ def test_no_text_is_logged_or_audited(lab, caplog):
             assert text not in caplog.text
         for text in (PRIVATE, "My draft", *DATASET["cases"][0]["turns"]):
             assert text not in audit
+
+    play(scenario)
+
+
+def test_the_calls_of_a_run_on_a_draft_are_recorded_and_stay_closed_to_others(lab):
+    async def scenario():
+        board = with_recordings(Board(lab))
+        await board.filled()
+        assert await board.mine.recordable(EDITOR)
+        await refused(board.mine.recordable(TESTER), "forbidden")
+        # Without a voice caller there is nothing to record, whoever asks for it.
+        await board.started(record=True)
+        assert "recordings" not in board.run()
+        await board.mine.cancel(EDITOR, 1)
+        await board.add_caller(digit=6, channel="voice")
+        board.voices = Voices([("gave_up", "")])
+        board.voices.recording = recorded
+        await board.started(record=True)
+        run = board.run(2)["recordings"]
+        board.caller_replies = [says("", "goal_reached")]
+        async with board.working():
+            await board.until(lambda: board.run(2)["state"] == "finished")
+        found = [item.get("recording") for item in board.run(2)["items"]]
+        assert found == [None, None, f"r_{run}_{ENDS}"]
+        assert (await board.mine.conversation(EDITOR, 2, 2)).recording == found[2]
+        for service, actor in ((board.theirs, COLLEAGUE), (board.theirs, TESTER)):
+            await refused(service.conversation(actor, 2, 2), "not_found")
+        shown = await board.mine.overview(EDITOR)
+        # Only who started the run gets its ID, to delete the recordings.
+        assert shown.deletable == run
+        assert run not in repr(replace(shown, latest=None, deletable=None))
+        assert not hasattr(shown.latest.run, "recordings")
+        for actor in (COLLEAGUE, TESTER):
+            assert run not in repr(await board.theirs.overview(actor))
+        # The others see a run of the live version, but not the ID for deleting it.
+        await board.started(board.theirs, record=True)
+        board.caller_replies = [says("", "goal_reached")]
+        async with board.working():
+            await board.until(lambda: board.run(3)["state"] == "finished")
+        for actor, found in (
+            (EDITOR, board.run(3)["recordings"]),
+            (COLLEAGUE, None),
+            (TESTER, None),
+        ):
+            shown = await board.theirs.overview(actor)
+            assert (shown.latest.run.number, shown.deletable) == (3, found)
 
     play(scenario)
