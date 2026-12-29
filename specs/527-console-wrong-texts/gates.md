@@ -12,7 +12,7 @@ accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
 implement: done
-converge: pending
+converge: in-progress
 converge_passes: 0
 converge_gap_passes: 0
 updated: 2026-12-29
@@ -75,3 +75,4 @@ as a person's answer or approval.
 - 2026-12-29 — reproduction {"requirement":"specs/156-try-text-caller/spec.md#FR-013","test":"code/management/tests/browser/test_callers.py::test_a_new_caller_can_be_tried_without_a_reload","revision":"snapshot:b204163c1b256c0396b956c250a8f0a590327718d84afaa3554ba937b9cc0cb1","expected":"A new simulated caller says that it has had no conversation yet and can be tried right after it is saved; the number of callers, transcripts, quality numbers, failed conversations, the Quality step of a draft and the agents of draft conversations say what is true.","actual":"After New caller the panel Last conversation stays on Loading and never says that the caller has had no conversation yet.","result":"fail"}
 - 2026-12-29 — regression {"requirement":"specs/156-try-text-caller/spec.md#FR-013","test":"code/management/tests/browser/test_callers.py::test_a_new_caller_can_be_tried_without_a_reload","revision":"snapshot:f7e1a62d03d36a87895bf5734604b8bf9c2f676cf9b6d541d98aade2117ad3e5","expected":"A new simulated caller says that it has had no conversation yet and can be tried right after it is saved; the number of callers, transcripts, quality numbers, failed conversations, the Quality step of a draft and the agents of draft conversations say what is true.","actual":"A new simulated caller says that it has had no conversation yet and can be tried right after it is saved; the number of callers, transcripts, quality numbers, failed conversations, the Quality step of a draft and the agents of draft conversations say what is true.","result":"pass"}
 - 2026-12-29 — scope compared again after the merge of main at 93e4211, by reading the full diff against FR-001 to FR-012 and plan steps 1 to 8. The earlier scope entry was written before that reading was done. Result: no new obligation, no gap found by reading and no gate reopens
+- 2026-12-29 — paused in converge after pass 0: session time budget. The quick suite was stopped at about 22 percent because the merge of main outdated it, and ci check was stopped too. Both still have to run on this code before the pass can finish
