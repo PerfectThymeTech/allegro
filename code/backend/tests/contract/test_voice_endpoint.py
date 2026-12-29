@@ -20,6 +20,7 @@ from fastapi import HTTPException
 from fastapi.testclient import TestClient
 from starlette.websockets import WebSocketDisconnect
 
+from caller_runtime.services.speech_parts import ANSWER_NOTE
 from tests.contract.test_permit_vector import PERMITS
 from tests.integration.test_conversation import reviewed_runtime_options as reviewed_runtime_options
 from tests.unit.test_admission import admission_case as admission_case
@@ -1522,6 +1523,8 @@ def test_a_request_during_the_greeting_waits_for_its_place(endpoint, monkeypatch
                 if event["event"] == "test.work.failure"
             ]
 
+        answer = ANSWER_NOTE + answer
+        failed = ANSWER_NOTE + conversation.WORK_FAILED_LINE
         heard = ask(1)
         if greeting == "not_confirmed":
             wait_for(lambda: greeting_events(endpoint))
@@ -1532,11 +1535,11 @@ def test_a_request_during_the_greeting_waits_for_its_place(endpoint, monkeypatch
             assert len(endpoint.requests) == before
             finish_greeting(endpoint, ready)
             wait_for(lambda: answer in heard())
-            assert conversation.WORK_FAILED_LINE not in heard()
+            assert failed not in heard()
         elif greeting == "outlasts_the_budget":
             wait_for(failures)
             assert (heard(), failures()) == (
-                [conversation.WORK_FAILED_LINE],
+                [failed],
                 ["work_deadline_exceeded"],
             )
             assert next_event(socket, "error")["reason"] == "runtime_unavailable"
@@ -1546,7 +1549,7 @@ def test_a_request_during_the_greeting_waits_for_its_place(endpoint, monkeypatch
             later = ask(2)
             wait_for(later)
             assert later() == [answer]
-            assert heard() == [conversation.WORK_FAILED_LINE]
+            assert heard() == [failed]
         else:
             assert heard() == [answer]
         assert failures() == (["work_deadline_exceeded"] if "outlasts" in greeting else [])

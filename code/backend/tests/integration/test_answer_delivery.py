@@ -5,10 +5,13 @@ test lets it say. The times are shortened: no word within 0.6 s means that GPT-L
 and 0.2 s without a word means that nobody is speaking.
 """
 
+import asyncio
 import time
 
 import pytest
 
+from caller_runtime.services.conversation import CLARIFY_LINE, WORK_FAILED_LINE
+from caller_runtime.services.speech_parts import ANSWER_NOTE
 from tests.contract.test_voice_endpoint import endpoint as endpoint
 from tests.contract.test_voice_endpoint import release_model, wait_for
 from tests.integration.test_conversation import reviewed_runtime_options as reviewed_runtime_options
@@ -17,8 +20,10 @@ from tests.integration.test_voice_wait_feedback import (
     ANSWER,
     answers,
     asked,
+    commentary,
     delegate,
     hang_up,
+    remarks,
 )
 from tests.unit.test_admission import admission_case as admission_case
 from tests.unit.test_admission import authority_store as authority_store
@@ -67,7 +72,7 @@ def results(monkeypatch):
         return [
             entry["content"]
             for entry in executors[-1].history.render()
-            if entry["content"].startswith(("[Result given", "[Not delivered]"))
+            if str(entry.get("content")).startswith(("[Result given", "[Not delivered]"))
         ]
 
     return read
@@ -123,4 +128,79 @@ def test_an_answer_that_is_spoken_is_sent_once(endpoint, results, late_words):
         assert len(answers(provider, REQUEST)) == 1
         assert deliveries(endpoint) == []
         wait_for(lambda: results() == [GIVEN])
+        assert hang_up(browser)["code"] == "stopped"
+
+
+@pytest.mark.parametrize("state", ["still_working", "completed"])
+def test_an_answer_waits_for_a_remark_and_a_report_before_it(endpoint, results, monkeypatch, state):
+    from caller_runtime.services import wait_feedback
+
+    monkeypatch.setattr(wait_feedback, "FIRST_REMARK_SECONDS", 0.3)
+    report = "Your invoice was found."
+    endpoint.controls.update(
+        clarity=True,
+        stream_block=True,
+        wire_actions=[("report_progress", {"state": state, "message": report})],
+    )
+    with endpoint.connect() as socket:
+        browser, provider = start(endpoint, socket)
+        asked(endpoint, browser, provider, REQUEST)
+        wait_for(lambda: remarks(provider, REQUEST))
+        release_model(endpoint)
+        wait_for(lambda: report in commentary(provider, REQUEST))
+        for words in ("Still on it.", report):
+            time.sleep(0.15)
+            speak(endpoint, words)
+        spoken_until = time.monotonic()
+        assert not answers(provider, REQUEST)
+        wait_for(lambda: answers(provider, REQUEST))
+        assert time.monotonic() - spoken_until >= wait_feedback.SPEAKING_SECONDS
+        speak(endpoint, ANSWER)
+        assert commentary(provider, REQUEST)[1:] == [report, ANSWER_NOTE + ANSWER]
+        wait_for(lambda: results() == [GIVEN])
+        assert hang_up(browser)["code"] == "stopped"
+
+
+def test_an_answer_waits_for_words_of_the_voice_model(endpoint):
+    endpoint.controls.update(clarity=True, stream_block=True)
+    with endpoint.connect() as socket:
+        browser, provider = start(endpoint, socket)
+        asked(endpoint, browser, provider, REQUEST)
+        speak(endpoint, "Sure,")
+        release_model(endpoint)
+        for words in (" I'm", " on", " it."):
+            time.sleep(0.1)
+            speak(endpoint, words)
+        assert not answers(provider, REQUEST)
+        wait_for(lambda: answers(provider, REQUEST))
+        speak(endpoint, ANSWER)
+        assert commentary(provider, REQUEST) == [ANSWER_NOTE + ANSWER]
+        assert hang_up(browser)["code"] == "stopped"
+
+
+@pytest.mark.parametrize("line", [WORK_FAILED_LINE, CLARIFY_LINE])
+def test_a_fixed_sentence_goes_the_way_of_an_answer(endpoint, results, monkeypatch, line):
+    from caller_runtime.services import wait_feedback
+    from caller_runtime.services.conversation import ConversationExecutor
+
+    async def failing(self, item, emit):
+        await asyncio.sleep(0.5)
+        raise PermissionError("model_unavailable")
+
+    monkeypatch.setattr(wait_feedback, "FIRST_REMARK_SECONDS", 0.3)
+    if line == WORK_FAILED_LINE:
+        monkeypatch.setattr(ConversationExecutor, "_execute", failing)
+    with endpoint.connect() as socket:
+        browser, provider = start(endpoint, socket)
+        # Without words of the caller, the runtime asks for them after the transcription wait.
+        delegate(endpoint, REQUEST)
+        wait_for(lambda: remarks(provider, REQUEST))
+        for words in ("I'm", " still", " on", " it."):
+            time.sleep(0.1)
+            speak(endpoint, words)
+        assert not answers(provider, REQUEST, line)
+        wait_for(lambda: len(deliveries(endpoint)) == 2)
+        assert commentary(provider, REQUEST)[1:] == [ANSWER_NOTE + line] * 2
+        assert deliveries(endpoint) == [("success", "no_words"), ("failure", "no_words")]
+        assert results() == []
         assert hang_up(browser)["code"] == "stopped"

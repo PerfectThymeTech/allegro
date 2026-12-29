@@ -27,7 +27,7 @@ is `uv run --project code/tools --locked python code/tools/scripts/ci.py check`.
 
 **Independent test**: Let an agent report progress and answer right after it.
 
-- [ ] T003 [US2] [US4] Hold the answer behind all earlier words, name it complete and make the quiet update an instruction in `code/backend/src/caller_runtime/services/conversation.py` and `services/speech_parts.py`, steps 3 to 5 and 7 of the plan (FR-006 to FR-008, FR-010)
+- [X] T003 [US2] [US4] Hold the answer behind all earlier words, name it complete and make the quiet update an instruction in `code/backend/src/caller_runtime/services/conversation.py` and `services/speech_parts.py`, steps 3 to 5 and 7 of the plan (FR-006 to FR-008, FR-010)
   Tests first, in `integration/test_answer_delivery.py`: an answer after a progress report, after a remark followed by the report "completed", and while the voice model says words of its own, each sent only after the words have ended; the failure sentence and the question for an unclear request behind a remark, and sent again when nobody heard them. In `unit/test_speech_parts.py`: the fixed text stands before the first part only, a first part of the longest length stays within 500 bytes without losing a word, and the quiet update is an instruction. Check that the history and the records hold the answer without the fixed text. Update "Quiet update", "Progress" and "An answer right after a remark" in `docs/conversation-endpoints.md`.
   Check: `<pytest> tests/integration tests/unit tests/contract/test_voice_endpoint.py` and `<check>` pass.
 

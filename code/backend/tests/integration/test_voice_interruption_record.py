@@ -5,6 +5,7 @@ import json
 
 import pytest
 
+from caller_runtime.services.speech_parts import ANSWER_NOTE
 from tests.integration.test_voice_delegation_context import delegate, say, voice
 from tests.unit.test_admission import admission_case as admission_case
 from tests.unit.test_admission import authority_store as authority_store
@@ -50,9 +51,10 @@ async def test_an_interrupted_answer_is_recorded_as_spoken_given_and_not_deliver
     await asyncio.wait({reader})
     spoken = [e["content"] for e in socket.sent if e["type"] == "session.commentary.append"]
     rendered = [item["content"] for item in controller.history.render()]
+    given = "".join(spoken).removeprefix(ANSWER_NOTE)
     # The agent's reply is a delegation result: what was given, and what never was (FR-004).
-    assert rendered[1] == "[Result given to the voice assistant] " + "".join(spoken)
-    assert rendered[2] == "[Not delivered] " + LONG_REPLY[len("".join(spoken)) :]
+    assert rendered[1] == "[Result given to the voice assistant] " + given
+    assert rendered[2] == "[Not delivered] " + LONG_REPLY[len(given) :]
     # The transcript is what the caller heard: it ends at the last delta before the cut.
     assert rendered[3] == "[Voice assistant, spoken] This spoken sentence carries"
     assert rendered[4] == "[Caller, spoken] Stop, that is enough."

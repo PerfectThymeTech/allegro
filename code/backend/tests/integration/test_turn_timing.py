@@ -10,8 +10,9 @@ import pytest
 
 from caller_runtime.api.voice import VoiceWire
 from caller_runtime.services import turn_timing
-from caller_runtime.services.conversation import WORK_FAILED_LINE
+from caller_runtime.services.conversation import CLARIFY_LINE, WORK_FAILED_LINE
 from caller_runtime.services.listening import ListeningState
+from caller_runtime.services.speech_parts import ANSWER_NOTE
 from tests.contract.test_text_endpoint import PATH, WORKLOAD
 from tests.contract.test_text_endpoint import endpoint as endpoint
 from tests.contract.test_voice_endpoint import endpoint as voice_endpoint
@@ -246,9 +247,6 @@ def test_a_text_greeting_is_no_turn(endpoint):
     assert not turns(endpoint.runtime._telemetry)
 
 
-CLARIFY = "Please clarify your request."
-
-
 def words(endpoint, start_ms, end_ms):
     """Caller words between two positions on the voice service's timeline."""
     provider_event(
@@ -282,7 +280,7 @@ def sound(endpoint):
 def answered(endpoint, provider, clock, delegation_id, text=ANSWER):
     """The answer is written and goes to the voice service, which starts to speak 0.3 s later."""
     release_model(endpoint)
-    wait_for(lambda: text in commentary(provider, delegation_id))
+    wait_for(lambda: ANSWER_NOTE + text in commentary(provider, delegation_id))
     clock.advance(0.3)
     clock.recorded("audio_sent", sound, endpoint)
     clock.advance(0.1)
@@ -418,7 +416,7 @@ def test_a_voice_turn_without_a_usable_end_of_sentence_counts_from_the_delegatio
         if known:
             words(endpoint, 0, 2000)
         # Without words the runtime asks the caller to repeat the request; no agent runs.
-        answered(endpoint, provider, clock, "delegation-1", ANSWER if known else CLARIFY)
+        answered(endpoint, provider, clock, "delegation-1", ANSWER if known else CLARIFY_LINE)
 
     events, entries = voice_test(endpoint, scenario)
     (timing,) = timings(events)
@@ -457,7 +455,7 @@ def test_a_delayed_failure_line_does_not_answer_the_next_caller_words(voice_endp
         clock.recorded("caller_words", words, endpoint, 0, 1000)
         delegate(endpoint, "delegation-1", 1000)
         release_model(endpoint)
-        wait_for(lambda: WORK_FAILED_LINE in commentary(provider, "delegation-1"))
+        wait_for(lambda: ANSWER_NOTE + WORK_FAILED_LINE in commentary(provider, "delegation-1"))
 
         clock.advance(0.3)
         clock.recorded("caller_words", words, endpoint, 1200, 1300)
@@ -593,7 +591,7 @@ def test_without_recording_the_last_voice_turn_ends_when_the_session_closes(
             clock.advance(0.3)
             delegate(endpoint, "delegation-1", 1300)
             release_model(endpoint)
-            wait_for(lambda: ANSWER in commentary(provider, "delegation-1"))
+            wait_for(lambda: ANSWER_NOTE + ANSWER in commentary(provider, "delegation-1"))
             wait_for(lambda: not endpoint.runtime._sessions[browser.ready["sessionId"]].working)
         if ending == "lost client":
             socket.close()
