@@ -148,7 +148,19 @@ expected outcome. Do not invent a command or waive other checks.
    **Compare.** Run core steps 4–5 on the returned `selected` keys only,
    once per key. Verify coverage includes open gaps, changed obligations,
    transitive consumers, affected tests and likely regressions. If uncertain,
-   redo selection as full before comparing. The selected checks must pass on
+   redo selection as full before comparing. In the code and tests behind these
+   keys, also ask (a bad answer is a gap of the requirement that it breaks):
+   - For every place that waits (request, storage, timer): what if the role, the
+     selection, the page or the stored data changes meanwhile, or a newer request
+     starts? Is the old result still written or shown?
+   - For every acceptance scenario and success criterion: which test fails if it
+     breaks, also on its failure path?
+   - Where two parts of this project exchange data (apps, services, a build and
+     its server): which test runs both real sides? One test of the main flow is
+     enough. A stand-in is fine only for what the project doesn't own, and it
+     behaves like the real one where that matters.
+
+   The selected checks must pass on
    the same inputs; for full coverage, **all applicable tests and linters**
    from the constitution, plan and project checks. A passing `Harness checks`
    or `Project checks` of the pull request for that head is enough proof for

@@ -59,6 +59,10 @@ In this section, `gates.py <subcommand>` means
    before changing behavior. Confirm failure for the specified reason;
    an unrelated error or unexpected pass is not a reproduction. Run the
    same unchanged test after the linked fix and again on the final code.
+   Run a new test that depends on time, focus, a connection or load at least
+   10 times before the commit, also while other tests are running. Repeat only
+   such tests, not the suite. If a run fails, fix the cause: a longer wait or a
+   retry isn't a fix.
 
    Stage the checked files first. For each observation use `gates.py log`
    with **one** message: `reproduction ` or `regression ` followed by one
@@ -71,7 +75,8 @@ In this section, `gates.py <subcommand>` means
    from evidence. Require `gates.py check --through "first task"` before
    ticking the reproducer. Keep both observations in the repair ledger,
    never in a supporting document. A planned red push waives no other check.
-7. **One pushed commit per task.** When a task is finished, tick it `[X]` in
+7. **One pushed commit per task.** Run the quick check and the tests that the
+   task names, not the full suite. When they give the expected result, tick it `[X]` in
    `tasks.md` and commit the task's changes together with that tick, using a
    Conventional Commit message that names the task and ends with
    `Refs #<issue>`, for example `feat(albums): add the upload form (T014)`.
