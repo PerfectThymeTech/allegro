@@ -1,13 +1,13 @@
 ---
 feature: 549-record-simulated-calls
 issue: 549
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 1
 plan: done
 tasks: done
-analyze: in-progress
-analyze_passes: 2
+analyze: passed
+analyze_passes: 3
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -56,3 +56,5 @@ as a person's answer or approval.
 - 2026-12-29 — analyze pass 2: three LOW findings F6 to F8; F6 changes a line of the plan, so the tasks were checked again
 - 2026-12-29 — agent decision Q8 (F6, LOW): after a call without a recording only one sentence shows, that it was not recorded — the spec allows exactly one sentence
 - 2026-12-29 — agent decision Q9 (F7 and F8, LOW): a test that starting one player stops the other, and a quickstart with every test file of the tasks — both were named in the design but not checked
+- 2026-12-29 — analyze pass 3: a fresh pass over all artifacts found nothing
+- 2026-12-29 — analyze passed after 3 passes; waiting for approval
