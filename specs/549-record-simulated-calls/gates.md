@@ -77,3 +77,5 @@ as a person's answer or approval.
 - 2026-12-29 — Scope after T004: compared issue 549, the approved spec, plan and tasks, and the full diff against main. Spec, plan and task wording are as approved, only the ticks changed. No shared asset or infrastructure is part of the diff. Every approved obligation stays, with the independent review deferred as approved.
 - 2026-12-29 — implementation complete
 - 2026-12-29 — paused in converge after pass 0: session time budget. No comparison was made. A full pass needs the finished CI of the pushed head and more than the four minutes that were left before the reserve.
+- 2026-12-29 — CI of the T003 commit failed in one management test of the relay in test_browser_tests.py. T001 made the owner required in the claim of simulated calls, as the approved contract says, and this older test still built a claim without it. The test has the owner now, failed before and passes after. No other test builds such a claim. The other application jobs of that CI run were cancelled, so the next pass needs a finished CI run of the new head.
+- 2026-12-29 — paused in converge after pass 0: session time budget. No comparison was made yet.
