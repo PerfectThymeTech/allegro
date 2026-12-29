@@ -2,11 +2,13 @@
 feature: 374-quality-response-time
 gate: clarify
 round: 1
-status: open
+status: answered
 presentation_id: P374-1
 ---
 
 # Open questions: clarify round 1
+
+Answered on 2026-12-29 by [@marvinbuss](https://github.com/PerfectThymeTech/allegro/pull/532#issuecomment-8172640362): Q1: A, Q2: A.
 
 Two choices change the numbers, and the issue leaves them open. Answer both in one pull request
 comment that starts with `@copilot`, for example `@copilot P374-1 Q1: A, Q2: yes`. `yes` accepts

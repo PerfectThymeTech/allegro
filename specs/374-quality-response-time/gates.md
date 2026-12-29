@@ -1,11 +1,11 @@
 ---
 feature: 374-quality-response-time
 issue: 374
-awaiting: human
-clarify: in-progress
-clarify_rounds: 0
-plan: pending
-tasks: pending
+awaiting: agent
+clarify: passed
+clarify_rounds: 1
+plan: done
+tasks: done
 analyze: pending
 analyze_passes: 0
 accepted_risks: 0
@@ -44,3 +44,7 @@ as a person's answer or approval.
 
 - 2026-12-29 — agent decision (visual): the numbers stay in place, Response time follows the pass rate, and the Overview's small line stands below each value — the issue asks for exactly this
 - 2026-12-29 — clarify round 1: 2 question(s) posted
+- 2026-12-29 — scope compared with issue 374, the answers to P374-1 and the full diff on resume: the issue is unchanged and only feature documents exist
+- 2026-12-29 — clarify round 1: 2 answered, 0 deferred, Q1 A and Q2 A (https://github.com/PerfectThymeTech/allegro/pull/532#issuecomment-8172640362). Decided by Copilot, in the maintainer's local Allegro Project, under the standing instruction (https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685), posted from the account of marvinbuss as principle XI allows since version 8.1.0, and not as a personal decision of his
+- 2026-12-29 — agent decision (texts): a run with calls from before this feature says Not measured, and a live run without calls says No calls. Neither is compared. The spec already asks to say why a value is missing
+- 2026-12-29 — clarify passed after 1 round(s); fresh scan found no remaining questions

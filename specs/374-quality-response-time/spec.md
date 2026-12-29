@@ -37,6 +37,14 @@ Visual decision: the numbers of the result stay where they are and keep their re
 
 Diagram decision: not required
 
+## Clarifications
+
+### Session 2026-12-29
+
+- Q: Which finished runs should the small line join when the page shows your draft? → A: Runs on all published versions and on your own drafts, up to the run that the page shows. For the live version, only runs on published versions. The line reads only the stored numbers. (Q1, covers FR-005 and FR-006; [@marvinbuss](https://github.com/PerfectThymeTech/allegro/pull/532#issuecomment-8172640362))
+- Q: Which voice turns count when the caller and the agent interrupt each other or a call breaks off? → A: Every turn where the agent is heard after the caller has stopped, also if the caller then cuts in. A turn without an answer, or where the agent starts before the caller has stopped, doesn't count. Calls that end as errors don't count at all. The same rule holds for the draft and the live version, and the explanation on the page says it in one sentence. (Q2, covers FR-002, FR-003 and FR-008; [@marvinbuss](https://github.com/PerfectThymeTech/allegro/pull/532#issuecomment-8172640362))
+- Q: What does the page say for a run with calls that was finished before this feature, and for a live run without calls? → A: "Not measured" and "No calls", without a comparison. (Covers FR-001 and FR-007; agent decision)
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - Notice a slower draft (Priority: P1)
@@ -53,7 +61,7 @@ An editor sees before publishing that the draft answers more slowly than the liv
 2. **Given** a draft that answers more slowly, **When** the page shows both values, **Then** words say by how much and that this is worse. For a higher pass rate, they say that it is better.
 3. **Given** two values that look the same on the page, **When** it compares them, **Then** it says "No change".
 4. **Given** a finished run with calls but fewer than 20 voice turns, **When** the page shows it, **Then** it says "Too few voice turns" instead of a value, and compares nothing.
-5. **Given** the pointer or the focus on **Response time**, **When** the explanation appears, **Then** it says that the time runs from the end of the caller's turn until the agent is heard, and that 95 % of the voice turns are faster.
+5. **Given** the pointer or the focus on **Response time**, **When** the explanation appears, **Then** it says that the time runs from the end of the caller's turn until the agent is heard, that 95 % of the voice turns are faster, and which voice turns count.
 
 ---
 
@@ -87,14 +95,14 @@ An editor sees over the last runs whether results get better or worse.
 
 ### Functional Requirements
 
-- **FR-001 Response time**: For a finished run with calls, the page shows **Response time**: the time from the end of the caller's turn until the agent is heard, which 95 % of the run's voice turns stay below. Next to it is that of the latest finished run of the live version.
-- **FR-002 Voice turns that count**: A voice turn has a caller's turn and the agent's answer to it. The greeting isn't one. [NEEDS CLARIFICATION: interrupted answers, answers that start early, and calls that end as errors (Q2)]
+- **FR-001 Response time**: For a finished run with calls, the page shows **Response time**: the time from the end of the caller's turn until the agent is heard, which 95 % of the run's voice turns stay below. Next to it is that of the latest finished run of the live version, or "No calls" if that run has none. A run with calls but without stored numbers says "Not measured".
+- **FR-002 Voice turns that count**: A voice turn has a caller's turn and the agent's answer to it. The greeting isn't one. It counts if the agent is heard after the caller has stopped, also if the caller then cuts in. It doesn't count without an answer, or if the agent starts before the caller has stopped. Calls that end as errors don't count at all. The rule is the same for the draft and the live version.
 - **FR-003 Too few turns**: With fewer than 20 voice turns that count, the page says "Too few voice turns" instead of a value. This holds for both sides.
 - **FR-004 Difference**: If both sides have a value, words say how much higher or lower the draft's pass rate and response time are and whether that is better or worse. The color is never the only sign. If both look the same on the page, it says "No change".
-- **FR-005 Lines**: The pass rate and the response time each have a small line of the last eight finished runs of the Quality page that have the number, oldest first. It needs at least two. [NEEDS CLARIFICATION: which versions these runs tested (Q1)]
+- **FR-005 Lines**: The pass rate and the response time each have a small line of the last eight finished runs of the Quality page that have the number, oldest first. It needs at least two. For a draft these are runs on all published versions and on the person's own drafts, up to the run that the page shows. For the live version they are only runs on published versions.
 - **FR-006 Who sees what**: The lines contain only runs that the person may read. A run on somebody else's draft never shows, not even as a gap or in a count.
 - **FR-007 Calculated once**: The numbers are calculated once when a run has finished and all its results exist, and are stored with it. The page doesn't read the conversations of older runs for the lines. Runs without the numbers are left out and not calculated later.
-- **FR-008 Explanation**: Pointer and focus on **Response time** explain how it is calculated.
+- **FR-008 Explanation**: Pointer and focus on **Response time** explain how it is calculated, and say in one sentence which voice turns count.
 - **FR-009 Accessibility**: The new parts work with the keyboard, in both themes and at 320 px. A screen reader reads the value, the difference and each line as text.
 - **FR-010 Logs**: Logs hold only numbers about this, no words of a call.
 - **FR-011 Availability**: All of this exists only in v2 and only with the evaluation setting.
