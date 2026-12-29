@@ -7,7 +7,7 @@ clarify_rounds: 1
 plan: done
 tasks: done
 analyze: in-progress
-analyze_passes: 1
+analyze_passes: 2
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -53,3 +53,6 @@ as a person's answer or approval.
 - 2026-12-29 — analyze pass 1: five findings F1 to F5, none above MEDIUM
 - 2026-12-29 — agent decision Q6 (F1 and F4, MEDIUM): each task names the page text, documents and runbooks that it makes wrong — a text that says never recorded must not outlive the change
 - 2026-12-29 — agent decision Q7 (F2, MEDIUM; F3 and F5, LOW): tasks also check the shared parts of Quality, two edge cases, and lint and documents before each push — a push must not break a page that shares the dialog
+- 2026-12-29 — analyze pass 2: three LOW findings F6 to F8; F6 changes a line of the plan, so the tasks were checked again
+- 2026-12-29 — agent decision Q8 (F6, LOW): after a call without a recording only one sentence shows, that it was not recorded — the spec allows exactly one sentence
+- 2026-12-29 — agent decision Q9 (F7 and F8, LOW): a test that starting one player stops the other, and a quickstart with every test file of the tasks — both were named in the design but not checked

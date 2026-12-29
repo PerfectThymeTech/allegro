@@ -154,7 +154,7 @@ This saves a stored state that could disagree with the storage.
 
 Flow: Simulated callers → voice caller → **Record the calls** → **Start call** → the call ends → player above the transcript → **Delete recordings**. Quality → **Run all** → the question with **Record the calls** → start → **Open conversation** in **Failed conversations** or **Recorded calls** → player → transcript → scores. Below **Recorded calls**: **Delete recordings** → question → result in one sentence.
 
-Layout: The choice is a checkbox with "The recordings are deleted after 30 days." directly before the start button, in the panel of a call and in the question on Quality. The player is one block between the outcome and the transcript. **Recorded calls** is a card below **Failed conversations** in the same form. "Only the transcript is kept." shows only for a call without the choice.
+Layout: The choice is a checkbox with "The recordings are deleted after 30 days." directly before the start button, in the panel of a call and in the question on Quality. The player is one block between the outcome and the transcript. **Recorded calls** is a card below **Failed conversations** in the same form. "Only the transcript is kept." shows only before and during a call without the choice. Once the call has ended, "This call wasn't recorded." takes its place, so there is always one sentence.
 
 Reading order: Outcome, then the player or its sentence, then the transcript, then the scores. On Quality the failed conversations come first, then all recorded calls, then **Delete recordings**.
 

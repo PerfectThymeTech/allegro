@@ -14,9 +14,10 @@ uv run --locked pytest tests/unit/test_evaluation_models.py tests/unit/test_call
   tests/unit/test_quality_state.py tests/contract/test_permit_vector.py \
   tests/contract/test_status_api.py tests/contract/test_recordings.py \
   tests/integration/test_caller_tries.py tests/integration/test_voice_calls.py \
+  tests/integration/test_caller_runs.py tests/integration/test_live_composition.py \
   tests/integration/test_quality_runs.py tests/integration/test_evaluation_runs.py \
   tests/integration/test_recording_erasure.py tests/browser/test_callers.py \
-  tests/browser/test_quality.py tests/browser/test_lab_recordings.py
+  tests/browser/test_quality.py tests/browser/test_judges.py tests/browser/test_lab_recordings.py
 cd ../..
 uv run --project code/tools --locked python code/tools/scripts/ci.py check
 ```
