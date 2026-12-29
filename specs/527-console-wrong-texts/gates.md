@@ -1,7 +1,7 @@
 ---
 feature: 527-console-wrong-texts
 issue: 527
-awaiting: agent
+awaiting: human
 clarify: in-progress
 clarify_rounds: 0
 plan: pending
@@ -43,3 +43,4 @@ as a person's answer or approval.
 ## History
 
 - 2026-12-29 — agent decision (visual): transcripts look like Test Lab and advisory failures are rows below the others, marked advisory — issue 527 names both and no new element is needed
+- 2026-12-29 — clarify round 1: 3 question(s) posted (P527-1)
