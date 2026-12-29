@@ -37,7 +37,7 @@ is `uv run --project code/tools --locked python code/tools/scripts/ci.py check`.
 
 **Independent test**: Let the voice model say something after the request.
 
-- [ ] T004 [US3] Count the voice model's own words as the first remark in `code/backend/src/caller_runtime/services/wait_feedback.py`, step 6 of the plan (FR-009)
+- [X] T004 [US3] Count the voice model's own words as the first remark in `code/backend/src/caller_runtime/services/wait_feedback.py`, step 6 of the plan (FR-009)
   Tests first, in `unit/test_wait_feedback.py`: words after the request, no words, and words after the first remark, which don't move the next one. In `integration/test_answer_delivery.py`: words just before the request, and old words from before the caller spoke. Update the table and "Progress counts" under "Waits" in `docs/conversation-endpoints.md`, and look at the numbers for the first remark in `docs/runbooks/monitoring.md`.
   Check: `<pytest> tests/unit tests/integration` and `<check>` pass.
 

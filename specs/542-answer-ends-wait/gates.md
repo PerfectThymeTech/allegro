@@ -11,7 +11,7 @@ analyze_passes: 2
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: in-progress
+implement: done
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -72,3 +72,6 @@ as a person's answer or approval.
 - 2026-12-29 — T004 checks: three new cases failed before the change. All unit and integration tests pass, and the time-dependent tests passed 10 of 10 times beside other tests.
 - 2026-12-29 — T004 stays open for one step: the quick check stopped at the Terraform hook because the ledger was edited while it ran. Lint, format, types and the Terraform tests themselves passed, but the later steps of the check did not run. Run the check again without other edits, then tick T004.
 - 2026-12-29 — paused after T003, with the code, tests and documentation of T004 pushed: session time budget
+- 2026-12-29 — resumed: the quick check of T004, then convergence. Scope comparison: the issue with its second case, the approved spec, plan and tasks and the full diff agree. No requirement or impact is new, and the approval stands.
+- 2026-12-29 — T004 checked: ci.py check passed on the pushed T004 code, all steps including the Terraform checks and the secret scan, 1675 tests passed and 12 skipped
+- 2026-12-29 — implementation complete: T001 to T004 done, converge pass follows
