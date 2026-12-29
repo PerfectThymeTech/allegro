@@ -4,8 +4,8 @@ issue: 525
 awaiting: agent
 clarify: passed
 clarify_rounds: 1
-plan: pending
-tasks: pending
+plan: done
+tasks: done
 analyze: pending
 analyze_passes: 0
 accepted_risks: 0
@@ -48,3 +48,5 @@ as a person's answer or approval.
 - 2026-12-29 — scope changed with the answers: the repeated updates move to a follow-up issue, so this is no longer a repair of FR-026 of spec 004; the obligations of a high-risk change stay
 - 2026-12-29 — agent decision Q4 (clarify): a setting whose new value is known only after the deployment counts as changed — otherwise the list could hide why an object is updated
 - 2026-12-29 — clarify passed after 1 round(s); fresh scan found no remaining questions
+- 2026-12-29 — plan created or updated
+- 2026-12-29 — tasks created or updated
