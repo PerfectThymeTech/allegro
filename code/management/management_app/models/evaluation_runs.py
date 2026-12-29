@@ -376,7 +376,7 @@ class Message(Stored):
             return self
         times = [at for part in self.stretches for at in (part.started_at, part.stopped_at)]
         words = [*(part.words for part in self.stretches), len(self.text.split())]
-        if (times[0], times[-1]) != (self.started_at, self.stopped_at):
+        if (times[0], times[-1], words[0]) != (self.started_at, self.stopped_at, 0):
             raise ValueError("invalid_stretches")
         if any(later <= earlier for earlier, later in pairwise(times)) or words != sorted(words):
             raise ValueError("invalid_stretches")

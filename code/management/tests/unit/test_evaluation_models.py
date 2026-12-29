@@ -151,6 +151,7 @@ def test_a_part_of_a_call_keeps_its_stretches_and_an_older_one_its_form():
         [(1, 4, 0)],
         [(0, 2, 0), (1, 4, 1)],
         [(0, 1, 1), (2, 4, 0)],
+        [(0, 1, 1), (2, 4, 2)],
         [(0, 1, 0), (2, 4, 3)],
     ):
         with pytest.raises(ValidationError):
