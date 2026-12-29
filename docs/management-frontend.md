@@ -637,6 +637,9 @@ module](architecture.md#evaluation-module) runs, scores and decides.
 - A run on a draft uses a frozen copy. Later changes don't affect the run but make its result **out of
   date**, until the draft has the same content again. A new or discarded draft starts as **Not run**, and
   so does a run that was cancelled or stopped.
+- A result gets out of date only when the content of the draft changes. After you add a simulated caller, a
+  judge or a test case, or after a new version of the app, the last result still counts and doesn't say that
+  something is missing. Run everything again before you rely on it.
 - The banner says that the version **passes the gate** or **fails the gate**, with the pass rate, the
   number of judges below their threshold and the time. Only judges that can block a release count.
   Without such a judge there is no verdict. Errors never count as passed.

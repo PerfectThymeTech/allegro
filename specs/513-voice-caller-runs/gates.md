@@ -11,7 +11,7 @@ analyze_passes: 4
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: in-progress
+implement: done
 converge: in-progress
 converge_passes: 1
 converge_gap_passes: 0
@@ -100,3 +100,4 @@ as a person's answer or approval.
 - 2026-12-29 — correction for T001, T003 and converge pass 1: they count the test that a call on a draft names the copy in both permits as done. No such test existed. The independent code review found this, and T005 adds it
 - 2026-12-29 — T004 done (FR-002): the question before the start names every voice caller without a judge that can block a release and score a call. A stored caller always lists a judge, so a caller without judges is one whose judges are all archived. First the extended table, the sentence and the numbers failed, then the four named files passed: 168 passed, with the browser tests. ci.py check passes
 - 2026-12-29 — T005 done (FR-001): both permits of a call in a run on a draft carry the ID and the fingerprint of the frozen copy, after the draft and the live version have changed. The test passed at once, so only the proof was missing. With two deliberate mistakes in the code, a call without the copy and one with another fingerprint, it fails. tests/integration/test_quality_runs.py passes
+- 2026-12-29 — T006 done (FR-012): the Quality documentation says when a result gets out of date and when to run everything again, and Roll back says to cancel a run with calls or let it end first. ci.py check passes
