@@ -10,12 +10,14 @@ from openai import APIStatusError, APITimeoutError
 
 from caller_runtime.adapters.foundry_text import bounded_client, quiet_model_diagnostics
 from caller_runtime.domain.judging import JudgeRefused
-from caller_runtime.domain.listening import SAMPLES_A_SECOND
+from caller_runtime.domain.listening import ANNOUNCEMENT, SAMPLES_A_SECOND
 from caller_runtime.domain.ports import CredentialPort
 
 # A long call takes the model longer than a text. The ingress ends a request after 240 seconds.
 ANSWER_SECONDS = 120.0
 MAX_OUTPUT_TOKENS = 512
+# No access, no such deployment, or too much sound: asking again can't help.
+REFUSED_FOR_GOOD = frozenset({401, 403, 404, 413})
 
 
 def as_wav(sound: memoryview) -> str:
@@ -61,10 +63,11 @@ class FoundryListener:
                             {
                                 "role": "user",
                                 "content": [
+                                    {"type": "text", "text": ANNOUNCEMENT},
                                     {
                                         "type": "input_audio",
                                         "input_audio": {"data": encoded, "format": "wav"},
-                                    }
+                                    },
                                 ],
                             },
                         ],
@@ -82,6 +85,8 @@ class FoundryListener:
             # The provider's content filter refuses with 400; asking again wouldn't help.
             if error.status_code == 400:
                 raise JudgeRefused("unusable_answer") from None
+            if error.status_code in REFUSED_FOR_GOOD:
+                raise JudgeRefused("refused") from None
             raise JudgeRefused("upstream_unavailable") from None
         except Exception:
             raise JudgeRefused("upstream_unavailable") from None

@@ -36,6 +36,7 @@ STATUS: Final[dict[RefusalCode, int]] = {
     "trace_shortened": 409,
     "too_long": 413,
     "unusable_answer": 502,
+    "refused": 502,
     "capacity_unavailable": 503,
     "upstream_unavailable": 503,
 }

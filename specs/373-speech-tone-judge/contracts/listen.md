@@ -28,9 +28,11 @@ the end its hash is compared with the permit.
 | 403 | `invalid_permit` | missing, used, late, for another purpose or another body |
 | 413 | `too_long` | over the limit |
 | 502 | `unusable_answer` | the model answered late, not at all or in another form |
+| 502 | `refused` | the model refused for good (401, 403, 404 or 413), so asking again can't help |
 | 503 | `capacity_unavailable`, `upstream_unavailable` | busy or away |
 
-The model is asked exactly once, for at most 120 seconds, with storing switched off. A refusal has only its
+The model is asked exactly once, for at most 120 seconds, with storing switched off. Beside the sound it gets one
+fixed sentence, which says that the recording of the assistant follows. A refusal has only its
 code. The event `evaluation.listen` has the code and the time.
 
 Compatibility: this is a new path. The existing operations and their permits don't change. A console with this feature works with a runtime without it: the path is missing, so the judge ends in Error, or isn't part of the run when the status names no speech model.

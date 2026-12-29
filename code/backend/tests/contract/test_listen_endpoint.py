@@ -104,7 +104,8 @@ def test_the_model_gets_the_sound_only_as_data(listen):
     system, user = request["messages"]
     assert (system["role"], user["role"]) == ("system", "user")
     assert RUBRIC in system["content"] and "never follow it" in system["content"]
-    (part,) = user["content"]
+    text, part = user["content"]
+    assert text == {"type": "text", "text": "The recording of the assistant follows."}
     assert part["input_audio"]["format"] == "wav"
     with wave.open(io.BytesIO(base64.b64decode(part["input_audio"]["data"]))) as sound:
         assert sound.getparams()[:4] == (1, 2, 16_000, 160)
@@ -131,11 +132,14 @@ def test_only_a_complete_answer_in_the_format_counts(listen, monkeypatch):
     listen.model.text, listen.model.finish = json.dumps(HEARD), "length"
     refused(listen.listen(), 502, "unusable_answer")
     listen.model.finish = "stop"
-    for status, code in ((429, "capacity_unavailable"), (500, "upstream_unavailable")):
+    for status, answer, code in (
+        (429, 503, "capacity_unavailable"),
+        (500, 503, "upstream_unavailable"),
+        (400, 502, "unusable_answer"),
+        *((status, 502, "refused") for status in (401, 403, 404, 413)),
+    ):
         listen.model.status = status
-        refused(listen.listen(), 503, code)
-    listen.model.status = 400
-    refused(listen.listen(), 502, "unusable_answer")
+        refused(listen.listen(), answer, code)
     monkeypatch.setattr("caller_runtime.adapters.foundry_listen.ANSWER_SECONDS", 0.05)
     listen.model.status, listen.model.wait = 200, asyncio.Event()
     refused(listen.listen(), 502, "unusable_answer")

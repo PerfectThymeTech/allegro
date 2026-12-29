@@ -470,6 +470,9 @@ flowchart TD
 - An unusable or late answer is asked for once more, then the result is **Error**. While the runtime is
   busy or can't be reached, judging asks again until the 10 minutes are over. A request that is under
   way at that moment may still finish.
+- If the speech model refuses for good, for example because the runtime has no access, the result is
+  **Error** at once.
+- A part of the call in which the agent is silent is kept as exact silence.
 - Without a speech model, new runs leave the judge out. Text conversations are **Not applicable**.
 - The score never counts for the release gate.
 - The [endpoint](conversation-endpoints.md#judge-how-the-agent-sounds) describes the request, and

@@ -32,6 +32,7 @@ RefusalCode = Literal[
     "trace_gone",
     "trace_shortened",
     "unusable_answer",
+    "refused",
     "capacity_unavailable",
     "upstream_unavailable",
 ]

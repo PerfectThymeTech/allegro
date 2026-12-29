@@ -709,8 +709,8 @@ can't validate and the conversation goes on.
 
 A runtime with `CALLER_AUDIO_DEPLOYMENT` adds `"audio": {"deployment": "<name>"}` to `GET /v1/status`. Without the
 setting the entry is missing and the answer is the same as before; an empty or invalid value stops the start with
-`settings_invalid`. The entry says that the model is configured, not that it answers: nothing calls it yet. See
-[the speech model](runbooks/platform.md#speech-model).
+`settings_invalid`. The entry says that the model is configured, not that it answers. The
+[judge for speech and tone](#judge-how-the-agent-sounds) calls it. See [the speech model](runbooks/platform.md#speech-model).
 
 ## Conversation record reads
 
@@ -1124,8 +1124,8 @@ app calls it for the judge *Speech and tone*. The path exists only where a
 - **Request**: `application/octet-stream` with one line of JSON (`rubric`, at most 8 KiB, and `turns`, the
   number of the last turn), a line feed, and the agent's sound: 16-bit little-endian, one channel,
   16,000 samples a second, at most 10 minutes (19.2 MB).
-- **Data, not orders.** The model gets the instructions as the system message, and the sound alone as
-  the user message. The fixed instructions call it data. The model has no tools, and the request isn't
+- **Data, not orders.** The model gets the instructions as the system message. The user message has only
+  one fixed sentence, which says that the recording follows, and the sound. The fixed instructions call it data. The model has no tools, and the request isn't
   stored there.
 - **One at a time.** A model is asked once, for at most 120 seconds, and only while one of the five
   conversation slots is free.
@@ -1139,6 +1139,7 @@ app calls it for the judge *Speech and tone*. The path exists only where a
 | 403 | `invalid_permit` | The permit is missing, expired, used or for something else |
 | 413 | `too_long` | Over 10 minutes, or over the limit for the whole request |
 | 502 | `unusable_answer` | The model's answer isn't in the format, or it took over 120 seconds |
+| 502 | `refused` | The model refuses for good: no access, no such deployment, or too much sound. Asking again can't help |
 | 503 | `capacity_unavailable` | Another call is judged, no slot is free, or the model is busy |
 | 503 | `upstream_unavailable` | The session store or the model can't be reached |
 
