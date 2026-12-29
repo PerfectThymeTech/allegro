@@ -319,6 +319,39 @@ def test_a_cancel_during_the_save_waits_and_changes_nothing():
     play(scenario)
 
 
+def test_only_the_worker_that_claims_a_waiting_job_calls_the_model(monkeypatch):
+    async def scenario():
+        speaking = Speaking()
+        await speaking.begin(1)
+        other = speaking.instance()
+        read = speaking.store.job
+        both_read = asyncio.Event()
+        reads = 0
+
+        async def read_waiting(number):
+            nonlocal reads
+            found = await read(number)
+            reads += 1
+            if reads == 2:
+                both_read.set()
+            await both_read.wait()
+            return found
+
+        monkeypatch.setattr(speaking.store, "job", read_waiting)
+        workers = (speaking.speech, other)
+        outcomes = await asyncio.gather(*(worker.work() for worker in workers))
+
+        assert outcomes.count(True) == 1
+        assert len(speaking.asked) == len(speaking.job["clips"]) == 1
+        assert not await workers[outcomes.index(False)].work()
+        assert len(speaking.versions()) == 1
+        assert await workers[outcomes.index(True)].work()
+        assert speaking.job["state"] == "finished"
+        assert len(speaking.versions()) == 2
+
+    play(scenario)
+
+
 @pytest.mark.parametrize("new_instance", ["ends_the_job", "cancels_it", "works_on_it"])
 def test_a_save_of_the_old_instance_keeps_its_clips_and_adds_the_cases_once(new_instance):
     async def scenario():

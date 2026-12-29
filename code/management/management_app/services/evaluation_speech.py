@@ -233,7 +233,7 @@ class _Failed(Exception):
 
 
 class _Ended(Exception):
-    """The job ended while its case was spoken, usually by a cancel."""
+    """The job is no longer waiting to be claimed or active for this case."""
 
 
 class EvaluationSpeech:
@@ -351,18 +351,21 @@ class EvaluationSpeech:
     async def _step(self, job: SpeechJob) -> bool:
         moment = self._runs.clock()
         if job.state == "waiting":
+
+            def claim(current: SpeechJob) -> SpeechJob:
+                if current.state != "waiting":
+                    raise _Ended
+                return current.changed(state="active", active_at=moment)
+
+            try:
+                async with self._runs.changes:
+                    job = await self._runs.store.change_job(job.number, claim)
+                    self._own = job.number
+            except _Ended:
+                return False
             self._waits()
-            async with self._runs.changes:
-                job = await self._runs.store.change_job(
-                    job.number,
-                    lambda job: (
-                        job.changed(state="active", active_at=moment)
-                        if job.state == "waiting"
-                        else job
-                    ),
-                )
-            if job.active_at == moment:
-                self._own = job.number
+        elif job.state != "active" or job.number != self._own:
+            return False
         try:
             if job.active_at is not None and moment - job.active_at >= JOB_TIME:
                 raise _Failed("time_limit")

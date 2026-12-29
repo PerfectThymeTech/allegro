@@ -168,6 +168,7 @@ A job for [generated speech](../architecture.md#evaluation-module) deletes its o
 version. If that fails, it tries again, and the hourly clean-up finds what is left. The clips of a job that was
 active at a restart always wait for this clean-up, because during a deployment the old console can still save the
 version. So a job can have ended as `interrupted` although the newest version has its cases.
+Only the worker that moves a job from waiting to active sends model requests and saves the new version.
 
 | Limit | Value |
 | --- | --- |
