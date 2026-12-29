@@ -38,9 +38,12 @@ prevention or publication prerequisites, including #196, are met. Do not reuse t
 3. From the approved environment verify private Blob resolution and TLS, deny public and key
    access and inspect effective grants including inheritance. On synthetic objects confirm
    runtime create/append but not read/list/delete, management read/list/delete but not write,
-   and neither identity can mint delegation keys. Wait for role propagation. Require the
-   deployed settings, `recording-storage`, image and revision checks, a successful sweep and
-   action-group delivery. A mock plan proves none of these.
+   and neither identity can mint delegation keys. The runtime has only `add/action`: as the
+   runtime, create an append blob with `If-None-Match: *`, append to it twice, and confirm that
+   creating it again without that condition is refused. If creating or appending is refused, stop
+   and restore `write` for the runtime in `recordings.tf` before enabling capture. Wait for role
+   propagation. Require the deployed settings, `recording-storage`, image and revision checks, a
+   successful sweep and action-group delivery. A mock plan proves none of these.
 4. Only after approval, enable `int` availability. Check opt-out, a single explicit opt-in,
    owner playback and peaks, foreign denial, deletion and the audit trail. Qualify SC-003 and
    SC-004 after deployment. Stop on drift, unauthorized access, missing audit, call regression

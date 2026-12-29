@@ -73,3 +73,5 @@ as a person's answer or approval.
 - 2026-12-29 — T002 first failure: no Delete button in the recording part
 - 2026-12-29 — T002 done: cancel, 503, 204, 404, another tester, an expired session and a reload pass in both themes; 265 tests in the four named files pass, test_recordings.py unedited; ci.py check passes after wrapping one long line
 - 2026-12-29 — scope before T003 unchanged: only the runtime right, its Terraform test and its two documents remain
+- 2026-12-29 — T003 first failure: with the test changed first, one Terraform assertion failed because the runtime role still had write; 27 others passed
+- 2026-12-29 — T003 done: the runtime role has only add/action; verify_terraform check passes with 199 native tests; not tried on real storage, the runbook checks it before capture is enabled

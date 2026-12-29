@@ -5,7 +5,7 @@ locals {
   recording_roles = local.recordings == null ? {} : {
     runtime = {
       principal = data.azurerm_user_assigned_identity.runtime.principal_id
-      actions   = ["write", "add/action"]
+      actions   = ["add/action"]
     }
     management = {
       principal = module.management_identity.principal_id

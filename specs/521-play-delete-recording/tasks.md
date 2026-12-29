@@ -31,7 +31,7 @@ fail, and is pushed as one commit. Record observed results in the ledger, not he
 
 **Goal**: The runtime can create and extend a recording but not replace one.
 
-- [ ] T003 Keep only `add/action` for the runtime in `code/infra/terraform/app_environment/recordings.tf` (step 1 of the plan; FR-012, FR-016)
+- [X] T003 Keep only `add/action` for the runtime in `code/infra/terraform/app_environment/recordings.tf` (step 1 of the plan; FR-012, FR-016)
   Test first: change the expected rights and the message in `code/infra/terraform/app_environment/tests/composition.tftest.hcl`; expected failure: the role still has `write`. Name the right in `docs/security.md`, and add the check of creating, appending and a refused replacement to step 3 of "Before enabling capture" in `docs/runbooks/recordings.md`.
   Check: `uv run --project code/tools --locked python code/tools/scripts/verify_terraform.py check` passes (job `terraform` in CI).
 

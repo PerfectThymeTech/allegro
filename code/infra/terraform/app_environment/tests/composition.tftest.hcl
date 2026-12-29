@@ -232,11 +232,11 @@ run "private_recordings_survive_disabled_capture" {
     condition = (
       length(azurerm_role_assignment.recordings) == 2 &&
       alltrue([for grant in azurerm_role_assignment.recordings : endswith(grant.scope, "/storageAccounts/callerintrecordings/blobServices/default/containers/recordings")]) &&
-      toset(one(azurerm_role_definition.recordings["runtime"].permissions).data_actions) == toset(["Microsoft.Storage/storageAccounts/blobServices/containers/blobs/write", "Microsoft.Storage/storageAccounts/blobServices/containers/blobs/add/action"]) &&
+      toset(one(azurerm_role_definition.recordings["runtime"].permissions).data_actions) == toset(["Microsoft.Storage/storageAccounts/blobServices/containers/blobs/add/action"]) &&
       toset(one(azurerm_role_definition.recordings["management"].permissions).data_actions) == toset(["Microsoft.Storage/storageAccounts/blobServices/containers/blobs/read", "Microsoft.Storage/storageAccounts/blobServices/containers/blobs/delete"]) &&
       alltrue([for role in azurerm_role_definition.recordings : length(one(role.permissions).actions) == 0])
     )
-    error_message = "Grant only write/add to runtime and read/delete to management on the private container."
+    error_message = "Grant only add, never write, to runtime and read/delete to management on the private container."
   }
 
   assert {
