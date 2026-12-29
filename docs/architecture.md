@@ -56,8 +56,8 @@ flowchart LR
 ## Evaluation Module
 
 The management app contains one module that stores callers, datasets and judges for testing
-agents, runs the text cases of datasets from a queue, lets judges score the finished conversations
-and lets simulated callers write to the live version or speak with it. It has no public API or service of its own. The Datasets, [Judges](management-frontend.md#judges) and
+agents, runs the text cases of datasets from a queue, lets judges score the finished conversations,
+makes spoken cases from text ones and lets simulated callers write to the live version or speak with it. It has no public API or service of its own. The Datasets, [Judges](management-frontend.md#judges) and
 [Simulated callers](management-frontend.md#simulated-callers) pages call it directly, and later
 pages will too.
 
@@ -81,6 +81,13 @@ flowchart LR
     Q -->|runs, items, answers| D[(evaluation-records)]
     Q -->|start and end, no content| A
     T -->|text turns with a signed permit| B[Public text endpoint]
+    P -.-> G[Speech jobs<br/>roles, limits, cancel]
+    G -->|one job at a time| Q
+    T -->|next case, when no run waits| G
+    G -->|text of a case with a signed permit| M[Speech operation of the runtime]
+    M --> V[Speech model]
+    G -->|new clips, or delete them all| K
+    G -->|all new cases in one version| S
 ```
 
 - Editors save and archive. Editors and testers read. Every other user is refused.
@@ -125,6 +132,25 @@ flowchart LR
 - Runs keep the starter's name and ID, and the assistant's answers. They
   [expire after 30 days](runbooks/evaluation.md#what-expires). Logs and audit records hold no
   conversation content.
+
+**Generated speech**
+
+- An editor starts a job that makes a spoken case from each text case of a dataset. It is possible only
+  where the runtime reports the speech model. One job per dataset can wait or run.
+- The background task of the runs works the jobs off, one after the other and one case at a time. Runs,
+  with their calls, go before the next case.
+- The text and the accent of a case leave the console only to the
+  [speech operation](conversation-endpoints.md#speak-a-test-case) of the runtime. A job stores the choices
+  and the clips, never the text.
+- All new cases enter the dataset through the normal save, in one new version. If somebody else saved
+  meanwhile, they are added to that newer version.
+- A job that fails, is cancelled or was active at a restart makes no version. If some of its clips are missing,
+  the others are deleted at once.
+- If all of its clips exist, they stay for the hourly clean-up, which deletes them unless a version uses them. The
+  answer of a save can get lost, and during a deployment the other instance can still save the version.
+- A saved version always wins. The instance that saved it sets the job to finished, also if another one has
+  cancelled or ended it meanwhile. The audit then has both ends.
+- The [limits and reasons](runbooks/evaluation.md#generated-speech) are in the runbook.
 
 **Judging**
 

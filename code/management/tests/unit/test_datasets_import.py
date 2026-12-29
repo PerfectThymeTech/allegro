@@ -86,6 +86,7 @@ def test_each_bad_line_is_named_and_the_others_stay_ready(checked, end):
             line(name="", channel="fax"),
             line(name="Last"),
             line(name="Spoken", channel="voice", clip={"id": MARK}),
+            line(name="Variant", variant=True),
             end=end,
         )
     )
@@ -99,6 +100,7 @@ def test_each_bad_line_is_named_and_the_others_stay_ready(checked, end):
         9: {"expectedOutcome": "secret"},
         10: {"name": "too_short", "channel": "not_allowed"},
         12: {"": "unknown"},
+        13: {"": "unknown"},
     }
     assert [case["name"] for case in result.content["cases"][-2:]] == ["First", "Last"]
     assert MARK not in repr(result)

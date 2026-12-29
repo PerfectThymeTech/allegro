@@ -101,7 +101,8 @@ The runtime gets nothing. Use made-up data only.
 | --- | --- | --- |
 | `evaluation-control` | Datasets, judges, simulated callers | No expiry |
 | `evaluation-records` | Runs, tries, their conversations and results | 30 days after the last change |
-| `evaluation-records` | The counter that numbers the runs | No expiry, by its own `ttl` of `-1` |
+| `evaluation-records` | Jobs for generated speech | 30 days after the last change |
+| `evaluation-records` | The counter that numbers the runs and jobs | No expiry, by its own `ttl` of `-1` |
 | `evaluation-audit` | Who changed what, without content | 30 days |
 | `evaluation` (Blob) | Audio clips | Until [no dataset uses them](#audio-clips) |
 
@@ -168,6 +169,50 @@ Each pass logs `evaluation.clip_cleanup` with `success` or `failure`. If the lis
 nothing is deleted and the next pass tries again. A clip can be saved with a case only in its first
 20 hours, so the clean-up never deletes a clip that is just being saved. Look into it when two passes
 in a row fail: unused clips then stay longer than 24 hours.
+
+### Generated speech
+
+A job for [generated speech](../architecture.md#evaluation-module) that ends before all its clips are made deletes
+them at once. If that fails, it tries again, and the hourly clean-up finds what is left. After a cancel or an error
+at the very end, when all clips exist, they go with this clean-up within 24 hours, unless a version uses them. During
+a deployment the other console can still save such a job. It then ends as finished, although the audit also has a
+cancel or a failure. Only the console that moved a job to active works on it. If that console is gone, another one
+ends the job at the time limit.
+
+| Limit | Value |
+| --- | --- |
+| Cases of the dataset after the job | 200 |
+| Speech of one case | 10 minutes |
+| Tries for a case with other words | 2 |
+| Runtime unreachable | 10 minutes, then the job fails |
+| Jobs waiting or running | 6 in all, 1 for each dataset |
+| Whole job, from its first case | 18 hours |
+
+Without the speech model no job can start, but a job from before still ends. An active one ends as `interrupted` when
+the console restarts. A waiting one, or an active one without a restart, ends as `unavailable` after 10 minutes of
+tries. Its clips go as after any other end. A console without an open job asks the storage for one only once, at its
+start.
+
+The console logs `evaluation.speech` with the end of a job, and `evaluation.speech_words` each time the model said
+other words than the text. `difference` says how: `more_words`, `fewer_words`, `number` (another number, or
+digits for a number that the text has in words) or `other_words`. Many entries with `number` mean that the
+comparison is too strict. In the place of digits, any number in English or German words passes, "thirteen" for "12"
+too, so editors have to listen to cases with numbers. Other words there, also numbers in other languages, count as
+`more_words` or `other_words`.
+
+| Reason | Meaning |
+| --- | --- |
+| `unusable_answer` | The model twice said other words, refused the text or sent no usable sound |
+| `refused` | The runtime refused the request, or the save refused the new version |
+| `unavailable` | The runtime was unreachable for too long |
+| `too_long`, `too_large` | A clip or the dataset would be over its limit |
+| `archived`, `conflict` | Somebody archived the dataset, or saved it at each of five tries |
+| `time_limit`, `interrupted` | The job took too long, or the console restarted |
+
+A case that a job made from a spoken one has the mark `variant` in its stored version, so no job makes variants
+of it. A console image from before this mark can't open such a version and says that the dataset can't be read;
+other datasets and versions work as before. So don't go back to an older image once variants are saved. If you
+must, first save each such dataset without its variants. Its clean-up keeps the clips in any case.
 
 ### Remove a clip that must go
 

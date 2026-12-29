@@ -54,6 +54,54 @@ async def _body(request: Request) -> bytes:
     return bytes(body)
 
 
+async def permitted_body(
+    request: Request,
+    workload_identity: WorkloadIdentity,
+    verifier: JudgePermitVerifier,
+    header: str,
+) -> tuple[JudgePermit, bytes]:
+    """The protection of every path: sign-in, a permit for exactly this body, the limits."""
+    if request.url.scheme != "https":
+        raise JudgeRefused("unauthorized")
+    try:
+        principal = await workload_identity.require_runtime(request)
+    except Exception:
+        raise JudgeRefused("unauthorized") from None
+    if not isinstance(principal, str) or not principal.strip() or len(principal) > 128:
+        raise JudgeRefused("unauthorized")
+    raw = request.headers.get(header)
+    if raw is None:
+        raise JudgeRefused("invalid_permit")
+    body = await _body(request)
+    try:
+        permit = verifier.verify(raw, body)
+    except PermissionError:
+        raise JudgeRefused("invalid_permit") from None
+    return permit, body
+
+
+def record(
+    request: Request,
+    event: str,
+    started: float,
+    reason: str,
+    *,
+    success: bool,
+    fields: Mapping[str, str] | None = None,
+) -> None:
+    telemetry = getattr(request.app.state, "telemetry", None)
+    if isinstance(telemetry, Telemetry):
+        telemetry.event(
+            event,
+            outcome="success" if success else "failure",
+            correlation_id=getattr(request.state, "correlation_id", None),
+            reason=reason,
+            fields=fields,
+            measurement="latency_ms",
+            value=(asyncio.get_running_loop().time() - started) * 1000,
+        )
+
+
 def create_router(
     *,
     workload_identity: WorkloadIdentity,
@@ -70,26 +118,10 @@ def create_router(
         parse: Callable[[bytes], Asked],
         ask: Callable[[JudgePermit, Asked], Awaitable[dict[str, Any]]],
     ) -> tuple[JSONResponse, RefusalCode | None, Asked | None]:
-        """The protection of every path: sign-in, a permit for exactly this body, the limits."""
         asked: Asked | None = None
         code: RefusalCode
         try:
-            if request.url.scheme != "https":
-                raise JudgeRefused("unauthorized")
-            try:
-                principal = await workload_identity.require_runtime(request)
-            except Exception:
-                raise JudgeRefused("unauthorized") from None
-            if not isinstance(principal, str) or not principal.strip() or len(principal) > 128:
-                raise JudgeRefused("unauthorized")
-            raw = request.headers.get(header)
-            if raw is None:
-                raise JudgeRefused("invalid_permit")
-            body = await _body(request)
-            try:
-                permit = verifier.verify(raw, body)
-            except PermissionError:
-                raise JudgeRefused("invalid_permit") from None
+            permit, body = await permitted_body(request, workload_identity, verifier, header)
             asked = parse(body)
             return JSONResponse(await ask(permit, asked), headers=HEADERS), None, asked
         except JudgeRefused as refusal:
@@ -98,27 +130,6 @@ def create_router(
             code = "upstream_unavailable"
         refused = JSONResponse({"error": {"code": code}}, status_code=STATUS[code], headers=HEADERS)
         return refused, code, asked
-
-    def record(
-        request: Request,
-        event: str,
-        started: float,
-        reason: str,
-        *,
-        success: bool,
-        fields: Mapping[str, str] | None = None,
-    ) -> None:
-        telemetry = getattr(request.app.state, "telemetry", None)
-        if isinstance(telemetry, Telemetry):
-            telemetry.event(
-                event,
-                outcome="success" if success else "failure",
-                correlation_id=getattr(request.state, "correlation_id", None),
-                reason=reason,
-                fields=fields,
-                measurement="latency_ms",
-                value=(asyncio.get_running_loop().time() - started) * 1000,
-            )
 
     async def ask_judge(permit: JudgePermit, asked: JudgeRequest) -> dict[str, Any]:
         verdict, model = await service.judge(permit, asked)

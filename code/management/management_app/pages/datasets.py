@@ -13,6 +13,11 @@ from management_app.components.controls import button, chip
 from management_app.components.datasets_audio import CLIP_STYLE, clip_case, clip_field
 from management_app.components.datasets_coverage import coverage_card
 from management_app.components.datasets_import import import_button, import_dialog
+from management_app.components.datasets_speech import (
+    speech_buttons,
+    speech_dialogs,
+    speech_state,
+)
 from management_app.components.display import card, facts, page_header, section_label
 from management_app.components.frame import page_content
 from management_app.components.single_run import case_row, single_run_dialog
@@ -260,11 +265,17 @@ def _loaded_details() -> rx.Component:
                 ),
                 rx.cond(
                     ~cast(Any, DatasetsState.read_only),
-                    button(
-                        "Add case",
-                        on_click=cast(Any, DatasetsState.open_case_form),
-                        size="sm",
-                        element_id="add-case",
+                    rx.el.div(
+                        button(
+                            "Add case",
+                            on_click=cast(Any, DatasetsState.open_case_form),
+                            size="sm",
+                            element_id="add-case",
+                        ),
+                        speech_buttons(),
+                        display="flex",
+                        flex_wrap="wrap",
+                        gap=f"{var('v-8')} {var('sp-8')}",
                     ),
                 ),
                 display="flex",
@@ -273,6 +284,7 @@ def _loaded_details() -> rx.Component:
                 justify_content="space-between",
                 gap=f"{var('v-8')} {var('sp-8')}",
             ),
+            speech_state(),
             rx.cond(
                 note != "",
                 rx.el.p(note, margin="0", font_size=var("fs-13"), color=var("fg-muted")),
@@ -534,6 +546,7 @@ def _dialogs() -> rx.Component:
                 on_open_change=DatasetsState.close_dialog,
             ),
             import_dialog(_notice(), _RETURN_FOCUS),
+            speech_dialogs(_FORM, _notice(), _RETURN_FOCUS),
             _versions_dialog(),
             toast_region(
                 cast(rx.Var[int], DatasetsState.result_id), cast(rx.Var[str], DatasetsState.result)

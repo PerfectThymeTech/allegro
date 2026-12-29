@@ -55,8 +55,9 @@ Every text model use (the working agents, greetings, goodbyes, condensing and th
 ## Speech model
 
 `app_environment.model.audio` adds a model that speaks and listens. It has the same fields as `text` and `live`.
-Without it there is no deployment and no setting. No environment has selected it yet, and nothing calls it yet:
-generated speech for datasets (#356) and the judge for speech and tone (#373) will. For `int` it is:
+Without it there is no deployment and no setting. No environment has selected it yet.
+[Generated speech for datasets](../management-frontend.md#generate-speech-and-variants) uses it, and the judge for
+speech and tone (#373) will. For `int` it is:
 
 ```json
 "audio": { "deployment": "gpt-audio-1.5", "model": "gpt-audio-1.5", "version": "2026-02-23", "sku": "GlobalStandard", "capacity": 1 }
@@ -78,6 +79,10 @@ generated speech for datasets (#356) and the judge for speech and tone (#373) wi
    `CALLER_AUDIO_DEPLOYMENT`. There is no new account, network or role.
 4. The check after the deployment finds the deployment and the setting. `GET /v1/status` of the runtime then
    [names the model](../conversation-endpoints.md#speech-model-in-the-status).
+5. First check with the real model: in a dataset with two or three made-up text cases, one with a number, choose
+   **Generate speech**, then **Make synthetic variants** with two speeds, an accent and a noise. Listen to every new
+   clip. If a job fails because of other words, the kind of difference is in the
+   [log](evaluation.md#generated-speech).
 
 **Taking it out**: remove the value, merge and deploy. The plan deletes only this deployment, which holds no data,
 and removes the setting. **Changing its deployment name** replaces it, and a replacement stays blocked: take it out,

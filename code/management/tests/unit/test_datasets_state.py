@@ -16,13 +16,16 @@ from reflex.istate.data import RouterData
 from management_app.adapters.clip_store import ClipStore
 from management_app.adapters.evaluation_store import EvaluationStore
 from management_app.models.evaluation import EvaluationRefused, new_item_id
+from management_app.models.evaluation_speech import SpeechJob
 from management_app.page_registry import V2
 from management_app.services.evaluation import Actor, EvaluationService
 from management_app.services.evaluation_clips import Clips
 from management_app.services.quality_result import DatasetResult
 from management_app.state import datasets as module
+from management_app.state import datasets_speech
 from management_app.state.datasets import DatasetsState
 from tests.evaluation_double import DATASET, PRIVATE, AuditDouble, BlobsDouble, ControlDouble
+from tests.integration.test_evaluation_speech import CHOICE, DATASET_ID, Speaking
 from tests.integration.test_live_composition import (  # noqa: F401  (fixture)
     reflex_environment,
 )
@@ -1149,5 +1152,77 @@ def test_a_dataset_shows_its_last_result_and_opens_without_it(page, monkeypatch,
         if isinstance(found, DatasetResult):
             state = await page.open(EDITOR)
             assert state.details["lastResult"] == f"{shown}, version 1"
+
+    asyncio.run(scenario())
+
+
+@pytest.mark.parametrize("role", [EDITOR, TESTER])
+def test_only_an_editor_starts_or_cancels_speech_by_calling_the_events(page, role):
+    async def scenario():
+        speaking = Speaking()
+        await speaking.add(channels=("text",))
+        page.app.evaluation, page.app.evaluation_speech = speaking.evaluation, speaking.speech
+        state = await page.open(role, linked=DATASET_ID)
+        state.open_speech("speech")
+        assert state.dialog == ("speech" if role == EDITOR else "")
+        state.dialog, state._base, state.form = "speech", state._content, {"accent": ""}
+        state._dataset_id, state._starts_from = DATASET_ID, 1
+        state.speech_chosen = {"voices": ["Coral"], "speeds": ["normal"], "noises": ["No noise"]}
+        await page.run(state.start_speech())
+        assert (("runs", "speech-1") in speaking.records.documents) == (role == EDITOR)
+
+        if role == TESTER:
+            await speaking.speech.start(COLLEAGUE, (DATASET_ID, 1), CHOICE, total=1)
+            await page.run(state.load_speech())
+            assert state.speech_job["open"]
+        await page.run(state.cancel_speech())
+        assert (speaking.job["state"] == "cancelled") == (role == EDITOR)
+
+    asyncio.run(scenario())
+
+
+@pytest.mark.parametrize(
+    ("clips", "expected"), [(2, datasets_speech.KEPT), (3, datasets_speech.UNSURE)]
+)
+@pytest.mark.parametrize("ended", [("failed", "interrupted"), ("cancelled", None)])
+def test_with_all_clips_the_page_does_not_claim_that_no_case_was_added(ended, clips, expected):
+    job = SpeechJob.model_construct(
+        state=ended[0], reason=ended[1], settled=True, clips=[None] * clips, total=3
+    )
+    assert datasets_speech._sentence(job).endswith(f" {expected}")
+
+
+def test_without_storage_for_audio_speech_is_off_for_that_reason(page):
+    async def scenario():
+        await page.store("Made-up cards")
+        state = await page.open(EDITOR)
+        assert "can't store audio" in state.speech_model
+        state.open_speech("speech")
+        assert state.dialog == ""
+
+    asyncio.run(scenario())
+
+
+@pytest.mark.parametrize(
+    ("cases", "possible"),
+    [
+        ([], set()),
+        ([{"channel": "text"}], {"speech"}),
+        ([{"channel": "voice"}], set()),
+        ([{"channel": "voice"}, {"channel": "both"}], {"speech"}),
+        ([{"channel": "voice", "clip": {}}], {"variants"}),
+        ([{"channel": "voice", "clip": {}, "variant": True}], set()),
+    ],
+)
+def test_speech_without_a_fitting_case_is_off_for_that_reason(page, cases, possible):
+    async def scenario():
+        await page.store("Made-up cards")
+        state = await page.open(EDITOR)
+        state.speech_model, state._content = "ready", {"cases": cases}
+        assert {kind for kind, reason in state.speech_missing.items() if not reason} == possible
+        for kind in ("speech", "variants"):
+            state.dialog = ""
+            state.open_speech(kind)
+            assert state.dialog == (kind if kind in possible else "")
 
     asyncio.run(scenario())

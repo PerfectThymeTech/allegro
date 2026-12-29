@@ -60,6 +60,7 @@ from management_app.adapters.public_tools import (
 )
 from management_app.adapters.record_client import RecordClient
 from management_app.adapters.runtime_status_client import RuntimeStatusClient
+from management_app.adapters.speech_client import SpeechClient
 from management_app.adapters.test_copies import DraftCopies
 from management_app.adapters.test_session_client import TestSessionClient, WorkloadCredential
 from management_app.adapters.text_relay import ActiveRevision, send_turn
@@ -113,6 +114,7 @@ from management_app.services.drafts import DraftService
 from management_app.services.evaluation import EvaluationService
 from management_app.services.evaluation_clips import Clips
 from management_app.services.evaluation_runs import EvaluationRuns, EvaluationTask
+from management_app.services.evaluation_speech import EvaluationSpeech
 from management_app.services.judging import Judging, JudgingTask
 from management_app.services.notifications import Notifications, Sender
 from management_app.services.overview_kpis import OverviewKpis
@@ -1012,20 +1014,36 @@ async def compose_management(
                     if startup.notifications
                     else None,
                 )
+                permits = JudgePermits(
+                    issuer=request.tests.issuer,
+                    audience=request.tests.permit_audience,
+                    tenant_id=request.policy.tenant_id,
+                    key_id=signer.key_id,
+                    signing_key=resolved.tests.signing_key,
+                    utc_now=test_clock,
+                )
                 client = JudgeClient(
                     origin=urlsplit(request.tests.runtime_endpoint).netloc,
                     audience=request.tests.runtime_audience,
                     credential=resolved.tests.credential,
-                    permits=JudgePermits(
-                        issuer=request.tests.issuer,
-                        audience=request.tests.permit_audience,
-                        tenant_id=request.policy.tenant_id,
-                        key_id=signer.key_id,
-                        signing_key=resolved.tests.signing_key,
-                        utc_now=test_clock,
-                    ),
+                    permits=permits,
                     transport=resolved.tests.transport,
                 )
+                if startup.clips is not None and status_client is not None:
+                    api.state.evaluation_speech = EvaluationSpeech(
+                        api.state.evaluation_runs,
+                        api.state.evaluation,
+                        startup.clips,
+                        SpeechClient(
+                            origin=urlsplit(request.tests.runtime_endpoint).netloc,
+                            audience=request.tests.runtime_audience,
+                            credential=resolved.tests.credential,
+                            permits=permits,
+                            transport=resolved.tests.transport,
+                        ),
+                        status_client.fetch,
+                        validator.detector,
+                    )
                 api.state.judging = Judging(
                     api.state.evaluation_runs,
                     client,
@@ -1057,6 +1075,7 @@ async def compose_management(
                     issuer=request.tests.issuer,
                     audience=request.tests.permit_audience,
                     tenant_id=request.policy.tenant_id,
+                    speech=getattr(api.state, "evaluation_speech", None),
                 )
                 api.state.caller_runs = CallerRuns(api.state.evaluation_runs)
                 if choices is not None:

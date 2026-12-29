@@ -86,7 +86,7 @@ class KeepPart(Protocol):
     ) -> Awaitable[None]: ...
 
 
-def _mixed(one: bytes, other: bytes) -> bytes:
+def mixed(one: bytes, other: bytes) -> bytes:
     both = zip(samples_of(one), samples_of(other), strict=True)
     samples = array("h", starmap(lambda a, b: max(-32768, min(32767, a + b)), both))
     if sys.byteorder == "big":
@@ -126,7 +126,7 @@ class Listeners:
     def step(self, voice: bytes, answer: bytes) -> None:
         if not self._open:
             return
-        pcm = _mixed(voice, answer)
+        pcm = mixed(voice, answer)
         for sound in self._open:
             if sound.full():
                 sound.get_nowait()
@@ -341,7 +341,7 @@ class VoiceCall:
         answer, sound, sound_played = self._answering.play()
         # Only what others hear has the noise. Parts, times and turns come from the voice alone.
         noise = next(self._noise, None)
-        heard = _mixed(voice, noise) if noise else voice
+        heard = mixed(voice, noise) if noise else voice
         self._listeners.step(heard, sound)
         # Allegro doesn't hear the last words, so it can't begin an answer to them.
         silence = noise or bytes(len(voice))
