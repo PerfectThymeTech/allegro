@@ -102,7 +102,9 @@ Acceptance scenarios:
    **Then** the first reason stays the result.
 3. **Given** a call that is over and still stores its last parts, **When** an
    editor selects **End call**, **Then** the first reason stays the result.
-4. **Given** a call that is still running, **When** a side reports an error,
+4. **Given** a call that is over and still stores its last parts, **When** a new
+   version goes live, **Then** the first reason stays the result.
+5. **Given** a call that is still running, **When** a side reports an error,
    **Then** the call ends as an error, as today.
 
 ---
@@ -137,8 +139,9 @@ Acceptance scenarios:
 ### Functional Requirements
 
 - **FR-001**: The first reason that ends a voice call MUST be its result. An
-  error or **End call** that follows while the last parts are stored MUST NOT
-  change it.
+  error, **End call** or a new live version that follows while the last parts are
+  stored MUST NOT change it. A live version that changed before the end still
+  gives the result "live version changed".
 - **FR-002**: Every part that was finished before the end MUST be in the
   transcript when the storage answers again within the time that Q2 decides.
 - **FR-003**: When the caller leaves in the middle of a part, the words heard
@@ -164,5 +167,3 @@ Acceptance scenarios:
 - Written conversations with simulated callers aren't part of this issue. They
   have no part that is cut off, and they store each message before they go on.
 - No result, text or setting is added.
-- The live version can change during a call. That is checked after the end and
-  replaces the result, as #156 and #363 describe. This stays as it is.
