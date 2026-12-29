@@ -78,8 +78,10 @@ agent gets afterwards.
 - The words began earlier in the call than entries that stay, because the transcript
   arrives late: they are placed by their start time, not at the end.
 - The words began within the condensed part: they stay as spoken, after the account.
-- The words take the new history over its limit of 256 KiB or 2,048 entries: the call
-  ends as it does today when condensing can't get below the limits.
+- The words take the new history over 256 KiB: the call ends as it does today when
+  condensing can't get below the limit.
+- The words fill the history up to its 2,048 entries: condensing still succeeds, because
+  the account replaces at least one entry.
 - Someone is still speaking when condensing ends: these words are recorded when the
   speaker changes or the next request arrives, as today.
 

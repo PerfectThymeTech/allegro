@@ -4,10 +4,10 @@ issue: 564
 awaiting: agent
 clarify: passed
 clarify_rounds: 0
-plan: pending
-tasks: pending
-analyze: pending
-analyze_passes: 0
+plan: done
+tasks: done
+analyze: in-progress
+analyze_passes: 1
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -43,3 +43,7 @@ as a person's answer or approval.
 ## History
 
 - 2026-12-29 — clarify passed after 0 round(s): the full scan found no open choice. Issue 564 decides the order, the limits, the mark for missing words, the case with nothing recorded and the sequence after pull request 558
+- 2026-12-29 — clarify rescan after a correction of the entry limit edge case: condensing always frees at least one entry, so it cannot exceed that limit. No open choice, no other change
+- 2026-12-29 — plan created or updated
+- 2026-12-29 — tasks created: 2 tasks
+- 2026-12-29 — analyze pass 1: one low finding, the plan did not say that the mark for missing words and the condensing cannot overlap. Checked in the code and added to the plan by the agent, no change of scope or tasks
