@@ -694,6 +694,13 @@ module](architecture.md#evaluation-module) runs, scores and decides.
   number of judges below their threshold and the time. Only judges that can block a release count.
   Without such a judge there is no verdict and no pass rate, and its conversations are counted as
   "without a verdict", not as failed. Errors never count as passed.
+- A run with calls also has a **Response time**: from the end of the caller's turn until the agent is
+  heard, and 95 % of the voice turns are faster. A short text below it explains the number. The page says
+  **Too few voice turns** with fewer than 20 that count and **Not measured** for a run that was scored
+  before the number existed. [How it is calculated](architecture.md#response-time-and-the-last-runs).
+- The pass rate and the response time each have a small line of the last eight finished runs that
+  have the number, once there are two. For a draft these are runs on published versions and on your own
+  drafts, for the live version only runs on published versions.
 - **Datasets** and **Simulated callers** show how many of their conversations passed and link to their
   pages.
 - Three failed conversations are listed with the judge's reason and **Show all** lists the rest.
@@ -710,7 +717,10 @@ module](architecture.md#evaluation-module) runs, scores and decides.
   | **Not compared** | It wasn't in that run, had another version or got no clear result there |
   | **Also fails live** | The same judge failed it there too |
 
-  The pass rate of the live version and the time of its run follow the draft's numbers. Without a
+  The pass rate and the response time of the live version and the time of its run follow the draft's
+  numbers. Next to the draft's own two numbers words say how much higher or lower they are and whether
+  that is better or worse, or **No change** if both look the same. A live run without calls says
+  **No calls** and isn't compared. Without a
   finished run of the live version there are no labels, and one sentence says how to get them: choose
   the live version and run all once. The result of the live version itself is never compared.
 - One run with callers or on this page can go on at a time. The page says when another one does.

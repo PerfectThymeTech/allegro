@@ -13,9 +13,10 @@ import pytest
 from websockets.exceptions import ConnectionClosedError
 
 from management_app.adapters.judge_client import JudgeClient
+from management_app.models import evaluation_runs as stored_runs
 from management_app.models.evaluation import parse
 from management_app.models.evaluation_runs import JudgeRef
-from management_app.services import agent_sound, evaluation_runs
+from management_app.services import agent_sound, evaluation_runs, run_figures
 from management_app.services.agent_sound import AgentSound, Sounds
 from management_app.services.judging import Judging, JudgingTask
 from tests.evaluation_double import JUDGE_ID, PRIVATE, SPEECH_JUDGE
@@ -133,6 +134,27 @@ def test_what_a_call_gets_without_a_usable_score(problem, replies, found, asked,
         (result,) = await calls.judged()
         assert (result.outcome, result.cause) == found
         assert len(calls.heard) == asked if asked is not None else len(calls.heard) > 5
+
+    play(scenario)
+
+
+@pytest.mark.parametrize("replies", [[SCORE], [BUSY]])
+def test_a_scored_run_with_this_judge_keeps_its_response_time(replies, monkeypatch):
+    for module in (run_figures, stored_runs):
+        monkeypatch.setattr(module, "MIN_VOICE_TURNS", 1)
+
+    async def scenario():
+        calls = Listened()
+        calls.replies = replies
+        await calls.add_judge(1, SPEECH_JUDGE)
+        calls.runtime.origins = {"quality_run"}
+        await calls.add_voice()
+        await calls.service.start(EDITOR, calls=True, purpose="quality")
+        async with calls.working():
+            await calls.until(lambda: calls.run().get("judgedAt"))
+        assert len(await calls.store.results(1, 0)) == 1
+        # This judge never decides, so without another one there is no pass rate.
+        assert calls.run()["figures"] == {"passRate": None, "responseMs": 500, "voiceTurns": 1}
 
     play(scenario)
 

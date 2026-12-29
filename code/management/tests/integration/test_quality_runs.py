@@ -801,14 +801,14 @@ def test_failures_of_a_draft_are_compared_with_the_newest_finished_live_run(lab,
             await board.ended(3)
         assert await look() == mine
         kept = json.dumps(board.records.documents["runs", "run-2"])
-        del board.run(2)["judgedAt"]
+        del board.run(2)["judgedAt"], board.run(2)["figures"]
         assert await look() == mine
         board.records.documents["runs", "run-2"] = json.loads(kept)
         # The draft's own scores still come in.
-        judged = board.run(1).pop("judgedAt")
+        judged = {name: board.run(1).pop(name) for name in ("judgedAt", "figures")}
         second = board.records.documents.pop(("run-1", f"run-1-item-1-{JUDGE_ID}"))
         assert (await look()).summary.verdict == "scoring"
-        board.run(1)["judgedAt"] = judged
+        board.run(1).update(judged)
         board.records.documents["run-1", f"run-1-item-1-{JUDGE_ID}"] = second
         results, clock = board.store.results, asyncio.get_running_loop().time
 
@@ -832,6 +832,67 @@ def test_failures_of_a_draft_are_compared_with_the_newest_finished_live_run(lab,
             nothing,
             nothing,
         ]
+
+    play(scenario)
+
+
+def test_the_lines_have_the_last_eight_runs_that_the_person_may_read(lab, monkeypatch):
+    async def scenario():
+        board = Board(lab)
+        await board.with_cases()
+        lab.save(board.cookies[0], rename("My draft"))
+        on_live = QualityRuns(board.service, lab.choices, lab.digest(board.cookies[0]), "live")
+        async with board.working(), board.scoring():
+            await board.scored(1, PASS, FAIL)
+            await board.scored(2, PASS, PASS, service=on_live)
+        assert board.run(2)["figures"] == {"passRate": 100, "responseMs": None, "voiceTurns": 0}
+
+        def add(number, like, rate, response=None, **fields):
+            turns = 20 if response else 3
+            kept = {"passRate": rate, "responseMs": response, "voiceTurns": turns}
+            run = board.run(like) | {"id": f"run-{number}", "number": number, "figures": kept}
+            board.records.documents["runs", f"run-{number}"] = run | fields
+
+        own, live = 1, 2
+        for number in range(3, 10):
+            add(number, live, 10 * number, 100 * number)
+        add(10, own, 1, 1, startedBy=COLLEAGUE.key)
+        add(11, live, 2, 2, state="cancelled")
+        add(12, live, 3, 3, purpose="single")
+        add(13, live, 0)
+        del board.run(13)["figures"]
+        add(14, own, 50)
+        add(15, own, 60, 1400)
+        add(16, live, 99, 1500)
+
+        results, read = board.store.results, []
+
+        async def seen(number, *position):
+            read.append(number)
+            return await results(number, *position)
+
+        monkeypatch.setattr(board.store, "results", seen)
+        monkeypatch.setattr(board.store, "messages", AsyncMock(side_effect=AssertionError))
+        monkeypatch.setattr(board.store, "answers", AsyncMock(side_effect=AssertionError))
+        shown = await board.mine.overview(EDITOR)
+        assert shown.latest.run.number == 15 and shown.latest.figures.response_ms == 1400
+        assert shown.comparison.live.latest.figures.pass_rate == 99
+        assert shown.trend.pass_rates == [40, 50, 60, 70, 80, 90, 50, 60]
+        assert shown.trend.response_times == [300, 400, 500, 600, 700, 800, 900, 1400]
+        published = (await on_live.overview(EDITOR)).trend
+        assert published.pass_rates == [30, 40, 50, 60, 70, 80, 90, 99]
+        assert published.response_times == [300, 400, 500, 600, 700, 800, 900, 1500]
+        assert set(read) == {15, 16}
+
+        with monkeypatch.context() as patch:
+            patch.setattr(board.store, "trend", lambda *_: asyncio.sleep(3600))
+            clock = asyncio.get_running_loop().time
+            before = clock()
+            slow = await board.mine.overview(EDITOR)
+            assert slow.trend is None and slow.latest == shown.latest and clock() - before < 10
+            # What the page has already isn't read again.
+            assert (await board.mine.overview(EDITOR, shown)).trend is shown.trend
+        assert (await board.mine.overview(EDITOR, slow)).trend == shown.trend
 
     play(scenario)
 

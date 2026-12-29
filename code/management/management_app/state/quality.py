@@ -11,10 +11,14 @@ import reflex as rx
 
 from management_app.models.evaluation import EvaluationRefused
 from management_app.models.evaluation_runs import COPY_ID, RUN_CALLS, RUN_ITEMS, RunDetails
+from management_app.services.audible_latency import seconds, tenths
 from management_app.services.evaluation import Actor
+from management_app.services.evaluation_runs import is_call
+from management_app.services.overview_kpis import trend_line
 from management_app.services.quality_comparison import Label
 from management_app.services.quality_result import QualityResult
 from management_app.services.quality_runs import Parts, QualityOverview, QualityRuns
+from management_app.services.run_reading import Latest
 from management_app.services.run_summary import RunSummary
 from management_app.services.run_target import Target
 from management_app.state import evaluation_page
@@ -61,6 +65,11 @@ NOTES = {
     "missing": "To see what is new, choose {} and run all once.",
     "scoring": "The comparison with {} follows when its run is scored.",
 }
+RESPONSE_TIME = (
+    "From the end of the caller's turn until the agent is heard: 95 % of the voice turns are "
+    "faster. A turn counts if the agent answers after the caller has stopped; calls that end as "
+    "errors don't count."
+)
 # How the last result of a draft that has changed reads now.
 BEFORE = {"passed": "passed the gate", "failed": "failed the gate"}
 
@@ -148,7 +157,7 @@ def banner_of(seen: QualityOverview) -> dict[str, str]:
     return {"state": state, "label": label, "title": title, "detail": sentence}
 
 
-def _numbers(seen: QualityOverview) -> dict[str, str]:
+def _numbers(seen: QualityOverview) -> dict[str, Any]:
     """The pass rate, the judges below their threshold and the time of a run with a result."""
     latest = seen.latest
     if latest is None or latest.summary is None or latest.run.ended_at is None:
@@ -157,27 +166,83 @@ def _numbers(seen: QualityOverview) -> dict[str, str]:
     if summary.verdict not in {"passed", "failed", "no_verdict"}:
         return {}
     gates = [judge for judge in summary.judges if judge.gate and judge.counted]
-    return {
-        "rate": _rate(summary),
-        "below": f"{sum(judge.below for judge in gates)} of {len(gates)}",
-        "ended": latest.run.ended_at.isoformat(),
-        "beside": " · ".join(beside(summary)),
-    } | _live_numbers(seen)
+    return (
+        {
+            "rate": _rate(summary),
+            "response": _response(latest),
+            "below": f"{sum(judge.below for judge in gates)} of {len(gates)}",
+            "ended": latest.run.ended_at.isoformat(),
+            "beside": " · ".join(beside(summary)),
+        }
+        | _lines(seen)
+        | _live_numbers(seen, latest)
+    )
+
+
+def _percent(summary: RunSummary) -> int | None:
+    passed, ended = summary.share
+    return passed * 100 // ended if ended else None
 
 
 def _rate(summary: RunSummary) -> str:
-    passed, ended = summary.share
-    return f"{passed * 100 // ended}%" if ended else "–"
+    percent = _percent(summary)
+    return "–" if percent is None else f"{percent}%"
 
 
-def _live_numbers(seen: QualityOverview) -> dict[str, str]:
-    """The pass rate of the live version and when it was tested, if it can be compared."""
+def _response(latest: Latest) -> str:
+    """The response time of a run or why there is none, and nothing for a run without calls."""
+    if not any(is_call(item) for item in latest.run.items):
+        return ""
+    if latest.figures is None:
+        return "Not measured"
+    time = latest.figures.response_ms
+    return "Too few voice turns" if time is None else seconds(time)
+
+
+def _lines(seen: QualityOverview) -> dict[str, dict[str, str]]:
+    """The lines of the last runs. One run has none."""
+    lines = {}
+    if seen.trend and len(rates := seen.trend.pass_rates) > 1:
+        lines["rate_line"] = trend_line(rates, "%", "Pass rate of the last runs")
+    if seen.trend and len(times := seen.trend.response_times) > 1:
+        shown = [tenths(time) / 10 for time in times]
+        lines["response_line"] = trend_line(shown, " s", "Response time of the last runs")
+    return lines
+
+
+def _change(change: int, amount: str, live: str, *, better: bool) -> dict[str, str]:
+    """Compare what the page shows, so that two equal values never differ."""
+    if not change:
+        return {"text": "No change"}
+    arrow, side = ("▲ ", "higher") if change > 0 else ("▼ ", "lower")
+    judgement = "better" if better else "worse"
+    text = f"{amount} {side}, {judgement} than {live}"
+    return {"arrow": arrow, "text": text, "judgement": judgement}
+
+
+def _live_numbers(seen: QualityOverview, latest: Latest) -> dict[str, Any]:
+    """The numbers of the live version and how those of the draft differ from them."""
     live = seen.comparison.live if seen.comparison else None
     if live is None or live.latest.summary is None or live.latest.run.ended_at is None:
         return {}
-    return {
-        "live": choices_of(None, seen.live)["live"],
+    name, there = choices_of(None, seen.live)["live"], live.latest
+    changes = {}
+    own = _percent(latest.summary) if latest.summary else None
+    other = _percent(live.latest.summary)
+    if own is not None and other is not None:
+        points = own - other
+        unit = "point" if abs(points) == 1 else "points"
+        better = points > 0
+        changes["rate_change"] = _change(points, f"{abs(points)} {unit}", name, better=better)
+    mine, theirs = (side.figures.response_ms if side.figures else None for side in (latest, there))
+    if mine is not None and theirs is not None:
+        longer = tenths(mine) - tenths(theirs)
+        amount = f"{abs(longer) / 10:.1f} s"
+        changes["response_change"] = _change(longer, amount, name, better=longer < 0)
+    return changes | {
+        "live": name,
         "live_rate": _rate(live.latest.summary),
+        "live_response": _response(there) or "No calls",
         "live_ended": live.latest.run.ended_at.isoformat(),
     }
 

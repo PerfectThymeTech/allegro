@@ -134,6 +134,14 @@ ownership, emptiness, no dependencies or pending duties and authorizes exact
 cleanup. Escalate unexpected data or uncertainty without resetting clocks
 or weakening existing safeguards.
 
+An older management image can't read a Quality run that has `figures` (stored since
+[#374](https://github.com/PerfectThymeTech/allegro/issues/374)), because it refuses fields that it
+doesn't know. After a rollback to such an image, the Quality page and the Quality step of a release say
+that the storage can't be reached while the newest run has the field. It ends with a newer image, or once a
+run without the field is the newest. The list of runs still works. Nothing is lost, and runs
+expire after 30 days as before. Don't edit or delete them. For a small error, deploy a corrected newer
+image instead.
+
 ## Separately authorized release checks
 
 The former service release checks do not apply to this storage. The

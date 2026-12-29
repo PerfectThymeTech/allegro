@@ -88,6 +88,15 @@ DATASET_RUN: Final = (
     "AND EXISTS(SELECT VALUE d FROM d IN c.datasets WHERE d.id = @dataset) "
     "AND (NOT IS_DEFINED(c.draft) OR c.startedBy = @reader) ORDER BY c.number DESC"
 )
+# The last eight runs up to the shown one. Older runs don't have the number.
+_FIGURES = (
+    "SELECT TOP 8 VALUE c.figures.{figure} FROM c WHERE c.recordType = 'evaluation-run-v1' "
+    f"AND {_IS_QUALITY} AND c.state = 'finished' AND c.number <= @number "
+    "AND (NOT IS_DEFINED(c.draft) OR c.startedBy = @reader) "
+    "AND IS_NUMBER(c.figures.{figure}) ORDER BY c.number DESC"
+)
+PASS_RATES: Final = _FIGURES.replace("{figure}", "passRate")
+RESPONSE_TIMES: Final = _FIGURES.replace("{figure}", "responseMs")
 # Only one of these is open at a time.
 OPEN_LONG_RUNS: Final = (
     "SELECT VALUE c.number FROM c WHERE c.recordType = 'evaluation-run-v1' "
@@ -423,6 +432,17 @@ class EvaluationRunStore:
         """The newest finished Quality run of a dataset that this person may read."""
         found = await self._stored_runs(DATASET_RUN, dataset=dataset, reader=reader)
         return next(iter(found), None)
+
+    async def trend(self, number: int, reader: str) -> tuple[list[int], list[int]]:
+        """The last pass rates and response times (ms) up to this Quality run, oldest first.
+
+        Without a `reader` only those of published versions.
+        """
+        rates, times = await asyncio.gather(
+            self._numbers(PASS_RATES, number=number, reader=reader),
+            self._numbers(RESPONSE_TIMES, number=number, reader=reader),
+        )
+        return rates[::-1], times[::-1]
 
     async def single_run(self, starter: str, dataset: DatasetRef, case: int) -> Run | None:
         """The newest single run that this person started for this case."""

@@ -136,7 +136,7 @@ def _change(change: int, unit: str, *, judged: bool) -> dict[str, str]:
     }
 
 
-def _line(values: Sequence[int | None], unit: str, name: str) -> dict[str, str]:
+def trend_line(values: Sequence[float | None], unit: str, name: str) -> dict[str, str]:
     points = [(at, value) for at, value in enumerate(values) if value is not None]
     seen = [value for _, value in points]
     low, high = min(seen), max(seen)
@@ -195,7 +195,7 @@ def figures(
             if old.total
             else {"amount": "No earlier data"}
         ),
-        **_line([row.total for row in rows], "", name),
+        **trend_line([row.total for row in rows], "", name),
     )
     if not totals.ended:
         resolved = _figure("—", explanation="No conversation has ended yet")
@@ -209,7 +209,7 @@ def figures(
             change = _change(points, " pt" if abs(points) == 1 else " pts", judged=True)
         shares = [_percent(row.resolved, row.ended) if row.ended else None for row in rows]
         resolved = _figure(
-            f"{_percent(totals.resolved, totals.ended)}%", **change, **_line(shares, "%", name)
+            f"{_percent(totals.resolved, totals.ended)}%", **change, **trend_line(shares, "%", name)
         )
     return Figures(conversations=conversations, resolved=resolved, latency=latency)
 
