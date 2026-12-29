@@ -1,7 +1,7 @@
 ---
 feature: 356-generated-speech-variants
 issue: 356
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 1
 plan: done
@@ -9,8 +9,8 @@ tasks: done
 analyze: passed
 analyze_passes: 3
 accepted_risks: 0
-approval: pending
-approved_by:
+approval: approved
+approved_by: marvinbuss
 implement: pending
 converge: pending
 converge_passes: 0
@@ -64,3 +64,7 @@ as a person's answer or approval.
 - 2026-12-29 — analyze pass 3: no findings; 20 of 20 requirements covered, 4 tasks, no size limit exceeded
 - 2026-12-29 — analyze passed after 3 pass(es); waiting for approval
 - 2026-12-29 — approval requested for design revision 7856254 (Q14), with the deferral of the independent security and privacy review to issue 273
+- 2026-12-29 — approved for implementation: Q14 A for the spec, plan and tasks at 7856254, with the agent decisions Q6 to Q13 and the visual decision. Decided by Copilot, in the maintainer's local Allegro Project, under the standing instruction (https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685), posted from the account of marvinbuss in https://github.com/PerfectThymeTech/allegro/pull/531#issuecomment-8171931872 as principle XI allows since version 8.1.0, and not as a personal decision of his. It doesn't cover merging
+- 2026-12-29 — deferral granted with the approval: the independent security and privacy review moves to https://github.com/PerfectThymeTech/allegro/issues/273, owner marvinbuss, due before the speech model is switched on; for int with one person and made-up data an independent review agent does it (issue 514, option A)
+- 2026-12-29 — directions with the approval (https://github.com/PerfectThymeTech/allegro/pull/531#issuecomment-8171931872): a code without text says which kind of difference the words had; calls of a run come before a speech case; main with 517 is merged before the job task; the simpler rule for earlier variants applies if Q8 and Q9 need more than about 80 lines
+- 2026-12-29 — scope before T001: compared the issue, the answers Q1 to Q14, the design at 7856254 and the full diff to main. Only feature documents differ. Scope and impacts are unchanged; the difference code refines FR-005 within FR-013

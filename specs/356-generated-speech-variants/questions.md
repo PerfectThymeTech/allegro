@@ -2,7 +2,7 @@
 feature: 356-generated-speech-variants
 gate: analyze
 round: 2
-status: open
+status: answered
 ---
 
 # Implementation approval
@@ -35,4 +35,4 @@ The work is four tasks: [the runtime, the job, the variants, then the page](http
 | B | Request changes: describe them, or name an agent decision to overturn |
 | C | Do the independent review first, then start implementation |
 
-**Answer:**
+**Answer:** A, in [the reply of 2026-12-29](https://github.com/PerfectThymeTech/allegro/pull/531#issuecomment-8171931872), including Q6 to Q13 and the visual decision. Decided by Copilot under the [standing instruction](https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685) and posted from the account of marvinbuss; not a personal decision of his. It doesn't cover merging. The reply also asks for a code for the kind of difference between the words, for calls of a run before a speech case, and for the simpler rule on earlier variants if finding them needs more than about 80 lines.
