@@ -13,7 +13,7 @@ approval: approved
 approved_by: marvinbuss
 implement: done
 converge: in-progress
-converge_passes: 1
+converge_passes: 2
 converge_gap_passes: 1
 updated: 2026-12-29
 ---
@@ -87,3 +87,6 @@ as a person's answer or approval.
 - 2026-12-29 — T007 done: the new browser check failed first because the empty live region was not displayed, and passes now. The browser tests of the callers and of Quality pass
 - 2026-12-29 — T008 done: one call of a simulated caller runs through both real apps with and without the choice. With it, one recording is stored and its starter plays both voices. Without it, nothing is stored. The end-to-end suite passes with 24 tests
 - 2026-12-29 — implementation of T005 to T008 done; quick check passes
+- 2026-12-29 — scope compared before and after pass 2 with the approved design, issue 549 and the full diff: scope, impacts and obligations are unchanged, only ledger, ticks, the four in-scope tasks of pass 1 and one line of the answered questions differ
+- 2026-12-29 — converge pass 2, focused, from b4ee6af to 19fb374, 37 of 72 sources checked: the four gaps of pass 1 and everything that uses the changed files. All four gaps are resolved by T005 to T008, no new gap, next final. Checked on 19fb374 here: 505 management tests, 65 runtime tests, 24 end to end tests, 51 contract tests and the quick check, all green. Harness checks passed in https://github.com/PerfectThymeTech/allegro/actions/runs/52524283462
+- 2026-12-29 — paused in converge after pass 2: the final full pass needs a finished green CI run of the pushed head, and a run takes about 25 minutes, longer than the time left before the reserve
