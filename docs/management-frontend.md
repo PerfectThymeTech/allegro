@@ -623,8 +623,9 @@ module](architecture.md#evaluation-module) runs, scores and decides.
   draft each time it opens. While a run goes on there is no choice.
 - **Run all on Draft R14** runs every text case of the datasets for the quality gate and every text
   caller once, and then makes one [call](architecture.md#calls-in-a-run) with every voice caller. It
-  keeps the text cases from mixed datasets and names datasets without any text cases in the dialog. Without an own draft the button names the live version. The dialog shows the number
-  of conversations, about how long they take and which tools the live version doesn't allow. With
+  keeps the text cases from mixed datasets and names datasets without any text cases in the dialog.
+  Without an own draft the button names the live version. The dialog shows the number of
+  conversations, about how long they take and which tools the live version doesn't allow. With
   nothing to run or more than 200 conversations it can't start. If the target or count changes after
   the dialog opens, nothing starts until the editor confirms the refreshed details.
 - With voice callers the dialog also says how many calls there are and how many minutes they take at

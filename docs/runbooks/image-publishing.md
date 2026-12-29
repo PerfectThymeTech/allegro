@@ -490,8 +490,9 @@ shows runs but can't start one. If you have to, [switch evaluation off](evaluati
 Before you go back to a management image without the
 [calls of voice callers in runs](https://github.com/PerfectThymeTech/allegro/issues/513), cancel a run that has
 calls on the **Quality** page or let it end. Only its owner can cancel a run on a draft. The old image can't
-read a run with calls, so an unfinished one stops every new run. If the newest run of a draft or of the live version has calls, **Quality** also says there that the storage
-can't be reached, until the newer image is back or another version is live. Nothing is lost.
+read a run with calls, so an unfinished one stops every new run. If the newest run of a draft or of the live
+version has calls, **Quality** also says there that the storage can't be reached, until the newer image is back
+or another version is live. Nothing is lost.
 
 1. Select the complete image reference (repository and tag or digest) independently for each app:
    - **If the target is available under the new path**, select the app's organization repository from the address
