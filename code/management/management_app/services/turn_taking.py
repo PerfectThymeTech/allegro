@@ -102,29 +102,29 @@ def _starts_again(before: _Heard, after: _Heard) -> bool:
 def _broken(
     judge: TurnTakingJudge, callers: list[_Heard], agents: list[_Heard]
 ) -> Iterator[tuple[int, datetime, str]]:
-    """Each broken rule with its turn, when it began and a sentence."""
+    """Each broken rule with its turn, when its limit was passed and a sentence."""
 
-    def over(milliseconds: int, limit: int, sentence: str) -> str | None:
-        if milliseconds <= limit:
-            return None
-        return f"{sentence.format(_seconds(milliseconds))} The limit is {_seconds(limit)}."
+    def over(
+        turn: int, since: datetime, milliseconds: int, limit: int, sentence: str
+    ) -> Iterator[tuple[int, datetime, str]]:
+        if milliseconds > limit:
+            reason = f"{sentence.format(_seconds(milliseconds))}, over the limit of"
+            yield turn, since + timedelta(milliseconds=limit), f"{reason} {_seconds(limit)}."
 
     for wait in _waits(callers, agents):
         sentence = (
-            "The answer started after {}."
+            "The answer started after {}"
             if wait.answered
-            else "No answer came for {} until the caller spoke again."
+            else "The caller spoke again after {} without an answer"
         )
-        if reason := over(wait.milliseconds, judge.answer_ms, sentence):
-            yield wait.turn, wait.since, reason
+        yield from over(wait.turn, wait.since, wait.milliseconds, judge.answer_ms, sentence)
     following = dict(pairwise(agents))
     for said in callers:
         for answer in agents:
             if answer.start < said.start < answer.stop:
                 late = _milliseconds(answer.stop - said.start)
-                sentence = "The agent stopped {} after the caller interrupted."
-                if reason := over(late, judge.stop_ms, sentence):
-                    yield said.turn, said.start, reason
+                sentence = "The agent stopped {} after the caller interrupted"
+                yield from over(said.turn, said.start, late, judge.stop_ms, sentence)
                 after = following.get(answer)
                 if judge.restart_fails and after and _starts_again(answer, after):
                     yield (
@@ -134,9 +134,8 @@ def _broken(
                     )
             elif said.start <= answer.start < said.stop:
                 both = _milliseconds(min(said.stop, answer.stop) - answer.start)
-                sentence = "Both talked at the same time for {}."
-                if reason := over(both, judge.overlap_ms, sentence):
-                    yield said.turn, answer.start, reason
+                sentence = "Both talked at the same time for {}"
+                yield from over(said.turn, answer.start, both, judge.overlap_ms, sentence)
 
 
 def _measured(messages: Sequence[Message]) -> bool:

@@ -48,7 +48,7 @@ def interrupted(again, *heard, text="Hello there. Your order will arrive"):
         (
             (GREETING, ASKS, (1, "agent", "Friday.", (9.4, 11))),
             1,
-            "The answer started after 5.4 seconds. The limit is 2.0 seconds.",
+            "The answer started after 5.4 seconds, over the limit of 2.0 seconds.",
             5400,
         ),
         # A pause of the caller is no end of the turn, and an answer into it is only an overlap.
@@ -65,8 +65,8 @@ def interrupted(again, *heard, text="Hello there. Your order will arrive"):
         (
             (GREETING, ASKS, (2, "caller", "Hello?", (10, 11)), (2, "agent", "Yes.", (12, 13))),
             1,
-            "No answer came for 6.0 seconds until the caller spoke again. "
-            "The limit is 2.0 seconds.",
+            "The caller spoke again after 6.0 seconds without an answer, "
+            "over the limit of 2.0 seconds.",
             6000,
         ),
         # The end of the call cut the last turn off.
@@ -80,13 +80,14 @@ def interrupted(again, *heard, text="Hello there. Your order will arrive"):
         (
             (GREETING, (1, "caller", "Where is it?", (0.4, 2)), (1, "agent", "Here.", (3, 4))),
             1,
-            "The agent stopped 0.6 seconds after the caller interrupted. The limit is 0.5 seconds.",
+            "The agent stopped 0.6 seconds after the caller interrupted, "
+            "over the limit of 0.5 seconds.",
             1000,
         ),
         (
             (GREETING, ASKS, (1, "agent", "Friday.", (3.5, 6))),
             1,
-            "Both talked at the same time for 0.5 seconds. The limit is 0.3 seconds.",
+            "Both talked at the same time for 0.5 seconds, over the limit of 0.3 seconds.",
             0,
         ),
         # The first turn counts, not the worst one.
@@ -99,7 +100,7 @@ def interrupted(again, *heard, text="Hello there. Your order will arrive"):
                 (2, "agent", "Monday.", (19, 20)),
             ),
             1,
-            "The answer started after 3.0 seconds. The limit is 2.0 seconds.",
+            "The answer started after 3.0 seconds, over the limit of 2.0 seconds.",
             9000,
         ),
     ],
@@ -110,6 +111,33 @@ def test_a_call_passes_or_names_its_first_broken_limit(parts, turn, reason, slow
     assert (finding.turn, finding.reason) == (turn, reason)
     assert finding.outcome == ("pass" if reason == KEPT else "fail")
     assert longest_wait(messages) == slowest
+
+
+@pytest.mark.parametrize(
+    ("answer_ms", "stop_ms", "reason"),
+    [
+        # The caller interrupts at 9 s and stops at 10 s, so these limits pass at 10.5 and 12 s,
+        (500, 3000, "The answer started after 4.0 seconds, over the limit of 0.5 seconds."),
+        # and these at 13 and 11 s.
+        (
+            3000,
+            2000,
+            "The agent stopped 4.5 seconds after the caller interrupted, "
+            "over the limit of 2.0 seconds.",
+        ),
+    ],
+)
+def test_a_turn_that_broke_two_rules_names_the_limit_that_passed_first(answer_ms, stop_ms, reason):
+    messages = call(
+        GREETING,
+        ASKS,
+        (1, "agent", "Your order will arrive on Friday.", (4.3, 13.5)),
+        (2, "caller", "Wait.", (9, 10)),
+        (2, "agent", "Yes?", (14, 15)),
+    )
+    limits = {"answerMs": answer_ms, "stopMs": stop_ms}
+    finding = taken(parse("judge", TURN_TAKING_JUDGE | limits), messages)
+    assert (finding.turn, finding.reason) == (2, reason)
 
 
 @pytest.mark.parametrize(
