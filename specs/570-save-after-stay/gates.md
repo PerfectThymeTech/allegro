@@ -11,8 +11,8 @@ analyze_passes: 2
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: in-progress
-converge: pending
+implement: done
+converge: in-progress
 converge_passes: 0
 converge_gap_passes: 0
 updated: 2026-12-29
@@ -69,3 +69,4 @@ as a person's answer or approval.
 - 2026-12-29 — T004: all 30 tests of test_judges.py and test_callers.py passed and the regression test passed 20 of 20 runs, 10 for each row; without the checks of pull request 477 the existing test failed on both pages, because the question did not come, and the checks were put back
 - 2026-12-29 — T004 by hand with held answers, three times each on Judges and Simulated callers: staying and leaving, each with a typed change and a save; 24 of 24 tries matched the spec, a second link after staying asked once more, and leaving showed no error page; the script was not committed
 - 2026-12-29 — scope comparison after the last task: issue, approved design and final diff compared; design unchanged since 5fcf8098, no new impact
+- 2026-12-29 — implementation complete
