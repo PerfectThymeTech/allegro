@@ -354,6 +354,33 @@ def test_the_calls_of_a_run_follow_its_texts_one_at_a_time_and_keep_their_times(
     play(scenario)
 
 
+@pytest.mark.parametrize("storage", ["slow", "paused"])
+def test_a_call_of_a_run_that_reaches_its_minutes_in_an_answer_keeps_result_and_parts(storage):
+    async def scenario():
+        calls = Calls([("go_on", "Tell me")], [long])
+        await calls.add_voice(minutes=1)
+        calls.runtime.origins = {"simulated_caller"}
+        calls.store.add_message = slowly(calls.store.add_message)
+        await calls.service.start(EDITOR, calls=True)
+        async with calls.working():
+            await calls.speaking()
+            if storage == "paused":
+                await asyncio.sleep(30)
+                calls.records.failing = True
+                await asyncio.sleep(40)
+                # The storage still doesn't answer, but other calls can use the places.
+                assert calls.free() == 3
+                assert all(session.closed_at for session in calls.voices.sessions)
+                calls.records.failing = False
+            assert await calls.ended() == ("finished", None)
+        found = calls.run()["items"][0]
+        assert (calls.item(), found["ending"]) == (("finished", None), "minute_limit")
+        said = await calls.store.messages(1, 0)
+        assert [one.text for one in said] == ["Hello", "Tell me", "Long"]
+
+    play(scenario)
+
+
 def test_a_call_of_a_run_waits_for_a_try():
     async def scenario():
         calls = Calls([("gave_up", "")] * 2)

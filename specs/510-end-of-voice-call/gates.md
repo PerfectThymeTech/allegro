@@ -11,10 +11,10 @@ analyze_passes: 1
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: done
+implement: in-progress
 converge: in-progress
-converge_passes: 0
-converge_gap_passes: 0
+converge_passes: 1
+converge_gap_passes: 1
 updated: 2026-12-29
 ---
 
@@ -59,3 +59,7 @@ as a person's answer or approval.
 - 2026-12-29 — regression {"requirement":"specs/363-voice-callers/spec.md#FR-007","test":"code/management/tests/integration/test_voice_calls.py::test_the_first_reason_stays_the_result_while_the_last_parts_are_stored","revision":"snapshot:102763166756082a78ba1dbbb2e2b46add84f0e610c4a4bc73b9415b65b52acb","expected":"The first reason that ends a voice call is its result, whatever happens while the last parts are stored. What was heard until the end of the call is kept in the transcript, and spec, documentation and code say so.","actual":"The first reason that ends a voice call is its result, whatever happens while the last parts are stored. What was heard until the end of the call is kept in the transcript, and spec, documentation and code say so.","result":"pass"}
 - 2026-12-29 — paused after new regression evidence: session time budget; open: quick in full and converge pass 1
 - 2026-12-29 — paused after new regression evidence: session time budget; the merge of 517 changed the test file, so the red run needs a new record with the merged test file on the code without the fix, then the green run; do this after the last merge of main; open after it: quick in full and converge pass 1
+- 2026-12-29 — resumed: record the failing and the passing run again, then converge pass 1; asked for in https://github.com/PerfectThymeTech/allegro/pull/530#issuecomment-8172367888. main has not moved, so nothing was merged
+- 2026-12-29 — scope compared on resume with issue 510, the cited requirements of 363, the approved design at 9fef33fa and the full diff including uncommitted changes: unchanged, no gate reopened
+- 2026-12-29 — converge pass 1 at 9f0be089: one gap, HIGH, FR-001 and FR-003, belongs to T002. A call of a quality run that reaches its minutes in the middle of an answer ended as not stored instead of Limit of minutes, because a run stored its parts with the time that the call had left. A probe showed it on this branch and not on main. The approved design, storing the parts beside the call, now also applies in services/evaluation_runs.py; code that only lives in another file reopens no gate
+- 2026-12-29 — reproduction {"requirement":"specs/363-voice-callers/spec.md#FR-007","test":"code/management/tests/integration/test_voice_calls.py::test_the_first_reason_stays_the_result_while_the_last_parts_are_stored","revision":"snapshot:86e50df963b5ba7181435365ee416fcca3cb388e7ce31611703e8ea5e6d59ae9","expected":"The first reason that ends a voice call is its result, whatever happens while the last parts are stored. What was heard until the end of the call is kept in the transcript, and spec, documentation and code say so.","actual":"The result is error, cancelled and error instead of minute_limit when an error, End call or a new live version follows while the last parts are stored.","result":"fail"}
