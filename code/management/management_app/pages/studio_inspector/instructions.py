@@ -62,6 +62,7 @@ button.prompt-layer-row:focus-visible {{ outline: 2px solid {var("focus")}; outl
 .prompt-layer-size {{ font-size: {var("fs-12")}; color: {var("fg-muted")}; }}
 .prompt-layer-note {{ display: flex; flex-wrap: wrap; align-items: center; gap: {var("v-4")} 12px;
   margin: 0; font-size: {var("fs-12")}; color: {var("fg-muted")}; }}
+.prompt-layer-note a {{ display: inline-flex; align-items: center; min-height: 24px; }}
 .prompt-layer-note[data-over="true"] {{ color: {var("warn-ink")}; }}
 .prompt-stack-total {{ display: flex; flex-wrap: wrap; justify-content: space-between;
   gap: {var("v-4")} 12px; margin: 0; font-size: {var("fs-13")}; }}

@@ -28,7 +28,9 @@ const studioShapes = {
     bolt: "M13 3L5.5 13.5h6L10.5 21 18 10.5h-6z",
     handover: "M4 8h13.5M14 4.5L17.5 8 14 11.5M20 16H6.5M10 12.5L6.5 16l3.5 3.5",
     open: "M6 9.5l6 6 6-6",
-    closed: "M9.5 6l6 6-6 6"
+    closed: "M9.5 6l6 6-6 6",
+    left: "M19 12H5M11 6l-6 6 6 6", up: "M12 19V5M6 11l6-6 6 6",
+    down: "M12 5v14M6 13l6 6 6-6", right: "M5 12h14M13 6l6 6-6 6"
 };
 const studioIcon = name => createElement("svg", {
     viewBox: "0 0 24 24", width: 13, height: 13, "aria-hidden": true, fill: "none",
@@ -181,8 +183,10 @@ function StudioView({
     const [flow, setFlow] = useState(null);
     const outlineButton = useStudioOutline(outlineOpen, onOutline);
     const [known, moved] = useStudioMemory({actor, nodes, area, flow, onLens});
+    const chosen = useStudioWays({nodes, localNodes, changed, area, flow, moved});
     const act = name => {
         if (!flow) return;
+        chosen.current = null;
         const zoom = flow.getZoom(), level = studioLevel(zoom);
         const next = name === "full" ? 100 : studioZoom(level, name === "in" ? 10 : -10);
         // The label rounds, so only the exact zoom tells whether a reset changes anything.
@@ -214,7 +218,7 @@ function StudioView({
         onNodesChange: changed, nodeTypes: studioNodeTypes,
         onInit: setFlow, minZoom: 0.2, maxZoom: 2,
         // Only the editor's own moves come with an event.
-        onMove: event => { if (event) moved.current = true; },
+        onMove: event => { if (event) { moved.current = true; chosen.current = null; } },
         onMoveEnd: (_event, {x, y, zoom}) => {
             if (moved.current) studioSaveView(actor, {x, y, zoom});
         },
@@ -241,6 +245,28 @@ function StudioView({
 }
 function CallerStudioCanvas(props) {
     return createElement(ReactFlowProvider, null, createElement(StudioView, props));
+}
+"""
+
+MOVE_CODE = """
+const studioSteps = {left: [-24, 0], up: [0, -24], down: [0, 24], right: [24, 0]};
+function CallerStudioMove({item}) {
+    const [said, setSaid] = useState({});
+    const move = way => {
+        const detail = {id: item, step: studioSteps[way]};
+        window.dispatchEvent(new CustomEvent("studio-move", {detail}));
+        // The space makes the same words a change, so a screen reader reads them again.
+        setSaid(({text}) => {
+            const next = detail.moved ? "Moved " + way + "." : "It is at the edge.";
+            return {item, text: text === next ? next + "\\u00a0" : next};
+        });
+    };
+    return createElement("div", {role: "group", "aria-label": "Move", className: "studio-move"},
+        ...Object.keys(studioSteps).map(way => createElement("button", {
+            key: way, type: "button", "aria-label": "Move " + way, title: "Move " + way,
+            onClick: () => move(way)
+        }, studioIcon(way))),
+        createElement("span", {role: "status"}, said.item === item ? said.text : ""));
 }
 """
 
@@ -349,6 +375,8 @@ CANVAS_CSS = (
 .studio-canvas:has(.connectingfrom) .react-flow__handle:not(.studio-anchor) {{ opacity: 1; }}
 .studio-canvas .studio-anchor {{ pointer-events: none; }}
 .studio-canvas .react-flow__edge-text {{ font-size: {var("fs-11")}; }}
+.studio-move {{ flex: none; display: flex; flex-wrap: wrap; align-items: center;
+  gap: {var("v-4")} 4px; color: {var("fg-2")}; font-size: {var("fs-12-5")}; }}
 .studio-legend {{ position: absolute; top: 12px; right: 12px; z-index: 5;
   max-width: min(480px, calc(100% - 24px)); overflow: auto;
   padding: {var("v-4")} 12px;
@@ -401,6 +429,19 @@ class StudioCanvas(ConfigurationGraph):
 
     def add_custom_code(self) -> list[str]:
         return [STUDIO_CODE + VIEW_CODE]
+
+
+class StudioMove(rx.Component):
+    """Moves the card of `item` on the canvas, for people who can't drag it."""
+
+    tag = "CallerStudioMove"
+    item: rx.Var[str]
+
+    def add_imports(self) -> ImportDict:
+        return {"react": [ImportVar(tag=symbol) for symbol in ("createElement", "useState")]}
+
+    def add_custom_code(self) -> list[str]:
+        return [MOVE_CODE]
 
 
 class StudioInspector(rx.Component):
