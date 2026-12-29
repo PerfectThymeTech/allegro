@@ -14,7 +14,7 @@ than what is stored. It is in FR-008, FR-009, the plan and T001. Nothing is open
 ### Analysis scan
 
 ```json
-{"revision": "commit:2f547d70425649781fdfd6ccbc43b50531c5bb84", "pass": 3, "finding_ids": ["F9", "F10"]}
+{"revision": "commit:2be9aaf2a88f4522ca7661bcf4eaf28f25b162a4", "pass": 4, "finding_ids": []}
 ```
 
 ```json
@@ -51,4 +51,4 @@ Scope, premises and consequences: Cancelling a run in the same instance of the a
 - Q5: four of the five conversations are allowed for a moment, only during a deployment ([@marvinbuss](https://github.com/PerfectThymeTech/allegro/pull/517#issuecomment-8168529728)).
 - Q7: the cancel reaches the call directly inside the app, and the stored run stays the way for another instance ([@marvinbuss](https://github.com/PerfectThymeTech/allegro/pull/517#issuecomment-8168529728)).
 
-Agent decisions, which your approval will confirm later: Q6, Q8, Q9, Q10, Q11, Q12 and the visual one. They are in the [ledger](gates.md#history).
+Agent decisions, which the approval confirms: Q6, Q8, Q9, Q10, Q11, Q12 and the visual one. They are in the [ledger](gates.md#history).
