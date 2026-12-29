@@ -1444,7 +1444,8 @@ class ConversationExecutor:
         reply_bytes = 0
         first_text = False
         progress_round = False
-        async with asyncio.timeout(item.receipt.work.remaining(self.utc_now())) as limit:
+        deadline = asyncio.get_running_loop().time() + item.receipt.work.remaining(self.utc_now())
+        async with asyncio.timeout_at(deadline) as limit:
             while True:
                 slot = await self._gate(item)
                 if progress_round:
@@ -1638,11 +1639,13 @@ class ConversationExecutor:
                         segment = self._speech.get(item.receipt.task_id)
                         if segment is None:
                             raise PermissionError("stale_generation")
-                        # `_speak` keeps the limit itself: only the wait for the first word may
-                        # pass it, so that a heard answer isn't cut off as failed work.
-                        limit.reschedule(None)
                         delivered, dropped = await self._speak(
-                            item, segment, item.receipt.delegation_id, answer
+                            item,
+                            segment,
+                            item.receipt.delegation_id,
+                            answer,
+                            # A heard answer isn't cut off as failed work.
+                            more_time=partial(limit.reschedule, deadline + ANSWER_START_SECONDS),
                         )
                         if delivered.strip():
                             self.policy.answered(slot.active_agent_id)
@@ -1724,12 +1727,19 @@ class ConversationExecutor:
             self._interrupted.set()
 
     async def _speak(
-        self, item: WorkItem, segment: GptLiveSession, delegation_id: str | None, reply: str
+        self,
+        item: WorkItem,
+        segment: GptLiveSession,
+        delegation_id: str | None,
+        reply: str,
+        *,
+        more_time: Callable[[], None],
     ) -> tuple[str, str]:
         """Send a spoken reply in parts of at most 500 bytes, each after the previous one's
         acknowledgement or 2 s; an interruption drops the rest into one quiet note. When nobody
-        hears the first part, the whole reply is dropped. Returns the parts sent and the parts
-        dropped."""
+        hears the first part, the whole reply is dropped. `more_time` is called once the first part
+        is sent: only the check of its first word may pass the work budget. Returns the parts sent
+        and the parts dropped."""
         # A blank reply goes to the adapter unchanged, which refuses it as before.
         if self._closing_started:
             # The goodbye is being said; an answer that arrives now is dropped (R9).
@@ -1758,6 +1768,8 @@ class ConversationExecutor:
             ):
                 return False
             event_id = new
+            if not sent:
+                more_time()
             if before is not None:
                 # A lost first part leaves its acknowledgement behind.
                 await segment.acknowledged(before, within=0)

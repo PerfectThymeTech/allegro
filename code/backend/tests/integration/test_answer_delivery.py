@@ -223,7 +223,7 @@ def test_only_the_check_of_the_first_word_gets_more_time(endpoint, monkeypatch, 
     from caller_runtime.services.conversation import ConversationExecutor
     from caller_runtime.services.delegation import DelegationQueue
 
-    limit, extra = 2, 1.5
+    limit, extra = 1, 1.5
     create = DelegationQueue.__init__
     step = "_others_spoken" if stuck.startswith("before") else "_lost"
     original = getattr(ConversationExecutor, step)
@@ -231,7 +231,8 @@ def test_only_the_check_of_the_first_word_gets_more_time(endpoint, monkeypatch, 
 
     def short(self, **options):
         create(self, **options)
-        self._speech_work_seconds = limit
+        # The fixture's clock takes 4 s of the work before the answer.
+        self._speech_work_seconds = 4 + limit
 
     async def once(self, *args):
         reached.append(time.monotonic())

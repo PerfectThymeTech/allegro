@@ -440,9 +440,11 @@ working agents get those (see [configuration guide](configuration-guide.md#setti
   4 seconds, the runtime sends the part once more, as soon as nobody has said a word for 0.5
   seconds. Words of GPT-Live that come after the 4 seconds but before the second attempt still
   count, unless the caller has spoken since the part was sent: then they are a reaction to the
-  caller. The part isn't sent again after a newer delegation, once the call is ending or at the
-  work budget. An answer that stays unheard is recorded as `not_delivered`, so the agents see
-  `[Not delivered]` in the shared history. Each case is reported as
+  caller. These 4 seconds may last past the work budget, so a spoken answer isn't followed by
+  the failure line; nothing else gets more time. The part isn't sent again after a newer
+  delegation, once the call is ending or at the work budget. An answer that stays unheard is
+  recorded as `not_delivered`, so the agents see `[Not delivered]` in the shared history. Each
+  case is reported as
   [`test.delivery`](runbooks/monitoring.md#greeting-spoken-parts-and-progress-events).
 - **Progress.** An agent's `report_progress` update is sent as `session.commentary.append` with
   the delegation id (parts of at most 500 bytes) and to the client as a `progress` control event
