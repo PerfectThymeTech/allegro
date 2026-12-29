@@ -17,6 +17,7 @@ from management_app.models.evaluation_runs import (
     CallerTry,
     Counts,
     Message,
+    Stretch,
     TryItem,
 )
 from management_app.services.caller_calls import START_SECONDS, hold_call
@@ -472,10 +473,11 @@ class CallerTries:
             speaker: Literal["caller", "agent"],
             agent: str | None,
             text: str,
-            times: tuple[datetime, datetime] | None = None,
+            stretches: list[Stretch] | None = None,
         ) -> None:
             nonlocal position
-            started_at, stopped_at = times or (None, None)
+            started_at = stretches[0].started_at if stretches else None
+            stopped_at = stretches[-1].stopped_at if stretches else None
             message = Message(
                 run=number,
                 position=position,
@@ -486,6 +488,7 @@ class CallerTries:
                 at=started_at or self._runs.clock(),
                 started_at=started_at,
                 stopped_at=stopped_at,
+                stretches=stretches,
             )
 
             def added(run: CallerTry) -> CallerTry:

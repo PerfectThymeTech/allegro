@@ -20,7 +20,7 @@ on `main`. Until T003, every call is "Not applicable", so each push works by its
 
 ## Phase 3: The times of a call (US1)
 
-- [ ] T003 [US1] After merging #530: measure the stretches in `management_app/services/voice_conversation.py` and store them through `services/caller_calls.py`, `services/caller_tries.py` and `services/evaluation_runs.py`. (FR-005, FR-009, FR-012, FR-014, FR-015)
+- [X] T003 [US1] After merging #530: measure the stretches in `management_app/services/voice_conversation.py` and store them through `services/caller_calls.py`, `services/caller_tries.py` and `services/evaluation_runs.py`. (FR-005, FR-009, FR-012, FR-014, FR-015)
   - Tests first in `tests/unit/test_voice_conversation.py`: generated audio with known pauses, an interruption, and a sentence that starts again. In `tests/integration/test_voice_calls.py`: a call of a quality run is stored with its stretches and judged, and its known words and instructions are in no log, trace or audit record.
   - Check: these two files, `tests/integration/test_caller_tries.py` and `tests/unit/test_evaluation_models.py` pass.
 

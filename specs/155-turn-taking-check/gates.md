@@ -1,7 +1,7 @@
 ---
 feature: 155-turn-taking-check
 issue: 155
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 1
 plan: done
@@ -58,3 +58,5 @@ as a person's answer or approval.
 - 2026-12-29 — scope compared before T004 with issue 155, the approved design and the diff, after merging main with 529: unchanged, no reset. T004 came before T003 because it only waits for 529
 - 2026-12-29 — T004 done: slowest answer in the dialog of a conversation, architecture, console guide and runbook. The code came before the test this time; with the value switched off both cases of the new test fail, with it they pass. test_judging 44 passed, browser test_quality 3 passed, ci.py check passed with 1595 passed and 12 skipped. Nobody has looked at a picture of the new line yet
 - 2026-12-29 — paused after T004: T003 waits until 530 is merged to main, and the session time budget is nearly used up. Left: T003, a look at the dialog, converge and ci.py quick
+- 2026-12-29 — resumed for T003 after main with 530 (a8ef4706) was merged, started by https://github.com/PerfectThymeTech/allegro/pull/534#issuecomment-8174365147. Decided by Copilot, in the maintainer's local Allegro Project, under the standing instruction in issue 176, and not as a personal decision of his. No new approval is needed. Scope compared with issue 155, the answers of round 1, the approved design and the full diff: unchanged, no reset. 530 changes when the last parts of a call are stored, not their times, so the planned measuring fits. 532 isn't on main yet
+- 2026-12-29 — T003 done: a call keeps when each side was heard and how many words of its part came before, measured where the parts are cut and stored with the part. Only times and numbers, no words again and no sound. The new tests failed first, among them the call of a run that was not applicable. The four test files of the task: 162 passed. With test_evaluation_runs, test_judging and test_turn_taking: 315 passed. ci.py check passed with 1595 passed and 12 skipped. The log, trace and audit test was tried with a leak of a spoken word and of the instructions and failed both times. Scope compared again with issue 155 and the approved design: unchanged

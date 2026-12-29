@@ -17,14 +17,15 @@ from typing import Any, Final, Literal, Protocol
 from management_app.adapters.backend_errors import BackendRefusal
 from management_app.adapters.caller_voice_client import Choice, audible, samples_of
 from management_app.models.evaluation import Caller
-from management_app.models.evaluation_runs import CallerEnding
+from management_app.models.evaluation_runs import CallerEnding, Stretch
 from management_app.services.caller_background import noise_steps
 from management_app.services.evaluation_talk import Ended, Talk
 
 STEP_SECONDS: Final = 0.02
 # After a slow moment the call catches up by at most this much, and then goes on later.
 LATE_SECONDS: Final = 0.1
-# A part ends after this silence, or after the shorter one when another agent goes on.
+# A part ends after this silence, or after the shorter one when another agent goes on. The
+# shorter one is also a pause within a part.
 SILENCE_SECONDS: Final = 1.0
 HANDOVER_SECONDS: Final = 0.3
 # The caller decides again after this silence of both sides.
@@ -60,19 +61,39 @@ class Side(Protocol):
 
 
 @dataclass(slots=True)
+class Heard:
+    """Sound without a pause, in seconds of the loop, after `before` texts of its part."""
+
+    started: float
+    stopped: float
+    before: int
+
+
+@dataclass(slots=True)
 class Part:
-    """What one side said without a longer pause; the times are seconds of the loop."""
+    """What one side said without a longer pause."""
 
     speaker: Literal["caller", "agent"]
     agent: str | None
     turn: int
-    started: float
-    stopped: float
     words: list[str] = field(repr=False)
+    stretches: list[Heard] = field(default_factory=list)
+
+    @property
+    def started(self) -> float:
+        return self.stretches[0].started
+
+    @property
+    def stopped(self) -> float:
+        return self.stretches[-1].stopped
 
     @property
     def text(self) -> str:
         return "".join(self.words).strip()
+
+    def words_before(self, heard: Heard) -> int:
+        """A text can be a piece of a word, so whole words are counted."""
+        return len("".join(self.words[: heard.before]).split())
 
 
 class KeepPart(Protocol):
@@ -82,7 +103,7 @@ class KeepPart(Protocol):
         speaker: Literal["caller", "agent"],
         agent: str | None,
         text: str,
-        times: tuple[datetime, datetime],
+        stretches: list[Stretch],
     ) -> Awaitable[None]: ...
 
 
@@ -149,6 +170,8 @@ class Speaker:
         self.part: Part | None = None
         # When this side was heard last.
         self.stopped = now
+        # How many texts the part had then. Those that come in a pause belong to the next sound.
+        self._heard = 0
         self._following: str | None = None
         self._after_greeting: str | None = None
         self._waiting: list[str] = []
@@ -186,9 +209,12 @@ class Speaker:
             if self.part is None:
                 fresh = done is not None or now - self._waiting_since <= SILENCE_SECONDS
                 words = self._waiting if fresh else []
-                self.part = Part(self.speaker, self.agent, turn, now, now, words)
-                self._waiting = []
-            self.part.stopped = self.stopped = now + STEP_SECONDS
+                self.part = Part(self.speaker, self.agent, turn, words)
+                self._waiting, self._heard = [], 0
+            if not self.part.stretches or quiet >= HANDOVER_SECONDS:
+                self.part.stretches.append(Heard(now, now, self._heard))
+            self.part.stretches[-1].stopped = self.stopped = now + STEP_SECONDS
+            self._heard = len(self.part.words)
         return done
 
     def _close(self) -> Part | None:
@@ -474,8 +500,15 @@ class VoiceCall:
         while True:
             part = await self._parts.get()
             if part.text:
-                times = (self._at(part.started), self._at(part.stopped))
-                await self._keep(part.turn, part.speaker, part.agent, part.text, times)
+                stretches = [
+                    Stretch(
+                        started_at=self._at(heard.started),
+                        stopped_at=self._at(heard.stopped),
+                        words=part.words_before(heard),
+                    )
+                    for heard in part.stretches
+                ]
+                await self._keep(part.turn, part.speaker, part.agent, part.text, stretches)
 
     def _at(self, moment: float) -> datetime:
         return self._began + timedelta(seconds=moment - self._start)

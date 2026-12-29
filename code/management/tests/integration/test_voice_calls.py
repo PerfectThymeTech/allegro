@@ -12,7 +12,7 @@ from websockets.http11 import Response
 
 from management_app.models.evaluation import EvaluationRefused
 from management_app.observability import Telemetry
-from tests.evaluation_double import CALLER, PRIVATE
+from tests.evaluation_double import CALLER, PRIVATE, TURN_TAKING_JUDGE
 from tests.integration.test_caller_tries import Tries
 from tests.integration.test_evaluation_runs import (
     CALLER_ID,
@@ -24,6 +24,8 @@ from tests.integration.test_evaluation_runs import (
     play,
     refused,
 )
+from tests.integration.test_judging import Bench
+from tests.unit.test_voice_conversation import long as stops_when_interrupted
 from tests.voice_double import LOUD, Voices, written
 
 
@@ -145,6 +147,49 @@ def test_a_call_is_kept_with_its_times_and_requests_no_recording(caplog):
         heard = (start for pcm in calls.voices.allegro.received for start in written(pcm))
         for private in (*said, *written(LOUD), *heard):
             assert private not in noted
+
+    play(scenario)
+
+
+class Judged(Calls, Bench):
+    """Calls of a run that are judged after it."""
+
+
+def test_a_call_of_a_run_is_judged_from_its_stretches_and_its_words_stay_out_of_the_logs(caplog):
+    caplog.set_level(logging.DEBUG)
+    again = f"{PRIVATE} card comes on Monday."
+
+    async def scenario():
+        calls = Judged(
+            [("go_on", "Marigold"), ("go_on", "Tulip"), ("goal_reached", "Thanks")],
+            [stops_when_interrupted(again), stops_when_interrupted(again), "Goodbye"],
+        )
+        calls.runtime.origins = {"simulated_caller", "quality_run"}
+        await calls.add_voice(
+            persona=CALLER["persona"] | {"interruptions": "Often"},
+            judges=[await calls.add_judge(1, TURN_TAKING_JUDGE)],
+        )
+        telemetry = Telemetry("management", "local")
+        with telemetry.span("http.request"):
+            await calls.service.start(EDITOR, calls=True)
+            async with calls.working(), calls.scoring():
+                await calls.judged()
+        assert calls.item() == ("finished", None) and calls.asked == []
+        (result,) = await calls.judging.results(EDITOR, 1, 0)
+        assert (result.outcome, result.turn) == ("fail", 2)
+        assert "whole sentence again" in result.reason
+        said = await calls.store.messages(1, 0)
+        assert [one.text for one in said].count(again) == 2
+        assert all(one.stretches for one in said)
+        # The field holds only times and numbers.
+        (stretch, *_) = calls.records.documents["run-1", "run-1-item-0-message-0"]["stretches"]
+        assert stretch.keys() == {"startedAt", "stoppedAt", "words"} and stretch["words"] == 0
+
+        noted = caplog.text + json.dumps(list(calls.audit.documents.values()))
+        noted += "".join(span.to_json() for span in telemetry.spans)
+        assert telemetry.spans and calls.audit.documents and "evaluation" in caplog.text
+        for private in (PRIVATE, WRITTEN, "Marigold", "Tulip", "Thanks", *written(LOUD)):
+            assert private not in noted and private not in result.reason
 
     play(scenario)
 
