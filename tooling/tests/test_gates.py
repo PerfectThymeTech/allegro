@@ -841,6 +841,9 @@ class SddGatesTest(unittest.TestCase):
                     patch.object(sdd_gates.auto_continue, "gh_pages", return_value=[pulls],
                                  side_effect=None if listed else OSError("offline")):
                 self.assertEqual(sdd_gates.main(), int(not ok), out.getvalue())
+                paths = sdd_gates.changed_files(base or main, head)
+                shown = status_block.builds_on(paths, "7", "o/r", "14", base or main, head)
+            self.assertEqual(shown, [12] if "Merge #12 first" in out.getvalue() else [], "the status block says the same")
             for text in expected:
                 self.assertIn(text, out.getvalue())
             return out.getvalue()
@@ -3396,6 +3399,16 @@ class TriageWorkflowTest(unittest.TestCase):
                 self.assertGreaterEqual(len(switches), 3)
                 self.assertEqual({value for _, value in switches}, {"false"})
                 self.assertNotIn("create_report_incomplete_issue", lock)
+
+    def test_triage_watchdog_allows_ten_quiet_minutes(self):
+        seconds = 10 * 60
+        frontmatter = self.WORKFLOW.split("\n---\n", 1)[0]
+        engine = re.split(r"\n[\w-]+:", frontmatter.split("\nengine:\n", 1)[1], maxsplit=1)[0]
+        self.assertRegex(engine, rf"(?m)^  harness:\n(?: {{4}}[^\n]*\n)* {{4}}watchdog-timeout: {seconds}$")
+
+        lock = (ROOT / ".github/workflows/sdd-review-triage.lock.yml").read_text(encoding="utf-8")
+        step = lock.split("\n      - name: Execute GitHub Copilot CLI\n", 1)[1].split("\n      - ", 1)[0]
+        self.assertRegex(step, rf"(?m)^ {{10}}GH_AW_HARNESS_WATCHDOG_TIMEOUT_MS: {seconds * 1000}$")
 
     def test_the_round_runs_on_the_routed_model_and_threat_detection_stays_strong(self):
         frontmatter = self.WORKFLOW.split("\n---\n", 1)[0]

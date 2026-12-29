@@ -279,15 +279,16 @@ merge groups, `main` pushes and its normal dispatch (target exactly one open PR 
 The console tests without the browser tests and the documentation (`native`), the browser tests
 of the console (`browser`) and the runtime tests and audit (`runtime`) run side by side.
 `Project checks` requires success from all three, images, Terraform, E2E and candidate history;
-cancellations, failures and missing results do not pass, and a skip passes only in the case below.
+cancellations, failures and missing results do not pass, and a skip passes only in the cases below.
 
 In a PR where only files under `specs/` changed, compared with its base or with its last commit
 that passed the whole workflow, `browser`, `runtime`, images, Terraform and E2E are skipped. The
 job `Changed files` decides this; in doubt, everything runs. `native` and candidate history always
 run, because they read `specs/`: the secret scan, the tooling tests, the documentation check and
 the comparison of the published records contract with its approved source. A new check that reads
-`specs/` belongs in `native` too. Merge groups, `main` pushes and dispatches always run
-everything, so the merge queue tests the complete result. `Harness checks`, `Dependency review` and
+`specs/` belongs in `native` too. Merge groups and dispatches always run everything, so the merge
+queue tests the complete result. A push to `main` skips the same five jobs if the merge queue has just
+tested exactly this commit; a direct push runs them. `Harness checks`, `Dependency review` and
 `SDD gates` remain independently required. No tests, platform-specific feature acceptance
 or release evidence requirements change. Ubuntu success is not Windows evidence.
 

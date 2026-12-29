@@ -108,7 +108,7 @@ expected outcome. Do not invent a command or waive other checks.
    - `sources`: independently enumerate unique key arrays for `requirements`
      (FR-001), `acceptance` (US1/AC1), `success` (SC-001), `plan` (plan:slug),
      `tasks` (T001; all original and corrective tasks regardless of checkbox),
-     `constitution` (constitution:III; applicable principles), and `tests`
+     `constitution` (constitution:test-first; applicable principles), and `tests`
      (test:slug). `checks` lists every applicable test and linter by unique
      name. `inventory` maps each source key to arrays of `inputs` (nonempty
      references), `dependents` (consumer keys), and `checks` (related names,

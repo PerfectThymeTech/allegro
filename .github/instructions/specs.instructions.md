@@ -24,4 +24,5 @@ issue (`NNN` is the zero-padded issue number).
   front matter (`gate`, `round`, `status`) accurate.
 - When reviewing, flag any change to a feature directory other than the one
   that the pull request's issue owns, except files that come unchanged from
-  an open pull request that the description names with `Builds on #N`.
+  an open pull request that the description names with `Builds on #N` or in
+  the status row **Builds on**.

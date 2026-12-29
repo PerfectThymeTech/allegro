@@ -752,6 +752,13 @@ def unchanged(guard: dict, thread: dict | None, state: FindingState | None) -> b
         guard.get("source"), guard.get("action", "apply"), guard.get("edited", ""))
 
 
+def ended_while_quiet(output: Path) -> bool:
+    """Whether gh-aw's post-result watchdog ended the agent. Its log lies next to the agent's output."""
+    log = output.with_name("agent-stdio.log")
+    return log.is_file() and bool(re.search(r"^\[copilot-harness\] .*post-result watchdog terminating",
+                                            log.read_text(encoding="utf-8", errors="replace"), re.M))
+
+
 def validate_live_decisions(repo: str, number: int, decides: Callable[[str], bool]) -> None:
     """Check the agent's output before publication, and take out what changed during the round. The finish job finds
     the annotation by its title and starts another round. That needs a new head or a changed thread, so rounds
@@ -767,9 +774,12 @@ def validate_live_decisions(repo: str, number: int, decides: Callable[[str], boo
     if pr["state"] != "open":
         print(f"PR #{number} is {pr['state']}: nothing is published.")
         return publish([], False)
-    if (pr["draft"] or pr["head"]["repo"]["full_name"] != repo
+    if (pr["head"]["repo"]["full_name"] != repo
             or LOCK_LABEL not in {label["name"] for label in pr["labels"]} or not guards):
-        raise ValueError("Decisions require the original locked round on an open same-repository PR.")
+        raise ValueError("Decisions require the original locked round on a same-repository PR.")
+    if pr["draft"]:
+        print(f"PR #{number} is a draft: nothing is published.")
+        return publish([], False)
     if any((pr["head"]["sha"], quote(pr["head"]["ref"])) != (g["head"], g["branch"]) for g in guards):
         print(f"The branch moved from {guards[0]['head'][:7]} to {pr['head']['sha'][:7]}: nothing is published.")
         return publish([], True)
@@ -779,7 +789,8 @@ def validate_live_decisions(repo: str, number: int, decides: Callable[[str], boo
     url = f"{os.environ.get('GITHUB_SERVER_URL') or 'https://github.com'}/{repo}/pull/{number}"
     items = json.loads(Path(os.environ["GH_AW_AGENT_OUTPUT"]).read_text(encoding="utf-8"))["items"]
     kept, items = triage_decisions.leave_out(guards, changed, items, url)
-    triage_decisions.check_inline_outputs(kept, items, url=url)
+    triage_decisions.check_inline_outputs(kept, items, url=url,
+                                          ended=ended_while_quiet(Path(os.environ["GH_AW_AGENT_OUTPUT"])))
     left = [g["thread"] for g in guards if g not in kept]
     print(f"Left out {len(left)} of {len(guards)} thread(s): {len(changed)} changed during the round.")
     publish(items, any(tid in live and live[tid][1].state == "follow" for tid in left))

@@ -202,8 +202,9 @@ When every finding is closed, `SDD gates` removes
 | The pull request became ready during a conflict | Its first review, once the conflict is resolved |
 
 **The follow-up review is smaller than the first one.** It checks whether the
-earlier findings are fixed, what the pull request changed since the last
-spec-conformance review, and what those changes break. Merging the default branch
+[reported cases still happen](../REVIEW.md#how-serious-a-finding-is), what the
+pull request changed since the last spec-conformance review, and what those
+changes break. Merging the default branch
 doesn't count as a change. Anything else it notices is a note in the review's
 text: read the notes before you merge, because they block nothing. For a complete
 review, add `sdd:re-review`.
@@ -268,11 +269,11 @@ itself, so add a reply.
 | `triage: explain <question>` | Not a decision: triage answers in the thread, and it stays open |
 
 [Who decided](../REVIEW.md#who-decided) says whose replies count, also when an
-agent posts your decisions for you. The agent first resolves every thread that
-you rejected or whose fix you've verified, then posts all replies in one
-review. It leaves threads open when triage still needs to verify the fix. The
-next spec-conformance review checks a fixed finding in the code and can report
-it again.
+agent posts your decisions for you. The agent uses
+[the script below](#an-overview-and-many-answers-at-once) for every finding that
+you rejected or whose fix you've verified. It leaves threads open when triage
+still needs to verify the fix. The next spec-conformance review checks a fixed
+finding in the code and can report it again.
 
 If triage can't push a fix, for example in `.github/workflows/`, it says what
 to change. Push the change to the same branch and wait until the pull request's
@@ -282,6 +283,28 @@ the fix yourself, you can resolve the thread and reply `triage: fixed <commit>`
 without starting a round. To start another round yourself, add `sdd:re-triage`.
 
 You can also fix findings yourself, or ask with `@copilot`.
+
+### An overview and many answers at once
+
+An agent that looks after several pull requests uses one script. You can too, but
+the pull request page is enough for a few. It needs Python and the GitHub CLI:
+
+```bash
+python3 tooling/repo/pull_requests.py status
+python3 tooling/repo/pull_requests.py answer 42 --head <commit> replies.json
+```
+
+- **`status`** only reads. For each open pull request, it says whether it's ready to
+  merge or shows its place in the merge queue. It also reports what's missing,
+  even for queued pull requests, and lists open findings with their IDs.
+- **`answer`** settles findings without a triage round. `replies.json` has one
+  `triage: fixed` or `triage: reject` per finding:
+  `{"5083748231": "triage: fixed 1a2b3c4"}`. The script resolves the threads, then
+  posts all replies in one review. It stops if the head commit isn't the one you
+  name or while a triage round runs. If it breaks off, run it again: it posts
+  nothing twice.
+
+It never merges, queues, approves or cancels anything.
 
 ### When CI fails after convergence
 
@@ -429,10 +452,11 @@ their own pull requests, unless changing them is what the approved feature is
 about.
 
 A feature can build on another open pull request. Merge that one's branch into
-yours, don't edit its feature directory, and write `Builds on #123` in the
-description, so that reviewers leave its files alone. As long as yours is a
-draft, `SDD gates` only names the other pull request. A ready one stays blocked
-until the other has merged and you merge `main` into yours.
+yours and don't edit its feature directory. The status block then names it under
+**Builds on**, so that reviewers leave its files alone. If one of the two has no
+feature directory, write `Builds on #123` in the description yourself. As long
+as yours is a draft, `SDD gates` only names the other pull request. A ready one
+stays blocked until the other has merged and you merge `main` into yours.
 
 When two pull requests change the same code, merge one first. The other then
 conflicts, and GitHub runs no checks on it until that's resolved. A 🔔 tells

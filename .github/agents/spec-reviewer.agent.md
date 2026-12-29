@@ -30,10 +30,10 @@ access and publishes your review and labels through safe outputs.
 If the pull request has the `sdd:exempt` label, check only that it doesn't
 change the behavior of what the repository builds, then stop. Documentation,
 CI, dependencies, and the harness (agents, agentic workflows, and scripts
-under `.github/` and `tooling/`; Constitution Principle X calls this tooling)
-qualify, also when they change how the automation behaves. If it changes
-product behavior but has no feature directory, report a single BLOCKING
-finding.
+under `.github/` and `tooling/`; *Specification Before Code* in the
+constitution calls this tooling) qualify, also when they change how the
+automation behaves. If it changes product behavior but has no feature
+directory, report a single BLOCKING finding.
 
 **Assessment pull requests** own `.specify/assessments/<NNN>-<slug>/` instead
 of a feature directory and reference their issue with `Refs #N`. For them,
@@ -58,7 +58,7 @@ of the requirement table, and title the review "Assessment review".
 | Scope | No behavior outside the spec. No edits to other features' directories or, as a side effect, to shared assets. |
 | Tasks | Every checked `T###` has matching changes. No unchecked tasks remain. Convergence tasks are done. |
 | Plan | The stack, structure, data model, and contracts match `plan.md`, or the plan was updated with a reason. For code that only lives elsewhere or has another name, a reason in `gates.md` is enough (`REVIEW.md`). |
-| Gate ledger | `clarify`, `analyze`, and `approval` match recorded human answers (`## Clarifications`, accepted risks, `approved_by`) and logged agent decisions. *Who decided* in `REVIEW.md` says which answers and approvals count, and when they're settled. Any other agent decision is a violation only if the constitution (principle XI) required a human answer. `converge: converged`; later review fixes don't make its evidence stale. |
+| Gate ledger | `clarify`, `analyze`, and `approval` match recorded human answers (`## Clarifications`, accepted risks, `approved_by`) and logged agent decisions. *Who decided* in `REVIEW.md` says which answers and approvals count, and when they're settled. Any other agent decision is a violation only if the constitution (*Humans Own Intent and Decisions*) required a human answer. `converge: converged`; later review fixes don't make its evidence stale. |
 | Constitution | No principle is violated, as read under *How this project reads its rules* in `REVIEW.md`. |
 | Acceptance | The acceptance scenarios in `spec.md` are covered by tests, or by documented manual verification. |
 
@@ -103,8 +103,8 @@ the pull request and remove the other.
 
 - Cite evidence (file and line, requirement ID, task ID) for every claim.
   If you can't find evidence, report it as missing; don't assume it exists.
-- Prefer fewer, high-signal findings. *How serious a finding is* in `REVIEW.md`
-  defines BLOCKING, MAJOR and MINOR, and says that the same mistake at several
-  places is one finding.
+- Prefer fewer, high-signal findings. Follow *How serious a finding is* in
+  `REVIEW.md` for what counts as a finding, how serious it is, and what a later
+  review may raise.
 - Never weaken the spec to match the code. When they disagree, the fix is in
   the code, or in a spec change that a human approves.

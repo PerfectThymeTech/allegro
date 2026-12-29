@@ -26,6 +26,6 @@ flowchart LR
 | Two agents edit the same spec | One directory per issue; `SDD gates` fails a PR that edits two feature directories, or that changes behavior under another issue's (already merged) feature directory |
 | Shared agent context file conflicts | The `agent-context` extension isn't installed; feature context stays inside `specs/<feature>/` |
 | Lost "current feature" pointer in a new session | `resolve-feature` rebuilds the gitignored `.specify/feature.json` from the issue, branch, or branch diff |
-| Constitution or tooling drift inside feature PRs | Shared assets change only in dedicated PRs (constitution principle IV) |
+| Constitution or tooling drift inside feature PRs | Shared assets change only in dedicated PRs (*One Issue, One Feature, One Branch, One Pull Request* in the constitution) |
 | Parallel PRs edit the same file | The merge queue tests each PR on top of the ones ahead of it. The `sdd-developer` agent merges `main` into its branch when it resumes and before it ends a session, and **SDD conflicts** mentions people when a PR still conflicts (GitHub runs no checks on it then) |
 | Two sessions on one checkout | Set `SPECIFY_FEATURE_NO_PERSIST=1` and `SPECIFY_FEATURE_DIRECTORY` per session, or use separate worktrees |

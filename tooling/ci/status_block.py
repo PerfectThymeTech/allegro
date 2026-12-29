@@ -162,6 +162,13 @@ def change_scope(ledger_dir: Path, paths: list[str] | None) -> str:
             f"{len(other) - tests} other path{'s' if len(other) - tests != 1 else ''}")
 
 
+def builds_on(paths: list[str], issue: str, repo: str, number: str, base: str, head: str) -> list[int]:
+    """The open pull requests that another feature's unchanged files come from, as SDD gates recognizes them."""
+    others = [d for d in sdd_gates.feature_dirs(paths) if not sdd_gates.closes_feature(d, {int(issue)})]
+    sources, _ = sdd_gates.builds_on(repo, int(number), base, head)(others, [])
+    return sorted({source for source in sources.values() if source})
+
+
 def review_action(pr_url: str) -> str:
     unresolved = os.environ.get("UNRESOLVED_THREADS", "")
     escalated = os.environ.get("ESCALATED_THREADS", "")
@@ -176,7 +183,8 @@ def review_action(pr_url: str) -> str:
 
 
 def feature_summary(ledger_dir: Path, snapshot: dict, paths: list[str] | None, note: str, pr_url: str,
-                    *, metadata: dict[str, str] | None = None, question_count: int = 0) -> str:
+                    *, metadata: dict[str, str] | None = None, question_count: int = 0,
+                    sources: list[int] | None = None) -> str:
     phase = snapshot["phase"]
     if phase == "implement" and snapshot.get("implement") == "done":
         phase = "converge"
@@ -211,6 +219,8 @@ def feature_summary(ledger_dir: Path, snapshot: dict, paths: list[str] | None, n
         action = "Agent continues the current stage"
 
     rows = [("Stage", stage), ("Tasks", progress), ("Next", action), ("Changes", change_scope(ledger_dir, paths))]
+    if sources:
+        rows.append(("Builds on", ", ".join(f"#{number}" for number in sources)))
     if decision := snapshot.get("evidence"):
         gaps = "missing: " + ", ".join(decision["missing"]) if decision["missing"] else "none due"
         summary = f"{decision['track']} — {decision['reason']}; {gaps}"
@@ -271,7 +281,7 @@ def check_evidence(server: str, repo: str, head: str, *, offline: bool = False) 
 
 def render(status_md: str, ledger_dir: Path, blob_base: str, *, snapshot: dict | None = None,
            paths: list[str] | None = None, note: str = "", pr_url: str = "", evidence: str = "",
-           legacy: bool = False) -> str:
+           legacy: bool = False, sources: list[int] | None = None) -> str:
     """The whole block, markers included. Links are absolute: relative links in a
     pull request description resolve against the pull request's page."""
     feature = snapshot is not None and snapshot["kind"] == "sdd"
@@ -296,7 +306,7 @@ def render(status_md: str, ledger_dir: Path, blob_base: str, *, snapshot: dict |
             if notice and notice[1] != str(count):
                 status_md = status_md.replace(notice[0], "")
         lines.append(feature_summary(ledger_dir, snapshot, paths, note, pr_url,
-                                     metadata=metadata, question_count=count))
+                                     metadata=metadata, question_count=count, sources=sources))
         supporting = []
         if decision := snapshot.get("evidence"):
             # The local gate row is already shown in the mobile summary.
@@ -452,13 +462,15 @@ def build_block(ledger_dir: Path, snapshot: dict, repo: str, head_sha: str, base
     server = os.environ.get("GITHUB_SERVER_URL", "https://github.com").rstrip("/")
     note = continuation_note(repo, number, ledger_dir, head_sha) if number else ""
     status_md = auto_continue.apply_note(gate_status(ledger_dir), note)
-    paths, evidence = None, ""
+    paths, evidence, sources = None, "", []
     if snapshot["kind"] == "sdd":
         paths = changed_paths(base_sha, head_sha)
         evidence = check_evidence(server, repo, head_sha, offline=offline)
+        if number and paths:
+            sources = builds_on(paths, snapshot["issue"], repo, number, base_sha, head_sha)
     block = render(status_md, ledger_dir, f"{server}/{repo}/blob/{head_sha}", snapshot=snapshot,
                    paths=paths, note=note, pr_url=f"{server}/{repo}/pull/{number}" if number else "",
-                   evidence=evidence, legacy=legacy)
+                   evidence=evidence, legacy=legacy, sources=sources)
     if not status_region(block) or REFS in block or sdd_gates.closing_issues(block):
         raise ValueError("the generated block contains conflicting metadata")
     return block
