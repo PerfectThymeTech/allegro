@@ -9,6 +9,7 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.testclient import TestClient
 from starlette.websockets import WebSocketDisconnect
 
+from caller_runtime.services.speech_parts import ANSWER_NOTE
 from tests.doubles import ContainerDouble, parse_sse
 from tests.unit.test_admission import admission_case as admission_case
 from tests.unit.test_admission import authority_store as authority_store
@@ -1660,7 +1661,7 @@ def test_a_voice_request_reaches_routing_unless_it_has_no_words(
             if event["type"] == "session.commentary.append"
         ]
         assert appended[-1]["delegation_id"] == "delegation-wire-task"
-        assert appended[-1]["content"] == (
+        assert appended[-1]["content"] == ANSWER_NOTE + (
             "Synthetic shared streamed reply" if calls else "Please clarify your request."
         )
         socket.send_json({"type": "stop", "sequence": 2, "sessionId": ready["sessionId"]})

@@ -178,7 +178,7 @@ def test_an_answer_lost_to_the_caller_is_sent_again_once(endpoint, monkeypatch):
     monkeypatch.setattr(wait_feedback, "FIRST_REMARK_SECONDS", 30.0)
     monkeypatch.setattr(wait_feedback, "SPEAKING_SECONDS", 0.5)
     monkeypatch.setattr(conversation, "REMARK_START_SECONDS", 1.0)
-    endpoint.controls.update(clarity=True, stream_block=True)
+    endpoint.controls.update(stream_block=True)
     with endpoint.connect() as socket:
         browser, provider = start(endpoint, socket)
         asked(endpoint, browser, provider, "delegation-lost")

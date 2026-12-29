@@ -231,7 +231,8 @@ def test_only_the_check_of_the_first_word_gets_more_time(endpoint, monkeypatch, 
 
     def short(self, **options):
         create(self, **options)
-        self._speech_work_seconds = limit
+        # The fixture's clock takes 4 s of the work before the answer.
+        self._speech_work_seconds = 4 + limit
 
     async def once(self, *args):
         reached.append(time.monotonic())
