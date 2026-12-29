@@ -2,7 +2,7 @@
 feature: 356-generated-speech-variants
 gate: clarify
 round: 1
-status: open
+status: answered
 presentation_id: P356-1
 ---
 

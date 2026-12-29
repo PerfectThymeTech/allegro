@@ -1,9 +1,9 @@
 ---
 feature: 356-generated-speech-variants
 issue: 356
-awaiting: human
+awaiting: agent
 clarify: in-progress
-clarify_rounds: 0
+clarify_rounds: 1
 plan: pending
 tasks: pending
 analyze: pending
@@ -44,3 +44,7 @@ as a person's answer or approval.
 
 - 2026-12-29 — agent decision (visual): actions below the cases next to Add case, dialog with the count above Start, progress with Cancel in their place — follows the issue's mockup and the existing v2 components
 - 2026-12-29 — clarify round 1: 5 question(s) posted
+- 2026-12-29 — clarify round 1: 5 answered, 0 deferred (all Option A, https://github.com/PerfectThymeTech/allegro/pull/531#issuecomment-8171579827)
+- 2026-12-29 — scope compared on resume: issue 356, the answers of P356-1 and the full diff; no new impact, no code yet
+- 2026-12-29 — agent decision Q6 (FR-002): speeds are slow, normal and fast — the model takes a description, no exact rate
+- 2026-12-29 — agent decision Q7 (FR-003): a case too long for one clip keeps Start off — the job would fail after a long wait
