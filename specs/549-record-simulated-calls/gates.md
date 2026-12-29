@@ -2,17 +2,17 @@
 feature: 549-record-simulated-calls
 issue: 549
 awaiting: agent
-clarify: passed
+clarify: pending
 clarify_rounds: 1
-plan: done
-tasks: done
-analyze: passed
+plan: pending
+tasks: pending
+analyze: pending
 analyze_passes: 3
 accepted_risks: 0
-approval: approved
-approved_by: marvinbuss
-implement: done
-converge: in-progress
+approval: pending
+approved_by:
+implement: pending
+converge: pending
 converge_passes: 2
 converge_gap_passes: 1
 updated: 2026-12-29
@@ -90,3 +90,5 @@ as a person's answer or approval.
 - 2026-12-29 — scope compared before and after pass 2 with the approved design, issue 549 and the full diff: scope, impacts and obligations are unchanged, only ledger, ticks, the four in-scope tasks of pass 1 and one line of the answered questions differ
 - 2026-12-29 — converge pass 2, focused, from b4ee6af to 19fb374, 37 of 72 sources checked: the four gaps of pass 1 and everything that uses the changed files. All four gaps are resolved by T005 to T008, no new gap, next final. Checked on 19fb374 here: 505 management tests, 65 runtime tests, 24 end to end tests, 51 contract tests and the quick check, all green. Harness checks passed in https://github.com/PerfectThymeTech/allegro/actions/runs/52524283462
 - 2026-12-29 — paused in converge after pass 2: the final full pass needs a finished green CI run of the pushed head, and a run takes about 25 minutes, longer than the time left before the reserve
+- 2026-12-29 — resumed: findings of the independent review from comments 8186502522 and 8186586873, then the final converge pass
+- 2026-12-29 — design gates reopened: the maintainer decided the wording of FR-002 and FR-008 in https://github.com/PerfectThymeTech/allegro/pull/550#issuecomment-8186502522 and https://github.com/PerfectThymeTech/allegro/pull/550#issuecomment-8186586873
