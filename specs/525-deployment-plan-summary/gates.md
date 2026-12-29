@@ -7,7 +7,7 @@ clarify_rounds: 1
 plan: done
 tasks: done
 analyze: in-progress
-analyze_passes: 1
+analyze_passes: 2
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -54,3 +54,6 @@ as a person's answer or approval.
 - 2026-12-29 — agent decision Q5 (D1): propose the Standard track and record threats, failures and cost; no right, trust or handling of values changes, and the approver decides whether it is Enhanced
 - 2026-12-29 — agent decision Q6 (C1): one row in the threat table of docs/security.md, in T002; principle III asks for the document in the same change
 - 2026-12-29 — plan and T002 changed after analyze pass 1; tasks rechecked
+- 2026-12-29 — analyze pass 2 at aaefb1f: 1 finding: D2 (MEDIUM, plan.md, an empty nested block in after_unknown would name an unchanged setting)
+- 2026-12-29 — agent decision Q7 (D2): only true at any depth in after_unknown marks a setting as changed; otherwise the list names settings that don't change
+- 2026-12-29 — plan and T001 changed after analyze pass 2; tasks rechecked

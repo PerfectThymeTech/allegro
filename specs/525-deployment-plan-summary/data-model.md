@@ -12,7 +12,7 @@ Everything from a plan that may appear in the summary:
 | `counts` | `resource_changes[].change.actions` | To add, to change, to destroy; see the next table |
 | `outputs` | `output_changes` | Number of changed outputs only, without names |
 | `address` | `resource_changes[].address` | Once per object; characters that can't be printed become `?` |
-| `settings` | Keys of the first level of `change.before`, `change.after` and `change.after_unknown` | Only for a changed object, only `[a-z][a-z0-9_]*`, sorted |
+| `settings` | Keys of the first level of `change.before`, `change.after` and `change.after_unknown` | Only for a changed object, only `[a-z][a-z0-9_]*`, sorted; in `after_unknown` only `true` at any depth counts |
 | `stopped` | The fixed reason code that the log shows already | Only for a stopped plan |
 
 The rest is fixed text.

@@ -8,7 +8,8 @@ private plan was opened.
 - **Terraform's format.** [The JSON of a plan](https://developer.hashicorp.com/terraform/internals/json-format)
   has one entry per object with `address` and `change`. A replacement is
   `["delete", "create"]` or `["create", "delete"]`. `before` and `after` hold values.
-  `after_unknown` marks what is known only after the deployment.
+  `after_unknown` marks what is known only after the deployment with `true` and omits
+  known values, but an empty nested block can stay.
 - **Names of the first level.** The first level of `before` and `after` follows the
   provider's schema, so its names are in the provider's public documentation. Deeper
   levels can hold names that we choose, such as the name of a tag.

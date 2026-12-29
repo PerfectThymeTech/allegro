@@ -50,8 +50,9 @@ A changed object also names its settings, for example
   object are left out. A plan without any change says "No changes." below the first line.
 - Reads and unchanged objects aren't listed.
 - The names are the keys of the first level whose value differs between `before` and
-  `after`, or that have something in `after_unknown`. The function compares values and
-  never writes one. It shows only plain names (`[a-z][a-z0-9_]*`).
+  `after`, or that hold `true` at any depth in `after_unknown`. An empty nested block
+  there means nothing. The function compares values and never writes one. It shows only
+  plain names (`[a-z][a-z0-9_]*`). If no setting differs, the address stands alone.
 - Each address stands on its own line in a code block, where Markdown and HTML have no
   meaning. Characters that can't be printed, such as line breaks, become `?`, so an
   address can't end the block. An object without an address is listed as `(no address)`.
