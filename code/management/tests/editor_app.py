@@ -56,8 +56,15 @@ from management_app.api.voice_samples import create_router as voice_samples_rout
 from management_app.health import create_health_api
 from management_app.management_app import create_app, editor_asgi
 from management_app.models.capabilities import ApprovedCapabilities
-from management_app.models.evaluation import EvaluationRefused, parse
-from management_app.models.evaluation_runs import Counts, Message, Run, RunCaller, RunDraft
+from management_app.models.evaluation import EvaluationRefused, TurnTakingJudge, parse
+from management_app.models.evaluation_runs import (
+    Counts,
+    JudgeRef,
+    Message,
+    Run,
+    RunCaller,
+    RunDraft,
+)
 from management_app.models.judging import Finding, Result
 from management_app.observability import Telemetry
 from management_app.page_registry import RELEASE, V2, Badge
@@ -119,6 +126,7 @@ from tests.evaluation_double import (
     HANDOVER_JUDGE,
     JUDGE,
     TOOL_USE_JUDGE,
+    TURN_TAKING_JUDGE,
     AuditDouble,
     BlobsDouble,
     ControlDouble,
@@ -871,16 +879,12 @@ class MadeUpRuns:
             )
             for place, text in enumerate(texts)
         ]
-        scores = [
-            Score(
-                self.judges[result.judge.id, 1].name,
-                self.judges[result.judge.id, 1].gate,
-                result,
-                5400 if run.items[position].channel == "voice" else None,
-            )
-            for result in self.results(run)
-            if result.item == position
-        ]
+        scores = []
+        for result in self.results(run):
+            if result.item == position:
+                judge = self.judges[result.judge.id, 1]
+                slowest = 5400 if isinstance(judge, TurnTakingJudge) else None
+                scores.append(Score(judge.name, judge.gate, result, slowest))
         return CallerConversation(self.caller.name, "goal_reached", None, messages, scores)
 
 
@@ -913,6 +917,10 @@ class MadeUpQuality(MadeUpRuns):
     changed = failing = passing = False
     live_run = None
 
+    def __init__(self) -> None:
+        super().__init__()
+        self.judges[JUDGE_IDS[2], 1] = parse("judge", TURN_TAKING_JUDGE)
+
     def begin(self, actor, conversations, total):
         """The conversations after the first one are calls."""
         super().begin(actor, conversations, total)
@@ -938,6 +946,14 @@ class MadeUpQuality(MadeUpRuns):
         return self
 
     def results(self, run):
+        """The calls keep to the rules of the turn-taking judge, which blocks nothing."""
+        found = self.judged(run)
+        timed = JudgeRef(id=JUDGE_IDS[2], version=1)
+        kept = {"judge": timed, "outcome": "pass", "reason": "The agent kept to every rule."}
+        calls = [result for result in found if result.item and result.judge.id == JUDGE_IDS[0]]
+        return found + [result.model_copy(update=kept) for result in calls]
+
+    def judged(self, run):
         found = super().results(run)
         if self.passing:
             good = {"outcome": "pass", "reason": "The date is right."}

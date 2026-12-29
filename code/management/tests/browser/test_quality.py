@@ -98,7 +98,8 @@ def test_an_editor_runs_everything_with_the_keyboard_and_a_tester_reads_the_resu
         expect(rows.get_by_text("Voice", exact=True)).to_have_count(1)
         reach(page, caller).press("Enter")
         expect(transcript.get_by_role("list", name="Messages").locator("time")).to_have_count(2)
-        expect(transcript.get_by_text("Slowest answer: 5.4 s").first).to_be_visible()
+        # Two more judges have a result here, but only Turn-taking measures the call.
+        expect(transcript.get_by_text("Slowest answer: 5.4 s")).to_have_count(1)
         expect(transcript.get_by_role("link", name="Open caller")).to_have_attribute(
             "href", f"/callers?caller=caller-{2:032x}"
         )
