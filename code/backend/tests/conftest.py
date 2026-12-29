@@ -24,9 +24,11 @@ def answers_are_spoken(monkeypatch):
     deliver = ConversationExecutor._deliver
 
     async def spoken(self, item, send, **options):
-        async def send_and_speak():
-            await send()
+        async def send_and_speak(still):
+            sent = await send(still)
             self._assistant_words_at = time.monotonic()
+            self._first_speaker = "assistant"
+            return sent
 
         return await deliver(self, item, send_and_speak, **options)
 

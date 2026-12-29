@@ -11,10 +11,10 @@ analyze_passes: 3
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: done
+implement: in-progress
 converge: in-progress
-converge_passes: 3
-converge_gap_passes: 2
+converge_passes: 4
+converge_gap_passes: 3
 updated: 2026-12-29
 ---
 
@@ -96,3 +96,4 @@ as a person's answer or approval.
 - 2026-12-29 — converge pass 3, full, all keys compared on commit b8bfb67: one gap in T005, high, FR-001 with FR-004, FR-005 and the research decision that the wait for the first word may pass the time limit of the work. The timeout around the whole request still ended at that limit. An answer that was sent in its last 4 seconds and heard after it was cut off: the caller got the failure sentence after the answer, and the answer was not recorded. If nobody heard it, the record and the event were missing. The old test missed it because it moves only the clock of the test. Next repair: T005 reopened, no new task
 - 2026-12-29 — T005 completed again: the wait for the first word may now pass the time limit of the work, and everything else in the delivery keeps its own limit. If the caller speaks after such a late first word, the rest of the answer is dropped without a note, because the late note ended the call. The new test has three cases with the real time limit: the answer is heard, it is heard and the caller speaks, and nobody hears it. All three failed before their fix. The tests that T005 names pass, 2012 tests, and the repository check passes
 - 2026-12-29 — regression {"requirement":"specs/008-allegro-platform-hardening/contracts/voice-session.md#wait-sequence","test":"code/backend/tests/integration/test_voice_wait_feedback.py::test_an_answer_lost_to_the_caller_is_sent_again_once","revision":"commit:ce2dcaeb106713b3d754ba6be3507b67ffbb9c3b","expected":"In a voice call, an answer that the caller did not hear is sent again once, unless a newer request has replaced it. Words about waiting are said before the answer and apart from it. After the answer nothing says that work is still going on, and the quiet update is never spoken.","actual":"In a voice call, an answer that the caller did not hear is sent again once, unless a newer request has replaced it. Words about waiting are said before the answer and apart from it. After the answer nothing says that work is still going on, and the quiet update is never spoken.","result":"pass"}
+- 2026-12-29 — converge pass 4, full, on commit ce2dcae, together with the findings of the spec review of 11:35: three gaps, high, and one missing test. First, when the caller speaks and the voice model reacts within the same 50 milliseconds, the reaction counts as the answer, FR-001. Second, the second attempt is not checked again right before it is written, and its event comes before it was sent, FR-003 and FR-005. Third, the words of a remark also count for a report that is still unspoken, FR-006. No test shows that an answer is sent at once when nothing is waiting, SC-003. The finding about late words of the request that cut later parts is not a gap against FR-004, which keeps that rule as it is; a person decides it. Next repair: T002 and T003 reopened, no new task

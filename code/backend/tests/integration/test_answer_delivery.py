@@ -7,6 +7,7 @@ real limit.
 """
 
 import asyncio
+import threading
 import time
 from datetime import timedelta
 
@@ -302,6 +303,130 @@ def test_words_that_react_to_the_caller_are_not_the_answer(endpoint, results):
         assert len(answers(provider, REQUEST)) == 2
         assert deliveries(endpoint) == [("success", "caller_spoke")]
         wait_for(lambda: results() == [GIVEN])
+        assert hang_up(browser)["code"] == "stopped"
+
+
+@pytest.mark.parametrize("first", ["the caller", "the voice model"])
+def test_who_speaks_first_decides_also_between_two_looks(endpoint, results, monkeypatch, first):
+    from caller_runtime.services.conversation import ConversationExecutor
+
+    look = threading.Event()
+    lost = ConversationExecutor._lost
+
+    async def after_both(self, *args):
+        await asyncio.to_thread(look.wait, 5)
+        return await lost(self, *args)
+
+    monkeypatch.setattr(ConversationExecutor, "_lost", after_both)
+    endpoint.controls.update(clarity=True, stream_block=True)
+    with endpoint.connect() as socket:
+        browser, provider = start(endpoint, socket)
+        asked(endpoint, browser, provider, REQUEST)
+        release_model(endpoint)
+        wait_for(lambda: answers(provider, REQUEST))
+        if first == "the caller":
+            caller_says(endpoint, " Are you still checking?", end_ms=1000)
+            speak(endpoint, "Yes, one moment.")
+        else:
+            speak(endpoint, ANSWER)
+            caller_says(endpoint, " Thanks.", end_ms=1000)
+        time.sleep(0.1)
+        look.set()
+        if first == "the caller":
+            wait_for(lambda: len(answers(provider, REQUEST)) == 2)
+            speak(endpoint, ANSWER)
+        wait_for(lambda: results() == [GIVEN])
+        assert len(answers(provider, REQUEST)) == (2 if first == "the caller" else 1)
+        assert deliveries(endpoint) == (
+            [("success", "caller_spoke")] if first == "the caller" else []
+        )
+        assert hang_up(browser)["code"] == "stopped"
+
+
+@pytest.mark.parametrize("meanwhile", ["a newer request", "late first words", "nothing"])
+def test_the_second_attempt_is_checked_again_right_before_it_is_sent(
+    endpoint, results, monkeypatch, meanwhile
+):
+    from caller_runtime.adapters.gpt_live import GptLiveSession
+
+    held, go_on = threading.Event(), threading.Event()
+    write = GptLiveSession._send
+    attempts = []
+
+    async def holding(self, event, **options):
+        if event.get("delegation_id") == REQUEST and str(event.get("content")).endswith(ANSWER):
+            attempts.append(event)
+            if len(attempts) == 2:
+                held.set()
+                await asyncio.to_thread(go_on.wait, 5)
+        return await write(self, event, **options)
+
+    monkeypatch.setattr(GptLiveSession, "_send", holding)
+    endpoint.controls.update(clarity=True, stream_block=True)
+    with endpoint.connect() as socket:
+        browser, provider = start(endpoint, socket)
+        asked(endpoint, browser, provider, REQUEST)
+        release_model(endpoint)
+        wait_for(held.is_set)
+        # It hasn't been sent yet, so nothing says that it was.
+        assert deliveries(endpoint) == []
+        if meanwhile == "a newer request":
+            delegate(endpoint, "delegation-newer")
+        elif meanwhile == "late first words":
+            speak(endpoint, ANSWER)
+        time.sleep(0.2)
+        go_on.set()
+        if meanwhile == "a newer request":
+            wait_for(lambda: deliveries(endpoint) == [("failure", "newer_request")])
+            wait_for(lambda: results()[:1] == [LOST])
+        elif meanwhile == "late first words":
+            wait_for(lambda: results() == [GIVEN])
+            assert deliveries(endpoint) == []
+        else:
+            wait_for(lambda: deliveries(endpoint) == [("success", "no_words")])
+        assert len(answers(provider, REQUEST)) == (2 if meanwhile == "nothing" else 1)
+        assert hang_up(browser)["code"] == "stopped"
+
+
+def test_an_answer_is_sent_at_once_when_nothing_is_waiting(endpoint, monkeypatch):
+    from caller_runtime.services import conversation
+
+    # Any wait for a remark or a report would now outlast the test.
+    monkeypatch.setattr(conversation, "REMARK_START_SECONDS", 60.0)
+    monkeypatch.setattr(conversation, "REMARK_HOLD_SECONDS", 60.0)
+    endpoint.controls.update(clarity=True, stream_block=True)
+    with endpoint.connect() as socket:
+        browser, provider = start(endpoint, socket)
+        asked(endpoint, browser, provider, REQUEST)
+        release_model(endpoint)
+        wait_for(lambda: answers(provider, REQUEST))
+        speak(endpoint, ANSWER)
+        assert hang_up(browser)["code"] == "stopped"
+
+
+def test_words_of_a_remark_do_not_count_for_the_report_after_it(endpoint, monkeypatch):
+    from caller_runtime.services import wait_feedback
+
+    monkeypatch.setattr(wait_feedback, "FIRST_REMARK_SECONDS", 0.3)
+    report = "Your invoice was found."
+    endpoint.controls.update(
+        clarity=True,
+        stream_block=True,
+        wire_actions=[("report_progress", {"state": "completed", "message": report})],
+    )
+    with endpoint.connect() as socket:
+        browser, provider = start(endpoint, socket)
+        asked(endpoint, browser, provider, REQUEST)
+        wait_for(lambda: remarks(provider, REQUEST))
+        release_model(endpoint)
+        wait_for(lambda: report in commentary(provider, REQUEST))
+        speak(endpoint, "Still on it.")
+        # Longer than the pause that ends the remark, shorter than the report has for its start.
+        time.sleep(0.4)
+        assert not answers(provider, REQUEST)
+        speak(endpoint, report)
+        wait_for(lambda: answers(provider, REQUEST))
+        speak(endpoint, ANSWER)
         assert hang_up(browser)["code"] == "stopped"
 
 
