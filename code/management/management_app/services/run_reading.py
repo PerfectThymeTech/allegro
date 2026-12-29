@@ -1,6 +1,7 @@
 """Read a run for a page: what came out, and one conversation with what the judges say."""
 
 from dataclasses import dataclass, field, replace
+from datetime import datetime
 from typing import Literal
 
 from management_app.models.evaluation import (
@@ -74,6 +75,9 @@ class CallerConversation:
     spoken: bool = False
     # The recording of the call. Without one, the call wasn't recorded.
     recording: str | None = None
+    # When the call began and ended. It can end before anybody spoke.
+    started_at: datetime | None = None
+    ended_at: datetime | None = None
 
 
 async def latest_of(
@@ -145,6 +149,8 @@ async def conversation_of(runs: EvaluationRuns, run: Run, position: int) -> Call
         caller_id=item.simulated_caller.id,
         spoken=spoken,
         recording=item.recording,
+        started_at=item.started_at,
+        ended_at=item.ended_at,
     )
 
 

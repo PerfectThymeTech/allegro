@@ -1063,8 +1063,11 @@ class MadeUpQuality(MadeUpRuns):
         said = [line.model_copy(update={"at": line.at - self.ago}) for line in found.messages]
         found = replace(found, messages=said)
         if position != 0:
-            recording = self.runs[number - 1].items[position].recording
+            run = self.runs[number - 1]
+            recording = run.items[position].recording
             about = {"spoken": True, "recording": recording}
+            ended = run.ended_at and run.ended_at - self.ago
+            about |= {"started_at": run.started_at - self.ago, "ended_at": ended}
             return replace(found, caller_id=self.caller.id, **about)
         return replace(
             found,

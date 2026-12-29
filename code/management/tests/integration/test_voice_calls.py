@@ -700,6 +700,9 @@ def test_each_call_of_a_run_has_its_own_recording_and_a_text_has_none(caplog):
         for position, recording in enumerate(found):
             shown = await conversation_of(calls.service, stored, position)
             assert shown.recording == recording
+            item = stored.items[position]
+            assert None not in (shown.started_at, shown.ended_at)
+            assert (shown.started_at, shown.ended_at) == (item.started_at, item.ended_at)
         assert run not in json.dumps(list(calls.audit.documents.values()))
 
     play(scenario)

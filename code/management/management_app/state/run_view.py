@@ -207,8 +207,8 @@ def _heading(shown: CallerConversation) -> dict[str, str]:
         "caller_id": shown.caller_id or "",
         "channel": "voice" if shown.spoken else "text",
         "recording": shown.recording or "",
-        "started": shown.messages[0].at.isoformat() if shown.messages else "",
-        "left": storing(shown.messages[-1].at if shown.messages else None),
+        "started": shown.started_at.isoformat() if shown.started_at else "",
+        "left": storing(shown.ended_at),
     }
     if shown.dataset and not shown.reason:
         return about | {"sentence": f"A test case of {shown.dataset}."}

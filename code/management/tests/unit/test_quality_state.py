@@ -2,6 +2,7 @@
 
 import asyncio
 from dataclasses import replace
+from datetime import UTC, datetime, timedelta
 
 import pytest
 import reflex as rx
@@ -68,6 +69,7 @@ class Page:
         }
         self.slow: asyncio.Event | None = None
         self.recordable, self.started = True, []
+        self.call = CallerConversation("Caller 1", "gave_up", None, [], [])
 
     def service(self, wish):
         page = self
@@ -89,8 +91,8 @@ class Page:
             async def start(self, *_, record=False):
                 page.started.append(record)
 
-            async def conversation(self, _actor, _number, position):
-                return CallerConversation(f"Caller {position}", "gave_up", None, [], [])
+            async def conversation(self, *_):
+                return page.call
 
         return Service()
 
@@ -517,5 +519,27 @@ def test_the_list_names_every_recorded_call_and_nothing_else_opens(opened):
         opened.answers["draft"] = seen(DRAFT, latest, going_on=latest.run)
         await opened.open()
         assert not state.has_calls and state.deletable == ""
+
+    asyncio.run(scenario())
+
+
+def test_a_recorded_call_in_which_nobody_spoke_has_its_times(opened):
+    async def scenario():
+        opened.answers["draft"] = seen(DRAFT, result("failed"))
+        await opened.open()
+        ended = datetime.now(UTC) - timedelta(seconds=20)
+        started = ended - timedelta(seconds=5)
+        opened.call = replace(
+            opened.call,
+            spoken=True,
+            recording=f"r_{'a' * 32}_{'b' * 32}",
+            started_at=started,
+            ended_at=ended,
+        )
+        await QualityState.open_conversation.fn(opened.state, "0", "failure")
+        dialog = opened.state.dialog
+        assert dialog["started"] == started.isoformat()
+        # A recording may take a minute until it is stored, from the end of the call.
+        assert 35 <= int(dialog["left"]) <= 40
 
     asyncio.run(scenario())

@@ -60,7 +60,7 @@ there after T002.
 
 ## Phase 4: Convergence
 
-- [ ] T005 Take the start and the end of a call from the call itself, so that the dialog of a recorded call opens and plays also when nobody spoke, in `code/management/management_app/services/run_reading.py` and `state/run_view.py`, per FR-004 (partial)
+- [X] T005 Take the start and the end of a call from the call itself, so that the dialog of a recorded call opens and plays also when nobody spoke, in `code/management/management_app/services/run_reading.py` and `state/run_view.py`, per FR-004 (partial)
   - Test first in `code/management/tests/unit/test_quality_state.py`: a call without a message still gives its player a start, and the time that is left counts from the end of the call. Evidence goes to the ledger's history.
   - Check: `uv run --locked pytest tests/unit/test_quality_state.py tests/integration/test_voice_calls.py tests/integration/test_judging.py tests/browser/test_quality.py` passes in `code/management`.
 - [ ] T006 Correct `test_the_calls_of_a_run_on_a_draft_are_recorded_and_stay_closed_to_others` in `code/management/tests/integration/test_quality_runs.py`: since T004 the starter gets the ID of the run for deleting, and everybody else still gets none, per test:quality-run (contradicts)
