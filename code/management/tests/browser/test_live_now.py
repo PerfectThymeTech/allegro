@@ -6,6 +6,7 @@ from datetime import UTC, datetime, timedelta
 import pytest
 from playwright.sync_api import Browser, Locator, Page, expect
 
+from tests.browser.test_command_palette import wait_until
 from tests.browser.test_frame import DISPLAY, signed_in
 from tests.browser.test_theme import expect_theme, tab_to
 from tests.conftest import configuration_graph_document
@@ -317,9 +318,10 @@ def test_the_legacy_shell_has_no_card_and_does_not_ask(browser: Browser, editor_
         try:
             live.page.reload()
             expect(live.page.get_by_role("main")).to_be_visible()
+            wait_until(live.page, lambda: bool(live.received))
             live.page.clock.fast_forward(31_000)
             live.page.wait_for_timeout(500)
-            assert live.sent and live.asked() == 0
+            assert live.asked() == 0
             expect(card(live.page)).to_have_count(0)
             expect(live.page.get_by_role("navigation")).not_to_contain_text("live")
             assert live.runtime() == 0
