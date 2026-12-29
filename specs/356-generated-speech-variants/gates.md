@@ -2,10 +2,10 @@
 feature: 356-generated-speech-variants
 issue: 356
 awaiting: agent
-clarify: in-progress
+clarify: passed
 clarify_rounds: 1
-plan: pending
-tasks: pending
+plan: done
+tasks: done
 analyze: pending
 analyze_passes: 0
 accepted_risks: 0
@@ -48,3 +48,7 @@ as a person's answer or approval.
 - 2026-12-29 — scope compared on resume: issue 356, the answers of P356-1 and the full diff; no new impact, no code yet
 - 2026-12-29 — agent decision Q6 (FR-002): speeds are slow, normal and fast — the model takes a description, no exact rate
 - 2026-12-29 — agent decision Q7 (FR-003): a case too long for one clip keeps Start off — the job would fail after a long wait
+- 2026-12-29 — agent decision Q8 (FR-002): variants of earlier jobs count as made and are left out — the answer to Q2 says never the same variant twice
+- 2026-12-29 — clarify passed after 1 round(s); fresh scan found no remaining questions
+- 2026-12-29 — plan created or updated
+- 2026-12-29 — tasks created or updated
