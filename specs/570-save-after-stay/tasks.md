@@ -20,7 +20,7 @@ ledger, not here.
 
 ## Phase 2: The failure of the existing test
 
-- [ ] T003 In `code/management/tests/browser/test_judges.py`, let `test_a_change_without_an_answer_is_not_lost_without_a_question` tell the page and the state of the save button when the click on it runs into its time limit (FR-006; SC-002, SC-003). Give each of the two pages and the three states (missing, disabled, enabled) its own failing line with a text that says it, because CI shows only the line. Leave the time limits and the number of tries as they are.
+- [X] T003 In `code/management/tests/browser/test_judges.py`, let `test_a_change_without_an_answer_is_not_lost_without_a_question` tell the page and the state of the save button when the click on it runs into its time limit (FR-006; SC-002, SC-003). Give each of the two pages and the three states (missing, disabled, enabled) its own failing line with a text that says it, because CI shows only the line. Leave the time limits and the number of tries as they are.
   Check: the test passes in both rows. With the button made missing, disabled and covered for a moment on each page, `pytest_summary` reports six different lines; undo that afterwards. The `ci.py check` command of T001 passes.
 
 ## Phase 3: Verification

@@ -7,6 +7,7 @@ from typing import NamedTuple
 import pytest
 from axe_playwright_python.sync_playwright import Axe
 from playwright.sync_api import Browser, Locator, Page, expect
+from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
 
 from tests.browser import test_configuration_editor as todays
 from tests.browser.test_command_palette import wait_until
@@ -634,7 +635,28 @@ def test_a_change_without_an_answer_is_not_lost_without_a_question(
         # The next change opens the connection again that the browser closed with its question.
         field.press("End")
         field.press_sequentially("?")
-        page.get_by_role("button", name=row.save, exact=True).click()
+        save = page.get_by_role("button", name=row.save, exact=True)
+        try:
+            save.click()
+        except PlaywrightTimeoutError:
+            state = "missing"
+            if save.count():
+                state = "enabled" if save.is_enabled() else "disabled"
+            # CI shows only the line of a failure, so each page and state has its own.
+            match name, state:
+                case "today", "missing":
+                    pytest.fail("Today's configuration page: Save draft is missing")
+                case "today", "disabled":
+                    pytest.fail("Today's configuration page: Save draft is disabled")
+                case "today", "enabled":
+                    pytest.fail("Today's configuration page: Save draft is enabled, not clickable")
+                case "judges", "missing":
+                    pytest.fail("Judges: Save is missing")
+                case "judges", "disabled":
+                    pytest.fail("Judges: Save is disabled")
+                case "judges", "enabled":
+                    pytest.fail("Judges: Save is enabled, not clickable")
+            raise
         row.saved(page)
         asked.clear()
         page.reload()
