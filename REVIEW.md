@@ -49,7 +49,10 @@ Copilot code review, and the spec-conformance reviewer agent.
 
 **Normal use.** A BLOCKING or MAJOR finding about behavior says how it happens in
 normal use: who does what, and what goes wrong. If it takes several rare events at
-once, it's MINOR at most. Exception: security or privacy holes and lost data.
+once, it's MINOR at most. If something has to happen between a check and the next
+step, the finding says how long that gap usually is, taken from the code. A moment
+is no finding, unless one event in it usually causes the next. Exception: security
+or privacy holes and lost data.
 
 **Reachable code.** Before you report, read the callers of that code and the lines
 above it. If the code can't get there, it's no finding.
@@ -57,7 +60,9 @@ above it. If the code can't get there, it's no finding.
 **Later reviews.** An earlier finding is settled when the reported case no longer
 happens, or what was missing is there. A narrower variant counts only if it happens
 in normal use, with the same exception. What a person rejected isn't raised again,
-unless a later change causes it anew.
+unless a later change causes it anew. The same goes for what their reply to a fixed
+finding leaves as it is on purpose, with a reason, whatever causes it. The exception
+applies here too.
 
 What the approved plan or tasks decide on purpose is settled, for example that
 something is checked by hand instead of by a test. They can't waive a rule of the

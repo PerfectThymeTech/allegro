@@ -166,6 +166,13 @@ changelog. Harness pull requests (`sdd:exempt`) add a line under
   `tooling/repo/pull_requests.py status` shows what each open pull request is
   still missing. Merge `main` into open pull requests
   ([upgrade notes](docs/versioning.md#250-to-260)).
+- Upgraded from 2.6.0 to
+  [agentic-engineering 2.6.1](https://github.com/PerfectThymeTech/agentic-engineering/releases/tag/v2.6.1)
+  ([#232](https://github.com/PerfectThymeTech/allegro/issues/232)).
+  Reviews no longer report a gap that lasts only a moment, or what a person's
+  reply to a fixed finding leaves as it is on purpose, with a reason. Security
+  or privacy holes and lost data stay exceptions. Merge `main` into open pull
+  requests ([upgrade notes](docs/versioning.md#260-to-261)).
 
 ### Changed (Allegro differences from the template)
 
