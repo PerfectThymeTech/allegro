@@ -319,12 +319,15 @@ class VoiceCall:
     async def _play(self) -> None:
         loop = asyncio.get_running_loop()
         due = self._start
-        while not self._over.done():
+        while True:
             now = loop.time()
             if now < due:
                 await asyncio.sleep(due - now)
             else:
                 due = max(due, now - LATE_SECONDS)
+            # The call can end during the wait, and then listeners take no more sound.
+            if self._over.done():
+                return
             if self._talk.left <= 0:
                 raise Ended("failed", "time_limit")
             if await self._step(due):
