@@ -440,6 +440,9 @@ def recorded_call(browser: Browser, host: dict, **look):
     return context, page, page.get_by_role("region", name="Last conversation", exact=True), answers
 
 
+LAST_WORDS = "The caller's last words before hanging up aren't in the recording."
+
+
 def peaks(answers: dict, length: int = 65000, state: str = "complete") -> None:
     answers.clear()
     answers.update(status=200, json={"durationMs": length, "state": state})
@@ -478,11 +481,11 @@ def test_an_editor_records_a_call_and_plays_it_with_the_keyboard(
         end.press("Enter")
 
         part = panel.get_by_role("group", name="Recording", exact=True)
-        expect(part.locator("p")).to_have_text("The recording is being stored.")
+        expect(part.locator("p[aria-live]")).to_have_text("The recording is being stored.")
         peaks(answers)
         player = part.locator("audio")
         expect(player).to_be_visible()
-        expect(part.locator("p")).to_be_empty()
+        expect(part.locator("p[aria-live]")).to_be_empty()
         expect(player).to_have_accessible_name(re.compile("Recording of .+"))
         # The choice was for one call only.
         expect(choice).not_to_be_checked()
@@ -612,7 +615,7 @@ def test_the_starter_deletes_the_recordings_and_hears_what_happened(browser: Bro
         assert len(sent) == 3
         # Its player goes as well.
         expect(part.locator("audio")).to_have_count(0)
-        expect(part.locator("p")).to_have_text("The recording can no longer be played.")
+        expect(part.locator("p[aria-live]")).to_have_text("The recording can no longer be played.")
     finally:
         context.close()
 
@@ -622,12 +625,14 @@ def test_exactly_one_sentence_says_what_happened_to_a_recording(browser: Browser
     part = panel.get_by_role("group", name="Recording", exact=True)
 
     def said(text: str, *, player: bool = False) -> None:
-        expect(part.locator("p")).to_have_text(text)
+        expect(part.locator("p[aria-live]")).to_have_text(text)
         expect(part.locator("audio")).to_have_count(int(player))
+        expect(part.get_by_text(LAST_WORDS, exact=True)).to_have_count(int(player))
         sentences = panel.locator("p:visible").all_inner_texts()
-        # The note of the choice for the next call isn't about this recording.
+        # The note at the player and that of the choice for the next call say nothing about it.
         about = [one for one in sentences if "record" in one or "transcript" in one]
-        about = [one for one in about if one != "The recordings are deleted after 30 days."]
+        notes = {LAST_WORDS, "The recordings are deleted after 30 days."}
+        about = [one for one in about if one not in notes]
         assert about == ([text] if text else [])
 
     try:
@@ -637,9 +642,12 @@ def test_exactly_one_sentence_says_what_happened_to_a_recording(browser: Browser
         panel.get_by_role("button", name="Try one call", exact=True).click()
         end = panel.get_by_role("button", name="End call", exact=True)
         expect(end).to_be_visible()
-        expect(part.locator("p")).to_be_empty()
+        expect(part.locator("p[aria-live]")).to_be_empty()
         # A screen reader only says a sentence that appears in a part that it already knows.
-        assert part.locator("p").evaluate("part => getComputedStyle(part).display") != "none"
+        assert (
+            part.locator("p[aria-live]").evaluate("part => getComputedStyle(part).display")
+            != "none"
+        )
         end.click()
         said("The recording is being stored.")
         peaks(answers)

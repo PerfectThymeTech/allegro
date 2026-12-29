@@ -303,6 +303,9 @@ const CALLER_CALL_RECORDING = {
     unstored: "The recording can no longer be played.",
     failed: "The recording can't be reached right now."
 };
+// The side that answers gets silence as soon as the caller hangs up.
+const CALLER_CALL_RECORDING_NOTE =
+    "The caller's last words before hanging up aren't in the recording.";
 // `left` is how many seconds the recording may still take until it is stored.
 function CallerCallRecording({recording, started, ended, left}) {
     const choice = useCallerPreference("timeZone"), part = useRef(null), focused = useRef(false);
@@ -359,6 +362,7 @@ function CallerCallRecording({recording, started, ended, left}) {
         ready && callerRecordingAudio(recording,
             callerFormatTime(new Date(started), "datetime", choice),
             () => void check.current(true)),
+        ready && createElement("p", null, CALLER_CALL_RECORDING_NOTE),
         phase === "failed" && callerRecordingAction("Try again", () => void check.current()));
 }
 """

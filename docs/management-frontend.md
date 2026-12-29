@@ -630,7 +630,9 @@ conversation, with its limits, model calls and storage. A caller with the channe
   plays both voices, pauses and jumps, and starting it stops any other player. Otherwise one sentence
   says that the call wasn't recorded, that the recording is being stored, that it can no longer be
   played, or that it can't be reached right now, then with **Try again**. An incomplete recording can be
-  played and says so. Editors and testers can play it.
+  played and says so. Editors and testers can play it. Next to the player stands: "The caller's last
+  words before hanging up aren't in the recording." The side that answers, which is the one recorded,
+  gets silence as soon as the caller hangs up.
 - **Delete recordings** is there only for the person who started the call, from its end until the
   recordings expire. After a question, the page says that they were deleted, that some are left, that they
   are still being stored, that there are none left, or that it failed. Only the first minute after the end
