@@ -11,7 +11,7 @@ analyze_passes: 3
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: in-progress
+implement: done
 converge: in-progress
 converge_passes: 2
 converge_gap_passes: 1
@@ -97,3 +97,7 @@ as a person's answer or approval.
 - 2026-12-29 — T010 done: before the fix the three cases with a recording in the new test of test_caller_tries.py failed, because the call before stayed the last one. Now all six cases pass, for a broken connection and for End call before the greeting, here and on another instance. test_caller_tries.py and test_callers_state.py: 121 passed.
 - 2026-12-29 — T012 done: docs/security.md says that the pages delete all recordings together and the API also a single one. The diagram in docs/architecture.md shows the separate requests for the levels and the sound, and the deletion. ci.py check passes.
 - 2026-12-29 — T009 done: both runtime tests and the end to end test failed first, because the recording was stored as failed with model_failure and the session ended with WebSocketDisconnected. They pass now, with one recording stored as complete, no recording.failed and no test.session.failure. The stand-in for the connection refuses every send after it was closed. Five older cases expected exactly one release and now check that the first one is without a failure. test_recording_failures.py: 21 passed, the 55 cases of the changed older test passed, the rest of test_voice_endpoint.py and test_voice_session_end.py passed before that. ci.py e2e: 24 passed.
+- 2026-12-29 — T011 done: the sentence stands with the player and only there. test_callers.py: 14 passed, test_quality.py: 3 passed.
+- 2026-12-29 — implementation of T009 to T012 done; quick check passes; main merged with 557
+- 2026-12-29 — CodeQL gave no result for Python in this session, because it skipped the analysis for the size of the database
+- 2026-12-29 — paused in converge after pass 2: the final full pass needs a finished green CI run of the pushed head, and a run takes about 25 minutes, longer than the time left before the reserve
