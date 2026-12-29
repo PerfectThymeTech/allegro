@@ -182,8 +182,8 @@ differently) or `other_words`. Many entries with `number` mean that the comparis
 
 | Reason | Meaning |
 | --- | --- |
-| `unusable_answer` | The model said other words twice, or sent no usable sound |
-| `refused` | The runtime or the save refused the content |
+| `unusable_answer` | The model twice said other words, refused the text or sent no usable sound |
+| `refused` | The runtime refused the request, or the save refused the new version |
 | `unavailable` | The runtime was unreachable for too long |
 | `too_long`, `too_large` | A clip or the dataset would be over its limit |
 | `archived`, `conflict` | Somebody archived the dataset, or saved it at each of five tries |

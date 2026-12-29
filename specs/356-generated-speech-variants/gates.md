@@ -11,7 +11,7 @@ analyze_passes: 3
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: in-progress
+implement: done
 converge: in-progress
 converge_passes: 2
 converge_gap_passes: 2
@@ -85,3 +85,4 @@ as a person's answer or approval.
 - 2026-12-29 — Scope before converge pass 2: issue 356, the approved design at 7856254 and the full diff against main at 2a47a0a4 compared, with the F1 fix. Spec, plan and task wording unchanged since the approval, all obligations stay.
 - 2026-12-29 — checks at 2a47a0a4 on base c844ae84: ci.py check passed (exit 0, 1595 tooling tests, 12 skipped); the backend test files of T001 passed (45), the management unit and integration files of T002 to T004 passed (120), and all 11 browser tests of the Datasets page passed
 - 2026-12-29 — converge pass 2: intermediate, full because of the F1 change, at 2a47a0a4 on base c844ae84; all 67 keys compared again, F1 is resolved. One gap, F2, contradicts, LOW, source T004: a refusal by the model arrives as unusable_answer, but the page said that the model said something else; refused means that the runtime or the save refused the request, but the page blamed the model. next: repair, T004 reopened
+- 2026-12-29 — F2 repaired: the page now says for unusable_answer that the model twice did not say exactly the text, and for refused that the request for speech or the new version was refused; the runbook says the same. No test was added, because only two sentences changed and the issue asks for no test for each label.

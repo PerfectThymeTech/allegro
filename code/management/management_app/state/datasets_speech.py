@@ -36,8 +36,8 @@ NO_CASES = {
 UNREAD = "The progress of the generated speech can't be read right now."
 KEPT = "No case was added, and no clip was kept."
 REASONS: dict[SpeechReason, str] = {
-    "unusable_answer": "The model twice said something else than the text of a case.",
-    "refused": "The model refused the text of a case.",
+    "unusable_answer": "The model twice didn't say exactly the text of a case.",
+    "refused": "The request for speech or the new version was refused.",
     "unavailable": "The model for speech couldn't be reached for 10 minutes.",
     "too_long": "The speech of a case is longer than 10 minutes.",
     "too_large": "The dataset would get too large.",
