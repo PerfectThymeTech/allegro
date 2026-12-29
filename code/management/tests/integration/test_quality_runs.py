@@ -1050,7 +1050,23 @@ def test_the_calls_of_a_run_on_a_draft_are_recorded_and_stay_closed_to_others(la
         for service, actor in ((board.theirs, COLLEAGUE), (board.theirs, TESTER)):
             await refused(service.conversation(actor, 2, 2), "not_found")
         shown = await board.mine.overview(EDITOR)
-        assert run not in repr(replace(shown, latest=None))
+        # Only who started the run gets its ID, to delete the recordings.
+        assert shown.deletable == run
+        assert run not in repr(replace(shown, latest=None, deletable=None))
         assert not hasattr(shown.latest.run, "recordings")
+        for actor in (COLLEAGUE, TESTER):
+            assert run not in repr(await board.theirs.overview(actor))
+        # The others see a run of the live version, but not the ID for deleting it.
+        await board.started(board.theirs, record=True)
+        board.caller_replies = [says("", "goal_reached")]
+        async with board.working():
+            await board.until(lambda: board.run(3)["state"] == "finished")
+        for actor, found in (
+            (EDITOR, board.run(3)["recordings"]),
+            (COLLEAGUE, None),
+            (TESTER, None),
+        ):
+            shown = await board.theirs.overview(actor)
+            assert (shown.latest.run.number, shown.deletable) == (3, found)
 
     play(scenario)
