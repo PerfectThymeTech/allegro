@@ -447,7 +447,11 @@ class RecordsDouble(_Double):
                 for row in rows
                 if row["recordType"] == "evaluation-try-v1"
                 and row["items"][0]["simulatedCaller"]["id"] == values["@caller"]
-                and (row["endedAt"] is None or row["items"][0]["messages"] > 0)
+                and (
+                    row["endedAt"] is None
+                    or row["items"][0]["messages"] > 0
+                    or "recording" in row["items"][0]
+                )
             ]
             found = sorted(tries)[-1:]
         elif query == RECORDED_END:

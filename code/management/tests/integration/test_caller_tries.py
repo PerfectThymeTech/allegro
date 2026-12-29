@@ -617,6 +617,45 @@ def test_each_new_call_names_its_own_recording():
     play(scenario)
 
 
+@pytest.mark.parametrize("end", ["broken", "ended", "ended elsewhere"])
+@pytest.mark.parametrize("record", [False, True])
+def test_a_recording_is_found_when_its_call_ends_before_the_greeting(end, record):
+    async def scenario():
+        tries, _ = recordable_call()
+        await tries.add_caller(channel="voice")
+        async with tries.working():
+            await tries.start()
+            before = await tries.over()
+            tries.voices.greeting = ""
+            starting = asyncio.create_task(tries.start(record=record))
+            await tries.until(lambda: len(tries.voices.sessions) == 4)
+            await asyncio.sleep(1)
+            if end == "broken":
+                tries.voices.allegro.put("error", code="unavailable")
+            elif end == "ended":
+                await tries.tries.end(EDITOR, 2)
+            else:
+                other = Tries()
+                other.records, other.store = tries.records, tries.store
+                other.service, other.runtime = tries.service, tries.runtime
+                async with other.working():
+                    await other.tries.end(EDITOR, 2)
+            assert isinstance(
+                (await asyncio.gather(starting, return_exceptions=True))[0], Exception
+            )
+            found = await tries.last()
+            if not record:
+                assert found == before
+                return
+            named = tries.stored(2)["recordings"]
+            assert (found.number, found.messages) == (2, [])
+            assert found.result == ("error" if end == "broken" else "cancelled")
+            assert (found.recording, found.deletable) == (f"r_{named}_{ENDS}", named)
+            assert (await tries.tries.last(TESTER, CALLER_ID)).deletable is None
+
+    play(scenario)
+
+
 NOW = datetime(2026, 1, 1, tzinfo=UTC)
 
 

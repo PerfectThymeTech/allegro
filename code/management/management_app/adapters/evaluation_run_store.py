@@ -114,11 +114,13 @@ SINGLE_RUN: Final = (
 )
 OPEN_SINGLE_RUN: Final = f"{_SINGLE_RUN}AND IS_NULL(c.endedAt) ORDER BY c.number DESC"
 ANSWERS: Final = "SELECT * FROM c WHERE c.recordType = 'evaluation-answer-v1' AND c.item = @item"
-# A try whose conversation never opened isn't the last one, so the one before stays.
+# A try without a conversation isn't the last one, so the one before stays. A recording counts:
+# otherwise, nobody could find and delete it.
 LAST_TRY: Final = (
     "SELECT TOP 1 VALUE c.number FROM c WHERE c.recordType = 'evaluation-try-v1' "
     "AND c.items[0].simulatedCaller.id = @caller "
-    "AND (IS_NULL(c.endedAt) OR c.items[0].messages > 0) ORDER BY c.number DESC"
+    "AND (IS_NULL(c.endedAt) OR c.items[0].messages > 0 OR IS_DEFINED(c.items[0].recording)) "
+    "ORDER BY c.number DESC"
 )
 # Runs and tries alike. Only those whose starter chose to record have the ID.
 RECORDED_END: Final = "SELECT VALUE c.endedAt FROM c WHERE c.recordings = @recordings"
@@ -463,7 +465,7 @@ class EvaluationRunStore:
         return [run for run, _ in filter(None, found)]
 
     async def last_try(self, caller_id: str) -> CallerTry | None:
-        """The running try of a caller, or else its newest one with a conversation."""
+        """The running try of a caller, or else its newest with a conversation or a recording."""
 
         async def read() -> list[int]:
             rows = self._query(LAST_TRY, caller=caller_id)

@@ -147,7 +147,7 @@ class CallerTries:
             await asyncio.wait({held.task}, timeout=END_SECONDS)
             if over and not held.task.done():
                 raise EvaluationRefused("unavailable")
-        storing = self._spawn(self._finish(number, cancelled))
+        storing = self._spawn(self._finish(number, cancelled, held.talk if held else None))
         done, _ = await asyncio.wait({storing}, timeout=END_SECONDS)
         if not done:
             # The conversation has stopped. Its end is stored as soon as the storage answers.
@@ -452,7 +452,7 @@ class CallerTries:
             return current.changed(**state, ended_at=moment, item=item | {"ended_at": moment})
 
         moved = stopped or await until_stored(partial(self._moved, run))
-        await self._finish(run.number, partial(ended, moved))
+        await self._finish(run.number, partial(ended, moved), talk)
         return "busy" if full else None
 
     async def _speak(
@@ -556,18 +556,24 @@ class CallerTries:
 
         return keep
 
-    async def _finish(self, number: int, update: Callable[[CallerTry], CallerTry]) -> CallerTry:
+    async def _finish(
+        self, number: int, update: Callable[[CallerTry], CallerTry], talk: Talk | None = None
+    ) -> CallerTry:
         """Store the end, unless the try has ended already, with its audit record.
 
-        The parts of a call come first, since none is stored after the end.
+        The parts of a call come first, since none is stored after the end. The recording is
+        named even if nothing was said or another instance ended the call, so that it can be found.
         """
+
+        def over(current: CallerTry) -> CallerTry:
+            ended = current if current.ended_at else update(current)
+            if talk is None or talk.recording is None:
+                return ended
+            return ended.changed(item={"recording": talk.recording})
+
         if storing := self._storing.get(number):
             await asyncio.wait({storing})
-        run = await until_stored(
-            lambda: self._store.change_try(
-                number, lambda current: current if current.ended_at else update(current)
-            )
-        )
+        run = await until_stored(lambda: self._store.change_try(number, over))
         return await self._settled(run)
 
     async def _settled(self, run: CallerTry) -> CallerTry:
