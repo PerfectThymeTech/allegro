@@ -307,6 +307,87 @@ async def test_condensing_releases_its_words_and_the_others_can_still_be_partial
     await adapter.close()
 
 
+HELLO = ("caller", "Hello?", 300, 400)
+MOMENT = ("assistant", "One moment.", 410, 450)
+CHANGE = ("caller", "Please change my", 500, 600)
+GOING_ON = ("assistant", "Sure.", 610, 650)
+
+
+async def speak_while_condensing(controller, segment, socket, emit, adapter, spoken):
+    """Handle a request whose model step condenses the history, and speak during that call."""
+    called, answer = asyncio.Event(), asyncio.Event()
+    condense = adapter.condense
+
+    async def held(*args, **kwargs):
+        called.set()
+        await answer.wait()
+        return await condense(*args, **kwargs)
+
+    adapter.condense = held
+    await say(controller, "caller", "x" * 3000, 0, 100)
+    await say(controller, "assistant", "Okay.", 110, 150)
+    await delegate(controller, segment, socket, 100, "First request.")
+    work = asyncio.create_task(controller.process_next(emit=emit))
+    await asyncio.wait_for(called.wait(), 5)
+    for words in spoken:
+        await say(controller, *words)
+    answer.set()
+    await work
+
+
+@pytest.fixture
+def condense_early(monkeypatch):
+    from caller_runtime.services import condensing
+
+    monkeypatch.setattr(condensing, "CONDENSE_ABOVE", 2048)
+    monkeypatch.setattr(condensing, "CONDENSE_BELOW", 1536)
+    monkeypatch.setattr(condensing, "SUMMARY_BYTES", 64)
+
+
+async def test_words_spoken_while_the_history_is_condensed_reach_the_agent(
+    live_case, text_execution_case, condense_early
+):
+    # Feature 564, FR-001: the words are recorded while the model writes the account.
+    setup, emit, messages, requests, controls, entered, release, adapter = text_execution_case
+    controller, segment, socket = await voice(live_case, text_execution_case)
+    await speak_while_condensing(
+        controller, segment, socket, emit, adapter, [HELLO, MOMENT, CHANGE, GOING_ON]
+    )
+    assert len(controls["condense_requests"]) == 1
+    sent = [str(item.get("content")) for item in model_inputs(requests)[-1]["input"]]
+    spoken = [line for line in sent if line.split("]")[0].endswith(", spoken")]
+    # The last words are still being spoken, so they aren't recorded yet.
+    assert spoken == [
+        "[Voice assistant, spoken] Okay.",
+        "[Caller, spoken] Hello?",
+        "[Voice assistant, spoken] One moment.",
+        "[Caller, spoken] Please change my",
+    ]
+    await segment.close()
+    await adapter.close()
+
+
+async def test_words_spoken_while_the_history_is_condensed_can_still_be_partial(
+    live_case, text_execution_case, condense_early
+):
+    # Feature 564, FR-003: the next request ends at 900 ms, and the transcript stops at 600 ms.
+    setup, emit, messages, requests, controls, entered, release, adapter = text_execution_case
+    controller, segment, socket = await voice(
+        live_case, text_execution_case, transcription_wait_seconds=0.2
+    )
+    await speak_while_condensing(
+        controller, segment, socket, emit, adapter, [HELLO, MOMENT, CHANGE, GOING_ON]
+    )
+    await delegate(controller, segment, socket, 900, "Second request.")
+    await controller.process_next(emit=emit)
+    assert caller_lines(requests) == [
+        "[Caller, spoken] Hello?",
+        "[Caller, spoken] Please change my [rest not transcribed]",
+    ]
+    await segment.close()
+    await adapter.close()
+
+
 @pytest.mark.parametrize(
     ("before_first", "after_first", "deliveries"),
     [

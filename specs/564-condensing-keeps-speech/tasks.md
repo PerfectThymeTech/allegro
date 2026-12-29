@@ -15,7 +15,7 @@ the order of the call.
 
 **Independent test**: The regression of T001.
 
-- [ ] T001 [US1] Reproduce `recording` (FR-001) with `code/backend/tests/integration/test_voice_delegation_context.py::test_words_spoken_while_the_history_is_condensed_reach_the_agent`; expected failure: `[Caller, spoken] Please change my` is missing from the agent's input; fix task T002
+- [X] T001 [US1] Reproduce `recording` (FR-001) with `code/backend/tests/integration/test_voice_delegation_context.py::test_words_spoken_while_the_history_is_condensed_reach_the_agent`; expected failure: `[Caller, spoken] Please change my` is missing from the agent's input; fix task T002
   Hold the model call that writes the account open. Meanwhile, record words of the caller, of the voice assistant and of the caller again, and let the speaker change once more, so that all three are recorded. Then let the call finish. The agent's next input must contain all three in the order of the call (SC-001).
   Check: `uv run --directory code/backend --no-sync python -m pytest -q tests/integration/test_voice_delegation_context.py -k while_the_history_is_condensed` fails because these words are missing.
 - [ ] T002 [US1] Fix `recording` (FR-001) in `code/backend/src/caller_runtime/services/condensing.py`; rerun `code/backend/tests/integration/test_voice_delegation_context.py::test_words_spoken_while_the_history_is_condensed_reach_the_agent`
