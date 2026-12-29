@@ -34,11 +34,13 @@
 > [2.4.0](https://github.com/PerfectThymeTech/agentic-engineering/releases/tag/v2.4.0)
 > on 2026-12-28 (diffed from `v2.3.3`), to
 > [2.5.0](https://github.com/PerfectThymeTech/agentic-engineering/releases/tag/v2.5.0)
-> on 2026-12-29 (diffed from `v2.4.0`), and to
+> on 2026-12-29 (diffed from `v2.4.0`), to
 > [2.6.0](https://github.com/PerfectThymeTech/agentic-engineering/releases/tag/v2.6.0)
-> on 2026-12-29 (diffed from `v2.5.0`).
-> `tooling/TEMPLATE_VERSION` is `2.6.0`, so the next upgrade diffs from the
-> `v2.6.0` tag as step 2 describes. "This repository uses …" in the upgrade
+> on 2026-12-29 (diffed from `v2.5.0`), and to
+> [2.6.1](https://github.com/PerfectThymeTech/agentic-engineering/releases/tag/v2.6.1)
+> on 2026-12-29 (diffed from `v2.6.0`).
+> `tooling/TEMPLATE_VERSION` is `2.6.1`, so the next upgrade diffs from the
+> `v2.6.1` tag as step 2 describes. "This repository uses …" in the upgrade
 > notes below means the template's repository; Allegro's choices for
 > `SDD_INTAKE_ASSIGN`, `SDD_AUTO_CONTINUE` and `SDD_TRIAGE` are the repository
 > variables that `tooling/repo/setup-repo.sh` sets. Allegro's own
@@ -97,7 +99,7 @@ changes in GitHub even if all workflow runs passed.
    # The template's tags go to their own namespace, so they never clash with yours.
    git fetch --no-tags template '+refs/tags/*:refs/template/tags/*'
    from="refs/template/tags/v$(cat tooling/TEMPLATE_VERSION)"
-   to=refs/template/tags/v2.6.0
+   to=refs/template/tags/v2.6.1
    paths=(.github tooling docs .specify REVIEW.md ':(exclude).specify/assessments')
    # Changed and new files. Conflicts make this command fail; that's expected.
    git diff --no-renames --diff-filter=d "$from" "$to" -- "${paths[@]}" | git apply --3way
@@ -154,6 +156,29 @@ changes in GitHub even if all workflow runs passed.
 ## Upgrade notes
 
 Upgrading across several releases? Follow every section from your version on.
+
+### 2.6.0 to 2.6.1
+
+A patch release. Reviews no longer report a gap that lasts only a moment, or what a
+person's reply to a fixed finding leaves as it is on purpose, with a reason. Security or
+privacy holes and lost data stay exceptions.
+
+Follow the [upgrade steps](#upgrade-a-repository-created-from-the-template), including
+`gh aw compile`. You need no new setting, secret, label or permission, so you can skip
+`setup-repo.sh`. **Spec Kit sync** isn't needed either.
+
+**If you adapted `REVIEW.md`:** under *How serious a finding is*, take over the
+paragraphs *Normal use* and *Later reviews* as a whole. If you customized
+`sdd-spec-review.md`, take its changes together with them, because it refers to
+*Later reviews*.
+
+**After the upgrade is merged:** merge the upgraded default branch into open pull
+requests. No gate reopens. Until then, Copilot's review uses the old rules there,
+because it reads `REVIEW.md` from the pull request's own branch.
+
+**If a job has to run on `main` after every merge,** for example a deployment, compare
+it with the [setup guide](setup.md#skip-your-expensive-jobs-when-only-specs-changed).
+GitHub also skips it if a job further up its `needs` chain was skipped.
 
 ### 2.5.0 to 2.6.0
 

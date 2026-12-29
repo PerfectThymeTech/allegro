@@ -475,6 +475,17 @@ success for prerequisites that must pass. For example:
 
 - If a job reads `specs/`, let it skip only after the merge queue:
   `if: ${{ !cancelled() && (github.event_name != 'push' || needs.changes.outputs.code != 'false') }}`
+- Don't add the skip condition to a job that has to run on `main` after every
+  merge, for example a deployment or a job that saves the cache for pull requests.
+  If it needs `Project checks` or another skipped job, directly or through other
+  jobs, GitHub skips it too, unless its own condition contains `!cancelled()`:
+
+  ```yaml
+    deploy:
+      needs: project
+      if: ${{ !cancelled() && github.event_name == 'push' && (needs.project.result == 'success' || needs.project.result == 'skipped') }}
+  ```
+
 - A push still cancels the running CI. If a commit's CI didn't finish, the
   next push runs everything, even if it changes only `specs/`.
 - Without a merge queue, bring the branch up to date with `main` before you
