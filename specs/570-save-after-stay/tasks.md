@@ -11,7 +11,7 @@ ledger, not here.
 
 **Independent test**: The regression test of T001.
 
-- [ ] T001 [US1] Reproduce `FR-011` with `code/management/tests/browser/test_judges.py::test_an_answer_during_the_question_does_not_ask_again_or_break_the_page`; expected failure: for a typed change the question comes a second time, and for a save the error page replaces the page; fix task T002
+- [X] T001 [US1] Reproduce `FR-011` with `code/management/tests/browser/test_judges.py::test_an_answer_during_the_question_does_not_ask_again_or_break_the_page`; expected failure: for a typed change the question comes a second time, and for a save the error page replaces the page; fix task T002
   Add the test on Judges with two rows, a typed change and a save (FR-001 to FR-003; SC-001). Hold back the server's messages as `test_a_change_without_an_answer_is_not_lost_without_a_question` does. Wait until the answer is held, follow a link, release the messages while the question is open, and stay. Then the address and the text are the same, a further change can be saved, and exactly one question came. Order the steps by conditions, use no fixed pause, and change no existing test in this task.
   Check: `uv run --directory code/management --no-sync python -m pytest -q tests/browser/test_judges.py -k during_the_question` must fail in both rows for the stated reason, not in setup. `uv run --project code/tools --locked python code/tools/scripts/ci.py check` passes.
 - [ ] T002 [US1] Fix `FR-011` in `code/management/management_app/components/evaluation_page.py`; rerun `code/management/tests/browser/test_judges.py::test_an_answer_during_the_question_does_not_ask_again_or_break_the_page`

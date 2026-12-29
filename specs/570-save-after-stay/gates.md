@@ -55,3 +55,5 @@ as a person's answer or approval.
 - 2026-12-29 — approved for implementation by @marvinbuss
 - 2026-12-29 — approval source: comment 8200193384 on pull request 571, for the design at 5fcf8098, including the visual decision
 - 2026-12-29 — scope comparison before the tasks: issue, approved design and diff compared; design unchanged since 5fcf8098, no new impact
+- 2026-12-29 — reproduction {"requirement":"specs/131-judges-library-editor/spec.md#FR-011","test":"code/management/tests/browser/test_judges.py::test_an_answer_during_the_question_does_not_ask_again_or_break_the_page","revision":"snapshot:9d34b22c3013cc3a0a1a528c7b82e2f211a4e2460fc3de245fb25937d085b1f9","expected":"After somebody chooses to stay in the question about unsaved changes, the page asks no second time for the same link, stays usable, and the change can be saved.","actual":"For a typed change the question came a second time; for a save the error page replaced the page.","result":"fail"}
+- 2026-12-29 — T001: the new test failed in 20 of 20 runs before the repair, 10 for each row and all for the stated reason, while the quick check ran beside it; the quick check passed
