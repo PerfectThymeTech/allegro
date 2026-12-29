@@ -59,7 +59,7 @@ OVERLAP_RULE = (
 )
 RESTART_RULE = (
     "The agent starts again when it goes on with the first four words of the interrupted "
-    "sentence, or with all of them if the sentence is shorter."
+    "sentence, or with all of them if it has only two or three."
 )
 TOOL_USE_RULE = "Passes when only assigned tools that read data were called"
 UNCHECKED = (
