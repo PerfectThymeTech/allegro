@@ -1124,6 +1124,7 @@ def test_a_case_without_its_clip_is_a_text_case(page):
     [
         (DatasetResult("scored", 1, (5, 5), False, 14), "5 of 5 passed on R14"),
         (DatasetResult("scored", 1, (4, 5), True, 14), "4 of 5 passed on Draft R14"),
+        (DatasetResult("scored", 1, (0, 0), False, 14), "No verdict on R14"),
         (DatasetResult("scoring", 1, None, False, 14), "Scores missing on R14"),
         (DatasetResult("damaged", 1, None, False, 14), "Can't be read on R14"),
         (None, "Not run"),
