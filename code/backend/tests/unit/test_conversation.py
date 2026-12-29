@@ -2246,7 +2246,7 @@ def test_correlated_fragments_go_to_the_active_agent_within_the_speech_budget(
         assert max(controls["timeouts"][0].values()) == 60
         final = [event for event in socket.sent if event["type"] == "session.commentary.append"]
         assert len(final) == 1 and final[0]["delegation_id"] == "delegation-fragments"
-        assert final[0]["content"] == "Synthetic shared streamed reply"
+        assert final[0]["content"] == ANSWER_NOTE + "Synthetic shared streamed reply"
         assert (
             controller.queue.lookup(
                 accepted.receipt.task_id,

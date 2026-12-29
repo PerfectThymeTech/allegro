@@ -98,7 +98,7 @@ def results(monkeypatch):
 def test_an_answer_that_nobody_speaks_is_sent_twice_and_recorded_as_not_delivered(
     endpoint, results
 ):
-    endpoint.controls.update(clarity=True, stream_block=True)
+    endpoint.controls.update(stream_block=True)
     with endpoint.connect() as socket:
         browser, provider = start(endpoint, socket)
         asked(endpoint, browser, provider, REQUEST)
@@ -111,7 +111,7 @@ def test_an_answer_that_nobody_speaks_is_sent_twice_and_recorded_as_not_delivere
 
 
 def test_an_answer_that_a_newer_request_replaces_is_not_sent_again(endpoint, results):
-    endpoint.controls.update(clarity=True, stream_block=True)
+    endpoint.controls.update(stream_block=True)
     with endpoint.connect() as socket:
         browser, provider = start(endpoint, socket)
         asked(endpoint, browser, provider, REQUEST)
@@ -136,7 +136,7 @@ def test_a_lost_answer_is_not_sent_again_when_the_call_is_ending(
     clock = admission_case[3]
     # Only the end of the call can end this wait for the first word.
     monkeypatch.setattr(conversation, "ANSWER_START_SECONDS", 30.0)
-    endpoint.controls.update(goodbye=GOODBYE, clarity=True, stream_block=True)
+    endpoint.controls.update(goodbye=GOODBYE, stream_block=True)
     signed_in_until = clock.utc_now() + timedelta(seconds=40)
     with endpoint.connect() as socket:
         browser, provider = start(
@@ -159,7 +159,7 @@ def test_a_lost_answer_is_not_sent_again_when_the_call_is_ending(
 
 def test_a_lost_answer_is_not_sent_again_after_the_time_limit(endpoint, admission_case, results):
     clock = admission_case[3]
-    endpoint.controls.update(clarity=True, stream_block=True)
+    endpoint.controls.update(stream_block=True)
     with endpoint.connect() as socket:
         browser, provider = start(endpoint, socket)
         asked(endpoint, browser, provider, REQUEST)
@@ -189,7 +189,7 @@ def test_the_first_word_may_come_after_the_time_limit(
     monkeypatch.setattr(DelegationQueue, "__init__", short)
     monkeypatch.setattr(conversation, "ANSWER_START_SECONDS", limit + 1.0)
     reply = "This sentence is one part of a long answer to the caller. " * 12
-    endpoint.controls.update(clarity=True, stream_block=True, reply=reply)
+    endpoint.controls.update(stream_block=True, reply=reply)
     with endpoint.connect() as socket:
         browser, provider = start(endpoint, socket)
         asked(endpoint, browser, provider, REQUEST)
@@ -231,8 +231,7 @@ def test_only_the_check_of_the_first_word_gets_more_time(endpoint, monkeypatch, 
 
     def short(self, **options):
         create(self, **options)
-        # The fixture's clock takes 4 s of the work before the answer.
-        self._speech_work_seconds = 4 + limit
+        self._speech_work_seconds = limit
 
     async def once(self, *args):
         reached.append(time.monotonic())
@@ -243,7 +242,7 @@ def test_only_the_check_of_the_first_word_gets_more_time(endpoint, monkeypatch, 
     monkeypatch.setattr(DelegationQueue, "__init__", short)
     monkeypatch.setattr(conversation, "ANSWER_START_SECONDS", extra)
     monkeypatch.setattr(ConversationExecutor, step, once)
-    endpoint.controls.update(clarity=True, stream_block=True)
+    endpoint.controls.update(stream_block=True)
     with endpoint.connect() as socket:
         browser, provider = start(endpoint, socket)
         began = time.monotonic()
@@ -261,7 +260,7 @@ def test_only_the_check_of_the_first_word_gets_more_time(endpoint, monkeypatch, 
 
 def test_later_parts_of_a_lost_answer_are_not_sent(endpoint, results):
     reply = "This sentence is one part of a long answer to the caller. " * 20
-    endpoint.controls.update(clarity=True, stream_block=True, reply=reply)
+    endpoint.controls.update(stream_block=True, reply=reply)
     with endpoint.connect() as socket:
         browser, provider = start(endpoint, socket)
         asked(endpoint, browser, provider, REQUEST)
@@ -277,7 +276,7 @@ def test_later_parts_of_a_lost_answer_are_not_sent(endpoint, results):
 
 @pytest.mark.parametrize("late_words", [False, True])
 def test_an_answer_that_is_spoken_is_sent_once(endpoint, results, late_words):
-    endpoint.controls.update(clarity=True, stream_block=True)
+    endpoint.controls.update(stream_block=True)
     with endpoint.connect() as socket:
         browser, provider = start(endpoint, socket)
         asked(endpoint, browser, provider, REQUEST)
@@ -298,7 +297,7 @@ def test_an_answer_that_is_spoken_is_sent_once(endpoint, results, late_words):
 @pytest.mark.parametrize("caller", ["late words of the request", "new speech"])
 def test_only_new_speech_drops_the_later_parts(endpoint, results, caller):
     reply = "This sentence is one part of a long answer to the caller. " * 20
-    endpoint.controls.update(clarity=True, stream_block=True, reply=reply)
+    endpoint.controls.update(stream_block=True, reply=reply)
     with endpoint.connect() as socket:
         browser, provider = start(endpoint, socket)
         asked(endpoint, browser, provider, REQUEST)
@@ -337,7 +336,7 @@ def test_an_answer_with_a_slow_first_word_is_sent_once(
     monkeypatch.setattr(conversation, "ANSWER_START_SECONDS", limit)
     monkeypatch.setattr(wait_feedback, "SPEAKING_SECONDS", quiet)
     reply = "This sentence is one part of a long answer to the caller. " * 12
-    endpoint.controls.update(clarity=True, stream_block=True, reply=reply)
+    endpoint.controls.update(stream_block=True, reply=reply)
     with endpoint.connect() as socket:
         browser, provider = start(endpoint, socket)
         asked(endpoint, browser, provider, REQUEST)
@@ -356,7 +355,7 @@ def test_an_answer_with_a_slow_first_word_is_sent_once(
 
 
 def test_words_that_react_to_the_caller_are_not_the_answer(endpoint, results):
-    endpoint.controls.update(clarity=True, stream_block=True)
+    endpoint.controls.update(stream_block=True)
     with endpoint.connect() as socket:
         browser, provider = start(endpoint, socket)
         asked(endpoint, browser, provider, REQUEST)
@@ -386,7 +385,7 @@ def test_who_speaks_first_decides_also_between_two_looks(endpoint, results, monk
         return await lost(self, *args)
 
     monkeypatch.setattr(ConversationExecutor, "_lost", after_both)
-    endpoint.controls.update(clarity=True, stream_block=True)
+    endpoint.controls.update(stream_block=True)
     with endpoint.connect() as socket:
         browser, provider = start(endpoint, socket)
         asked(endpoint, browser, provider, REQUEST)
@@ -430,7 +429,7 @@ def test_the_second_attempt_is_checked_again_right_before_it_is_sent(
         return await write(self, event, **options)
 
     monkeypatch.setattr(GptLiveSession, "_send", holding)
-    endpoint.controls.update(clarity=True, stream_block=True)
+    endpoint.controls.update(stream_block=True)
     with endpoint.connect() as socket:
         browser, provider = start(endpoint, socket)
         asked(endpoint, browser, provider, REQUEST)
@@ -462,7 +461,7 @@ def test_an_answer_is_sent_at_once_when_nothing_is_waiting(endpoint, monkeypatch
     # Any wait for a remark or a report would now outlast the test.
     monkeypatch.setattr(conversation, "REMARK_START_SECONDS", 60.0)
     monkeypatch.setattr(conversation, "REMARK_HOLD_SECONDS", 60.0)
-    endpoint.controls.update(clarity=True, stream_block=True)
+    endpoint.controls.update(stream_block=True)
     with endpoint.connect() as socket:
         browser, provider = start(endpoint, socket)
         asked(endpoint, browser, provider, REQUEST)
@@ -478,7 +477,6 @@ def test_words_of_a_remark_do_not_count_for_the_report_after_it(endpoint, monkey
     monkeypatch.setattr(wait_feedback, "FIRST_REMARK_SECONDS", 0.3)
     report = "Your invoice was found."
     endpoint.controls.update(
-        clarity=True,
         stream_block=True,
         wire_actions=[("report_progress", {"state": "completed", "message": report})],
     )
@@ -505,7 +503,6 @@ def test_an_answer_waits_for_a_remark_and_a_report_before_it(endpoint, results, 
     monkeypatch.setattr(wait_feedback, "FIRST_REMARK_SECONDS", 0.3)
     report = "Your invoice was found."
     endpoint.controls.update(
-        clarity=True,
         stream_block=True,
         wire_actions=[("report_progress", {"state": state, "message": report})],
     )
@@ -529,7 +526,7 @@ def test_an_answer_waits_for_a_remark_and_a_report_before_it(endpoint, results, 
 
 
 def test_an_answer_waits_for_words_of_the_voice_model(endpoint):
-    endpoint.controls.update(clarity=True, stream_block=True)
+    endpoint.controls.update(stream_block=True)
     with endpoint.connect() as socket:
         browser, provider = start(endpoint, socket)
         asked(endpoint, browser, provider, REQUEST)
@@ -551,7 +548,7 @@ def test_only_words_after_the_caller_replace_the_first_remark(endpoint, monkeypa
 
     monkeypatch.setattr(wait_feedback, "FIRST_REMARK_SECONDS", 0.3)
     monkeypatch.setattr(wait_feedback, "REMARK_EVERY_SECONDS", 3.0)
-    endpoint.controls.update(clarity=True, stream_block=True)
+    endpoint.controls.update(stream_block=True)
     with endpoint.connect() as socket:
         browser, provider = start(endpoint, socket)
         endpoint.controls["prepare"] = False
