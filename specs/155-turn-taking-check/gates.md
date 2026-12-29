@@ -2,16 +2,16 @@
 feature: 155-turn-taking-check
 issue: 155
 awaiting: agent
-clarify: pending
+clarify: passed
 clarify_rounds: 1
-plan: pending
-tasks: pending
-analyze: pending
-analyze_passes: 1
+plan: done
+tasks: done
+analyze: passed
+analyze_passes: 2
 accepted_risks: 0
-approval: pending
-approved_by:
-implement: pending
+approval: approved
+approved_by: marvinbuss
+implement: in-progress
 converge: pending
 converge_passes: 1
 converge_gap_passes: 0
@@ -69,3 +69,6 @@ as a person's answer or approval.
 - 2026-12-29 — converged after 1 pass(es); tests green
 - 2026-12-29 — design corrected after the reviews of 8d4945ca, as marvinbuss decided in https://github.com/PerfectThymeTech/allegro/pull/534#issuecomment-8175269346: the rule whose limit was passed first is named, with value and limit in one sentence; a short pause between the repeated first words changes nothing; the first stretch has no words before it; an older image can't read any voice call of a newer one. This changes the spec and the plan, so all gates are open again
 - 2026-12-29 — scope compared on resume with issue 155, the answers of round 1, the design approved at 0eb8c746, that comment and the full diff to main at a007c6bc: the same scope and impacts, sdd-scope is unchanged. The effect on an older image was stated too small before; the track is high-risk already
+- 2026-12-29 — clarify passed again: a fresh scan of the corrected spec found no question; the comment of the reset settled the two points that were unclear, and both stand under Clarifications
+- 2026-12-29 — analyze pass 2 on the design of commit:ff46fa9682291ff730a9cc3dfe2587e79cd23f36 and the quickstart of this commit: spec, plan, data model, contract, quickstart and tasks read against each other, the constitution and the code. 0 findings. The four tasks keep their words, because T001 already covers the rules and their tests, and T004 the runbook. Before the pass, the quickstart got the new cases
+- 2026-12-29 — approval for the corrected design: marvinbuss decided each of these corrections in https://github.com/PerfectThymeTech/allegro/pull/534#issuecomment-8175269346 and wrote there that they are inside the approved scope and need no new approval. The design has nothing beyond them, so that comment is recorded as the approval; no separate one was asked for. It doesn't cover merging
