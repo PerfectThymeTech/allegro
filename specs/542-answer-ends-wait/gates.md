@@ -11,7 +11,7 @@ analyze_passes: 3
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: in-progress
+implement: done
 converge: pending
 converge_passes: 2
 converge_gap_passes: 1
@@ -88,3 +88,5 @@ as a person's answer or approval.
 - 2026-12-29 — T005 tests: the two cases with a slow first word failed before the change because the answer was sent twice. The case after the caller spoke passed before and guards the existing rule. Each case fails when its rule is taken out of the code. The new cases passed 10 of 10 times beside other tests, and all 2009 tests that the task names pass.
 - 2026-12-29 — regression {"requirement":"specs/008-allegro-platform-hardening/contracts/voice-session.md#wait-sequence","test":"code/backend/tests/integration/test_voice_wait_feedback.py::test_an_answer_lost_to_the_caller_is_sent_again_once","revision":"snapshot:db12ec24e7d68dd5df4710f4be361b696cd00e01d4280e74b01475a6feec0b98","expected":"In a voice call, an answer that the caller did not hear is sent again once, unless a newer request has replaced it. Words about waiting are said before the answer and apart from it. After the answer nothing says that work is still going on, and the quiet update is never spoken.","actual":"In a voice call, an answer that the caller did not hear is sent again once, unless a newer request has replaced it. Words about waiting are said before the answer and apart from it. After the answer nothing says that work is still going on, and the quiet update is never spoken.","result":"pass"}
 - 2026-12-29 — T005 check: ci.py check passed on the staged code, with 1675 tests passed and 12 skipped
+- 2026-12-29 — regression {"requirement":"specs/008-allegro-platform-hardening/contracts/voice-session.md#wait-sequence","test":"code/backend/tests/integration/test_voice_wait_feedback.py::test_an_answer_lost_to_the_caller_is_sent_again_once","revision":"snapshot:cfd7913074d74a3ce68697c2e99c7f198baabe0accdae6901dc968cfbd695d9f","expected":"In a voice call, an answer that the caller did not hear is sent again once, unless a newer request has replaced it. Words about waiting are said before the answer and apart from it. After the answer nothing says that work is still going on, and the quiet update is never spoken.","actual":"In a voice call, an answer that the caller did not hear is sent again once, unless a newer request has replaced it. Words about waiting are said before the answer and apart from it. After the answer nothing says that work is still going on, and the quiet update is never spoken.","result":"pass"}
+- 2026-12-29 — implementation complete: T005 done and main merged; the tests for the waits and the delivery pass on the merged code, a short converge pass follows
