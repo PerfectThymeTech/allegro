@@ -1,7 +1,7 @@
 ---
 feature: 551-voice-request-check
 issue: 551
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 0
 plan: done
@@ -9,8 +9,8 @@ tasks: done
 analyze: passed
 analyze_passes: 2
 accepted_risks: 0
-approval: pending
-approved_by:
+approval: approved
+approved_by: marvinbuss
 implement: pending
 converge: pending
 converge_passes: 0
@@ -49,3 +49,5 @@ as a person's answer or approval.
 - 2026-12-29 — agent decision Q1 (F1, MEDIUM): widen the search in T003 so that it finds both places — otherwise the check could pass with the pages unchanged
 - 2026-12-29 — analyze passed after 2 pass(es): no open finding, 3 tasks, all requirements covered
 - 2026-12-29 — approval requested in Q2 for the design at f4dc74f
+- 2026-12-29 — approved for implementation by marvinbuss (Q2: A, design f4dc74f, with agent decision Q1 and the choices that the question names): https://github.com/PerfectThymeTech/allegro/pull/552#issuecomment-8183310960
+- 2026-12-29 — scope compared before T001: issue 551, the approval comment, the design approved at f4dc74f and the diff, which holds only the feature artifacts; unchanged. The comment adds working directions only: all tasks and converge in one session, a push after every task, and the pull request stays a draft
