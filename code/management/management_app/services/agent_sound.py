@@ -69,6 +69,11 @@ class AgentSound(Listeners):
                 found.append(max(-32_768, min(32_767, value)))
         self.pcm += struct.pack(f"<{len(found)}h", *found)
 
+    def taken(self) -> bytearray:
+        """What was kept so far. The error of a call can still refer to this object afterwards."""
+        pcm, self.pcm = self.pcm, bytearray()
+        return pcm
+
 
 class _Waiting:
     def __init__(self, sound: bytearray | Unheard, timer: asyncio.TimerHandle) -> None:
@@ -84,11 +89,12 @@ class Sounds:
 
     def keep(self, key: Key, heard: AgentSound) -> None:
         """Without a free place it isn't kept, so the memory has a fixed limit."""
+        pcm = heard.taken()
         full = sum(isinstance(kept.sound, bytearray) for kept in self._waiting.values())
         if heard.unheard is None and full >= WAITING_CALLS:
             return
         timer = asyncio.get_running_loop().call_later(WAIT_SECONDS, self._expire, key)
-        self._waiting[key] = _Waiting(heard.unheard or heard.pcm, timer)
+        self._waiting[key] = _Waiting(heard.unheard or pcm, timer)
 
     @contextmanager
     def used(self, key: Key) -> Iterator[bytearray | Unheard | None]:

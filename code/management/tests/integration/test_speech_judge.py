@@ -22,7 +22,7 @@ from management_app.services.judging import Judging, JudgingTask
 from tests.evaluation_double import JUDGE_ID, PRIVATE, SPEECH_JUDGE
 from tests.integration.test_evaluation_runs import EDITOR, play
 from tests.integration.test_judging import BUSY, REVISION, UNUSABLE, refusal
-from tests.integration.test_voice_calls import Calls, long
+from tests.integration.test_voice_calls import Calls, beside, long
 from tests.voice_double import written
 
 REASON = "The voice is clear and warm."
@@ -201,9 +201,24 @@ def test_without_a_speech_model_the_judge_is_not_part_of_the_run(status, part):
     play(scenario)
 
 
+def test_a_call_that_ends_at_its_time_limit_is_still_scored():
+    async def scenario():
+        calls = Listened([("go_on", "Tell me")], [long])
+        await calls.add_judge(1, SPEECH_JUDGE)
+        await calls.add_voice(minutes=1)
+        calls.runtime.origins = {"simulated_caller"}
+        await calls.service.start(EDITOR, calls=True)
+        async with calls.working():
+            await calls.until(lambda: calls.run().get("judgedAt"))
+        assert calls.run()["items"][0]["ending"] == "minute_limit"
+        assert [result.score for result in await calls.store.results(1, 0)] == [4]
+
+    play(scenario)
+
+
 @pytest.mark.parametrize(
     ("call", "recorded"),
-    [("no such judge", 0), ("try", 0), ("broken", 1), ("cancelled", 1)],
+    [("no such judge", 0), ("try", 0), ("broken", 1), ("cancelled", 1), ("cancelled elsewhere", 1)],
 )
 def test_a_call_that_no_judge_hears_keeps_no_sound(call, recorded, monkeypatch):
     made = []
@@ -215,7 +230,15 @@ def test_a_call_that_no_judge_hears_keeps_no_sound(call, recorded, monkeypatch):
     monkeypatch.setattr(evaluation_runs, "AgentSound", recording)
 
     async def scenario():
-        calls = Listened(answers=[long])
+        calls, storage = Listened(answers=[long]), asyncio.Event()
+        add_message = calls.store.add_message
+
+        async def slowly(message):
+            if message.position:
+                await storage.wait()
+            return await add_message(message)
+
+        calls.store.add_message = slowly
         if call != "no such judge":
             await calls.add_judge(1, SPEECH_JUDGE)
         if call == "try":
@@ -230,6 +253,13 @@ def test_a_call_that_no_judge_hears_keeps_no_sound(call, recorded, monkeypatch):
                 calls.voices.allegro.waiting.put_nowait(ConnectionClosedError(None, None))
             elif call == "cancelled":
                 await calls.service.cancel(EDITOR, 1)
+            elif call == "cancelled elsewhere":
+                await beside(calls).service.cancel(EDITOR, 1)
+            # The call is over, and its last part isn't stored yet.
+            await calls.until(lambda: calls.free() == 3)
+            assert [len(sound.pcm) for sound in made] == [0] * recorded
+            assert calls.service.sounds._waiting == {}
+            storage.set()
             await (calls.over() if call == "try" else calls.ended())
         assert (len(made), calls.service.sounds._waiting) == (recorded, {})
 

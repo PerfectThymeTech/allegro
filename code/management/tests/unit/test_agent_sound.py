@@ -73,7 +73,7 @@ def test_a_call_over_the_limit_keeps_nothing(monkeypatch):
 
 def test_three_sounds_wait_for_ten_minutes_and_one_that_is_used_a_little_longer():
     async def scenario():
-        sounds, spoken, silent = Sounds(), kept([LOUD]), kept([QUIET])
+        sounds, spoken = Sounds(), kept([LOUD]).pcm
 
         def found():
             seen = []
@@ -83,18 +83,18 @@ def test_three_sounds_wait_for_ten_minutes_and_one_that_is_used_a_little_longer(
             return seen
 
         for position in range(4):
-            sounds.keep((1, position), spoken)
-        sounds.keep((1, 4), silent)
-        assert found() == [spoken.pcm] * 3 + [None, "agent_silent"]
+            sounds.keep((1, position), kept([LOUD]))
+        sounds.keep((1, 4), kept([QUIET]))
+        assert found() == [spoken] * 3 + [None, "agent_silent"]
         sounds.drop((1, 0))
         with sounds.used((1, 1)) as sound:
             await asyncio.sleep(WAIT_SECONDS + 1)
-            assert sound == spoken.pcm
-            sounds.keep((1, 5), spoken)
-            sounds.keep((1, 6), spoken)
-            sounds.keep((1, 7), spoken)
+            assert sound == spoken
+            sounds.keep((1, 5), kept([LOUD]))
+            sounds.keep((1, 6), kept([LOUD]))
+            sounds.keep((1, 7), kept([LOUD]))
         assert found() == [None] * 5
         with sounds.used((1, 6)) as sound, sounds.used((1, 7)) as fourth:
-            assert sound == spoken.pcm and fourth is None
+            assert sound == spoken and fourth is None
 
     play(scenario)

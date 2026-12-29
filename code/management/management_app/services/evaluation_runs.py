@@ -1033,6 +1033,12 @@ class EvaluationTask:
         async def nothing() -> None:
             """`check` does this already, also while the connections open."""
 
+        def forget() -> None:
+            """No judge can hear a call that broke or was cancelled."""
+            if talk.sound is not None:
+                talk.sound.taken()
+                talk.sound = None
+
         talk.sound = AgentSound() if listening else None
         try:
             async with asyncio.timeout(START_SECONDS) as start:
@@ -1062,10 +1068,15 @@ class EvaluationTask:
                 storing = asyncio.create_task(store_said())
                 try:
                     (ended,) = await asyncio.gather(checked(call, check), return_exceptions=True)
+                    if isinstance(ended, BaseException) and not (
+                        isinstance(ended, Ended) and ended.reason == "time_limit"
+                    ):
+                        forget()
                     hung_up()
                     said.shutdown()
                     await storing
                 finally:
+                    forget()
                     storing.cancel()
                     await asyncio.gather(storing, return_exceptions=True)
                 if isinstance(ended, BaseException):
