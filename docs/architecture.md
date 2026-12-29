@@ -116,7 +116,8 @@ flowchart LR
   of **Try it**. Only the type of the error is logged, and the document stays as it is.
 - After a storage outage, a start that was refused can still appear in the list, where an editor
   can cancel it.
-- After a cancel, waiting items end at once and running ones after their current turn.
+- After a cancel, waiting items end at once and running ones after their current turn. A
+  [call](#calls-in-a-run) ends at once too.
 - Audio cases are left out, and the estimate says how many. A dataset with only audio cases is left
   out too. If no text case remains, the run is refused.
 - A run belongs to the live revision it was started with. When another revision goes live, it
@@ -348,7 +349,8 @@ flowchart LR
 **Running everything on a draft or the live version**
 
 The [Quality page](management-frontend.md#quality) starts one run that holds the text cases of the
-datasets for the quality gate and every text caller once.
+datasets for the quality gate and every text caller once, and then [calls](#calls-in-a-run) with every
+voice caller.
 
 ```mermaid
 flowchart LR
@@ -408,6 +410,39 @@ The module is off by default. Its
 [value](configuration-guide.md#evaluation-storage) is on in `int` since 2026-12-28, for tests of the maintainer with made-up data.
 The reviews by another person in [#273](https://github.com/PerfectThymeTech/allegro/issues/273)
 are due before other people get access.
+
+### Calls in a run
+
+A run of the [Quality page](management-frontend.md#quality) also calls the live version or the draft
+once with each voice caller that is on, the same way as **Try one call**. The runs of the Simulated
+callers page make no calls.
+
+```mermaid
+flowchart TD
+    Q[Items of the run] --> T[Text cases and text callers<br/>up to three at once, one place each]
+    T -->|all have begun| W[The next call waits<br/>for two free places]
+    W --> C[One call at a time]
+    C <-->|voice of the caller| M[Voice model]
+    C <-->|as a customer| V[Voice runtime]
+    C -->|ends, or fails and the run goes on| W
+    V -->|parts with their times| S[Stored transcript]
+    T --> J[Judges]
+    S --> J
+    J --> R[Pass rate and release gate]
+```
+
+- A run has at most 20 calls. They count for the 200 items. The estimate adds the callers' own limits
+  of minutes, so a run is usually shorter.
+- A call takes two of the three places. While it waits, no text conversation of the run takes a place
+  away from it. During a deployment two instances run for a moment. Only then the evaluation can hold
+  four of the five conversations of the runtime.
+- **Cancel run** ends a call within two seconds, also when the storage is slow. The instance that makes
+  the call ends it directly and starts no other one until the cancel is stored. If it can't be stored
+  within ten seconds, the page says that the cancel failed, the ended call counts as an error and the
+  run goes on. Another instance learns of a cancel from the stored run.
+- A call that breaks counts as an error and isn't repeated. So does one whose instance stops.
+- The runtime doesn't store tool calls and handovers of a call. Judges that read them say **Not
+  applicable** with this reason and don't count for the call, so they don't find wrong tool use in it.
 
 ### What got worse in a draft
 

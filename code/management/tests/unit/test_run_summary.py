@@ -5,10 +5,12 @@ from datetime import UTC, datetime
 import pytest
 
 from management_app.models.evaluation import EvaluationDamaged, parse
+from management_app.models.evaluation import summary as stored
 from management_app.models.evaluation_runs import Counts, Run
-from management_app.models.judging import Result
+from management_app.models.judging import Finding, Result, unjudged_call
+from management_app.services.judging import Talk
 from management_app.services.run_summary import summarize
-from tests.evaluation_double import HANDOVER_JUDGE, JUDGE
+from tests.evaluation_double import HANDOVER_JUDGE, JUDGE, TOOL_USE_JUDGE
 
 NOW = datetime(2026, 1, 1, tzinfo=UTC)
 CALLERS = [f"caller-{digit:032x}" for digit in (1, 2)]
@@ -20,6 +22,9 @@ JUDGES = {
     "voice": JUDGE | {"gate": True, "channels": "voice"},
     "handover": HANDOVER_JUDGE | {"gate": True},
     "cases": JUDGE | {"gate": True, "appliesTo": "datasets"},
+    "text": JUDGE | {"gate": True, "channels": "text"},
+    "grounded": JUDGE | {"gate": True, "reads": ["transcript", "trace"]},
+    "tools": TOOL_USE_JUDGE | {"gate": True, "appliesTo": "both", "channels": "both"},
 }
 IDS = {name: f"judge-{digit:032x}" for digit, name in enumerate(JUDGES)}
 VERSIONS = {
@@ -27,14 +32,17 @@ VERSIONS = {
 }
 
 
-def summary(judges, talks, *, state="finished", scored=True, cases=(), case_judges=()):
-    """Count the talks of one caller, each a state or the outcomes by judge, then the cases."""
+def summary(judges, talks, *, state="finished", scored=True, cases=(), case_judges=(), **call):
+    """Count the talks of one caller, each a state or the outcomes by judge, then the cases.
+
+    With `channel="voice"` the talks are calls.
+    """
     items, results = [], []
     for position, talk in enumerate([*talks, *cases]):
         ended = talk if isinstance(talk, str) else "finished"
         caller = position < len(talks)
         tested = (
-            {"simulated_caller": {"id": CALLERS[0], "version": 1}}
+            {"simulated_caller": {"id": CALLERS[0], "version": 1}} | call
             if caller
             else {"dataset_id": DATASET["id"], "dataset_version": 1, "case": position}
         )
@@ -204,6 +212,45 @@ def test_how_many_cases_and_callers_passed(talks, cases, called, of_cases):
     # The callers don't count for the dataset, but for all conversations.
     assert found.datasets == {(DATASET["id"], 1): of_cases}
     assert found.share == (called[0] + of_cases[0], called[1] + of_cases[1])
+
+
+@pytest.mark.parametrize("channel", [None, "voice"])
+@pytest.mark.parametrize("name", JUDGES)
+def test_a_judge_counts_for_a_conversation_exactly_when_it_is_asked(name, channel):
+    judge, spoken = VERSIONS[IDS[name], 1], channel == "voice"
+    asked = Talk("", "", None, [], {}, [], caller=True, spoken=spoken).request(judge)
+    [row] = summary([name], [{name: "pass"}], channel=channel).judges
+    fits = {None: {"gate", "strict", "advice", "cases", "text", "grounded", "tools"}}.get(
+        channel, {"gate", "strict", "advice", "cases", "voice"}
+    )
+    assert (not isinstance(asked, Finding)) == (name in fits)
+    assert row.counted == (name in fits)
+    if spoken and name in {"grounded", "tools"}:
+        assert (asked.outcome, asked.cause) == ("not_applicable", "no_trace")
+
+
+def test_a_call_that_misses_a_threshold_fails_the_run_and_a_judge_without_its_trace_doesnt():
+    judges = ["gate", "tools"]
+    found = summary(judges, [FAIL], cases=[PASS], case_judges=["gate"], channel="voice")
+    assert (found.verdict, found.called, found.cases) == ("failed", (0, 1), (1, 1))
+    assert summary(judges, [PASS], channel="voice").verdict == "passed"
+
+
+@pytest.mark.parametrize(
+    ("judges", "unjudged"),
+    [
+        (["tools"], True),
+        (["tools", "grounded", "text"], True),
+        (["tools", "advice"], True),
+        (["tools", "gate"], False),
+        (["advice"], True),
+        (["text"], True),
+        ([], True),
+    ],
+)
+def test_a_call_has_no_verdict_without_a_blocking_judge_that_can_score_it(judges, unjudged):
+    summaries = [stored(VERSIONS[IDS[name], 1]) for name in judges]
+    assert unjudged_call(summaries) is unjudged
 
 
 def test_a_judge_that_cannot_be_read_gives_no_verdict(monkeypatch):

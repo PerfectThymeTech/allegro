@@ -1,13 +1,16 @@
 """The Quality page: whose result it shows, and that no answer for the other choice gets in."""
 
 import asyncio
+from dataclasses import replace
 
 import pytest
 import reflex as rx
 from reflex.istate.data import RouterData
 
+from management_app.models.evaluation_runs import RunCaller
 from management_app.page_registry import V2
 from management_app.services.caller_runs import Estimate
+from management_app.services.evaluation_runs import PlannedCaller
 from management_app.services.quality_comparison import Comparison, LiveRun
 from management_app.services.quality_runs import Parts, QualityOverview
 from management_app.services.run_reading import Latest
@@ -243,3 +246,62 @@ def test_the_numbers_of_the_live_version_wait_for_those_of_the_draft(opened, sco
     found = [banner.get(name) for name in ("rate", "live", "live_rate", "live_ended")]
     ended = opened.answers["draft"].comparison.live.latest.run.ended_at.isoformat()
     assert found == (["50%", "Live R13", "66%", ended] if scored else [None] * 4)
+
+
+def callers(count, *, unjudged=False):
+    entries = [
+        RunCaller(id=f"caller-{digit:032x}", version=1, name=f"Caller {digit}", judges=[])
+        for digit in range(1, count + 1)
+    ]
+    return [PlannedCaller(entry, 360, unjudged) for entry in entries]
+
+
+NO_VERDICT = (
+    "the run can pass even if the call fails, because no judge that can block a release scores it. "
+    "Judges that are only for text or need the tool calls can't score a call."
+)
+
+
+@pytest.mark.parametrize(
+    ("parts", "shown", "ready"),
+    [
+        (
+            Parts([], callers(1), 1, [], 1, Estimate(4, 780, 0), voices=callers(2, unjudged=True)),
+            {
+                "total": "4 conversations, up to about 13 min",
+                "calls": "2 calls, at most 12 min.",
+                "left_out": "Left out: 1 caller with both channels.",
+                "unjudged": f"No verdict for Caller 1, Caller 2: {NO_VERDICT}",
+                "off": "",
+            },
+            "The next run has 1 text caller and 2 voice callers.",
+        ),
+        (
+            Parts([], [], 0, [], 0, Estimate(1, 360, 0), voices=callers(1)),
+            {"calls": "1 call, at most 6 min.", "left_out": "", "unjudged": "", "off": ""},
+            "The next run has 1 voice caller.",
+        ),
+        (
+            Parts([], [], 0, [], 0, Estimate(23, 8280, 0), voices=callers(23)),
+            {"off": "A run makes at most 20 calls. Switch off 3 voice callers."},
+            "The next run has 23 voice callers.",
+        ),
+        (
+            Parts([], [], 0, [], 0, Estimate(0, 0, 0)),
+            {
+                "calls": "",
+                "off": "There is nothing to run. Add a dataset for the quality gate or a "
+                "simulated caller.",
+            },
+            "",
+        ),
+    ],
+)
+def test_the_question_before_the_start_names_the_calls(opened, parts, shown, ready):
+    async def scenario():
+        opened.answers["draft"] = replace(seen(), parts=parts)
+        await opened.open()
+        assert {name: opened.state.start[name] for name in shown} == shown
+        assert opened.state.sources["callers"]["ready"] == ready
+
+    asyncio.run(scenario())

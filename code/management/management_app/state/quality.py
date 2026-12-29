@@ -10,11 +10,11 @@ from typing import Any, Literal, cast
 import reflex as rx
 
 from management_app.models.evaluation import EvaluationRefused
-from management_app.models.evaluation_runs import COPY_ID, RUN_ITEMS, RunDetails
+from management_app.models.evaluation_runs import COPY_ID, RUN_CALLS, RUN_ITEMS, RunDetails
 from management_app.services.evaluation import Actor
 from management_app.services.quality_comparison import Label
 from management_app.services.quality_result import QualityResult
-from management_app.services.quality_runs import QualityOverview, QualityRuns
+from management_app.services.quality_runs import Parts, QualityOverview, QualityRuns
 from management_app.services.run_summary import RunSummary
 from management_app.services.run_target import Target
 from management_app.state import evaluation_page
@@ -33,14 +33,15 @@ from management_app.state.test_revision import limited_sentence
 
 # Where the focus goes when a dialog closes.
 RUN_BUTTON, FAILED_LIST = "quality-run", "quality-failed"
-EMPTY = "There is nothing to run. Add a dataset for the quality gate or a text caller."
+EMPTY = "There is nothing to run. Add a dataset for the quality gate or a simulated caller."
 TOO_MANY = (
     f"A run has at most {RUN_ITEMS} conversations. Archive datasets or callers that nobody needs."
 )
 PROGRESS = {
     "waiting": "It waits for its turn.",
     "active": "The conversations go on.",
-    "cancelled": "It is cancelled. Conversations that go on end after their current turn.",
+    "cancelled": "It is cancelled. A call ends at once, written conversations after their "
+    "current turn.",
     "stopped": "It stops early. Conversations that go on end after their current turn.",
 }
 BUSY = {
@@ -77,6 +78,28 @@ def unread_sentence(names: list[str]) -> str:
     if not names:
         return ""
     return f"Can't be read: {', '.join(names)}. Save it again or archive it, then run all."
+
+
+def _unjudged_sentence(names: list[str]) -> str:
+    """Which calls count for nothing, because no judge can both block a release and score them."""
+    if not names:
+        return ""
+    return (
+        f"No verdict for {', '.join(names)}: the run can pass even if the call fails, because no "
+        "judge that can block a release scores it. Judges that are only for text or need the tool "
+        "calls can't score a call."
+    )
+
+
+def _limit(parts: Parts) -> str:
+    """Why this much can't run."""
+    total, calls = parts.estimate.conversations, len(parts.voices)
+    if not total:
+        return EMPTY
+    if calls > RUN_CALLS:
+        surplus = many(calls - RUN_CALLS, "voice caller")
+        return f"A run makes at most {RUN_CALLS} calls. Switch off {surplus}."
+    return TOO_MANY if total > RUN_ITEMS else ""
 
 
 def target_name(target: Target) -> str:
@@ -281,11 +304,15 @@ class QualityState(RunView, rx.State):
             return {"datasets": {}, "callers": {}}
         parts, summary = self._seen.parts, self._result()
         cases = f"{many(parts.cases, 'text case')} in {many(len(parts.datasets), 'dataset')}"
-        callers = many(len(parts.callers), "text caller")
+        callers = " and ".join(
+            many(len(found), kind)
+            for found, kind in ((parts.callers, "text caller"), (parts.voices, "voice caller"))
+            if found
+        )
         shown = {}
         for name, ready, some, result in (
             ("datasets", cases, parts.cases, summary and summary.cases),
-            ("callers", callers, len(parts.callers), summary and summary.called),
+            ("callers", callers, callers, summary and summary.called),
         ):
             shown[name] = _source(
                 result if result and result[1] else None,
@@ -324,15 +351,18 @@ class QualityState(RunView, rx.State):
             names = ", ".join(parts.datasets_left_out)
             left_out.append(f"Datasets without a text case: {names}.")
         if parts.callers_left_out:
-            left_out.append(f"{many(parts.callers_left_out, 'voice caller')}. Runs can't call yet.")
+            left_out.append(f"{many(parts.callers_left_out, 'caller')} with both channels.")
         total = estimate.conversations
         minutes = max(1, -(-estimate.seconds // 60))
+        calls = f"{many(len(parts.voices), 'call')}, at most {parts.call_minutes} min."
         return {
             "title": f"Run all on {target_name(seen.target)}?",
             "total": f"{many(total, 'conversation')}, up to about {minutes} min",
+            "calls": calls if parts.voices else "",
             "left_out": f"Left out: {' '.join(left_out)}" if left_out else "",
+            "unjudged": _unjudged_sentence(parts.unjudged),
             "limited": limited_sentence(seen.limited),
-            "off": self.off or (EMPTY if not total else TOO_MANY if total > RUN_ITEMS else ""),
+            "off": self.off or _limit(parts),
         }
 
     @rx.event

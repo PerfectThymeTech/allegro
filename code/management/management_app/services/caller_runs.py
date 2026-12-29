@@ -8,7 +8,7 @@ from management_app.services.evaluation import Actor
 from management_app.services.evaluation_runs import (
     Estimate,
     EvaluationRuns,
-    TextCaller,
+    PlannedCaller,
     details,
     estimated,
 )
@@ -25,7 +25,7 @@ __all__ = ["CallerConversation", "CallerRuns", "Latest", "Overview", "Score"]
 
 @dataclass(frozen=True, slots=True)
 class Overview:
-    callers: list[TextCaller]
+    callers: list[PlannedCaller]
     # The enabled callers that a run leaves out, because they speak.
     left_out: int
     # The run that waits or goes on.
