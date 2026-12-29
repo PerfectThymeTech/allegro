@@ -164,8 +164,10 @@ changelog. Harness pull requests (`sdd:exempt`) add a line under
 - `.github/workflows/ci.yml` keeps Allegro's application jobs next to
   `Harness checks` and `Dependency review`. `Project checks` passes only when
   every application job passed, and the workflow also runs on `merge_group`.
-  It has no `changes` job (template since 2.1.0): the required jobs always run,
-  also when only specs changed.
+  In a pull request where only `specs/` changed, the template's `changes` job
+  skips the browser tests, runtime tests, images, Terraform and the end-to-end
+  journey ([#515](https://github.com/PerfectThymeTech/allegro/issues/515)). The
+  native checks and the candidate history always run, because they read `specs/`.
 - The merge queue waits up to 60 minutes for checks (template: 30), because
   the application jobs take up to 45 minutes.
 - The catalog `bug` extension stays installed (Spec Kit sync updates it); the

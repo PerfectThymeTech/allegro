@@ -475,9 +475,12 @@ success for prerequisites that must pass. For example:
 - Without a merge queue, bring the branch up to date with `main` before you
   merge. A skipped run doesn't test newer changes on `main`.
 
-> **Allegro:** *Foundation CI* has no `changes` job and always runs every
-> required job. The native checks read `specs/` (secret scan, tooling and
-> contract tests, documentation), and `Project checks` accepts no skipped job
+> **Allegro:** *Foundation CI* keeps the `changes` job although some checks
+> read `specs/` (secret scan, tooling and contract tests, documentation).
+> These all run in the native checks, which are never skipped, and so is the
+> candidate history. Only the browser tests, runtime tests, images, Terraform
+> and the end-to-end journey are skipped, and `Project checks` accepts a
+> skipped job for no other reason
 > ([Windows validation](testing.md#windows-validation)).
 
 ### Cloud agent model and effort
