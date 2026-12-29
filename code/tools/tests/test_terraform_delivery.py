@@ -953,6 +953,203 @@ def test_expect_no_changes_fails_when_the_plan_has_changes(execution_case):
         )
 
 
+def planned(address, *actions, **values):
+    return {"address": address, "change": {"actions": list(actions), **values}}
+
+
+def plan_step(case, document, summary, *, storable=True, **options):
+    """Run the plan step for this plan and return its result, or the code it stops with."""
+    module, inputs, values, _commands, _blobs, execute = case
+
+    def runner(command, **settings):
+        result = execute(command, **settings)
+        if command[:3] == ["terraform", "show", "-json"]:
+            result.stdout = document if isinstance(document, str) else json.dumps(document)
+        if "upload" in command and not storable:
+            result.returncode = 1
+        return result
+
+    try:
+        return module.deliver(
+            inputs,
+            "plan",
+            values={**values, "GITHUB_STEP_SUMMARY": str(summary)},
+            runner=runner,
+            protection_checker=lambda *args: None,
+            **options,
+        )
+    except ValueError as error:
+        return str(error)
+
+
+def test_the_plan_summary_shows_what_changes(execution_case, tmp_path, capsys):
+    replaced = "module.model_access.azurerm_cognitive_deployment.text"
+    document = {
+        "resource_changes": [
+            planned("azurerm_a.same", "no-op", before={"name": "MARK"}, after={"name": "MARK"}),
+            planned("data.azurerm_b.read", "read", after={"name": "MARK"}),
+            planned(
+                "azurerm_c.changed",
+                "update",
+                before={
+                    "backup": [{"MARK": 1}],
+                    "fqdn": "MARK",
+                    "MARK": 1,
+                    "name": "MARK",
+                    "network": [{"MARK": 1}],
+                    "tags": {"MARK": "MARK"},
+                    "value": "MARK old",
+                },
+                after={
+                    "backup": [{"MARK": 2}],
+                    "MARK": 2,
+                    "identity": [{"type": "MARK"}],
+                    "name": "MARK",
+                    "network": [{"MARK": 1}],
+                    "tags": None,
+                    "value": "MARK new",
+                },
+                after_unknown={"fqdn": True, "identity": [{"MARK": True}], "network": [{}]},
+                after_sensitive={"value": True},
+            ),
+            planned('azurerm_d.new["one"]', "create", after={"value": "MARK"}),
+            planned(replaced, "delete", "create", before={"name": "MARK"}, after={"name": "MARK"}),
+            planned(EVALUATION_GRANTS[3], "delete", before={"scope": "MARK"}, after=None),
+        ],
+        "output_changes": {
+            "MARK": {"actions": ["update"], "before": "MARK", "after": "MARK new"},
+            "same": {"actions": ["no-op"], "before": "MARK", "after": "MARK"},
+        },
+    }
+    summary = tmp_path / "summary.md"
+    summary.touch()
+    result = plan_step(execution_case, document, summary)
+    assert summary.read_text(encoding="utf-8") == (
+        "2 to add, 1 to change, 2 to destroy\n\n"
+        "1 object is replaced. It counts as one to add and one to destroy.\n\n"
+        "Outputs that change: 1\n\n"
+        "**Destroyed (1)**\n\n```text\nazurerm_role_assignment.evaluation[0]\n```\n\n"
+        f"**Replaced (1)**\n\n```text\n{replaced}\n```\n\n"
+        '**Added (1)**\n\n```text\nazurerm_d.new["one"]\n```\n\n'
+        "**Changed (1)**\n\n```text\n"
+        "azurerm_c.changed: backup, fqdn, identity, tags, value\n```\n"
+    )
+    assert result["changes"] == 5
+    assert "MARK" not in json.dumps(result) + "".join(capsys.readouterr())
+
+
+NOTHING = "0 to add, 0 to change, 0 to destroy\n\n"
+STOPPED = "Stopped: `{}`. This plan was not stored and can't be applied.\n"
+
+
+@pytest.mark.parametrize(
+    "changes,outputs,options,outcome,expected",
+    [
+        ([], {}, {}, 0, NOTHING + "No changes.\n"),
+        ([], {"a": {"actions": ["create"]}}, {}, 1, NOTHING + "Outputs that change: 1\n"),
+        (
+            [
+                planned('a.b["<b>\n**"]', "update", before={"name": "x"}, after={"name": "x"}),
+                {"change": {"actions": ["update"]}},
+            ],
+            {},
+            {},
+            2,
+            "0 to add, 2 to change, 0 to destroy\n\nOutputs that change: 0\n\n"
+            '**Changed (2)**\n\n```text\na.b["<b>?**"]\n(no address)\n```\n',
+        ),
+        (
+            [planned("a" * 400_000, "create")] * 3,
+            {},
+            {},
+            3,
+            "3 to add, 0 to change, 0 to destroy\n\nOutputs that change: 0\n\n"
+            f"**Added (3)**\n\n```text\n{'a' * 400_000}\n{'a' * 400_000}\n```\n\n"
+            "Addresses left out because the list is too long: 1\n",
+        ),
+        (
+            [planned("a.b", "create")],
+            {},
+            {"expect_no_changes": True},
+            "terraform_unexpected_changes",
+            "1 to add, 0 to change, 0 to destroy\n\n"
+            + STOPPED.format("terraform_unexpected_changes")
+            + "\nOutputs that change: 0\n\n**Added (1)**\n\n```text\na.b\n```\n",
+        ),
+        (
+            [planned("a.b", "delete")],
+            {},
+            {},
+            "terraform_destructive_plan_blocked",
+            "0 to add, 0 to change, 1 to destroy\n\n"
+            + STOPPED.format("terraform_destructive_plan_blocked")
+            + "\nOutputs that change: 0\n\n**Destroyed (1)**\n\n```text\na.b\n```\n",
+        ),
+        (
+            [planned("a.b", "delete"), "broken"],
+            {},
+            {},
+            "terraform_destructive_plan_blocked",
+            STOPPED.format("terraform_destructive_plan_blocked"),
+        ),
+        (
+            [planned("a.b", "create"), planned("a.c", "forget")],
+            {},
+            {},
+            "terraform_plan_invalid",
+            STOPPED.format("terraform_plan_invalid"),
+        ),
+        (
+            [planned("a.b", "create")],
+            {"a": {"actions": ["forget"]}},
+            {},
+            "terraform_plan_invalid",
+            STOPPED.format("terraform_plan_invalid"),
+        ),
+    ],
+    ids=[
+        "no-changes",
+        "outputs-only",
+        "unusual-addresses",
+        "too-long",
+        "unexpected",
+        "blocked",
+        "blocked-and-broken",
+        "invalid",
+        "invalid-output",
+    ],
+)
+def test_the_plan_summary_covers_unusual_plans(
+    execution_case, tmp_path, changes, outputs, options, outcome, expected
+):
+    summary = tmp_path / "summary.md"
+    summary.touch()
+    document = {"resource_changes": changes, "output_changes": outputs}
+    result = plan_step(execution_case, document, summary, **options)
+    assert (result["changes"] if isinstance(result, dict) else result) == outcome
+    assert summary.read_text(encoding="utf-8") == expected
+
+
+def test_a_plan_that_is_not_json_shows_only_that_it_was_stopped(execution_case, tmp_path):
+    summary = tmp_path / "summary.md"
+    summary.touch()
+    assert plan_step(execution_case, '{"MARK', summary) == "terraform_plan_invalid"
+    assert summary.read_text(encoding="utf-8") == STOPPED.format("terraform_plan_invalid")
+
+
+def test_only_a_stored_plan_is_shown_and_an_unwritable_summary_stops_nothing(
+    execution_case, tmp_path
+):
+    summary = tmp_path / "summary.md"
+    summary.touch()
+    document = {"resource_changes": [planned("a.b", "create")]}
+    failure = plan_step(execution_case, document, summary, storable=False)
+    assert failure == "terraform_delivery_command_failed"
+    assert summary.read_text(encoding="utf-8") == ""
+    execution_case[4].clear()
+    assert plan_step(execution_case, document, tmp_path)["changes"] == 1
+
+
 def test_destroy_is_refused_for_the_state_root_and_needs_a_saved_plan(
     execution_case, delivery_case
 ):
