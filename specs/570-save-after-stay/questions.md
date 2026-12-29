@@ -2,7 +2,7 @@
 feature: 570-save-after-stay
 gate: analyze
 round: 2
-status: open
+status: answered
 ---
 
 # Implementation approval
@@ -43,3 +43,6 @@ merge.
 
 The first round, C570-1 with Q1 and Q2, is answered: see
 [its questions and answers](https://github.com/PerfectThymeTech/allegro/blob/5fcf8098b577f378d8fd7fee0538cd110b87cd04/specs/570-save-after-stay/questions.md).
+
+**Answer:** A, approved at `5fcf8098`, including the visual decision, by @marvinbuss on
+2026-12-29 ([comment](https://github.com/PerfectThymeTech/allegro/pull/571#issuecomment-8200193384)).

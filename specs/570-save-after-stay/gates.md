@@ -1,7 +1,7 @@
 ---
 feature: 570-save-after-stay
 issue: 570
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 1
 plan: done
@@ -9,9 +9,9 @@ tasks: done
 analyze: passed
 analyze_passes: 2
 accepted_risks: 0
-approval: pending
-approved_by:
-implement: pending
+approval: approved
+approved_by: marvinbuss
+implement: in-progress
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -52,3 +52,6 @@ as a person's answer or approval.
 - 2026-12-29 — failure text trial: the summary of CI showed six different lines for two pages and three button states
 - 2026-12-29 — analyze pass 1: 2 LOW wording findings, a story label on T003 and a retired principle in the plan, corrected by the agent as mechanical fixes
 - 2026-12-29 — analyze passed after 2 pass(es); waiting for approval
+- 2026-12-29 — approved for implementation by @marvinbuss
+- 2026-12-29 — approval source: comment 8200193384 on pull request 571, for the design at 5fcf8098, including the visual decision
+- 2026-12-29 — scope comparison before the tasks: issue, approved design and diff compared; design unchanged since 5fcf8098, no new impact
