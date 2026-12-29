@@ -1011,6 +1011,7 @@ async def compose_management(
                     tell_starter=partial(tell_starter, startup.notifications)
                     if startup.notifications
                     else None,
+                    has_speech_model=status_client.has_speech_model if status_client else None,
                 )
                 client = JudgeClient(
                     origin=urlsplit(request.tests.runtime_endpoint).netloc,

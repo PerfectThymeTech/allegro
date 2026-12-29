@@ -6,7 +6,14 @@ import pytest
 
 from management_app.models.evaluation import EvaluationRefused, dump, parse, summary
 from management_app.models.evaluation_runs import CallerItem
-from tests.evaluation_double import CALLER, DATASET, HANDOVER_JUDGE, JUDGE, TOOL_USE_JUDGE
+from tests.evaluation_double import (
+    CALLER,
+    DATASET,
+    HANDOVER_JUDGE,
+    JUDGE,
+    SPEECH_JUDGE,
+    TOOL_USE_JUDGE,
+)
 
 
 def changed(document, path, value):
@@ -32,6 +39,7 @@ def refusal(kind, document):
         ("judge", JUDGE),
         ("judge", HANDOVER_JUDGE),
         ("judge", TOOL_USE_JUDGE),
+        ("judge", SPEECH_JUDGE),
     ],
 )
 def test_each_kind_keeps_its_fields_and_lists_leave_out_long_text(kind, document):
@@ -40,6 +48,15 @@ def test_each_kind_keeps_its_fields_and_lists_leave_out_long_text(kind, document
     short = summary(content)
     assert short.items() <= document.items()
     assert short.keys() == document.keys() - {"instructions", "rubric", "cases"}
+
+
+@pytest.mark.parametrize(
+    "field",
+    [{"gate": True}, {"channels": "both"}, {"appliesTo": "datasets"}, {"scale": "pass_fail"}],
+)
+def test_the_speech_judge_has_fixed_settings(field):
+    ((path, code),) = refusal("judge", SPEECH_JUDGE | field)
+    assert (path, code) == (next(iter(field)), "not_allowed")
 
 
 CASE = DATASET["cases"][0]

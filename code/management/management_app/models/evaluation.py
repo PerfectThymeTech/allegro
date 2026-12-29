@@ -216,8 +216,26 @@ class ToolUseJudge(_Judge):
         return False
 
 
-Judge = Annotated[ModelJudge | HandoverJudge | ToolUseJudge, Field(discriminator="type")]
-Content = Caller | Dataset | ModelJudge | HandoverJudge | ToolUseJudge
+class SpeechJudgeSummary(ConfigurationModel):
+    """It listens to the agent in calls of simulated callers and only advises."""
+
+    type: Literal["speech_tone"]
+    name: Name
+    scale: Literal["one_to_five"]
+    applies_to: Literal["callers"] = Field(alias="appliesTo")
+    channels: Literal["voice"]
+    gate: Literal[False]
+
+
+class SpeechJudge(SpeechJudgeSummary):
+    rubric: Annotated[str, _long_text(8192)]
+
+
+# The judges that read a conversation. The speech judge gets none of its words.
+ReadingJudge = ModelJudge | HandoverJudge | ToolUseJudge
+JudgeSummary = ModelJudgeSummary | HandoverJudge | ToolUseJudge | SpeechJudgeSummary
+Judge = Annotated[ReadingJudge | SpeechJudge, Field(discriminator="type")]
+Content = Caller | Dataset | ReadingJudge | SpeechJudge
 _FORMATS: dict[Kind, TypeAdapter[Any]] = {
     "caller": TypeAdapter(Caller),
     "dataset": TypeAdapter(Dataset),
@@ -226,9 +244,7 @@ _FORMATS: dict[Kind, TypeAdapter[Any]] = {
 _SUMMARIES: dict[Kind, TypeAdapter[Any]] = {
     "caller": TypeAdapter(CallerSummary),
     "dataset": TypeAdapter(DatasetSummary),
-    "judge": TypeAdapter(
-        Annotated[ModelJudgeSummary | HandoverJudge | ToolUseJudge, Field(discriminator="type")]
-    ),
+    "judge": TypeAdapter(Annotated[JudgeSummary, Field(discriminator="type")]),
 }
 _CODES = {
     "missing": "missing",
@@ -280,11 +296,9 @@ def parse_summary(kind: Kind, value: object) -> dict[str, Any]:
     return dump(_SUMMARIES[kind].validate_python(value))
 
 
-def judge_summary(value: Mapping[str, Any]) -> ModelJudgeSummary | HandoverJudge | ToolUseJudge:
+def judge_summary(value: Mapping[str, Any]) -> JudgeSummary:
     """The settings of a judge, by its stored summary."""
-    judge: ModelJudgeSummary | HandoverJudge | ToolUseJudge = _SUMMARIES["judge"].validate_python(
-        value
-    )
+    judge: JudgeSummary = _SUMMARIES["judge"].validate_python(value)
     return judge
 
 
