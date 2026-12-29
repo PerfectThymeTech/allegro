@@ -89,8 +89,12 @@ All answers and decisions are from
 - Q3: Should the fixed sentence "I could not finish that, please try again." be
   treated like an answer? → A: Yes.
 - Decision 1: An answer counts as spoken only when words of the voice model follow
-  it. If the caller speaks before that, or no word comes within 2 seconds, it isn't
-  delivered. The existing record "not delivered" is used.
+  it. If the caller speaks before that, or no word comes in time, it isn't delivered.
+  The existing record "not delivered" is used. The first version allowed 2 seconds;
+  [this comment](https://github.com/PerfectThymeTech/allegro/pull/546#issuecomment-8182537362)
+  corrects it, because an answer could be spoken twice: the first word has 4 seconds, and
+  later words still count if they come before the second attempt and the caller hasn't
+  spoken since the answer was sent.
 - Decision 2: It is sent again, once, as soon as the caller has finished speaking,
   but not if a newer request has started. Only the first part needs this.
 - Decision 3: Words of the voice model itself since the request count as the first
@@ -134,7 +138,7 @@ what the voice model gets next.
 1. **Given** an answer that was sent, **When** the caller speaks before the voice model
    says a word, **Then** the answer is sent once more after the caller has finished.
 2. **Given** an answer that was sent, **When** no word of the voice model comes within
-   2 seconds, **Then** the answer is sent once more.
+   4 seconds, **Then** the answer is sent once more.
 3. **Given** an answer that isn't spoken after the second time either, **When** the
    same limits have passed, **Then** it isn't sent again and the shared history says
    that it wasn't delivered.
@@ -144,6 +148,12 @@ what the voice model gets next.
    afterwards, **Then** the answer isn't repeated.
 6. **Given** an answer that is sent again or not delivered, **When** the log is read,
    **Then** it has one event for it with the reason and without words of the call.
+7. **Given** an answer without a word in 4 seconds, **When** the voice model says
+   something before the answer is sent again and the caller hasn't spoken since it was
+   sent, **Then** the answer counts as heard: it isn't sent again, there is no event, and
+   its later parts follow.
+8. **Given** an answer that the caller interrupted before its first word, **When** the
+   voice model reacts to the caller, **Then** the answer is still sent once more.
 
 ---
 
@@ -223,6 +233,8 @@ As a caller, I want to hear only words that are meant for me.
   waits for their end like for a remark, so that they don't count as the answer.
 - Words of the voice model that follow the answer but don't belong to it can't be told
   apart. The answer then counts as spoken.
+- The first word comes only after the answer was sent again: the caller can hear the
+  answer twice. In the logs of `int`, no first word took longer than 2.35 seconds.
 - Another request of the same caller is still open: its remarks go on, because the
   text in the answer speaks only of the request that was answered.
 - An answer with the longest allowed first part: the added text fits within the
@@ -235,7 +247,9 @@ As a caller, I want to hear only words that are meant for me.
 
 - **FR-001**: An answer in a voice call MUST count as delivered only when words of the
   voice model follow its first part. It MUST count as not delivered if the caller
-  speaks before that, or if no word comes within 2 seconds.
+  speaks before that, or if no word comes within 4 seconds. Words that come later, but
+  before the answer is sent again, MUST still count as its words, unless the caller has
+  spoken since the answer was sent.
 - **FR-002**: An answer that isn't delivered MUST be sent once more, as soon as nobody
   is speaking, within the time limit of the work. It MUST NOT be sent more than twice.
 - **FR-003**: An answer MUST NOT be sent again when a newer request has started or the
@@ -287,7 +301,8 @@ As a caller, I want to hear only words that are meant for me.
 
 ## Non-goals
 
-- New settings, longer limits, or other times for the remarks than in FR-009.
+- New settings, longer limits for the words before an answer, or other times for the
+  remarks than in FR-009.
 - The transcript's rules for dividing a sentence, and the rule for "Resolved".
 - Changes to the instructions of the agents or to the 30 seconds of silence.
 - Fixed texts after a goodbye, and the greeting.

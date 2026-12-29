@@ -41,8 +41,18 @@ is `uv run --project code/tools --locked python code/tools/scripts/ci.py check`.
   Tests first, in `unit/test_wait_feedback.py`: words after the request, no words, and words after the first remark, which don't move the next one. In `integration/test_answer_delivery.py`: words just before the request, and old words from before the caller spoke. Update the table and "Progress counts" under "Waits" in `docs/conversation-endpoints.md`, and look at the numbers for the first remark in `docs/runbooks/monitoring.md`.
   Check: `<pytest> tests/unit tests/integration` and `<check>` pass.
 
+## Phase 4: User Story 1 - The answer is not spoken twice (Priority: P1)
+
+**Goal**: An answer whose first word comes late is not sent again.
+
+**Independent test**: Let the voice model say its first word only after the limit.
+
+- [ ] T005 [US1] Give the first word of an answer 4 seconds and count late words in `code/backend/src/caller_runtime/services/conversation.py`, step 1 of the plan (FR-001)
+  Tests first, in `integration/test_answer_delivery.py`: the first word comes after 2.5 seconds with the real limit, and it comes after the limit but before the second attempt; both are sent once, with no event, recorded as delivered, and the later parts follow. The caller speaks, the voice model reacts, and the answer comes again. Shorten the new limit where a test needs a silent voice model. Update "An answer that nobody heard" and the diagram in `docs/conversation-endpoints.md`, and `test.delivery` in `docs/runbooks/monitoring.md`.
+  Check: `<pytest> tests/integration tests/unit tests/contract/test_voice_endpoint.py tests/load/test_handover_capacity.py` and `<check>` pass.
+
 ## Dependencies and execution order
 
-T001 to T004, one after the other: they share `services/conversation.py` and the
+T001 to T005, one after the other: they share `services/conversation.py` and the
 documentation. T001 and T002 are pushed together, so that the branch stays green. After T002
 the most important case is fixed.

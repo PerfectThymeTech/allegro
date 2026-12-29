@@ -30,12 +30,18 @@ All paths are below `code/backend/src/caller_runtime/`.
    first part and then looks at the clock times that `accept_transcript` already keeps for
    the voice model, plus a new one for the caller:
    - words of the voice model: the part is spoken, and the later parts follow as today;
-   - words of the caller, a newer request, 2 seconds without a word, or the end of the
+   - words of the caller, a newer request, 4 seconds without a word, or the end of the
      call: the part is lost.
+
+   The 4 seconds are a constant of their own, `ANSWER_START_SECONDS`. The 2 seconds for a
+   remark or a progress report (step 3) stay.
 
    After the first loss it waits until neither side has said a word for 0.5 seconds and
    sends the same part again, but not when a newer request was accepted, the call is ending
-   or the time limit of the work has passed. After the second loss it gives up. `_speak`
+   or the time limit of the work has passed. While it waits, words of the voice model still
+   count if the caller hasn't spoken since the part was sent: the part was heard, so there is
+   no second attempt and no event. After words of the caller they are a reaction to the
+   caller and don't count. After the second loss it gives up. `_speak`
    then returns the whole reply as dropped, and the existing code records it as
    `not_delivered`. Late words of the request itself, up to the position in the audio at
    which the request was made, don't count as an interruption.
