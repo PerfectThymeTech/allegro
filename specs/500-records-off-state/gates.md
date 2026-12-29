@@ -11,8 +11,8 @@ analyze_passes: 2
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: in-progress
-converge: pending
+implement: done
+converge: in-progress
 converge_passes: 0
 converge_gap_passes: 0
 updated: 2026-12-29
@@ -57,3 +57,8 @@ as a person's answer or approval.
 - 2026-12-29 — T002: step 1 of the quickstart passes, 55 runtime and 140 console tests, and so does ci.py check. The tests for a store that can't be read are unedited.
 - 2026-12-29 — scope reassessed before T003: issue 500, its linked specs and the approved design at f16f239 are unchanged, main has nothing new, and the diff holds only T001 and T002. Same scope.
 - 2026-12-29 — T003: both page tests failed before the change and pass with it; quickstart steps 2 to 4 pass (169 unit and browser tests, both pages looked at in both themes at 1440 and 320 px without horizontal overflow, ci.py check green). The shared LISTEN test helper also hears text that changes in place, as a screen reader does. Existing tests of failed reads are unedited; only the exact list of browser fields in test_live_now.py gained off
+- 2026-12-29 — merged main twice without conflicts, ca54125 (WCAG check of all pages) and 6309169 (settings of int, docs, one tools test). ci.py quick ran once, before both merges: 1917 runtime tests and the console part pass, exit 0. On the code with ca54125, 311 page, unit, client and WCAG tests pass; 6309169 changes nothing they read
+- 2026-12-29 — scope reassessed after T003: issue 500, specs 147, 148 and 174 and the approved design at f16f239 are unchanged. The full diff holds only steps 1 to 8 of the plan, their tests and docs. The two commits of main bring no new requirement or impact. Same scope
+- 2026-12-29 — small limit, left as it is: when Conversations is opened for the first time with records off, the insights card can show its error for a moment until the list learns that records are off
+- 2026-12-29 — regression {"requirement":"specs/174-conversation-insights/spec.md#FR-010","test":"code/management/tests/unit/test_conversation_insights.py::test_a_possibly_incomplete_page_gives_no_finding_and_is_not_kept","revision":"snapshot:e901086fec25dfa4ec53510b03c923a2079a8d61935384eb78f9d1b83981fb27","expected":"With records switched off, Overview and Conversations each show one empty state without Retry; with records on but unreadable they show today's errors; insights from possibly incomplete records fail like any other failure and aren't kept.","actual":"With records switched off, Overview and Conversations each show one empty state without Retry; with records on but unreadable they show today's errors; insights from possibly incomplete records fail like any other failure and aren't kept.","result":"pass"}
+- 2026-12-29 — implementation complete
