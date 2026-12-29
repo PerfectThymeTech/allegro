@@ -2,12 +2,12 @@
 
 The queue of the runs calls `work` when no run waits, and each call speaks one case. So a run waits
 for one case at most. A job that ends without a version deletes its clips, but only after a check
-that no version uses them, because the answer of a save can get lost.
+that no version uses them, because the answer of a save can get lost. During a deployment the
+instance before can still save the version, so clips from before a restart are left to `Clips.clean`.
 """
 
 import asyncio
 import math
-import re
 import struct
 from collections import Counter, defaultdict
 from collections.abc import AsyncIterator, Awaitable, Callable, Iterator, Sequence
@@ -57,6 +57,8 @@ NAME_CHARACTERS: Final = 128
 ACCENT_CHARACTERS: Final = 40
 CHARACTERS_PER_SECOND: Final[dict[Speed, int]] = {"slow": 12, "normal": 15, "fast": 18}
 RATE: Final = 24_000
+# The longest clip, with two bytes for each sample.
+CLIP_BYTES: Final = CLIP_MS * RATE * 2 // 1000
 
 
 @dataclass(frozen=True)
@@ -123,7 +125,7 @@ def _open_variants(dataset: Dataset, choice: SpeechChoice) -> tuple[list[NewCase
     made: defaultdict[tuple[Any, ...], list[str]] = defaultdict(list)
     for case in dataset.cases:
         if case.variant:
-            made[content(case)].append(re.sub(r" \(\d+\)$", "", case.name))
+            made[content(case)].append(case.name)
     combinations, left = _combinations(choice), {}
     for index, case in enumerate(originals):
         if content(case) not in left:
@@ -176,10 +178,10 @@ def offered(dataset: Dataset, choice: SpeechChoice) -> Offer:
 
 
 def _name(case: NewCase, taken: set[str]) -> str:
-    """The name of the source and the label; a number is added if there is such a case."""
+    """The name of the source and the label; a number between them if there is such a case."""
     count = 1
     while True:
-        end = f" · {case.label}" + (f" ({count})" if count > 1 else "")
+        end = (f" ({count})" if count > 1 else "") + f" · {case.label}"
         name = case.source.name[: NAME_CHARACTERS - len(end)].rstrip() + end
         if name not in taken:
             return name
@@ -228,6 +230,10 @@ class _Failed(Exception):
         self.reason, self.difference = reason, difference
 
 
+class _Ended(Exception):
+    """The job ended while its case was spoken, usually by a cancel."""
+
+
 class EvaluationSpeech:
     def __init__(
         self,
@@ -242,6 +248,8 @@ class EvaluationSpeech:
         self._client, self._fetch_status, self._detector = client, fetch_status, detector
         # The case, by job and position, whose first try had other words.
         self._tried: tuple[int, int] | None = None
+        # The last job that this instance began. Only its clips can be deleted at once.
+        self._own: int | None = None
         self._waits()
 
     def _waits(self) -> None:
@@ -351,6 +359,8 @@ class EvaluationSpeech:
                         else job
                     ),
                 )
+            if job.active_at == moment:
+                self._own = job.number
         try:
             if job.active_at is not None and moment - job.active_at >= JOB_TIME:
                 raise _Failed("time_limit")
@@ -367,6 +377,9 @@ class EvaluationSpeech:
             failed = _Failed("unavailable")
         except _Failed as error:
             failed = error
+        except _Ended:
+            self._waits()
+            return True
         else:
             self._waits()
             return True
@@ -382,7 +395,11 @@ class EvaluationSpeech:
         """Speak the next case and keep its clip, unless the job was cancelled meanwhile."""
         position = len(job.clips)
         case = new_cases(await self._content(job.dataset), job)[position]
-        parts = [await self._spoken(job, case, text) for text in _requests(case.source.turns)]
+        parts: list[bytes] = []
+        for text in _requests(case.source.turns):
+            parts.append(await self._spoken(job, case, text))
+            if sum(map(len, parts)) > CLIP_BYTES:
+                raise _Failed("too_long")
         if steps := noise_steps(case.noise):
             parts = [await asyncio.to_thread(with_noise, b"".join(parts), steps)]
         try:
@@ -417,6 +434,8 @@ class EvaluationSpeech:
         if job.accent:
             request["accent"] = job.accent
         while True:
+            if (await self._job(job.number)).state != "active":
+                raise _Ended
             try:
                 return await self._client.speak(request, conversation_id=job.id)
             except SpeechFailed as failed:
@@ -440,17 +459,20 @@ class EvaluationSpeech:
             job = await self._job(job.number)
             if job.state != "active":
                 return
-            if not await self._clips.used(job.clips):
-                await self._add(job)
+            await self._add(job)
             job = await self._ended(job.number, "finished")
         await self._settled(job)
 
     async def _add(self, job: SpeechJob) -> None:
-        """Add the new cases to the latest version, as the person who started the job."""
+        """Add the new cases to the latest version, unless a version has them already."""
+        # Saved as the person who started the job.
         starter = Actor(job.started_by, job.started_by_name, editor=True, tester=False)
         made = new_cases(await self._content(job.dataset), job)
         for _ in range(SAVES):
             found = await self._evaluation.read(starter, "dataset", job.dataset.id)
+            # Checked after the read: a save in between, also by another instance, is a conflict.
+            if await self._clips.used(job.clips):
+                return
             cases = list(found.content["cases"])
             if len(cases) + len(made) > JOB_CASES:
                 raise _Failed("too_large")
@@ -510,10 +532,13 @@ class EvaluationSpeech:
         return job
 
     async def _settled(self, job: SpeechJob) -> SpeechJob:
-        """Delete the clips of an ended job without a version and write its audit records."""
+        """Write the audit records of an ended job, and delete its clips if it has no version.
+
+        Another instance could still save a job that it began, so its clips stay for the clean-up.
+        """
         if job.settled:
             return job
-        if job.state != "finished":
+        if job.state != "finished" and job.number == self._own:
             await self._clips.discard(job.clips)
         return await self._runs.store.settle_job(job)
 

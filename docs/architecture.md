@@ -144,8 +144,10 @@ flowchart LR
   and the clips, never the text.
 - All new cases enter the dataset through the normal save, in one new version. If somebody else saved
   meanwhile, they are added to that newer version.
-- A job that fails, is cancelled or was active at a restart makes no version, and its clips are deleted.
-  Before that, the job checks that no version uses them, because the answer of a save can get lost.
+- A job that fails or is cancelled makes no version, and its clips are deleted. Before that, the job checks
+  that no version uses them, because the answer of a save can get lost.
+- A job that was active at a restart ends as failed. Its clips stay for the hourly clean-up, because during a
+  deployment the old instance can still save the version.
 - The [limits and reasons](runbooks/evaluation.md#generated-speech) are in the runbook.
 
 **Judging**

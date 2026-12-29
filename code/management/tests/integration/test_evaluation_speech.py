@@ -12,8 +12,10 @@ from management_app.adapters.clip_store import ClipStore
 from management_app.adapters.speech_client import SpeechClient, SpeechFailed
 from management_app.models.evaluation import EvaluationRefused
 from management_app.models.evaluation_speech import SpeechChoice
+from management_app.services import evaluation_speech
 from management_app.services.evaluation import EvaluationService
 from management_app.services.evaluation_clips import Clips
+from management_app.services.evaluation_runs import EvaluationRuns
 from management_app.services.evaluation_speech import EvaluationSpeech
 from tests.evaluation_double import DATASET, PRIVATE, BlobsDouble
 from tests.integration.test_evaluation_runs import (
@@ -51,12 +53,19 @@ class Speaking(Queue):
         self.answers, self.always, self.asked = [], None, []
         self.status, self.blobs = {"audio": {"deployment": "made-up"}}, BlobsDouble(now=NOW)
         self.detector = SimpleNamespace(text=lambda text, path: "secret" in text)
-        clips = Clips(ClipStore(self.blobs), self.datasets, Mock(), clock=self.clock)
+        self.clips = Clips(ClipStore(self.blobs), self.datasets, Mock(), clock=self.clock)
         self.evaluation = EvaluationService(
-            self.datasets, self.detector, clips=clips, clock=self.clock
+            self.datasets, self.detector, clips=self.clips, clock=self.clock
         )
-        self.speech = EvaluationSpeech(
-            self.service, self.evaluation, clips, self, self.fetch_status, self.detector
+        self.speech = self.instance(self.service)
+
+    def instance(self, runs=None):
+        """The speech of an instance that starts now, with its own lock and the same storage."""
+        runs = runs or EvaluationRuns(
+            self.datasets, self.store, self.read_active, environment="local", clock=self.clock
+        )
+        return EvaluationSpeech(
+            runs, self.evaluation, self.clips, self, self.fetch_status, self.detector
         )
 
     async def fetch_status(self):
@@ -90,6 +99,11 @@ class Speaking(Queue):
             if document["recordType"] == "evaluation-version-v1"
         ]
 
+    async def cleaned(self):
+        """After the waiting time of the clean-up."""
+        await asyncio.sleep(23 * 3600)
+        await self.clips.clean()
+
     def nothing_left(self):
         return len(self.versions()) == 1 and not self.blobs.blobs
 
@@ -110,7 +124,7 @@ def test_all_cases_come_in_one_version(saved_meanwhile):
         assert [case["name"] for case in added] == [
             "Lost card · Coral, Scottish",
             "Lost card · Ash, Scottish",
-            "Lost card · Coral, Scottish (2)",
+            "Lost card (2) · Coral, Scottish",
         ]
         assert [case["clip"] for case in added] == speaking.job["clips"]
         source = DATASET["cases"][0]
@@ -209,8 +223,11 @@ def test_a_restart_and_an_archived_dataset_fail_the_job():
         await speaking.begin()
         async with speaking.working():
             await speaking.until(lambda: len(speaking.asked) == 2)
+        speaking.speech = speaking.instance()
         async with speaking.working():
             assert await speaking.over() == ("failed", "interrupted")
+        assert len(speaking.blobs.blobs) == 1, "the old instance could still save it"
+        await speaking.cleaned()
         assert speaking.nothing_left()
 
         speaking = Speaking()
@@ -245,6 +262,8 @@ def test_a_save_without_an_answer_gives_one_version_or_none(stored, then):
                 await speaking.speech.cancel(EDITOR, 1)
             if then != "restart":
                 await speaking.over()
+        if then == "restart":
+            speaking.speech = speaking.instance()
         async with speaking.working():
             state, _ = await speaking.over()
         ended = {"goes_on": "finished", "cancel": "cancelled", "restart": "failed"}
@@ -252,6 +271,8 @@ def test_a_save_without_an_answer_gives_one_version_or_none(stored, then):
         if state == "finished":
             assert (len(speaking.versions()), len(speaking.blobs.blobs)) == (2, 3)
         else:
+            if then == "restart":
+                await speaking.cleaned()
             assert speaking.nothing_left()
 
     play(scenario)
@@ -273,6 +294,78 @@ def test_a_cancel_during_the_save_waits_and_changes_nothing():
             await saving.wait()
             assert (await speaking.speech.cancel(EDITOR, 1)).state == "finished"
         assert (len(speaking.versions()), len(speaking.blobs.blobs)) == (2, 3)
+
+    play(scenario)
+
+
+@pytest.mark.parametrize("new_instance", ["ends_the_job", "cancels_it", "works_on_it"])
+def test_a_save_of_the_old_instance_keeps_its_clips_and_adds_the_cases_once(new_instance):
+    async def scenario():
+        speaking = Speaking()
+        await speaking.begin()
+        save, saving = speaking.evaluation.save, asyncio.Event()
+
+        async def slow(*arguments):
+            saving.set()
+            await asyncio.sleep(5)
+            await save(*arguments)
+
+        speaking.evaluation.save = slow
+        async with speaking.working():
+            await saving.wait()
+            new = speaking.instance()
+            if new_instance == "ends_the_job":
+                await new.recover()
+            if new_instance == "cancels_it":
+                await new.cancel(EDITOR, 1)
+            await new.work()
+            await asyncio.sleep(10)
+        await speaking.cleaned()
+        ended = {"ends_the_job": "failed", "cancels_it": "cancelled", "works_on_it": "finished"}
+        assert speaking.job["state"] == ended[new_instance]
+        assert (len(speaking.versions()), len(speaking.blobs.blobs)) == (2, 3)
+
+    play(scenario)
+
+
+@pytest.mark.parametrize(
+    ("answers", "turns", "asked"), [([], ["One.", "Two.", "Three."], 2), ([WRONG], ["One."], 1)]
+)
+def test_a_canceled_job_asks_for_no_other_part_and_no_second_try(
+    monkeypatch, answers, turns, asked
+):
+    monkeypatch.setattr(evaluation_speech, "REQUEST_CHARACTERS", 1)
+    monkeypatch.setitem(DATASET["cases"][0], "turns", turns)
+
+    async def scenario():
+        speaking = Speaking()
+        speaking.answers = list(answers)
+        await speaking.begin()
+        async with speaking.working():
+            await speaking.until(lambda: len(speaking.asked) == asked)
+            await speaking.speech.cancel(EDITOR, 1)
+            await asyncio.sleep(10)
+        assert (len(speaking.asked), speaking.job["reason"]) == (asked, None)
+        assert speaking.nothing_left()
+
+    play(scenario)
+
+
+@pytest.mark.parametrize(("parts", "result"), [(3, "finished"), (2, "failed")])
+def test_a_case_ends_as_soon_as_its_parts_are_too_long(monkeypatch, parts, result):
+    monkeypatch.setattr(evaluation_speech, "REQUEST_CHARACTERS", 1)
+    monkeypatch.setattr(evaluation_speech, "CLIP_BYTES", 4800 * parts)
+    monkeypatch.setitem(DATASET["cases"][0], "turns", ["One.", "Two.", "Three."])
+
+    async def scenario():
+        speaking = Speaking()
+        await speaking.begin(1)
+        async with speaking.working():
+            await speaking.over()
+        reason = "too_long" if result == "failed" else None
+        assert (speaking.job["state"], speaking.job["reason"]) == (result, reason)
+        assert len(speaking.asked) == 3
+        assert speaking.nothing_left() == (result == "failed")
 
     play(scenario)
 

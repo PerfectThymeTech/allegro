@@ -165,7 +165,9 @@ in a row fail: unused clips then stay longer than 24 hours.
 ### Generated speech
 
 A job for [generated speech](../architecture.md#evaluation-module) deletes its own clips when it ends without a
-version. If that fails, it tries again, and the hourly clean-up finds what is left.
+version. If that fails, it tries again, and the hourly clean-up finds what is left. The clips of a job that was
+active at a restart always wait for this clean-up, because during a deployment the old console can still save the
+version. So a job can have ended as `interrupted` although the newest version has its cases.
 
 | Limit | Value |
 | --- | --- |
@@ -177,8 +179,10 @@ version. If that fails, it tries again, and the hourly clean-up finds what is le
 | Whole job, from its first case | 18 hours |
 
 The console logs `evaluation.speech` with the end of a job, and `evaluation.speech_words` each time the model said
-other words than the text. `difference` says how: `more_words`, `fewer_words`, `number` (a number written
-differently) or `other_words`. Many entries with `number` mean that the comparison is too strict.
+other words than the text. `difference` says how: `more_words`, `fewer_words`, `number` (another number, or
+digits for a number that the text has in words) or `other_words`. Many entries with `number` mean that the
+comparison is too strict. Words in the place of digits pass unchecked, "thirteen" for "12" too, so editors have to
+listen to cases with numbers.
 
 | Reason | Meaning |
 | --- | --- |

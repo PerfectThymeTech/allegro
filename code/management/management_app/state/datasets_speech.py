@@ -35,6 +35,8 @@ NO_CASES = {
 }
 UNREAD = "The progress of the generated speech can't be read right now."
 KEPT = "No case was added, and no clip was kept."
+# During a deployment, the instance before can still save the version.
+UNSURE = "Usually no case was added. Check the newest version before you start again."
 REASONS: dict[SpeechReason, str] = {
     "unusable_answer": "The model twice didn't say exactly the text of a case.",
     "refused": "The request for speech or the new version was refused.",
@@ -49,7 +51,7 @@ REASONS: dict[SpeechReason, str] = {
 DIFFERENCES: dict[Difference, str] = {
     "more_words": "It said more words.",
     "fewer_words": "It said fewer words.",
-    "number": "A number was written differently.",
+    "number": "It said another number.",
     "other_words": "It said other words.",
 }
 
@@ -67,6 +69,8 @@ def _sentence(job: SpeechJob) -> str:
         parts = ["Generating speech failed.", REASONS[job.reason]]
     if job.difference:
         parts.append(DIFFERENCES[job.difference])
+    if job.reason == "interrupted":
+        return " ".join([*parts, UNSURE])
     return " ".join([*parts, KEPT if job.settled else "Its clips are being removed."])
 
 

@@ -16,11 +16,13 @@ from reflex.istate.data import RouterData
 from management_app.adapters.clip_store import ClipStore
 from management_app.adapters.evaluation_store import EvaluationStore
 from management_app.models.evaluation import EvaluationRefused, new_item_id
+from management_app.models.evaluation_speech import SpeechJob
 from management_app.page_registry import V2
 from management_app.services.evaluation import Actor, EvaluationService
 from management_app.services.evaluation_clips import Clips
 from management_app.services.quality_result import DatasetResult
 from management_app.state import datasets as module
+from management_app.state import datasets_speech
 from management_app.state.datasets import DatasetsState
 from tests.evaluation_double import DATASET, PRIVATE, AuditDouble, BlobsDouble, ControlDouble
 from tests.integration.test_evaluation_speech import CHOICE, DATASET_ID, Speaking
@@ -1176,6 +1178,13 @@ def test_only_an_editor_starts_or_cancels_speech_by_calling_the_events(page, rol
         assert (speaking.job["state"] == "cancelled") == (role == EDITOR)
 
     asyncio.run(scenario())
+
+
+def test_after_a_restart_the_page_does_not_claim_that_no_case_was_added():
+    ended = {"state": "failed", "reason": "interrupted", "difference": None, "settled": True}
+    sentence = datasets_speech._sentence(SpeechJob.model_construct(**ended))
+    assert sentence.endswith("Check the newest version before you start again.")
+    assert datasets_speech.KEPT not in sentence
 
 
 def test_without_storage_for_audio_speech_is_off_for_that_reason(page):

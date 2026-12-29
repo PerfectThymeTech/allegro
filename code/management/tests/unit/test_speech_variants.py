@@ -75,6 +75,17 @@ def test_an_earlier_variant_is_not_made_again_and_is_no_source(renamed, original
     assert offered(second, accent).possible == 8 // len(originals)
 
 
+@pytest.mark.parametrize("accents", [("Southern", "Southern (2)"), ("Southern (2)", "Southern")])
+def test_a_number_in_an_accent_is_no_counter_of_a_name(accents):
+    made, other = (CHOICE.model_copy(update={"accent": name, "per_case": 8}) for name in accents)
+    # These names are the same once they are shortened, so the second one gets a counter.
+    content = dump(spoken("N" * 127 + "A", "N" * 127 + "B"))
+    content["cases"][1]["turns"] = ["Another text."]
+    dataset = after(parse("dataset", content), made)
+    assert sum(" (2) · " in case.name for case in dataset.cases) == 8
+    assert [offered(dataset, choice).possible for choice in (made, other)] == [0, 8]
+
+
 @pytest.mark.parametrize(
     ("dataset", "changed", "expected"),
     [
