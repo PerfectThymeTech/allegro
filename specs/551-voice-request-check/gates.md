@@ -11,7 +11,7 @@ analyze_passes: 2
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: pending
+implement: in-progress
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -51,3 +51,4 @@ as a person's answer or approval.
 - 2026-12-29 — approval requested in Q2 for the design at f4dc74f
 - 2026-12-29 — approved for implementation by marvinbuss (Q2: A, design f4dc74f, with agent decision Q1 and the choices that the question names): https://github.com/PerfectThymeTech/allegro/pull/552#issuecomment-8183310960
 - 2026-12-29 — scope compared before T001: issue 551, the approval comment, the design approved at f4dc74f and the diff, which holds only the feature artifacts; unchanged. The comment adds working directions only: all tasks and converge in one session, a push after every task, and the pull request stays a draft
+- 2026-12-29 — reproduction {"requirement":"specs/007-shared-conversation-history/contracts/voice-live.md#delegation-handling","test":"code/backend/tests/integration/test_conversation.py::test_a_voice_request_reaches_routing_unless_it_has_no_words","revision":"snapshot:a9008b0298bccfa4e21bc7a422f636879511fca4a553d3888f78228eeadfe695","expected":"In a voice call, every request with words reaches the active agent with the shared history and without an extra model call before it. Only a request without words is answered with the request to repeat it, and then no agent runs.","actual":"The only model call for the vague first request was the extra check without streaming. Routing got no request and the log said invalid_input. The case without words passed.","result":"fail"}
