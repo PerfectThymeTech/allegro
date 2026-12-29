@@ -152,6 +152,80 @@ def test_a_result_still_over_the_history_limit_ends_with_the_limit(monkeypatch):
         condensing.condensed(history, chosen, "y" * HISTORY_LIMIT)
 
 
+def spoken_history(*starts: float) -> SharedHistory:
+    history = SharedHistory(timeline=True)
+    for at_ms in starts:
+        history.record_caller_speech(f"Words at {at_ms:g}", at_ms=at_ms)
+    return history
+
+
+def chosen_from(history: SharedHistory, condensed: int, kept: int = 0):
+    """A choice whose oldest entries are condensed and whose next ones are kept verbatim."""
+    from caller_runtime.services.condensing import Plan
+
+    entries = history.entries
+    end = condensed + kept
+    return Plan(condensed=entries[:condensed], kept=entries[condensed:end], rest=entries[end:])
+
+
+@pytest.mark.parametrize(
+    ("late", "expected"),
+    [
+        # Nothing recorded in the meantime: the account, the kept entry and the rest.
+        ([], ["Account", "Words at 20", "Words at 30"]),
+        # Words that began before entries that stay are placed by their start.
+        (
+            [("Late", 25.0), ("Last", 40.0)],
+            ["Account", "Words at 20", "Late", "Words at 30", "Last"],
+        ),
+        # Words that began within the condensed part stay as spoken after the account, also with
+        # the text and start of a condensed entry.
+        (
+            [("Late", 5.0), ("Words at 10", 10.0)],
+            ["Account", "Late", "Words at 10", "Words at 20", "Words at 30"],
+        ),
+    ],
+    ids=["nothing", "before entries that stay", "within the condensed part"],
+)
+def test_words_recorded_after_the_choice_stay_in_the_order_of_the_call(late, expected):
+    # Feature 564, FR-001, FR-002 and FR-004.
+    from caller_runtime.services.condensing import condensed
+
+    history = spoken_history(0, 10, 20, 30)
+    chosen = chosen_from(history, condensed=2, kept=1)
+    recorded = [history.record_caller_speech(text, at_ms=at_ms) for text, at_ms in late]
+    result = condensed(history, chosen, "Account")
+    assert [entry.content for entry in result.entries] == expected
+    # The same objects: a request that is still open finds its words again.
+    held = {id(entry) for entry in result.entries}
+    assert all(id(entry) in held for entry in (*chosen.kept, *chosen.rest, *recorded))
+
+
+def test_words_recorded_after_the_choice_count_to_the_history_limit():
+    # Feature 564, FR-004: more than 256 KiB of late words.
+    from caller_runtime.services.condensing import condensed
+
+    history = spoken_history(0, 10)
+    chosen = chosen_from(history, condensed=1)
+    for index in range(5):
+        history.record_caller_speech("x" * 60_000, at_ms=20.0 + index)
+    with pytest.raises(PermissionError, match="conversation_context_limit"):
+        condensed(history, chosen, "Account")
+
+
+def test_words_recorded_after_the_choice_can_fill_the_history():
+    # Feature 564, FR-004: condensing frees at least the place that the account takes.
+    from caller_runtime.services.condensing import condensed
+
+    history = spoken_history(0, 10)
+    chosen = chosen_from(history, condensed=1)
+    while len(history.entries) < ENTRY_LIMIT:
+        history.record_caller_speech("Hm.", at_ms=20.0)
+    result = condensed(history, chosen, "Account")
+    assert len(result.entries) == ENTRY_LIMIT
+    assert result.entries[0].kind == "condensed"
+
+
 def grown(controller, turns: int) -> None:
     for entry in long_history(turns).entries:
         controller.history.record(entry)
