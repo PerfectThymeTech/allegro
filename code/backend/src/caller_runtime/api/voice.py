@@ -1236,11 +1236,7 @@ def create_router(
                         # The caller's words usually arrive after this; the work item takes them.
                         try:
                             accepted = await session.submit_delegation(
-                                segments.current,
-                                event,
-                                task_text=None,
-                                unambiguous=False,
-                                requires_clarity_check=True,
+                                segments.current, event, task_text=None
                             )
                         except PermissionError as error:
                             if error.args[:1] == ("session_closing",):

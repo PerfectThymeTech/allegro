@@ -395,8 +395,8 @@ It requires reviewed exact management/Azure model hosts, distinct management aud
 reasoning deployment, `gpt-live-1` model/version/region, available Live quota of at least five,
 identity/private-store/lifecycle/retention review, model limits and explicit existing resource/
 credential factories. Reasoning review covers streaming, function tools, disabled storage
-and structured output used by fragment clarity. No default credential, resource discovery,
-container initialization or environment-toggle activation is provided.
+and structured output. No default credential, resource discovery, container initialization or
+environment-toggle activation is provided.
 
 The existing runtime authority must already be initialized explicitly and independently
 reviewed. Missing/corrupt authority fails before acquiring credentials. New admission reads
@@ -426,9 +426,11 @@ the same verifier, not direct store editing, force-clear, socket adoption or rep
 Runtime context is volatile and bounded to 256 KiB, transcript to 64 KiB; user text is at most
 4 KiB and complete text reply at most 64 KiB. Invalid/busy/duplicate text, heartbeat and output
 cannot refresh idle. Timed transcript fragments are not authoritative turns or consent.
-Ambiguous correlated speech requests clarification before capability execution. Only directed
-published paths and current reviewed management grants can authorize actions; provider/model
-claims and append acknowledgements cannot establish action success or audible playback.
+The active agent gets every voice request with words together with the shared history and asks
+back itself; a request without words only makes the voice assistant ask the caller to repeat it,
+and no agent or capability runs. Only directed published paths and current reviewed management
+grants can authorize actions; provider/model claims and append acknowledgements cannot establish
+action success or audible playback.
 
 For offline qualification-scope validation only:
 

@@ -89,7 +89,6 @@ def test_five_voice_sessions_hand_over_refuse_condense_and_release_their_slots(
     monkeypatch.setattr(conversation, "REMARK_START_SECONDS", 0.2)
     monkeypatch.setattr(conversation, "ANSWER_START_SECONDS", 0.2)
     monkeypatch.setattr(voice, "CLIENT_SILENCE_SECONDS", 60.0)
-    endpoint.controls["clarity"] = True
     endpoint.controls["route"] = route
     telemetry = endpoint.client.app.state.telemetry
     with ExitStack() as stack:

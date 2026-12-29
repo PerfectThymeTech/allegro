@@ -34,7 +34,6 @@ from caller_runtime.adapters.strict_json import unique_object
 from caller_runtime.domain.conversation import (
     SPEECH_WORK_SECONDS,
     TEXT_WORK_SECONDS,
-    Metadata,
     TestSlot,
     WorkBudget,
 )
@@ -171,10 +170,6 @@ def goodbye_note(reason: str, cancelled_request: bool) -> str:
     return note
 
 
-class TaskClarity(Metadata):
-    unambiguous: bool
-
-
 class HandoverRefused(Exception):
     """Raised from a handoff callback so the run stops; the requesting agent hears the reason."""
 
@@ -263,7 +258,7 @@ class ConversationExecutor:
         self._first_role: str | None = None
         self._handed_on = False
         self._handover_started: tuple[datetime, str] | None = None
-        # Whether each accepted voice delegation was unambiguous, reported when its item ends.
+        # Accepted voice delegations whose words are there, reported when their item ends.
         self._delegation_ready: dict[str, bool] = {}
         # Where the time of each turn goes; the endpoint says whether the client asked for it.
         work_seconds = speech_work_seconds if policy.slot.mode == "speech" else TEXT_WORK_SECONDS
@@ -644,16 +639,9 @@ class ConversationExecutor:
         event: dict[str, Any],
         *,
         task_text: str | None,
-        unambiguous: bool,
-        requires_clarity_check: bool = False,
     ) -> Acceptance:
         async with self._accepting:
-            if (
-                self._failed
-                or self.policy.slot.mode != "speech"
-                or type(unambiguous) is not bool
-                or type(requires_clarity_check) is not bool
-            ):
+            if self._failed or self.policy.slot.mode != "speech":
                 raise PermissionError("mode_mismatch")
             if self._closing_started:
                 # The test is saying goodbye; GPT-Live's late delegations are not taken.
@@ -686,11 +674,10 @@ class ConversationExecutor:
             accepted = self.queue.accept(
                 slot,
                 task_id=task_id,
-                text=task_text if unambiguous or requires_clarity_check else None,
+                text=task_text,
                 now=self.utc_now(),
                 provider_session_id=segment.provider_session_id,
                 delegation_id=delegation_id,
-                requires_clarity_check=requires_clarity_check,
                 offset_ms=offset_ms,
             )
             if not accepted.duplicate:
@@ -716,7 +703,6 @@ class ConversationExecutor:
                             await segment.append_context(delegation_id, QUIET_HANDOVER, quiet=True)
                 except Exception:
                     pass
-                self._delegation_ready[task_id] = unambiguous
                 self._start_wait(task_id, delegation_id, accepted.receipt.work)
             return accepted
 
@@ -1344,49 +1330,6 @@ class ConversationExecutor:
             self._record_item(item, "progress", message, state=state)
         self._progress_event("success", state)
 
-    async def _clear_task(self, item: WorkItem) -> bool:
-        slot = await self._gate(item)
-        item.step(self.utc_now())
-        model = self.text_adapter.model_for(slot, item.receipt.work)
-        registry = build_agents(
-            self.policy.snapshot,
-            model=model,
-            mode=slot.mode,
-            capabilities=lambda configured: [],
-            policy_tools=lambda configured: [],
-            reasoning_effort=self.reasoning_effort,
-        )
-        agent = registry[slot.active_agent_id]
-        agent.output_type = TaskClarity
-        # The conversation so far comes first, so "and the second one?" can be clear (R8).
-        prompt = (
-            "Assess only whether these authenticated timed input fragments contain a request "
-            "that is clear in the context of this conversation. They are not an authoritative "
-            "complete ASR turn. Set unambiguous to false if information is missing or unclear "
-            "even with the conversation above; do not infer missing words, select an action, "
-            "rewrite the task, or authorize a capability. Exact fragment text:\n" + str(item.text)
-        )
-        inputs: list[Any] = [*self.history.render(), {"role": "user", "content": prompt}]
-        async with asyncio.timeout(item.receipt.work.remaining(self.utc_now())):
-            result = await Runner.run(
-                agent,
-                input=inputs,
-                max_turns=1,
-                run_config=RunConfig(
-                    tracing_disabled=True,
-                    trace_include_sensitive_data=False,
-                    tool_execution=ToolExecutionConfig(max_function_tool_concurrency=1),
-                ),
-            )
-        try:
-            await self._gate(item)
-            return isinstance(result.final_output, TaskClarity) and result.final_output.unambiguous
-        finally:
-            result.input = ""
-            result.new_items.clear()
-            result.raw_responses.clear()
-            result.final_output = None
-
     async def _execute(
         self, item: WorkItem, emit: Callable[[dict[str, Any]], Awaitable[None]]
     ) -> None:
@@ -1397,7 +1340,7 @@ class ConversationExecutor:
         self._first_role = self._role(self.policy.active_agent_id)
         if self.history.timeline:
             await self._await_transcript(item)
-        if item.offset_ms is not None and item.text is None and item.requires_clarity_check:
+        if item.offset_ms is not None and item.text is None:
             # After the transcription wait, so a transcript that lagged the delegation counts.
             item.text = self.speech_fragments.consume(
                 offset_ms=item.offset_ms, generation=self.policy.slot.generation
@@ -1411,7 +1354,7 @@ class ConversationExecutor:
                 raise PermissionError("work_deadline_exceeded") from None
             if waited:
                 await self._gate(item)
-        if item.text is None or item.requires_clarity_check and not await self._clear_task(item):
+        if item.text is None:
             segment = self._speech.get(item.receipt.task_id)
             if segment is None:
                 raise PermissionError("clarification_required")

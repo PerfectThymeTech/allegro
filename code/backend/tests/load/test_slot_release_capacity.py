@@ -149,9 +149,9 @@ def test_five_waiting_voice_tests_say_goodbye_together_and_free_every_slot(
     monkeypatch.setattr(wait_feedback, "FIRST_REMARK_SECONDS", 0.3)
     monkeypatch.setattr(wait_feedback, "REMARK_EVERY_SECONDS", 0.4)
     clock = admission_case[3]
-    endpoint.controls.update(clarity=True, stream_block=True)
+    endpoint.controls["stream_block"] = True
     # 25 s before the sign-in expires every call ends with a goodbye (`other`), while each
-    # request (30 s budget, clarity checks move the clock 4 s each) is still waiting.
+    # request (30 s budget) is still waiting.
     signed_in_until = clock.utc_now() + timedelta(seconds=50)
     with ExitStack() as stack:
         calls = []

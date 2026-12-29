@@ -381,7 +381,6 @@ def test_nonempty_settings_are_not_supported_and_empty_settings_are_accepted(end
 
 
 def test_a_client_that_asks_gets_the_turn_timing_as_a_numbered_message(endpoint):
-    endpoint.controls["clarity"] = True
     with endpoint.connect() as socket:
         socket.send_json(endpoint.message(1, settings={"turnTiming": True}))
         ready = socket.receive_json()
@@ -1213,7 +1212,6 @@ def test_a_delegation_gets_a_quiet_handover(endpoint):
 
 
 def test_progress_is_spoken_with_the_delegation_and_sent_to_the_browser(endpoint):
-    endpoint.controls["clarity"] = True
     endpoint.controls["wire_actions"] = [
         ("report_progress", {"state": "still_working", "message": "Checking that for you."})
     ]
@@ -1221,7 +1219,7 @@ def test_progress_is_spoken_with_the_delegation_and_sent_to_the_browser(endpoint
         socket.send_json(endpoint.message(1))
         ready = socket.receive_json()
         wait_for_failed_greeting(endpoint)
-        # Readiness is done; later non-streamed requests are the clarity check.
+        # Readiness is done; every later request must be an agent's streamed one.
         endpoint.controls["prepare"] = False
         provider = endpoint.provider_sockets[0]
         socket.send_bytes(struct.pack(">BII", 1, ready["generation"], 1) + b"\x05\0" * 480)
@@ -1270,7 +1268,6 @@ def test_progress_is_spoken_with_the_delegation_and_sent_to_the_browser(endpoint
 @pytest.mark.parametrize("order", ["transcript_after", "transcript_past_offset"])
 def test_a_delegation_takes_the_callers_words_after_the_transcription_wait(endpoint, order):
     # On int the transcript reached the runtime after the delegation or ran past its offset.
-    endpoint.controls["clarity"] = True
     with endpoint.connect() as socket:
         socket.send_json(endpoint.message(1))
         ready = socket.receive_json()
@@ -1305,9 +1302,8 @@ def test_a_delegation_takes_the_callers_words_after_the_transcription_wait(endpo
 
         wait_for(spoken)
         assert "Please clarify your request." not in spoken()
-        # The readiness request is not streamed either, but only the clarity check has a schema.
-        clarity = [r for r in endpoint.requests if not r.get("stream") and r.get("text")]
-        assert clarity[-1]["input"][-1]["content"].endswith("\nSynthetic caller request")
+        (asked,) = [r for r in endpoint.requests if r.get("stream")]
+        assert asked["input"][-1]["content"] == "[Caller, spoken] Synthetic caller request"
 
         def delegations():
             return [
@@ -1439,7 +1435,6 @@ def test_a_request_during_the_greeting_waits_for_its_place(endpoint, monkeypatch
             return await greet(adapter, *args, **kwargs)
 
         monkeypatch.setattr(FoundryTextAdapter, "greeting", with_held_confirmation)
-    endpoint.controls["clarity"] = True
     with endpoint.connect() as socket:
         socket.send_json(endpoint.message(1))
         ready = socket.receive_json()
