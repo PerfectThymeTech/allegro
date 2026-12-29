@@ -517,6 +517,9 @@ An editor changes every value on one form:
   instructions up to 4,096 bytes with a size counter.
 - Language and accent, background, mood and interruptions suggest common answers and accept any
   other text.
+- Three backgrounds add a [sound to a voice call](architecture.md#evaluation-module): Train, light
+  noise; Street; Busy office. Capital letters and spaces at the edges don't matter. "Quiet" and any
+  other text, such as "Street, loud", add none. A line below the field says so.
 - A call lasts 1 to 10 minutes and has 1 to 50 turns. There are 1 to 10 success criteria.
 - The channel is Voice or Text.
 - **Scored by** needs at least one judge and offers only those that fit the channel and don't score
@@ -570,7 +573,8 @@ conversation, with its limits, model calls and storage. A caller with the channe
 - For a voice call the panel says "Only the transcript is kept", because no call is recorded. What
   each side says appears once it has finished, in the order in which the sides started to speak.
 - **Listen in** plays both sides of a running voice call, for editors and testers. It is off at
-  first and turns off when the call ends or another caller is opened. The sound comes from
+  first and turns off when the call ends or another caller is opened. A caller's background sound is
+  part of what is heard. The sound comes from
   `WS /v1/console/caller-calls/{number}/audio` (`api/caller_audio.py`), which checks the origin, the
   session and the role before it looks for the call, and again every 5 seconds. A sign-out ends the
   sound; a role that is withdrawn counts from the next sign-in. Nothing is stored.

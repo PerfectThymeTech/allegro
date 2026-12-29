@@ -127,6 +127,14 @@ def test_an_editor_saves_and_never_loses_typed_text_without_a_question(
         expect(editor(page)).to_contain_text("This can't be empty.")
         expect(save).to_be_disabled()
         mood.fill("Somewhat tired")
+        background = page.get_by_role("combobox", name="Background", exact=True)
+        sounds = "Only these add a sound to a voice call: Train, light noise; Street; Busy office."
+        expect(background).to_have_accessible_description(sounds)
+        accent = page.get_by_role("combobox", name="Language and accent", exact=True)
+        assert accent.bounding_box()["y"] == background.bounding_box()["y"]
+        background.fill("")
+        expect(background).to_have_accessible_description(f"{sounds} This can't be empty.")
+        background.fill("Street")
         page.get_by_role("button", name="Add criterion").click()
         criteria = page.get_by_role("list", name="Success criteria").get_by_role("textbox")
         expect(criteria).to_have_count(2)

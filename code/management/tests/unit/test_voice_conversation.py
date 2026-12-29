@@ -1,14 +1,18 @@
 """One spoken call against a made-up runtime and a clock that jumps."""
 
 import asyncio
+import struct
 from datetime import timedelta
+from itertools import cycle
 from types import SimpleNamespace
 
 import pytest
 
+from management_app.adapters.caller_voice_client import samples_of
 from management_app.models.evaluation import CallLimits
+from management_app.services.caller_background import noise_steps
 from management_app.services.evaluation_talk import Ended, Talk, Talks
-from management_app.services.voice_conversation import Speaker, VoiceCall
+from management_app.services.voice_conversation import Speaker, VoiceCall, _mixed
 from tests.integration.test_evaluation_runs import NOW, play
 from tests.voice_double import LOUD, QUIET, Voices
 
@@ -75,7 +79,17 @@ def test_sound_becomes_parts_with_words_times_and_one_agent(script, parts):
     assert parts_of(script) == parts
 
 
-async def call(voices, *, turns=3, minutes=5, setting="None", keep=None, go_on=None, watch=None):
+async def call(
+    voices,
+    *,
+    turns=3,
+    minutes=5,
+    setting="None",
+    background="Quiet",
+    keep=None,
+    go_on=None,
+    watch=None,
+):
     """Hold a call; what was kept, and how it ended."""
     loop, kept = asyncio.get_running_loop(), []
 
@@ -101,7 +115,7 @@ async def call(voices, *, turns=3, minutes=5, setting="None", keep=None, go_on=N
         held = VoiceCall(
             SimpleNamespace(
                 limits=CallLimits(minutes=minutes, turns=turns),
-                persona=SimpleNamespace(interruptions=setting),
+                persona=SimpleNamespace(interruptions=setting, background=background),
             ),
             talk,
             speaking,
@@ -449,5 +463,57 @@ def test_what_allegro_says_in_spite_of_an_interruption_is_told_once():
         kept, _ = await call(voices, setting="Often")
         assert kept[3][:4] == (1, "agent", "agent-cards", "First and last")
         assert [turn["heard"] for turn in voices.asked][1:3] == [["First"], ["and last"]]
+
+    play(scenario)
+
+
+@pytest.mark.parametrize("background", ["Train, light noise", "Street", "Busy office"])
+@pytest.mark.parametrize(
+    ("lines", "answer", "options", "ending"),
+    [
+        ([("go_on", "A card"), ("goal_reached", "Thanks")], "Ordered", {}, "goal_reached"),
+        ([], long("An answer"), {"turns": 5, "setting": "Often"}, "turn_limit"),
+        ([("wait", "")] * 9, "One", {"minutes": 1}, "time_limit"),
+        ([], ends("inactivity"), {}, "ended_by_agents"),
+    ],
+)
+def test_noise_changes_only_what_allegro_hears(background, lines, answer, options, ending):
+    def held(background):
+        voices, found = Voices(lines, [answer]), []
+
+        async def scenario():
+            found.append(await call(voices, background=background, **options))
+
+        play(scenario)
+        return *found, voices.asked, voices.allegro.received
+
+    *quiet, clean = held("Quiet")
+    *noisy, heard = held(background)
+    assert noisy == quiet and quiet[0][1] == ending
+    # The noise is there for the whole call, also in silence and during the last words.
+    steps = zip(clean, cycle(noise_steps(background)), strict=False)
+    assert heard == [_mixed(voice, noise) for voice, noise in steps]
+
+
+@pytest.mark.parametrize("background", ["Quiet", "Street, loud"])
+def test_other_backgrounds_leave_the_sound_as_it_is(background):
+    async def scenario():
+        voices = Voices([("go_on", "A card"), ("goal_reached", "Thanks")])
+        await call(voices, background=background)
+        assert set(voices.allegro.received) == {LOUD, QUIET, bytes(960)}
+
+    play(scenario)
+
+
+def test_a_voice_that_is_too_loud_with_the_noise_is_limited():
+    async def scenario():
+        voices, loudest = Voices([("goal_reached", "")]), struct.pack("<h", 32767) * 480
+        voices.greet = lambda: voices.caller.say("Hello", 1, loudest)
+        await call(voices, background="Street")
+        spoken = [
+            samples_of(pcm) for pcm in voices.allegro.received if max(samples_of(pcm)) > 20000
+        ]
+        assert len(spoken) == 50
+        assert all(min(samples) > 20000 for samples in spoken)
 
     play(scenario)
