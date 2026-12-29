@@ -52,7 +52,7 @@ async def say(controller, speaker, text, start_ms, end_ms):
     )
 
 
-async def delegate(controller, segment, socket, offset_ms, task, **flags):
+async def delegate(controller, segment, socket, offset_ms, task):
     await socket.events.put(
         json.dumps(
             {
@@ -67,13 +67,7 @@ async def delegate(controller, segment, socket, offset_ms, task, **flags):
         )
     )
     event = await segment.next_event()
-    return await controller.submit_delegation(
-        segment,
-        event,
-        task_text=task,
-        unambiguous=flags.get("clear", True),
-        **flags.get("extra", {}),
-    )
+    return await controller.submit_delegation(segment, event, task_text=task)
 
 
 def model_inputs(requests):
@@ -110,32 +104,30 @@ async def test_transcripts_are_recorded_per_turn_and_a_fact_said_earlier_reaches
     await adapter.close()
 
 
-async def test_and_the_second_one_is_judged_with_the_whole_history(live_case, text_execution_case):
+async def test_the_agent_gets_the_callers_reply_with_its_own_question_and_the_whole_history(
+    live_case, text_execution_case
+):
     setup, emit, messages, requests, controls, entered, release, adapter = text_execution_case
-    controls["clarity"] = True
+    controls["reply"] = "Which invoice do you mean?"
     controller, segment, socket = await voice(live_case, text_execution_case)
-    await say(controller, "caller", "Tell me about my first and second invoice.", 0, 100)
-    await say(controller, "assistant", "The first invoice is paid.", 200, 300)
-    await say(controller, "caller", "And the second one?", 400, 510)
-    await delegate(
-        controller,
-        segment,
-        socket,
-        510,
-        "And the second one?",
-        clear=False,
-        extra={"requires_clarity_check": True},
-    )
+    await say(controller, "caller", "I have a problem with an invoice.", 0, 100)
+    await delegate(controller, segment, socket, 100, "I have a problem with an invoice.")
     await controller.process_next(emit=emit)
-    clarity = requests[0]
-    assert not clarity.get("stream")
-    rendered = json.dumps(clarity["input"])
-    # R8: the clarity check sees the conversation before the fragments.
-    assert "[Caller, spoken] Tell me about my first and second invoice." in rendered
-    assert "[Voice assistant, spoken] The first invoice is paid." in rendered
-    assert "clear in the context of this conversation" in clarity["input"][-1]["content"]
-    assert clarity["input"][-1]["content"].endswith("And the second one?")
-    assert len(model_inputs(requests)) == 1
+    await say(controller, "assistant", "Which one is it?", 200, 300)
+    await say(controller, "caller", "The second one.", 400, 510)
+    await delegate(controller, segment, socket, 510, "The second one.")
+    await controller.process_next(emit=emit)
+    # One model call per request: nothing judges the caller's words before the agent does.
+    assert [request["stream"] for request in requests] == [True, True]
+    assert requests[-1]["input"] == [
+        {"role": "user", "content": "[Caller, spoken] I have a problem with an invoice."},
+        {
+            "role": "assistant",
+            "content": "[Result given to the voice assistant] Which invoice do you mean?",
+        },
+        {"role": "assistant", "content": "[Voice assistant, spoken] Which one is it?"},
+        {"role": "user", "content": "[Caller, spoken] The second one."},
+    ]
     await segment.close()
     await adapter.close()
 

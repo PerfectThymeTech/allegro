@@ -589,17 +589,8 @@ def text_execution_case(admission_case):
             return httpx2.Response(
                 200, json=model_capped(controls.get("prepare_reason", "max_output_tokens"))
             )
-        if "clarity" in controls and not body.get("stream"):
-            assert body["text"]["format"]["type"] == "json_schema"
-            assert not body.get("tools") and body["store"] is False
-            controls.setdefault("timeouts", []).append(request.extensions["timeout"])
-            clock.advance(4)
-            return httpx2.Response(
-                200, json=model_reply(json.dumps({"unambiguous": controls["clarity"]}))
-            )
         assert body["stream"] is True and body["store"] is False
-        if "clarity" in controls:
-            controls.setdefault("timeouts", []).append(request.extensions["timeout"])
+        controls.setdefault("timeouts", []).append(request.extensions["timeout"])
         if controls.get("stream_status"):
             return httpx2.Response(
                 controls["stream_status"],
@@ -1140,7 +1131,6 @@ def test_speech_delegation_uses_shared_executor_and_exact_id_without_guessing(
             segment,
             event,
             task_text="Synthetic correlated task" if clear else None,
-            unambiguous=clear,
         )
         await controller.process_next(emit=emit)
         assert len(requests) == int(clear)
@@ -1156,9 +1146,7 @@ def test_speech_delegation_uses_shared_executor_and_exact_id_without_guessing(
             assert "clarify" in appended[0]["content"].lower()
         assert not any(event["type"].startswith("text.") for event in messages)
         assert (
-            await controller.submit_delegation(
-                segment, event, task_text="Duplicate guessed work", unambiguous=True
-            )
+            await controller.submit_delegation(segment, event, task_text="Duplicate guessed work")
         ).duplicate
         assert not await controller.process_next(emit=emit)
         assert accepted.receipt.delegation_id == "delegation-bound"
@@ -1236,9 +1224,7 @@ def test_long_speech_reply_is_delivered_in_paced_parts(
         )
         event = await segment.next_event()
         reader = asyncio.create_task(read())
-        await controller.submit_delegation(
-            segment, event, task_text="Synthetic correlated task", unambiguous=True
-        )
+        await controller.submit_delegation(segment, event, task_text="Synthetic correlated task")
         work = asyncio.create_task(controller.process_next(emit=emit))
         if scenario_name == "interrupted":
             for _ in range(1000):
@@ -1325,9 +1311,7 @@ def test_spoken_greeting_is_the_first_assistant_history_entry(live_case, text_ex
             )
         )
         event = await segment.next_event()
-        await controller.submit_delegation(
-            segment, event, task_text="Synthetic correlated task", unambiguous=True
-        )
+        await controller.submit_delegation(segment, event, task_text="Synthetic correlated task")
         await controller.accept_transcript(
             {
                 "type": "session.output_transcript.delta",
@@ -1462,7 +1446,6 @@ def test_speech_handover_keeps_the_socket_and_announces_the_agent_at_the_same_ge
             segment,
             await segment.next_event(),
             task_text="Synthetic beta request",
-            unambiguous=True,
         )
         await controller.process_next(emit=emit)
         assert policy.active_agent_id == "b-entry" and len(requests) == 2
@@ -2180,7 +2163,7 @@ def test_speech_fragments_give_a_delegation_what_began_by_its_offset():
     fragments.append(" And ", start_ms=900, end_ms=950, generation=1, accepted=True)
     assert fragments.consume(offset_ms=600, generation=1) == "Check my order."
     fragments.append("my invoice.", start_ms=950, end_ms=1200, generation=1, accepted=True)
-    # Speech long before a delegation still counts; the clarity check judges it in context.
+    # Speech long before a delegation still counts; the agent judges it in context.
     assert fragments.consume(offset_ms=9000, generation=1) == " And my invoice."
     assert fragments.consume(offset_ms=9100, generation=1) is None
 
@@ -2195,9 +2178,8 @@ def test_speech_fragments_keep_the_newest_four_kib():
     assert fragments.consume(offset_ms=300, generation=1) == "n" * 2000
 
 
-@pytest.mark.parametrize("clear", [False, True])
-def test_correlated_fragments_need_shared_backend_clarity_before_any_actions(
-    live_case, text_execution_case, clear
+def test_correlated_fragments_go_to_the_active_agent_within_the_speech_budget(
+    live_case, text_execution_case
 ):
     from caller_runtime.services.conversation import ConversationExecutor
     from caller_runtime.services.conversation_policy import ConversationPolicy
@@ -2215,7 +2197,17 @@ def test_correlated_fragments_need_shared_backend_clarity_before_any_actions(
         controller = ConversationExecutor(
             policy=policy, text_adapter=adapter, utc_now=clock.utc_now
         )
-        controls["clarity"] = clear
+        # The endpoint gives every transcript to the history, which is what the agent reads.
+        await controller.accept_transcript(
+            {
+                "type": "session.input_transcript.delta",
+                "delta": "Synthetic correlated fragment text",
+                "start_ms": 0,
+                "end_ms": 20,
+            },
+            generation=1,
+            input_audio_accepted=False,
+        )
         event = segment.protocol.accept(
             json.dumps(
                 {
@@ -2233,27 +2225,25 @@ def test_correlated_fragments_need_shared_backend_clarity_before_any_actions(
             segment,
             event,
             task_text="Synthetic correlated fragment text",
-            unambiguous=False,
-            requires_clarity_check=True,
         )
         deadline = accepted.receipt.work.work_deadline_utc
         # A speech delegation gets the longer speech budget; text keeps 10 s.
         assert deadline == accepted.receipt.work.work_accepted_at + timedelta(seconds=30)
         await controller.process_next(emit=emit)
-        assert len(requests) == 1 + int(clear)
+        assert [request["stream"] for request in requests] == [True]
         # Welcome never runs a request: the move to Routing comes first (FR-030).
         expected = VOICE_PLATFORM_RULES + "\n\nSynthetic routing prompt"
         assert requests[0]["instructions"] == expected
-        assert "Synthetic correlated fragment text" in json.dumps(requests[0]["input"])
-        # The clarity check and the speech work both ask for low reasoning effort.
-        assert all(request["reasoning"]["effort"] == "low" for request in requests)
-        if clear:
-            assert requests[1]["instructions"] == expected
-            # Client timeouts are the background cap; the work budget bounds the wait.
-            assert max(controls["timeouts"][1].values()) == 60
+        assert requests[0]["input"][-1] == {
+            "role": "user",
+            "content": "[Caller, spoken] Synthetic correlated fragment text",
+        }
+        assert requests[0]["reasoning"]["effort"] == "low"
+        # Client timeouts are the background cap; the work budget bounds the wait.
+        assert max(controls["timeouts"][0].values()) == 60
         final = [event for event in socket.sent if event["type"] == "session.commentary.append"]
         assert len(final) == 1 and final[0]["delegation_id"] == "delegation-fragments"
-        assert ("clarify" in final[0]["content"].lower()) is not clear
+        assert final[0]["content"] == "Synthetic shared streamed reply"
         assert (
             controller.queue.lookup(
                 accepted.receipt.task_id,
@@ -2311,7 +2301,7 @@ def test_slow_speech_delegation_has_no_holding_line_then_fails_alone_and_next_de
                 )
             )
             return await controller.submit_delegation(
-                segment, event, task_text="Synthetic clear request", unambiguous=True
+                segment, event, task_text="Synthetic clear request"
             )
 
         def said(delegation_id):
@@ -2749,7 +2739,7 @@ def test_quiet_handover_follows_the_published_switch(
                 }
             )
         )
-        await controller.submit_delegation(segment, event, task_text=None, unambiguous=False)
+        await controller.submit_delegation(segment, event, task_text=None)
         quiet = [
             e["content"]
             for e in socket.sent
@@ -2806,9 +2796,7 @@ def test_failure_line_stands_in_only_without_a_final_progress_state(
                 }
             )
         )
-        await controller.submit_delegation(
-            segment, event, task_text="Synthetic clear request", unambiguous=True
-        )
+        await controller.submit_delegation(segment, event, task_text="Synthetic clear request")
         assert await controller.process_next(emit=emit)
         spoken = [
             e["content"]
@@ -2860,9 +2848,7 @@ def test_speech_progress_is_spoken_with_the_delegation_and_shown_in_the_browser(
                 }
             )
         )
-        await controller.submit_delegation(
-            segment, event, task_text="Synthetic clear request", unambiguous=True
-        )
+        await controller.submit_delegation(segment, event, task_text="Synthetic clear request")
         assert await controller.process_next(emit=emit)
         spoken = [
             e["content"]
