@@ -20,6 +20,7 @@ from fastapi import HTTPException
 from fastapi.testclient import TestClient
 from starlette.websockets import WebSocketDisconnect
 
+from caller_runtime.domain.conversation import owner_key
 from tests.contract.test_permit_vector import PERMITS
 from tests.integration.test_conversation import reviewed_runtime_options as reviewed_runtime_options
 from tests.unit.test_admission import admission_case as admission_case
@@ -156,6 +157,7 @@ def endpoint(
             requests=requests,
             runtime=runtime,
             recorder=recorder,
+            tenant=assertion.tenant_id,
             clock=clock,
             repository=repository,
             controls=controls,
@@ -233,7 +235,12 @@ def test_only_an_enabled_test_path_reserves_after_admission(endpoint):
                 assert start.source == source and start.run_id == PERMITS[source]["recording"].get(
                     "runId"
                 )
-                assert start.owner_key == authority_slots(endpoint)[0].actor_key
+                # A simulated call belongs to its starter, not to the technical name of the call.
+                starter = PERMITS[source]["recording"].get("ownerId", f"manager-{number}")
+                assert start.owner_key == owner_key(endpoint.tenant, starter)
+                assert (start.owner_key == authority_slots(endpoint)[0].actor_key) is (
+                    source == "test_lab"
+                )
                 assert ready["recording"] == {"active": True, "id": start.id}
                 assert start.id.startswith(f"r_{start.run_id}_" if start.run_id else "t_")
             else:

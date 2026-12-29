@@ -13,20 +13,24 @@ PERMITS = {
     },
     "simulated_caller": {
         "mode": "speech",
+        "origin": "simulated_caller",
         "recording": {
             "v": 1,
             "requested": True,
             "source": "simulated_caller",
             "runId": "1" * 32,
+            "ownerId": "starter-fixture",
         },
     },
     "quality_run": {
         "mode": "speech",
+        "origin": "simulated_caller",
         "recording": {
             "v": 1,
             "requested": True,
             "source": "quality_run",
             "runId": "2" * 32,
+            "ownerId": "starter-fixture",
         },
     },
 }

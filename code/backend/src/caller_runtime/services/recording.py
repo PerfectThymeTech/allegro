@@ -12,7 +12,7 @@ from datetime import datetime
 from typing import Protocol
 
 from caller_runtime.adapters.recording_store import RecordingStore, StoreError, Writer
-from caller_runtime.domain.conversation import StartPermit, TestSlot
+from caller_runtime.domain.conversation import StartPermit, TestSlot, owner_key
 from caller_runtime.domain.recording import Recording, RecordingStart
 from caller_runtime.metrics import RuntimeMetrics
 from caller_runtime.observability import Telemetry
@@ -84,14 +84,18 @@ class RecordingPolicy:
             or slot.mode != "speech"
             or slot.actor_key != permit.actor_key
             or slot.request_id != permit.request_id
+            or permit.origin != (None if request.source == "test_lab" else "simulated_caller")
         ):
             return Decision("invalid_request")
+        owner = (
+            owner_key(permit.tenant_id, request.owner_id) if request.owner_id else permit.actor_key
+        )
         prefix = f"r_{request.run_id}_" if request.run_id else "t_"
         try:
             start = RecordingStart(
                 id=prefix + secrets.token_hex(16),
                 session_id=slot.session_id,
-                owner_key=permit.actor_key,
+                owner_key=owner,
                 source=request.source,
                 run_id=request.run_id,
                 revision_id=slot.revision_id,

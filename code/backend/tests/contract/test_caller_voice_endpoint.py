@@ -8,25 +8,30 @@ import base64
 import hashlib
 import json
 import logging
+import struct
 import time
+from unittest.mock import AsyncMock
 
 import httpx2
 import pytest
 from starlette.websockets import WebSocketDisconnect
 
 from caller_runtime.api import caller_voice
-from tests.contract.test_permit_vector import CONTRACT
+from tests.contract.test_permit_vector import CONTRACT, PERMITS
+from tests.contract.test_recording_media import window
 from tests.contract.test_voice_endpoint import (
     WORKLOAD,
     authority_slots,
     general_commentary,
     provider_event,
     refusal,
+    stop,
     wait_for,
 )
 from tests.contract.test_voice_endpoint import endpoint as endpoint
 from tests.doubles import model_reply
 from tests.integration.test_conversation import reviewed_runtime_options as reviewed_runtime_options
+from tests.integration.test_recording_failures import capture_pool
 from tests.unit.test_admission import admission_case as admission_case
 from tests.unit.test_admission import authority_store as authority_store
 from tests.unit.test_admission import live_case as live_case
@@ -235,11 +240,13 @@ def test_a_start_is_refused_before_a_voice_session_opens(endpoint):
         "permit": endpoint.message(5, permit=CONTRACT["ANSWERING_SIDE"])["permit"]
     }
     stranger = start(endpoint, 6, permit={"actorId": "evaluation-1"})
+    recorded = start(endpoint, 7, permit={"recording": PERMITS["quality_run"]["recording"]})
     for message, reason in (
         (used, "permit_replayed"),
         (other, "permit_invalid"),
         (stranger, "permit_invalid"),
         (plain, "permit_invalid"),
+        (recorded, "permit_invalid"),
         (expired, "permit_invalid"),
     ):
         if message is expired:
@@ -254,6 +261,36 @@ def test_a_start_is_refused_before_a_voice_session_opens(endpoint):
                 pytest.fail("accepted without the sign-in of the app")
         assert failure.value.code == 4401
     assert len(endpoint.provider_sockets) == 1
+
+
+@pytest.mark.parametrize("endpoint", [(True, "int", "test")], indirect=True)
+def test_a_call_is_recorded_once_on_its_answering_side_with_both_voices(endpoint):
+    store = AsyncMock()
+    pool = capture_pool(store, endpoint.runtime._telemetry, lambda: 0)
+    endpoint.recorder.reserve.side_effect = pool.reserve
+    voices = {"caller": b"\x11\x10" * 480, "assistant": b"\x22\x10" * 480}
+    try:
+        with endpoint.connect() as answering, connect(endpoint) as caller:
+            answering.send_json(endpoint.message(1, permit=PERMITS["simulated_caller"]))
+            ready = answering.receive_json()
+            assert ready["recording"]["active"]
+            wait_for(lambda: general_commentary(endpoint.provider_sockets[0]))
+            assert "recording" not in opened(endpoint, caller, number=2)
+            answering.send_bytes(struct.pack(">BII", 1, ready["generation"], 1) + voices["caller"])
+            sent = endpoint.provider_sockets[0].sent
+            wait_for(lambda: any(e["type"] == "session.input_audio.append" for e in sent))
+            delta = base64.b64encode(voices["assistant"]).decode()
+            provider_event(endpoint, {"type": "session.output_audio.delta", "delta": delta})
+            while not answering.receive().get("bytes"):
+                pass
+            stop(answering, ready)
+    finally:
+        endpoint.client.portal.call(pool.close)
+    endpoint.recorder.reserve.assert_called_once()
+    store.create.assert_awaited_once()
+    stored = window(store.create.return_value.append.await_args_list[0].args[0])
+    # Both start at once in this test, so only the sound of each track counts.
+    assert {track: stored[track]["pcm"].strip(b"\0") for track in voices} == voices
 
 
 def test_a_second_caller_and_a_full_runtime_are_refused(endpoint):

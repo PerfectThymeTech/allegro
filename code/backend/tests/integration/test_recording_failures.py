@@ -129,6 +129,64 @@ def test_live_call_exchanges_audio_and_frees_slot_despite_failure(
         endpoint.client.portal.call(pool.close)
 
 
+@pytest.mark.parametrize("endpoint", [(True, "int", "test")], indirect=True)
+@pytest.mark.parametrize("fault", [None, "capacity", "codec", "storage_unavailable"])
+def test_a_simulated_call_is_the_same_without_a_recording_and_with_a_failed_one(
+    endpoint, fault, monkeypatch, caplog
+):
+    store = AsyncMock()
+    pool = capture_pool(store, endpoint.runtime._telemetry, lambda: 0)
+    endpoint.recorder.reserve.side_effect = pool.reserve
+    if fault == "capacity":
+        assert all(pool.reserve(ITEM, metrics=None) for _ in range(recording.MAX_WORKERS))
+    elif fault == "codec":
+        monkeypatch.setattr(
+            recording_media.Encoder, "push", Mock(side_effect=ValueError("synthetic-codec-detail"))
+        )
+    elif fault == "storage_unavailable":
+        store.create.side_effect = StoreError(fault)
+    claims = {name: PERMITS["quality_run"][name] for name in ("mode", "origin")}
+    try:
+        with endpoint.connect() as socket:
+            permit = PERMITS["quality_run"] if fault else claims
+            socket.send_json(endpoint.message(1, permit=permit))
+            ready = socket.receive_json()
+            assert ready.get("recording", {}).get("active") is {None: None, "capacity": False}.get(
+                fault, True
+            )
+            provider = endpoint.provider_sockets[0]
+            wait_for(lambda: general_commentary(provider))
+            socket.send_bytes(struct.pack(">BII", 1, ready["generation"], 1) + PCM)
+            wait_for(lambda: any(e["type"] == "session.input_audio.append" for e in provider.sent))
+            said = []
+            for side, speaker in (("input", "user"), ("output", "assistant")):
+                provider_event(
+                    endpoint,
+                    {
+                        "type": f"session.{side}_transcript.delta",
+                        "delta": f"Private words of the {speaker}",
+                        "start_ms": 0,
+                        "end_ms": 20,
+                        "event_id": f"event_{side}",
+                    },
+                )
+                event = next_event(socket, "transcript.delta")
+                said.append((event["speaker"], event["fragment"]))
+            socket.send_json({"type": "stop", "sequence": 1, "sessionId": ready["sessionId"]})
+            ended = next_event(socket, "ended")
+        assert said == [
+            ("user", "Private words of the user"),
+            ("assistant", "Private words of the assistant"),
+        ]
+        assert (ended["code"], ended["cleanupStatus"]) == ("stopped", "complete")
+        wait_for(lambda: not authority_slots(endpoint))
+        logs = caplog.text + json.dumps(endpoint.runtime._telemetry.events)
+        assert "Private words" not in logs
+        assert PERMITS["quality_run"]["recording"]["ownerId"] not in logs
+    finally:
+        endpoint.client.portal.call(pool.close)
+
+
 @pytest.fixture
 def anyio_backend():
     return "asyncio"

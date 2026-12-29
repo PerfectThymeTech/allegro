@@ -99,11 +99,17 @@ class RecordingRequest(TestMetadata):
         pattern=r"^[0-9a-f]{32}$",
         exclude_if=lambda value: value is None,
     )
+    # The person who started a simulated call; the permit's `actorId` only names the call itself.
+    owner_id: Identifier | None = Field(
+        default=None, alias="ownerId", exclude_if=lambda value: value is None
+    )
 
     @model_validator(mode="after")
     def requested_source(self) -> Self:
         if not self.requested or (
-            "run_id" in self.model_fields_set if self.source == "test_lab" else self.run_id is None
+            bool({"run_id", "owner_id"} & self.model_fields_set)
+            if self.source == "test_lab"
+            else self.run_id is None or self.owner_id is None
         ):
             raise ValueError("invalid_recording_request")
         return self

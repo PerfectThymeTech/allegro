@@ -11,6 +11,7 @@ import pytest
 from cryptography.hazmat.primitives.asymmetric import rsa
 
 from caller_runtime.adapters.workload_identity import EntraWorkloadIdentity
+from tests.contract.test_permit_vector import CONTRACT, PERMITS, verified
 
 TENANT = "00000000-0000-4000-8000-000000000002"
 AUDIENCE = "00000000-0000-4000-8000-000000000008"
@@ -133,3 +134,34 @@ def test_the_configuration_must_be_complete(private_key) -> None:
         EntraWorkloadIdentity(
             tenant_id="", audience=AUDIENCE, role=ROLE, principal_id=PRINCIPAL, signing_keys=keys
         )
+
+
+CLAIM = PERMITS["simulated_caller"]["recording"]
+TEST_LAB = PERMITS["test_lab"]["recording"]
+
+
+def without(name: str) -> dict[str, Any]:
+    return {key: value for key, value in CLAIM.items() if key != name}
+
+
+@pytest.mark.parametrize(
+    ("side", "claim", "accepted"),
+    [
+        ("ANSWERING_SIDE", CLAIM, True),
+        ("ANSWERING_SIDE", CLAIM | {"source": "quality_run"}, True),
+        ("ANSWERING_SIDE", without("ownerId"), False),
+        ("ANSWERING_SIDE", without("runId"), False),
+        ("ANSWERING_SIDE", CLAIM | {"ownerId": "not an ID"}, False),
+        ("ANSWERING_SIDE", CLAIM | {"ownerId": None}, False),
+        ("ANSWERING_SIDE", CLAIM | {"tenantId": TENANT}, False),
+        ("ANSWERING_SIDE", None, False),
+        (None, TEST_LAB, True),
+        (None, TEST_LAB | {"ownerId": "starter-fixture"}, False),
+        (None, TEST_LAB | {"runId": "1" * 32}, False),
+    ],
+)
+def test_only_a_complete_recording_claim_counts_and_no_other_one_ends_the_call(
+    side, claim, accepted
+) -> None:
+    permit = verified((CONTRACT[side] if side else {"mode": "speech"}) | {"recording": claim})
+    assert permit.recording_requested and (permit.recording is not None) is accepted

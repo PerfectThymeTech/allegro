@@ -15,6 +15,7 @@ from typing import Any
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import JSONResponse
 
+from management_app.adapters.runtime_status_client import RECORDING_KEYS
 from management_app.observability import Telemetry
 from management_app.security import IdentityService
 
@@ -65,9 +66,12 @@ def create_router(
         if status is not None:
             last_success[:] = [checked_at]
             # Only the authenticated tester endpoint publishes recording availability.
-            if "testRecordingAvailable" in status["voice"]:
-                voice = dict(status["voice"])
-                del voice["testRecordingAvailable"]
+            if RECORDING_KEYS & set(status["voice"]):
+                voice = {
+                    key: value
+                    for key, value in status["voice"].items()
+                    if key not in RECORDING_KEYS
+                }
                 status = status | {"voice": voice}
             if on_status is not None:
                 on_status(status)

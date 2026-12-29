@@ -49,6 +49,8 @@ def test_the_management_permit_model_refuses_the_same_voices(voice: dict) -> Non
         *CONTRACT["ORIGINS"].values(),
         CONTRACT["VOICE"],
         CONTRACT["VOICE"] | PERMITS["test_lab"],
+        PERMITS["simulated_caller"],
+        PERMITS["quality_run"],
         CONTRACT["REVISION"],
         *CONTRACT["RUN_REVISIONS"],
         CONTRACT["ANSWERING_SIDE"],
@@ -105,6 +107,10 @@ def test_signer_model_rejects_any_other_origin_or_revision(change):
         {"source": "simulated_caller", "runId": "invalid"},
         {"runId": None},
         {"runId": "1" * 32},
+        {"ownerId": "starter-fixture"},
+        {"source": "quality_run", "runId": "1" * 32},
+        {"source": "quality_run", "ownerId": "starter-fixture"},
+        {"source": "simulated_caller", "runId": "1" * 32, "ownerId": "not an ID"},
     ],
 )
 def test_signer_model_rejects_invalid_recording_requests(change):

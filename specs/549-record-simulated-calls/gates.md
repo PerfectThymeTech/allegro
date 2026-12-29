@@ -11,7 +11,7 @@ analyze_passes: 3
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: pending
+implement: in-progress
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -62,3 +62,5 @@ as a person's answer or approval.
 - 2026-12-29 — correction to the planned deferral: recording is off in int only until PR #548 is merged and deployed. From then on the pinned images keep this feature inactive in int, because they do not contain it, and the first image with it is the activation. So the review has to be finished and its findings resolved before that image is pinned for int, as the plan says. Going back is possible as described under Recovery in the plan: older consoles cannot read calls and runs that were started with the choice, and a deleted recording cannot be restored
 - 2026-12-29 — approved for implementation by @marvinbuss, with the visual decision and the agent decisions Q4 to Q9. The approval defers the independent review of application, security and privacy to the finished code: an independent review agent does it before an image with this feature is pinned for int, and the result goes to #267. The reviews by the owners stay due before other people get access, see #297
 - 2026-12-29 — scope compared before T001: issue, approved design and diff agree, the branch changes only this feature directory
+- 2026-12-29 — the ledger check before T001 failed once and passed after the full history was fetched and the approval was committed. Which of the two was needed was not checked; the shallow clone is the likely cause. main had nothing new
+- 2026-12-29 — T001 done: 21 runtime and 9 console tests failed first for the missing behavior, then the named files passed with 146 in the runtime and 91 in the console. The whole voice endpoint file passed with 337, the shared vectors with 10, the new connection tests 10 of 10 times beside another running suite, and the quick check passed. The refusal of a claim on the caller side is tested in the permit vector and the caller endpoint tests, so the unit file of the caller voice got no new test

@@ -70,8 +70,8 @@ sequenceDiagram
   refused with `forbidden` and reason `mode_mismatch`. A text permit of an evaluation run also
   carries `origin: "quality_run"`, and one of a simulated caller `origin: "simulated_caller"`.
   The origin marks the conversation record and gives no rights. A voice permit may only carry
-  `simulated_caller`, for the live version's side of a spoken simulated call, and then no
-  `recording`. Any other value or `null` makes the permit invalid. A voice permit of
+  `simulated_caller`, for the live version's side of a spoken simulated call. This side may ask for
+  a [recording](#test-recordings-v1). Any other value or `null` makes the permit invalid. A voice permit of
   Test Lab may carry `voice`, a voice of the catalog, which this one session uses instead of the
   voice of the published revision. An unknown voice, `null` or the field in a text permit makes the
   permit invalid. `settings` stays reserved and doesn't accept a voice.
@@ -919,7 +919,10 @@ Do not interpret an unavailable store as zero conversations.
 ## Test recordings v1
 
 Only a bound runtime adds `voice.testRecordingAvailable` to workload-only `GET /v1/status`.
-An unbound runtime omits the field so older strict readers still work. Unbound management
+An unbound runtime omits the field so older strict readers still work. A runtime that records and
+accepts the claim of simulated calls also adds `voice.simulatedRecordingAvailable`, always `true`;
+otherwise it leaves the field out. A console from before this field refuses the whole status, so
+update the console first. The console's own status for the browser shows neither field. Unbound management
 answers `false` locally without a runtime or model probe. Management exposes
 only `{"available":true}` or `{"available":false}` to testers at
 `GET /v1/console/recording-availability`. Treat absent, stale or failed probes as unavailable.
@@ -928,10 +931,23 @@ Availability is **not** consent. See [the per-session choice](configuration-guid
 For speech only, `POST /v1/console/tickets` accepts an optional boolean `record`. Omission
 means false. Reusing a request ID with a different choice conflicts. Only true adds the
 signed `recording` claim `{"v":1,"requested":true,"source":"test_lab"}`. No caller-set
-owner, source or run fields. A trusted future issuer for `simulated_caller` or `quality_run`
-must include `runId` (32 lowercase hexadecimal digits) in that claim and bind the starter
-as actor. There is no public run issuer here. Apply normal workload, lifetime, signature,
+owner, source or run fields. Apply normal workload, lifetime, signature,
 single-use, slot and revision checks first. This is not a `settings` option.
+
+For a simulated call, only the console sets the claim, and only in the permit of the side that
+answers. That permit has `origin: "simulated_caller"`, and its `actorId` is the technical name of the
+call. So the claim names who started it:
+
+```json
+{"v":1,"requested":true,"source":"quality_run","runId":"<32 lowercase hexadecimal digits>","ownerId":"<object ID of the starter>"}
+```
+
+| Claim | What the runtime does |
+| --- | --- |
+| `simulated_caller` or `quality_run` with `runId` and `ownerId`, in a permit with the origin | It records both voices once. The recording belongs to the `ownerId` in the tenant of the permit. |
+| `test_lab` without `runId` and `ownerId`, in a permit without an origin | It records the session. The recording belongs to the `actorId`. |
+| Any other claim, or a source that doesn't fit the origin | The call goes on, and `ready` says that it isn't recorded. |
+| Any claim in the permit of the caller's side | It refuses the permit, so a call is never recorded twice. |
 
 The same request accepts an optional `voice`, for speech only. Management checks the id
 against the catalog of `GET /management/status` before it signs the permit's
@@ -1246,8 +1262,8 @@ sequenceDiagram
 ```
 
 - **Its own permit.** The start permit has `callerSha256`, the SHA-256 of the exact text in `caller`.
-  Every other path refuses such a permit, and this path refuses any other. Neither side can record: a
-  permit with `recording` is refused.
+  Every other path refuses such a permit, and this path refuses any other. This side never records: a
+  permit with `recording` is refused. The [side that answers](#test-recordings-v1) can record both voices.
 - **Messages of the app.** `start` has `permit` and `caller`, a JSON text with `instructions` (1 to
   4,096 bytes), `mood`, `language` and `interruptions` (1 to 200 characters each). `turn` has `id`,
   `heard` (up to 64 texts, together at most 48,000 bytes) and `interrupting`. Both can have 64 KiB, and

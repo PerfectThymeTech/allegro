@@ -76,6 +76,12 @@ async def status_body(probe: StatusProbe, bindings: StatusBindings) -> dict[str,
                 if bindings.test_recording_available is not None
                 else {}
             ),
+            # Only while it is true, because older management revisions refuse an unknown field.
+            **(
+                {"simulatedRecordingAvailable": True}
+                if bindings.test_recording_available is True
+                else {}
+            ),
             "reachable": voice_ok,
             "checkedAt": voice_at,
             "lastCallOutcome": voice_outcome,
