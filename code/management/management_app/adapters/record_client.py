@@ -21,12 +21,13 @@ from management_app.settings import ORIGIN
 PATH = "/v1/conversation-records"
 READ_SECONDS = 5
 MAX_BYTES = 4 * 1024 * 1024
+# `records_off`: the runtime has no record store, so reading again never helps.
 ERRORS = {
-    400: "invalid_request",
-    401: "unauthorized",
-    403: "forbidden",
-    404: "record_not_found",
-    503: "records_unavailable",
+    400: {"invalid_request"},
+    401: {"unauthorized"},
+    403: {"forbidden"},
+    404: {"record_not_found"},
+    503: {"records_unavailable", "records_off"},
 }
 ID = r"^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$"
 RANGE_PARAMS = {
@@ -274,11 +275,11 @@ def _checked(
     try:
         body = json.loads(raw.decode("utf-8"), object_pairs_hook=unique_object)
         if status != 200:
-            code = ERRORS.get(status)
             if status == 404 and key in {"aggregates", "live"}:
                 raise RecordReadError("records_unavailable")
-            if code and body == {"error": {"code": code}}:
-                raise RecordReadError(code)
+            for code in ERRORS.get(status, ()):
+                if body == {"error": {"code": code}}:
+                    raise RecordReadError(code)
             raise RecordReadError("records_unavailable")
         if key == "live":
             _LIVE_ROWS.validate_python(body, strict=True)

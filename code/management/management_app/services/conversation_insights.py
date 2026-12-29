@@ -311,6 +311,8 @@ class ConversationInsights:
             if self._monotonic() >= until:
                 raise _TooLong
             answer = await self._list_records(params)
+            if answer["potentiallyIncomplete"]:
+                raise InsightsUnavailable
             talks += map(Talk.of, answer["items"])
             await self._sleep(PAUSE_SECONDS)
             if answer["continuationToken"] is None:

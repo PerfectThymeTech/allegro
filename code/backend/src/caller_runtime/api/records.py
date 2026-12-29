@@ -74,7 +74,9 @@ def create_router(
                 identifier(key)
         else:
             query = Query.parse(params, aggregate=route == "record_aggregates")
-        if repository is None or capacity.locked():
+        if repository is None:
+            return _error(503, "records_off")
+        if capacity.locked():
             return _error(503, "records_unavailable")
         async with capacity:
             store = await repository()
