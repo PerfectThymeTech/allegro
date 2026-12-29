@@ -1,7 +1,7 @@
 ---
 feature: 344-windows-worker-check
 issue: 344
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 0
 plan: done
@@ -11,7 +11,7 @@ analyze_passes: 2
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: in-progress
+implement: done
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -57,3 +57,7 @@ as a person's answer or approval.
 - 2026-12-29 — regression {"requirement":"specs/271-windows-timeout-cleanup/spec.md#FR-002","test":"code/tools/tests/test_smoke.py::test_worker_check_on_windows_waits_and_reports_a_survivor","revision":"snapshot:01bd9b09bea4f65a8990bdec849618125ad6c61a17ff57554ac48b4182816910","expected":"The check of a command's worker passes on Windows when the worker was stopped, even if Windows still lists it for a moment, and fails when the worker survives.","actual":"The check of a command's worker passes on Windows when the worker was stopped, even if Windows still lists it for a moment, and fails when the worker survives.","result":"pass"}
 - 2026-12-29 — T002 checked on Linux: all seven cases of the T001 command, all 50 tests of test_smoke.py and the quick check pass (1677 passed, 12 skipped); the real process cases passed ten more times in a row; with the Windows branch forced, a real process that ended after half a second was accepted and one that kept running failed after five seconds; the cleanup in ci.py is unchanged. Windows itself is not proven yet, that is T003
 - 2026-12-29 — T003 waits for @marvinbuss: he starts the Windows validation on this branch and reports the result (https://github.com/PerfectThymeTech/allegro/pull/541#issuecomment-8179607314); no question is open, and converge follows T003
+- 2026-12-29 — T003 done: @marvinbuss started the Windows validation on 93bf3976 and reported that it passed (https://github.com/PerfectThymeTech/allegro/pull/541#issuecomment-8180244910); checked through the API: attempt 1 of https://github.com/PerfectThymeTech/allegro/actions/runs/52484782724 ran on that commit and its step Check source and tooling regressions, which runs the four cases of the worker check and the nested editor test, succeeded. The log of the job was not readable yet, so the result of the whole step is the evidence. The later steps of the run were still going; the maintainer keeps their 55-minute limit out of this pull request
+- 2026-12-29 — implementation complete
+- 2026-12-29 — the regression test is rerun because the merges of main changed the code around it; all seven cases of the T001 command pass
+- 2026-12-29 — regression {"requirement":"specs/271-windows-timeout-cleanup/spec.md#FR-002","test":"code/tools/tests/test_smoke.py::test_worker_check_on_windows_waits_and_reports_a_survivor","revision":"snapshot:fbafb033b521c9e338b177c033cf4c0e62373f0386864211b468e60bd0876226","expected":"The check of a command's worker passes on Windows when the worker was stopped, even if Windows still lists it for a moment, and fails when the worker survives.","actual":"The check of a command's worker passes on Windows when the worker was stopped, even if Windows still lists it for a moment, and fails when the worker survives.","result":"pass"}

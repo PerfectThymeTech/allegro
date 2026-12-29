@@ -17,7 +17,7 @@ ledger, not here. In the first lines, `FR-002` is the one of spec 271.
 - [X] T002 [US1] Fix `FR-002` in `code/tools/tests/process_checks.py`; rerun `code/tools/tests/test_smoke.py::test_worker_check_on_windows_waits_and_reports_a_survivor`
   On Windows, wait at most five seconds for the process; elsewhere keep the zombie check (FR-001 to FR-003). The nested test gets the fix through the same function (FR-004). Leave `code/tools/tests/test_smoke.py` as it is in T001.
   Check: the T001 command passes in all seven cases. Then `uv run --project code/tools --locked python -m pytest code/tools/tests/test_smoke.py -q` and `uv run --project code/tools --locked python code/tools/scripts/ci.py check` pass, and `code/tools/scripts/ci.py` is unchanged on the branch.
-- [ ] T003 [US1] Confirm the four cases of `test_owned_command_reaps_workers_before_disposal` in one manual run of `.github/workflows/windows-validation.yml` on the pushed branch (SC-002)
+- [X] T003 [US1] Confirm the four cases of `test_owned_command_reaps_workers_before_disposal` in one manual run of `.github/workflows/windows-validation.yml` on the pushed branch (SC-002)
   A session that can't start workflows asks a maintainer to start it and waits for that run. Record the run and the result of the step "Check source and tooling regressions" in the ledger.
   Check: that step passes. If the worker check fails with `TimeoutExpired`, stop: the cleanup is wrong, and its fix needs a changed design and a new approval.
 
