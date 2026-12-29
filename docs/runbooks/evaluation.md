@@ -189,6 +189,11 @@ differently) or `other_words`. Many entries with `number` mean that the comparis
 | `archived`, `conflict` | Somebody archived the dataset, or saved it at each of five tries |
 | `time_limit`, `interrupted` | The job took too long, or the console restarted |
 
+A case that a job made from a spoken one has the mark `variant` in its stored version, so no job makes variants
+of it. A console image from before this mark can't open such a version and says that the dataset can't be read;
+other datasets and versions work as before. So don't go back to an older image once variants are saved. If you
+must, first save each such dataset without its variants. Its clean-up keeps the clips in any case.
+
 ### Remove a clip that must go
 
 Delete its blob. The case keeps its text, and the clip can't be played any more. Stored versions

@@ -25,7 +25,7 @@ from management_app.services.voice_conversation import (
     LISTENER_STEPS,
     LISTENERS,
     Listeners,
-    _mixed,
+    mixed,
 )
 from tests.evaluation_double import CALLER
 from tests.integration.test_evaluation_runs import EDITOR, NOBODY, TESTER, play
@@ -155,7 +155,7 @@ def test_a_listener_hears_the_noise_with_the_caller_also_in_silence():
         # In silence and in speech, as the made-up voices sound, there is always noise.
         for voices, least in ({0, 34, 2 * 34}, 25), ({4000, 4034}, 100):
             tones = [struct.pack("<h", voice) * 480 for voice in voices]
-            noisy = {_mixed(step, tone) for step in noise_steps("Street") for tone in tones}
+            noisy = {mixed(step, tone) for step in noise_steps("Street") for tone in tones}
             assert sum(pcm in noisy for pcm in heard) >= least
 
     play(scenario)

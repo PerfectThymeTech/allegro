@@ -25,7 +25,7 @@ Results go into the ledger history (`gates.py log`), never into this file.
 
 **Goal**: The same job makes variants. **Independent test**: ask for three variants with two voices, two speeds and one noise, and compare the new cases with the announced number.
 
-- [ ] T003 [US2] Add variants to the job, with `Case.variant`, `SpeechJob.speeds`, `SpeechJob.noises` and `SpeechJob.perCase` as in [data-model.md](data-model.md) (FR-002 to FR-004, FR-006)
+- [X] T003 [US2] Add variants to the job, with `Case.variant`, `SpeechJob.speeds`, `SpeechJob.noises` and `SpeechJob.perCase` as in [data-model.md](data-model.md) (FR-002 to FR-004, FR-006)
   - The mark in `code/management/management_app/models/evaluation.py`, kept by the form in `state/datasets.py` and refused by `services/evaluation_import.py`; the choice of combinations, the names and the mixing of noise in `services/evaluation_speech.py`.
   - Tests first in `code/management/tests/unit/test_evaluation_speech.py`: combinations are spread evenly and never repeat, also not after an earlier job, a renamed original, or for two cases with the same content; more than possible is refused with the possible number; variants aren't the source of variants; a long name with a long accent keeps its differences; stored versions without the mark stay readable and unchanged; noise is audible in the clip and keeps its length.
   - Documents: the mark and the warning about older images in `docs/runbooks/evaluation.md`.

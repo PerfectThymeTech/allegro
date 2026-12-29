@@ -14,6 +14,11 @@ Voice = Literal[
     "Alloy", "Ash", "Ballad", "Coral", "Echo", "Sage", "Shimmer", "Verse", "Marin", "Cedar"
 ]
 VOICES: Final[tuple[Voice, ...]] = get_args(Voice)
+Speed = Literal["slow", "normal", "fast"]
+SPEEDS: Final[tuple[Speed, ...]] = get_args(Speed)
+# The sounds of `caller_background`, and none.
+Noise = Literal["No noise", "Train, light noise", "Street", "Busy office"]
+NOISES: Final[tuple[Noise, ...]] = get_args(Noise)
 # How the spoken words differed from the text. It never quotes either of them.
 Difference = Literal["more_words", "fewer_words", "number", "other_words"]
 SpeechState = Literal["waiting", "active", "finished", "cancelled", "failed"]
@@ -40,9 +45,23 @@ def _distinct[Value](values: list[Value]) -> list[Value]:
 class SpeechChoice(Stored):
     """What the editor chose in the dialog."""
 
-    kind: Literal["speech"] = "speech"
+    kind: Literal["speech", "variants"] = "speech"
     voices: Annotated[list[Voice], Field(min_length=1), AfterValidator(_distinct)]
     accent: Short | None = Field(default=None, repr=False)
+    # Only for variants; speech from a text case is normal and without noise.
+    speeds: Annotated[list[Speed], Field(min_length=1), AfterValidator(_distinct)] = ["normal"]
+    noises: Annotated[list[Noise], Field(min_length=1), AfterValidator(_distinct)] = ["No noise"]
+    per_case: int = Field(default=1, ge=1, le=JOB_CASES)
+
+    @model_validator(mode="after")
+    def check_kind(self) -> Self:
+        if self.kind == "speech" and (self.speeds, self.noises, self.per_case) != (
+            ["normal"],
+            ["No noise"],
+            1,
+        ):
+            raise ValueError("invalid_speech_choice")
+        return self
 
 
 class SpeechJob(SpeechChoice):

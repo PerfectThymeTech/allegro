@@ -12,7 +12,7 @@ from management_app.adapters.caller_voice_client import samples_of
 from management_app.models.evaluation import CallLimits
 from management_app.services.caller_background import noise_steps
 from management_app.services.evaluation_talk import Ended, Talk, Talks
-from management_app.services.voice_conversation import Speaker, VoiceCall, _mixed
+from management_app.services.voice_conversation import Speaker, VoiceCall, mixed
 from tests.integration.test_evaluation_runs import NOW, play
 from tests.voice_double import LOUD, QUIET, Voices
 
@@ -492,7 +492,7 @@ def test_noise_changes_only_what_allegro_hears(background, lines, answer, option
     assert noisy == quiet and quiet[0][1] == ending
     # The noise is there for the whole call, also in silence and during the last words.
     steps = zip(clean, cycle(noise_steps(background)), strict=False)
-    assert heard == [_mixed(voice, noise) for voice, noise in steps]
+    assert heard == [mixed(voice, noise) for voice, noise in steps]
 
 
 @pytest.mark.parametrize("background", ["Quiet", "Street, loud"])

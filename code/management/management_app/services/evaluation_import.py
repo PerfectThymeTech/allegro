@@ -130,10 +130,10 @@ def _reasons(line: Line, dataset: Document, check: Callable[[Document], None]) -
     """The first reason for each field of a line, and for each of its turns."""
     if line.code:
         return {"": line.code}
-    # A file holds only text, so a clip is refused like any unknown field.
-    case = {name: value for name, value in line.case.items() if name != "clip"}
+    # A file holds only text, so a clip and its mark are refused like any unknown field.
+    case = {name: value for name, value in line.case.items() if name not in {"clip", "variant"}}
     found = _first_reasons(case, dataset, check)
-    if "clip" in line.case:
+    if len(case) < len(line.case):
         found[""] = "unknown"
     turns = line.case.get("turns")
     if not found or "turns" in found or not isinstance(turns, list):

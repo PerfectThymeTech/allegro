@@ -147,6 +147,8 @@ class Case(ConfigurationModel):
     # With a clip the turns are its transcript. Left out without one, so that cases stored
     # before keep their form.
     clip: Clip | None = Field(default=None, exclude_if=lambda value: value is None)
+    # Made from another spoken case, so nothing is made from it. Left out for all other cases.
+    variant: Literal[True] | None = Field(default=None, exclude_if=lambda value: value is None)
 
     @field_validator("clip")
     @classmethod
@@ -154,6 +156,13 @@ class Case(ConfigurationModel):
         if clip is not None and info.data.get("channel", "voice") != "voice":
             raise PydanticCustomError("not_allowed", "not_allowed")
         return clip
+
+    @field_validator("variant")
+    @classmethod
+    def check_variant(cls, variant: bool | None, info: ValidationInfo) -> bool | None:
+        if variant is not None and info.data.get("clip") is None:
+            raise PydanticCustomError("not_allowed", "not_allowed")
+        return variant
 
 
 class DatasetSummary(ConfigurationModel):

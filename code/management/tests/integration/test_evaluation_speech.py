@@ -128,6 +128,36 @@ def test_all_cases_come_in_one_version(saved_meanwhile):
     play(scenario)
 
 
+def test_variants_keep_their_original_and_carry_the_mark():
+    async def scenario():
+        speaking = Speaking()
+        await speaking.add(channels=("text", "audio"))
+        choice = SpeechChoice(
+            kind="variants",
+            voices=["Coral"],
+            speeds=["slow", "fast"],
+            noises=["Street"],
+            per_case=2,
+        )
+        await speaking.speech.start(EDITOR, (DATASET_ID, 1), choice, total=2)
+        async with speaking.working():
+            assert await speaking.over() == ("finished", None)
+        before, after = speaking.versions()
+        assert after[:2] == before
+        assert [case["name"].split(" · ")[1] for case in after[2:]] == [
+            "Coral, slow, Street",
+            "Coral, fast, Street",
+        ]
+        assert [asked["speed"] for asked in speaking.asked] == ["slow", "fast"]
+        for case in after[2:]:
+            changed = {name: case[name] for name in ("name", "clip")}
+            assert case == before[1] | changed | {"variant": True}
+        for blob in speaking.blobs.blobs.values():
+            assert any(blob.data[44:]), "the model answers with silence, so this is the noise"
+
+    play(scenario)
+
+
 @pytest.mark.parametrize(
     ("answers", "always", "result", "calls"),
     [

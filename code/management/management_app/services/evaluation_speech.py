@@ -5,14 +5,19 @@ for one case at most. A job that ends without a version deletes its clips, but o
 that no version uses them, because the answer of a save can get lost.
 """
 
+import asyncio
 import math
+import re
 import struct
+from collections import Counter, defaultdict
 from collections.abc import AsyncIterator, Awaitable, Callable, Iterator, Sequence
 from contextlib import suppress
 from dataclasses import dataclass
 from datetime import datetime, timedelta
+from itertools import cycle
 from typing import Any, Final
 
+from management_app.adapters.caller_voice_client import STEP_BYTES
 from management_app.adapters.speech_client import SpeechClient, SpeechFailed
 from management_app.models.evaluation import (
     CLIP_MS,
@@ -27,16 +32,21 @@ from management_app.models.evaluation_runs import DatasetRef
 from management_app.models.evaluation_speech import (
     JOB_CASES,
     Difference,
+    Noise,
     SpeechChoice,
     SpeechJob,
     SpeechReason,
     SpeechState,
+    Speed,
+    Voice,
 )
+from management_app.services.caller_background import noise_steps
 from management_app.services.evaluation import Actor, EvaluationService
 from management_app.services.evaluation_clips import ClipRefused, Clips
 from management_app.services.evaluation_runs import EvaluationRuns
 from management_app.services.evaluation_talk import pause_seconds
 from management_app.services.secret_detection import SecretDetector
+from management_app.services.voice_conversation import mixed
 
 # A clip can be saved for 20 hours.
 JOB_TIME: Final = timedelta(hours=18)
@@ -45,20 +55,22 @@ SAVES: Final = 5
 REQUEST_CHARACTERS: Final = 3000
 NAME_CHARACTERS: Final = 128
 ACCENT_CHARACTERS: Final = 40
-CHARACTERS_PER_SECOND: Final = 15
+CHARACTERS_PER_SECOND: Final[dict[Speed, int]] = {"slow": 12, "normal": 15, "fast": 18}
 RATE: Final = 24_000
 
 
 @dataclass(frozen=True)
 class NewCase:
     source: Case
-    voice: str
+    voice: Voice
     # How its name differs from the one of its source.
     label: str
+    speed: Speed = "normal"
+    noise: Noise = "No noise"
 
     @property
     def seconds(self) -> float:
-        return sum(map(len, self.source.turns)) / CHARACTERS_PER_SECOND
+        return sum(map(len, self.source.turns)) / CHARACTERS_PER_SECOND[self.speed]
 
 
 @dataclass(frozen=True)
@@ -68,12 +80,74 @@ class Offer:
     cases: int
     minutes: int
     problem: str = ""
+    # How many variants of each case can still be made with these choices.
+    possible: int = 0
+
+
+def _accent(choice: SpeechChoice) -> str:
+    return " ".join((choice.accent or "").split())[:ACCENT_CHARACTERS].strip()
+
+
+def _combinations(choice: SpeechChoice) -> list[tuple[Voice, Speed, Noise, str]]:
+    """Each combination once, with its label; every part of the list is spread evenly."""
+
+    def spread[First, Second](
+        first: Sequence[First], second: Sequence[Second]
+    ) -> list[tuple[First, Second]]:
+        sizes = len(first), len(second)
+        # Both go round, and one more step at the end of each common round avoids repeats.
+        return [
+            (first[at % sizes[0]], second[(at + at // math.lcm(*sizes)) % sizes[1]])
+            for at in range(math.prod(sizes))
+        ]
+
+    accent = _accent(choice)
+    heard = {noise: noise for noise in choice.noises} | {"No noise": "no noise"}
+    return [
+        (voice, speed, noise, ", ".join(filter(None, (voice, speed, heard[noise], accent))))
+        for (voice, speed), noise in spread(spread(choice.voices, choice.speeds), choice.noises)
+    ]
+
+
+def _open_variants(dataset: Dataset, choice: SpeechChoice) -> tuple[list[NewCase], int]:
+    """The variants to make, and how many of each case are possible.
+
+    A variant that the dataset has is known by its mark, its content and the end of its name.
+    Originals with the same content share their combinations, because they would sound the same.
+    """
+
+    def content(case: Case) -> tuple[Any, ...]:
+        return case.scenario, tuple(case.turns), case.expected_outcome, case.expected_agent
+
+    originals = [case for case in dataset.cases if case.clip is not None and not case.variant]
+    made: defaultdict[tuple[Any, ...], list[str]] = defaultdict(list)
+    for case in dataset.cases:
+        if case.variant:
+            made[content(case)].append(re.sub(r" \(\d+\)$", "", case.name))
+    combinations, left = _combinations(choice), {}
+    for index, case in enumerate(originals):
+        if content(case) not in left:
+            start = index * choice.per_case % len(combinations)
+            left[content(case)] = [
+                found
+                for found in combinations[start:] + combinations[:start]
+                if not any(name.endswith(f" · {found[3]}") for name in made[content(case)])
+            ]
+    same = Counter(map(content, originals))
+    possible = min((len(left[key]) // number for key, number in same.items()), default=0)
+    count = min(choice.per_case, possible)
+    return [
+        NewCase(case, voice, label, speed, noise)
+        for case in originals
+        for voice, speed, noise, label in [left[content(case)].pop(0) for _ in range(count)]
+    ], possible
 
 
 def new_cases(dataset: Dataset, choice: SpeechChoice) -> list[NewCase]:
     """The cases that a job makes, in their order. The voices take turns."""
-    accent = " ".join((choice.accent or "").split())[:ACCENT_CHARACTERS].strip()
-    voices = choice.voices
+    if choice.kind == "variants":
+        return _open_variants(dataset, choice)[0]
+    accent, voices = _accent(choice), choice.voices
     return [
         NewCase(case, voice, ", ".join(filter(None, (voice, accent))))
         for index, case in enumerate(case for case in dataset.cases if case.clip is None)
@@ -82,15 +156,23 @@ def new_cases(dataset: Dataset, choice: SpeechChoice) -> list[NewCase]:
 
 
 def offered(dataset: Dataset, choice: SpeechChoice) -> Offer:
-    found = new_cases(dataset, choice)
+    if choice.kind == "variants":
+        found, possible = _open_variants(dataset, choice)
+        sources = any(case.clip is not None and not case.variant for case in dataset.cases)
+    else:
+        found, possible = new_cases(dataset, choice), 1
+        sources = bool(found)
     problem = ""
-    if not found:
+    if not sources:
         problem = "no_cases"
+    elif choice.per_case > possible:
+        problem = "too_many_variants"
     elif len(dataset.cases) + len(found) > JOB_CASES:
         problem = "too_many"
     elif any(case.seconds * 1000 > CLIP_MS for case in found):
         problem = "too_long"
-    return Offer(len(found), math.ceil(sum(case.seconds for case in found) / 60), problem)
+    minutes = math.ceil(sum(case.seconds for case in found) / 60)
+    return Offer(len(found), minutes, problem, possible)
 
 
 def _name(case: NewCase, taken: set[str]) -> str:
@@ -113,6 +195,14 @@ def _requests(turns: Sequence[str]) -> Iterator[str]:
             text = ""
         text = f"{text}\n{turn}" if text else turn
     yield text
+
+
+def with_noise(speech: bytes, steps: Sequence[bytes]) -> bytes:
+    """The speech with a repeated background, as long as before."""
+    return b"".join(
+        mixed(speech[at : at + STEP_BYTES], noise[: len(speech) - at])
+        for at, noise in zip(range(0, len(speech), STEP_BYTES), cycle(steps), strict=False)
+    )
 
 
 async def _wav(parts: Sequence[bytes]) -> AsyncIterator[bytes]:
@@ -293,6 +383,8 @@ class EvaluationSpeech:
         position = len(job.clips)
         case = new_cases(await self._content(job.dataset), job)[position]
         parts = [await self._spoken(job, case, text) for text in _requests(case.source.turns)]
+        if steps := noise_steps(case.noise):
+            parts = [await asyncio.to_thread(with_noise, b"".join(parts), steps)]
         try:
             clip = await self._clips.add(_wav(parts))
         except ClipRefused as refusal:
@@ -321,7 +413,7 @@ class EvaluationSpeech:
 
     async def _spoken(self, job: SpeechJob, case: NewCase, text: str) -> bytes:
         place = job.number, len(job.clips)
-        request = {"text": text, "voice": case.voice.lower(), "speed": "normal"}
+        request = {"text": text, "voice": case.voice.lower(), "speed": case.speed}
         if job.accent:
             request["accent"] = job.accent
         while True:
@@ -367,7 +459,8 @@ class EvaluationSpeech:
                 name = _name(case, taken)
                 taken.add(name)
                 fields = {"name": name, "channel": "voice", "clip": dump(clip)}
-                cases.append(dump(case.source) | fields)
+                mark = {"variant": True} if job.kind == "variants" else {}
+                cases.append(dump(case.source) | fields | mark)
             try:
                 await self._evaluation.save(
                     starter,

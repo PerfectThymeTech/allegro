@@ -294,7 +294,7 @@ class DatasetsState(CaseForm, DatasetsAudio, DatasetsCoverage, DatasetsImport, r
             "lastResult": result,
             "audioNote": note if audio else "",
             "cases": [
-                {key: value for key, value in case.items() if key != "clip"}
+                {key: value for key, value in case.items() if key not in {"clip", "variant"}}
                 | {
                     "clipId": (case.get("clip") or {"id": ""})["id"],
                     "clipLength": clip_length(case.get("clip")),
