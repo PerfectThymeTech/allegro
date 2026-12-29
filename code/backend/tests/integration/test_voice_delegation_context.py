@@ -74,6 +74,10 @@ def model_inputs(requests):
     return [request for request in requests if request.get("stream")]
 
 
+def caller_deliveries(controller):
+    return [e.delivery for e in controller.history.entries if e.kind == "caller_speech"]
+
+
 async def test_transcripts_are_recorded_per_turn_and_a_fact_said_earlier_reaches_the_agent(
     live_case, text_execution_case
 ):
@@ -198,6 +202,94 @@ async def test_after_the_wait_the_work_starts_and_the_pending_speech_is_partial(
         "role": "user",
         "content": "[Caller, spoken] I want to change my [rest not transcribed]",
     } in sent
+    await segment.close()
+    await adapter.close()
+
+
+FIRST = ("caller", "I moved.", 0, 100)
+SURE = ("assistant", "Sure.", 200, 300)
+CUT_OFF = ("caller", "Please change my", 400, 500)
+GO_ON = ("assistant", "Go on.", 600, 700)
+LATE = ("caller", "address.", 500, 550)
+OKAY = ("assistant", "Okay.", 720, 780)
+THANKS = ("caller", "Thanks.", 800, 910)
+
+
+@pytest.mark.parametrize(
+    ("spoken", "during_wait", "deliveries"),
+    [
+        # Several entries: only the last one is marked, still open or already recorded.
+        ([FIRST, SURE, CUT_OFF], [], ["transcribed", "partial"]),
+        ([FIRST, SURE, CUT_OFF, GO_ON], [], ["transcribed", "partial"]),
+        ([FIRST, SURE, CUT_OFF], [GO_ON], ["transcribed", "partial"]),
+        # The transcript catches up within the wait: nothing is marked.
+        ([CUT_OFF, GO_ON], [("caller", "address.", 800, 910)], ["transcribed", "transcribed"]),
+        # Only earlier words that never became a request: they count to this one.
+        ([FIRST, SURE], [], ["partial"]),
+    ],
+    ids=["last open", "last recorded", "recorded in the wait", "caught up", "earlier words"],
+)
+async def test_only_the_last_words_of_a_cut_off_request_are_partial(
+    live_case, text_execution_case, spoken, during_wait, deliveries
+):
+    # Feature 556, FR-001 to FR-003: the request ends at 900 ms.
+    setup, emit, messages, requests, controls, entered, release, adapter = text_execution_case
+    controller, segment, socket = await voice(
+        live_case, text_execution_case, transcription_wait_seconds=0.2
+    )
+    waits = asyncio.Event()
+    heard = controller._caller_heard.wait
+
+    async def waiting():
+        waits.set()
+        return await heard()
+
+    controller._caller_heard.wait = waiting
+    for words in spoken:
+        await say(controller, *words)
+    await delegate(controller, segment, socket, 900, "Please change my address.")
+    work = asyncio.create_task(controller.process_next(emit=emit))
+    await asyncio.wait_for(waits.wait(), 5)
+    for words in during_wait:
+        await say(controller, *words)
+    await work
+    assert caller_deliveries(controller) == deliveries
+    sent = json.dumps(model_inputs(requests)[-1]["input"])
+    assert sent.count("[rest not transcribed]") == deliveries.count("partial")
+    await segment.close()
+    await adapter.close()
+
+
+@pytest.mark.parametrize(
+    ("before_first", "after_first", "deliveries"),
+    [
+        # The second request has no words: the first one keeps its words as they are.
+        ([FIRST, SURE], [], ["transcribed"]),
+        # Its words were recorded before the first request was handled.
+        ([FIRST, SURE, CUT_OFF, GO_ON], [], ["transcribed", "partial"]),
+        # The missing words arrive after the wait: an entry of their own, and the mark stays.
+        ([CUT_OFF, GO_ON], [LATE, OKAY, THANKS], ["partial", "transcribed", "transcribed"]),
+    ],
+    ids=["no words", "words before the first is handled", "late words"],
+)
+async def test_a_handled_request_keeps_its_words_as_they_are(
+    live_case, text_execution_case, before_first, after_first, deliveries
+):
+    # Feature 556, FR-002 and FR-004.
+    setup, emit, messages, requests, controls, entered, release, adapter = text_execution_case
+    controller, segment, socket = await voice(
+        live_case, text_execution_case, transcription_wait_seconds=0.2
+    )
+    for words in before_first:
+        await say(controller, *words)
+    first, second = (100, 900) if before_first[0] is FIRST else (550, 910)
+    await delegate(controller, segment, socket, first, "First request.")
+    await controller.process_next(emit=emit)
+    for words in after_first:
+        await say(controller, *words)
+    await delegate(controller, segment, socket, second, "Second request.")
+    await controller.process_next(emit=emit)
+    assert caller_deliveries(controller) == deliveries
     await segment.close()
     await adapter.close()
 
