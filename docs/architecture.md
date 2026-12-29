@@ -521,8 +521,23 @@ sequenceDiagram
         Note over Try: The call takes place and says that it wasn't recorded
     end
     Page->>Audio: Levels of the recording, after the call
-    Audio->>Store: Check the role, then read
-    Audio-->>Page: Sound with both voices, or why there is none
+    Audio->>Audio: Check the role
+    Audio->>Store: Read the data about the sound
+    Audio-->>Page: Levels, length and whether it is complete, or why there is none
+    opt There is a recording
+        Page->>Audio: The sound, in a separate request
+        Audio->>Audio: Check the role again
+        Audio->>Store: Read the sound
+        Audio-->>Page: Sound with both voices
+    end
+    opt The starter deletes the recordings
+        Editor->>Page: Delete recordings, after a question
+        Page->>Audio: Delete all recordings of the call
+        Audio->>Audio: Check the owner, and that the call ended at least 60 seconds ago
+        Audio->>Store: Delete the recordings
+        Audio-->>Page: Deleted, or why not
+        Note over Page: The result and the transcript stay
+    end
 ```
 
 - Without storage in the console, without the answer of the runtime within 3 seconds, or with

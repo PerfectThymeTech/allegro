@@ -80,5 +80,5 @@ there after T002.
 - [ ] T011 Say next to the player of a call that the caller's last words before hanging up aren't in the recording, in `code/management/management_app/components/lab_recordings.py` and `docs/management-frontend.md`, per FR-003 (partial)
   - Test first in `code/management/tests/browser/test_callers.py`: the sentence is there with the player, and not without it. Evidence goes to the ledger's history.
   - Check: `uv run --locked pytest tests/browser/test_callers.py tests/browser/test_quality.py` passes in `code/management`.
-- [ ] T012 Describe in `docs/security.md` that the pages delete all recordings together and the API also a single one, and complete the diagram *Recording a simulated call* in `docs/architecture.md` with the separate requests for the levels and the sound and with the deletion, per FR-008 (partial)
+- [X] T012 Describe in `docs/security.md` that the pages delete all recordings together and the API also a single one, and complete the diagram *Recording a simulated call* in `docs/architecture.md` with the separate requests for the levels and the sound and with the deletion, per FR-008 (partial)
   - Check: `uv run --project code/tools --locked python code/tools/scripts/ci.py check` passes in the repository root. Evidence goes to the ledger's history.
