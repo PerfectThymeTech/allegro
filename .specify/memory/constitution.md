@@ -167,6 +167,11 @@ leave it off and demonstrate cleanup before claiming inactivity. Each affected o
 complete any deferred independent review of the resulting design and record the decision
 against the revision before first activation or any affected live operation, whichever comes first.
 
+**One person in `int`.** While a single person uses `int`, with made-up data, a review agent that had
+no part in the design or the code MAY do these deferred reviews before that activation. Record its
+findings and what was done about them against the revision. Each affected owner MUST still review
+before anybody else gets access, before real callers and before any other environment.
+
 Reassess on new evidence. If uncertain, use the higher track. Active effects of the deferred
 capability or uncertain isolation or reversibility rule out deferral. Stop affected work on
 escalation until required reviews, evidence and renewed approval cover the change.
@@ -331,7 +336,7 @@ human decisions and execution limits still apply.
 | Merge | Prove correctness, regression coverage, safe defaults and any claimed inactivity (IX, X, XIII). Pass affected builds, type checks and lint, security, secret and dependency scans, applicable policy and Terraform checks, all required CI including `SDD gates`, and independent code and spec reviews (XIV). Clear blockers and check publication triggers (XV). Human merge MUST NOT activate unqualified behavior. |
 | Routine development plan / apply | One authorized maintainer invocation under VIII covers both steps, including isolated pre-merge PR testing. Bind the plan to the target and revision; record the result and any recovery or cleanup afterward. |
 | All other Terraform plan / apply | An environment reviewer other than the run author approves planning, then reviews the exact plan, impact, cost and recovery before separately approving apply. Apply only that verified plan; changes require fresh review. Verify deployed state afterward. |
-| First activation or affected live operation, whichever comes first | For a deferral (X), complete all deferred reviews and resolve findings before activating or undertaking affected live planning, provisioning, deployment or qualification. Obtain separate human authorization for the action. Neither distribution alone (XV) nor an isolated test outside the deferred capability (X) triggers this gate. |
+| First activation or affected live operation, whichever comes first | For a deferral (X), complete all deferred reviews and resolve findings before activating or undertaking affected live planning, provisioning, deployment or qualification. Obtain separate human authorization for the action. In `int` with one person and made-up data, an independent review agent MAY do these reviews; the affected owners review before anybody else gets access, before real callers and before any other environment (X). Neither distribution alone (XV) nor an isolated test outside the deferred capability (X) triggers this gate. |
 | Activation | Verify actual quota, connectivity, access, privacy, monitoring, rollback and applicable accessibility and behavior checks. Require explicit human authorization for the environment and audience. Restrict live qualification to approved tests; disable or roll back on failure. |
 | Production release | Before exposure, a maintainer MUST verify applicable live results, security dispositions (II), privacy and jurisdictional obligations, load and failure targets (VI), alerts (VII), WCAG 2.2 AA (XVII), agent evaluations or the XVIII transition check, runbooks and rollback, then explicitly approve release. |
 
@@ -357,4 +362,4 @@ This amendment grants no retroactive waiver or operational permission. Hold owne
 may lift explicit holds. Until separately changed, comply with all existing harness, artifact,
 gate reset, review, CI, GitHub and environment requirements, even where stricter.
 
-**Version**: 8.1.0 | **Ratified**: 2026-10-21 | **Last Amended**: 2026-12-26
+**Version**: 8.2.0 | **Ratified**: 2026-10-21 | **Last Amended**: 2026-12-29
