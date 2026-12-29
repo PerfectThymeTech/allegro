@@ -362,7 +362,8 @@ flowchart LR
   answer isn't sent to them.
 - `services/run_summary.py` alone decides what passed, from the stored results:
   - A conversation passes when every judge that can block a release passed it. An error never counts
-    as passed and is counted separately. Without such a judge the conversation has no verdict.
+    as passed and is counted separately. Without such a judge the conversation has no verdict and isn't in
+    "N of M passed", also if it broke. If an advisory judge failed it, the summary names that judge.
   - The pass rate of a judge counts its errors as not passed and leaves out conversations that it
     doesn't apply to.
   - A run fails when a judge that can block a release is below its threshold. A cancelled or stopped

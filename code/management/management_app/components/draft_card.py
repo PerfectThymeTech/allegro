@@ -11,6 +11,7 @@ from management_app.components.frame import page_content
 from management_app.components.states import error_state, inline_notice
 from management_app.components.time_display import time_display, zone_name
 from management_app.state.draft_review import DRAFT, LOAD, STATUS, DraftReviewState
+from management_app.state.release_card import ReleaseCardState
 from management_app.state.releases import ReleasesState
 from management_app.theme import var
 
@@ -24,7 +25,18 @@ STEPS = (
             "Only the author can check this draft.",
         ),
     ),
-    ("Quality", "Not available yet."),
+    (
+        "Quality",
+        rx.cond(
+            DraftReviewState.own,
+            rx.cond(
+                cast(Any, ReleaseCardState.quality)["state"] != "",
+                "See Ready to publish? on this page.",
+                "Not available yet.",
+            ),
+            "Only the author can check this draft.",
+        ),
+    ),
     ("Approval", cast(Any, DraftReviewState.approval)["title"].to(str)),
     (
         "Publish",

@@ -69,6 +69,8 @@ def _last_result(found: DatasetResult | None, newest: int) -> str:
         return f"Scores missing {where}"
     if found.share is None:
         return f"Can't be read {where}"
+    if not found.share[1]:
+        return f"No verdict {where}"
     return f"{found.share[0]} of {found.share[1]} passed {where}"
 
 

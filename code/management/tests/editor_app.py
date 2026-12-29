@@ -669,6 +669,15 @@ async def fixture_judges(mode: str):
 CALLER_ID = f"caller-{1:032x}"
 
 
+# An answer with everything that a page must format, or show as text and never load.
+FORMATTED = """Your **December invoice number** is in:
+
+- the letter
+- the [portal](https://example.com/portal), not the [old one](http://example.com/old)
+
+<b>Not bold</b> ![Sample](https://example.com/sample.png)"""
+
+
 class MadeUpTries:
     """One conversation per caller, which goes on only when a test asks for the next message."""
 
@@ -744,6 +753,8 @@ async def fixture_tries(step: str):
     if step in {"agent", "caller"}:
         texts = {"agent": "Which day would you like? " * 12, "caller": "I need another room."}
         tries.say(step, texts[step])
+    elif step == "formatted":
+        tries.say("agent", FORMATTED)
     elif step in {"busy", "free"}:
         tries.busy = step == "busy"
     elif step in {"here", "elsewhere"}:
@@ -847,7 +858,7 @@ class MadeUpRuns:
 
     async def conversation(self, _actor, number, position):
         run = self.runs[number - 1]
-        texts = ("Welcome to the made-up hotel line.", "I need another day.")
+        texts = (FORMATTED, "I need another day.")
         messages = [
             Message(
                 run=number,
@@ -882,6 +893,16 @@ async def fixture_runs(step: str):
     else:
         raise HTTPException(400, "unknown_fixture_runs")
     return {"step": step}
+
+
+class MadeUpCallerRuns(MadeUpRuns):
+    """Runs of the Simulated callers page, which counts the text callers that are stored."""
+
+    async def overview(self, actor, _known=None):
+        seen = await super().overview(actor)
+        stored = await api.state.evaluation.items(SOMEONE, "caller")
+        number = sum(item.summary["channel"] == "text" for item in stored)
+        return replace(seen, callers=seen.callers * number)
 
 
 class MadeUpQuality(MadeUpRuns):
@@ -1005,6 +1026,9 @@ async def fixture_quality(step: str):
         runs.failing = step == "fail"
     elif step == "pass":
         runs.passing = True
+    elif step == "advise":
+        advising = {"gate": False}
+        runs.judges = {ref: judge.model_copy(update=advising) for ref, judge in runs.judges.items()}
     else:
         raise HTTPException(400, "unknown_fixture_quality")
     return {"step": step}
@@ -1063,7 +1087,7 @@ async def fixture_callers(mode: str):
             await service.save(SOMEONE, "caller", CALLER_ID, CALLER, 0)
             await service.save(SOMEONE, "caller", f"caller-{2:032x}", hotel, 0)
             api.state.caller_tries = MadeUpTries()
-        api.state.caller_runs = MadeUpRuns()
+        api.state.caller_runs = MadeUpCallerRuns()
     elif mode == "change":
         latest = await api.state.evaluation.read(SOMEONE, "caller", CALLER_ID)
         content = latest.content | {"summary": "Changed by someone else"}
