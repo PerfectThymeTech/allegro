@@ -10,8 +10,9 @@ storage paths to an incident. See [policy](../security.md#test-voice-recordings)
 
 `int` is bound with `enabled: false`. The storage, its grants, the hourly sweep and the alerts are
 there, and nothing is recorded. Right after the first deployment, the alerts `heartbeat` and
-`pending` can fire until the first sweep has succeeded. Recording follows after that and after the
-check of the rights in step 3 of [Before enabling capture](#before-enabling-capture).
+`pending` can fire until the first sweep has succeeded. Recording follows once both images contain
+[#521](https://github.com/PerfectThymeTech/allegro/issues/521), after that sweep and after the check
+of the rights in step 3 of [Before enabling capture](#before-enabling-capture).
 
 Leave all other environments unbound. Verify [the disabled upgrade](../../specs/122-test-voice-recordings/quickstart.md#disabled-increment-fr-002-and-sc-001)
 against the unchanged inputs: no new settings, grants, storage, recording alerts, playback
@@ -39,20 +40,26 @@ prevention or publication prerequisites, including #196, are met. Do not reuse t
 2. Roll out readers before writers. Both revisions must understand the permit and `ready`
    extension before issuing recording tickets. Start with capture disabled, reviewed settings,
    management v1 readers, expiry and audit working. Do not roll out a new media version while
-   only v1 readers exist.
+   only v1 readers exist. Both images must contain #521, so that testers can play and delete what
+   they record.
 3. From the approved environment verify private Blob resolution and TLS, deny public and key
-   access and inspect effective grants including inheritance. On synthetic objects confirm
-   runtime create/append but not read/list/delete, management read/list/delete but not write,
-   and neither identity can mint delegation keys. The runtime has only `add/action`: as the
-   runtime, create an append blob with `If-None-Match: *`, append to it twice, and confirm that
-   creating it again without that condition is refused. If creating or appending is refused, stop
-   and restore `write` for the runtime in `recordings.tf` before enabling capture. Wait for role
+   access and inspect effective grants including inheritance: the runtime has only `add/action`,
+   management only read/list/delete, and neither identity can mint delegation keys. Wait for role
    propagation. Require the deployed settings, `recording-storage`, image and revision checks, a
-   successful sweep and action-group delivery. A mock plan proves none of these.
-4. Only after approval, enable `int` availability. Check opt-out, a single explicit opt-in,
-   owner playback and peaks, foreign denial, deletion and the audit trail. Qualify SC-003 and
-   SC-004 after deployment. Stop on drift, unauthorized access, missing audit, call regression
-   or expiry failure.
+   successful sweep and action-group delivery. A mock plan proves none of these. Create no objects
+   by hand below `v1/`: without valid metadata they make every sweep fail.
+4. Only after approval, enable `int` availability, for one person at first. The first real recording
+   is the check that the runtime can create and extend one: record a short session, play it, jump,
+   delete it and reload. If the page doesn't find it and the runtime reports `storage_unavailable`,
+   set `enabled` to false again and restore `write` for the runtime in `recordings.tf` through
+   review. Then check opt-out, a single explicit opt-in, peaks, deletion and the audit trail.
+   Qualify SC-003 and SC-004 after deployment. Stop on drift, unauthorized access, missing audit,
+   call regression or expiry failure.
+5. Before anybody else gets access, confirm that the runtime can't overwrite. The storage is
+   private, so do this from inside the network. As the runtime, create an append blob **outside**
+   `v1/` with `If-None-Match: *`, append to it, and confirm that creating it again without that
+   condition is refused. Then delete it with the identity of the console, because the sweep looks
+   only below `v1/`. Also check foreign denial with a second tester.
 
 ## Deletion requests
 

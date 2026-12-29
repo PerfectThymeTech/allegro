@@ -65,6 +65,12 @@ class Lab:
         page.route("**/v1/recordings/**", self.answer)
         page.route_web_socket("**/v1/console/sessions", self.relay)
         page.add_init_script("window.media = {requests: 0, stopped: 0, commands: [], frames: 0};")
+        # The browser's own time limit doesn't follow the simulated clock.
+        page.add_init_script("""AbortSignal.timeout = limit => {
+            const ended = new AbortController();
+            setTimeout(() => ended.abort(new DOMException("", "TimeoutError")), limit);
+            return ended.signal;
+        }""")
         self.open(user)
         self.part = page.get_by_role("region", name="Recording")
         self.players = self.part.locator("audio")
@@ -78,11 +84,12 @@ class Lab:
         expect(self.page.get_by_role("button", name="Start voice")).to_be_enabled(timeout=5000)
 
     def answer(self, route):
+        """None as an answer leaves the request open."""
         identifier, _, action = route.request.url.partition("/v1/recordings/")[2].partition("/")
         if route.request.method == "DELETE":
             assert route.request.headers["x-csrf-token"]
             self.deleted.append(identifier)
-            return route.fulfill(status=self.deletion)
+            return self.deletion and route.fulfill(status=self.deletion)
         action = action.partition("?")[0]
         self.asked.append(identifier)
         if action == "audio":
@@ -90,11 +97,22 @@ class Lab:
             with wave.open(sound, "wb") as clip:
                 clip.setparams((1, 2, 24000, 0, "NONE", ""))
                 clip.writeframes(bytes(48000 * 65))
-            route.fulfill(body=sound.getvalue(), content_type="audio/wav")
-        else:
+            # Like the server, in ranges: without them, a player can't jump.
+            whole = sound.getvalue()
+            first = int(re.match(r"bytes=(\d+)-", route.request.headers["range"])[1])
             route.fulfill(
-                **self.answers.get(identifier, {"status": 404, "json": {"code": "not_found"}})
+                status=206,
+                body=whole[first:],
+                headers={
+                    "content-type": "audio/wav",
+                    "accept-ranges": "bytes",
+                    "content-range": f"bytes {first}-{len(whole) - 1}/{len(whole)}",
+                },
             )
+        else:
+            answer = self.answers.get(identifier, {"status": 404, "json": {"code": "not_found"}})
+            if answer:
+                route.fulfill(**answer)
 
     def relay(self, socket):
         """The runtime double never records, so its first message is changed."""
@@ -111,6 +129,15 @@ class Lab:
 
     def show(self):
         self.page.get_by_role("tab", name="Session").click()
+
+    def reopen(self):
+        self.page.get_by_role("tab", name="Trace").click()
+        self.show()
+
+    def retry(self, said):
+        self.said.evaluate("status => { status.textContent = ''; }")
+        self.part.get_by_role("button", name="Try again").press("Enter")
+        expect(self.said).to_have_text(said)
 
     def record(self, number):
         self.next = recording(number)
@@ -143,6 +170,9 @@ class Lab:
         question.get_by_role("button", name=answer, exact=True).press("Enter")
         expect(question).to_be_hidden()
         return button
+
+    def time(self):
+        return self.players.first.evaluate("player => player.currentTime")
 
     def paused(self):
         return self.players.evaluate_all("players => players.map(player => player.paused)")
@@ -178,6 +208,13 @@ def test_lab_recordings(lab):
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     tab_to(page, players.first)
     page.keyboard.press("Space")
+    wait_until(page, lambda: lab.time() > 0)
+    page.keyboard.press("Space")
+    wait_until(page, lambda: lab.paused() == [True])
+    before = lab.time()
+    page.keyboard.press("ArrowRight")
+    wait_until(page, lambda: lab.time() > before)
+    page.keyboard.press("Space")
     wait_until(page, lambda: lab.paused() == [False])
 
     # A new session stops the player. Each one ends in another way.
@@ -185,7 +222,8 @@ def test_lab_recordings(lab):
         (2, stored(state="incomplete"), CUT, 2),
         (3, stored(length=0), "The recording couldn't be stored.", 2),
         (4, {"status": 503, "json": {"code": "unavailable"}}, BUSY, 2),
-        (5, {"status": 404, "json": {"code": "not_found"}}, GONE, 3),
+        (5, None, BUSY, 3),
+        (6, {"status": 404, "json": {"code": "not_found"}}, GONE, 3),
     ):
         lab.answers[recording(number)] = answer
         lab.new()
@@ -198,16 +236,32 @@ def test_lab_recordings(lab):
                 page.clock.fast_forward(seconds * 1000)
                 expect(part).to_contain_text("Waiting for the recording")
             page.clock.fast_forward(15_000)
+        if answer is None:
+            wait_until(page, lambda at=number: recording(at) in lab.asked)
+            page.clock.fast_forward(9000)
+            expect(part).to_contain_text("Waiting for the recording")
+            page.clock.fast_forward(1000)
         expect(part).to_contain_text(sentence)
         expect(lab.said).to_contain_text(sentence)
         expect(players).to_have_count(count)
         if sentence == BUSY:
+            if answer:
+                lab.retry(BUSY)
             lab.answers[recording(number)] = stored()
-            part.get_by_role("button", name="Try again").press("Enter")
-            expect(players).to_have_count(3)
+            lab.retry("The recording is ready.")
+            expect(players).to_have_count(count + 1)
             expect(part.get_by_role("heading").first).to_be_focused()
+        if answer is None:
+            # The answer 404 doesn't prove a deletion, so the browser keeps the ID.
+            lab.deletion = 404
+            lab.delete()
+            expect(lab.said).to_have_text(GONE)
+            expect(part.get_by_text(GONE)).to_be_visible()
+            expect(players).to_have_count(count)
+    # The request that stayed open has ended by now. Its late answer changes nothing.
+    expect(part.get_by_text(BUSY)).to_have_count(0)
     assert [entry["id"] for entry in page.evaluate(MEMORY)[0][1]] == [
-        recording(number) for number in (5, 4, 3, 2, 1)
+        recording(number) for number in (6, 5, 4, 3, 2, 1)
     ]
 
     # Only one plays at a time.
@@ -217,19 +271,34 @@ def test_lab_recordings(lab):
             page, lambda at=position: [i for i, p in enumerate(lab.paused()) if not p] == [at]
         )
 
-    # After a reload, the last ten: only in the open tab, and also with recording off.
+    # Another tab deleted two of them, and one has expired. What is ready isn't asked for again.
     now = page.evaluate("Date.now()")
+    [[_, remembered]] = page.evaluate(MEMORY)
+    lab.remember(key, [*remembered[2:5], remembered[5] | {"at": now - 30 * DAY}])
+    lab.asked.clear()
+    lab.reopen()
+    expect(players).to_have_count(2)
+    expect(part.get_by_text(GONE)).to_have_count(0)
+    wait_until(page, lambda: lab.asked == [recording(3)])
+
+    # After a reload, the last ten: only in the open tab, and also with recording off.
     known = [{"id": recording(number), "at": now - number * 60_000} for number in range(1, 13)]
     lab.available = False
+    lab.deleted.clear()
     everything = {entry["id"]: stored() for entry in known}
     busy, page_instead = {"status": 503}, {"body": "<p>Allegro</p>", "content_type": "text/html"}
-    for remembered, changed, count, failed in (
-        (known, {}, 10, False),
-        (known[:3], {recording(2): {"status": 404}}, 2, False),
-        (known[:3], {recording(2): busy, recording(3): busy}, 1, True),
-        (known[:2], dict.fromkeys((recording(1), recording(2)), page_instead), 0, False),
-        ({"damaged": True}, {}, 0, False),
-        ([{"id": recording(1), "at": now - 30 * DAY}, {"id": "../x", "at": now}, 7], {}, 0, False),
+    expired = {"id": recording(1), "at": now - 30 * DAY}
+    neighbour = f"{key.rpartition(':')[0]}:{uuid4()}"
+    lab.remember(neighbour, [known[0], expired])
+    # What the page asks for, and how many recordings show then and after **Try again**.
+    for remembered, changed, count, retried in (
+        (known, {}, 10, None),
+        (known[:3], {recording(2): {"status": 404}}, 2, None),
+        (known[:3], {recording(2): busy, recording(3): busy}, 1, 3),
+        (known[:2], {recording(1): busy, recording(2): {"status": 404}}, 0, 0),
+        (known[:2], dict.fromkeys((recording(1), recording(2)), page_instead), 0, None),
+        ({"damaged": True}, {}, 0, None),
+        ([expired, {"id": "../x", "at": now}, 7], {}, 0, None),
     ):
         lab.answers = everything | changed
         lab.remember(key, remembered)
@@ -238,18 +307,26 @@ def test_lab_recordings(lab):
         assert lab.asked == []
         lab.show()
         expect(players).to_have_count(count)
+        failed = retried is not None
         expect(part.get_by_text(BUSY)).to_have_count(int(failed))
-        expect(part).to_be_visible(visible=bool(count))
+        expect(lab.said).to_have_text(BUSY if failed else "")
+        expect(part).to_be_visible(visible=bool(count or failed))
         if count == 10:
             assert lab.asked == [entry["id"] for entry in known[:10]]
         if failed:
-            lab.answers = everything
-            part.get_by_role("button", name="Try again").click()
-            expect(players).to_have_count(3)
+            lab.retry(BUSY)
+            lab.answers = everything if retried else {}
+            lab.retry(
+                "The earlier recordings are ready."
+                if retried
+                else "There are no earlier recordings."
+            )
+            expect(players).to_have_count(retried)
             expect(part.get_by_text(BUSY)).to_have_count(0)
 
-    # What has expired or can't be read is gone from the browser, too.
-    assert page.evaluate(MEMORY) == []
+    # What has expired or can't be read is gone from the browser, also for another tester.
+    assert page.evaluate(MEMORY) == [[neighbour, known[:1]]]
+    page.evaluate("key => localStorage.removeItem(key)", neighbour)
 
     # Deleting needs a yes. Without one, or if the server fails, everything stays.
     lab.answers = everything
@@ -259,14 +336,28 @@ def test_lab_recordings(lab):
     expect(players).to_have_count(4)
     expect(lab.delete("Cancel")).to_be_focused()
     assert lab.deleted == []
-    for lab.deletion, left in ((503, 4), (204, 3), (404, 2)):
+    for lab.deletion, left, said in (
+        (503, 4, KEPT),
+        (None, 4, KEPT),
+        (204, 3, "The recording was deleted."),
+        (404, 2, GONE),
+    ):
+        asked = len(lab.deleted)
         button = lab.delete()
-        expect(part.get_by_text(KEPT)).to_have_count(int(left == 4))
+        wait_until(page, lambda before=asked: len(lab.deleted) == before + 1)
+        if lab.deletion is None:
+            expect(part.get_by_text(KEPT)).to_have_count(0)
+            page.clock.fast_forward(10_000)
+        expect(lab.said).to_have_text(said)
+        for sentence in (KEPT, GONE):
+            expect(part.get_by_text(sentence)).to_have_count(int(sentence == said))
         expect(players).to_have_count(left)
         expect(button if left == 4 else part.get_by_role("heading")).to_be_focused()
-        expect(lab.said).to_have_text(KEPT if left == 4 else "The recording was deleted.")
-    assert lab.deleted == [recording(1), recording(1), recording(2)]
-    assert page.evaluate(MEMORY) == [[key, known[2:4]]]
+    assert lab.deleted == [recording(1)] * 3 + [recording(2)]
+    assert page.evaluate(MEMORY) == [[key, known[1:4]]]
+    lab.reopen()
+    expect(players).to_have_count(3)
+    expect(part.get_by_text(GONE)).to_have_count(0)
 
     # The session belongs to somebody else by now, or has expired.
     signed_in = "**/auth/session*"
@@ -281,14 +372,14 @@ def test_lab_recordings(lab):
     lab.delete()
     expect(page.get_by_test_id("sign-in").first).to_be_visible()
     page.unroute(signed_in)
-    assert len(lab.deleted) == 3
-    assert page.evaluate(MEMORY) == [[key, known[2:4]]]
+    assert len(lab.deleted) == 4
+    assert page.evaluate(MEMORY) == [[key, known[1:4]]]
 
     # The last ones, which stay gone after a reload.
     lab.deletion = 204
     lab.open(lab.user)
     lab.show()
-    for left in (1, 0):
+    for left in (2, 1, 0):
         lab.delete()
         expect(players).to_have_count(left)
     expect(part).to_be_hidden()

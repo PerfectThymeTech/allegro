@@ -16,6 +16,7 @@ from management_app.theme import var
 
 _RECORDINGS_CODE = r"""
 const CALLER_RECORDING_LIFE = 30 * 86400000, CALLER_RECORDINGS_KEPT = 10;
+const CALLER_RECORDING_LIMIT = 10000;
 const CALLER_RECORDING_BUSY = "The recording can't be loaded right now.";
 const CALLER_RECORDING_CUT = "This recording is incomplete.";
 const CALLER_RECORDING_KEPT = "The recording wasn't deleted. Try again.";
@@ -37,21 +38,36 @@ function callerReadRecordings(owner) {
         .sort((a, b) => b.at - a.at).slice(0, CALLER_RECORDINGS_KEPT)
         .map(({id, at}) => ({id, at}));
 }
+// Returns whether the browser took it.
 function callerWriteRecordings(owner, change) {
     try {
         const key = callerRecordingsKey(owner);
         const left = change(callerReadRecordings(owner)).slice(0, CALLER_RECORDINGS_KEPT);
         if (left.length) localStorage.setItem(key, JSON.stringify(left));
         else localStorage.removeItem(key);
+        return true;
+    } catch { return false; }
+}
+// Every tester's, because somebody who doesn't come back can't clean up.
+function callerExpireRecordings() {
+    const start = callerRecordingsKey("");
+    try {
+        for (const key of Object.keys(localStorage))
+            if (key.startsWith(start))
+                callerWriteRecordings(key.slice(start.length), known => known);
     } catch {}
 }
 // The levels of 10 ms say whether there is a recording and how long it is, without its sound.
 async function callerAskRecording(id) {
     try {
         const answer = await fetch("/v1/recordings/" + id + "/peaks?track=caller&fromMs=0&toMs=10",
-            {credentials: "same-origin", cache: "no-store"});
+            {credentials: "same-origin", cache: "no-store",
+                signal: AbortSignal.timeout(CALLER_RECORDING_LIMIT)});
         if (answer.status === 429 || answer.status >= 500) return {phase: "failed"};
-        const value = answer.ok ? await answer.json().catch(() => null) : null;
+        // Something else than JSON is no recording. An answer that breaks off is a failure.
+        const value = answer.ok ? await answer.json().catch(error => {
+            if (!(error instanceof SyntaxError)) throw error;
+        }) : null;
         if (!Number.isInteger(value?.durationMs)) return {phase: "missing"};
         return {phase: value.durationMs ? "ready" : "unstored", length: value.durationMs,
             complete: value.state === "complete"};
@@ -59,24 +75,31 @@ async function callerAskRecording(id) {
 }
 // `entries` holds what the page knows about each recording. `latest` is the one of the session
 // that runs or just ended; it says what happened to it. Of the others, only those that can be
-// played show.
+// played show. `lost` says that the server didn't find the one that was to be deleted last.
 const createCallerRecordings = (owner, changed) => {
-    // What has expired also leaves the browser, as soon as the page opens.
-    callerWriteRecordings(owner, known => known);
+    callerExpireRecordings();
     const entries = new Map();
     const say = text => {
         const status = document.getElementById("test-recording-status");
         if (status) status.textContent = text;
     };
     const list = {
-        entries, latest: null, gone: false, opened: 0,
-        async check(id, broken) {
-            const answer = await callerAskRecording(id), entry = entries.get(id);
-            if (list.gone || !entry) return;
+        entries, latest: null, gone: false, opened: 0, lost: false,
+        earlier: phase => [...entries.values()].filter(entry =>
+            entry.id !== list.latest && entry.phase === phase).sort((a, b) => b.at - a.at),
+        async check(id, {broken, retried} = {}) {
+            const entry = entries.get(id);
+            if (!entry) return;
+            const asked = entry.asked = (entry.asked ?? 0) + 1;
+            if (retried) say("");
+            const answer = await callerAskRecording(id);
+            // Only the answer to the last question counts.
+            if (list.gone || entries.get(id) !== entry || entry.asked !== asked) return;
             // The server has it, but the player couldn't load it.
             if (broken && answer.phase === "ready") answer.phase = "failed";
             if (entry.pending && answer.phase === "missing") answer.phase = "waiting";
-            if (id === list.latest && answer.phase !== entry.phase)
+            if (id === list.latest ? retried || answer.phase !== entry.phase :
+                broken && answer.phase === "failed")
                 say(CALLER_RECORDING_TEXT[answer.phase] +
                     (answer.phase === "ready" && !answer.complete ?
                         " " + CALLER_RECORDING_CUT : ""));
@@ -93,19 +116,30 @@ const createCallerRecordings = (owner, changed) => {
             }
         },
         async open() {
-            const opened = ++list.opened;
-            for (const {id, at} of callerReadRecordings(owner)) {
+            const opened = ++list.opened, failed = list.earlier("failed").length;
+            const known = callerReadRecordings(owner);
+            // Deleted in another tab, or expired.
+            for (const {id, stored} of [...entries.values()])
+                if (stored && !known.some(one => one.id === id)) entries.delete(id);
+            list.lost = false;
+            if (failed) say("");
+            changed();
+            for (const {id, at} of known) {
                 if (id === list.latest || ["ready", "waiting"].includes(entries.get(id)?.phase))
                     continue;
-                if (!entries.has(id)) entries.set(id, {id, at, phase: "asking"});
+                if (!entries.has(id)) entries.set(id, {id, at, stored: true, phase: "asking"});
                 await list.check(id);
                 if (list.gone || opened !== list.opened) return;
             }
+            if (list.earlier("failed").length) say(CALLER_RECORDING_BUSY);
+            else if (failed) say(list.earlier("ready").length ?
+                "The earlier recordings are ready." : "There are no earlier recordings.");
         },
         async remove(id) {
             const entry = entries.get(id);
             if (!entry || entry.deleting) return;
             Object.assign(entry, {deleting: true, kept: false});
+            list.lost = false;
             changed();
             let status = 0;
             try {
@@ -115,21 +149,27 @@ const createCallerRecordings = (owner, changed) => {
                     callerSessionStatus(session, "test") === "allowed")
                     status = (await fetch("/v1/recordings/" + id, {
                         method: "DELETE", credentials: "same-origin", cache: "no-store",
-                        headers: {"x-csrf-token": session.csrf}
+                        headers: {"x-csrf-token": session.csrf},
+                        signal: AbortSignal.timeout(CALLER_RECORDING_LIMIT)
                     })).status;
             } catch {}
-            const deleted = status === 204 || status === 404;
+            // The server also answers 404 when it no longer accepts the session, so only 204 is
+            // a proof.
+            const deleted = status === 204, missing = status === 404;
             if (deleted) callerWriteRecordings(owner, known => known.filter(one => one.id !== id));
             if (list.gone) return;
-            if (deleted) entries.delete(id);
-            else Object.assign(entry, {deleting: false, kept: true});
-            say(deleted ? "The recording was deleted." : CALLER_RECORDING_KEPT);
+            Object.assign(entry, {deleting: false, kept: !deleted && !missing});
+            if (missing && id === list.latest) entry.phase = "missing";
+            else if (deleted || missing) entries.delete(id);
+            list.lost = missing && id !== list.latest;
+            say(deleted ? "The recording was deleted." :
+                missing ? CALLER_RECORDING_TEXT.missing : CALLER_RECORDING_KEPT);
             changed();
         },
         accept(id) {
             const entry = {id, at: Date.now()};
-            callerWriteRecordings(owner, known => [entry, ...known]);
-            entries.set(id, {...entry, phase: "running"});
+            const stored = callerWriteRecordings(owner, known => [entry, ...known]);
+            entries.set(id, {...entry, stored, phase: "running"});
             for (const old of [...entries.values()].sort((a, b) => b.at - a.at)
                 .slice(CALLER_RECORDINGS_KEPT)) entries.delete(old.id);
             list.latest = id;
@@ -145,6 +185,7 @@ const createCallerRecordings = (owner, changed) => {
                 for (const audio of document.querySelectorAll(".caller-recording audio"))
                     audio.pause();
                 list.latest = null;
+                list.lost = false;
                 say("");
             }
             changed();
@@ -174,7 +215,7 @@ function CallerRecording({entry, list}) {
                 for (const other of document.querySelectorAll(".caller-recording audio"))
                     if (other !== event.currentTarget) other.pause();
             },
-            onError() { void list.check(entry.id, true); }
+            onError() { void list.check(entry.id, {broken: true}); }
         }),
         callerRecordingAction("Delete", () => question.current.showModal(),
             {"aria-label": "Delete recording of " + when, "aria-disabled": !!entry.deleting}),
@@ -220,12 +261,12 @@ function CallerLabRecordings({open}) {
                 document.querySelector("[role=tab][aria-selected=true]"))?.focus();
         focused.current = false;
     });
-    const all = [...list?.entries.values() ?? []].sort((a, b) => b.at - a.at);
-    const latest = all.find(entry => entry.id === list.latest && entry.phase !== "running");
-    const others = all.filter(entry => entry.id !== list.latest);
-    const earlier = others.filter(entry => entry.phase === "ready");
-    const failed = others.some(entry => entry.phase === "failed");
-    if (!latest && !earlier.length && !failed) return null;
+    if (!list) return null;
+    const newest = list.entries.get(list.latest);
+    const latest = newest?.phase !== "running" && newest;
+    const earlier = list.earlier("ready"), failed = list.earlier("failed").length > 0;
+    const others = earlier.length > 0 || failed || list.lost;
+    if (!latest && !others) return null;
     const heading = text => createElement("h3", {tabIndex: -1}, text);
     return createElement("section", {
         ref: part, className: "caller-recordings", "aria-label": "Recording"
@@ -233,10 +274,12 @@ function CallerLabRecordings({open}) {
         latest && createElement(Fragment, null, heading("Recording"),
             latest.phase === "ready" ? createElement(CallerRecording, {entry: latest, list}) :
             latest.phase === "failed" ? createElement(CallerRecordingRetry, {
-                text: CALLER_RECORDING_BUSY, onRetry: () => void list.check(latest.id)
+                text: CALLER_RECORDING_BUSY,
+                onRetry: () => void list.check(latest.id, {retried: true})
             }) : createElement("p", null, CALLER_RECORDING_TEXT[latest.phase])),
-        (earlier.length > 0 || failed) && createElement(Fragment, null,
+        others && createElement(Fragment, null,
             heading("Earlier recordings"),
+            list.lost && createElement("p", null, CALLER_RECORDING_TEXT.missing),
             earlier.map(entry => createElement(CallerRecording, {key: entry.id, entry, list})),
             failed && createElement(CallerRecordingRetry, {
                 text: CALLER_RECORDING_BUSY, onRetry: () => void list.open()

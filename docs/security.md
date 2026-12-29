@@ -942,9 +942,10 @@ expire with the session. Do not use customer data in tests.
 | Missing evidence or content in logs | Reserve a management `call-audit` record before disclosure or mutation; fail closed on outage. Record actor key, target ID, action, UTC time, outcome and run count, including denials. Completed audit TTL is one day; unfinished run progress lasts at most 31 days from the first request. Restrict audit and StorageDelete diagnostics to authorized operators. Never log media, peaks, credentials or conversation content. |
 
 Test Lab remembers a tester's last ten recordings in the browser's `localStorage`: only the ID and
-the start time, under a key with the tester's pseudonymous reference, and for at most 30 days. This
+the start time, under a key that contains the tester's object ID from Entra. Entries older than 30
+days, also those of other testers, are removed when somebody opens Test Lab in this browser. This
 grants nothing, because the server checks the owner on every request. Somebody else who uses the same
-browser profile can read the IDs and times, but not play the recordings.
+browser profile can read the object ID, the IDs and the times, but not play the recordings.
 
 The [recording flow](architecture.md#test-voice-recording) is not authorization to deploy.
 Non-production test recording, including `int`, needs no separate jurisdictional review.

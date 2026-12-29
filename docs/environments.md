@@ -356,7 +356,8 @@ the deployed settings and legacy sign-in routes before resuming.
 ## Test recording binding
 
 `int` is bound with `enabled: false`: it has the storage, its grants and its alerts, and nothing is
-recorded. Recording follows after one successful clean-up and the
+recorded. Recording follows once both images contain
+[#521](https://github.com/PerfectThymeTech/allegro/issues/521), after one successful clean-up and the
 [check of the rights](runbooks/recordings.md#before-enabling-capture); [#267](https://github.com/PerfectThymeTech/allegro/issues/267)
 tracks it. Every other environment stays unbound, without any of these. Reject invalid inputs
 before rollout and retain the working pair.

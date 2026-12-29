@@ -1315,8 +1315,9 @@ saved audio.
 
 ### Optional test recording
 
-`int` has the storage for recordings, but recording is still off there. It follows after one
-successful clean-up and the [check of the rights](runbooks/recordings.md#before-enabling-capture).
+`int` has the storage for recordings, but recording is still off there. It follows once both images
+contain [#521](https://github.com/PerfectThymeTech/allegro/issues/521), after one successful clean-up
+and the [check of the rights](runbooks/recordings.md#before-enabling-capture).
 All other environments are unbound. Speech works without a recording notice or switch.
 [#267](https://github.com/PerfectThymeTech/allegro/issues/267)
 tracks separate activation; it does not replace each tester's choice.
@@ -1340,7 +1341,8 @@ nothing after a minute, it says that the recording couldn't be found and may sti
 after a reload. It also says if a recording is incomplete or couldn't be stored. Under
 **Earlier recordings** are your last ten from this browser, also if recording has been
 switched off since. Another browser or another tester doesn't see them. **Delete** removes
-a recording for good after a question.
+a recording for good after a question. If the server can't find the recording, the page says so
+instead of confirming the deletion.
 
 The central voice backend, not the browser, enforces availability for **all** authorized test
 clients. Terraform's `app_environment.recordings` binds `account_name` and `enabled` (default

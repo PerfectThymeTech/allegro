@@ -12,8 +12,9 @@ as enough to create a new one ([Put Blob](https://learn.microsoft.com/rest/api/s
 and either of the two for an append ([Append Block](https://learn.microsoft.com/rest/api/storageservices/append-block#permissions)).
 
 Remaining doubt: Put Blob describes the case of `add/action` with a new *block* blob.
-Recordings are append blobs. The check in the runbook settles it before
-recording is switched on ([#267](https://github.com/PerfectThymeTech/allegro/issues/267)).
+Recordings are append blobs. The first real recording in `int`, with one person, settles it
+([#267](https://github.com/PerfectThymeTech/allegro/issues/267)). That overwriting is refused
+is checked before other people get access.
 
 Alternatives considered: Keep `write` until it is tried. Rejected: the documentation
 covers both calls, and with recording off an error costs one more reviewed change.
@@ -40,12 +41,14 @@ the issue asks for a small part.
 
 ## R4: What a 404 means
 
-Decision: A 404 hides a recording but never removes it from the browser's memory. After
-**Delete**, a 404 counts as deleted, but only with a session that was just confirmed.
+Decision: A 404 hides a recording but never removes it from the browser's memory, also not
+after **Delete**. There only 204 counts as deleted; after a 404 the page says that the
+recording couldn't be found.
 
 Rationale: The server gives the same answer for not ready, not stored, deleted,
 somebody else's and a missing sign-in. Removing entries on a 404 would empty the list of
-a tester whose session has expired.
+a tester whose session has expired. The session can also end between its check and the
+deletion.
 
 Alternatives considered: Forget an entry at the first 404. Rejected for this reason.
 
