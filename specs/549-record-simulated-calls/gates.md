@@ -6,8 +6,8 @@ clarify: passed
 clarify_rounds: 1
 plan: done
 tasks: done
-analyze: pending
-analyze_passes: 0
+analyze: in-progress
+analyze_passes: 1
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -50,3 +50,6 @@ as a person's answer or approval.
 - 2026-12-29 — clarify passed after 1 round; fresh scan found no remaining questions, two agent decisions recorded
 - 2026-12-29 — plan done: signed claim with the starter as owner, a status field that shows the support of the runtime, console before runtime at the rollout, and a server check that a run has ended before its recordings are deleted
 - 2026-12-29 — tasks done: four tasks in the order of the maintainer, first one recorded call, then runs on Quality, then deleting
+- 2026-12-29 — analyze pass 1: five findings F1 to F5, none above MEDIUM
+- 2026-12-29 — agent decision Q6 (F1 and F4, MEDIUM): each task names the page text, documents and runbooks that it makes wrong — a text that says never recorded must not outlive the change
+- 2026-12-29 — agent decision Q7 (F2, MEDIUM; F3 and F5, LOW): tasks also check the shared parts of Quality, two edge cases, and lint and documents before each push — a push must not break a page that shares the dialog
