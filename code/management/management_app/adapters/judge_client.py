@@ -63,7 +63,7 @@ class JudgePermits:
         *,
         actor_id: str,
         conversation_id: str,
-        purpose: Literal["judge", "caller"] = "judge",
+        purpose: Literal["judge", "caller", "speech"] = "judge",
     ) -> str:
         now = int(self._utc_now().timestamp())
         return jwt.encode(

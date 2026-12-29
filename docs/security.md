@@ -842,6 +842,11 @@ review is due before it's switched on ([#273](https://github.com/PerfectThymeTec
 | The text reaches a log | The log has the code, the kind of difference and the duration. No text, accent, voice or sound. |
 | Speech takes capacity from callers | It's refused while all conversation slots are taken. |
 | A huge answer fills the memory | The answer is cut off above 30 MiB of sound. |
+| A tester starts a job | The server refuses it. Editors start and cancel, editors and testers see the progress. |
+
+A job stores its choices (voices and accent), its clips, and the names and IDs of the people who started and
+cancelled it, for [30 days](runbooks/evaluation.md#what-expires). The voices are those of the model, never a
+copy of a real person's. Audit records hold the ID, the numbers and the result, without the accent or a name.
 
 ## Conversation records and model last calls
 

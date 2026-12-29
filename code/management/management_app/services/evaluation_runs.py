@@ -577,6 +577,14 @@ class EvaluationRuns:
         return version.content.cases
 
 
+class OtherWork(Protocol):
+    """Work of another kind in the same queue, in steps that are short enough for a run to wait."""
+
+    async def recover(self) -> None: ...
+
+    async def work(self) -> bool: ...
+
+
 class EvaluationTask:
     """Works off the queue: one run after the other, with one worker per place."""
 
@@ -591,8 +599,11 @@ class EvaluationTask:
         issuer: str,
         audience: str,
         tenant_id: str,
+        speech: OtherWork | None = None,
     ) -> None:
         self._runs, self._ask, self._read_revision = runs, ask, read_revision
+        # Works only while no run waits.
+        self._speech = speech
         self._voice = voice
         # A worker makes the calls of the current run.
         self._calling = False
@@ -659,6 +670,8 @@ class EvaluationTask:
             with self._runs.logged("evaluation.task", EvaluationDamaged):
                 async with self._runs.changes:
                     await self._runs.store.change(number, interrupted)
+        if self._speech is not None:
+            await self._speech.recover()
 
     async def _work(self) -> bool:
         """Work off the oldest run that hasn't ended; False when there is nothing to do now."""
@@ -674,7 +687,7 @@ class EvaluationTask:
                 for _ in CALLERS:
                     workers.create_task(self._worker(number))
             return await self._end(number)
-        return False
+        return self._speech is not None and await self._speech.work()
 
     async def _end(self, number: int) -> bool:
         """Bring the run up to date and, once it has ended, write what its end still misses."""

@@ -1,0 +1,385 @@
+"""Spoken cases for a dataset: all of them in one new version, or none and no clip."""
+
+import asyncio
+import json
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, Mock
+
+import httpx
+import pytest
+
+from management_app.adapters.clip_store import ClipStore
+from management_app.adapters.speech_client import SpeechClient, SpeechFailed
+from management_app.models.evaluation import EvaluationRefused
+from management_app.models.evaluation_speech import SpeechChoice
+from management_app.services.evaluation import EvaluationService
+from management_app.services.evaluation_clips import Clips
+from management_app.services.evaluation_speech import EvaluationSpeech
+from tests.evaluation_double import DATASET, PRIVATE, BlobsDouble
+from tests.integration.test_evaluation_runs import (
+    DATASET_ID,
+    EDITOR,
+    NOBODY,
+    NOW,
+    TESTER,
+    Queue,
+    play,
+    refused,
+)
+
+CHOICE = SpeechChoice(voices=["Coral", "Ash"], accent="Scottish")
+WRONG = SpeechFailed("unusable_answer", "fewer_words")
+BUSY = SpeechFailed("capacity_unavailable")
+AWAY = SpeechFailed("upstream_unavailable")
+
+
+@pytest.fixture(autouse=True)
+def no_threads(monkeypatch):
+    """The clock of these tests jumps, so it must not wait for a thread."""
+
+    async def inline(function, *arguments):
+        return function(*arguments)
+
+    monkeypatch.setattr(asyncio, "to_thread", inline)
+
+
+class Speaking(Queue):
+    """The queue with a made-up model. `answers` are its next failures, `always` the later ones."""
+
+    def __init__(self):
+        super().__init__()
+        self.answers, self.always, self.asked = [], None, []
+        self.status, self.blobs = {"audio": {"deployment": "made-up"}}, BlobsDouble(now=NOW)
+        self.detector = SimpleNamespace(text=lambda text, path: "secret" in text)
+        clips = Clips(ClipStore(self.blobs), self.datasets, Mock(), clock=self.clock)
+        self.evaluation = EvaluationService(
+            self.datasets, self.detector, clips=clips, clock=self.clock
+        )
+        self.speech = EvaluationSpeech(
+            self.service, self.evaluation, clips, self, self.fetch_status, self.detector
+        )
+
+    async def fetch_status(self):
+        return self.status
+
+    async def speak(self, request, *, conversation_id):
+        assert conversation_id == "speech-1"
+        self.asked.append(request)
+        await asyncio.sleep(2)
+        failure = self.answers.pop(0) if self.answers else self.always
+        if failure is not None:
+            raise failure
+        return bytes(4800)
+
+    async def begin(self, cases=3, **fields):
+        await self.add(channels=("text",) * cases)
+        return await self.speech.start(EDITOR, (DATASET_ID, 1), CHOICE, **{"total": cases} | fields)
+
+    @property
+    def job(self):
+        return self.records.documents["runs", "speech-1"]
+
+    async def over(self):
+        await self.until(lambda: self.job["settled"], minutes=24 * 60)
+        return self.job["state"], self.job["reason"]
+
+    def versions(self):
+        return [
+            document["content"]["cases"]
+            for document in self.control.documents.values()
+            if document["recordType"] == "evaluation-version-v1"
+        ]
+
+    def nothing_left(self):
+        return len(self.versions()) == 1 and not self.blobs.blobs
+
+
+@pytest.mark.parametrize("saved_meanwhile", [False, True])
+def test_all_cases_come_in_one_version(saved_meanwhile):
+    async def scenario():
+        speaking = Speaking()
+        await speaking.begin()
+        if saved_meanwhile:
+            await speaking.add(channels=("text",) * 4, number=2)
+        async with speaking.working():
+            assert await speaking.over() == ("finished", None)
+        *_, before, after = speaking.versions()
+        assert len(speaking.versions()) == 2 + saved_meanwhile
+        assert after[: len(before)] == before
+        added = after[len(before) :]
+        assert [case["name"] for case in added] == [
+            "Lost card · Coral, Scottish",
+            "Lost card · Ash, Scottish",
+            "Lost card · Coral, Scottish (2)",
+        ]
+        assert [case["clip"] for case in added] == speaking.job["clips"]
+        source = DATASET["cases"][0]
+        for case in added:
+            assert case | {"name": "Lost card", "channel": "text"} == source | {
+                "clip": case["clip"]
+            }
+        assert speaking.asked[0] == {
+            "text": "\n".join(source["turns"]),
+            "voice": "coral",
+            "speed": "normal",
+            "accent": "Scottish",
+        }
+
+    play(scenario)
+
+
+@pytest.mark.parametrize(
+    ("answers", "always", "result", "calls"),
+    [
+        ([WRONG], None, ("finished", None, None), 4),
+        ([None, WRONG, BUSY, WRONG], None, ("failed", "unusable_answer", "fewer_words"), 4),
+        ([None, SpeechFailed("refused")], None, ("failed", "refused", None), 2),
+        ([BUSY, BUSY, AWAY, BUSY], None, ("finished", None, None), 7),
+        ([None], AWAY, ("failed", "unavailable", None), None),
+        ([None], BUSY, ("failed", "time_limit", None), None),
+    ],
+)
+def test_a_wrong_text_is_tried_once_more_and_waiting_is_no_try(answers, always, result, calls):
+    async def scenario():
+        speaking = Speaking()
+        speaking.answers, speaking.always = list(answers), always
+        await speaking.begin()
+        async with speaking.working():
+            await speaking.over()
+        job = speaking.job
+        assert (job["state"], job["reason"], job.get("difference")) == result
+        assert calls in {None, len(speaking.asked)}
+        assert speaking.nothing_left() == (job["state"] == "failed")
+
+    play(scenario)
+
+
+@pytest.mark.parametrize("asked", [0, 1, 2])
+def test_a_canceled_job_leaves_nothing_also_while_a_case_is_spoken(asked):
+    async def scenario():
+        speaking = Speaking()
+        await speaking.begin()
+        if not asked:
+            await speaking.speech.cancel(EDITOR, 1)
+        async with speaking.working():
+            if asked:
+                await speaking.until(lambda: len(speaking.asked) == asked)
+                job = await speaking.speech.cancel(EDITOR, 1)
+                assert (job.state, len(job.clips)) == ("cancelled", asked - 1)
+            assert await speaking.over() == ("cancelled", None)
+            await asyncio.sleep(10)
+        assert speaking.nothing_left() and len(speaking.asked) == asked
+
+    play(scenario)
+
+
+def test_a_restart_and_an_archived_dataset_fail_the_job():
+    async def scenario():
+        speaking = Speaking()
+        await speaking.begin()
+        async with speaking.working():
+            await speaking.until(lambda: len(speaking.asked) == 2)
+        async with speaking.working():
+            assert await speaking.over() == ("failed", "interrupted")
+        assert speaking.nothing_left()
+
+        speaking = Speaking()
+        await speaking.begin()
+        await speaking.evaluation.archive(EDITOR, "dataset", DATASET_ID, 1)
+        async with speaking.working():
+            assert await speaking.over() == ("failed", "archived")
+        assert speaking.nothing_left()
+
+    play(scenario)
+
+
+@pytest.mark.parametrize("stored", [True, False])
+@pytest.mark.parametrize("then", ["goes_on", "cancel", "restart"])
+def test_a_save_without_an_answer_gives_one_version_or_none(stored, then):
+    async def scenario():
+        speaking = Speaking()
+        await speaking.begin()
+        save, tried = speaking.evaluation.save, []
+
+        async def lost(*arguments):
+            tried.append(arguments)
+            if stored or len(tried) > 1:
+                await save(*arguments)
+            if len(tried) == 1:
+                raise EvaluationRefused("unavailable")
+
+        speaking.evaluation.save = lost
+        async with speaking.working():
+            await speaking.until(lambda: tried)
+            if then == "cancel":
+                await speaking.speech.cancel(EDITOR, 1)
+            if then != "restart":
+                await speaking.over()
+        async with speaking.working():
+            state, _ = await speaking.over()
+        ended = {"goes_on": "finished", "cancel": "cancelled", "restart": "failed"}
+        assert state == ("finished" if stored else ended[then])
+        if state == "finished":
+            assert (len(speaking.versions()), len(speaking.blobs.blobs)) == (2, 3)
+        else:
+            assert speaking.nothing_left()
+
+    play(scenario)
+
+
+def test_a_cancel_during_the_save_waits_and_changes_nothing():
+    async def scenario():
+        speaking = Speaking()
+        await speaking.begin()
+        save, saving = speaking.evaluation.save, asyncio.Event()
+
+        async def slow(*arguments):
+            saving.set()
+            await asyncio.sleep(5)
+            await save(*arguments)
+
+        speaking.evaluation.save = slow
+        async with speaking.working():
+            await saving.wait()
+            assert (await speaking.speech.cancel(EDITOR, 1)).state == "finished"
+        assert (len(speaking.versions()), len(speaking.blobs.blobs)) == (2, 3)
+
+    play(scenario)
+
+
+def test_clips_stay_until_it_is_certain_that_no_version_uses_them():
+    async def scenario():
+        speaking = Speaking()
+        await speaking.begin()
+        async with speaking.working():
+            await speaking.until(lambda: len(speaking.asked) == 2)
+            speaking.control.failing = True
+            assert not (await speaking.speech.cancel(EDITOR, 1)).settled
+            await asyncio.sleep(10)
+            assert speaking.blobs.blobs
+            speaking.control.failing = False
+            assert await speaking.over() == ("cancelled", None)
+        assert len(speaking.blobs.blobs) <= 1, "only the clean-up finds a clip nobody could check"
+
+    play(scenario)
+
+
+def test_a_start_is_refused_with_a_reason():
+    async def scenario():
+        speaking = Speaking()
+        for actor in (TESTER, NOBODY):
+            start = speaking.speech.start(actor, (DATASET_ID, 1), CHOICE, total=1)
+            await refused(start, "forbidden")
+            await refused(speaking.speech.cancel(actor, 1), "forbidden")
+
+        async def start(channels, choice=CHOICE, more=0):
+            speaking.control.documents.clear()
+            await speaking.add(channels=channels)
+            total = len(channels) + more
+            await speaking.speech.start(EDITOR, (DATASET_ID, 1), choice, total=total)
+
+        speaking.status = {}
+        await refused(start(("text",)), "unavailable", (("speech", "no_model"),))
+        speaking.status = {"audio": {"deployment": "made-up"}}
+        await refused(start(("text",), more=1), "conflict")
+        await refused(start(("audio",)), "invalid", (("cases", "no_cases"),))
+        await refused(start(("text",) * 101), "invalid", (("cases", "too_many"),))
+        secret = CHOICE.model_copy(update={"accent": "secret"})
+        await refused(start(("text",), secret), "invalid", (("accent", "secret"),))
+        await start(("text",))
+        await refused(start(("text",)), "conflict", (("job", "open"),))
+        assert speaking.job["total"] == 1 and not speaking.asked
+
+    play(scenario)
+
+
+@pytest.mark.parametrize("always", [None, BUSY])
+def test_a_waiting_run_goes_before_the_next_case(always):
+    async def scenario():
+        speaking = Speaking()
+        speaking.always = always
+        await speaking.begin()
+        async with speaking.working():
+            await speaking.until(lambda: speaking.asked)
+            await speaking.service.start(EDITOR, [(DATASET_ID, 1)])
+            asked = len(speaking.asked)
+            assert await speaking.ended(2) == ("finished", None)
+            assert len(speaking.asked) <= asked + 1, "at most the case after the run"
+            assert speaking.job["state"] == "active"
+
+    play(scenario)
+
+
+def test_no_text_or_name_is_logged_or_audited(caplog):
+    caplog.set_level("INFO")
+
+    async def scenario():
+        for answers in ([WRONG], [WRONG, WRONG], [SpeechFailed(PRIVATE)]):
+            speaking = Speaking()
+            speaking.answers = answers
+            await speaking.begin()
+            async with speaking.working():
+                await speaking.over()
+            records = [
+                record
+                for record in speaking.audit.documents.values()
+                if record["recordType"] == "evaluation-speech-audit-v1"
+            ]
+            assert [record["action"] for record in records] == ["start", "finish"]
+            written = json.dumps(records) + caplog.text
+            case = DATASET["cases"][0]
+            private = [PRIVATE, EDITOR.name, DATASET["name"], "Scottish", case["name"]]
+            for text in [*private, *case["turns"], case["expectedOutcome"]]:
+                assert text not in written
+
+    play(scenario)
+    assert '"difference": "fewer_words"' in caplog.text
+
+
+@pytest.mark.parametrize(
+    ("status", "content", "expected"),
+    [
+        (200, b"\1\0" * 5, b"\1\0" * 5),
+        (200, b"\1", ("unusable_answer", None)),
+        (
+            502,
+            b'{"error": {"code": "unusable_answer", "difference": "number"}}',
+            ("unusable_answer", "number"),
+        ),
+        (
+            502,
+            b'{"error": {"code": "unusable_answer", "difference": "made up"}}',
+            ("unusable_answer", None),
+        ),
+        (503, b'{"error": {"code": "capacity_unavailable"}}', ("capacity_unavailable", None)),
+        (404, b"[]", ("upstream_unavailable", None)),
+        (401, b'{"error": {"code": "invalid_permit"}}', ("refused", None)),
+    ],
+)
+def test_the_client_sends_a_permit_for_speech_and_reads_the_answer(status, content, expected):
+    signed = Mock(return_value="made-up-permit")
+
+    def handle(request):
+        assert request.url == "https://runtime.example/v1/evaluation/speech"
+        assert request.headers["X-Speech-Permit"] == "made-up-permit"
+        assert signed.call_args.args == (request.content,)
+        assert signed.call_args.kwargs["purpose"] == "speech"
+        assert json.loads(request.content) == {"text": "Grüße"}
+        return httpx.Response(status, content=content)
+
+    client = SpeechClient(
+        origin="runtime.example",
+        audience="made-up-audience",
+        credential=SimpleNamespace(
+            get_token=AsyncMock(return_value=SimpleNamespace(token="synthetic-workload-token"))
+        ),
+        permits=SimpleNamespace(sign=signed),
+        transport=httpx.MockTransport(handle),
+    )
+    call = client.speak({"text": "Grüße"}, conversation_id="speech-1")
+    if isinstance(expected, bytes):
+        assert asyncio.run(call) == expected
+        return
+    with pytest.raises(SpeechFailed) as failed:
+        asyncio.run(call)
+    assert (failed.value.code, failed.value.difference) == expected

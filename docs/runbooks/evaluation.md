@@ -101,7 +101,8 @@ The runtime gets nothing. Use made-up data only.
 | --- | --- | --- |
 | `evaluation-control` | Datasets, judges, simulated callers | No expiry |
 | `evaluation-records` | Runs, tries, their conversations and results | 30 days after the last change |
-| `evaluation-records` | The counter that numbers the runs | No expiry, by its own `ttl` of `-1` |
+| `evaluation-records` | Jobs for generated speech | 30 days after the last change |
+| `evaluation-records` | The counter that numbers the runs and jobs | No expiry, by its own `ttl` of `-1` |
 | `evaluation-audit` | Who changed what, without content | 30 days |
 | `evaluation` (Blob) | Audio clips | Until [no dataset uses them](#audio-clips) |
 
@@ -160,6 +161,33 @@ Each pass logs `evaluation.clip_cleanup` with `success` or `failure`. If the lis
 nothing is deleted and the next pass tries again. A clip can be saved with a case only in its first
 20 hours, so the clean-up never deletes a clip that is just being saved. Look into it when two passes
 in a row fail: unused clips then stay longer than 24 hours.
+
+### Generated speech
+
+A job for [generated speech](../architecture.md#evaluation-module) deletes its own clips when it ends without a
+version. If that fails, it tries again, and the hourly clean-up finds what is left.
+
+| Limit | Value |
+| --- | --- |
+| Cases of the dataset after the job | 200 |
+| Speech of one case | 10 minutes |
+| Tries for a case with other words | 2 |
+| Runtime unreachable | 10 minutes, then the job fails |
+| Jobs waiting or running | 6 in all, 1 for each dataset |
+| Whole job, from its first case | 18 hours |
+
+The console logs `evaluation.speech` with the end of a job, and `evaluation.speech_words` each time the model said
+other words than the text. `difference` says how: `more_words`, `fewer_words`, `number` (a number written
+differently) or `other_words`. Many entries with `number` mean that the comparison is too strict.
+
+| Reason | Meaning |
+| --- | --- |
+| `unusable_answer` | The model said other words twice, or sent no usable sound |
+| `refused` | The runtime or the save refused the content |
+| `unavailable` | The runtime was unreachable for too long |
+| `too_long`, `too_large` | A clip or the dataset would be over its limit |
+| `archived`, `conflict` | Somebody archived the dataset, or saved it at each of five tries |
+| `time_limit`, `interrupted` | The job took too long, or the console restarted |
 
 ### Remove a clip that must go
 

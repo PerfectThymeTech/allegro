@@ -8,7 +8,7 @@ import asyncio
 import hashlib
 import struct
 import tempfile
-from collections.abc import AsyncGenerator, AsyncIterable, Callable
+from collections.abc import AsyncGenerator, AsyncIterable, Callable, Iterable, Sequence
 from contextlib import suppress
 from datetime import UTC, datetime, timedelta
 from io import BufferedIOBase
@@ -162,6 +162,18 @@ class Clips:
         return (
             found is not None and found.clip == clip and self._clock() - found.stored_at < SAVE_AGE
         )
+
+    async def used(self, clips: Iterable[Clip]) -> bool:
+        """Whether a version uses any of these clips."""
+        return not {clip.id for clip in clips}.isdisjoint(await self._versions.clips())
+
+    async def discard(self, clips: Sequence[Clip]) -> None:
+        """Delete these clips now, unless a version uses one of them."""
+        if clips and not await self.used(clips):
+            for clip in clips:
+                # An earlier try may have deleted some of them.
+                if await self.find(clip.id) is not None:
+                    await self._store.delete(clip.id)
 
     async def clean(self) -> None:
         """Delete the old clips that no version uses; if that isn't certain, delete nothing."""
