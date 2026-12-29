@@ -1,7 +1,7 @@
 ---
 feature: 542-answer-ends-wait
 issue: 542
-awaiting: agent
+awaiting: human
 clarify: in-progress
 clarify_rounds: 0
 plan: pending
@@ -43,3 +43,4 @@ as a person's answer or approval.
 ## History
 
 - 2026-12-29 — probe on 714a091f with the test doubles: the answer waits for a fresh remark, not for a progress report, and not for any remark after a completed report
+- 2026-12-29 — clarify round 1: 3 questions posted
