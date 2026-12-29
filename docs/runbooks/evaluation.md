@@ -104,8 +104,16 @@ The runtime gets nothing. Use made-up data only.
 3. Set the limit, make another run, and only then switch the gate on.
 
 **Not applicable** with "This call is older than this check, so its times weren't kept." means that the
-call was made before the console measured the times. Such calls don't count. Before you go back to an older image, archive judges of this
-type: it can't read them, nor the calls and results stored with them.
+call was made before the console measured the times. Such calls don't count.
+
+**Going back to an older image:** it can't read any voice call that a newer image stored, also when no
+Turn-taking judge was used, because every new call keeps its times.
+
+1. Let running calls end, or cancel them.
+2. Archive all **Turn-taking** judges before you change the image. Then the Judges page and the start of
+   runs work again. This doesn't make the calls readable.
+3. To read the calls, and runs that used such a judge, deploy the newer image again. Until they expire,
+   nothing is lost.
 
 ## What expires
 

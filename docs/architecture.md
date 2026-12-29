@@ -166,7 +166,9 @@ flowchart LR
   runtime and without a model. It reads the optional `stretches` of a stored part: when each side was
   heard, and how many words came before. They hold no words and no sound. A call without them is **Not
   applicable**. The slowest answer is worked out from the same times when a page shows the result.
-  An older image can't read a judge of this type, a part with `stretches` or such a result.
+  Every new voice call keeps `stretches`, also without such a judge, so an older image can't read any of
+  these calls. It can't read a judge of this type or its results either. See
+  [Choose limits for Turn-taking](runbooks/evaluation.md#choose-limits-for-turn-taking).
 - **Judge this turn** in Test Lab uses the same service, permit and limits as **Try it**. It asks at
   most ten judges, in the order of the Judges page: those that can block a release, fit the channel
   and need no expected outcome of a case. They get the conversation up to the turn and the timing
