@@ -941,6 +941,11 @@ expire with the session. Do not use customer data in tests.
 | Retained copies | Deny access 30 days from UTC start, not last play. Delete the entire object including metadata and peaks by creation-age lifecycle plus hourly expiry sweep; verify absence by day 31. Allow earlier finalized owner or drained-run erasure. No versioning, soft delete, snapshots, independent exports or backup restores. No dataset copy here; #158 must check both permissions and disclose destination rules without extending source lifetime. |
 | Missing evidence or content in logs | Reserve a management `call-audit` record before disclosure or mutation; fail closed on outage. Record actor key, target ID, action, UTC time, outcome and run count, including denials. Completed audit TTL is one day; unfinished run progress lasts at most 31 days from the first request. Restrict audit and StorageDelete diagnostics to authorized operators. Never log media, peaks, credentials or conversation content. |
 
+Test Lab remembers a tester's last ten recordings in the browser's `localStorage`: only the ID and
+the start time, under a key with the tester's pseudonymous reference, and for at most 30 days. This
+grants nothing, because the server checks the owner on every request. Somebody else who uses the same
+browser profile can read the IDs and times, but not play the recordings.
+
 The [recording flow](architecture.md#test-voice-recording) is not authorization to deploy.
 Non-production test recording, including `int`, needs no separate jurisdictional review.
 **Before any production recording**, review recording, consent and disclosure requirements

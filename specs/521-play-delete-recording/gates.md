@@ -15,7 +15,7 @@ implement: in-progress
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
-updated: 2026-12-28
+updated: 2026-12-29
 ---
 
 # Gate ledger: 521-play-delete-recording
@@ -67,3 +67,6 @@ as a person's answer or approval.
 - 2026-12-28 — approval question Q11 posted for the design at e96bbf4
 - 2026-12-28 — Q11: A, spec, plan and tasks at e96bbf4 approved with the agent decisions Q4 to Q10 in https://github.com/PerfectThymeTech/allegro/pull/523#issuecomment-8168013601: decided by Copilot under the standing instruction https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685, posted from the account of marvinbuss as principle XI allows since version 8.1.0, not a personal decision of his. Merging is not covered
 - 2026-12-28 — scope compared before T001: issue 521, the approved design at e96bbf4 and the diff agree; the design is unchanged since the approval; main has nothing new
+- 2026-12-29 — T001 first failure: the page still said This session is recorded instead of Recording is on; no recording part existed yet
+- 2026-12-29 — T001 done: test_lab_recordings passes in both themes, 148 tests in the three named browser files pass, test_test_page.py unedited, ci.py check passes
+- 2026-12-29 — scope before T002 unchanged: issue 521, the approved design and the diff still cover playing, deleting, texts and the narrower right; no new impact

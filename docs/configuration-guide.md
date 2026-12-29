@@ -1325,12 +1325,19 @@ In **Speech**, when available, the line above Start and mute says:
 > It is deleted 30 days after recording.
 
 **Record this session** starts off. Choose before Start asks for the microphone. The switch
-locks during startup and the call. “This session is recorded.” means the backend accepted
-the request at start, not that storage succeeded. Otherwise the line says “This session is
-not recorded.” Permission failure, stopping, disconnecting or changing modes clears the
+locks during startup and the call. “Recording is on” in Test Lab, or “This session is
+recorded.” on the earlier Test page, means the backend accepted the request at start, not
+that storage succeeded. Otherwise the line says “This session is not recorded.” Permission failure, stopping, disconnecting or changing modes clears the
 choice. Reloads and other tabs never inherit it. If availability cannot be verified, the
 control stays hidden and you can still make an unrecorded call. The Test Lab page
 offers the same choice and activates nothing. Browser tests simulate it.
+
+After the call, open the **Session** tab in Test Lab to listen to the recording. The tab
+shows a player, the length and the day of deletion, usually within seconds. If there is
+nothing after a minute, it says that the recording couldn't be found and may still show up
+after a reload. It also says if a recording is incomplete or couldn't be stored. Under
+**Earlier recordings** are your last ten from this browser, also if recording has been
+switched off since. Another browser or another tester doesn't see them.
 
 The central voice backend, not the browser, enforces availability for **all** authorized test
 clients. Terraform's `app_environment.recordings` binds `account_name` and `enabled` (default

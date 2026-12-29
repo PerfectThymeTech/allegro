@@ -11,7 +11,7 @@ fail, and is pushed as one commit. Record observed results in the ledger, not he
 
 **Independent test**: Record a session, end it, play it, reload and play it again.
 
-- [ ] T001 [US1] [US3] Play recordings in Test Lab with the new `code/management/management_app/components/lab_recordings.py` (steps 2 to 5 and 7 of the plan; FR-001 to FR-004, FR-006 to FR-011, FR-013 to FR-016)
+- [X] T001 [US1] [US3] Play recordings in Test Lab with the new `code/management/management_app/components/lab_recordings.py` (steps 2 to 5 and 7 of the plan; FR-001 to FR-004, FR-006 to FR-011, FR-013 to FR-016)
   The browser remembers `Remembered recording.id` and `Remembered recording.at`, both defined in `data-model.md`, and nothing else.
   Test first: `test_lab_recordings` in the new `code/management/tests/browser/test_lab_recordings.py` covers every row of the quickstart's table except deleting, plus both themes at 320 px, the keyboard and accessibility; expected failure: there is no "Recording" part. It also checks what the browser remembers.
   Also change, below `code/management/management_app/`: `components/live_audio_js.py` (only the method for the text), `components/lab_audio_js.py` and `pages/test_lab.py`. Existing tests that quote Test Lab's old sentence get the new one; `test_test_page.py` stays unedited. Update the Test Lab parts of `docs/management-frontend.md` and `docs/configuration-guide.md`, and the browser's memory in `docs/security.md`.

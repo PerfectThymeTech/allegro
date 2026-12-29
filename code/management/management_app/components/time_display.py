@@ -9,7 +9,7 @@ from management_app.components.preferences import PREFERENCE_CODE
 
 TimeMode = Literal["minute", "second", "datetime", "date", "recent", "zone", "stamp"]
 
-_TIME_CODE = r"""
+TIME_CODE = r"""
 let callerFormat;
 let callerFormatZone;
 function callerTimeFormatter(choice) {
@@ -91,7 +91,7 @@ class _Shared(rx.Component):
         }
 
     def add_custom_code(self) -> list[str]:
-        return [PREFERENCE_CODE, _TIME_CODE]
+        return [PREFERENCE_CODE, TIME_CODE]
 
 
 class _Time(_Shared):
