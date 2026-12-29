@@ -57,3 +57,17 @@ there after T002.
 | SC-001, SC-005 | T002, T003 |
 | SC-002, SC-003 | T001, T002, T003 |
 | SC-004 | T004 |
+
+## Phase 4: Convergence
+
+- [ ] T005 Take the start and the end of a call from the call itself, so that the dialog of a recorded call opens and plays also when nobody spoke, in `code/management/management_app/services/run_reading.py` and `state/run_view.py`, per FR-004 (partial)
+  - Test first in `code/management/tests/unit/test_quality_state.py`: a call without a message still gives its player a start, and the time that is left counts from the end of the call. Evidence goes to the ledger's history.
+  - Check: `uv run --locked pytest tests/unit/test_quality_state.py tests/integration/test_voice_calls.py tests/integration/test_judging.py tests/browser/test_quality.py` passes in `code/management`.
+- [ ] T006 Correct `test_the_calls_of_a_run_on_a_draft_are_recorded_and_stay_closed_to_others` in `code/management/tests/integration/test_quality_runs.py`: since T004 the starter gets the ID of the run for deleting, and everybody else still gets none, per test:quality-run (contradicts)
+  - Check: `uv run --locked pytest tests/integration/test_quality_runs.py` passes in `code/management`, and the test still fails when somebody else gets the ID. Evidence goes to the ledger's history.
+- [ ] T007 Keep the empty live region of a recording in the accessibility tree, without a gap on the page, so that a screen reader says the sentence when it appears, in `code/management/management_app/components/lab_recordings.py`, per SC-005 (partial)
+  - Test first in `code/management/tests/browser/test_callers.py`: the empty region is rendered before its sentence appears. Evidence goes to the ledger's history.
+  - Check: `uv run --locked pytest tests/browser/test_callers.py tests/browser/test_quality.py` passes in `code/management`.
+- [ ] T008 Record and play one call of a simulated caller through the real runtime and the real console in `code/e2e/tests/test_live_journey.py`, per US1/AC2 (partial)
+  - With the choice, one recording with both voices is stored, the call has its ID and the starter plays it. Without the choice nothing is stored.
+  - Check: `uv run --project code/tools --locked python code/tools/scripts/ci.py e2e` passes. Evidence goes to the ledger's history.

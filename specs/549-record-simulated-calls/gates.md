@@ -11,10 +11,10 @@ analyze_passes: 3
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: done
+implement: in-progress
 converge: in-progress
-converge_passes: 0
-converge_gap_passes: 0
+converge_passes: 1
+converge_gap_passes: 1
 updated: 2026-12-29
 ---
 
@@ -79,3 +79,6 @@ as a person's answer or approval.
 - 2026-12-29 — paused in converge after pass 0: session time budget. No comparison was made. A full pass needs the finished CI of the pushed head and more than the four minutes that were left before the reserve.
 - 2026-12-29 — CI of the T003 commit failed in one management test of the relay in test_browser_tests.py. T001 made the owner required in the claim of simulated calls, as the approved contract says, and this older test still built a claim without it. The test has the owner now, failed before and passes after. No other test builds such a claim. The other application jobs of that CI run were cancelled, so the next pass needs a finished CI run of the new head.
 - 2026-12-29 — paused in converge after pass 0: session time budget. No comparison was made yet.
+- 2026-12-29 — resumed: first converge pass
+- 2026-12-29 — scope compared before pass 1 with the approved design, issue 549 and the full diff: scope, impacts and obligations are unchanged since the approval, only ledger, ticks and one line of the answered questions differ
+- 2026-12-29 — converge pass 1, full, initial comparison at b4ee6af, all 68 sources checked, 4 gaps, next repair: T005 for FR-004 high, T006 for the test of runs on Quality high, T007 for SC-005 medium, T008 for US1/AC2 medium. Harness checks passed. Project checks failed in https://github.com/PerfectThymeTech/allegro/actions/runs/52519659923/job/162485794411 in one test that still expected the state before T004, which is T006. The appended tasks stay in the approved scope
