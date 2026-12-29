@@ -11,7 +11,7 @@ analyze_passes: 2
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: pending
+implement: in-progress
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -59,3 +59,5 @@ as a person's answer or approval.
 - 2026-12-29 — analyze passed after 2 pass(es); waiting for approval (Q7)
 - 2026-12-29 — approved for implementation by marvinbuss (Q7: A, design 8d37645, with Q4 to Q6 and the visual decision): https://github.com/PerfectThymeTech/allegro/pull/529#issuecomment-8170023938 — decided by Copilot under the maintainer's standing instruction and posted from the account of marvinbuss, see principle XI; it doesn't cover merging
 - 2026-12-29 — scope compared before T001: issue 527, design 8d37645 and the diff, which holds only the feature artifacts; the approval keeps the scope and adds working directions only; unchanged
+- 2026-12-29 — scope compared before T001: issue 527, the answers to Q1 to Q7, the approved spec, plan and tasks and the diff with test files only; unchanged
+- 2026-12-29 — reproduction {"requirement":"specs/156-try-text-caller/spec.md#FR-013","test":"code/management/tests/browser/test_callers.py::test_a_new_caller_can_be_tried_without_a_reload","revision":"snapshot:22896feb5346015cb581571556af44206218ab1b8146f5290059c87673da5a0f","expected":"A new simulated caller says that it has had no conversation yet and can be tried right after it is saved; the number of callers, transcripts, quality numbers, failed conversations, the Quality step of a draft and the agents of draft conversations say what is true.","actual":"After New caller the panel Last conversation stays on Loading and never says that the caller has had no conversation yet.","result":"fail"}

@@ -875,6 +875,16 @@ async def fixture_runs(step: str):
     return {"step": step}
 
 
+class MadeUpCallerRuns(MadeUpRuns):
+    """Runs of the Simulated callers page, which counts the text callers that are stored."""
+
+    async def overview(self, actor, _known=None):
+        seen = await super().overview(actor)
+        stored = await api.state.evaluation.items(SOMEONE, "caller")
+        number = sum(item.summary["channel"] == "text" for item in stored)
+        return replace(seen, callers=seen.callers * number)
+
+
 class MadeUpQuality(MadeUpRuns):
     """Runs on an editor's draft; a tester sees the same result as one of the live version."""
 
@@ -1035,7 +1045,7 @@ async def fixture_callers(mode: str):
             await service.save(SOMEONE, "caller", CALLER_ID, CALLER, 0)
             await service.save(SOMEONE, "caller", f"caller-{2:032x}", hotel, 0)
             api.state.caller_tries = MadeUpTries()
-        api.state.caller_runs = MadeUpRuns()
+        api.state.caller_runs = MadeUpCallerRuns()
     elif mode == "change":
         latest = await api.state.evaluation.read(SOMEONE, "caller", CALLER_ID)
         content = latest.content | {"summary": "Changed by someone else"}

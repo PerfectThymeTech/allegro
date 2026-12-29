@@ -14,7 +14,7 @@ and transcripts are formatted.
 **Independent test**: Add a caller with another one selected, save it and try it without a
 reload.
 
-- [ ] T001 [US1] Reproduce `FR-013` with `code/management/tests/browser/test_callers.py::test_a_new_caller_can_be_tried_without_a_reload`; expected failure: "Last conversation" stays on "Loading…" after **New caller**; fix task T002
+- [X] T001 [US1] Reproduce `FR-013` with `code/management/tests/browser/test_callers.py::test_a_new_caller_can_be_tried_without_a_reload`; expected failure: "Last conversation" stays on "Loading…" after **New caller**; fix task T002
   This is FR-013 of spec 156, and FR-001 to FR-003 here. The test selects a stored caller, chooses **New caller** and expects "This caller has had no conversation yet". Then it saves a text caller, expects one more text caller in the card **Run**, tries one call, and selects another stored caller, whose panel must not stay on "Loading…". Let `MadeUpRuns.overview` in `editor_app.py` count the stored text callers, because its fixed number hides the second fault.
   Check: `uv run --project code/management --locked python -m pytest -q code/management/tests/browser/test_callers.py -k new_caller_can_be_tried` fails for this reason.
 - [ ] T002 [US1] Fix `FR-013` in `code/management/management_app/components/caller_try.py` and implement steps 1 to 4 of the plan (FR-001 to FR-004); rerun `code/management/tests/browser/test_callers.py::test_a_new_caller_can_be_tried_without_a_reload`
