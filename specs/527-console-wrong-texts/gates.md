@@ -11,7 +11,7 @@ analyze_passes: 2
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: in-progress
+implement: done
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -68,3 +68,6 @@ as a person's answer or approval.
 - 2026-12-29 — T002 done: unit tests of callers, formatted text and Test Lab, browser tests of callers and formatting, and ci.py check pass. The dialog of a run has formatted answers too; Test Lab needed only the call of the moved script
 - 2026-12-29 — scope compared before T003: issue 527, the answers in comments 8169521958 and 8170023938, the approved spec, plan and tasks and the diff since main; unchanged
 - 2026-12-29 — T003 verified: unit tests and quality gate tests 3732 passed; browser tests of Quality, Releases, draft review and Conversations passed; ci.py check passed. One new browser test for advisory judges. components/run_view.py needed no edit because its label already shows the mark and names it on the button. test_release_card.py got one line for the step Quality. Draft conversations checked once in a browser with temporary made-up records: live names, and Agent of a draft for an agent that is not live
+- 2026-12-29 — regression {"requirement":"specs/156-try-text-caller/spec.md#FR-013","test":"code/management/tests/browser/test_callers.py::test_a_new_caller_can_be_tried_without_a_reload","revision":"snapshot:197eb6e70ec811b47780b5b0a7da15946679f8e48ef3c184136b4286ae2b886e","expected":"A new simulated caller says that it has had no conversation yet and can be tried right after it is saved; the number of callers, transcripts, quality numbers, failed conversations, the Quality step of a draft and the agents of draft conversations say what is true.","actual":"A new simulated caller says that it has had no conversation yet and can be tried right after it is saved; the number of callers, transcripts, quality numbers, failed conversations, the Quality step of a draft and the agents of draft conversations say what is true.","result":"pass"}
+- 2026-12-29 — scope compared on the final diff before closing implementation: issue 527, the answers Q1 to Q3 and Q7, the spec and plan approved at 8d37645 and the full diff against main at 8b22ecb match. No new obligation and no gate reopens. The merge of main brought only backend and other feature files
+- 2026-12-29 — implementation complete
