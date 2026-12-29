@@ -106,7 +106,7 @@ def asked(endpoint, browser, provider, delegation_id):
 def test_remarks_fill_the_wait_and_stop_at_the_answer(endpoint):
     from caller_runtime.services.wait_feedback import REMARK_CUES
 
-    endpoint.controls.update(clarity=True, stream_block=True)
+    endpoint.controls["stream_block"] = True
     with endpoint.connect() as socket:
         browser, provider = start(endpoint, socket)
         asked(endpoint, browser, provider, "delegation-wait")
@@ -144,7 +144,7 @@ def test_an_answer_right_after_a_remark_waits_until_the_remark_is_spoken(endpoin
     from caller_runtime.services import wait_feedback
 
     monkeypatch.setattr(wait_feedback, "REMARK_EVERY_SECONDS", 30.0)
-    endpoint.controls.update(clarity=True, stream_block=True)
+    endpoint.controls["stream_block"] = True
     with endpoint.connect() as socket:
         browser, provider = start(endpoint, socket)
         asked(endpoint, browser, provider, "delegation-race")
@@ -194,7 +194,7 @@ def test_a_server_side_end_cancels_the_remarks(endpoint, admission_case):
     from caller_runtime.services.session_end import FALLBACK_CANCELLED_GOODBYE
 
     clock = admission_case[3]
-    endpoint.controls.update(goodbye=GOODBYE, clarity=True, stream_block=True)
+    endpoint.controls.update(goodbye=GOODBYE, stream_block=True)
     signed_in_until = clock.utc_now() + timedelta(seconds=40)
     with endpoint.connect() as socket:
         browser, provider = start(

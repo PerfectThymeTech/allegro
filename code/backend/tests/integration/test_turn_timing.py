@@ -298,7 +298,7 @@ def played(browser):
 
 def voice_test(endpoint, scenario, *, asked=True):
     """Run one voice test; return what the client received and the logged turns."""
-    endpoint.controls.update(clarity=True, stream_block=True)
+    endpoint.controls["stream_block"] = True
     settings = {"settings": {"turnTiming": True}} if asked else {}
     with endpoint.connect() as socket:
         browser, provider = start(endpoint, socket, **settings)
@@ -577,7 +577,7 @@ def test_without_recording_the_last_voice_turn_ends_when_the_session_closes(
         dispose(wire)
 
     monkeypatch.setattr(VoiceWire, "dispose", cleanup)
-    endpoint.controls.update(clarity=True, stream_block=True)
+    endpoint.controls["stream_block"] = True
     with endpoint.connect() as socket:
         browser, provider = start(endpoint, socket)
         endpoint.controls["prepare"] = False
@@ -750,8 +750,8 @@ def test_voice_turns_show_handovers_and_the_configured_time_limit(voice_endpoint
         {"from": "routing", "to": "b-entry", "result": "refused_graph"},
         {"from": "routing", "to": "b-entry", "result": "applied"},
     ]
-    # As in a text turn, and the check that the caller's words are clear.
-    assert delegated["limits"]["usedMs"] > 0 and delegated["limits"]["usedSteps"] == 5
+    # As in a text turn: three model steps and the applied handover.
+    assert delegated["limits"]["usedMs"] > 0 and delegated["limits"]["usedSteps"] == 4
     assert undelegated["handovers"] == [] and undelegated["delegated"] is False
     used = {"usedMs": 0, "usedSteps": 0}
     assert undelegated["limits"] == used | {"allowedMs": 45_000, "allowedSteps": 8}

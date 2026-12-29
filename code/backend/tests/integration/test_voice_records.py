@@ -124,7 +124,6 @@ def test_refusal_then_ready_and_stop(endpoint):
 @pytest.mark.parametrize("endpoint", [RecordStore()], indirect=True)
 @pytest.mark.parametrize("source", ["greeting", "reply"])
 def test_verified_speech_interrupts_unplayed_audio(endpoint, source):
-    endpoint.controls["clarity"] = True
     if source == "greeting":
         endpoint.controls["greeting"] = "Welcome! How can I help?"
     with endpoint.connect() as socket:
@@ -187,7 +186,6 @@ def test_interrupt_each_delegated_reply_despite_pending_playback(
     endpoint, admission_case, ack_first
 ):
     clock = admission_case[3]
-    endpoint.controls["clarity"] = True
     with endpoint.connect() as socket:
         browser, provider = start(endpoint, socket)
         key = browser.ready["sessionId"]
@@ -395,7 +393,6 @@ def test_browser_disconnect_or_handler_cancellation_finalizes_once(endpoint):
 @pytest.mark.parametrize("endpoint", [RecordStore()], indirect=True)
 @pytest.mark.parametrize("ending", ["stop", "lost_client", "failure"])
 def test_the_last_answered_turn_counts_however_the_call_ends(endpoint, clock, ending):
-    endpoint.controls["clarity"] = True
     with endpoint.connect() as socket:
         browser, provider = start(endpoint, socket)
         key = browser.ready["sessionId"]
@@ -415,7 +412,6 @@ def test_the_last_answered_turn_counts_however_the_call_ends(endpoint, clock, en
 
 @pytest.mark.parametrize("endpoint", [RecordStore()], indirect=True)
 def test_a_known_voice_wait_is_read_back(endpoint, clock):
-    endpoint.controls["clarity"] = True
     with endpoint.connect() as socket:
         browser, provider = start(endpoint, socket)
         settle(endpoint)
