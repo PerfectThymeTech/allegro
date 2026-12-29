@@ -166,6 +166,18 @@ def test_only_the_same_first_words_start_a_sentence_again(parts, again):
     assert taken(allowed, messages).outcome == "pass"
 
 
+def test_the_answer_to_a_later_turn_starts_nothing_again():
+    messages = call(
+        GREETING,
+        ASKS,
+        (1, "agent", "Your order will arrive", (5, 8.2)),
+        (2, "caller", "Wait.", (8, 9)),
+        (3, "caller", "Please go on.", (10, 11)),
+        (3, "agent", "Your order will arrive on Friday.", (12, 14)),
+    )
+    assert taken(parse("judge", TURN_TAKING_JUDGE), messages).outcome == "pass"
+
+
 @pytest.mark.parametrize(("words", "outcome"), [(5, "fail"), (4, "pass")])
 def test_a_sentence_can_start_again_within_the_same_part(words, outcome):
     """The caller speaks into the first stretch, and the part has the words of both."""

@@ -266,6 +266,13 @@ def test_turn_taking_blocks_a_run_only_with_its_gate(name, slow, verdict, percen
     assert (found.verdict, row.counted, row.percentage) == (verdict, 20, percentage)
 
 
+def test_a_call_without_times_doesnt_count_for_the_pass_rate_of_its_run():
+    talks = [{"timed gate": outcome} for outcome in ("pass", "fail", "not_applicable")]
+    for some in (talks, talks[:2]):
+        found = summary(["timed gate"], some, channel="voice")
+        assert (found.verdict, found.share) == ("failed", (1, 2))
+
+
 @pytest.mark.parametrize(
     ("judges", "unjudged"),
     [

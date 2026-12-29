@@ -126,6 +126,9 @@ def _broken(
                 sentence = "The agent stopped {} after the caller interrupted"
                 yield from over(said.turn, said.start, late, judge.stop_ms, sentence)
                 after = following.get(answer)
+                # What answers a later turn of the caller starts nothing again.
+                if after and after.turn > said.turn:
+                    after = None
                 if judge.restart_fails and after and _starts_again(answer, after):
                     yield (
                         said.turn,
