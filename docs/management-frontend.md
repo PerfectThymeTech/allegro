@@ -628,9 +628,11 @@ module](architecture.md#evaluation-module) runs, scores and decides.
   nothing to run or more than 200 conversations it can't start. If the target or count changes after
   the dialog opens, nothing starts until the editor confirms the refreshed details.
 - With voice callers the dialog also says how many calls there are and how many minutes they take at
-  most. With more than 20 it says how many callers to switch off. It names the callers that get no
-  verdict, because their judges need the tool calls of a conversation, which a call doesn't store. Old
-  callers with both channels are left out.
+  most. With more than 20 it says how many callers to switch off. It names every voice caller
+  without a judge that can both block a release and score a call: such calls get no verdict, so the run
+  can pass even if they fail. Judges that are only for text can't score a call, and neither can judges
+  that need the tool calls of a conversation, because a call doesn't store them. Old callers with both
+  channels are left out.
 - **Cancel run** ends a call at once and written conversations after their current turn.
 - A run on a draft uses a frozen copy. Later changes don't affect the run but make its result **out of
   date**, until the draft has the same content again. A new or discarded draft starts as **Not run**, and

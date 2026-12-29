@@ -521,31 +521,41 @@ def test_the_numbers_before_the_start_match_the_calls_of_the_run(lab):
         traces = await board.add_judge(
             2, TOOL_USE_JUDGE | {"appliesTo": "both", "channels": "both"}
         )
+        writes = await board.add_judge(3, JUDGE | {"gate": True, "channels": "text"})
         await board.add_caller(judges=[reads])
-        for digit, name, judges in ((6, "Anna", [traces]), (7, "Ben", [traces, reads])):
+        voices = {
+            "Anna": [traces],
+            "Ben": [traces, reads],
+            "Carl": [writes],
+            "Dora": [await board.add_judge(4, JUDGE | {"gate": True}, archived=True)],
+        }
+        for digit, (name, judges) in enumerate(voices.items(), 6):
             await board.add_caller(
                 digit=digit, name=name, judges=judges, channel="voice", minutes=digit
             )
-        await board.add_caller(digit=8, channel="both")
+        await board.add_caller(digit=20, channel="both")
         parts = (await board.mine.overview(EDITOR)).parts
-        assert [caller.entry.name for caller in parts.voices] == ["Anna", "Ben"]
-        assert (parts.call_minutes, parts.callers_left_out, parts.unjudged) == (13, 1, ["Anna"])
+        assert [caller.entry.name for caller in parts.voices] == [*voices]
+        assert (parts.call_minutes, parts.callers_left_out) == (30, 1)
+        assert parts.unjudged == ["Anna", "Carl", "Dora"]
         # The case and the text caller share three places, the calls go one by one.
         texts = await board.service.estimate(EDITOR, [(DATASET_ID, 1)], conversations=1)
-        assert parts.estimate.seconds == texts.seconds + 13 * 60
+        assert parts.estimate.seconds == texts.seconds + 30 * 60
 
         async with board.working(), board.scoring():
             run = await board.started()
-            assert len(run.items) == parts.estimate.conversations == 4
+            assert len(run.items) == parts.estimate.conversations == 6
             await board.judged()
         channels = [item.get("channel") for item in board.run()["items"]]
-        assert channels == [None, None, "voice", "voice"]
+        assert channels == [None] * 2 + ["voice"] * 4
         summary = (await board.mine.overview(EDITOR)).latest.summary
         assert [talk.standing for talk in summary.conversations] == [
             "passed",
             "passed",
             "no_verdict",
             "passed",
+            "no_verdict",
+            "no_verdict",
         ]
 
     play(scenario)

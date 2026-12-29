@@ -256,7 +256,10 @@ def callers(count, *, unjudged=False):
     return [PlannedCaller(entry, 360, unjudged) for entry in entries]
 
 
-NO_VERDICT = "their judges need the tool calls, which a call doesn't store."
+NO_VERDICT = (
+    "the run can pass even if the call fails, because no judge that can block a release scores it. "
+    "Judges that are only for text or need the tool calls can't score a call."
+)
 
 
 @pytest.mark.parametrize(

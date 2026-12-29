@@ -124,7 +124,7 @@ class PlannedCaller:
 
     entry: RunCaller
     seconds: int
-    # A call can't get a verdict, because a judge needs its trace and no other one can block.
+    # A call can't get a verdict, because no judge that can block a release can score it.
     unjudged: bool = False
 
 

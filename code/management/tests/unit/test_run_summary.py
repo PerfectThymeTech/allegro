@@ -243,11 +243,12 @@ def test_a_call_that_misses_a_threshold_fails_the_run_and_a_judge_without_its_tr
         (["tools", "grounded", "text"], True),
         (["tools", "advice"], True),
         (["tools", "gate"], False),
-        (["advice"], False),
-        ([], False),
+        (["advice"], True),
+        (["text"], True),
+        ([], True),
     ],
 )
-def test_a_call_has_no_verdict_if_its_only_blocking_judges_need_the_trace(judges, unjudged):
+def test_a_call_has_no_verdict_without_a_blocking_judge_that_can_score_it(judges, unjudged):
     summaries = [stored(VERSIONS[IDS[name], 1]) for name in judges]
     assert unjudged_call(summaries) is unjudged
 

@@ -57,7 +57,7 @@ def test_an_editor_runs_everything_with_the_keyboard_and_a_tester_reads_the_resu
         expect(dialog).to_contain_text("3 conversations, up to about 13 min")
         expect(dialog).to_contain_text("2 calls, at most 12 min.")
         expect(dialog).to_contain_text("1 caller with both channels")
-        expect(dialog).to_contain_text("No verdict for Worried Anna:")
+        expect(dialog).to_contain_text("No verdict for Worried Anna: the run can pass")
         check_accessible(page)
         reach(page, dialog.get_by_role("button", name="Start run")).press("Enter")
         expect(result).to_contain_text("0 of 3 done")

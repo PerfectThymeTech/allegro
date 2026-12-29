@@ -80,10 +80,11 @@ def misfit(
 
 
 def unjudged_call(summaries: Iterable[Mapping[str, Any]]) -> bool:
-    """Whether a call gets no verdict from these judges because one of them needs its trace."""
+    """Whether none of these judges can both block a release and score a call."""
     judges = [judge_summary(summary) for summary in summaries]
-    found = [(judge.gate, misfit(judge, caller=True, spoken=True)) for judge in judges]
-    return "no_trace" in [cause for _, cause in found] and (True, None) not in found
+    return not any(
+        judge.gate and misfit(judge, caller=True, spoken=True) is None for judge in judges
+    )
 
 
 class Result(Finding):

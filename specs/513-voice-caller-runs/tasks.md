@@ -52,3 +52,17 @@ there after T003.
 | FR-012 | T001, T002 |
 | FR-013, FR-014 | T001 |
 | FR-016, FR-017 | T003 |
+
+## Phase 4: Gaps of the independent code review
+
+The maintainer named these four gaps after the independent review of the code and put them inside the
+approved scope, without a new approval
+([comment 8170420556](https://github.com/PerfectThymeTech/allegro/pull/517#issuecomment-8170420556)).
+
+- [X] T004 [US1] Name every voice caller in the question before the start that has no judge which can block a release and score a call, also one without judges or with judges only for text: `unjudged_call` in `code/management/management_app/models/judging.py`, its sentence in `state/quality.py`, and `docs/management-frontend.md`. The verdict of a run stays as it is. (FR-002)
+  - Tests first: extend the table in `code/management/tests/unit/test_run_summary.py`, the texts in `tests/unit/test_quality_state.py`, and the callers whose calls end without a verdict in `tests/integration/test_quality_runs.py`.
+  - Check: `uv run --locked pytest tests/unit/test_run_summary.py tests/unit/test_quality_state.py tests/integration/test_quality_runs.py tests/browser/test_quality.py` passes in `code/management`.
+- [ ] T005 [US1] Prove in `code/management/tests/integration/test_quality_runs.py` that the call of a run on a draft uses the draft: both permits carry the ID and the fingerprint of the frozen copy, also after the draft has changed. Correct the ledger, which says that a test proved this already. (FR-001)
+  - Check: `uv run --locked pytest tests/integration/test_quality_runs.py` passes in `code/management`.
+- [ ] T006 [US1] Say in `docs/management-frontend.md` that a result gets out of date only when the content of the draft changes, and when to run everything again. Say under *Roll back* in `docs/runbooks/image-publishing.md` that a run with calls has to end or be cancelled before an image without this change is deployed. (FR-012)
+  - Check: `uv run --project code/tools --locked python code/tools/scripts/ci.py check` passes in the repository root.

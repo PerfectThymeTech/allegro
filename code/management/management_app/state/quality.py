@@ -81,11 +81,14 @@ def unread_sentence(names: list[str]) -> str:
 
 
 def _unjudged_sentence(names: list[str]) -> str:
-    """Which calls get no verdict, because a judge reads what a call doesn't store."""
+    """Which calls count for nothing, because no judge can both block a release and score them."""
     if not names:
         return ""
-    whose = "its judges need" if len(names) == 1 else "their judges need"
-    return f"No verdict for {', '.join(names)}: {whose} the tool calls, which a call doesn't store."
+    return (
+        f"No verdict for {', '.join(names)}: the run can pass even if the call fails, because no "
+        "judge that can block a release scores it. Judges that are only for text or need the tool "
+        "calls can't score a call."
+    )
 
 
 def _limit(parts: Parts) -> str:
