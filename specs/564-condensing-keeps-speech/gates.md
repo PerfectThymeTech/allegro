@@ -1,13 +1,13 @@
 ---
 feature: 564-condensing-keeps-speech
 issue: 564
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 0
 plan: done
 tasks: done
-analyze: in-progress
-analyze_passes: 1
+analyze: passed
+analyze_passes: 2
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -47,3 +47,5 @@ as a person's answer or approval.
 - 2026-12-29 — plan created or updated
 - 2026-12-29 — tasks created: 2 tasks
 - 2026-12-29 — analyze pass 1: one low finding, the plan did not say that the mark for missing words and the condensing cannot overlap. Checked in the code and added to the plan by the agent, no change of scope or tasks
+- 2026-12-29 — analyze passed after 2 pass(es); waiting for approval
+- 2026-12-29 — implementation approval posted as question 1. The first task also waits until pull request 558 is in main
