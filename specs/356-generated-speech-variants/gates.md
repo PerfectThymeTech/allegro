@@ -12,9 +12,9 @@ accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
 implement: in-progress
-converge: pending
-converge_passes: 0
-converge_gap_passes: 0
+converge: in-progress
+converge_passes: 1
+converge_gap_passes: 1
 updated: 2026-12-29
 ---
 
@@ -77,3 +77,7 @@ as a person's answer or approval.
 - 2026-12-29 — T004 done: ci.py check passed on the final code (exit 0, 1583 tooling tests, 12 skipped) and all 11 browser tests of the Datasets page passed, two of them new. The unit tests for a tester, an editor and missing audio storage passed. The speech model was a stand-in in every test. Without audio storage the page now names that as the reason, not the model. Environment files compared: none names a speech model and this branch does not change them, so merging switches nothing on.
 - 2026-12-29 — merged main with 523 and 528, no conflicts; the merged code was not tested in this session, CI does that. Still open: converge pass and ci.py quick
 - 2026-12-29 — paused after T004: session time budget
+- 2026-12-29 — resumed: converge pass 1, asked for by the maintainer in comment 8172986312
+- 2026-12-29 — Scope before converge: issue 356, the approved design at 7856254 and the full diff against main at 2cbe4a93 compared. Spec, plan and task wording unchanged since the approval, all obligations stay.
+- 2026-12-29 — implementation complete
+- 2026-12-29 — converge pass 1: initial, full, at 2cbe4a93 on base c844ae84; all 67 keys compared (15 requirements, 14 acceptance scenarios, 5 success criteria, 4 tasks, 6 plan decisions, 15 constitution principles, 8 test groups). One gap, F1, partial, MEDIUM, source T004: the spec wants the matching button off, with its reason, when the dataset has no text case or no spoken case that is not a variant; the page left the button on and only the dialog gave the reason. Checks were not run for this pass, because the repair changes code. next: repair, T004 reopened

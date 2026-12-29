@@ -35,7 +35,7 @@ Results go into the ledger history (`gates.py log`), never into this file.
 
 **Goal**: Editors do all of this on the Datasets page. **Independent test**: start, reload, cancel, and open the page as a tester and without the speech model.
 
-- [X] T004 [US4] Add the two buttons, the dialog, the progress and **Cancel** to the Datasets page in `code/management/management_app/pages/datasets.py`, `components/datasets_speech.py` and `state/datasets_speech.py`, as the plan's *The page* describes (FR-001 to FR-003, FR-007, FR-011, FR-012, FR-015)
+- [ ] T004 [US4] Add the two buttons, the dialog, the progress and **Cancel** to the Datasets page in `code/management/management_app/pages/datasets.py`, `components/datasets_speech.py` and `state/datasets_speech.py`, as the plan's *The page* describes (FR-001 to FR-003, FR-007, FR-011, FR-012, FR-015)
   - Tests first in `code/management/tests/browser/test_datasets.py`: from both buttons to the new version, with the number shown before; too many variants or a case that is too long keeps **Start** off with a reason; progress after a reload, and cancel; both buttons off with a reason without the model; a tester sees the progress and can't start or cancel, also not by calling the event; keyboard and 320 pixels.
   - Documents: the page in `docs/management-frontend.md` with a link to the diagram, and in `docs/configuration-guide.md`; the first check with a real model in `docs/runbooks/platform.md`, next to switching the speech model on.
   - Attach a screenshot of the dialog and of the progress to the pull request. Merge `main`. Compare the files in `code/infra/environments/`: none names a speech model, and this branch doesn't change them. Log both with `gates.py log`.
