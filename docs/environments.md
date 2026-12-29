@@ -357,12 +357,11 @@ the deployed settings and legacy sign-in routes before resuming.
 
 ## Test recording binding
 
-`int` is bound with `enabled: false`: it has the storage, its grants and its alerts, and nothing is
-recorded. Recording follows once both images contain
-[#521](https://github.com/PerfectThymeTech/allegro/issues/521), after one successful clean-up and the
-[check of the rights](runbooks/recordings.md#before-enabling-capture); [#267](https://github.com/PerfectThymeTech/allegro/issues/267)
-tracks it. Every other environment stays unbound, without any of these. Reject invalid inputs
-before rollout and retain the working pair.
+`int` is bound with `enabled: true` since 2026-12-29, for one person and with made-up data. A session is
+recorded only if the tester chooses it. The [first recording](runbooks/recordings.md#before-enabling-capture)
+checks the rights; [#267](https://github.com/PerfectThymeTech/allegro/issues/267) tracks it. Every
+other environment stays unbound, without any of these. Reject invalid inputs before rollout and
+retain the working pair.
 
 `app_environment.recordings` is optional. Omit it for unbound environments. Binding
 `account_name` provisions dedicated private regional storage, endpoint, grants, deletion
