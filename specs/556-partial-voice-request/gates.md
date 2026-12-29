@@ -11,8 +11,8 @@ analyze_passes: 1
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: in-progress
-converge: pending
+implement: done
+converge: in-progress
 converge_passes: 0
 converge_gap_passes: 0
 updated: 2026-12-29
@@ -51,3 +51,4 @@ as a person's answer or approval.
 - 2026-12-29 — regression {"requirement":"specs/007-shared-conversation-history/contracts/voice-live.md#delegation-handling","test":"code/backend/tests/integration/test_conversation.py::test_a_cut_off_voice_request_is_partial_after_the_voice_model_spoke","revision":"snapshot:73f841250aabe33d18da8d936d92e9d1a3db6e30023918f5218e71a85f4a1170","expected":"When the caller's transcript has not caught up at the end of the transcription wait, the caller's last recorded words of that request are marked as partial, also if they were recorded before because the voice model spoke.","actual":"When the caller's transcript has not caught up at the end of the transcription wait, the caller's last recorded words of that request are marked as partial, also if they were recorded before because the voice model spoke.","result":"pass"}
 - 2026-12-29 — T002 checks on the final code: both regression cases and all edge cases pass, also in 12 parallel repeats. The named run has 984 passes, the quick check is green. Breaking the fix in three ways makes the edge cases fail
 - 2026-12-29 — scope reassessed after T002: the diff changes the two planned source files and the two planned test files, as the approved design describes. Scope unchanged
+- 2026-12-29 — implementation complete
