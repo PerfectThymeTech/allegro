@@ -86,6 +86,14 @@ def test_a_number_in_an_accent_is_no_counter_of_a_name(accents):
     assert [offered(dataset, choice).possible for choice in (made, other)] == [0, 8]
 
 
+def test_an_accent_is_no_end_of_another_label():
+    accent = "A · Coral, normal, no noise"
+    plain = SpeechChoice(kind="variants", voices=["Coral"])
+    dataset = after(spoken("One"), plain.model_copy(update={"accent": accent}))
+    assert dataset.cases[1].name == f"One · Coral, normal, no noise, {accent.replace('·', '-')}"
+    assert offered(dataset, plain).possible == 1
+
+
 @pytest.mark.parametrize(
     ("dataset", "changed", "expected"),
     [

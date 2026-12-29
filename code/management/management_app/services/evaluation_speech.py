@@ -92,7 +92,9 @@ def is_text(channel: str) -> bool:
 
 
 def _accent(choice: SpeechChoice) -> str:
-    return " ".join((choice.accent or "").split())[:ACCENT_CHARACTERS].strip()
+    """The accent in a label. Its own "·" would look like the start of another label."""
+    accent = (choice.accent or "").replace("·", "-")
+    return " ".join(accent.split())[:ACCENT_CHARACTERS].strip()
 
 
 def _combinations(choice: SpeechChoice) -> list[tuple[Voice, Speed, Noise, str]]:
