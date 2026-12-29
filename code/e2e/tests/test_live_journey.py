@@ -57,6 +57,7 @@ MANAGEMENT_ORIGIN = f"https://{MANAGEMENT_HOST}"
 RUNTIME_ORIGIN = f"https://{RUNTIME_HOST}"
 MODEL_REPLY = "Hello from the model fixture."
 GREETING = "Welcome to the e2e fixture. How can I help?"
+HEARD = {"score": 4, "reason": "The voice is clear and warm."}
 PUBLISHED_PROMPT = "Published by the journey: greet the caller briefly."
 CALLER = struct.pack("<h", 12345) * 480
 ASSISTANT = struct.pack("<h", -23456) * 480
@@ -211,6 +212,16 @@ def model_transport(
             answer = {"role": "assistant", "content": None, "refusal": None, "audio": spoken}
             completion = {
                 "id": "speech-e2e",
+                "object": "chat.completion",
+                "created": 1793318400,
+                "model": "speech-e2e",
+                "choices": [{"index": 0, "finish_reason": "stop", "message": answer}],
+            }
+            return httpx2.Response(200, json=completion)
+        if "messages" in body:
+            answer = {"role": "assistant", "content": json.dumps(HEARD), "refusal": None}
+            completion = {
+                "id": "listen-e2e",
                 "object": "chat.completion",
                 "created": 1793318400,
                 "model": "speech-e2e",
@@ -970,6 +981,41 @@ def test_a_text_case_gets_its_speech_through_both_apps(monkeypatch):
     assert blob.data.endswith(ASSISTANT)
     (request,) = world.model_requests
     assert request["model"] == "speech-e2e" and request["audio"]["voice"] == "coral"
+
+
+def test_the_sound_of_an_agent_is_judged_through_both_apps(monkeypatch):
+    double = evaluation_double()
+    monkeypatch.setenv("CALLER_AUDIO_DEPLOYMENT", "speech-e2e")
+    world = Journey(
+        monkeypatch,
+        evaluation={
+            "evaluation-control": double.ControlDouble(),
+            "evaluation-records": double.RecordsDouble(),
+            "evaluation-audit": double.AuditDouble(),
+        },
+    )
+    api = world.management.api
+    api.state.ready = True
+    rubric = double.SPEECH_JUDGE["rubric"]
+    # More than one of the pieces in which the console sends it.
+    sound = bytearray(ASSISTANT * 400)
+
+    async def scenario():
+        assert await api.state.evaluation_runs._has_speech_model()
+        return await api.state.judging._client.listen(
+            rubric, 2, sound, actor_id="evaluation-1", conversation_id="conversation-1"
+        )
+
+    with TestClient(Hosts(world.runtime, api), base_url=MANAGEMENT_ORIGIN) as client:
+        found = client.portal.call(scenario)
+
+    assert (found.outcome, found.score, found.reason) == ("score", *HEARD.values())
+    assert found.model == "speech-e2e"
+    (request,) = world.model_requests
+    system, user = request["messages"]
+    assert request["model"] == "speech-e2e" and rubric in system["content"]
+    heard = base64.b64decode(user["content"][1]["input_audio"]["data"])
+    assert heard.endswith(sound) and len(sound) > 256 * 1024
 
 
 @pytest.mark.parametrize("request_record", [False, True])

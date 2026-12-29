@@ -36,31 +36,27 @@ STATUS: Final[dict[RefusalCode, int]] = {
     "trace_shortened": 409,
     "too_long": 413,
     "unusable_answer": 502,
+    "refused": 502,
     "capacity_unavailable": 503,
     "upstream_unavailable": 503,
 }
 
 
-async def _body(request: Request) -> bytes:
+async def read_body(request: Request, limit: int, seconds: float) -> bytearray:
     body = bytearray()
     try:
-        async with asyncio.timeout(BODY_SECONDS):
+        async with asyncio.timeout(seconds):
             async for chunk in request.stream():
-                body.extend(chunk)
-                if len(body) > MAX_REQUEST_BYTES:
+                if len(body) + len(chunk) > limit:
                     raise JudgeRefused("too_long")
+                body.extend(chunk)
     except TimeoutError:
         raise JudgeRefused("invalid_request") from None
-    return bytes(body)
+    return body
 
 
-async def permitted_body(
-    request: Request,
-    workload_identity: WorkloadIdentity,
-    verifier: JudgePermitVerifier,
-    header: str,
-) -> tuple[JudgePermit, bytes]:
-    """The protection of every path: sign-in, a permit for exactly this body, the limits."""
+async def signed_in(request: Request, workload_identity: WorkloadIdentity, header: str) -> str:
+    """The permit in this header, still unchecked, of the console's identity over HTTPS."""
     if request.url.scheme != "https":
         raise JudgeRefused("unauthorized")
     try:
@@ -72,7 +68,18 @@ async def permitted_body(
     raw = request.headers.get(header)
     if raw is None:
         raise JudgeRefused("invalid_permit")
-    body = await _body(request)
+    return raw
+
+
+async def permitted_body(
+    request: Request,
+    workload_identity: WorkloadIdentity,
+    verifier: JudgePermitVerifier,
+    header: str,
+) -> tuple[JudgePermit, bytes]:
+    """The protection of a small request: sign-in, a permit for exactly this body, the limits."""
+    raw = await signed_in(request, workload_identity, header)
+    body = bytes(await read_body(request, MAX_REQUEST_BYTES, BODY_SECONDS))
     try:
         permit = verifier.verify(raw, body)
     except PermissionError:

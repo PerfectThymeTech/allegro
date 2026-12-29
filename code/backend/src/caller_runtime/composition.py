@@ -40,6 +40,7 @@ from caller_runtime.adapters.text_history_repository import HistoryScripts, Text
 from caller_runtime.api.caller_voice import create_router as create_caller_voice_router
 from caller_runtime.api.connection import WorkloadIdentity
 from caller_runtime.api.judge import create_router as create_judge_router
+from caller_runtime.api.listen import create_router as create_listen_router
 from caller_runtime.api.records import create_router as create_records_router
 from caller_runtime.api.speech import create_router as create_speech_router
 from caller_runtime.api.status import StatusBindings
@@ -72,6 +73,7 @@ from caller_runtime.services.judging import JudgeService
 from caller_runtime.services.record_writer import RecordWriter
 from caller_runtime.services.recording import DISABLED, RecordingPolicy, RecordingPool
 from caller_runtime.services.speech import SpeechService
+from caller_runtime.services.speech_judging import ListenService
 from caller_runtime.services.text_conversation import TextConversationService
 from caller_runtime.settings import (
     REASONING_EFFORT,
@@ -274,7 +276,12 @@ class ConversationRuntime:
             utc_now=utc_now,
             max_clock_skew_seconds=options.max_clock_skew_seconds,
         )
-        self._judge_permits, self._caller_permits, self._speech_permits = (
+        (
+            self._judge_permits,
+            self._caller_permits,
+            self._speech_permits,
+            self._listen_permits,
+        ) = (
             JudgePermitVerifier(
                 issuer=options.manager_issuer,
                 audience=options.manager_audience + path,
@@ -282,7 +289,7 @@ class ConversationRuntime:
                 utc_now=utc_now,
                 max_clock_skew_seconds=options.max_clock_skew_seconds,
             )
-            for path in ("/judge", "/caller", "/speech")
+            for path in ("/judge", "/caller", "/speech", "/listen")
         )
         self._running = False
         self._used = False
@@ -420,6 +427,13 @@ class ConversationRuntime:
                     workload_identity=self._workload_identity,
                     permits=self._speech_permits,
                     service=SpeechService(admission=lambda: self.admission, model=speech_model),
+                )
+            )
+            router.include_router(
+                create_listen_router(
+                    workload_identity=self._workload_identity,
+                    permits=self._listen_permits,
+                    service=ListenService(admission=lambda: self.admission, model=speech_model),
                 )
             )
         router.include_router(

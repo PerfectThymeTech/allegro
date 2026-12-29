@@ -32,6 +32,7 @@ from management_app.models.evaluation import (
     EvaluationDamaged,
     EvaluationRefused,
     Problem,
+    SpeechJudge,
     is_text_channel,
     judge_fits,
 )
@@ -63,6 +64,7 @@ from management_app.models.evaluation_runs import (
 from management_app.models.judging import unjudged_call
 from management_app.models.test_session import NamedRevision
 from management_app.observability import sanitize_correlation_id
+from management_app.services.agent_sound import AgentSound, Sounds
 from management_app.services.caller_calls import START_SECONDS, checked, hold_call
 from management_app.services.caller_conversation import (
     Agents,
@@ -182,8 +184,11 @@ class EvaluationRuns:
         clock: Callable[[], datetime] = _now,
         discard: Callable[[str], Awaitable[None]] | None = None,
         tell_starter: Callable[[EvaluationRuns, Run], Awaitable[None]] | None = None,
+        has_speech_model: Callable[[], Awaitable[bool]] | None = None,
     ) -> None:
-        self.tell_starter = tell_starter
+        self.tell_starter, self._has_speech_model = tell_starter, has_speech_model
+        # What the agent said in calls that a judge still has to hear.
+        self.sounds = Sounds()
         self.datasets, self.store, self._environment = datasets, store, environment
         self._read_active, self.clock, self._discard = read_active, clock, discard
         # Every change of a run takes it, so no turn starts after a cancel has returned.
@@ -468,6 +473,9 @@ class EvaluationRuns:
         """The enabled callers that write, those that call, and how many old ones have both."""
         enabled = await self.datasets.items("caller")
         judges = {judge.id: judge for judge in await self.datasets.items("judge")}
+        speech = {key for key, judge in judges.items() if judge.summary["type"] == "speech_tone"}
+        if speech and not await self._can_listen():
+            judges = {key: judge for key, judge in judges.items() if key not in speech}
 
         def planned(caller: Item, channel: str) -> PlannedCaller:
             limits = caller.summary["limits"]
@@ -492,6 +500,14 @@ class EvaluationRuns:
             for channel in ("text", "voice")
         )
         return texts, voices, len(enabled) - len(texts) - len(voices)
+
+    async def _can_listen(self) -> bool:
+        """Whether the runtime has a speech model. Without an answer it is taken as away."""
+        try:
+            return self._has_speech_model is None or await self._has_speech_model()
+        except Exception as error:
+            self.log("evaluation.speech_model", logging.WARNING, error=type(error).__name__)
+            return True
 
     async def _parts(
         self,
@@ -872,10 +888,19 @@ class EvaluationTask:
             )
         )
         kept: list[Message] = []
+        sounds, key = self._runs.sounds, (number, item.position)
+
+        def over() -> None:
+            """The sound's time to wait starts here, also while the last parts are stored."""
+            hung_up()
+            if talk.sound is not None:
+                sounds.keep(key, talk.sound)
+                talk.sound = None
+
         fields: dict[str, Any] = {"state": "finished"}
         try:
             if isinstance(item, CallerItem):
-                fields["ending"] = await self._hold_call(run, item, talk, kept, hung_up)
+                fields["ending"] = await self._hold_call(run, item, talk, kept, over)
             else:
                 await self._hold_case(number, item, talk)
         except Waits:
@@ -883,12 +908,14 @@ class EvaluationTask:
         except Ended as end:
             fields = {"state": end.state, "reason": end.reason}
         if is_call(item):
-            hung_up()
+            over()
         ended = bool(fields["state"] != "waiting")
         if ended:
             fields["ended_at"] = self._runs.clock()
             if called:
                 fields["messages"] = len(kept)
+        if fields["state"] != "finished":
+            sounds.drop(key)
         await self._stored(partial(self._change_item, number, item, talk, **fields))
         return ended
 
@@ -916,6 +943,7 @@ class EvaluationTask:
     ) -> CallerEnding:
         """The conversation with a simulated caller, whose own limits apply to it."""
         caller, agents = await self._caller(run, item)
+        listening = is_call(item) and await self._listens(run, item)
         talk.time, talk.agent = timedelta(minutes=caller.limits.minutes), agents.welcome
         go_on = partial(self._go_on, run.number, item, talk)
         keep = self._keeper(run.number, item, talk, agents, kept)
@@ -925,7 +953,16 @@ class EvaluationTask:
                 ending = await self._reachable(
                     run,
                     partial(
-                        self._call, run.number, item, caller, talk, agents, keep, go_on, hung_up
+                        self._call,
+                        run.number,
+                        item,
+                        caller,
+                        talk,
+                        agents,
+                        keep,
+                        go_on,
+                        hung_up,
+                        listening,
                     ),
                 )
             else:
@@ -972,6 +1009,7 @@ class EvaluationTask:
         store: KeepSaid,
         go_on: Callable[[Iterator[int]], Awaitable[None]],
         hung_up: Callable[[], None],
+        listening: bool,
     ) -> CallerEnding:
         """The call itself, which ends when its item isn't running any more.
 
@@ -995,6 +1033,13 @@ class EvaluationTask:
         async def nothing() -> None:
             """`check` does this already, also while the connections open."""
 
+        def forget() -> None:
+            """No judge can hear a call that broke or was cancelled."""
+            if talk.sound is not None:
+                talk.sound.taken()
+                talk.sound = None
+
+        talk.sound = AgentSound() if listening else None
         try:
             async with asyncio.timeout(START_SECONDS) as start:
 
@@ -1018,15 +1063,20 @@ class EvaluationTask:
                     go_on=lambda: go_on(pause_seconds()),
                     watch=nothing,
                     closing=agents.closing,
-                    listeners=Listeners(),
+                    listeners=talk.sound or Listeners(),
                 )
                 storing = asyncio.create_task(store_said())
                 try:
                     (ended,) = await asyncio.gather(checked(call, check), return_exceptions=True)
+                    if isinstance(ended, BaseException) and not (
+                        isinstance(ended, Ended) and ended.reason == "time_limit"
+                    ):
+                        forget()
                     hung_up()
                     said.shutdown()
                     await storing
                 finally:
+                    forget()
                     storing.cancel()
                     await asyncio.gather(storing, return_exceptions=True)
                 if isinstance(ended, BaseException):
@@ -1068,6 +1118,19 @@ class EvaluationTask:
         if version is None or not isinstance(version.content, Caller):
             raise Waits
         return version.content, agents
+
+    async def _listens(self, run: Run, item: CallerItem) -> bool:
+        """Whether a judge of this call listens to the agent. Only then its sound is kept."""
+        for ref in run.judges_of(item):
+            try:
+                version = await self._runs.datasets.version(ref.id, ref.version)
+            except EvaluationDamaged:
+                continue
+            except EvaluationRefused:
+                raise Waits from None
+            if version is not None and isinstance(version.content, SpeechJudge):
+                return True
+        return False
 
     def _keeper(
         self, number: int, item: CallerItem, talk: Talk, agents: Agents, kept: list[Message]

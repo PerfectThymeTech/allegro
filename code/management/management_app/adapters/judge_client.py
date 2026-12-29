@@ -8,7 +8,7 @@ import asyncio
 import hashlib
 import json
 import secrets
-from collections.abc import Callable
+from collections.abc import AsyncIterator, Callable
 from datetime import datetime
 from typing import Any, Final, Literal, get_args
 
@@ -23,10 +23,14 @@ from management_app.models.judging import Cause, Finding
 
 PATH: Final = "/v1/evaluation/judge"
 CALLER_PATH: Final = "/v1/evaluation/caller-turn"
+LISTEN_PATH: Final = "/v1/evaluation/listen"
 WRITTEN_PATH: Final = "/v1/evaluation/written-caller"
 MAX_BYTES: Final = 1024 * 1024
 # The runtime gives the model 30 seconds.
 CALL_SECONDS: Final = 40
+# It takes up to 20 seconds of sound and gives the model two minutes.
+LISTEN_SECONDS: Final = 150
+PIECE_BYTES: Final = 256 * 1024
 PERMIT_SECONDS: Final = 30
 # The runtime is full or out of reach, so the model wasn't asked.
 WAITING: Final = frozenset({"capacity_unavailable", "upstream_unavailable"})
@@ -65,6 +69,21 @@ class JudgePermits:
         conversation_id: str,
         purpose: Literal["judge", "caller", "speech"] = "judge",
     ) -> str:
+        return self.sign_hash(
+            hashlib.sha256(body).hexdigest(),
+            actor_id=actor_id,
+            conversation_id=conversation_id,
+            purpose=purpose,
+        )
+
+    def sign_hash(
+        self,
+        digest: str,
+        *,
+        actor_id: str,
+        conversation_id: str,
+        purpose: Literal["judge", "caller", "speech", "listen"],
+    ) -> str:
         now = int(self._utc_now().timestamp())
         return jwt.encode(
             self._claims
@@ -75,7 +94,7 @@ class JudgePermits:
                 "jti": secrets.token_hex(32),
                 "actorId": actor_id,
                 "conversationId": conversation_id,
-                "bodySha256": hashlib.sha256(body).hexdigest(),
+                "bodySha256": digest,
             },
             self._key,
             algorithm="RS256",
@@ -107,6 +126,53 @@ class JudgeClient:
             return Finding.model_validate_json(content)
         except ValueError:
             raise JudgeFailed("unusable_answer") from None
+
+    async def listen(
+        self,
+        rubric: str,
+        turns: int,
+        sound: bytearray,
+        *,
+        actor_id: str,
+        conversation_id: str,
+    ) -> Finding:
+        """The score for how the agent sounds, or `JudgeFailed`."""
+        line = json.dumps({"rubric": rubric, "turns": turns}, ensure_ascii=False)
+        head = line.encode() + b"\n"
+
+        async def pieces() -> AsyncIterator[bytes]:
+            yield head
+            for start in range(0, len(sound), PIECE_BYTES):
+                yield bytes(sound[start : start + PIECE_BYTES])
+
+        digest = hashlib.sha256()
+        async for piece in pieces():
+            digest.update(piece)
+            # Ten minutes of sound take a moment, in which no call may stop.
+            await asyncio.sleep(0)
+
+        def permit() -> str:
+            return self._permits.sign_hash(
+                digest.hexdigest(),
+                actor_id=actor_id,
+                conversation_id=conversation_id,
+                purpose="listen",
+            )
+
+        headers = {
+            "Content-Type": "application/octet-stream",
+            "Content-Length": str(len(head) + len(sound)),
+        }
+        content = await self._sent(
+            LISTEN_PATH, "Listen", permit, headers, pieces(), seconds=LISTEN_SECONDS
+        )
+        try:
+            finding = Finding.model_validate_json(content)
+        except ValueError:
+            finding = None
+        if finding is None or finding.outcome != "score":
+            raise JudgeFailed("unusable_answer")
+        return finding
 
     async def caller_turn(
         self, request: dict[str, Any], *, actor_id: str, conversation_id: str
@@ -144,30 +210,43 @@ class JudgeClient:
         conversation_id: str,
     ) -> bytes:
         purpose: Literal["judge", "caller"] = "judge" if path == PATH else "caller"
-        header = f"X-{purpose.capitalize()}-Permit"
         body = json.dumps(request, ensure_ascii=False, separators=(",", ":")).encode()
         if len(body) > MAX_BYTES:
             raise JudgeFailed("too_long")
+
+        def permit() -> str:
+            return self._permits.sign(
+                body, actor_id=actor_id, conversation_id=conversation_id, purpose=purpose
+            )
+
+        headers = {"Content-Type": "application/json"}
+        return await self._sent(path, purpose.capitalize(), permit, headers, body)
+
+    async def _sent(
+        self,
+        path: str,
+        purpose: str,
+        permit: Callable[[], str],
+        headers: dict[str, str],
+        content: bytes | AsyncIterator[bytes],
+        *,
+        seconds: int = CALL_SECONDS,
+    ) -> bytes:
         try:
-            async with asyncio.timeout(CALL_SECONDS):
+            async with asyncio.timeout(seconds):
                 token = await self._credential.get_token(self._scope)
-                permit = self._permits.sign(
-                    body, actor_id=actor_id, conversation_id=conversation_id, purpose=purpose
-                )
+                headers |= {
+                    "Authorization": "Bearer " + token.token,
+                    f"X-{purpose}-Permit": permit(),
+                }
                 async with httpx.AsyncClient(
                     transport=self._transport,
                     follow_redirects=False,
                     trust_env=False,
-                    timeout=httpx.Timeout(CALL_SECONDS, connect=10),
+                    timeout=httpx.Timeout(seconds, connect=10),
                 ) as client:
                     response = await client.post(
-                        self._origin + path,
-                        headers={
-                            "Authorization": "Bearer " + token.token,
-                            "Content-Type": "application/json",
-                            header: permit,
-                        },
-                        content=body,
+                        self._origin + path, headers=headers, content=content
                     )
         except httpx.HTTPError, AzureError, TimeoutError:
             raise JudgeFailed("upstream_unavailable") from None

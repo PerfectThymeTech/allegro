@@ -10,7 +10,13 @@ from management_app.models.evaluation_runs import Counts, Run
 from management_app.models.judging import Finding, Result, unjudged_call
 from management_app.services.judging import Talk
 from management_app.services.run_summary import summarize
-from tests.evaluation_double import HANDOVER_JUDGE, JUDGE, TOOL_USE_JUDGE, TURN_TAKING_JUDGE
+from tests.evaluation_double import (
+    HANDOVER_JUDGE,
+    JUDGE,
+    SPEECH_JUDGE,
+    TOOL_USE_JUDGE,
+    TURN_TAKING_JUDGE,
+)
 
 NOW = datetime(2026, 1, 1, tzinfo=UTC)
 CALLERS = [f"caller-{digit:032x}" for digit in (1, 2)]
@@ -25,6 +31,7 @@ JUDGES = {
     "text": JUDGE | {"gate": True, "channels": "text"},
     "grounded": JUDGE | {"gate": True, "reads": ["transcript", "trace"]},
     "tools": TOOL_USE_JUDGE | {"gate": True, "appliesTo": "both", "channels": "both"},
+    "speech": SPEECH_JUDGE,
 }
 # These need the times of a call, so the table of what each judge is asked leaves them out.
 TIMED = {"timed": TURN_TAKING_JUDGE, "timed gate": TURN_TAKING_JUDGE | {"gate": True}}
@@ -132,6 +139,9 @@ def summary(judges, talks, *, state="finished", scored=True, cases=(), case_judg
         # A judge that can't block never decides, and one that doesn't apply isn't asked.
         (["gate", "advice"], {"gate": "pass", "advice": "fail"}, True, "passed", None),
         (["gate", "advice"], {"gate": "pass"}, False, "passed", None),
+        (["gate", "speech"], {"gate": "pass", "speech": 1}, True, "passed", None),
+        (["gate", "speech"], {"gate": "pass", "speech": "error"}, True, "passed", None),
+        (["speech"], {"speech": 5}, True, "no_verdict", None),
         (["gate", "advice"], {"gate": "error", "advice": "fail"}, True, "error", "gate"),
         (["gate", "advice"], {"gate": "fail", "advice": "fail"}, True, "failed", "gate"),
         (["advice"], {"advice": "fail"}, True, "no_verdict", None),
@@ -228,7 +238,7 @@ def test_how_many_cases_and_callers_passed(judges, talks, cases, called, of_case
 
 
 @pytest.mark.parametrize("channel", [None, "voice"])
-@pytest.mark.parametrize("name", JUDGES)
+@pytest.mark.parametrize("name", [name for name in JUDGES if name != "speech"])
 def test_a_judge_counts_for_a_conversation_exactly_when_it_is_asked(name, channel):
     judge, spoken = VERSIONS[IDS[name], 1], channel == "voice"
     asked = Talk("", "", None, [], {}, [], caller=True, spoken=spoken).request(judge)
