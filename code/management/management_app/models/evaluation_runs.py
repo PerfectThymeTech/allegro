@@ -8,6 +8,7 @@ import re
 from collections import Counter
 from collections.abc import Iterable, Sequence
 from datetime import timedelta
+from itertools import pairwise
 from typing import Annotated, Any, Final, Literal, Self
 
 from pydantic import (
@@ -341,6 +342,14 @@ class CallerTry(Stored):
         return type(self)(**values | {"items": items, "counts": Counts.of(items)} | fields)
 
 
+class Stretch(Stored):
+    """From when until when a side was heard, and how many words of its part came before."""
+
+    started_at: AwareDatetime
+    stopped_at: AwareDatetime
+    words: Count
+
+
 class Message(Stored):
     """One message of a simulated conversation; `turn` 0 is the greeting. It's only ever created."""
 
@@ -356,6 +365,22 @@ class Message(Stored):
     # When this side started and stopped to speak; only in a call.
     started_at: AwareDatetime | None = Field(default=None, exclude_if=lambda value: value is None)
     stopped_at: AwareDatetime | None = Field(default=None, exclude_if=lambda value: value is None)
+    # The part without its pauses. Calls from before the turn-taking check have none.
+    stretches: list[Stretch] | None = Field(
+        default=None, min_length=1, max_length=3000, exclude_if=lambda value: value is None
+    )
+
+    @model_validator(mode="after")
+    def check_stretches(self) -> Self:
+        if self.stretches is None:
+            return self
+        times = [at for part in self.stretches for at in (part.started_at, part.stopped_at)]
+        words = [*(part.words for part in self.stretches), len(self.text.split())]
+        if (times[0], times[-1]) != (self.started_at, self.stopped_at):
+            raise ValueError("invalid_stretches")
+        if any(later <= earlier for earlier, later in pairwise(times)) or words != sorted(words):
+            raise ValueError("invalid_stretches")
+        return self
 
     @model_validator(mode="after")
     def check_times(self) -> Self:

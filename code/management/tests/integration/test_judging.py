@@ -18,7 +18,7 @@ from management_app.adapters.evaluation_run_store import EvaluationRunStore
 from management_app.adapters.judge_client import JudgeClient
 from management_app.models.configuration import RevisionDamaged
 from management_app.models.evaluation import EvaluationRefused, parse
-from management_app.models.evaluation_runs import LISTED_RUNS, Message
+from management_app.models.evaluation_runs import LISTED_RUNS, JudgeRef, Message
 from management_app.models.judging import Result
 from management_app.services.evaluation import EvaluationService
 from management_app.services.judging import Judging, JudgingTask
@@ -30,6 +30,7 @@ from tests.evaluation_double import (
     JUDGE_ID,
     PRIVATE,
     TOOL_USE_JUDGE,
+    TURN_TAKING_JUDGE,
     AuditDouble,
     RecordsDouble,
 )
@@ -755,6 +756,39 @@ def test_a_judge_gets_the_parts_of_a_call_by_turn_and_by_when_they_began(said, t
         assert talk.request(parse("judge", JUDGE))["transcript"] == greeting + [
             {"caller": words, "assistant": answers} for words, answers in turns
         ]
+
+    play(scenario)
+
+
+@pytest.mark.parametrize(
+    ("channel", "measured", "result"),
+    [
+        ("voice", True, ("fail", None)),
+        ("voice", False, ("not_applicable", "no_times")),
+        ("text", False, ("not_applicable", "channel")),
+    ],
+)
+def test_turn_taking_is_decided_from_the_times_without_asking(channel, measured, result):
+    async def scenario():
+        bench = Bench()
+        await bench.add_judge(1, TURN_TAKING_JUDGE)
+        await bench.add_caller(channel=channel)
+        spoken = channel == "voice"
+        await bench.service.start(EDITOR, calls=spoken, conversations=None if spoken else 1)
+        for position, speaker in enumerate(("caller", "agent")):
+            times = {"at": NOW + timedelta(seconds=10 * position)}
+            if spoken:
+                times |= {"started_at": times["at"], "stopped_at": times["at"] + timedelta(0, 1)}
+            if measured:
+                heard = {key: times[key] for key in ("started_at", "stopped_at")}
+                times["stretches"] = [heard | {"words": 0}]
+            said = {"turn": 1, "speaker": speaker, "text": "Hello."}
+            await bench.store.add_message(Message(run=1, position=position, **said, **times))
+        run, _ = await bench.store.run(1)
+        talk = await bench.judging.conversation(run, run.items[0])
+        ref = JudgeRef(id=JUDGE_ID, version=1)
+        found = await bench.judging.score(run, run.items[0], talk, ref)
+        assert (found.outcome, found.cause) == result and bench.asked == []
 
     play(scenario)
 

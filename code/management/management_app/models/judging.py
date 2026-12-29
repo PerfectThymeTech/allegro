@@ -8,7 +8,7 @@ from pydantic import AwareDatetime, Field, StringConstraints, model_validator
 from management_app.models.capabilities import Identifier
 from management_app.models.evaluation import (
     HandoverJudge,
-    ModelJudgeSummary,
+    JudgeSummary,
     ToolUseJudge,
     judge_summary,
 )
@@ -19,6 +19,7 @@ Cause = Literal[
     "channel",
     "no_expected_agent",
     "no_trace",
+    "no_times",
     "no_usable_answer",
     "unavailable",
     "trace_gone",
@@ -27,7 +28,7 @@ Cause = Literal[
     "refused",
 ]
 
-NOT_APPLICABLE: Final = frozenset({"channel", "no_expected_agent", "no_trace"})
+NOT_APPLICABLE: Final = frozenset({"channel", "no_expected_agent", "no_trace", "no_times"})
 Reason = Annotated[
     str, StringConstraints(min_length=1, max_length=300, pattern=r"^[^\x00-\x1f\x7f]+$")
 ]
@@ -64,9 +65,7 @@ class Finding(Stored):
         return self
 
 
-def misfit(
-    judge: ModelJudgeSummary | HandoverJudge | ToolUseJudge, *, caller: bool, spoken: bool = False
-) -> Cause | None:
+def misfit(judge: JudgeSummary, *, caller: bool, spoken: bool = False) -> Cause | None:
     """Why a judge can never score this kind of conversation, if it can't."""
     if judge.channels == ("text" if spoken else "voice"):
         return "channel"

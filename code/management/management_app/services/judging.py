@@ -7,7 +7,7 @@ conversation text nor a reason is ever logged.
 
 import asyncio
 import hashlib
-from collections.abc import AsyncIterator, Awaitable, Callable, Iterator
+from collections.abc import AsyncIterator, Awaitable, Callable, Iterator, Sequence
 from contextlib import asynccontextmanager, contextmanager
 from dataclasses import dataclass
 from datetime import datetime
@@ -26,13 +26,23 @@ from management_app.models.evaluation import (
     Judge,
     Kind,
     ModelJudge,
+    RuleJudge,
     ToolUseJudge,
+    TurnTakingJudge,
 )
-from management_app.models.evaluation_runs import CallerItem, JudgeRef, Run, RunItem, as_spoken
+from management_app.models.evaluation_runs import (
+    CallerItem,
+    JudgeRef,
+    Message,
+    Run,
+    RunItem,
+    as_spoken,
+)
 from management_app.models.judging import CaseRef, Finding, Result, misfit
 from management_app.services.evaluation import Actor
 from management_app.services.evaluation_runs import IDLE_SECONDS, EvaluationRuns
 from management_app.services.evaluation_talk import pause_seconds
+from management_app.services.turn_taking import taken
 
 # People keep the runtime's capacity.
 PLACES: Final = 2
@@ -68,11 +78,15 @@ class Talk:
     # Whether a simulated caller held it.
     caller: bool = False
     spoken: bool = False
+    # The parts of a call with their times.
+    parts: Sequence[Message] = ()
 
     def request(self, judge: Judge) -> dict[str, Any] | Finding:
         """What the runtime gets to see for this judge, or why the judge doesn't fit."""
         if cause := misfit(judge, caller=self.caller, spoken=self.spoken):
             return Finding(outcome="not_applicable", cause=cause)
+        if isinstance(judge, TurnTakingJudge):
+            return taken(judge, self.parts)
         request: dict[str, Any] = {"kind": judge.type, "turns": len(self.turns)}
         if isinstance(judge, HandoverJudge):
             expected = self.expected_agent
@@ -369,6 +383,7 @@ class Judging:
             agents,
             caller=True,
             spoken=spoken,
+            parts=messages if spoken else (),
         )
 
     async def score(
@@ -402,7 +417,7 @@ class Judging:
     @staticmethod
     async def _find(judge: Content | None, talk: Subject | None, ask: Ask) -> Finding:
         """Ask once more after an unusable answer, then give up."""
-        if talk is None or not isinstance(judge, ModelJudge | HandoverJudge | ToolUseJudge):
+        if talk is None or not isinstance(judge, ModelJudge | RuleJudge):
             return Finding(outcome="error", cause="refused")
         request = talk.request(judge)
         if isinstance(request, Finding):

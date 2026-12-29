@@ -8,7 +8,7 @@ on `main`. Until T003, every call is "Not applicable", so each push works by its
 
 ## Phase 1: The rules (US1)
 
-- [ ] T001 [US1] Add the judge type in `management_app/models/evaluation.py`, the optional stretches of a message in `models/evaluation_runs.py`, the cause `no_times` in `models/judging.py` with its words in `state/judge_try.py`, the rules in the new `services/turn_taking.py`, and decide the type in `services/judging.py` without the runtime. `services/run_reading.py` accepts it and `services/turn_judging.py` leaves it out. (FR-001, FR-003, FR-005 to FR-010, FR-012, FR-013, FR-014)
+- [X] T001 [US1] Add the judge type in `management_app/models/evaluation.py`, the optional stretches of a message in `models/evaluation_runs.py`, the cause `no_times` in `models/judging.py` with its words in `state/judge_try.py`, the rules in the new `services/turn_taking.py`, and decide the type in `services/judging.py` without the runtime. `services/run_reading.py` accepts it and `services/turn_judging.py` leaves it out. (FR-001, FR-003, FR-005 to FR-010, FR-012, FR-013, FR-014)
   - Tests first in `tests/unit/test_turn_taking.py`: one table of calls with fixed times, as listed in the quickstart. In `tests/unit/test_evaluation_models.py`: limits and fixed values, invalid stretches, and the unchanged form of older records. In `tests/integration/test_judging.py`: a call gets its result and asks nobody, and an older call and a text conversation are "Not applicable". In `tests/integration/test_turn_judging.py`: Test Lab doesn't ask this judge.
   - Check: these four files and `tests/unit/test_run_summary.py` pass.
 

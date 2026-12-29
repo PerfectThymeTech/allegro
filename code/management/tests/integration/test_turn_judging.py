@@ -16,7 +16,7 @@ from management_app.services.turn_judging import OwnSessions, TurnJudging
 from management_app.state import turn_judging as module
 from management_app.state.test_session import Facts, TestSessionState, assigned_tools
 from management_app.state.turn_judging import TurnJudgingState
-from tests.evaluation_double import HANDOVER_JUDGE, JUDGE, TOOL_USE_JUDGE
+from tests.evaluation_double import HANDOVER_JUDGE, JUDGE, TOOL_USE_JUDGE, TURN_TAKING_JUDGE
 from tests.integration.test_evaluation_runs import EDITOR, NOBODY, TESTER, play, refused
 from tests.integration.test_judging import PASS, REVISION, UNUSABLE, Bench
 from tests.integration.test_live_composition import (  # noqa: F401  (fixture)
@@ -158,6 +158,16 @@ def test_judges_of_the_release_gate_that_fit_are_asked(tab):
         await tab.press()
         assert [row["id"] for row in tab.state.rows] == fitting[:10] and len(fitting) == 11
         assert len(tab.asked) == 10 and tab.state.summary == "10 of 10 passed"
+
+    play(scenario)
+
+
+def test_a_judge_for_calls_of_a_run_is_not_offered_for_a_test_call(tab):
+    async def scenario():
+        await tab.add_judge(1, TURN_TAKING_JUDGE | {"gate": True})
+        tab.sessions.note(OWN, EDITOR.key, "speech")
+        await tab.select(1)
+        assert tab.state.unfit
 
     play(scenario)
 
