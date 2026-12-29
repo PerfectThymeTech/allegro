@@ -511,11 +511,12 @@ While a delegated request is being worked on, the caller hears that the work goe
   then spoken, never a remark after it), when it is cancelled, at the work budget (30 seconds) and
   when a [server-side end](#server-side-end) begins.
 - **An answer after other words.** GPT-Live drops an answer that arrives while it starts speaking
-  a remark, or says both in one utterance. An answer therefore waits until the last remark or
-  progress report and GPT-Live's own words have ended (0.5 seconds without a transcript delta),
-  or until 2 seconds passed after the remark or report without any words. It never waits more
-  than 8 seconds after the remark or report (without one, 8 seconds in all) or past the work
-  budget. When nothing is being spoken and nothing is still unspoken, it is sent at once.
+  a remark, or says both in one utterance. An answer therefore waits until each remark or
+  progress report before it and GPT-Live's own words have ended (0.5 seconds without a transcript
+  delta). Words of a remark don't count for a report after it. For a remark or report that stays
+  unspoken, the answer waits 2 seconds after it was sent or, if later, after GPT-Live's last
+  words. It never waits more than 8 seconds after the last remark or report (without one, 8
+  seconds in all) or past the work budget. When nothing is being spoken and nothing is still unspoken, it is sent at once.
 - **A request during the greeting.** A delegation that arrives while the greeting's model request
   still runs waits until that request has ended, within its own work budget and with the same
   remarks, and is then answered. If the budget runs out first, the caller hears the failure line
