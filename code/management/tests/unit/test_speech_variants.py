@@ -113,6 +113,20 @@ def test_the_offer_says_how_many_cases_and_why_not(dataset, changed, expected):
     assert (offer.cases, offer.minutes, offer.problem, offer.possible) == expected
 
 
+@pytest.mark.parametrize(
+    ("channels", "texts"), [(["voice", "text", "voice", "both"], ["1", "3"]), (["voice"], [])]
+)
+def test_a_case_for_voice_is_no_text_case_also_without_a_clip(channels, texts):
+    cases = [
+        DATASET["cases"][0] | {"name": str(index), "channel": channel}
+        for index, channel in enumerate(channels)
+    ]
+    dataset, choice = parse("dataset", DATASET | {"cases": cases}), SpeechChoice(voices=["Coral"])
+    assert [case.source.name for case in new_cases(dataset, choice)] == texts
+    offer = offered(dataset, choice)
+    assert (offer.cases, offer.problem) == (len(texts), "" if texts else "no_cases")
+
+
 def test_a_long_name_keeps_the_differences():
     choice = CHOICE.model_copy(update={"accent": "Accent " * 25, "noises": ["Train, light noise"]})
     for case in after(spoken("N" * 128), choice).cases[1:]:

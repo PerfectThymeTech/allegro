@@ -86,6 +86,11 @@ class Offer:
     possible: int = 0
 
 
+def is_text(channel: str) -> bool:
+    """Whether a case is a text case, as for the runs. One for voice isn't, also without a clip."""
+    return channel != "voice"
+
+
 def _accent(choice: SpeechChoice) -> str:
     return " ".join((choice.accent or "").split())[:ACCENT_CHARACTERS].strip()
 
@@ -152,7 +157,7 @@ def new_cases(dataset: Dataset, choice: SpeechChoice) -> list[NewCase]:
     accent, voices = _accent(choice), choice.voices
     return [
         NewCase(case, voice, ", ".join(filter(None, (voice, accent))))
-        for index, case in enumerate(case for case in dataset.cases if case.clip is None)
+        for index, case in enumerate(case for case in dataset.cases if is_text(case.channel))
         for voice in [voices[index % len(voices)]]
     ]
 

@@ -188,7 +188,7 @@ def speech_dialogs(form: FormFields, notice: rx.Component, return_focus: Any) ->
                         variants,
                         "Speak the made-up cases with audio again. "
                         "The scenario and the expected outcome stay the same.",
-                        "Turn each made-up case without audio into a spoken one. "
+                        "Turn each made-up text case into a spoken one. "
                         "The voices take turns.",
                     )
                 ),

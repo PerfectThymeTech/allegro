@@ -230,7 +230,8 @@ sequenceDiagram
 `state/datasets_speech.py` holds the choices. The job and its rules are in
 `services/evaluation_speech.py`; the [architecture](architecture.md#evaluation-module) has the diagram.
 
-- **Generate speech** gives each case without audio a spoken version. **Make synthetic variants** varies
+- **Generate speech** gives each text case a spoken version. A case for voice
+  isn't a text case, even without audio. **Make synthetic variants** varies
   the cases with audio by voice, speed, accent and noise.
 - The dialog shows the number of new cases and spoken minutes, or why **Start** is off. A start sends
   this number along, so another number of cases is never made.
