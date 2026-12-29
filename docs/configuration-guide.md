@@ -1315,9 +1315,9 @@ saved audio.
 
 ### Optional test recording
 
-`int` has the storage for recordings, but recording is still off there: Test Lab can't play a
-recording yet ([#521](https://github.com/PerfectThymeTech/allegro/issues/521)). All other
-environments are unbound. Speech works without a recording notice or switch.
+`int` has the storage for recordings, but recording is still off there. It follows after one
+successful clean-up and the [check of the rights](runbooks/recordings.md#before-enabling-capture).
+All other environments are unbound. Speech works without a recording notice or switch.
 [#267](https://github.com/PerfectThymeTech/allegro/issues/267)
 tracks separate activation; it does not replace each tester's choice.
 

@@ -10,8 +10,8 @@ storage paths to an incident. See [policy](../security.md#test-voice-recordings)
 
 `int` is bound with `enabled: false`. The storage, its grants, the hourly sweep and the alerts are
 there, and nothing is recorded. Right after the first deployment, the alerts `heartbeat` and
-`pending` can fire until the first sweep has succeeded. Recording follows after that, and once Test
-Lab can play and delete a recording ([#521](https://github.com/PerfectThymeTech/allegro/issues/521)).
+`pending` can fire until the first sweep has succeeded. Recording follows after that and after the
+check of the rights in step 3 of [Before enabling capture](#before-enabling-capture).
 
 Leave all other environments unbound. Verify [the disabled upgrade](../../specs/122-test-voice-recordings/quickstart.md#disabled-increment-fr-002-and-sc-001)
 against the unchanged inputs: no new settings, grants, storage, recording alerts, playback
