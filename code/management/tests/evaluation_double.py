@@ -18,6 +18,7 @@ from management_app.adapters.evaluation_run_store import (
     DRAFT_RUN,
     FINISHED_REVISION_RUN,
     ITEM_MESSAGES,
+    LAST_JOB,
     LAST_TRY,
     MESSAGES,
     OPEN_LONG_RUNS,
@@ -32,6 +33,7 @@ from management_app.adapters.evaluation_run_store import (
     SINGLE_RUN,
     UNJUDGED,
     UNSETTLED,
+    UNSETTLED_JOBS,
     UNSETTLED_TRIES,
 )
 from management_app.adapters.evaluation_store import (
@@ -444,6 +446,13 @@ class RecordsDouble(_Double):
                 for row in rows
                 if row["recordType"] == "evaluation-try-v1" and row["settled"] is False
             )
+        elif query in {LAST_JOB, UNSETTLED_JOBS}:
+            jobs = [row for row in rows if row["recordType"] == "evaluation-speech-v1"]
+            if query == LAST_JOB:
+                jobs = [row for row in jobs if row["dataset"]["id"] == values["@dataset"]][-1:]
+            else:
+                jobs = [row for row in jobs if row["settled"] is False]
+            found = [row["number"] for row in jobs]
         elif query == MESSAGES:
             found = [
                 row

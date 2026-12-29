@@ -87,13 +87,13 @@ class FoundryCredential(Protocol):
 
 
 class _BoundedStream(httpx2.AsyncByteStream):
-    def __init__(self, source: httpx2.AsyncByteStream) -> None:
-        self._source, self._closed = source, False
+    def __init__(self, source: httpx2.AsyncByteStream, limit: int) -> None:
+        self._source, self._limit, self._closed = source, limit, False
 
     async def __aiter__(self) -> AsyncIterator[bytes]:
         total = 0
         async for chunk in self._source:
-            if len(chunk) > 256 * 1024 - total:
+            if len(chunk) > self._limit - total:
                 raise ValueError("model_response_limit")
             total += len(chunk)
             yield chunk
@@ -105,7 +105,8 @@ class _BoundedStream(httpx2.AsyncByteStream):
 
 
 class _BoundedTransport(httpx2.AsyncBaseTransport):
-    def __init__(self, delegate: httpx2.AsyncBaseTransport | None) -> None:
+    def __init__(self, delegate: httpx2.AsyncBaseTransport | None, limit: int) -> None:
+        self._limit = limit
         self._delegate = (
             delegate
             if delegate is not None
@@ -124,14 +125,14 @@ class _BoundedTransport(httpx2.AsyncBaseTransport):
         if (
             not isinstance(response.stream, httpx2.AsyncByteStream)
             or response.headers.get("content-encoding", "identity").lower() != "identity"
-            or (length is not None and (not length.isdecimal() or int(length) > 256 * 1024))
+            or (length is not None and (not length.isdecimal() or int(length) > self._limit))
         ):
             await response.aclose()
             raise ValueError("model_response_limit")
         return httpx2.Response(
             response.status_code,
             headers=response.headers,
-            stream=_BoundedStream(response.stream),
+            stream=_BoundedStream(response.stream, self._limit),
             extensions=response.extensions,
         )
 
@@ -140,10 +141,14 @@ class _BoundedTransport(httpx2.AsyncBaseTransport):
 
 
 def bounded_client(
-    endpoint: str, token: str, transport: httpx2.AsyncBaseTransport | None, seconds: float
+    endpoint: str,
+    token: str,
+    transport: httpx2.AsyncBaseTransport | None,
+    seconds: float,
+    limit: int = 256 * 1024,
 ) -> AsyncOpenAI:
     http = httpx2.AsyncClient(
-        transport=_BoundedTransport(transport),
+        transport=_BoundedTransport(transport, limit),
         verify=True,
         trust_env=False,
         follow_redirects=False,

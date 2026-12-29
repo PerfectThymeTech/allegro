@@ -16,7 +16,7 @@ import sys
 import time
 from collections.abc import Callable, Iterator
 from contextlib import ExitStack, contextmanager
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -201,6 +201,22 @@ def model_transport(
     async def dispatch(request: httpx2.Request) -> httpx2.Response:
         body = json.loads(request.content)
         requests.append(body)
+        if "audio" in body:
+            spoken = {
+                "id": "audio-e2e",
+                "expires_at": 1793318400,
+                "data": base64.b64encode(ASSISTANT).decode(),
+                "transcript": json.loads(body["messages"][1]["content"])["text"],
+            }
+            answer = {"role": "assistant", "content": None, "refusal": None, "audio": spoken}
+            completion = {
+                "id": "speech-e2e",
+                "object": "chat.completion",
+                "created": 1793318400,
+                "model": "speech-e2e",
+                "choices": [{"index": 0, "finish_reason": "stop", "message": answer}],
+            }
+            return httpx2.Response(200, json=completion)
         if not body.get("stream"):
             # The Welcome agent's greeting is one non-streamed request, and so is each choice of a
             # simulated caller, which has a structure of its own.
@@ -296,6 +312,7 @@ class Journey:
         *,
         recording: bool | None = None,
         evaluation: dict[str, Any] | None = None,
+        evaluation_storage: str = "enabled",
     ) -> None:
         self.model_requests: list[dict[str, Any]] = []
         self.choices: list[dict[str, Any]] = []
@@ -314,7 +331,7 @@ class Journey:
             management.update(binding)
             runtime.update(binding, CALLER_TEST_RECORDING_ENABLED=str(recording).lower())
         if evaluation is not None:
-            management["CALLER_EVALUATION_STORAGE"] = "enabled"
+            management["CALLER_EVALUATION_STORAGE"] = evaluation_storage
         management_settings = load(monkeypatch, management, ManagementSettings)
         monkeypatch.setenv(
             "CALLER_REVIEWED_FINGERPRINT",
@@ -908,6 +925,51 @@ def test_a_simulated_caller_speaks_with_allegro_through_both_apps(monkeypatch):
     assert None not in times and times == sorted(times)
     assert paths == ["/v1/evaluation/caller-voice", "/v1/conversations/voice"]
     assert world.live.await_count == 2 and not world.choices and not world.calls.records
+
+
+def test_a_text_case_gets_its_speech_through_both_apps(monkeypatch):
+    from management_app.models.evaluation_speech import SpeechChoice
+    from management_app.services.evaluation import Actor
+
+    double = evaluation_double()
+    blobs = double.BlobsDouble(now=datetime.now(UTC))
+    monkeypatch.setattr("management_app.live.ContainerClient", lambda *a, **options: blobs)
+    monkeypatch.setenv("CALLER_AUDIO_DEPLOYMENT", "speech-e2e")
+    world = Journey(
+        monkeypatch,
+        evaluation={
+            "evaluation-control": double.ControlDouble(),
+            "evaluation-records": double.RecordsDouble(),
+            "evaluation-audit": double.AuditDouble(),
+        },
+        evaluation_storage="https://synthetice2e.blob.core.windows.net",
+    )
+    api = world.management.api
+    api.state.ready = True
+    editor = Actor("made-up-editor", "Made-up Editor", editor=True, tester=False)
+    speech, datasets = api.state.evaluation_speech, api.state.evaluation
+
+    async def scenario():
+        assert await speech.available()
+        await datasets.save(editor, "dataset", double.DATASET_ID, double.DATASET, 0)
+        choice = SpeechChoice(voices=["Coral"], accent="Scottish")
+        await speech.start(editor, (double.DATASET_ID, 1), choice, total=1)
+        while await speech.work():
+            pass
+        job = await speech.last(editor, double.DATASET_ID)
+        return job, await datasets.read(editor, "dataset", double.DATASET_ID)
+
+    with TestClient(Hosts(world.runtime, api), base_url=MANAGEMENT_ORIGIN) as client:
+        job, found = client.portal.call(scenario)
+
+    assert (job.state, job.reason) == ("finished", None)
+    text, spoken = found.content["cases"]
+    assert (text["channel"], spoken["channel"]) == ("text", "voice")
+    assert spoken["name"] == "Lost card · Coral, Scottish"
+    (blob,) = blobs.blobs.values()
+    assert blob.data.endswith(ASSISTANT)
+    (request,) = world.model_requests
+    assert request["model"] == "speech-e2e" and request["audio"]["voice"] == "coral"
 
 
 @pytest.mark.parametrize("request_record", [False, True])
