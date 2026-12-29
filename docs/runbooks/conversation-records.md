@@ -71,8 +71,9 @@ any sign.
 ## Switch off
 
 Set `records_enabled` to `false`, leave `records_storage_enabled` at `true`, and deploy. The plan changes only the
-runtime app. Calls and chats go on, Conversations and the Overview say that the data isn't available, and record
-reads answer 503.
+runtime app. Calls and chats go on, Conversations and the Overview say that conversations aren't set up here, and
+record reads answer 503 `records_off`. The code `records_unavailable` means instead that the records are on but can't
+be read.
 
 - **Kept:** all stored records, until they expire. They expire on time while recording is off too.
 - **Missing for good:** conversations held while recording is off. Never backfill them from the history.

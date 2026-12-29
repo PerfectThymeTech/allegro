@@ -11,9 +11,18 @@ from management_app.components.control_selection import Choice, segmented
 from management_app.components.display import KpiDelta, kpi_card
 from management_app.components.frame import page_content
 from management_app.components.icons import IconName
+from management_app.state.live_now import LiveNowState
 from management_app.state.overview_kpis import RESOLVED, TEXTS, OverviewKpiState
 
 _RANGES: Final = (Choice("1h", "1 h"), Choice("24h", "24 h"), Choice("7d", "7 days"))
+
+
+RECORDS_OFF: Final = "Conversation figures aren't set up here"
+
+
+def records_are_off() -> rx.Var[bool]:
+    """Either reader is enough: one card then takes the place of all that need records."""
+    return cast(rx.Var[bool], LiveNowState.live.off | OverviewKpiState.off)
 
 
 def time_range() -> rx.Component:
@@ -21,14 +30,20 @@ def time_range() -> rx.Component:
     return cast(
         rx.Component,
         rx.fragment(
-            segmented(
-                "Time range",
-                _RANGES,
-                cast(rx.Var[str], OverviewKpiState.range),
-                on_change=lambda key: OverviewKpiState.choose(key),
+            rx.el.div(
+                rx.cond(
+                    ~records_are_off(),
+                    segmented(
+                        "Time range",
+                        _RANGES,
+                        cast(rx.Var[str], OverviewKpiState.range),
+                        on_change=lambda key: OverviewKpiState.choose(key),
+                    ),
+                ),
+                id="overview-range",
             ),
             rx.el.div(
-                cast(rx.Var[str], OverviewKpiState.announcement),
+                rx.cond(records_are_off(), RECORDS_OFF, OverviewKpiState.announcement),
                 role="status",
                 class_name="allegro-sr-only",
             ),

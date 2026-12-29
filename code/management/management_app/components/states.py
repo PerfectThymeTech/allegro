@@ -80,6 +80,13 @@ def empty_state(
     )
 
 
+def records_off(title: Text) -> rx.Component:
+    """What needs conversation records says calmly that this environment keeps none."""
+    return empty_state(
+        "i-conv", title, "This environment doesn't record conversations. Ask the people who run it."
+    )
+
+
 def inline_notice(kind: NoticeKind, message: Text) -> rx.Component:
     """Name the severity without turning a persistent note into a live alert."""
     symbol, family = _NOTICES[kind]

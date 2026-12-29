@@ -5,6 +5,7 @@ import re
 import pytest
 from playwright.sync_api import Browser, BrowserContext, Locator, Page, expect
 
+from tests.browser.test_conversations import LISTEN
 from tests.browser.test_drafts import save
 from tests.browser.test_frame import DISPLAY, signed_in
 from tests.browser.test_overview_kpis import HIDDEN
@@ -51,6 +52,8 @@ def draft_host(editor_host_factory):
 def reset(host: dict) -> None:
     fixture_call(host, "/_test/fault", path="/v1/status")
     fixture_call(host, "/_test/fault", path="live-revision")
+    fixture_call(host, "/_test/fault", path="overview-kpis")
+    fixture_call(host, "/_test/live", later=5)
     fixture_call(host, "/_test/status/up")
 
 
@@ -293,4 +296,49 @@ def test_cards_refresh_failure_and_retry_by_keyboard(browser: Browser, draft_hos
         expect(release(page).get_by_role("button", name="Review release")).to_be_visible()
         expect_no_overflow(page)
     finally:
+        context.close()
+
+
+def test_records_off_are_said_once_and_the_cards_return(browser: Browser, host):
+    title = "Conversation figures aren't set up here"
+
+    def expect_after_refresh(records_off: bool) -> None:
+        """Change the runtime and pass every five seconds and minute, here and on the server."""
+        fixture_call(host, "/_test/live", later=5, off=records_off)
+        fixture_call(host, "/_test/overview-kpis", passed=60)
+        fixture_call(host, "/_test/fault", path="overview-kpis", off=records_off)
+        page.clock.fast_forward(61_000)
+        expect(empty).to_have_count(int(records_off))
+        expect(page.get_by_role("group", name="Time range")).to_have_count(int(not records_off))
+        for name in ("Live now", "Resolved by agents", "Voice and text", "Audible latency, p95"):
+            expect(page.get_by_role("group", name=name, exact=True)).to_have_count(
+                int(not records_off)
+            )
+        expect(page.get_by_role("button", name="Retry")).to_have_count(0)
+        expect(page.get_by_role("alert")).to_have_count(0)
+        expect_states(page, HEALTHY)
+        expect(release(page)).to_be_visible()
+        expect(attention(page)).to_be_visible()
+
+    context, page = signed_in(browser, host)
+    empty = page.get_by_role("group", name=title, exact=True)
+    try:
+        page.clock.install()
+        page.reload(wait_until="networkidle")
+        page.get_by_role("group", name="Time range").get_by_role("button", name="24 h").focus()
+        page.evaluate(LISTEN)
+        expect_after_refresh(records_off=True)
+        expect(empty).to_contain_text(
+            "This environment doesn't record conversations. Ask the people who run it."
+        )
+        expect(main_text(page)).to_be_focused()
+        expect_after_refresh(records_off=True)
+        assert page.evaluate("window.said").count(title) == 1
+        page.set_viewport_size({"width": 320, "height": 900})
+        expect_no_overflow(page)
+        refresh(page).focus()
+        expect_after_refresh(records_off=False)
+        expect(refresh(page)).to_be_focused()
+    finally:
+        reset(host)
         context.close()

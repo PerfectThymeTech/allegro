@@ -269,6 +269,10 @@ class RecordReadError(Exception):
     """Only fixed runtime error codes cross this boundary."""
 
 
+class RecordsOff(RecordReadError):
+    """The runtime has no record store, so trying again can't help."""
+
+
 def _checked(
     status: int, raw: bytearray, key: str | None, bucket: str | None
 ) -> dict[str, Any] | list[dict[str, Any]]:
@@ -279,7 +283,7 @@ def _checked(
                 raise RecordReadError("records_unavailable")
             for code in ERRORS.get(status, ()):
                 if body == {"error": {"code": code}}:
-                    raise RecordReadError(code)
+                    raise (RecordsOff if code == "records_off" else RecordReadError)(code)
             raise RecordReadError("records_unavailable")
         if key == "live":
             _LIVE_ROWS.validate_python(body, strict=True)

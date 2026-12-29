@@ -2,12 +2,13 @@
 
 import asyncio
 from types import SimpleNamespace
+from unittest.mock import AsyncMock, Mock
 
 import pytest
 from fastapi import HTTPException
 
 from management_app.components.configuration_graph import Interval
-from management_app.services.overview_kpis import KpisUnavailable, figures, periods
+from management_app.services.overview_kpis import KpisOff, KpisUnavailable, figures, periods
 from management_app.state import overview_kpis as module
 from management_app.state.overview_kpis import EMPTY, NO_LATENCY, OverviewKpiState
 from management_app.state.overview_traffic import OverviewTrafficState
@@ -87,6 +88,25 @@ def reader(monkeypatch):
 
 
 FAILED = ("", "", "Metrics unavailable", False)
+
+
+def test_records_off_stay_until_another_answer_and_move_the_focus_once(monkeypatch):
+    replies = [KpisOff(), KpisOff(), KpisUnavailable(), KpisOff(), result("24h", 11)]
+    double = Mock(read=AsyncMock(side_effect=replies))
+    monkeypatch.setattr(module, "_reader", lambda: double)
+    page, seen = Page(), []
+    for _ in range(5):
+        page._clear()
+        before = page.off
+        sent = asyncio.run(run(OverviewKpiState.refresh, page))
+        seen.append((before, page.off, any("overview-records" in str(event) for event in sent)))
+    assert seen == [
+        (False, True, True),
+        (True, True, False),
+        (True, False, False),
+        (False, True, True),
+        (True, False, False),
+    ]
 
 
 @pytest.mark.parametrize("late", [result("24h", 11), KpisUnavailable()], ids=["result", "failure"])
