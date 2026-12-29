@@ -1397,3 +1397,103 @@ def test_finding_the_way_with_the_keyboard_only(lenses: Page, theme: str):
     keys.press("Enter")
     expect(inspector(lenses)).to_be_visible()
     expect(card).to_have_attribute("aria-label", re.compile("selected$"))
+
+
+def spot(page: Page, identifier: str) -> tuple[float, float]:
+    """Where the card is on the canvas, whatever the zoom."""
+    two_frames(page)
+    x, y = node(page, identifier).evaluate(
+        "item => { const m = new DOMMatrix(getComputedStyle(item).transform); return [m.e, m.f]; }"
+    )
+    return x, y
+
+
+def test_a_card_moves_without_dragging(studio: Page):
+    panel = inspector(studio)
+    said = panel.get_by_role("group", name="Move", exact=True).get_by_role("status")
+
+    def press(identifier: str, way: str, by: tuple[int, int], text: str) -> None:
+        before, last = spot(studio, identifier), said.text_content()
+        button = panel.get_by_role("button", name=f"Move {way}", exact=True)
+        button.click()
+        expect(button).to_be_focused()
+        expect(said).to_have_text(text)
+        # The same words again are still a change, so a screen reader reads them again.
+        assert said.text_content() != last
+        assert spot(studio, identifier) == (before[0] + by[0], before[1] + by[1])
+
+    for identifier in ("c-default-routing", "c-community-alpha", "a-agent-alpha"):
+        node(studio, identifier).focus()
+        studio.keyboard.press("Enter")
+        for way, by in (
+            ("right", (24, 0)),
+            ("down", (0, 24)),
+            ("left", (-24, 0)),
+            ("up", (0, -24)),
+        ):
+            press(identifier, way, by, f"Moved {way}.")
+    # An agent starts 12 px from the left edge and 24 px above the lowest place in its community.
+    edge = "It is at the edge."
+    press("a-agent-alpha", "left", (-12, 0), "Moved left.")
+    press("a-agent-alpha", "left", (0, 0), edge)
+    press("a-agent-alpha", "left", (0, 0), edge)
+
+    group, card = node(studio, "c-community-alpha"), node(studio, "a-agent-alpha")
+    before = spot(studio, "a-agent-alpha")
+    group.get_by_role("button", name="Collapse alpha").click()
+    expect(card).to_have_count(0)
+    down = panel.get_by_role("button", name="Move down", exact=True)
+    for text in ("Moved down.", edge):
+        down.click()
+        expect(said).to_have_text(text)
+    group.get_by_role("button", name="Expand alpha").click()
+    kept = (before[0], before[1] + 24)
+    assert spot(studio, "a-agent-alpha") == kept
+    node(studio, "c-community-gamma").focus()
+    studio.keyboard.press("Enter")
+    expect(panel.get_by_test_id("community-settings")).to_be_visible()
+    assert spot(studio, "a-agent-alpha") == kept
+    studio.reload(wait_until="networkidle")
+    expect(card).to_be_visible()
+    assert spot(studio, "a-agent-alpha") == kept
+
+
+def test_a_dragged_card_keeps_its_place_after_a_selection(studio: Page):
+    before = spot(studio, "c-community-beta")
+    box = node(studio, "c-community-beta").locator("strong").bounding_box()
+    assert box is not None
+    studio.mouse.move(box["x"] + 5, box["y"] + 5)
+    studio.mouse.down()
+    studio.mouse.move(box["x"] + 65, box["y"] + 45, steps=8)
+    studio.mouse.up()
+    dragged = spot(studio, "c-community-beta")
+    assert dragged != before
+    node(studio, "c-community-alpha").focus()
+    studio.keyboard.press("Enter")
+    expect(inspector(studio).get_by_test_id("community-settings")).to_be_visible()
+    assert spot(studio, "c-community-beta") == dragged
+
+
+def test_the_outline_brings_an_item_into_view_without_dragging(studio: Page):
+    studio.set_viewport_size({"width": 1920, "height": 1000})
+    node(studio, "c-community-alpha").get_by_role("button", name="Collapse alpha").click()
+    show_outline(studio)
+    return_to(studio, {"zoom": 2})
+    show_outline(studio)
+    # The first choice opens the inspector, which makes the canvas narrower.
+    for label, identifier in (
+        ("Gamma (Custom, Entry, Disabled)", "a-agent-gamma"),
+        ("beta (Custom, Unreachable)", "c-community-beta"),
+        ("Alpha entry (Custom, Entry)", "c-community-alpha"),
+        ("Alpha entry (Custom, Entry)", "c-community-alpha"),
+    ):
+        # The corner of the minimap is far from every item.
+        minimap(studio).locator("svg").click(position={"x": 2, "y": 2})
+        two_frames(studio)
+        before = placed(studio)
+        assert not shown_whole(node(studio, identifier), COVERS)
+        outline(studio, label).click()
+        expect(outline(studio, label)).to_have_attribute("aria-pressed", "true")
+        expect(inspector(studio)).to_be_visible()
+        assert moved_from(studio, before)[2] == 2
+        assert shown_whole(node(studio, identifier), COVERS), label

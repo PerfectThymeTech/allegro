@@ -213,6 +213,10 @@ const studioFit = async (canvas, flow) => {
 const studioUncover = (item, flow) => {
     const card = item.matches(".react-flow__node:focus-visible");
     if (!flow || !(card || item.matches(".react-flow__node button:focus-visible"))) return;
+    studioPlace(item, flow, card);
+};
+// With `part`, an item that shows a part of itself stays. `onMove` runs before the canvas moves.
+const studioPlace = (item, flow, part, onMove) => {
     const canvas = item.closest(".studio-canvas");
     // The browser scrolls to an item off the canvas; React Flow undoes that, but only later.
     canvas.querySelector(".react-flow").scrollTo(0, 0);
@@ -227,7 +231,7 @@ const studioUncover = (item, flow) => {
         top: Math.max(box.top, area.top), bottom: Math.min(box.bottom, area.bottom)
     };
     const covers = [toolbar, legend, map].filter(Boolean);
-    if (card ? meets(box, area) && !covers.some(cover => within(shown, cover))
+    if (part ? meets(box, area) && !covers.some(cover => within(shown, cover))
         : within(box, area) && !covers.some(cover => meets(box, cover))) return;
     // The middle between the legend and the toolbar. Without enough room there, the legend closes,
     // and an item that is still too large shows its start.
@@ -235,11 +239,67 @@ const studioUncover = (item, flow) => {
     if (room() < box.height) canvas.querySelector(".studio-legend").open = false;
     const top = room() < box.height ? area.top : studioParts(canvas).legend.bottom;
     const {x, y, zoom} = flow.getViewport();
+    onMove?.();
     flow.setViewport({
         x: x + area.left - box.left + Math.max(0, (area.width - box.width) / 2),
         y: y + top - box.top + Math.max(0, (toolbar.top - top - box.height) / 2), zoom
     });
 };
+// The ways without dragging: the Move buttons of the inspector and a choice in the outline.
+// Returns the item of the outline that still waits for its selection.
+function useStudioWays({nodes, localNodes, changed, area, flow, moved}) {
+    const chosen = useRef(null);
+    // An agent of a collapsed community shows its community.
+    const place = (id, part) => {
+        const parent = nodes.find(node => node.id === id)?.parentId;
+        const [item] = [id, parent].map(key =>
+            area.querySelector('.react-flow__node[data-id="' + key + '"]')).filter(Boolean);
+        if (item) studioPlace(item, flow, part, () => { moved.current = true; });
+    };
+    const show = id => requestAnimationFrame(async () => {
+        if (!moved.current) await studioFit(area, flow);
+        place(id, false);
+    });
+    useEffect(() => {
+        if (!area || !flow) return;
+        const move = ({detail}) => {
+            const node = localNodes.find(({id}) => id === detail.id);
+            if (!node) return;
+            const room = nodes.find(({id}) => id === node.parentId)?.style;
+            const within = (at, most) => Math.min(Math.max(at, room ? 0 : -100000), most);
+            const most = room ? {x: room.width - node.style.width,
+                y: room.height - node.style.height} : {x: 100000, y: 100000};
+            const [from, to] = [[0, 0], detail.step].map(([x, y]) => ({
+                x: within(within(node.position.x, most.x) + x, most.x),
+                y: within(within(node.position.y, most.y) + y, most.y)
+            }));
+            detail.moved = from.x !== to.x || from.y !== to.y;
+            if (!detail.moved) return;
+            changed([{type: "position", id: node.id, position: to, dragging: false}]);
+            requestAnimationFrame(() => place(node.id, true));
+        };
+        const choose = event => {
+            const id = event.target.closest?.(".studio-outline [data-node]")?.dataset.node;
+            if (!id) return;
+            chosen.current = id;
+            show(id);
+        };
+        window.addEventListener("studio-move", move);
+        document.addEventListener("click", choose);
+        return () => {
+            window.removeEventListener("studio-move", move);
+            document.removeEventListener("click", choose);
+        };
+    });
+    // The inspector opens with the selection and can make the canvas narrower.
+    useEffect(() => {
+        const id = chosen.current;
+        if (!id || !nodes.some(node => node.id === id && node.selected)) return;
+        chosen.current = null;
+        show(id);
+    }, [nodes]);
+    return chosen;
+}
 """
 
 
@@ -261,9 +321,10 @@ VIEW_CSS = f"""
   flex-wrap: wrap; align-items: center; max-width: calc(100% - 24px); box-sizing: border-box;
   padding: {var("v-4")} 4px; border: 1px solid {var("line-strong")}; border-radius: {var("r-10")};
   background: {var("surface")}; color: {var("fg-2")}; font-size: {var("fs-12-5")}; }}
-.studio-toolbar button {{ display: grid; place-items: center; width: 32px; height: 32px; padding: 0;
-  border: 0; border-radius: {var("r-6")}; background: none; color: inherit; cursor: pointer; }}
-.studio-toolbar button:hover {{ background: {var("hover")}; }}
+.studio-toolbar button, .studio-move button {{ display: grid; place-items: center; width: 32px;
+  height: 32px; padding: 0; border: 0; border-radius: {var("r-6")}; background: none;
+  color: inherit; cursor: pointer; }}
+.studio-toolbar button:hover, .studio-move button:hover {{ background: {var("hover")}; }}
 .studio-toolbar button[aria-expanded="true"] {{ background: {var("voice-soft")};
   color: {var("voice-ink")}; }}
 .studio-toolbar button[aria-disabled="true"] {{ color: {var("fg-muted")}; opacity: .5;

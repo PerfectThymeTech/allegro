@@ -402,6 +402,7 @@ SHELL_CSS = f"""
 .caller-separator {{ width: 1px; height: 22px; background: {var("line")}; }}
 .caller-environment-card, .caller-environment-pill, .caller-environment-tag {{
   display: flex; align-items: center; gap: {var("v-8")} 8px; }}
+.caller-environment-pill {{ min-height: 24px; }}
 .caller-environment-card {{ padding: {var("v-8")} 10px; margin: {var("v-12")} 0;
   overflow-wrap: anywhere;
   border: 1px solid {var("warn-line")}; border-radius: {var("r-10")};
