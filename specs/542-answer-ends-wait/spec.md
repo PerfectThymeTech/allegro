@@ -97,6 +97,15 @@ All answers and decisions are from
   remark. The next remark comes 10 seconds after those words.
 - Decision 4: A log event says that an answer was sent again or not delivered, with
   the reason and without words.
+- Q: When exactly is the answer sent again? → A: Once neither the caller nor the voice
+  model is speaking (agent decision Q4).
+- Q: What if the voice model says words of its own when the answer is ready? → A: The
+  answer waits for their end like for a remark (agent decision Q5).
+- Q: From when do own words count as the first remark? → A: From the end of the
+  caller's words. No remark comes earlier than today (agent decision Q6).
+- Q: Is the failure sentence also sent again? → A: Yes, once (agent decision Q7).
+- Q: Does the fixed sentence for an unclear request follow the same rules? → A: Yes, it
+  is the answer to a vague request (agent decision Q8).
 
 ### Decided in issue #542
 
@@ -162,8 +171,8 @@ check the order of what the voice model gets.
    mentioned afterwards. The later parts don't repeat it.
 5. **Given** an answer while nothing is being spoken and no earlier remark or report
    is unspoken, **When** it is ready, **Then** it is sent at once, as today.
-6. **Given** a request whose work fails, **When** the fixed sentence about the failure
-   is sent, **Then** scenarios 1 to 4 and User Story 1 apply to it as well.
+6. **Given** a request whose work fails or that is unclear, **When** the fixed sentence
+   for it is sent, **Then** scenarios 1 to 4 and User Story 1 apply to it as well.
 
 ---
 
@@ -244,10 +253,12 @@ As a caller, I want to hear only words that are meant for me.
   complete answer to this request and that it must not mention waiting afterwards.
   This MUST be a fixed text of the application without content of the caller. It MUST
   NOT appear in the history, the transcript or the records.
-- **FR-008**: The fixed sentence after a failure MUST follow FR-001 to FR-003 and
-  FR-005 to FR-007. As today, it isn't written into the history.
-- **FR-009**: Words that the voice model says after the request and before the first
-  remark or report MUST count as the first remark. The next remark MUST come 10 seconds
+- **FR-008**: The fixed sentences after a failure ("I could not finish that, please try
+  again.") and for an unclear request ("Please clarify your request.") MUST follow
+  FR-001 to FR-003 and FR-005 to FR-007. As today, they aren't written into the history.
+- **FR-009**: Words that the voice model says after the caller's request and before the
+  first remark or report MUST count as the first remark, also when they come just before
+  the request reaches the application. The next remark MUST come 10 seconds
   after the last of these words. All other times of the remarks MUST stay.
 - **FR-010**: The quiet update MUST be an instruction that holds no sentence for a
   caller. Its setting MUST work as today.
