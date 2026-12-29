@@ -951,7 +951,7 @@ def plan_step(case, document, summary, *, storable=True, **options):
     def runner(command, **settings):
         result = execute(command, **settings)
         if command[:3] == ["terraform", "show", "-json"]:
-            result.stdout = json.dumps(document)
+            result.stdout = document if isinstance(document, str) else json.dumps(document)
         if "upload" in command and not storable:
             result.returncode = 1
         return result
@@ -1086,6 +1086,13 @@ STOPPED = "Stopped: `{}`. This plan was not stored and can't be applied.\n"
             "terraform_plan_invalid",
             STOPPED.format("terraform_plan_invalid"),
         ),
+        (
+            [planned("a.b", "create")],
+            {"a": {"actions": ["forget"]}},
+            {},
+            "terraform_plan_invalid",
+            STOPPED.format("terraform_plan_invalid"),
+        ),
     ],
     ids=[
         "no-changes",
@@ -1096,6 +1103,7 @@ STOPPED = "Stopped: `{}`. This plan was not stored and can't be applied.\n"
         "blocked",
         "blocked-and-broken",
         "invalid",
+        "invalid-output",
     ],
 )
 def test_the_plan_summary_covers_unusual_plans(
@@ -1107,6 +1115,13 @@ def test_the_plan_summary_covers_unusual_plans(
     result = plan_step(execution_case, document, summary, **options)
     assert (result["changes"] if isinstance(result, dict) else result) == outcome
     assert summary.read_text(encoding="utf-8") == expected
+
+
+def test_a_plan_that_is_not_json_shows_only_that_it_was_stopped(execution_case, tmp_path):
+    summary = tmp_path / "summary.md"
+    summary.touch()
+    assert plan_step(execution_case, '{"MARK', summary) == "terraform_plan_invalid"
+    assert summary.read_text(encoding="utf-8") == STOPPED.format("terraform_plan_invalid")
 
 
 def test_only_a_stored_plan_is_shown_and_an_unwritable_summary_stops_nothing(

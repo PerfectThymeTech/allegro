@@ -429,7 +429,8 @@ def plan_summary(document: dict[str, Any], stopped: str = "") -> str:
             if kind:
                 listed[kind].append(summary_line(item))
         outputs = sum(
-            output["actions"] != ["no-op"] for output in document.get("output_changes", {}).values()
+            KINDS["+".join(sorted(output["actions"]))] is not None
+            for output in document.get("output_changes", {}).values()
         )
     except AttributeError, KeyError, TypeError:
         # Only a stopped plan gets here: plan_changes() accepts no plan that can't be interpreted.
@@ -746,7 +747,11 @@ def deliver(
                 )
                 if not plan.is_file() or not 0 < plan.stat().st_size <= 64 * 1024 * 1024:
                     raise ValueError("terraform_plan_invalid")
-                document = json.loads(command([binary, "show", "-json", str(plan)]))
+                shown = command([binary, "show", "-json", str(plan)])
+                try:
+                    document = json.loads(shown)
+                except json.JSONDecodeError:
+                    document = {"resource_changes": None}  # refused below like any unreadable plan
                 try:
                     changes = plan_changes(document, allow_delete=destroy)
                     if expect_no_changes and changes:
