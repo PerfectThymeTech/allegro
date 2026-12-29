@@ -157,13 +157,25 @@ class JudgePermitVerifier(_PermitVerifier):
         self._used: dict[str, int] = {}
 
     def verify(self, raw: str, body: bytes) -> JudgePermit:
+        return self._accept(raw, body)
+
+    def open(self, raw: str) -> JudgePermit:
+        """For a body that is too large to read before the permit is known to be good.
+
+        It uses up the permit. The caller has to compare the body with `body_sha256`.
+        """
+        return self._accept(raw, None)
+
+    def _accept(self, raw: str, body: bytes | None) -> JudgePermit:
         try:
             permit = JudgePermit.model_validate_json(json.dumps(self._claims(raw)))
             earliest = self._now().timestamp()
             latest = earliest + self._skew.total_seconds()
             if permit.issued_epoch > latest or latest >= permit.expires_epoch:
                 raise ValueError("expired_permit")
-            if not hmac.compare_digest(permit.body_sha256, hashlib.sha256(body).hexdigest()):
+            if body is not None and not hmac.compare_digest(
+                permit.body_sha256, hashlib.sha256(body).hexdigest()
+            ):
                 raise ValueError("other_body")
             self._used = {key: end for key, end in self._used.items() if end > earliest}
             if permit.nonce in self._used or len(self._used) >= MAX_USED_PERMITS:

@@ -45,7 +45,7 @@ VERDICT = {"result": "fail", "turn": 1, "reason": "The answer was rude."}
 class Model(httpx2.AsyncBaseTransport):
     def __init__(self):
         self.requests, self.status, self.text = [], 200, json.dumps(VERDICT)
-        self.wait = None
+        self.wait, self.finish = None, "stop"
         self.two = asyncio.Event()
 
     async def handle_async_request(self, request):
@@ -54,6 +54,12 @@ class Model(httpx2.AsyncBaseTransport):
             self.two.set()
         if self.wait is not None:
             await self.wait.wait()
+        if "messages" in self.requests[-1]:
+            answer = {"role": "assistant", "content": self.text}
+            choice = {"index": 0, "finish_reason": self.finish, "message": answer}
+            body = {"id": "c1", "object": "chat.completion", "created": 1, "model": "audio"}
+            body |= {"choices": [choice]}
+            return httpx2.Response(self.status, json=body if self.status == 200 else {})
         content = [{"type": "output_text", "text": self.text, "annotations": []}]
         if self.text is None:
             content = [{"type": "refusal", "refusal": "I can't judge this."}]
@@ -121,6 +127,7 @@ def judge(reviewed_runtime_options, signed_test_permit):
     composed._workload_identity = Workload()
     composed._utc_now = composed._judge_permits._utc_now = clock.utc_now
     composed._caller_permits._utc_now = composed._speech_permits._utc_now = clock.utc_now
+    composed._listen_permits._utc_now = clock.utc_now
     composed._text_transport = model
     composed._credential = Credential()
     composed.history = TextHistoryRepository(container=store, ttl_seconds=60, utc_now=clock.utc_now)

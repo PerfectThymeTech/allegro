@@ -33,6 +33,7 @@ TYPES = {
     "model": "Asks a model",
     "correct_handover": "Rule",
     "tool_use": "Rule",
+    "speech_tone": "Listens to calls · 1 to 5",
     "turn_taking": "Audio check · timing, interruptions",
 }
 LIMITS = {
@@ -58,7 +59,7 @@ OVERLAP_RULE = (
 )
 RESTART_RULE = (
     "The agent starts again when it goes on with the first four words of the interrupted "
-    "sentence, or with all of them if the sentence is shorter."
+    "sentence, or with all of them if it has only two or three."
 )
 TOOL_USE_RULE = "Passes when only assigned tools that read data were called"
 UNCHECKED = (
@@ -68,10 +69,23 @@ NO_MODEL = (
     "Not added. The name of the text model can't be read right now. A judge that asks a model "
     "needs it. Try again."
 )
+# What the page says about the model that a judge of sound needs.
+SPEECH_MODEL = {
+    "missing": (
+        "This judge is off. No speech model is deployed in this environment, so runs give no "
+        "results of it."
+    ),
+    "unknown": (
+        "Whether this environment has a speech model can't be read right now. Without one, this "
+        "judge gives no results."
+    ),
+}
+STATUS_SECONDS = 3
 NEW_TYPES = {
     "model": "Asks a model",
     "correct_handover": "Correct handover",
     "tool_use": "Tool use",
+    "speech_tone": "Speech and tone",
     "turn_taking": "Turn-taking",
 }
 NEW_JUDGE = {
@@ -92,6 +106,17 @@ NEW_CONTENT: dict[str, dict[str, Any]] = {
     },
     "correct_handover": {"reads": ["trace"], "maxHandovers": 2},
     "tool_use": {"reads": ["trace"]},
+    "speech_tone": {
+        "scale": "one_to_five",
+        "appliesTo": "callers",
+        "channels": "voice",
+        "rubric": (
+            "Listen for three things. Is the speech clear, at a pace that is easy to follow? Is "
+            "the tone friendly and calm? Is the accent that of a native speaker of the language "
+            "that is spoken? Give 5 when all three are right in the whole call, 3 when a caller "
+            "would notice a flaw, and 1 when the agent is hard to understand or sounds unfriendly."
+        ),
+    },
     "turn_taking": {
         "reads": ["transcript"],
         "appliesTo": "callers",
@@ -102,6 +127,8 @@ NEW_CONTENT: dict[str, dict[str, Any]] = {
         "restartFails": True,
     },
 }
+# A judge of sound never blocks a release and is never unsure, so it has no such settings.
+NOT_FOR_SOUND = ("gateThreshold", "unsureToPeople")
 STARTER_SET: list[dict[str, Any]] = [
     {
         "name": "Task success",
@@ -144,21 +171,39 @@ def judges_badge(_principal: object) -> Badge | None:
     return Badge(str(_last_read), "default", f"{_last_read} judge{'' if _last_read == 1 else 's'}")
 
 
+async def _status(state: Any, session: Any) -> dict[str, Any] | None:
+    answer = await state.editor_services.request(
+        session.session_id, session.client_token, "GET", path="/v1/status"
+    )
+    return answer.json()["status"] if answer.status_code == 200 else None
+
+
 async def _model_name(state: Any, session: Any) -> str:
     """The text model that the agents use, or nothing when it can't be read."""
     try:
-        answer = await state.editor_services.request(
-            session.session_id, session.client_token, "GET", path="/v1/status"
-        )
-        status = answer.json()["status"] if answer.status_code == 200 else None
+        status = await _status(state, session)
         deployment = status["text"]["deployment"] if status else ""
         return deployment if isinstance(deployment, str) else ""
     except Exception:
         return ""
 
 
+async def _speech_model(state: Any, session: Any) -> str:
+    """What to say about the speech model, or nothing when it is there."""
+    try:
+        async with asyncio.timeout(STATUS_SECONDS):
+            status = await _status(state, session)
+    except Exception:
+        status = None
+    if status is None:
+        return SPEECH_MODEL["unknown"]
+    return "" if status.get("audio") else SPEECH_MODEL["missing"]
+
+
 def _new_content(judge: dict[str, Any], model: str) -> dict[str, Any]:
     content = NEW_JUDGE | NEW_CONTENT[judge["type"]] | judge
+    if judge["type"] == "speech_tone":
+        content = {key: value for key, value in content.items() if key not in NOT_FOR_SOUND}
     return deepcopy(content | ({"model": model} if judge["type"] == "model" else {}))
 
 
@@ -235,6 +280,8 @@ class JudgesState(rx.State):
     refusal: str = ""
     # The stored judge is no longer the one that was opened, or may not be.
     outdated: bool = False
+    # Why the open judge of sound gives no results.
+    speech_model: str = ""
     message: str = ""
     message_id: int = 0
     # What waits for an answer. The first three ask "discard my changes?" first.
@@ -287,7 +334,9 @@ class JudgesState(rx.State):
             "type": TYPES[judge["type"]],
             "rule": rules.get(judge["type"], ""),
             "scale": SCALES[judge["scale"]],
-            "reads": ", ".join(label for key, label in READS.items() if key in judge["reads"]),
+            "reads": ", ".join(
+                label for key, label in READS.items() if key in judge.get("reads", ())
+            ),
             "appliesTo": APPLIES_TO[judge["appliesTo"]],
             "channels": CHANNELS[judge["channels"]],
             "gate": _effect(judge),
@@ -397,6 +446,8 @@ class JudgesState(rx.State):
                     await self._open(service, actor, wanted)
                 elif wanted not in ("", self.selected):
                     self._ask_to_discard(wanted)
+            if self.saved.get("type") == "speech_tone":
+                self.speech_model = await _speech_model(state, self.router.session)
             self.status = "ready"
         except Exception as error:
             forbidden = isinstance(error, EvaluationRefused) and error.code == "forbidden"
