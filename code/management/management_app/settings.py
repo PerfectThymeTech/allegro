@@ -245,15 +245,15 @@ class Settings(BaseSettings):
             # Only the disposable test host serves approvals, also where drafts are on.
             raise StartupError("approval_needs_drafts" if role else "approval_needs_role")
 
-    def _check_quality_gate(self) -> None:
+    def _check_quality_gate(self, *, drafts: bool) -> None:
         if self.quality_gate is None:
             return
         if self.quality_gate != "required":
             raise StartupError("settings_invalid")
         if self.evaluation_storage is None:
             raise StartupError("quality_gate_needs_evaluation")
-        # Only the disposable test host checks this, also where drafts are on.
-        raise StartupError("quality_gate_needs_drafts")
+        if not drafts:
+            raise StartupError("quality_gate_needs_drafts")
 
     def _display(self) -> Display:
         return Display(
@@ -299,8 +299,9 @@ class Settings(BaseSettings):
                 raise StartupError("settings_invalid")
         self._check_optional_storage()
         self._check_approval()
-        self._check_quality_gate()
         selected = registry if registry is not None else self.release_registry()
+        # The older console has no drafts, so it can't require the result.
+        self._check_quality_gate(drafts=selected.v2 and self.draft_storage is not None)
         return LiveSettings(
             azure_client_id=client,
             review_reference=reference,
@@ -349,7 +350,7 @@ class Settings(BaseSettings):
         else:
             self._check_optional_storage()
             self._check_approval()
-            self._check_quality_gate()
+            self._check_quality_gate(drafts=False)
             self.release_registry()
 
     def composition_fingerprint(self, manifest: Mapping[str, Any]) -> str:

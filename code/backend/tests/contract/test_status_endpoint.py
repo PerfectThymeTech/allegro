@@ -104,6 +104,12 @@ def test_only_the_workload_can_read_bound_recording_availability(available):
     assert response.headers["cache-control"] == "no-store"
 
 
+def test_the_status_names_a_speech_model_only_when_there_is_one() -> None:
+    for name, expected in ((None, None), ("gpt-audio-1.5", {"deployment": "gpt-audio-1.5"})):
+        client, _, _ = build(counting()[0], bindings=replace(BINDINGS, audio_deployment=name))
+        assert client.get("/v1/status", headers=AUTH).json().get("audio") == expected
+
+
 def test_status_requires_the_workload_token() -> None:
     connect, hosts = counting()
     client, _probe, _credential = build(connect)

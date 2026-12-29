@@ -165,17 +165,20 @@ Only the first configuration of a new environment needs no approval. The
 ## Quality Result before Publishing
 
 An environment can require that a draft passed its run on the **Quality** page before it goes
-live. It is off by default, and no environment sets it. Without it, a missing or failed result
+live. It is off by default, and no environment selects it yet. Without it, a missing or failed result
 is only a warning on **Releases**.
 
 | Setting | Value |
 | --- | --- |
-| `CALLER_QUALITY_GATE` | Absent, or `required`. Terraform doesn't know the setting yet. |
+| `CALLER_QUALITY_GATE` | Absent, or `required`. Terraform sets it when `app_environment.application.quality_gate_required` is `true`. |
 
 The start is refused with `quality_gate_needs_evaluation` without `CALLER_EVALUATION_STORAGE`,
-with `quality_gate_needs_drafts` while drafts are off, and with `settings_invalid` for any other
-value. The default prompts command reads the same setting and refuses in the same way. No
-deployed console can require the result yet, also with [drafts](#draft-storage) on.
+with `quality_gate_needs_drafts` while [drafts](#draft-storage) are off or with the older
+console, and with `settings_invalid` for any other value. The default prompts command reads the
+same setting and refuses in the same way. Terraform and `validate_environment.py` refuse these
+combinations before a deployment. The setting is part of the reviewed fingerprint, so switching
+it on or off needs a new review. To do so, follow
+[Release gate of the console](runbooks/platform.md#release-gate-of-the-console).
 
 Before an environment requires the result, it needs test cases, and callers with at least one
 judge that blocks a release. Without them no draft can pass, so nothing could be published. The

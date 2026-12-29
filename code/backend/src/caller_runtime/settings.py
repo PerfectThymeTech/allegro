@@ -93,6 +93,7 @@ class LiveSettings:
     recording_account: str | None = None
     recording_environment: str | None = None
     test_recording_enabled: bool = False
+    audio_deployment: str | None = None
 
     @property
     def recording_endpoint(self) -> str | None:
@@ -144,6 +145,15 @@ def _match(pattern: re.Pattern[str], value: str | None) -> str:
     if pattern.fullmatch(text) is None:
         raise StartupError("settings_invalid")
     return text
+
+
+def _deployment(value: str | None) -> str | None:
+    """An optional deployment. Without the setting there is none; an empty one is a mistake."""
+    if value is None:
+        return None
+    if DEPLOYMENT.fullmatch(value) is None:
+        raise StartupError("settings_invalid")
+    return value
 
 
 def _number(value: str | None, low: int, high: int) -> int:
@@ -210,6 +220,7 @@ class Settings(BaseSettings):
     management_audience: str | None = None
     text_endpoint: str | None = None
     text_deployment: str | None = None
+    audio_deployment: str | None = None
     live_endpoint: str | None = None
     live_region: str | None = None
     live_voice: str | None = None
@@ -316,6 +327,7 @@ class Settings(BaseSettings):
             recording_account=account,
             recording_environment=environment,
             test_recording_enabled=enabled,
+            audio_deployment=_deployment(self.audio_deployment),
         )
 
     def validate_startup(self) -> None:

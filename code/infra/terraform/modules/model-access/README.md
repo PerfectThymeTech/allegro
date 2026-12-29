@@ -7,7 +7,7 @@ runtime's identity the least role that allows model calls.
 
 The environment is complete from its files (FR-039): the module creates an `AIServices` account with
 project management, a text deployment and the `gpt-live-1` realtime deployment that the runtime's Live
-session requests.
+session requests. An environment can add a third deployment, a model that speaks and listens, with `audio`.
 
 ## Inputs
 
@@ -16,7 +16,8 @@ See [variables.tf](variables.tf). The account name is also the custom subdomain,
 
 ## Outputs
 
-See [outputs.tf](outputs.tf): account ID, name, endpoint, both deployment names and the role assignment ID.
+See [outputs.tf](outputs.tf): account ID, name, endpoint, the deployment names (`audio_deployment` is null without
+a speech model) and the role assignment ID.
 
 ## Behavior and failure
 

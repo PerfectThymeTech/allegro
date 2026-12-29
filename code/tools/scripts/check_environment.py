@@ -347,6 +347,18 @@ def settings_complete(context: Context) -> Check:
                 ).lower()
         if {key: env[key].get("value") for key in recording_keys & env.keys()} != expected:
             problems.append(f"{name}: recording settings do not match")
+        audio = audio_deployment(context) if name == "runtime" else None
+        speech = {"CALLER_AUDIO_DEPLOYMENT": audio} if audio is not None else {}
+        if {
+            key: env[key].get("value") for key in {"CALLER_AUDIO_DEPLOYMENT"} & env.keys()
+        } != speech:
+            problems.append(f"{name}: speech model setting does not match")
+        gate = {"CALLER_QUALITY_GATE": "required"}
+        required = name == "management" and quality_gate_required(context)
+        if {key: env[key].get("value") for key in gate.keys() & env.keys()} != (
+            gate if required else {}
+        ):
+            problems.append(f"{name}: release gate setting does not match")
         missing = sorted(set(APP_SETTINGS[name]) - set(env))
         if missing:
             problems.append(f"{name}: missing settings {', '.join(missing)}")
@@ -963,6 +975,17 @@ def private_endpoints_approved(context: Context) -> Check:
     return passed("private-endpoints-approved", "network", "all connections approved")
 
 
+def audio_deployment(context: Context) -> str | None:
+    """The name of the speech model's deployment in the reviewed file, if it has one."""
+    return object_at(context.files, "app_environment", "model", "audio").get("deployment")
+
+
+def quality_gate_required(context: Context) -> bool:
+    """Whether the reviewed file lets only a draft that passed its quality run be published."""
+    application = object_at(context.files, "app_environment", "application")
+    return application.get("quality_gate_required") is True
+
+
 def model_access(context: Context) -> Check:
     account_id = context.manifest["services"]["model_account_id"]
     try:
@@ -981,6 +1004,9 @@ def model_access(context: Context) -> Check:
     )
     if len(deployments) < 2:
         return failed("model-access", "model", "fewer than two deployments")
+    audio = audio_deployment(context)
+    if audio is not None and audio not in [item.get("name") for item in deployments]:
+        return failed("model-access", "model", "no speech deployment with the name in the file")
     if not holds:
         return failed("model-access", "model", "the runtime identity holds no role on the account")
     return passed("model-access", "model", "deployments present and role held")

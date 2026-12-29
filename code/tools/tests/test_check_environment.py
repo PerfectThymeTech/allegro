@@ -1927,6 +1927,52 @@ def test_model_access_needs_both_deployments_and_the_runtime_role(case):
     assert "fewer than two" in module.model_access(build()).detail
 
 
+def test_the_speech_model_needs_its_deployment_and_its_runtime_setting(case):
+    module, world, _graph, build = case
+    context = build()
+    runtime, management = (
+        world[app_id]["properties"]["template"]["containers"][0]["env"]
+        for app_id in (RUNTIME_ID, MANAGEMENT_ID)
+    )
+    setting = {"name": "CALLER_AUDIO_DEPLOYMENT", "value": "speech"}
+    runtime.append(setting)
+    assert module.settings_complete(context).status == "fail"
+    context.files["app_environment"]["model"] = {"audio": {"deployment": "speech"}}
+    assert module.settings_complete(context).status == "pass"
+    assert "no speech deployment" in module.model_access(context).detail
+    world[f"{MODEL_ID}/deployments"]["value"].append({"name": "speech"})
+    assert module.model_access(context).status == "pass"
+    management.append(setting)
+    assert module.settings_complete(context).status == "fail"
+    management.pop()
+    runtime.pop()
+    assert module.settings_complete(context).status == "fail"
+
+
+def test_the_release_gate_needs_its_setting_only_on_the_console(case):
+    module, world, _graph, build = case
+    context = build()
+    runtime, management = (
+        world[app_id]["properties"]["template"]["containers"][0]["env"]
+        for app_id in (RUNTIME_ID, MANAGEMENT_ID)
+    )
+    setting = {"name": "CALLER_QUALITY_GATE", "value": "required"}
+    application = context.files["app_environment"].setdefault("application", {})
+    for required, apps, status in (
+        (True, [], "fail"),
+        (True, [management], "pass"),
+        (True, [management, runtime], "fail"),
+        (False, [management], "fail"),
+        (False, [], "pass"),
+    ):
+        application["quality_gate_required"] = required
+        for env in apps:
+            env.append(setting)
+        assert module.settings_complete(context).status == status
+        for env in apps:
+            env.pop()
+
+
 def test_registration_roles_and_the_runtime_assignment_are_read_through_graph(case):
     module, _world, graph, build = case
     assert module.registration_and_roles_exist(build()).status == "pass"

@@ -826,3 +826,137 @@ run "drafts_need_the_explicit_switch" {
     error_message = "The switch must add one setting, and only to the console."
   }
 }
+
+run "the_speech_model_is_off_without_a_value" {
+  command = plan
+  assert {
+    condition = (
+      module.model_access.audio_deployment == null &&
+      !contains(keys(module.runtime_app.settings), "CALLER_AUDIO_DEPLOYMENT")
+    )
+    error_message = "Without the value, there must be no deployment and no setting."
+  }
+}
+
+run "the_speech_model_reaches_only_the_runtime" {
+  command = plan
+  variables {
+    app_environment = merge(var.app_environment, {
+      model = merge(var.app_environment.model, {
+        audio = { deployment = "speech", model = "gpt-audio-1.5", version = "2026-02-23", sku = "GlobalStandard", capacity = 1 }
+      })
+    })
+  }
+  assert {
+    condition = (
+      module.runtime_app.settings["CALLER_AUDIO_DEPLOYMENT"] == "speech" &&
+      !contains(keys(module.management_app.settings), "CALLER_AUDIO_DEPLOYMENT")
+    )
+    error_message = "The value must add one setting, and only to the runtime."
+  }
+}
+
+run "the_speech_model_accepts_no_unknown_field" {
+  command = plan
+  variables {
+    app_environment = merge(var.app_environment, {
+      model = merge(var.app_environment.model, {
+        audio = { deployment = "speech", model = "gpt-audio-1.5", version = "2026-02-23", sku = "GlobalStandard", capacity = 1, voice = "alloy" }
+      })
+    })
+  }
+  expect_failures = [var.app_environment]
+}
+
+run "the_release_gate_reaches_only_the_console" {
+  command = plan
+  variables {
+    app_environment = merge(var.app_environment, {
+      evaluation = { storage_account = "callerintevaluation", enabled = true }
+      data_store = merge(var.app_environment.data_store, { drafts_enabled = true })
+      application = merge(var.app_environment.application, {
+        quality_gate_required = true
+        management_shell      = "v2"
+        shell_v2 = {
+          environment_name        = "Fixture environment"
+          environment_description = "Isolated · test only"
+          tenant_display_name     = "Fixture organization"
+        }
+      })
+    })
+  }
+  assert {
+    condition = (
+      module.management_app.settings["CALLER_QUALITY_GATE"] == "required" &&
+      !contains(keys(module.runtime_app.settings), "CALLER_QUALITY_GATE")
+    )
+    error_message = "The switch must add one setting, and only to the console."
+  }
+}
+
+run "the_release_gate_is_off_with_false" {
+  command = plan
+  variables {
+    app_environment = merge(var.app_environment, {
+      application = merge(var.app_environment.application, {
+        quality_gate_required = false
+      })
+    })
+  }
+  assert {
+    condition     = !contains(keys(module.management_app.settings), "CALLER_QUALITY_GATE")
+    error_message = "With false, the console must not get the setting."
+  }
+}
+
+run "the_release_gate_needs_evaluation" {
+  command = plan
+  variables {
+    app_environment = merge(var.app_environment, {
+      data_store = merge(var.app_environment.data_store, { drafts_enabled = true })
+      application = merge(var.app_environment.application, {
+        quality_gate_required = true
+        management_shell      = "v2"
+        shell_v2 = {
+          environment_name        = "Fixture environment"
+          environment_description = "Isolated · test only"
+          tenant_display_name     = "Fixture organization"
+        }
+      })
+    })
+  }
+  expect_failures = [var.app_environment]
+}
+
+run "the_release_gate_needs_drafts" {
+  command = plan
+  variables {
+    app_environment = merge(var.app_environment, {
+      evaluation = { storage_account = "callerintevaluation", enabled = true }
+      application = merge(var.app_environment.application, {
+        quality_gate_required = true
+        management_shell      = "v2"
+        shell_v2 = {
+          environment_name        = "Fixture environment"
+          environment_description = "Isolated · test only"
+          tenant_display_name     = "Fixture organization"
+        }
+      })
+    })
+  }
+  expect_failures = [var.app_environment]
+}
+
+run "the_release_gate_needs_the_v2_console" {
+  command = plan
+  variables {
+    app_environment = merge(var.app_environment, {
+      evaluation = { storage_account = "callerintevaluation", enabled = true }
+      data_store = merge(var.app_environment.data_store, { drafts_enabled = true })
+      application = merge(var.app_environment.application, {
+        quality_gate_required = true
+      })
+    })
+  }
+  expect_failures = [var.app_environment]
+}

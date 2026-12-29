@@ -15,6 +15,7 @@ from fastapi.testclient import TestClient
 
 from management_app.adapters.draft_repository import COMMAND_PREFIX
 from management_app.composition import compose_live_drafts, live_draft_store
+from management_app.fingerprint import fingerprint_of
 from management_app.health import lifecycle
 from management_app.models.evaluation_runs import DatasetRef
 from management_app.page_registry import V2
@@ -23,7 +24,9 @@ from management_app.security import COOKIE, Principal
 from management_app.services.draft_recovery import SystemClock
 from management_app.services.evaluation import Actor
 from management_app.services.notifications import send_published
+from management_app.services.quality_gate import QualityGate
 from management_app.services.single_runs import DatasetCase
+from management_app.settings import StartupError
 from tests.conftest import CosmosStandIn
 from tests.contract.test_draft_review import IDLE, drafts, save
 from tests.contract.test_drafts import command, publish
@@ -42,10 +45,11 @@ from tests.integration.test_live_composition import (
     reflex_environment,
     runtime_token,
     settings_for,
+    values,
 )
 from tests.unit.test_backend_connection import sse
 from tests.unit.test_configuration_bootstrap_audit import AuditContainerDouble
-from tests.unit.test_live_settings import DRAFTS, EVALUATION, INT_SHELL
+from tests.unit.test_live_settings import DRAFTS, EVALUATION, GATE, INT_SHELL
 from tests.unit.test_security import ORIGIN, TENANT, security, signing_key
 
 __all__ = ["reflex_environment", "security", "signing_key"]
@@ -340,9 +344,39 @@ def test_drafts_exist_only_while_the_setting_is_there(console):
     asyncio.run(scenario())
 
 
+async def scored(number):
+    async with asyncio.timeout(10):
+        while not Cosmos.shared["evaluation-records"].run(number).get("judgedAt"):  # noqa: ASYNC110 - any stored state
+            await asyncio.sleep(0.01)
+
+
+async def quality(app, wish, number):
+    """Runs the dataset of `prepare_quality` on the draft or the live version."""
+    page = app.state.quality_runs(app.digest, wish)
+    shown = await page.overview(app.actor)
+    assert shown.target.kind == wish
+    await page.start(app.actor, shown.target, shown.parts.estimate.conversations)
+    await scored(number)
+    return await page.overview(app.actor)
+
+
+async def prepare_quality(app):
+    gate = JUDGE | {"gate": True, "appliesTo": "both"}
+    await app.state.evaluation.save(app.actor, "judge", JUDGE_ID, gate, 0)
+    await app.state.evaluation.save(app.actor, "dataset", DATASET_ID, DATASET, 0)
+
+
+async def publish_draft(app):
+    """Publishes as the page does, with a fresh check."""
+    review = (await app.client.get(PATH + "/review")).json()
+    (row,) = (await app.client.get(PATH + "/drafts")).json()["drafts"]
+    body = command(review, action="publish", draftId=row["id"])
+    return await app.client.put(PATH, headers={"If-Match": review["liveEtag"]}, json=body)
+
+
 def test_tests_and_runs_use_the_frozen_copy_and_show_what_got_worse(console, monkeypatch):
     monkeypatch.setattr("management_app.services.judging.IDLE_SECONDS", 0.01)
-    store, records, asked = Cosmos.shared["configuration"], Cosmos.shared["evaluation-records"], []
+    store, asked = Cosmos.shared["configuration"], []
     host = SimpleNamespace(app=None)
 
     async def names(revision):
@@ -374,29 +408,14 @@ def test_tests_and_runs_use_the_frozen_copy_and_show_what_got_worse(console, mon
             ("text.completed", {"messageId": "made-up-1", "text": "made-up answer"}),
         )
 
-    async def scored(number):
-        async with asyncio.timeout(10):
-            while not records.run(number).get("judgedAt"):  # noqa: ASYNC110 - any stored state
-                await asyncio.sleep(0.01)
-
-    async def quality(wish, number):
-        page = host.app.state.quality_runs(host.app.digest, wish)
-        shown = await page.overview(host.app.actor)
-        assert shown.target.kind == wish
-        await page.start(host.app.actor, shown.target, shown.parts.estimate.conversations)
-        await scored(number)
-        return await page.overview(host.app.actor)
-
     async def scenario():
         async with console(runtime=httpx.MockTransport(runtime)) as app:
             host.app = app
-            gate = JUDGE | {"gate": True, "appliesTo": "both"}
-            await app.state.evaluation.save(app.actor, "judge", JUDGE_ID, gate, 0)
-            await app.state.evaluation.save(app.actor, "dataset", DATASET_ID, DATASET, 0)
+            await prepare_quality(app)
             await save_agent_name(app.client)
-            await quality("live", 1)
+            await quality(app, "live", 1)
             asked.clear()
-            assert (await quality("draft", 2)).comparison.labels == {0: "new"}
+            assert (await quality(app, "draft", 2)).comparison.labels == {0: "new"}
             case = DatasetCase(DatasetRef(id=DATASET_ID, version=1), 0)
             single = app.state.single_runs(app.digest, case)
             await single.start(app.actor, (await single.overview(app.actor)).draft)
@@ -414,12 +433,95 @@ def test_tests_and_runs_use_the_frozen_copy_and_show_what_got_worse(console, mon
             assert "Draft desk" in await names(copy["id"])
             review = (await app.client.get(PATH + "/review")).json()
             assert review["quality"]["state"] == "outdated"
-            (row,) = (await app.client.get(PATH + "/drafts")).json()["drafts"]
-            body = command(review, action="publish", draftId=row["id"])
-            sent = {"If-Match": review["liveEtag"]}
-            assert (await app.client.put(PATH, headers=sent, json=body)).status_code == 200
+            assert (await publish_draft(app)).status_code == 200
 
     asyncio.run(scenario())
+
+
+def test_the_real_console_publishes_only_a_draft_that_passed(console, monkeypatch):
+    monkeypatch.setattr("management_app.services.judging.IDLE_SECONDS", 0.01)
+    store = Cosmos.shared["configuration"]
+
+    async def runtime(request):
+        """A runtime whose judge finds every answer right."""
+        if request.url.path == "/v1/evaluation/judge":
+            verdict = {"outcome": "pass", "score": None, "turn": 1}
+            return httpx.Response(200, json=verdict | {"reason": "Made up.", "model": "made-up"})
+        return sse(
+            ("conversation", {"conversationId": "conversation-made-up"}),
+            ("text.completed", {"messageId": "made-up-1", "text": "made-up answer"}),
+        )
+
+    def refused(answer):
+        assert answer.status_code == 422, answer.text
+        return [issue["code"] for issue in answer.json()["errors"]]
+
+    async def scenario():
+        async with console(DRAFTS | GATE, httpx.MockTransport(runtime)) as app:
+            await prepare_quality(app)
+            live = store.items["active"]
+            current = await app.client.get("/v2/configuration")
+            graph = (await app.client.get(PATH)).json()["graph"]
+            graph["agents"][-1]["name"] = "Published directly"
+            confirmed = {"X-Caller-Confirm-Platform-Rules": "confirmed"}
+            headers = {"If-Match": current.headers["ETag"]} | confirmed
+            direct = await app.client.put("/v2/configuration", headers=headers, json=graph)
+            assert refused(direct) == ["quality_needs_draft"]
+            await save_agent_name(app.client)
+            assert refused(await publish_draft(app)) == ["quality_not_run"]
+            assert store.items["active"] == live
+            await quality(app, "draft", 1)
+            await save_agent_name(app.client, "Changed after its run")
+            assert refused(await publish_draft(app)) == ["quality_outdated"]
+            assert store.items["active"] == live
+            await quality(app, "draft", 2)
+            assert (await publish_draft(app)).status_code == 200
+            assert store.items["active"] != live
+
+    asyncio.run(scenario())
+
+
+def test_the_gate_starts_only_after_a_new_review_and_goes_with_its_setting(console):
+    store = Cosmos.shared["configuration"]
+    reviewed = fingerprint_of(values() | INT_SHELL | EVALUATION | DRAFTS, registry=V2)
+    before = DRAFTS | {"CALLER_REVIEWED_FINGERPRINT": reviewed}
+
+    async def publishes_without_a_run(name):
+        async with console(before) as app:
+            await save_agent_name(app.client, name)
+            live = store.items["active"]
+            assert (await publish_draft(app)).status_code == 200
+            assert store.items["active"] != live
+
+    async def scenario():
+        await publishes_without_a_run("Before the gate")
+        with pytest.raises(StartupError, match="^fingerprint_mismatch$"):
+            async with console(before | GATE):
+                pass
+        async with console(DRAFTS | GATE) as app:
+            await save_agent_name(app.client, "With the gate")
+            assert (await publish_draft(app)).status_code == 422
+        await publishes_without_a_run("After the gate")
+
+    asyncio.run(scenario())
+
+
+@pytest.mark.parametrize("required", [True, False])
+def test_a_writer_and_a_gate_that_disagree_stop_the_start(
+    security, signing_key, validator, required
+):
+    access, repository = live_draft_store(
+        security[0],
+        CosmosStandIn(time.time),
+        validator,
+        environment_ref="live-fixture",
+        signing_key=signing_key,
+        audit_seconds=AUDIT_SECONDS,
+        quality_required=required,
+    )
+    gate = QualityGate(lambda: None, required=not required)
+    with pytest.raises(ValueError, match="^quality_policy_mismatch$"):
+        compose_live_drafts(FastAPI(), access, repository, Sink(), SystemClock(), quality=gate)
 
 
 def test_a_tester_uses_the_pages_without_getting_a_draft(console):
