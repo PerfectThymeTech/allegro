@@ -1,7 +1,7 @@
 ---
 feature: 549-record-simulated-calls
 issue: 549
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 1
 plan: done
@@ -9,8 +9,8 @@ tasks: done
 analyze: passed
 analyze_passes: 3
 accepted_risks: 0
-approval: pending
-approved_by:
+approval: approved
+approved_by: marvinbuss
 implement: pending
 converge: pending
 converge_passes: 0
@@ -60,3 +60,5 @@ as a person's answer or approval.
 - 2026-12-29 — analyze passed after 3 passes; waiting for approval
 - 2026-12-29 — planned deferral, takes effect only with the approval (Q3, constitution X): the independent review of application, security and privacy waits for the finished code. Reason: the change can be undone, merging deploys nothing, recording is off in every environment, and one person uses int with made-up data. Proof before the merge: tests that nothing is recorded without the choice or while recording is off, and that existing calls and records stay as they are. Owner: marvinbuss, who arranges the review by an independent agent. Activation issue: #267. Before other people get access the owners review again, see #297
 - 2026-12-29 — correction to the planned deferral: recording is off in int only until PR #548 is merged and deployed. From then on the pinned images keep this feature inactive in int, because they do not contain it, and the first image with it is the activation. So the review has to be finished and its findings resolved before that image is pinned for int, as the plan says. Going back is possible as described under Recovery in the plan: older consoles cannot read calls and runs that were started with the choice, and a deleted recording cannot be restored
+- 2026-12-29 — approved for implementation by @marvinbuss, with the visual decision and the agent decisions Q4 to Q9. The approval defers the independent review of application, security and privacy to the finished code: an independent review agent does it before an image with this feature is pinned for int, and the result goes to #267. The reviews by the owners stay due before other people get access, see #297
+- 2026-12-29 — scope compared before T001: issue, approved design and diff agree, the branch changes only this feature directory

@@ -2,7 +2,7 @@
 feature: 549-record-simulated-calls
 gate: analyze
 round: 2
-status: open
+status: answered
 ---
 
 # Approval: analyze round 2
