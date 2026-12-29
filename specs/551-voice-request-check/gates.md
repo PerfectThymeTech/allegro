@@ -1,13 +1,13 @@
 ---
 feature: 551-voice-request-check
 issue: 551
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 0
 plan: done
 tasks: done
-analyze: in-progress
-analyze_passes: 1
+analyze: passed
+analyze_passes: 2
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -47,3 +47,5 @@ as a person's answer or approval.
 - 2026-12-29 — plan and tasks written: three tasks. The planned fix was tried in a scratch copy outside the repository; research.md has the results and what the trial did not cover
 - 2026-12-29 — analyze pass 1: 1 finding, F1 (MEDIUM). The search in T003 missed the architecture page, where the name of the check is split over two lines, and one sentence of the configuration guide
 - 2026-12-29 — agent decision Q1 (F1, MEDIUM): widen the search in T003 so that it finds both places — otherwise the check could pass with the pages unchanged
+- 2026-12-29 — analyze passed after 2 pass(es): no open finding, 3 tasks, all requirements covered
+- 2026-12-29 — approval requested in Q2 for the design at f4dc74f
