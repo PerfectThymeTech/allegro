@@ -29,7 +29,7 @@ DRAFT_STORAGE = "CALLER_DRAFT_STORAGE"
 APPROVER_ROLE = "CALLER_APPROVER_ROLE"
 # Off in every environment until #297, so Terraform doesn't know it.
 DRAFT_APPROVAL = "CALLER_DRAFT_APPROVAL"
-# Off in every environment until the reviews in #273, so Terraform doesn't know it.
+# Off in every environment until the reviews in #273. Terraform sets it only behind its switch.
 QUALITY_GATE = "CALLER_QUALITY_GATE"
 # Terraform sets it only for an environment that names a speech model.
 AUDIO_DEPLOYMENT = "CALLER_AUDIO_DEPLOYMENT"
@@ -170,9 +170,10 @@ def test_management_names_match_in_the_contract_terraform_and_application() -> N
     assert expected, "the contract table was not found"
     optional = RECORDING_STORE | SHELL_SETTINGS
     optional |= {EVALUATION_STORAGE, NOTIFICATION_STORAGE, DRAFT_STORAGE, APPROVER_ROLE}
+    optional.add(QUALITY_GATE)
     assert terraform_names("management_app") == expected | optional
     management = application_names(ROOT / "code/management/management_app/settings.py")
-    assert management == expected | optional | {DRAFT_APPROVAL, QUALITY_GATE}
+    assert management == expected | optional | {DRAFT_APPROVAL}
     assert not {RECORDING_FLAG, AUDIO_DEPLOYMENT} & management
 
 
@@ -251,7 +252,8 @@ def test_only_the_switch_sets_the_evaluation_storage_and_only_int_uses_it() -> N
 
 def test_the_drafts_switch_changes_one_setting_and_no_resource() -> None:
     files = (ROOT / "code/infra/terraform").rglob("*.tf")
-    used = [
-        path.name for path in files for _ in re.findall("drafts_enabled", path.read_text("utf-8"))
-    ]
+    used = [path.name for path in files if "drafts_enabled" in path.read_text("utf-8")]
+    # variables.tf also names it in the condition of the release gate, which needs drafts.
     assert sorted(used) == ["container_apps.tf", "variables.tf"]
+    text = TERRAFORM.read_text(encoding="utf-8")
+    assert text.count("drafts_enabled") == text.count(DRAFT_STORAGE) == 1

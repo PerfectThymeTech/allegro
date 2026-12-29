@@ -141,6 +141,8 @@ module "management_app" {
     CALLER_DRAFT_STORAGE = "enabled"
     } : {}, var.app_environment.identity.roles.approver != null ? {
     CALLER_APPROVER_ROLE = var.app_environment.identity.roles.approver
+    } : {}, var.app_environment.application.quality_gate_required ? {
+    CALLER_QUALITY_GATE = "required"
   } : {})
 
   # Secrets reach the container only as Key Vault references.

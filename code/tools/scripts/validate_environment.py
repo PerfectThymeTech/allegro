@@ -321,6 +321,28 @@ def check_approver_role(data: dict[str, Any], report: Report, file: str) -> None
         report.error(file, f"{path}.approver", "must_differ")
 
 
+def check_quality_gate(data: dict[str, Any], report: Report, file: str) -> None:
+    """The release gate needs the quality runs, the drafts and the console that has both."""
+    application, evaluation, data_store = (
+        group if isinstance(group := data["app_environment"].get(name), dict) else {}
+        for name in ("application", "evaluation", "data_store")
+    )
+    required = application.get("quality_gate_required")
+    if required is not None and type(required) is not bool:
+        setting = "app_environment.application.quality_gate_required"
+        report.error(file, setting, "invalid_format")
+    if required is not True:
+        return
+    for setting, value, needed in (
+        ("evaluation.enabled", evaluation.get("enabled"), True),
+        ("data_store.drafts_enabled", data_store.get("drafts_enabled"), True),
+        ("application.management_shell", application.get("management_shell"), "v2"),
+    ):
+        if value != needed:
+            problem = f"must be {json.dumps(needed)}, because quality_gate_required is true"
+            report.error(file, f"app_environment.{setting}", problem)
+
+
 def check_evaluation(data: dict[str, Any], report: Report, file: str) -> None:
     prefix = "app_environment.evaluation"
     app = data["app_environment"]
@@ -423,6 +445,7 @@ def check_app_environment(data: dict[str, Any], report: Report, file: str) -> No
     check_model(data, report, file)
     if isinstance(data["app_environment"], dict):
         check_evaluation(data, report, file)
+        check_quality_gate(data, report, file)
     get(data, "app_environment.data_store.name", report, file)
     get(data, "app_environment.secret_store.name", report, file)
     key_id = get(data, "app_environment.signing_key.key_id", report, file)

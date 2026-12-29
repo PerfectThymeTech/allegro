@@ -153,6 +153,38 @@ waits when drafts are switched off is delivered only if they are switched on aga
 **To switch off**, remove the value and restore the earlier fingerprint. The live version isn't
 affected. Stored drafts are neither shown nor used, and expire by themselves.
 
+## Release gate of the console
+
+One value, `app_environment.application.quality_gate_required`, adds the console's setting
+`CALLER_QUALITY_GATE=required`. Then only a draft that passed its run on **Quality** with exactly
+its current content can be published. Nothing can be published without a draft any more, also not
+with an access token. The value is `false` by default, and no environment selects it yet.
+
+**Before the first activation**, record the independent security and privacy reviews in
+[#273](https://github.com/PerfectThymeTech/allegro/issues/273). The security review covers the gate
+in the real console, which works since
+[#520](https://github.com/PerfectThymeTech/allegro/issues/520). For `int` with one person and
+made-up data, an independent review agent may do them. A person reviews before anybody else gets
+access.
+
+The gate also needs:
+
+- `app_environment.evaluation.enabled` and `app_environment.data_store.drafts_enabled` set to
+  `true`, and the v2 console. The validation names each value that is missing.
+- A console image that contains #520. An older one refuses to start with the setting.
+- Test cases, and callers with at least one judge that blocks a release. Without them no draft can
+  pass, so nothing could be published.
+
+1. Set the value to `true` in the environment file and calculate the new reviewed fingerprint
+   (see [Quality Result before Publishing](../configuration-guide.md#quality-result-before-publishing)).
+2. Review the plan. It must change only the settings of the management app: this one and the
+   fingerprint. Stop if it changes a resource or data.
+3. After the deployment, save a small change as a draft and check that it can't be published before
+   it passed its run.
+
+**To switch it off**, remove the value and restore the earlier fingerprint, or calculate it again if
+another reviewed setting has changed since. Drafts, runs and the live version stay as they are.
+
 ## What is not built here
 
 The sign-in registration, its roles and the runtime identity are not created by Terraform. The identity script

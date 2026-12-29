@@ -22,7 +22,7 @@ There is no setup and nothing shared to build first.
 
 **Goal**: The operator requires the result, and only a draft that passed goes live. **Independent test**: plan with the value, start the console with the resulting settings, and publish with and without a passed run.
 
-- [ ] T002 [US2] Add the release gate from the environment file to the real console, with `app_environment.application.quality_gate_required` and the values it needs, `app_environment.evaluation.enabled`, `app_environment.data_store.drafts_enabled` and `app_environment.application.management_shell`, as in [data-model.md](data-model.md), and the refusals of [the contract](contracts/environment-values.md) (FR-006 to FR-012)
+- [X] T002 [US2] Add the release gate from the environment file to the real console, with `app_environment.application.quality_gate_required` and the values it needs, `app_environment.evaluation.enabled`, `app_environment.data_store.drafts_enabled` and `app_environment.application.management_shell`, as in [data-model.md](data-model.md), and the refusals of [the contract](contracts/environment-values.md) (FR-006 to FR-012)
   - Terraform: the value, one validation for each condition and the console's setting in `code/infra/terraform/app_environment/` (`variables.tf`, `container_apps.tf`).
   - Checks: the value and the missing condition in `code/tools/scripts/validate_environment.py`, and the setting in `code/tools/scripts/check_environment.py`.
   - Console: the start in `code/management/management_app/settings.py`; the requirement for the draft writer and the gate, and the check that both agree, in `code/management/management_app/composition.py`.

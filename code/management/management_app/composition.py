@@ -267,6 +267,7 @@ def live_draft_store(
     signing_key: RSAPrivateKey,
     audit_seconds: int,
     clock: Callable[[], float] = time.time,
+    quality_required: bool = False,
 ) -> tuple[DraftAccess, DraftRepository]:
     """Drafts beside the live version, for the editors that the sign-in names."""
     partition = DraftPartition(
@@ -275,7 +276,7 @@ def live_draft_store(
         signing_key=signing_key.private_bytes(Encoding.DER, PrivateFormat.PKCS8, NoEncryption()),
         clock=clock,
     )
-    writer = GuardedConfigurationRepository(partition, validator)
+    writer = GuardedConfigurationRepository(partition, validator, quality_required=quality_required)
     return (
         DraftAccess(identity, SignInAuthority(environment_ref)),
         DraftRepository(writer, clock, DRAFT_SECONDS, audit_seconds),
@@ -296,6 +297,8 @@ def compose_live_drafts(
     """The draft service over the real container, with its recovery task returned unstarted."""
     if not isinstance(repository.writer.container, DraftPartition):
         raise ValueError("draft_partition_required")
+    if repository.writer.quality_required != (quality is not None and quality.required):
+        raise ValueError("quality_policy_mismatch")
     # Imported here so that a composition without drafts never loads the recovery task.
     from management_app.services.draft_recovery import DraftRecovery, RecoveryParameters
 
@@ -678,6 +681,7 @@ async def compose_management(
                     environment_ref=request.environment_ref,
                     signing_key=resolved.tests.signing_key,
                     audit_seconds=request.audit_retention_seconds,
+                    quality_required=request.quality_required,
                 )
                 copies = DraftCopies(*stored_drafts)
             revisions = NamedRevisions(repository, copies)
@@ -791,7 +795,9 @@ async def compose_management(
                     resolved.audit_container,
                     SystemClock(),
                     notifications=startup.notifications,
-                    quality=QualityGate(lambda: api.state.evaluation_runs)
+                    quality=QualityGate(
+                        lambda: api.state.evaluation_runs, required=request.quality_required
+                    )
                     if resolved.evaluation is not None and resolved.evaluation_runs is not None
                     else None,
                 )

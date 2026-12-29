@@ -144,6 +144,39 @@ def test_an_optional_part_of_the_console_is_on_in_int(base, switch):
     assert not problems(base)
 
 
+GATE = "app_environment.application.quality_gate_required"
+SHELL = "app_environment.application.management_shell"
+DRAFTS = "app_environment.data_store.drafts_enabled"
+
+
+@pytest.mark.parametrize(
+    ("changes", "expected"),
+    [
+        ({GATE: True}, []),
+        ({GATE: True, "app_environment.evaluation.enabled": KeyError}, ["evaluation.enabled"]),
+        ({GATE: True, "app_environment.evaluation": KeyError}, ["evaluation.enabled"]),
+        ({GATE: True, DRAFTS: False}, ["data_store.drafts_enabled"]),
+        ({GATE: True, SHELL: KeyError}, ["application.management_shell"]),
+        (
+            {GATE: True, "app_environment.evaluation": None, SHELL: "legacy", DRAFTS: KeyError},
+            ["application.management_shell", "data_store.drafts_enabled", "evaluation.enabled"],
+        ),
+    ],
+)
+def test_the_release_gate_names_each_value_that_it_misses(base, changes, expected):
+    for path, value in changes.items():
+        mutate(base, path, value)
+    found = sorted(problems(base))
+    assert [path.removeprefix("app_environment.") for path, _ in found] == expected
+    assert all("because quality_gate_required is true" in problem for _, problem in found)
+    # Without the gate, the same file is fine: nothing else needs these values together.
+    for value in (False, None, KeyError):
+        mutate(base, GATE, value)
+        assert not problems(base)
+    mutate(base, GATE, "true")
+    assert problems(base) == {(GATE, "invalid_format")}
+
+
 def test_evaluation_is_on_in_int_without_recordings(base):
     app = read(base)["app_environment"]
     assert app["evaluation"] == {"storage_account": "callerintevaluation", "enabled": True}
