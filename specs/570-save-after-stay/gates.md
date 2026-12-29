@@ -1,13 +1,13 @@
 ---
 feature: 570-save-after-stay
 issue: 570
-awaiting: human
-clarify: in-progress
+awaiting: agent
+clarify: passed
 clarify_rounds: 1
-plan: pending
-tasks: pending
-analyze: pending
-analyze_passes: 0
+plan: done
+tasks: done
+analyze: in-progress
+analyze_passes: 1
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -47,3 +47,7 @@ as a person's answer or approval.
 - 2026-12-29 — clarify round 1: 2 question(s) posted as C570-1
 - 2026-12-29 — scope comparison on resume: issue, linked specs 131 and 140 and the diff compared; repair of one documented requirement as before, no new impact
 - 2026-12-29 — clarify round 1: 2 answered, 0 deferred
+- 2026-12-29 — clarify passed after 1 round(s); fresh scan found no remaining questions
+- 2026-12-29 — design trial, discarded: with the repair 40 of 40 tries with stay and 20 of 20 with leave were right on both pages; without it 20 of 20 and 13 of 13 failed
+- 2026-12-29 — failure text trial: the summary of CI showed six different lines for two pages and three button states
+- 2026-12-29 — analyze pass 1: 2 LOW wording findings, a story label on T003 and a retired principle in the plan, corrected by the agent as mechanical fixes
