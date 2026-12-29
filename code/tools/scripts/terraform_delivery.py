@@ -66,6 +66,9 @@ SWITCHED_GRANTS = frozenset(
     }
 )
 
+# Removing app_environment.model.audio deletes only this deployment (#520, FR-005).
+OPTIONAL_DEPLOYMENTS = frozenset({"module.model_access.azurerm_cognitive_deployment.audio[0]"})
+
 
 def unique_object(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
     result: dict[str, Any] = {}
@@ -329,8 +332,8 @@ def plan_changes(document: dict[str, Any], *, allow_delete: bool = False) -> int
     """Count resource/output changes; deletion is allowed only for a reviewed destroy plan.
 
     The exceptions are replacing a resource in `REPLACEABLE`, deleting a grant in
-    `SWITCHED_GRANTS`, and a plan that deletes exactly the `REMOVABLE` addresses and changes no
-    other resource.
+    `SWITCHED_GRANTS` or a deployment in `OPTIONAL_DEPLOYMENTS`, and a plan that deletes exactly
+    the `REMOVABLE` addresses and changes no other resource.
     """
     changes = document.get("resource_changes", [])
     if not isinstance(changes, list):
@@ -348,7 +351,7 @@ def plan_changes(document: dict[str, Any], *, allow_delete: bool = False) -> int
             count += 1
             changed = True
             continue
-        if actions == ["delete"] and item.get("address") in SWITCHED_GRANTS:
+        if actions == ["delete"] and item.get("address") in SWITCHED_GRANTS | OPTIONAL_DEPLOYMENTS:
             count += 1
             changed = True
             continue

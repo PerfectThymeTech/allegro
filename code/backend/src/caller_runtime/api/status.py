@@ -35,6 +35,7 @@ class StatusBindings:
     max_output_tokens: int
     voice: str
     test_recording_available: bool | None = None
+    audio_deployment: str | None = None
 
 
 async def _committed(probe: StatusProbe, model: Model) -> LastCall | None:
@@ -80,6 +81,12 @@ async def status_body(probe: StatusProbe, bindings: StatusBindings) -> dict[str,
             "lastCallOutcome": voice_outcome,
             "lastCallAt": voice_call,
         },
+        # Without a speech model the body stays as it was, also for older management revisions.
+        **(
+            {"audio": {"deployment": bindings.audio_deployment}}
+            if bindings.audio_deployment is not None
+            else {}
+        ),
         "supportedVoices": [
             {
                 "id": voice.id,

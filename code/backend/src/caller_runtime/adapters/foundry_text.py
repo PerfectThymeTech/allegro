@@ -319,12 +319,23 @@ class FoundryTextAdapter:
                 pass
         return False
 
-    async def _settle_unsent(self, intent: AttemptIntent) -> None:
-        """An attempt that was recorded but never dispatched reached no provider."""
-        try:
-            await self._settle(intent, "model-unsent-")
-        except Exception:
-            pass
+    async def _settle_unsent(self, intent: AttemptIntent, settled: asyncio.Event) -> None:
+        """An attempt that was recorded but never dispatched reached no provider.
+
+        A cancel ends only the wait; the request counts as active until the settlement ends.
+        """
+
+        async def settle() -> None:
+            try:
+                await self._settle(intent, "model-unsent-")
+            except Exception:
+                pass
+            finally:
+                settled.set()
+                self._active_operations -= 1
+
+        self._active_operations += 1
+        await asyncio.shield(self.admission.finish_unsent(settle()))
 
     def _failed(self, slot: TestSlot, error: Exception, stage: str) -> None:
         """Name why a model call failed: exception class and one fixed code, no provider text."""
@@ -701,9 +712,10 @@ class FoundryTextAdapter:
         finally:
             try:
                 if not dispatched:
-                    if intent is not None:
-                        await self._settle_unsent(intent)
-                    settled.set()
+                    if intent is None:
+                        settled.set()
+                    else:
+                        await self._settle_unsent(intent, settled)
                 if (
                     dispatched
                     and not (dispatched[0].done() and settled.is_set())
@@ -943,7 +955,7 @@ class FoundryTextAdapter:
         finally:
             try:
                 if intent is not None and not dispatched:
-                    await self._settle_unsent(intent)
+                    await self._settle_unsent(intent, settled)
                 if (
                     dispatched
                     and not (dispatched[0].done() and settled.is_set())

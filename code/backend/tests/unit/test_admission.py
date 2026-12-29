@@ -624,6 +624,68 @@ def test_an_attempt_cancelled_while_it_is_recorded_is_settled(admission_case, mo
     asyncio.run(scenario())
 
 
+@pytest.mark.parametrize(
+    ("kind", "failures"),
+    [("model", []), ("capability", []), ("model", [True, False, True])],
+    ids=["model", "capability", "failing-reads"],
+)
+def test_an_attempt_whose_own_time_ends_while_it_is_recorded_is_settled(
+    admission_case, monkeypatch, kind, failures
+):
+    from caller_runtime.adapters.admission_repository import AuthorityUnavailable
+    from caller_runtime.domain.conversation import WorkBudget
+
+    service, repository, container, clock, permit, cache = admission_case
+
+    async def scenario():
+        loop = asyncio.get_running_loop()
+        await repository.initialize(now=clock.utc_now(), deadline=loop.time() + 1)
+        slot = await service.reserve(permit(1))
+        slot = await service.mark_ready(slot.session_id, slot.owner_epoch)
+        read, reachable, held, waited = repository.read, asyncio.Event(), [], []
+        observer = Mock()
+
+        async def slow_read(*, deadline):
+            if held:
+                # A cancel that waits for this read goes on only after a second.
+                try:
+                    await asyncio.wait_for(reachable.wait(), 1)
+                except TimeoutError:
+                    waited.append(deadline)
+                # One failure before the attempt is found again, one while it is settled.
+                if failures and failures.pop(0):
+                    raise AuthorityUnavailable()
+            elif container.calls[-1][0] == "replace":
+                held.append(deadline)
+                await asyncio.sleep(deadline - loop.time() + 0.01)
+            return await read(deadline=deadline)
+
+        monkeypatch.setattr(repository, "read", slow_read)
+        monkeypatch.setattr(service, "_settlement_observer", observer)
+        now = clock.utc_now()
+        with pytest.raises(TimeoutError):
+            async with asyncio.timeout(0.1):
+                await service.begin_attempt(
+                    slot.session_id,
+                    slot.owner_epoch,
+                    kind=kind,
+                    binding_hash="d" * 64,
+                    generation=1,
+                    work=WorkBudget(now, now + timedelta(seconds=0.2)),
+                )
+        assert held and not waited
+        reachable.set()
+        if background := asyncio.all_tasks() - {asyncio.current_task()}:
+            await asyncio.wait(background)
+        progress = (await read(deadline=loop.time() + 1)).authority.slots[0].resources[kind]
+        assert progress.settled == progress.attempted == 1
+        assert progress.settlement_ref.startswith(f"{kind}-unsent-")
+        # The cleanup accepts only one reference for an attempt, however often it is tried.
+        assert {call.args[1] for call in observer.record.mock_calls} == {progress.settlement_ref}
+
+    asyncio.run(scenario())
+
+
 def test_text_admission_cannot_record_a_live_allocation(admission_case):
     from caller_runtime.services.admission import AdmissionError
 

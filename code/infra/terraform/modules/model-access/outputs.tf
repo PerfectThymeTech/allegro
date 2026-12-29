@@ -23,6 +23,11 @@ output "live_deployment" {
   value       = azurerm_cognitive_deployment.live.name
 }
 
+output "audio_deployment" {
+  description = "Name of the speech model's deployment, or null without one."
+  value       = one(azurerm_cognitive_deployment.audio[*].name)
+}
+
 output "role_assignment_id" {
   description = "Resource ID of the runtime's role assignment on the account."
   value       = azurerm_role_assignment.runtime.id

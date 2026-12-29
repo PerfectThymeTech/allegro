@@ -5,6 +5,7 @@ import json
 import logging
 import struct
 import time
+from contextlib import suppress
 from functools import partial
 from types import SimpleNamespace
 
@@ -18,8 +19,15 @@ from management_app.api.caller_audio import PROTOCOL, create_router
 from management_app.models.evaluation import EvaluationRefused
 from management_app.observability import Telemetry
 from management_app.security import Principal
+from management_app.services.caller_background import noise_steps
 from management_app.services.caller_tries import CallerTries
-from management_app.services.voice_conversation import LISTENER_STEPS, LISTENERS, Listeners
+from management_app.services.voice_conversation import (
+    LISTENER_STEPS,
+    LISTENERS,
+    Listeners,
+    _mixed,
+)
+from tests.evaluation_double import CALLER
 from tests.integration.test_evaluation_runs import EDITOR, NOBODY, TESTER, play
 from tests.integration.test_voice_calls import Calls
 from tests.unit.test_security import ORIGIN, security, signing_key  # noqa: F401
@@ -131,6 +139,26 @@ def test_one_of_the_two_roles_hears_both_sides_until_the_call_is_over(
     noted += "".join(span.to_json() for span in desk.telemetry.spans)
     for pcm in (sound(1000, 30000), sound(-3000, 30000), sound(-2000, 32767)):
         assert not [private for private in written(pcm) if private in noted]
+
+
+def test_a_listener_hears_the_noise_with_the_caller_also_in_silence():
+    async def scenario():
+        calls, heard = Calls([("go_on", "A card"), ("goal_reached", "")], ["Ordered"]), []
+        await calls.add_voice(persona=CALLER["persona"] | {"background": "Street"})
+        async with calls.working():
+            number = await calls.start()
+            with calls.tries._held[number].listeners.listen() as sound:
+                with suppress(asyncio.QueueShutDown):
+                    while True:
+                        heard.append(await sound.get())
+            await calls.over()
+        # In silence and in speech, as the made-up voices sound, there is always noise.
+        for voices, least in ({0, 34, 2 * 34}, 25), ({4000, 4034}, 100):
+            tones = [struct.pack("<h", voice) * 480 for voice in voices]
+            noisy = {_mixed(step, tone) for step in noise_steps("Street") for tone in tones}
+            assert sum(pcm in noisy for pcm in heard) >= least
+
+    play(scenario)
 
 
 def test_a_sign_out_a_message_a_full_call_and_an_unknown_one_end_the_sound(security):  # noqa: F811

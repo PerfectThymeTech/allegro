@@ -262,13 +262,16 @@ def check_model(data: dict[str, Any], report: Report, file: str) -> None:
     if model is None:
         return
     for key in model:
-        if key not in ("account_name", "text", "live"):
+        if key not in ("account_name", "text", "live", "audio"):
             report.error(file, f"{prefix}.{key}", "unknown_key")
     name = get(data, f"{prefix}.account_name", report, file)
     if name is not None and not FOUNDRY_NAME.fullmatch(name):
         report.error(file, f"{prefix}.account_name", "invalid_format")
     deployments: dict[str, str | None] = {}
-    for purpose in ("text", "live"):
+    purposes = ["text", "live"]
+    if model.get("audio") is not None:
+        purposes.append("audio")
+    for purpose in purposes:
         base = f"{prefix}.{purpose}"
         node = get(data, base, report, file, kinds=(dict,))
         if node is None:
@@ -298,6 +301,9 @@ def check_model(data: dict[str, Any], report: Report, file: str) -> None:
     text = deployments.get("text")
     if text is not None and text in (LIVE_MODEL, deployments.get("live")):
         report.error(file, f"{prefix}.text.deployment", "must_differ")
+    audio = deployments.get("audio")
+    if audio is not None and audio in (LIVE_MODEL, text, deployments.get("live")):
+        report.error(file, f"{prefix}.audio.deployment", "must_differ")
 
 
 def check_approver_role(data: dict[str, Any], report: Report, file: str) -> None:
@@ -313,6 +319,29 @@ def check_approver_role(data: dict[str, Any], report: Report, file: str) -> None
         report.error(file, f"{path}.approver", "missing")
     elif value in [name for role, name in roles.items() if role != "approver"]:
         report.error(file, f"{path}.approver", "must_differ")
+
+
+def check_quality_gate(data: dict[str, Any], report: Report, file: str) -> None:
+    """The release gate needs the quality runs, the drafts and the console that has both."""
+    application, evaluation, data_store = (
+        group if isinstance(group := data["app_environment"].get(name), dict) else {}
+        for name in ("application", "evaluation", "data_store")
+    )
+    required = application.get("quality_gate_required")
+    if required is not None and type(required) is not bool:
+        setting = "app_environment.application.quality_gate_required"
+        report.error(file, setting, "invalid_format")
+    if required is not True:
+        return
+    for setting, value, needed in (
+        ("evaluation.enabled", evaluation.get("enabled"), True),
+        ("data_store.drafts_enabled", data_store.get("drafts_enabled"), True),
+        ("application.management_shell", application.get("management_shell"), "v2"),
+    ):
+        # Python counts 1 as true, so the type is compared as well.
+        if type(value) is not type(needed) or value != needed:
+            problem = f"must be {json.dumps(needed)}, because quality_gate_required is true"
+            report.error(file, f"app_environment.{setting}", problem)
 
 
 def check_evaluation(data: dict[str, Any], report: Report, file: str) -> None:
@@ -417,6 +446,7 @@ def check_app_environment(data: dict[str, Any], report: Report, file: str) -> No
     check_model(data, report, file)
     if isinstance(data["app_environment"], dict):
         check_evaluation(data, report, file)
+        check_quality_gate(data, report, file)
     get(data, "app_environment.data_store.name", report, file)
     get(data, "app_environment.secret_store.name", report, file)
     key_id = get(data, "app_environment.signing_key.key_id", report, file)

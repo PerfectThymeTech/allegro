@@ -11,13 +11,14 @@ from collections.abc import Awaitable, Callable, Coroutine, Iterator, Set
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
-from itertools import starmap
+from itertools import cycle, starmap
 from typing import Any, Final, Literal, NoReturn, Protocol
 
 from management_app.adapters.backend_errors import BackendRefusal
 from management_app.adapters.caller_voice_client import Choice, audible, samples_of
 from management_app.models.evaluation import Caller
 from management_app.models.evaluation_runs import CallerEnding
+from management_app.services.caller_background import noise_steps
 from management_app.services.evaluation_talk import Ended, Talk
 
 STEP_SECONDS: Final = 0.02
@@ -216,6 +217,7 @@ class VoiceCall:
         self._listeners = listeners or Listeners()
         self._limit, self._talk = caller.limits.turns, talk
         self._speaking, self._answering = speaking, answering
+        self._noise = cycle(noise_steps(caller.persona.background))
         self._keep, self._go_on, self._watch, self._closing = keep, go_on, watch, closing
         self._start, self._began = asyncio.get_running_loop().time(), clock()
         self._caller = Speaker("caller", None, self._start)
@@ -333,9 +335,13 @@ class VoiceCall:
         """Play 20 ms of both sides; True when an agent said goodbye to its end."""
         words, voice, voice_played = self._speaking.play()
         answer, sound, sound_played = self._answering.play()
-        self._listeners.step(voice, sound)
+        # Only what others hear has the noise. Parts, times and turns come from the voice alone.
+        noise = next(self._noise, None)
+        heard = _mixed(voice, noise) if noise else voice
+        self._listeners.step(heard, sound)
         # Allegro doesn't hear the last words, so it can't begin an answer to them.
-        await self._answering.hear(bytes(len(voice)) if self._speaking.leaving else voice)
+        silence = noise or bytes(len(voice))
+        await self._answering.hear(silence if self._speaking.leaving else heard)
         if voice_played is not None:
             await self._speaking.played(voice_played)
         if sound_played is not None:

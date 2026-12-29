@@ -192,6 +192,9 @@ def test_delivery_blocks_destructive_plans_without_weakening_checks(delivery_cas
         module.plan_changes({"resource_changes": [{"change": {"actions": ["delete", "create"]}}]})
 
 
+SPEECH_MODEL = "module.model_access.azurerm_cognitive_deployment.audio[0]"
+
+
 def test_only_the_text_model_deployment_may_be_replaced(delivery_case):
     module, _directory, _backend, _variables = delivery_case
     text = "module.model_access.azurerm_cognitive_deployment.text"
@@ -200,6 +203,9 @@ def test_only_the_text_model_deployment_may_be_replaced(delivery_case):
         assert module.plan_changes({"resource_changes": [change]}) == 1
     for address, actions in (
         (text, ["delete"]),
+        ("module.model_access.azurerm_cognitive_deployment.live", ["delete"]),
+        (SPEECH_MODEL, ["delete", "create"]),
+        (SPEECH_MODEL, ["create", "delete"]),
         ("module.model_access.azurerm_cognitive_deployment.live", ["delete", "create"]),
         ("module.data_store.azurerm_cosmosdb_account.this", ["delete", "create"]),
         ("azapi_resource.recordings[0]", ["create", "delete"]),
@@ -299,6 +305,13 @@ def test_the_evaluation_switch_may_delete_its_four_grants(delivery_case):
         plan = {"resource_changes": [*deletions(*grants), CONSOLE_UPDATE]}
         assert module.plan_changes(plan) == len(grants) + 1
         assert module.plan_changes(plan, allow_delete=True) == len(grants) + 1
+
+
+def test_taking_the_speech_model_out_may_delete_its_deployment(delivery_case):
+    module, _directory, _backend, _variables = delivery_case
+    for others in ([], [CONSOLE_UPDATE], deletions(*EVALUATION_GRANTS)):
+        plan = {"resource_changes": [*deletions(SPEECH_MODEL), *others]}
+        assert module.plan_changes(plan) == 1 + len(others)
 
 
 @pytest.mark.parametrize(

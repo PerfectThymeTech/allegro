@@ -57,6 +57,28 @@ resource "azurerm_cognitive_deployment" "live" {
   depends_on = [azurerm_cognitive_deployment.text]
 }
 
+# Only an environment that names a speech model gets it. It waits for the other two for the same reason.
+resource "azurerm_cognitive_deployment" "audio" {
+  count = var.audio == null ? 0 : 1
+
+  name                   = var.audio.deployment
+  cognitive_account_id   = azurerm_cognitive_account.this.id
+  version_upgrade_option = "NoAutoUpgrade"
+
+  model {
+    format  = "OpenAI"
+    name    = var.audio.model
+    version = var.audio.version
+  }
+
+  sku {
+    name     = var.audio.sku
+    capacity = var.audio.capacity
+  }
+
+  depends_on = [azurerm_cognitive_deployment.live]
+}
+
 resource "azurerm_role_assignment" "runtime" {
   scope                = azurerm_cognitive_account.this.id
   role_definition_name = "Cognitive Services OpenAI User"

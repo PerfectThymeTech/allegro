@@ -134,6 +134,9 @@ class RuntimeOptions(Metadata):
     management_audience: str
     text_endpoint: str
     text_deployment: str = Field(pattern=r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$")
+    audio_deployment: str | None = Field(
+        default=None, pattern=r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$"
+    )
     live_endpoint: str
     approved_hosts: frozenset[str]
     manager_issuer: str
@@ -361,6 +364,7 @@ class ConversationRuntime:
                 bindings=StatusBindings(
                     text_host=urlsplit(self.options.text_endpoint).hostname or "",
                     text_deployment=self.options.text_deployment,
+                    audio_deployment=self.options.audio_deployment,
                     live_host=urlsplit(self.options.live_endpoint).hostname or "",
                     live_region=self.options.live_region,
                     test_recording_available=(

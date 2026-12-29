@@ -67,6 +67,29 @@ variable "live" {
   }
 }
 
+variable "audio" {
+  description = "Optional deployment of a model that speaks and listens. Null creates none."
+  type = object({
+    deployment = string
+    model      = string
+    version    = string
+    sku        = string
+    capacity   = number
+  })
+  default = null
+
+  validation {
+    condition = var.audio == null ? true : (
+      can(regex("^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$", var.audio.deployment)) &&
+      length(var.audio.model) > 0 && length(var.audio.version) > 0 &&
+      contains(["GlobalStandard", "DataZoneStandard", "Standard"], var.audio.sku) &&
+      var.audio.capacity >= 1 && floor(var.audio.capacity) == var.audio.capacity &&
+      !contains([var.text.deployment, var.live.deployment], var.audio.deployment)
+    )
+    error_message = "app_environment.model.audio needs a deployment name that differs from the text and live ones, a model, a version, a deployment type of GlobalStandard, DataZoneStandard or Standard, and a whole capacity of at least 1."
+  }
+}
+
 variable "runtime_principal_id" {
   description = "Object ID of the runtime's identity, which receives the least role that allows model calls."
   type        = string
