@@ -11,7 +11,7 @@ analyze_passes: 2
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: in-progress
+implement: done
 converge: in-progress
 converge_passes: 1
 converge_gap_passes: 1
@@ -76,3 +76,4 @@ as a person's answer or approval.
 - 2026-12-29 — T004 checked: ci.py check passed on the pushed T004 code, all steps including the Terraform checks and the secret scan, 1675 tests passed and 12 skipped
 - 2026-12-29 — implementation complete: T001 to T004 done, converge pass follows
 - 2026-12-29 — converge pass 1, full, all 58 keys compared on the T004 code with the approved design: the code and the docs match the spec and the plan. Three gaps, all missing tests of T002, medium: no test fails if a lost answer is sent again while the call ends (FR-003), after the time limit of the work (FR-002), or if a later part follows a lost first part or the whole answer is not recorded as not delivered (FR-004). Next repair: T002 reopened, no new task. Scope compared again with the issue, the approval and the diff: unchanged
+- 2026-12-29 — T002 repaired in commit bee2344: three tests for a lost answer while the call ends, after the time limit of the work and with several parts. Each one failed when its rule was taken out of the code and passes on the real code. The check of T002 passed: 2005 integration, unit and voice contract tests, then ci.py check with 1675 passed and 12 skipped
