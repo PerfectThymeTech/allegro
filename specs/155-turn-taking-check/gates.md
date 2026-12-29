@@ -1,7 +1,7 @@
 ---
 feature: 155-turn-taking-check
 issue: 155
-awaiting: agent
+awaiting: human
 clarify: in-progress
 clarify_rounds: 0
 plan: pending
@@ -43,3 +43,4 @@ as a person's answer or approval.
 ## History
 
 - 2026-12-29 — agent decision (visual): one more choice and row on the Judges page, limits above the switch and the gate, slowest answer below the sentence — matches the mock-up and the existing components
+- 2026-12-29 — clarify round 1: 4 question(s) posted
