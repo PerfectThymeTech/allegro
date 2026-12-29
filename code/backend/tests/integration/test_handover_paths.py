@@ -25,6 +25,8 @@ from tests.unit.test_admission import live_case as live_case
 from tests.unit.test_admission import signed_test_permit as signed_test_permit
 from tests.unit.test_conversation import text_execution_case as text_execution_case
 
+pytestmark = pytest.mark.usefixtures("answers_are_spoken")
+
 AGENTS = (
     ("bill-1", "Billing desk", "billing", "Invoices and billing questions"),
     ("bill-2", "Refund desk", "billing", "Refunds and payment plans"),

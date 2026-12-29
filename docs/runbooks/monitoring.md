@@ -205,7 +205,7 @@ Recheck legacy sign-in, allowed and denied bookmarks, titles and page IDs.
 
 ## Greeting, Spoken Parts and Progress Events
 
-The modality-aware conversation (feature 006) adds three runtime events. They use the same
+The modality-aware conversation (feature 006) adds these runtime events. They use the same
 structured schema (`event`, `outcome`, `reason_code`, `kind` = `voice` or `text`, and for timings
 `measurement` and `value`) and never carry greeting, answer, note or progress text.
 
@@ -216,6 +216,8 @@ structured schema (`event`, `outcome`, `reason_code`, `kind` = `voice` or `text`
 | `test.greeting` | failure | `deadline` | `greeting_seconds` (time of first audio, or 5.0 if none) | Voice: no greeting audio within 5 s, the request was cancelled. Text: the greeting arrived late |
 | `test.greeting` | success | `skipped` | none | Voice only: the caller spoke or a delegation arrived before the greeting |
 | `test.speech_parts` | success | `ready` | `parts`, `dropped_parts` | A spoken reply needed more than one part, or parts were dropped |
+| `test.delivery` | success | `caller_spoke`, `no_words` | none | Voice only: nobody heard an answer, so it was sent once more (feature 542) |
+| `test.delivery` | failure | `caller_spoke`, `no_words`, `newer_request`, `closing`, `budget` | none | Voice only: an answer was not delivered. The reason says why it was lost, or why it wasn't sent again |
 | `test.progress` | success | `still_working`, `waiting_for_input`, `completed`, `failed`, `cancellation_confirmed` | none | A progress update was delivered |
 | `test.progress` | failure | `rate_limited`, `stale` | none | An update was suppressed |
 | `test.progress` | failure | `fallback_line` | none | The fixed failure line was spoken because no final state was reported |

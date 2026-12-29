@@ -39,6 +39,8 @@ from tests.unit.test_admission import signed_test_permit as signed_test_permit
 from tests.unit.test_conversation import handoff_to
 from tests.unit.test_conversation import text_execution_case as text_execution_case
 
+pytestmark = pytest.mark.usefixtures("answers_are_spoken")
+
 __all__ = ["voice_endpoint"]
 
 LOOKUP = "public_" + hashlib.sha256(b"beta-tool:public-lookup").hexdigest()[:32]

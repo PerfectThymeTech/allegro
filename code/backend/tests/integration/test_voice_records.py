@@ -55,6 +55,8 @@ from tests.record_doubles import RecordStore
 from tests.unit.test_record_model import START
 from tests.unit.test_record_writer import waits
 
+pytestmark = pytest.mark.usefixtures("answers_are_spoken")
+
 
 @pytest.mark.parametrize("endpoint", [RecordStore()], indirect=True)
 def test_refusal_then_ready_and_stop(endpoint):

@@ -18,6 +18,8 @@ from tests.unit.test_admission import authority_store as authority_store
 from tests.unit.test_admission import live_case as live_case
 from tests.unit.test_conversation import text_execution_case as text_execution_case
 
+pytestmark = pytest.mark.usefixtures("answers_are_spoken")
+
 FILLER = "x" * 4000
 
 

@@ -13,6 +13,8 @@ from tests.unit.test_admission import admission_case as admission_case
 from tests.unit.test_admission import authority_store as authority_store
 from tests.unit.test_admission import live_case as live_case
 
+pytestmark = pytest.mark.usefixtures("answers_are_spoken")
+
 
 def handoff_to(body, description):
     """The `handover_<n>` tool of a model request whose description names the destination."""
