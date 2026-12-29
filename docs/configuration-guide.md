@@ -1318,8 +1318,10 @@ saved audio.
 
 ### Optional test recording
 
-All checked-in environments, including `int`, are unbound. Speech works without a
-recording notice or switch. [#267](https://github.com/PerfectThymeTech/allegro/issues/267)
+`int` has the storage for recordings, but recording is still off there: Test Lab can't play a
+recording yet ([#521](https://github.com/PerfectThymeTech/allegro/issues/521)). All other
+environments are unbound. Speech works without a recording notice or switch.
+[#267](https://github.com/PerfectThymeTech/allegro/issues/267)
 tracks separate activation; it does not replace each tester's choice.
 
 In **Speech**, when available, the line above Start and mute says:
