@@ -181,8 +181,9 @@ version. So a job can have ended as `interrupted` although the newest version ha
 The console logs `evaluation.speech` with the end of a job, and `evaluation.speech_words` each time the model said
 other words than the text. `difference` says how: `more_words`, `fewer_words`, `number` (another number, or
 digits for a number that the text has in words) or `other_words`. Many entries with `number` mean that the
-comparison is too strict. Words in the place of digits pass unchecked, "thirteen" for "12" too, so editors have to
-listen to cases with numbers.
+comparison is too strict. In the place of digits, any number in English or German words passes, "thirteen" for "12"
+too, so editors have to listen to cases with numbers. Other words there, also numbers in other languages, count as
+`more_words` or `other_words`.
 
 | Reason | Meaning |
 | --- | --- |

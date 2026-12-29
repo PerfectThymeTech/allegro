@@ -1165,8 +1165,10 @@ only in a runtime with `CALLER_AUDIO_DEPLOYMENT`; otherwise it's 404, like any u
   call data. It's asked once, without tools and without storing the request there.
 - **The same words.** The model also returns the words it spoke. They have to be those of the text; only case,
   punctuation and spaces may differ. A number in digits may also come back in words, such as "twelve" for "12".
-  Nobody checks that it's the same number: any words in its place pass, up to two for each digit. Otherwise the answer is `unusable_answer` with the kind of `difference`, for
-  example `{"error": {"code": "unusable_answer", "difference": "number"}}`:
+  Only number words in English and German pass there, with the words around them such as "point", "Uhr" or "euros",
+  up to two words for each digit. Nobody checks that it's the same number. Otherwise the answer is
+  `unusable_answer` with the kind of `difference`, for example
+  `{"error": {"code": "unusable_answer", "difference": "number"}}`:
   - `more_words` or `fewer_words`: more or fewer words than the text has.
   - `number`: only numbers differ, such as "12" and "13", or "twelve" in the text and "12" in the answer.
   - `other_words`: as many words, but other ones.

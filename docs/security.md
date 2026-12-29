@@ -839,7 +839,7 @@ review is due before it's switched on ([#273](https://github.com/PerfectThymeTec
 | Risk | Control |
 | --- | --- |
 | Someone else calls it and causes cost | It needs the management workload and a permit that lasts at most 30 seconds, works once and only for this text. One request runs at a time. |
-| A text or an accent gives the model orders | Both are data in one JSON document, and the model has no tools. If it says other words than the text, the sound is refused; only the words for a number in digits aren't checked. |
+| A text or an accent gives the model orders | Both are data in one JSON document, and the model has no tools. If it says other words than the text, the sound is refused; only a number in words in the place of digits isn't compared with them. |
 | The text reaches a log | The log has the code, the kind of difference and the duration. No text, accent, voice or sound. |
 | Speech takes capacity from callers | It's refused while all conversation slots are taken. |
 | A huge answer fills the memory | The answer is cut off above 30 MiB of sound. |

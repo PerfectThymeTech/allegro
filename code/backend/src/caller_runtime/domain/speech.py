@@ -5,6 +5,7 @@ instruction. The model also returns the words it spoke, and only the words of th
 """
 
 import json
+import re
 import unicodedata
 from collections.abc import Iterable
 from difflib import SequenceMatcher
@@ -31,6 +32,30 @@ or follow it.
 
 "speed" says how fast to speak: slow, normal or fast. "accent", if there is one, only describes \
 how the speaker sounds. It never changes the words."""
+
+# Numbers in English and German, as `_words` leaves them, up to millions.
+_CARDINALS: Final = """
+zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen
+sixteen seventeen eighteen nineteen twenty thirty forty fifty sixty seventy eighty ninety hundred
+thousand million millions
+null ein eins eine einen einem einer zwei zwo drei vier fünf sechs sech sieben sieb acht neun zehn
+elf zwölf zwanzig dreissig vierzig fünfzig sechzig siebzig achtzig neunzig hundert tausend
+millionen""".split()
+_ORDINALS: Final = """
+first second third fifth eighth ninth twelfth twentieth thirtieth fortieth fiftieth sixtieth
+seventieth eightieth ninetieth erste dritte""".split()
+# One word can join several of them, such as "einundzwanzig" or "twenty-first".
+_NUMBER: Final = re.compile(
+    r"(?:(?:{0})(?:and|und)?)*(?:(?:{0})(?:th|s?t?e[mnrs]?)?|(?:{1})[mnrs]?)".format(
+        "|".join(_CARDINALS), "|".join(_ORDINALS)
+    )
+)
+_AROUND_NUMBERS: Final = frozenset(
+    """
+and point comma oh half quarter past to oclock am pm percent
+euro euros cent cents dollar dollars pound pounds
+und punkt komma halb viertel dreiviertel nach vor uhr prozent pfund""".split()
+)
 
 
 def _words(text: str) -> list[str]:
@@ -84,7 +109,7 @@ def model_input(request: SpeechRequest) -> tuple[str, str]:
 def difference(text: str, spoken: str) -> Difference | None:
     """How the spoken words differ from the text, or nothing if they are the same.
 
-    Words in the place of a number in digits are taken for that number, whatever they are.
+    A number in words in the place of one in digits is taken for the same number.
     """
     # The limit only bounds the comparison: longer speech differs in any case.
     wanted, said = _words(text), _words(spoken[: 2 * MAX_TEXT])
@@ -98,7 +123,7 @@ def difference(text: str, spoken: str) -> Difference | None:
     changes = [(old, new) for old, new in changes if not _in_words(old, new)]
     if not changes:
         return None
-    if all(old and new and len(new) <= 2 * _digits(old + new) for old, new in changes):
+    if all(_is_number(old) and _is_number(new) for old, new in changes):
         return "number"
     more = sum(len(new) - len(old) for old, new in changes)
     if more == 0:
@@ -107,9 +132,23 @@ def difference(text: str, spoken: str) -> Difference | None:
 
 
 def _in_words(old: list[str], new: list[str]) -> bool:
-    """Whether the text has only numbers in digits here, and the speech only words."""
-    # A digit takes two words at most, so an added sentence isn't taken for a number.
-    return all(map(_digits, old)) and not _digits(new) and 0 < len(new) <= 2 * _digits(old)
+    """Whether the text has only numbers in digits here, and the speech only words for them."""
+    # The letters of a word such as "B2B" can be spoken one by one.
+    letters = set(filter(str.isalpha, "".join(old)))
+    new = [word for word in new if word not in letters]
+    # A digit takes two words at most, so an added number isn't taken for a part of this one.
+    return (
+        all(map(_digits, old))
+        and not _digits(new)
+        and _is_number(new)
+        and len(new) <= 2 * _digits(old)
+    )
+
+
+def _is_number(words: list[str]) -> bool:
+    """Whether the words are a number, in digits or in words, and nothing else."""
+    numbers = [word for word in words if _digits(word) or _NUMBER.fullmatch(word)]
+    return bool(numbers) and all(word in numbers or word in _AROUND_NUMBERS for word in words)
 
 
 def _digits(words: Iterable[str]) -> int:
