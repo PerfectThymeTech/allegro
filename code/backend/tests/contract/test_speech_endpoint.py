@@ -27,7 +27,7 @@ SOUND = b"\x01\x02" * 200_000
 class Speaker:
     def __init__(self):
         self.requests, self.status, self.spoken, self.sound = [], 200, TEXT.lower() + ".", SOUND
-        self.wait, self.asked = None, asyncio.Event()
+        self.wait, self.asked, self.changed = None, asyncio.Event(), {}
 
     async def __call__(self, request):
         self.requests.append(json.loads(request.content))
@@ -39,7 +39,7 @@ class Speaker:
             "expires_at": 1,
             "data": base64.b64encode(self.sound).decode(),
             "transcript": self.spoken,
-        }
+        } | self.changed
         message = {"role": "assistant", "content": None, "refusal": None, "audio": audio}
         if self.spoken is None:
             message |= {"refusal": "I can't say this.", "audio": None}
@@ -107,6 +107,8 @@ def test_other_words_are_refused_with_the_kind_of_difference(speech):
         ({"spoken": None}, 502, "unusable_answer"),
         ({"sound": b""}, 502, "unusable_answer"),
         ({"sound": b"\x01"}, 502, "unusable_answer"),
+        ({"changed": {"data": None}}, 502, "unusable_answer"),
+        ({"changed": {"transcript": None}}, 502, "unusable_answer"),
         ({"status": 400}, 502, "unusable_answer"),
         ({"status": 429}, 503, "capacity_unavailable"),
         ({"status": 500}, 503, "upstream_unavailable"),

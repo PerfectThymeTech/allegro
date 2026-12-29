@@ -68,8 +68,12 @@ class FoundrySpeech:
         try:
             audio = answer.choices[0].message.audio
             sound = base64.b64decode(audio.data, validate=True) if audio else b""
-        except IndexError, ValueError:
+            words = audio.transcript if audio else ""
+        except AttributeError, IndexError, TypeError, ValueError:
+            # The client doesn't check that an answer has all its fields.
             raise JudgeRefused("unusable_answer") from None
-        if audio is None or not sound or len(sound) % 2 or len(sound) > MAX_SOUND_BYTES:
+        if not isinstance(words, str) or not sound or len(sound) % 2:
             raise JudgeRefused("unusable_answer")
-        return sound, audio.transcript
+        if len(sound) > MAX_SOUND_BYTES:
+            raise JudgeRefused("unusable_answer")
+        return sound, words
