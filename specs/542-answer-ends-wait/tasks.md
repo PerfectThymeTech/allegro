@@ -14,7 +14,7 @@ is `uv run --project code/tools --locked python code/tools/scripts/ci.py check`.
 
 **Independent test**: Let the caller speak right after the answer was sent.
 
-- [ ] T001 [US1] Reproduce `wait-sequence` with `code/backend/tests/integration/test_voice_wait_feedback.py::test_an_answer_lost_to_the_caller_is_sent_again_once`; expected failure: the answer is sent only once, although no word of it was spoken; fix task T002
+- [X] T001 [US1] Reproduce `wait-sequence` with `code/backend/tests/integration/test_voice_wait_feedback.py::test_an_answer_lost_to_the_caller_is_sent_again_once`; expected failure: the answer is sent only once, although no word of it was spoken; fix task T002
   The caller speaks right after the answer was sent. Expect that the answer isn't sent while the caller speaks, that it comes once more after that, and that it isn't sent a third time once the voice model has said words.
   Check: `<pytest> tests/integration/test_voice_wait_feedback.py -k lost_to_the_caller` fails for this reason.
 - [ ] T002 [US1] Fix `wait-sequence` in `code/backend/src/caller_runtime/services/conversation.py` and implement steps 1 and 2 of the plan (FR-001 to FR-005); rerun `code/backend/tests/integration/test_voice_wait_feedback.py::test_an_answer_lost_to_the_caller_is_sent_again_once`

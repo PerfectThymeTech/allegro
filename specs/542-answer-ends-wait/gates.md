@@ -11,7 +11,7 @@ analyze_passes: 2
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: pending
+implement: in-progress
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -61,3 +61,5 @@ as a person's answer or approval.
 - 2026-12-29 — analyze passed after 2 passes: 2 LOW findings fixed, none open; waiting for approval
 - 2026-12-29 — approval conditions of the maintainer checked: 4 tasks, no new setting, route, stored field or model call, changes only in the runtime with its tests and documentation, and no finding that needs a decision
 - 2026-12-29 — approved for implementation by marvinbuss, in advance and with the conditions above, including the agent decisions Q4 to Q10: https://github.com/PerfectThymeTech/allegro/pull/546#issuecomment-8179923198
+- 2026-12-29 — scope compared before T001: the issue with its second case, the comment of the maintainer, the approved design and the diff agree; nothing is implemented yet
+- 2026-12-29 — reproduction {"requirement":"specs/008-allegro-platform-hardening/contracts/voice-session.md#wait-sequence","test":"code/backend/tests/integration/test_voice_wait_feedback.py::test_an_answer_lost_to_the_caller_is_sent_again_once","revision":"snapshot:9fa1ca2805524e8ea8cde5da99f9ffcea69b77c93ce264acb9c31088a33ac757","expected":"In a voice call, an answer that the caller did not hear is sent again once, unless a newer request has replaced it. Words about waiting are said before the answer and apart from it. After the answer nothing says that work is still going on, and the quiet update is never spoken.","actual":"The answer was sent only once, although the caller spoke right after it and the voice model said no word of it.","result":"fail"}
