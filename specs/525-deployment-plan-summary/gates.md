@@ -1,7 +1,7 @@
 ---
 feature: 525-deployment-plan-summary
 issue: 525
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 1
 plan: done
@@ -9,9 +9,9 @@ tasks: done
 analyze: passed
 analyze_passes: 3
 accepted_risks: 0
-approval: pending
-approved_by:
-implement: pending
+approval: approved
+approved_by: marvinbuss
+implement: in-progress
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -60,3 +60,5 @@ as a person's answer or approval.
 - 2026-12-29 — analyze pass 3 at 1c925d5: no findings; 2 tasks, no size limit exceeded
 - 2026-12-29 — analyze passed after 3 pass(es); waiting for approval
 - 2026-12-29 — approval question Q8 posted for the design at 1c925d5
+- 2026-12-29 — approved for implementation at 1c925d5 on the Standard track in https://github.com/PerfectThymeTech/allegro/pull/528#issuecomment-8169481408, with the agent decisions Q4 to Q7: decided by Copilot in the local Allegro Project of the maintainer, under the standing instruction https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685, posted from the account of marvinbuss as principle XI allows since version 8.1.0, not a personal decision of his. No merge.
+- 2026-12-29 — scope reassessed before T001: compared issue 525, both maintainer comments, the design approved at 1c925d5 and the diff to main, which has only the feature artifacts. Main at 6309169 is merged and touches none of the planned files. Scope unchanged. As the maintainer asked in 8169481408, ci.py quick runs once at the end instead of ci.py test, and CI runs the full suite.
