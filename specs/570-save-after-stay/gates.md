@@ -70,3 +70,5 @@ as a person's answer or approval.
 - 2026-12-29 — T004 by hand with held answers, three times each on Judges and Simulated callers: staying and leaving, each with a typed change and a save; 24 of 24 tries matched the spec, a second link after staying asked once more, and leaving showed no error page; the script was not committed
 - 2026-12-29 — scope comparison after the last task: issue, approved design and final diff compared; design unchanged since 5fcf8098, no new impact
 - 2026-12-29 — implementation complete
+- 2026-12-29 — converge comparison for pass 1 not counted yet: all 35 keys of the spec, plan, tasks, constitution and tests compared with the code at 681227f, no gap found; two jobs of the CI run for that commit were still running, so the proof of the full suite is missing
+- 2026-12-29 — paused in converge after pass 0: session time budget
