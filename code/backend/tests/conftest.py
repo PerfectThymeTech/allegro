@@ -5,34 +5,11 @@ import hashlib
 import json
 import math
 import os
-import time
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import pytest
-
-
-@pytest.fixture
-def answers_are_spoken(monkeypatch):
-    """The scripted GPT-Live never speaks by itself; with this, it says a word after each answer.
-
-    Without words, the runtime sends an answer again (feature 542, `test_answer_delivery.py`).
-    """
-    from caller_runtime.services.conversation import ConversationExecutor
-
-    deliver = ConversationExecutor._deliver
-
-    async def spoken(self, item, send, **options):
-        async def send_and_speak(still):
-            sent = await send(still)
-            self._assistant_words_at = time.monotonic()
-            self._first_speaker = "assistant"
-            return sent
-
-        return await deliver(self, item, send_and_speak, **options)
-
-    monkeypatch.setattr(ConversationExecutor, "_deliver", spoken)
 
 
 @pytest.fixture

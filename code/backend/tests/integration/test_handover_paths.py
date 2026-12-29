@@ -13,7 +13,6 @@ import json
 
 import pytest
 
-from caller_runtime.services.speech_parts import ANSWER_NOTE
 from tests.contract.test_text_endpoint import REPLY
 from tests.contract.test_text_endpoint import endpoint as endpoint
 from tests.doubles import parse_sse
@@ -25,8 +24,6 @@ from tests.unit.test_admission import authority_store as authority_store
 from tests.unit.test_admission import live_case as live_case
 from tests.unit.test_admission import signed_test_permit as signed_test_permit
 from tests.unit.test_conversation import text_execution_case as text_execution_case
-
-pytestmark = pytest.mark.usefixtures("answers_are_spoken")
 
 AGENTS = (
     ("bill-1", "Billing desk", "billing", "Invoices and billing questions"),
@@ -302,7 +299,7 @@ async def test_voice_a2_a8_a_topic_change_leaves_the_previously_active_billing_a
     assert handovers(entries) == [("bill-1", "routing"), ("tech-1", "direct")]
     assert requests[-1]["instructions"].endswith("Synthetic prompt for tech-1")
     assert "[Caller, spoken] And my line is down." in json.dumps(requests[-1]["input"])
-    assert commentary(socket, "delegation-2100") == [ANSWER_NOTE + REPLY]
+    assert commentary(socket, "delegation-2100") == [REPLY]
     await segment.close()
     await adapter.close()
 
@@ -334,7 +331,7 @@ async def test_voice_a3_returns_to_billing_through_routing_in_one_delegation(
     entries = [entry.model_dump(by_alias=True) for entry in controller.history.entries]
     assert handovers(entries)[-2:] == [("routing", "routing"), ("bill-1", "routing")]
     assert "My line is down." in json.dumps(requests[-1]["input"])
-    assert commentary(socket, "delegation-2100") == [ANSWER_NOTE + REPLY]
+    assert commentary(socket, "delegation-2100") == [REPLY]
     await segment.close()
     await adapter.close()
 
@@ -388,7 +385,7 @@ async def test_voice_an_entry_agent_hands_on_to_its_colleague_without_a_reply(
     await controller.process_next(emit=emit)
     assert controller.policy.active_agent_id == "bill-2"
     # Only the colleague's answer goes to the voice assistant; nothing names the agents.
-    assert commentary(socket, "delegation-100") == [ANSWER_NOTE + REPLY]
+    assert commentary(socket, "delegation-100") == [REPLY]
     spoken = json.dumps([event for event in socket.sent if event["type"] != "session.start"])
     for marker in ("bill-1", "bill-2", "Billing desk", "Refund desk", "handover_"):
         assert marker not in spoken

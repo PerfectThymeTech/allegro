@@ -630,10 +630,7 @@ class GptLiveSession:
             raise PermissionError("live_unavailable")
         return self.intent.provider_session_id
 
-    async def _send(
-        self, event: dict[str, Any], *, still: Callable[[], bool] | None = None
-    ) -> bool:
-        """Write one event; `still` is asked right before that and can withhold it (`False`)."""
+    async def _send(self, event: dict[str, Any]) -> None:
         if self._retired and event["type"] != "session.close":
             raise PermissionError("stale_generation")
         raw = json.dumps(event, ensure_ascii=False, allow_nan=False, separators=(",", ":"))
@@ -643,10 +640,7 @@ class GptLiveSession:
             async with self._write_lock:
                 if self._retired and event["type"] != "session.close":
                     raise PermissionError("stale_generation")
-                if still is not None and not still():
-                    return False
                 await self._socket.send(raw)
-                return True
 
     async def _receive(self) -> dict[str, Any]:
         async with self._read_lock:
@@ -741,9 +735,7 @@ class GptLiveSession:
         quiet: bool = False,
         work: WorkBudget | None = None,
         event_id: str | None = None,
-        still: Callable[[], bool] | None = None,
-    ) -> bool:
-        """Returns whether the text was sent; only `still` can withhold it."""
+    ) -> None:
         try:
             if work is not None:
                 work.require(utc(self.adapter.utc_now()))
@@ -757,10 +749,7 @@ class GptLiveSession:
                 if len(self._acks) >= 16:
                     raise PermissionError("live_context_busy")
                 self._acks[event_id] = asyncio.Event()
-            sent = await self._send(event, still=still)
-            if not sent and event_id is not None:
-                self._acks.pop(event_id, None)
-            return sent
+            await self._send(event)
         except Exception:
             if event_id is not None:
                 self._acks.pop(event_id, None)

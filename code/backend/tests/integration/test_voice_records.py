@@ -10,7 +10,6 @@ import pytest
 from caller_runtime.adapters.record_repository import RecordRepository
 from caller_runtime.domain.records import Record
 from caller_runtime.services.record_writer import RecordWriter
-from caller_runtime.services.speech_parts import ANSWER_NOTE
 from tests.contract.test_record_reads import read_latency
 from tests.contract.test_voice_endpoint import (
     admission_case as admission_case,
@@ -55,8 +54,6 @@ from tests.integration.test_voice_wait_feedback import commentary, delegate
 from tests.record_doubles import RecordStore
 from tests.unit.test_record_model import START
 from tests.unit.test_record_writer import waits
-
-pytestmark = pytest.mark.usefixtures("answers_are_spoken")
 
 
 @pytest.mark.parametrize("endpoint", [RecordStore()], indirect=True)
@@ -206,7 +203,7 @@ def test_interrupt_each_delegated_reply_despite_pending_playback(
         def answer(name):
             endpoint.controls["reply"] = name
             delegate(endpoint, name)
-            wait_for(lambda: ANSWER_NOTE + name in commentary(provider, name))
+            wait_for(lambda: name in commentary(provider, name))
             wait_for(lambda: not endpoint.runtime._sessions[key].working)
 
         def audio(sample):

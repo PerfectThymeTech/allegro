@@ -12,7 +12,6 @@ import struct
 import time
 from contextlib import ExitStack
 
-from caller_runtime.services.speech_parts import ANSWER_NOTE
 from tests.contract.test_voice_endpoint import admission_case as admission_case
 from tests.contract.test_voice_endpoint import authority_slots, wait_for
 from tests.contract.test_voice_endpoint import authority_store as authority_store
@@ -63,9 +62,6 @@ def delegation(identifier, offset_ms):
     }
 
 
-SPOKEN = ANSWER_NOTE + REPLY
-
-
 def answered(provider, delegation_id):
     return [
         event["content"]
@@ -84,10 +80,9 @@ def test_five_voice_sessions_hand_over_refuse_condense_and_release_their_slots(
     monkeypatch.setattr(condensing, "CONDENSE_ABOVE", 2048)
     monkeypatch.setattr(condensing, "CONDENSE_BELOW", 1536)
     monkeypatch.setattr(condensing, "SUMMARY_BYTES", 64)
-    # The double never speaks a remark or an answer, and these sockets send nothing while the five
-    # sessions work in turn; neither the waits for words nor the client-silence end is under test.
+    # The double never speaks a remark, and these sockets send nothing while the five sessions
+    # work in turn; neither the remark hold nor the client-silence end is under test here.
     monkeypatch.setattr(conversation, "REMARK_START_SECONDS", 0.2)
-    monkeypatch.setattr(conversation, "ANSWER_START_SECONDS", 0.2)
     monkeypatch.setattr(voice, "CLIENT_SILENCE_SECONDS", 60.0)
     endpoint.controls["route"] = route
     telemetry = endpoint.client.app.state.telemetry
@@ -110,9 +105,7 @@ def test_five_voice_sessions_hand_over_refuse_condense_and_release_their_slots(
             provider_event(endpoint, index, delegation(f"delegation-first-{index}", 40))
         for index, provider in enumerate(providers):
             wait_for(
-                lambda p=provider, i=index: (
-                    ANSWER_NOTE + REPLY in answered(p, f"delegation-first-{i}")
-                ),
+                lambda p=provider, i=index: REPLY in answered(p, f"delegation-first-{i}"),
                 timeout=10,
             )
         # The second delegation comes before the rest of its transcript (a slow transcript).
@@ -124,9 +117,7 @@ def test_five_voice_sessions_hand_over_refuse_condense_and_release_their_slots(
             provider_event(endpoint, index, transcript(" request", 2050, 2100, "event_rest"))
         for index, provider in enumerate(providers):
             wait_for(
-                lambda p=provider, i=index: (
-                    ANSWER_NOTE + REPLY in answered(p, f"delegation-second-{i}")
-                ),
+                lambda p=provider, i=index: REPLY in answered(p, f"delegation-second-{i}"),
                 timeout=10,
             )
         # One Live attempt per session, across both agent changes.

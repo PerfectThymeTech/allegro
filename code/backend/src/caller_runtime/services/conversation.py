@@ -78,13 +78,7 @@ from caller_runtime.services.greeting import (
 )
 from caller_runtime.services.handover_rules import Destination
 from caller_runtime.services.listening import ListeningState
-from caller_runtime.services.speech_parts import (
-    ANSWER_NOTE,
-    QUIET_HANDOVER,
-    answer_parts,
-    dropped_note,
-    split_reply,
-)
+from caller_runtime.services.speech_parts import QUIET_HANDOVER, dropped_note, split_reply
 from caller_runtime.services.turn_timing import TurnTiming
 from caller_runtime.services.wait_feedback import EndReason, WaitFeedback
 from caller_runtime.settings import (
@@ -96,7 +90,6 @@ from caller_runtime.settings import (
 
 # The caller hears this only when work fails before the agent reported a final state.
 WORK_FAILED_LINE = "I could not finish that, please try again."
-CLARIFY_LINE = "Please clarify your request."
 # `report_progress` (FR-018-FR-025): the states, the ones that end the work and the ones that
 # enter history, the still-working repeat interval and the rounds one item may spend on updates.
 PROGRESS_STATES = (
@@ -131,13 +124,10 @@ PART_ACK_SECONDS = 2.0
 # Parts stop this close to the end of the work budget, so a long reply never fails the item.
 PART_MARGIN_SECONDS = 0.25
 # GPT-Live drops an answer appended while it starts speaking a remark (int, 2026-12-03), so the
-# answer waits for a line sent just before it: its first words come within this time...
+# answer waits for a remark sent just before it: its first words come within this time...
 REMARK_START_SECONDS = 2.0
-# ...and the hold never lasts longer than this after that line.
+# ...and the hold never lasts longer than this after the remark.
 REMARK_HOLD_SECONDS = 8.0
-# An answer without a word of GPT-Live in this time was not spoken (feature 542). Longer than for a
-# remark: on int, first words of an answer came up to 2.35 s after it.
-ANSWER_START_SECONDS = 4.0
 # One work item failing within its own budget; the session and its slot stay usable.
 # Failures bounded to one work item: the session continues and the item's entries are kept. The
 # step limit is one of them, so a refused handover at the limit stays recorded (feature 007).
@@ -291,16 +281,6 @@ class ConversationExecutor:
         self._next_cue = 0
         # When GPT-Live's last words arrived (an output transcript delta), on the monotonic clock.
         self._assistant_words_at = -math.inf
-        # The same for the caller's words that follow the newest request (feature 542).
-        self._caller_words_at = -math.inf
-        # Who spoke first after an answer was sent: GPT-Live (it was heard) or the caller.
-        self._first_speaker: Literal["assistant", "caller"] | None = None
-        # When the last remark or progress report was sent, and how many of them have no words
-        # yet; an answer waits for those.
-        self._line_at = -math.inf
-        self._lines_unspoken = 0
-        # The newest voice delegation: task id, generation and its place in the caller's audio.
-        self._newest_request: tuple[str, int, float] | None = None
         # When the first close began; a model request still running is cancelled after the
         # close's own budget (`_abandon`), so the slot is released within 10 s.
         self._close_started: float | None = None
@@ -656,7 +636,7 @@ class ConversationExecutor:
                 offset_ms = float(event["offset_ms"])
                 if not math.isfinite(offset_ms) or not 0 <= offset_ms <= 3600000:
                     raise ValueError("invalid_delegation")
-                segment.protocol.context_event(delegation_id, CLARIFY_LINE)
+                segment.protocol.context_event(delegation_id, "Please clarify your request.")
             except Exception:
                 raise PermissionError("invalid_delegation") from None
             arrived = self.timing.clock()
@@ -693,7 +673,6 @@ class ConversationExecutor:
                 if self._open_speech is not None and self._open_speech[0] == "assistant":
                     self.flush_speech()
                 self._speech[task_id] = segment
-                self._newest_request = (task_id, slot.generation, offset_ms)
                 # Editors can switch the quiet update off; a missing setting means on (FR-017).
                 quiet = self.policy.snapshot.conversation_settings().get("quietHandover", True)
                 try:
@@ -714,9 +693,6 @@ class ConversationExecutor:
             telemetry=self._telemetry,
             correlation_id=self._cleanup_correlation,
         )
-        if self._assistant_words_at > self._caller_words_at:
-            # GPT-Live has already reacted to the request ("Sure, I'm on it").
-            wait.words(self._assistant_words_at)
         self._waits[task_id] = wait
 
         async def say(cue: str) -> None:
@@ -729,7 +705,6 @@ class ConversationExecutor:
             ):
                 return
             self.timing.other_line()
-            self._line_sent()
             async with asyncio.timeout(1):
                 await segment.append_context(delegation_id, cue)
             # Another open wait counts this remark as progress, so remarks never pile up.
@@ -807,14 +782,7 @@ class ConversationExecutor:
             # Words of either side hold back a due remark; audio alone never does (R10).
             heard = time.monotonic()
             if speaker == "assistant":
-                if heard - self._assistant_words_at >= wait_feedback.SPEAKING_SECONDS:
-                    # After a pause, GPT-Live speaks the next line.
-                    self._lines_unspoken = max(0, self._lines_unspoken - 1)
                 self._assistant_words_at = heard
-                self._first_speaker = self._first_speaker or "assistant"
-            elif input_audio_accepted and self.after_request(generation, event["end_ms"]):
-                self._caller_words_at = heard
-                self._first_speaker = self._first_speaker or "caller"
             for wait in self._waits.values():
                 if speaker == "assistant":
                     wait.words(heard)
@@ -829,22 +797,6 @@ class ConversationExecutor:
         if speaker == "caller":
             self._caller_end_ms = max(self._caller_end_ms, float(event["end_ms"]))
             self._caller_heard.set()
-
-    def _line_sent(self) -> None:
-        """GPT-Live gets a remark or a progress report to speak."""
-        now = time.monotonic()
-        if now - max(self._line_at, self._assistant_words_at) >= REMARK_START_SECONDS:
-            # Nobody waits any longer for the words of the lines before.
-            self._lines_unspoken = 0
-        self._lines_unspoken += 1
-        self._line_at = now
-
-    def after_request(self, generation: int, end_ms: float) -> bool:
-        """The transcript lags: late words of the newest request itself interrupt nothing."""
-        if self._newest_request is None:
-            return True
-        _task_id, requested_in, offset_ms = self._newest_request
-        return generation != requested_in or end_ms > offset_ms
 
     async def _renew_idle(self, generation: int) -> None:
         """Caller speech restarts the idle clock; once the test is closing it no longer does."""
@@ -1300,12 +1252,9 @@ class ConversationExecutor:
             if ending is not None:
                 self.end_waits(ending, item.receipt.task_id)
             self.timing.other_line()
-            for index, part in enumerate(p for p in split_reply(message) if p.strip()):
-                if index:
-                    self._line_at = time.monotonic()
-                else:
-                    self._line_sent()
-                await segment.append_context(delegation_id, part, work=item.receipt.work)
+            for part in split_reply(message):
+                if part.strip():
+                    await segment.append_context(delegation_id, part, work=item.receipt.work)
             if state == "still_working":
                 self._waits_progress()
             await emit(
@@ -1359,23 +1308,10 @@ class ConversationExecutor:
             if segment is None:
                 raise PermissionError("clarification_required")
             self.end_waits("answer", item.receipt.task_id)
-            over = partial(self._nearly_spent, item.receipt.work)
-            await self._others_spoken(over)
-            if self._closing_started:
-                raise PermissionError("session_closing")
-
-            async def ask(
-                still: Callable[[], bool] | None, segment: GptLiveSession = segment
-            ) -> bool:
-                self.timing.handed_over(item.receipt.task_id)
-                return await segment.append_context(
-                    item.receipt.delegation_id,
-                    ANSWER_NOTE + CLARIFY_LINE,
-                    work=item.receipt.work,
-                    still=still,
-                )
-
-            await self._deliver(item, ask, over=over)
+            self.timing.handed_over(item.receipt.task_id)
+            await segment.append_context(
+                item.receipt.delegation_id, "Please clarify your request.", work=item.receipt.work
+            )
             return
         if item.receipt.delegation_id is not None:
             self._delegation_ready[item.receipt.task_id] = True
@@ -1387,8 +1323,7 @@ class ConversationExecutor:
         reply_bytes = 0
         first_text = False
         progress_round = False
-        deadline = asyncio.get_running_loop().time() + item.receipt.work.remaining(self.utc_now())
-        async with asyncio.timeout_at(deadline) as limit:
+        async with asyncio.timeout(item.receipt.work.remaining(self.utc_now())):
             while True:
                 slot = await self._gate(item)
                 if progress_round:
@@ -1583,12 +1518,7 @@ class ConversationExecutor:
                         if segment is None:
                             raise PermissionError("stale_generation")
                         delivered, dropped = await self._speak(
-                            item,
-                            segment,
-                            item.receipt.delegation_id,
-                            answer,
-                            # A heard answer isn't cut off as failed work.
-                            more_time=partial(limit.reschedule, deadline + ANSWER_START_SECONDS),
+                            item, segment, item.receipt.delegation_id, answer
                         )
                         if delivered.strip():
                             self.policy.answered(slot.active_agent_id)
@@ -1670,74 +1600,41 @@ class ConversationExecutor:
             self._interrupted.set()
 
     async def _speak(
-        self,
-        item: WorkItem,
-        segment: GptLiveSession,
-        delegation_id: str | None,
-        reply: str,
-        *,
-        more_time: Callable[[], None],
+        self, item: WorkItem, segment: GptLiveSession, delegation_id: str | None, reply: str
     ) -> tuple[str, str]:
         """Send a spoken reply in parts of at most 500 bytes, each after the previous one's
-        acknowledgement or 2 s; an interruption drops the rest into one quiet note. When nobody
-        hears the first part, the whole reply is dropped. `more_time` is called once the first part
-        is sent: only the check of its first word may pass the work budget. Returns the parts sent
-        and the parts dropped."""
+        acknowledgement or 2 s; an interruption drops the rest into one quiet note. Returns the
+        parts sent and the parts dropped."""
         # A blank reply goes to the adapter unchanged, which refuses it as before.
         if self._closing_started:
             # The goodbye is being said; an answer that arrives now is dropped (R9).
             raise PermissionError("session_closing")
         # The answer's first output ends the wait's remarks (R10).
+        wait = self._waits.get(item.receipt.task_id)
         self.end_waits("answer", item.receipt.task_id)
+        if wait is not None and wait.remarked_at is not None:
+            await self._remark_spoken(wait.remarked_at, item.receipt.work)
+            if self._closing_started:
+                raise PermissionError("session_closing")
+        parts = [part for part in split_reply(reply) if part.strip()] or [reply]
         work = item.receipt.work
-        over = partial(self._nearly_spent, work)
-        await self._others_spoken(over)
-        if self._closing_started:
-            raise PermissionError("session_closing")
-        parts = answer_parts(reply) or [reply]
         sent = 0
         interrupted = False
         self._speaking = True
         self._interrupted.clear()
-
-        event_id: str | None = None
-
-        async def send(part: str, last: bool, still: Callable[[], bool] | None = None) -> bool:
-            nonlocal event_id
-            before, new = event_id, None if last else "part_" + uuid4().hex
-            self.timing.handed_over(item.receipt.task_id)
-            if not await segment.append_context(
-                delegation_id, part, work=work, event_id=new, still=still
-            ):
-                return False
-            event_id = new
-            if not sent:
-                more_time()
-            if before is not None:
-                # A lost first part leaves its acknowledgement behind.
-                await segment.acknowledged(before, within=0)
-            return True
-
         try:
             for index, part in enumerate(parts):
                 if index:
-                    if work.remaining(self.utc_now()) <= PART_MARGIN_SECONDS:
-                        # The work budget is spent; the rest is dropped without a note.
-                        break
                     if self._interrupted.is_set():
                         interrupted = True
                         break
+                    if work.remaining(self.utc_now()) <= PART_MARGIN_SECONDS:
+                        # The work budget is spent; the rest is dropped without a note.
+                        break
+                self.timing.handed_over(item.receipt.task_id)
                 last = index == len(parts) - 1
-                if index:
-                    await send(part, last)
-                elif not await self._deliver(
-                    item,
-                    partial(send, ANSWER_NOTE + part if part.strip() else part, last),
-                    over=over,
-                ):
-                    if event_id is not None:
-                        await segment.acknowledged(event_id, within=0)
-                    break
+                event_id = None if last else "part_" + uuid4().hex
+                await segment.append_context(delegation_id, part, work=work, event_id=event_id)
                 sent += 1
                 if event_id is not None:
                     waits = {
@@ -1779,102 +1676,21 @@ class ConversationExecutor:
                 )
         return "".join(parts[:sent]), "".join(parts[sent:])
 
-    async def _deliver(
-        self,
-        item: WorkItem,
-        send: Callable[[Callable[[], bool] | None], Awaitable[bool]],
-        *,
-        over: Callable[[], bool],
-    ) -> bool:
-        """Send what the caller must hear, and once more when it was lost (feature 542).
-
-        GPT-Live drops an answer when the caller speaks just as it arrives. The second attempt
-        waits until both sides are quiet; late words of GPT-Live, a newer request, the end of the
-        call or `over` prevent it, until right before it is sent. Returns whether words of
-        GPT-Live followed."""
-        newest, sent = self._newest_request, time.monotonic()
-        self._first_speaker = None
-        await send(None)
-        lost = await self._lost(sent, newest)
-        if lost is None:
-            return True
-
-        def wanted() -> bool:
-            return not self._heard() and self._refused(item, over) is None
-
-        def still() -> bool:
-            if not wanted():
-                return False
-            # From here on, words belong to the second attempt; what the caller said before
-            # doesn't cut its later parts.
-            self._first_speaker = None
-            self._interrupted.clear()
-            return True
-
-        await self._quiet(item, over)
-        newest, sent = self._newest_request, time.monotonic()
-        if wanted() and await send(still):
-            self._event("test.delivery", "success", reason=lost)
-            lost = await self._lost(sent, newest)
-            if lost is None:
-                return True
-        elif self._heard():
-            return True
-        else:
-            lost = self._refused(item, over) or lost
-        self._event("test.delivery", "failure", reason=lost)
-        return False
-
-    async def _lost(self, sent: float, newest: tuple[str, int, float] | None) -> str | None:
-        """Why no words of GPT-Live followed what was sent at `sent`, or None when they did."""
-        while not self._heard():
-            if self._closing_started or self._failed:
-                return "closing"
-            if self._newest_request != newest:
-                return "newer_request"
-            if self._first_speaker == "caller":
-                return "caller_spoke"
-            if time.monotonic() - sent >= ANSWER_START_SECONDS:
-                return "no_words"
-            await asyncio.sleep(0.05)
-        return None
-
-    def _heard(self) -> bool:
-        """GPT-Live spoke what was sent last. Once the caller has spoken, its words are a
-        reaction to the caller instead."""
-        return self._first_speaker == "assistant"
-
-    def _refused(self, item: WorkItem, over: Callable[[], bool]) -> str | None:
-        """Why nothing more can be sent for this item."""
-        if self._closing_started or self._failed:
-            return "closing"
-        if self._newest_request is None or self._newest_request[0] != item.receipt.task_id:
-            return "newer_request"
-        return "budget" if over() else None
-
-    async def _quiet(self, item: WorkItem, over: Callable[[], bool]) -> None:
-        """Wait until nobody speaks, what was sent is heard late or nothing more can be sent."""
-        while not self._heard() and self._refused(item, over) is None:
-            words = max(self._caller_words_at, self._assistant_words_at)
-            if time.monotonic() - words >= wait_feedback.SPEAKING_SECONDS:
+    async def _remark_spoken(self, sent: float, work: WorkBudget) -> None:
+        """Wait until GPT-Live has spoken a remark appended at `sent` (monotonic), or has not
+        started it within `REMARK_START_SECONDS`; never past the hold or the work budget (R10)."""
+        while True:
+            now = time.monotonic()
+            words = self._assistant_words_at
+            if words >= sent:
+                if now - words >= wait_feedback.SPEAKING_SECONDS:
+                    return
+            elif now - sent >= REMARK_START_SECONDS:
                 return
-            await asyncio.sleep(0.05)
-
-    def _nearly_spent(self, work: WorkBudget) -> bool:
-        return work.remaining(self.utc_now()) <= 2 * PART_MARGIN_SECONDS
-
-    async def _others_spoken(self, over: Callable[[], bool]) -> None:
-        """Wait until GPT-Live has spoken everything before an answer: its own words and each
-        remark or progress report, unless no words come for `REMARK_START_SECONDS`; never past the
-        hold or `over` (R10)."""
-        started = time.monotonic()
-        while not self._closing_started and not over():
-            now, words, line = time.monotonic(), self._assistant_words_at, self._line_at
-            unspoken = self._lines_unspoken and now - max(line, words) < REMARK_START_SECONDS
-            if not unspoken and now - words >= wait_feedback.SPEAKING_SECONDS:
-                return
-            since = line if line + REMARK_HOLD_SECONDS > started else started
-            if now - since >= REMARK_HOLD_SECONDS:
+            if (
+                now - sent >= REMARK_HOLD_SECONDS
+                or work.remaining(self.utc_now()) <= 2 * PART_MARGIN_SECONDS
+            ):
                 return
             await asyncio.sleep(0.05)
 
@@ -1928,36 +1744,24 @@ class ConversationExecutor:
         self._event("test.history", "success", reason="condensed", fields=size)
         await emit({"type": "history.condensed", "generation": slot.generation})
 
-    async def _tell_live(self, item: WorkItem, content: str) -> None:
-        """Try to give the Live model a fixed line, in the way of an answer; the work budget may
-        be spent, so the hold and the second attempt have a limit of their own."""
-
-        async def send(still: Callable[[], bool] | None) -> bool:
-            segment = self._speech[item.receipt.task_id]
-            delegation_id = item.receipt.delegation_id
+    async def _tell_live(self, item: WorkItem, content: str) -> bool:
+        """Try to give the Live model a fixed line; report whether it was sent."""
+        if self._closing_started:
+            return False
+        segment = self._speech.get(item.receipt.task_id)
+        if segment is None:
+            return False
+        delegation_id = item.receipt.delegation_id
+        try:
             if segment.intent.generation != self.policy.slot.generation:
                 if self.speech_segments is None:
-                    raise PermissionError("stale_generation")
+                    return False
                 segment, delegation_id = self.speech_segments.current, None
             async with asyncio.timeout(1):
-                sent = await segment.append_context(
-                    delegation_id, ANSWER_NOTE + content, still=still
-                )
-            if sent:
-                self.timing.handed_over(item.receipt.task_id, fallback=True)
-            return sent
-
-        def within() -> Callable[[], bool]:
-            end = time.monotonic() + REMARK_HOLD_SECONDS
-            return lambda: time.monotonic() >= end
-
-        await self._others_spoken(within())
-        if self._closing_started or item.receipt.task_id not in self._speech:
-            return
-        try:
-            await self._deliver(item, send, over=within())
+                await segment.append_context(delegation_id, content)
         except Exception:
-            pass
+            return False
+        return True
 
     async def process_next(self, *, emit: Callable[[dict[str, Any]], Awaitable[None]]) -> bool:
         if self._processing.locked():
@@ -2041,7 +1845,8 @@ class ConversationExecutor:
                     # The fixed line only stands in when the agent reported no final state.
                     if not progress.final_reported and item.receipt.delegation_id is not None:
                         self._progress_event("failure", "fallback_line")
-                        await self._tell_live(item, WORK_FAILED_LINE)
+                        if await self._tell_live(item, WORK_FAILED_LINE):
+                            self.timing.handed_over(item.receipt.task_id, fallback=True)
             finally:
                 # A run that returned has answered; one cancelled from outside was cancelled.
                 self.end_waits("answer" if executed else "cancelled", item.receipt.task_id)

@@ -20,7 +20,6 @@ from fastapi import HTTPException
 from fastapi.testclient import TestClient
 from starlette.websockets import WebSocketDisconnect
 
-from caller_runtime.services.speech_parts import ANSWER_NOTE
 from tests.contract.test_permit_vector import PERMITS
 from tests.integration.test_conversation import reviewed_runtime_options as reviewed_runtime_options
 from tests.unit.test_admission import admission_case as admission_case
@@ -28,8 +27,6 @@ from tests.unit.test_admission import authority_store as authority_store
 from tests.unit.test_admission import live_case as live_case
 from tests.unit.test_admission import signed_test_permit as signed_test_permit
 from tests.unit.test_conversation import text_execution_case as text_execution_case
-
-pytestmark = pytest.mark.usefixtures("answers_are_spoken")
 
 URL = "wss://runtime.fixture.example/v1/conversations/voice"
 SUBPROTOCOL = "caller.voice.v1"
@@ -1518,8 +1515,6 @@ def test_a_request_during_the_greeting_waits_for_its_place(endpoint, monkeypatch
                 if event["event"] == "test.work.failure"
             ]
 
-        answer = ANSWER_NOTE + answer
-        failed = ANSWER_NOTE + conversation.WORK_FAILED_LINE
         heard = ask(1)
         if greeting == "not_confirmed":
             wait_for(lambda: greeting_events(endpoint))
@@ -1530,11 +1525,11 @@ def test_a_request_during_the_greeting_waits_for_its_place(endpoint, monkeypatch
             assert len(endpoint.requests) == before
             finish_greeting(endpoint, ready)
             wait_for(lambda: answer in heard())
-            assert failed not in heard()
+            assert conversation.WORK_FAILED_LINE not in heard()
         elif greeting == "outlasts_the_budget":
             wait_for(failures)
             assert (heard(), failures()) == (
-                [failed],
+                [conversation.WORK_FAILED_LINE],
                 ["work_deadline_exceeded"],
             )
             assert next_event(socket, "error")["reason"] == "runtime_unavailable"
@@ -1544,7 +1539,7 @@ def test_a_request_during_the_greeting_waits_for_its_place(endpoint, monkeypatch
             later = ask(2)
             wait_for(later)
             assert later() == [answer]
-            assert heard() == [failed]
+            assert heard() == [conversation.WORK_FAILED_LINE]
         else:
             assert heard() == [answer]
         assert failures() == (["work_deadline_exceeded"] if "outlasts" in greeting else [])

@@ -3,10 +3,8 @@
 One `WaitFeedback` per open voice delegation. When no answer output has come 2.5 s after the
 delegation, the runtime appends a remark cue as `session.commentary.append` with the delegation
 id, and GPT-Live says it in the conversation's language; then one every 10 s after the last
-remark or agent progress report. Words that GPT-Live says itself before the first of them count
-as the first remark: the next one comes 10 s after those words. A remark waits while the caller
-speaks or GPT-Live speaks words (a transcript delta in the last 0.5 s); output audio without a
-transcript never holds one back.
+remark or agent progress report. A remark waits while the caller speaks or GPT-Live speaks words
+(a transcript delta in the last 0.5 s); output audio without a transcript never holds one back.
 The wait ends at the first answer output, a failure, a cancellation, the work budget or the start
 of a server-side end, and is reported once as `test.wait`. Cues are application constants: no
 caller or model text reaches them.
@@ -71,6 +69,8 @@ class WaitFeedback:
         self.next_cue = cue % len(REMARK_CUES)
         self.remarks = 0
         self.report: WaitReport | None = None
+        # When the last remark cue was appended; an answer right after it waits for its words.
+        self.remarked_at: float | None = None
         self._telemetry, self._correlation_id = telemetry, correlation_id
         # The last remark or agent progress report, and the last words of either side.
         self._last: float | None = None
@@ -89,9 +89,6 @@ class WaitFeedback:
     def caller(self, now: float) -> None:
         """The caller's words arrived (an input transcript delta)."""
         self._caller = max(self._caller, now)
-        if self._words <= self.started:
-            # A late transcript: words from before the delegation may be from before the request.
-            self._words = -math.inf
 
     def words(self, now: float) -> None:
         """GPT-Live's words arrived (an output transcript delta)."""
@@ -102,7 +99,7 @@ class WaitFeedback:
         if self.ended or self.remarks >= MAX_REMARKS:
             return None
         due = (
-            max(self.started + FIRST_REMARK_SECONDS, self._words + REMARK_EVERY_SECONDS)
+            self.started + FIRST_REMARK_SECONDS
             if self._last is None
             else self._last + REMARK_EVERY_SECONDS
         )
@@ -117,6 +114,7 @@ class WaitFeedback:
         self.next_cue = (self.next_cue + 1) % len(REMARK_CUES)
         self.remarks += 1
         self._last = now
+        self.remarked_at = now
         if self._first_remark is None:
             self._first_remark = now
         return cue
