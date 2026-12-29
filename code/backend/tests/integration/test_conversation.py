@@ -427,7 +427,7 @@ def test_runtime_composition_rejects_unreviewed_binding_before_any_factory_call(
     credentials.assert_not_called()
 
 
-def test_composition_requires_explicit_structured_output_review_for_fragment_clarity(
+def test_composition_requires_explicit_structured_output_review(
     reviewed_runtime_options,
 ):
     from caller_runtime.composition import RuntimeOptions
@@ -1173,6 +1173,7 @@ def owned_voice_socket(text_execution_case, admission_case, live_case):
                     text_adapter=adapter,
                     utc_now=clock.utc_now,
                     speech_segments=segments,
+                    telemetry=controls.get("telemetry"),
                 )
             else:
                 self.controller = await setup()
@@ -1575,16 +1576,22 @@ def test_owned_speech_socket_rejects_malformed_pcm_and_forged_played_ack(
         assert code == close_code and error["reason"] == reason and not requests
 
 
-@pytest.mark.parametrize("clear", [False, True])
-def test_owned_speech_correlates_verified_fragments_then_uses_shared_clarity_and_reasoning(
-    owned_voice_socket, monkeypatch, clear
+@pytest.mark.parametrize(
+    "words,calls,outcome",
+    [
+        pytest.param("I have a problem with an invoice", 1, ("success", "ready"), id="vague"),
+        pytest.param("   ", 0, ("failure", "invalid_input"), id="no-words"),
+    ],
+)
+def test_a_voice_request_reaches_routing_unless_it_has_no_words(
+    owned_voice_socket, monkeypatch, words, calls, outcome
 ):
     import asyncio
     import json
     import struct
 
     client, service, requests, clock, assertion, telemetry = owned_voice_socket
-    service.controls["clarity"] = clear
+    service.controls["telemetry"] = telemetry
     with client.websocket_connect(
         SOCKET_URL,
         subprotocols=["caller.voice.v1"],
@@ -1619,7 +1626,7 @@ def test_owned_speech_correlates_verified_fragments_then_uses_shared_clarity_and
                 json.dumps(
                     {
                         "type": "session.input_transcript.delta",
-                        "delta": "Synthetic correlated task?",
+                        "delta": words,
                         "start_ms": 0,
                         "end_ms": 20,
                     }
@@ -1641,20 +1648,30 @@ def test_owned_speech_correlates_verified_fragments_then_uses_shared_clarity_and
             await asyncio.wait_for(completed.wait(), 10)
 
         client.portal.call(watch_commentary)
-        assert len(requests) == 1 + int(clear)
+        assert [request.get("stream") for request in requests] == [True] * calls
+        for request in requests:
+            assert request["instructions"].endswith("Synthetic routing prompt")
+            assert request["input"][-1]["content"] == "[Caller, spoken] " + words
         appended = [
             event
             for event in service.provider_socket.sent
             if event["type"] == "session.commentary.append"
         ]
         assert appended[-1]["delegation_id"] == "delegation-wire-task"
-        assert ("clarify" in appended[-1]["content"].lower()) is not clear
+        assert appended[-1]["content"] == (
+            "Synthetic shared streamed reply" if calls else "Please clarify your request."
+        )
         socket.send_json({"type": "stop", "sequence": 2, "sessionId": ready["sessionId"]})
         while True:
             event = socket.receive_json()
             assert not event["type"].startswith("text.")
             if event["type"] == "ended":
                 break
+        assert [
+            (event["outcome"], event["reason_code"])
+            for event in telemetry.events
+            if event["event"] == "test.delegation"
+        ] == [outcome]
 
 
 def test_owned_socket_keeps_controls_working_while_an_agent_change_is_under_way(

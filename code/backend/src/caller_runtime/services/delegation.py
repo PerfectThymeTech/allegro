@@ -53,7 +53,6 @@ class WorkItem:
     steps: int = 0
     generation: int = field(init=False)
     agent_epoch: int = field(init=False)
-    requires_clarity_check: bool = False
     # Voice: the delegation's session-time position (`offset_ms`); its history entries go there.
     offset_ms: float | None = None
     # Voice: the caller's transcript had not caught up when the transcription wait ended.
@@ -110,7 +109,7 @@ class SpeechFragments:
             self._parts = []
             return
         self._parts.append((delta, float(start_ms)))
-        # Older speech gives way; the clarity check also sees the whole history.
+        # Older speech gives way; the agent gets the whole history anyway.
         while self.retained_bytes > 4096:
             self._parts.pop(0)
 
@@ -165,7 +164,6 @@ class DelegationQueue:
         now: datetime,
         provider_session_id: str | None = None,
         delegation_id: str | None = None,
-        requires_clarity_check: bool = False,
         offset_ms: float | None = None,
     ) -> Acceptance:
         if self._closed:
@@ -234,7 +232,6 @@ class DelegationQueue:
         self._pending = WorkItem(
             receipt,
             text,
-            requires_clarity_check=requires_clarity_check,
             offset_ms=offset_ms if slot.mode == "speech" else None,
         )
         return Acceptance(receipt, False)

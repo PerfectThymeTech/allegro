@@ -28,7 +28,7 @@ configured period, text history is governed per item by the runtime, and configu
 
 ## Text model
 
-Every text model use (the working agents, greetings, goodbyes, condensing and the clarity check) runs on the
+Every text model use (the working agents, greetings, goodbyes and condensing) runs on the
 `app_environment.model.text` deployment. In `int` (feature 008) it is:
 
 ```json

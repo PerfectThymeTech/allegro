@@ -1079,11 +1079,11 @@ delegations and the history size are reported by `test.handover`, `test.delegati
 
 ## Model settings
 
-Working agents in both modalities, the clarity check of speech fragments, the greeting and
-condensing ask the text deployment for the reasoning effort `CALLER_REASONING_EFFORT` (default
-`low`; `minimal`, `low` or `medium`). A speech delegation has 30 seconds of work budget, a text
-turn 20 seconds for all its model rounds (handovers and progress updates included), and
-admission 10 seconds. The management relay waits at most 35 seconds for a whole text turn.
+Working agents in both modalities, the greeting and condensing ask the text deployment for the
+reasoning effort `CALLER_REASONING_EFFORT` (default `low`; `minimal`, `low` or `medium`). A
+speech delegation has 30 seconds of work budget, a text turn 20 seconds for all its model rounds
+(handovers and progress updates included), and admission 10 seconds. The management relay waits
+at most 35 seconds for a whole text turn.
 
 ## Provider constraints
 

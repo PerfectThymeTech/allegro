@@ -844,9 +844,10 @@ Initial readiness performs a no-tool call through the pinned Welcome Agent; gene
 readiness output is discarded, not fabricated as a browser reply. Speech additionally verifies
 its Live startup. Timed input fragments are not complete ASR turns: only server-verified
 accepted-audio fragments enter a bounded correlator, which hands a delegation the fragments begun
-by its offset once the transcription wait is over, followed by a no-tool structured clarity
-check through that same configured backend. Ambiguous context asks for clarification; a
-positive result executes the exact unrewritten text under the same accepted work budget.
+by its offset once the transcription wait is over. A request with words goes straight to the
+active agent with the shared history, without another model call before it; that agent answers,
+asks back in its own words or hands over, as in a text chat. Only a request without words is
+answered with the request to repeat it, and then no agent runs.
 Shared model storage is disabled and SDK-hosted trace upload is disabled.
 
 The signed admission deadline is fixed at ticket-request receipt and lasts ten seconds;

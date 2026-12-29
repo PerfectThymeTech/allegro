@@ -62,8 +62,9 @@ measurements come from the acceptance runs on 2026-11-26, 09:04–12:00 UTC, ima
   caller's transcript still incomplete after the 0.5 s wait (the 2 s wait of #62 was not yet
   applied).
 
-None of these calls for the dispatch step now; the unclear voice requests are re-measured with the
-2 s wait.
+None of these calls for the dispatch step now. The check that rejected unclear voice requests is
+gone ([#551](https://github.com/PerfectThymeTech/allegro/issues/551)): the active agent gets every
+request with words and asks back itself, so the rejections are not measured again.
 
 ## Slot release, waits and goodbyes (feature 008)
 

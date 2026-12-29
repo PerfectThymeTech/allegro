@@ -319,10 +319,10 @@ def test_the_time_limit_goodbye_cancels_the_open_request_and_drops_its_answer(
 
     monkeypatch.setattr(listening, "RENEW_EVERY_SECONDS", 0.1)
     clock = admission_case[3]
-    endpoint.controls.update(goodbye=GOODBYE, clarity=True, stream_block=True)
+    endpoint.controls.update(goodbye=GOODBYE, stream_block=True)
     with endpoint.connect() as socket:
         browser, provider = start(endpoint, socket)
-        # Readiness is done; later non-streamed requests are the clarity check.
+        # Readiness is done; every later request must be an agent's streamed one.
         endpoint.controls["prepare"] = False
         browser.capture()
         wait_for(lambda: forwarded(provider) == 1)
