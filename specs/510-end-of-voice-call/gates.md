@@ -1,9 +1,9 @@
 ---
 feature: 510-end-of-voice-call
 issue: 510
-awaiting: human
-clarify: in-progress
-clarify_rounds: 0
+awaiting: agent
+clarify: passed
+clarify_rounds: 1
 plan: pending
 tasks: pending
 analyze: pending
@@ -43,3 +43,7 @@ as a person's answer or approval.
 ## History
 
 - 2026-12-29 — clarify round 1: 3 question(s) posted
+- 2026-12-29 — resumed: scope reassessed before the answers. Issue 510 and the cited requirements of 363 are unchanged, main at 0d3a1a0 is merged, and the diff holds only feature artifacts
+- 2026-12-29 — clarify round 1 answered in https://github.com/PerfectThymeTech/allegro/pull/530#issuecomment-8171293277 (Q1: A, Q2: A, Q3: A): 3 answered, 0 deferred. Decided by Copilot in the maintainer's local Allegro Project under the standing instruction https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685, posted from the account of marvinbuss as principle XI allows; not personal decisions of his
+- 2026-12-29 — clarify passed after 1 round: decisions.py settled Q1 to Q3 and a fresh scan of the updated spec found no remaining question. Two limits follow from Q2 without a new stored field and are named as edge cases: End call through another instance, and a live version that is unknown at the end
+- 2026-12-29 — requirement source corrected to FR-007 of the approved spec 363: the gate verifies one numbered requirement, not a chapter. The scope is unchanged

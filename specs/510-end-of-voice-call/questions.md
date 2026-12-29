@@ -2,13 +2,18 @@
 feature: 510-end-of-voice-call
 gate: clarify
 round: 1
-status: open
+status: answered
 presentation_id: P510C1
 ---
 
 # Open questions: clarify round 1
 
 Presentation ID: **P510C1**
+
+**Answered** with Q1: A, Q2: A and Q3: A in a
+[comment on pull request #530](https://github.com/PerfectThymeTech/allegro/pull/530#issuecomment-8171293277),
+see the [clarifications](spec.md#clarifications). The list below stays as it was
+published.
 
 Answer on the pull request with one comment that starts with `@copilot`. To
 accept all three recommendations:
