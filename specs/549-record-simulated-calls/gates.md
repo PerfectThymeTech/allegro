@@ -2,17 +2,17 @@
 feature: 549-record-simulated-calls
 issue: 549
 awaiting: agent
-clarify: pending
+clarify: passed
 clarify_rounds: 1
-plan: pending
-tasks: pending
-analyze: pending
+plan: done
+tasks: done
+analyze: passed
 analyze_passes: 3
 accepted_risks: 0
-approval: pending
-approved_by:
-implement: pending
-converge: pending
+approval: approved
+approved_by: marvinbuss
+implement: in-progress
+converge: in-progress
 converge_passes: 2
 converge_gap_passes: 1
 updated: 2026-12-29
@@ -92,3 +92,5 @@ as a person's answer or approval.
 - 2026-12-29 — paused in converge after pass 2: the final full pass needs a finished green CI run of the pushed head, and a run takes about 25 minutes, longer than the time left before the reserve
 - 2026-12-29 — resumed: findings of the independent review from comments 8186502522 and 8186586873, then the final converge pass
 - 2026-12-29 — design gates reopened: the maintainer decided the wording of FR-002 and FR-008 in https://github.com/PerfectThymeTech/allegro/pull/550#issuecomment-8186502522 and https://github.com/PerfectThymeTech/allegro/pull/550#issuecomment-8186586873
+- 2026-12-29 — clarify and analyze checked again for the two sentences: no question is open, plan and existing tasks still fit, no finding; compared with issue 549, the approved design and the full diff, the scope is unchanged
+- 2026-12-29 — approval by marvinbuss in the two comments above: he decided the changes himself and wrote that they stay within the approved scope and need no new question or approval; tasks T009 to T012 added for the findings of the independent review

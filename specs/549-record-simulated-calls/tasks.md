@@ -71,3 +71,14 @@ there after T002.
 - [X] T008 Record and play one call of a simulated caller through the real runtime and the real console in `code/e2e/tests/test_live_journey.py`, per US1/AC2 (partial)
   - With the choice, one recording with both voices is stored, the call has its ID and the starter plays it. Without the choice nothing is stored.
   - Check: `uv run --project code/tools --locked python code/tools/scripts/ci.py e2e` passes. Evidence goes to the ledger's history.
+- [ ] T009 Store the recording of a call that ends normally as complete, also when the console closes the connection right after its stop, in `code/backend/src/caller_runtime/api/voice.py`, per FR-006 (contradicts)
+  - Test first in `code/backend/tests/integration/test_recording_failures.py` and `code/e2e/tests/test_live_journey.py`, with a connection that refuses every send after it was closed: the recording is complete, and neither `recording.failed` nor `test.session.failure` is logged. Evidence goes to the ledger's history.
+  - Check: `uv run --locked pytest tests/integration/test_recording_failures.py tests/contract/test_voice_endpoint.py tests/integration/test_voice_session_end.py` passes in `code/backend`, and `ci.py e2e` passes.
+- [ ] T010 Keep the recording of a call that ends before its greeting is stored, so that its starter can find and delete it, in `code/management/management_app/services/caller_tries.py` and `adapters/evaluation_run_store.py`, per FR-008 (partial)
+  - Test first in `code/management/tests/integration/test_caller_tries.py`: a broken connection and **End call** before the greeting, here and on another instance; without a recording, the call before stays the last one. Evidence goes to the ledger's history.
+  - Check: `uv run --locked pytest tests/integration/test_caller_tries.py tests/unit/test_callers_state.py` passes in `code/management`.
+- [ ] T011 Say next to the player of a call that the caller's last words before hanging up aren't in the recording, in `code/management/management_app/components/lab_recordings.py` and `docs/management-frontend.md`, per FR-003 (partial)
+  - Test first in `code/management/tests/browser/test_callers.py`: the sentence is there with the player, and not without it. Evidence goes to the ledger's history.
+  - Check: `uv run --locked pytest tests/browser/test_callers.py tests/browser/test_quality.py` passes in `code/management`.
+- [ ] T012 Describe in `docs/security.md` that the pages delete all recordings together and the API also a single one, and complete the diagram *Recording a simulated call* in `docs/architecture.md` with the separate requests for the levels and the sound and with the deletion, per FR-008 (partial)
+  - Check: `uv run --project code/tools --locked python code/tools/scripts/ci.py check` passes in the repository root. Evidence goes to the ledger's history.
