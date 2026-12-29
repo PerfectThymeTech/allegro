@@ -2,7 +2,7 @@
 feature: 549-record-simulated-calls
 issue: 549
 awaiting: agent
-clarify: in-progress
+clarify: passed
 clarify_rounds: 1
 plan: pending
 tasks: pending
@@ -45,3 +45,6 @@ as a person's answer or approval.
 - 2026-12-29 — agent decision (visual): the choice stands before the start button, the player between outcome and transcript, and one delete button per run — the pages keep their reading order and the player of Test Lab is reused
 - 2026-12-29 — clarify round 1: 3 question(s) posted
 - 2026-12-29 — clarify round 1: 3 answered, 0 deferred
+- 2026-12-29 — agent decision Q4 (clarify): recordings are reachable only for the call or run that a page shows — the pages keep no history today, and older recordings expire after 30 days
+- 2026-12-29 — agent decision Q5 (clarify): Quality lists every recorded call of the shown run — its page opens only failed conversations today, so a call that passed could never be played
+- 2026-12-29 — clarify passed after 1 round; fresh scan found no remaining questions, two agent decisions recorded
