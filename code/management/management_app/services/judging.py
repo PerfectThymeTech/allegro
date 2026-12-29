@@ -489,6 +489,8 @@ class JudgingTask:
         if found is None:
             return False
         run = found[0]
+        if run.judged_at is not None:
+            return False
         finished = [item for item in run.items if item.state == "finished"]
         missing = [item for item in finished if (number, item.position) not in self._done]
         waiting = iter(missing)

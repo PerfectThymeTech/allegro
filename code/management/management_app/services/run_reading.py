@@ -93,7 +93,7 @@ async def latest_of(
             for item in run.items
             if isinstance(item, RunItem)
         }
-    except EvaluationDamaged:
+    except EvaluationDamaged, IndexError:
         summary, cases = None, {}
     return Latest(details(run), run.callers or [], summary, cases, run.figures)
 

@@ -22,6 +22,7 @@ from management_app.models.evaluation_runs import LISTED_RUNS, Message
 from management_app.models.judging import Result
 from management_app.services.evaluation import EvaluationService
 from management_app.services.judging import Judging, JudgingTask
+from management_app.services.run_reading import latest_of
 from tests.evaluation_double import (
     CALLER,
     DATASET,
@@ -797,8 +798,19 @@ def test_a_scored_quality_run_keeps_its_numbers_and_never_changes_them():
         # Two instances of the app overlap during a deployment.
         before = copy.deepcopy(bench.run())
         del bench.records.documents["run-1", "run-1-item-0-message-39"]
-        await JudgingTask(Judging(*bench.parts))._judge(1)
+        assert not await JudgingTask(Judging(*bench.parts))._judge(1)
         assert bench.run() == before
+
+    play(scenario)
+
+
+def test_a_case_that_its_dataset_lacks_is_damage_and_not_an_error():
+    async def scenario():
+        bench = Bench()
+        await bench.talked(JUDGE)
+        bench.run()["items"][0]["case"] = 99
+        run, _ = await bench.store.run(1)
+        assert (await latest_of(bench.service, run, None)).summary is None
 
     play(scenario)
 
