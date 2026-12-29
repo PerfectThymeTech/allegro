@@ -1,7 +1,7 @@
 ---
 feature: 500-records-off-state
 issue: 500
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 0
 plan: done
@@ -9,13 +9,13 @@ tasks: done
 analyze: passed
 analyze_passes: 2
 accepted_risks: 0
-approval: pending
-approved_by:
+approval: approved
+approved_by: marvinbuss
 implement: pending
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
-updated: 2026-12-28
+updated: 2026-12-29
 ---
 
 # Gate ledger: 500-records-off-state
@@ -48,3 +48,5 @@ as a person's answer or approval.
 - 2026-12-28 — analyze pass 1: two LOW findings, fixed by the agent: T002 named a condition that doesn't apply (the aggregate and live tests cover only store failures), and T003 and the quickstart missed test_overview_kpis_state.py
 - 2026-12-28 — analyze passed after 2 pass(es); waiting for approval
 - 2026-12-28 — approval requested for the design at f16f239
+- 2026-12-29 — Q1: A, spec, plan and tasks at f16f239 approved in https://github.com/PerfectThymeTech/allegro/pull/526#issuecomment-8168530640: decided by Copilot under the standing instruction https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685, posted from the account of marvinbuss as principle XI allows since version 8.1.0, not a personal decision of his. It includes the choices listed under Q1, not merging.
+- 2026-12-29 — scope reassessed before T001: main has no newer commit than 65c1d83, which this branch contains; issue 500, specs 147, 148 and 174 and the design at f16f239 are unchanged, and no code differs from main. The approval comment names the insights flaw, which T001 and T002 already cover. Same scope.

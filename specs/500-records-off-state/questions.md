@@ -2,7 +2,7 @@
 feature: 500-records-off-state
 gate: analyze
 round: 1
-status: open
+status: answered
 ---
 
 # Implementation approval
@@ -25,4 +25,9 @@ Approval doesn't authorize a merge.
 | A | Approve: comment `@copilot Q1: A` on the pull request. |
 | B | Request changes: comment `@copilot Q1: B` and describe them. |
 
-**Answer:** _open_
+**Answer:** [A, approved](https://github.com/PerfectThymeTech/allegro/pull/526#issuecomment-8168530640)
+on 2026-12-29 for the spec, plan and tasks at `f16f239`, with the choices above.
+Copilot decided this under @marvinbuss's
+[standing instruction](https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685),
+and posted it from his account. It isn't a personal decision by him, and it doesn't
+authorize a merge.
