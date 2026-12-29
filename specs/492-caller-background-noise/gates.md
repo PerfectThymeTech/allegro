@@ -11,8 +11,8 @@ analyze_passes: 2
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: in-progress
-converge: pending
+implement: done
+converge: in-progress
 converge_passes: 0
 converge_gap_passes: 0
 updated: 2026-12-29
@@ -58,3 +58,5 @@ as a person's answer or approval.
 - 2026-12-28 — T001 sounds measured: step at the seam against the largest step inside is 229 to 1274 (train), 310 to 5288 (street), 885 to 2927 (office); peak at the level of a call 785, 2801 and 2367 of 32767. The murmur of the office is 5.5 dB softer than its hum and is filtered noise from 150 to 450 Hz, no speech. Nobody has listened yet; that happens in int (Q3)
 - 2026-12-28 — scope comparison before T002: issue 492, all answers and the design approved at 19b7c74 compared with the full diff to main; T001 stays inside its files, no requirement or impact added or dropped
 - 2026-12-29 — T002 done, tests first: the field had no description before the code. test_callers_state and the browser file test_callers 63 passed, with axe and at 320 px; ci.py check passed. A look at the form at 1280 px showed that the line pushed the field beside it down; the row is now aligned at the top and a test compares both fields
+- 2026-12-29 — scope comparison after T002: issue 492, all answers and the design approved at 19b7c74 compared with the full diff to main; every changed file is in the plan, no file of runs, no new setting or dependency, no requirement or impact added or dropped
+- 2026-12-29 — implementation complete
