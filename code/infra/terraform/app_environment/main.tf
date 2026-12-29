@@ -1,5 +1,10 @@
 locals {
-  tags = merge(var.environment.tags, { environment = var.environment.name })
+  # SecurityControl keeps the state account reachable. The tenant removes it from the objects of
+  # this root, so with it every deployment would update the same tags again (#544).
+  tags = merge(
+    { for name, value in var.environment.tags : name => value if name != "SecurityControl" },
+    { environment = var.environment.name }
+  )
 
   apps = var.app_environment.container_apps
 
