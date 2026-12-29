@@ -280,20 +280,29 @@ def test_the_choice_persists_in_this_browser(browser: Browser, theme_host):
     ],
     ids=["login", "no-access", "role-required"],
 )
-@pytest.mark.parametrize("stored", ["light", "dark"])
+@pytest.mark.parametrize("theme", ["light", "dark"])
+@pytest.mark.parametrize("stored", [True, False], ids=["stored", "os"])
 def test_the_first_paint_is_already_in_the_stored_theme(
-    browser: Browser, theme_host, roles, route, heading, stored
+    browser: Browser, theme_host, roles, route, heading, stored, theme
 ):
-    context = new_context(browser, theme_host, "dark" if stored == "light" else "light", stored)
+    """The stored choice wins over the opposite system theme; without one the system decides."""
+    other = OTHER[theme]
+    context = new_context(
+        browser, theme_host, other if stored else theme, theme if stored else None
+    )
+    context.add_init_script(PAINT_LOG)
     if roles is not None:
         sign_in(context, theme_host, roles)
     page = open_page(context, theme_host, route)
     expect_view(page, heading)
-    expect_theme(page, stored)
-    assert page.evaluate("window.__themeBeforeHydration").split() == [stored]
-    other = "dark" if stored == "light" else "light"
+    expect_theme(page, theme)
+    assert page.evaluate("window.__themeBeforeHydration").split() == [theme]
     seen = page.evaluate("[...window.__themeClasses, document.documentElement.className]")
     assert all(other not in value.split() for value in seen), seen
+    background = rgb(THEME_TOKENS[theme]["bg"])
+    paints = page.evaluate("window.__themePaints")
+    assert paints == [["interactive", background], ["first-frame", background]]
+    assert painted(page) == theme
     context.close()
 
 
@@ -1240,15 +1249,6 @@ LOOK = """element => {
         ],
     };
 }"""
-# A primary action outside the Login view, as the session warning renders it.
-PRIMARY = """look => {
-    const button = document.createElement("button");
-    button.className = "caller-button caller-button-primary";
-    document.body.appendChild(button);
-    const value = look(button);
-    button.remove();
-    return value;
-}"""
 
 
 def computed(page: Page, property: str, value: str) -> str:
@@ -1271,10 +1271,11 @@ def test_primary_actions_use_the_button_gradient_with_white_text(
     expect_view(page, None)
     expect_theme(page, theme)
     expect_primary(page, page.get_by_role("link", name="Sign in", exact=True).evaluate(LOOK))
-    sign_in(context, theme_host)
+    sign_in(context, theme_host, session_seconds=290)
     page = open_page(context, theme_host)
     expect_button(page, theme)
-    expect_primary(page, page.evaluate(f"({PRIMARY})({LOOK})"))
+    stay = page.get_by_test_id("session-warning").get_by_role("button", name="Stay signed in")
+    expect_primary(page, stay.evaluate(LOOK))
     context.close()
 
 

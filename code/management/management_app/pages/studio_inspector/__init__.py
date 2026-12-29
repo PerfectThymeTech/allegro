@@ -13,6 +13,7 @@ from reflex.vars.object import ObjectVar
 
 from management_app.components import Choice, chip, icon_tile, switch
 from management_app.components import tabs as tab_bar
+from management_app.components.studio import StudioMove
 from management_app.pages.agents import ENABLE_AGENT, delete_control
 from management_app.pages.communities import ENABLE_COMMUNITY, delete_community_control
 from management_app.pages.studio_inspector.community import connections_tab, settings_tab
@@ -26,6 +27,8 @@ from management_app.theme import var
 
 # Only the open tab scrolls. In a very low window the tabs keep a usable height and the whole
 # inspector scrolls instead.
+# A label that appears above the tabs makes the open tab lower. The scroll padding keeps the
+# focused control visible then.
 INSPECTOR_CSS = f"""
 .studio-inspector:has(> .studio-item) {{ display: flex; flex-direction: column;
   padding-bottom: {var("v-12")}; }}
@@ -41,7 +44,7 @@ INSPECTOR_CSS = f"""
   flex-direction: column; }}
 .studio-item .allegro-tab-list {{ flex: none; }}
 .studio-item [role="tabpanel"] {{ flex: 1; min-height: 0; overflow-y: auto;
-  padding: {var("v-14")} 4px; }}
+  padding: {var("v-14")} 4px; scroll-padding-bottom: 48px; }}
 .studio-item-footer {{ flex: none; padding-top: {var("v-10")};
   border-top: 1px solid {var("line")}; }}
 """
@@ -124,6 +127,7 @@ def _agent() -> rx.Component:
                 ),
             ),
             _agent_labels(),
+            StudioMove.create(item="a-" + identifier),
             tab_bar(
                 "Agent settings",
                 AGENT_CHOICES,
@@ -170,6 +174,7 @@ def _community() -> rx.Component:
                 rx.foreach(InspectorState.community_states, _state),
                 class_name="studio-item-labels",
             ),
+            StudioMove.create(item="c-" + identifier),
             tab_bar(
                 "Community settings",
                 COMMUNITY_CHOICES,
@@ -200,6 +205,7 @@ def _default_community() -> rx.Component:
                 chip("Fixed", size="sm", icon="i-lock"),
                 class_name="studio-item-header",
             ),
+            StudioMove.create(item="c-" + Editor.selected_community_id),
             rx.text("Entry agent: " + default["entry"].to(str)),
             rx.cond(default["note"].to(str) != "", rx.text(default["note"].to(str))),
             rx.text(
