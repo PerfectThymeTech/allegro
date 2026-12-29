@@ -19,7 +19,7 @@ You can also answer only some of them; the others stay open. This answer doesn't
 ## Presentation
 
 ```json
-{"gate": "clarify", "revision": "commit:@SHA@", "presentation_id": "P525-1", "ready_ids": ["Q1", "Q2", "Q3"], "prior_ids": []}
+{"gate": "clarify", "revision": "commit:e104a6634adce610e3ba33e54548416e0fdd096f", "presentation_id": "P525-1", "ready_ids": ["Q1", "Q2", "Q3"], "prior_ids": []}
 ```
 
 ## Ready
@@ -38,7 +38,7 @@ Why it matters: merging this pull request closes #525. The deployment workflow p
 | B | Both here. Someone with access to the private plans reads the latest one and posts the 26 addresses and the names of the changed settings, without values. This pull request waits for that |
 | Short | Your own answer (5 words or fewer) |
 
-Depends on: nothing. Covers: FR-007 in the [spec](https://github.com/PerfectThymeTech/allegro/blob/@SHA@/specs/525-deployment-plan-summary/spec.md#functional-requirements).
+Depends on: nothing. Covers: FR-007 in the [spec](https://github.com/PerfectThymeTech/allegro/blob/e104a6634adce610e3ba33e54548416e0fdd096f/specs/525-deployment-plan-summary/spec.md#functional-requirements).
 
 Scope: FR-007 and what closing issue 525 means. Premises: A deployment can only be planned from main; The addresses of the 26 objects are only in the private plan. Consequences: Decides whether issue 525 closes before the repeated updates are fixed.
 
@@ -56,7 +56,7 @@ Why it matters: an address shows which object is updated, but not why. The issue
 | B | Also the names of the changed settings of updated objects |
 | Short | Your own answer (5 words or fewer) |
 
-Depends on: nothing. Covers: FR-003 in the [spec](https://github.com/PerfectThymeTech/allegro/blob/@SHA@/specs/525-deployment-plan-summary/spec.md#functional-requirements).
+Depends on: nothing. Covers: FR-003 in the [spec](https://github.com/PerfectThymeTech/allegro/blob/e104a6634adce610e3ba33e54548416e0fdd096f/specs/525-deployment-plan-summary/spec.md#functional-requirements).
 
 Scope: FR-003, for updated objects only. Premises: The log is public; An address alone doesn't tell why an object is updated. Consequences: Decides whether the public list can show the cause of an update.
 
@@ -74,7 +74,7 @@ Why it matters: the step stops when a run with `expect_no_changes` finds changes
 | B | No, only for a plan that waits for approval |
 | Short | Your own answer (5 words or fewer) |
 
-Depends on: nothing. Covers: FR-006 in the [spec](https://github.com/PerfectThymeTech/allegro/blob/@SHA@/specs/525-deployment-plan-summary/spec.md#functional-requirements).
+Depends on: nothing. Covers: FR-006 in the [spec](https://github.com/PerfectThymeTech/allegro/blob/e104a6634adce610e3ba33e54548416e0fdd096f/specs/525-deployment-plan-summary/spec.md#functional-requirements).
 
 Scope: FR-006, for plans that never reach an approver. Premises: Today such a run shows only a reason code. Consequences: Decides whether a failed check names the objects behind it.
 
