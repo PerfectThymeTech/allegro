@@ -55,6 +55,18 @@ def editor(page: Page):
     return page.get_by_role("region", name="Simulated caller", exact=True)
 
 
+def check_formatted(message: Locator) -> None:
+    """The formatted answer of `editor_app.py`: real elements, and nothing that loads by itself."""
+    expect(message.locator("strong", has_text="December invoice number")).to_have_count(1)
+    expect(message.get_by_role("listitem")).to_have_count(2)
+    links = message.get_by_role("link")
+    expect(links).to_have_text(["portal", "Sample"])
+    expect(links.last).to_have_attribute("rel", "noopener noreferrer")
+    expect(message).to_contain_text("old one")
+    expect(message).to_contain_text("<b>Not bold</b>")
+    expect(message.locator("img")).to_have_count(0)
+
+
 def test_a_tester_opens_a_link_and_only_reads(browser: Browser, callers_host):
     prepare(callers_host, "judges/missing")
     context, page = open_callers(browser, callers_host, roles="tester")
@@ -244,6 +256,40 @@ def test_an_editor_adds_changes_and_archives_a_caller_with_the_keyboard_only(
         context.close()
 
 
+def test_a_new_caller_can_be_tried_without_a_reload(browser: Browser, callers_host):
+    prepare(callers_host, "callers/some")
+    context, page = open_callers(browser, callers_host, link=LOST_CARD)
+    panel = page.get_by_role("region", name="Last conversation", exact=True)
+    run = page.get_by_role("region", name="Run", exact=True)
+    start = panel.get_by_role("button", name="Try one call", exact=True)
+    nothing_yet = "This caller has had no conversation yet."
+    try:
+        expect(panel).to_contain_text(nothing_yet)
+        expect(run).to_contain_text("1 text caller, 3 conversations")
+        page.get_by_role("button", name="New caller", exact=True).click()
+        expect(editor(page).get_by_role("heading", level=2)).to_have_text("New simulated caller")
+        expect(panel.get_by_role("status")).to_have_text(nothing_yet)
+        for role, name, text in (
+            ("textbox", "Name", "Made-up refund"),
+            ("textbox", "Summary", "Wants the money back"),
+            ("textbox", "Instructions", "Ask for a refund."),
+            ("combobox", "Mood", "Impatient"),
+            ("textbox", "Criterion 1", "The refund is confirmed."),
+        ):
+            page.get_by_role(role, name=name, exact=True).fill(text)
+        page.get_by_role("button", name="Save", exact=True).click()
+        expect(editor(page)).to_contain_text("Text · Version 1")
+        expect(run).to_contain_text("2 text callers, 6 conversations")
+        start.click()
+        expect(panel.get_by_role("log").get_by_role("listitem")).to_have_count(1)
+
+        rows(page).filter(has_text="Booked hotel").click()
+        expect(editor(page).get_by_role("heading", level=2)).to_have_text("Booked hotel")
+        expect(panel.get_by_role("status")).to_have_text(nothing_yet)
+    finally:
+        context.close()
+
+
 @pytest.mark.parametrize(("theme", "width"), [("light", 1440), ("dark", 320)])
 def test_an_editor_tries_a_caller_with_the_keyboard_and_a_tester_reads_it(
     browser: Browser, callers_host, theme, width
@@ -267,7 +313,7 @@ def test_an_editor_tries_a_caller_with_the_keyboard_and_a_tester_reads_it(
 
     try:
         log = panel(page).get_by_role("log", name="Messages")
-        messages = log.get_by_role("listitem")
+        messages = log.locator("> ol > li")
         expect(panel(page)).to_contain_text("This caller has had no conversation yet.")
         prepare(callers_host, "tries/busy")
         reach(page, button("Try one call")).press("Enter")
@@ -282,12 +328,13 @@ def test_an_editor_tries_a_caller_with_the_keyboard_and_a_tester_reads_it(
         expect(button("End conversation")).to_be_focused()
         expect(refusal).to_be_empty()
         expect(log).to_have_attribute("aria-live", "polite")
-        for number, speaker in enumerate(("caller", "agent", "caller", "agent", "agent"), 2):
+        for number, speaker in enumerate(("caller", "agent", "caller", "agent", "formatted"), 2):
             prepare(callers_host, f"tries/{speaker}")
             expect(messages).to_have_count(number)
         expect(messages.nth(1)).to_contain_text("Caller")
         expect(messages.nth(2)).to_contain_text("Made-up reception")
         expect(panel(page)).to_contain_text("Made-up reception is answering")
+        check_formatted(messages.last)
         log.scroll_into_view_if_needed()
         expect(messages.last).to_be_in_viewport()
         check(page)
@@ -305,7 +352,7 @@ def test_an_editor_tries_a_caller_with_the_keyboard_and_a_tester_reads_it(
 
         reading, tester = open_callers(browser, callers_host, roles="tester", link=hotel, **look)
         expect(panel(tester).get_by_role("status")).to_have_text(ended)
-        expect(panel(tester).get_by_role("listitem")).to_have_count(7)
+        expect(panel(tester).get_by_role("log").locator("> ol > li")).to_have_count(7)
         expect(panel(tester).get_by_role("term")).to_have_text(facts)
         expect(panel(tester).get_by_role("log")).to_have_attribute("aria-live", "off")
         expect(panel(tester).get_by_role("button")).to_have_count(0)
@@ -413,7 +460,9 @@ def test_an_editor_runs_all_callers_with_the_keyboard_and_a_tester_reads_the_res
         opener = latest.get_by_role("button", name="Open conversation with Booked hotel")
         reach(page, opener).press("Enter")
         dialog = page.get_by_role("dialog", name="Booked hotel")
-        expect(dialog.get_by_role("list", name="Messages").get_by_role("listitem")).to_have_count(2)
+        messages = dialog.get_by_role("list", name="Messages").locator("> li")
+        expect(messages).to_have_count(2)
+        check_formatted(messages.first)
         results = dialog.get_by_role("list", name="Results")
         expect(results).to_contain_text("Nobody named the new date.")
         expect(results).to_contain_text("Correct handover")
