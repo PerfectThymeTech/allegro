@@ -406,11 +406,8 @@ def test_an_editor_tries_a_caller_with_the_keyboard_and_a_tester_reads_it(
         context.close()
 
 
-def recorded_call(browser: Browser, host: dict, **look):
-    """The page of a voice caller, with `answers` in place of the storage of recordings."""
-    prepare(host, "callers/some")
-    prepare(host, "tries/recordable")
-    context, page = open_callers(browser, host, link=LOST_CARD, **look)
+def stored_recordings(page: Page) -> dict:
+    """Answer the page in place of the storage of recordings, at first with none."""
     answers = {"status": 404, "json": {"code": "not_found"}}
 
     def answer(route):
@@ -431,6 +428,15 @@ def recorded_call(browser: Browser, host: dict, **look):
         return route.fulfill(status=206, body=whole[first:], headers=headers)
 
     page.route("**/v1/recordings/**", answer)
+    return answers
+
+
+def recorded_call(browser: Browser, host: dict, **look):
+    """The page of a voice caller, with `answers` in place of the storage of recordings."""
+    prepare(host, "callers/some")
+    prepare(host, "tries/recordable")
+    context, page = open_callers(browser, host, link=LOST_CARD, **look)
+    answers = stored_recordings(page)
     return context, page, page.get_by_role("region", name="Last conversation", exact=True), answers
 
 

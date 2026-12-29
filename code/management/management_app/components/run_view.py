@@ -116,14 +116,25 @@ def failure_list(state: Any) -> rx.Component:
     return cast(
         rx.Component,
         rx.el.ul(
-            rx.foreach(state.failures, lambda row: _failure(state, row)),
+            rx.foreach(state.failures, lambda row: _conversation(state, row, "failure")),
             aria_label="Failed conversations",
             style=LIST,
         ),
     )
 
 
-def _failure(state: Any, row: Any) -> rx.Component:
+def recorded_list(state: Any) -> rx.Component:
+    return cast(
+        rx.Component,
+        rx.el.ul(
+            rx.foreach(state.recorded_calls, lambda row: _conversation(state, row, "call")),
+            aria_label="Recorded calls",
+            style=LIST,
+        ),
+    )
+
+
+def _conversation(state: Any, row: Any, listed: str) -> rx.Component:
     position = row["position"].to(str)
     label = row["label"].to(str)
     voice = cast(Any, rx.cond(row["voice"], ", Voice", ""))
@@ -154,8 +165,8 @@ def _failure(state: Any, row: Any) -> rx.Component:
                 "Open conversation",
                 size="sm",
                 accessible_name=f"Open conversation with {row['caller'].to(str)}{voice}{also}",
-                on_click=state.open_conversation(position),
-                element_id=f"run-failure-{position}",
+                on_click=state.open_conversation(position, listed),
+                element_id=f"run-{listed}-{position}",
             ),
             key=position,
             style=STACK,

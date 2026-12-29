@@ -1022,9 +1022,14 @@ class MadeUpQuality(MadeUpRuns):
             trend=Trend([67, 33], [1240, 1840]),
         )
 
-    async def start(self, actor, target, total):
+    async def recordable(self, _actor):
+        return True
+
+    async def start(self, actor, target, total, *, record=False):
         if target.kind == "draft":
             self.begin(actor, 3, total)
+            if record:
+                self.record()
             return
         # A run on the live version ends at once, and everything passes in it.
         other, now = MadeUpQuality(), datetime.now(UTC)
@@ -1034,6 +1039,14 @@ class MadeUpQuality(MadeUpRuns):
         found = (await MadeUpRuns.overview(other, actor)).latest
         self.live_run = replace(found, figures=self.measured(100, 1240))
 
+    def record(self):
+        """Every call of the run that goes on gets a recording."""
+        run, items = self.runs[-1], []
+        for item in run.items:
+            recording = f"r_{'a' * 32}_{item.position:032x}" if item.position else None
+            items.append(item.model_copy(update={"recording": recording}) if recording else item)
+        self.runs[-1] = run.changed(items=items, recordings="a" * 32, purpose="quality")
+
     @staticmethod
     def measured(rate, time):
         return RunFigures(pass_rate=rate, response_ms=time, voice_turns=20)
@@ -1041,7 +1054,9 @@ class MadeUpQuality(MadeUpRuns):
     async def conversation(self, actor, number, position):
         found = await super().conversation(actor, number, position)
         if position != 0:
-            return replace(found, caller_id=self.caller.id)
+            recording = self.runs[number - 1].items[position].recording
+            about = {"spoken": True, "recording": recording}
+            return replace(found, caller_id=self.caller.id, **about)
         return replace(
             found,
             dataset="Made-up bookings",

@@ -711,6 +711,9 @@ module](architecture.md#evaluation-module) runs, scores and decides.
   can pass even if they fail. Judges that are only for text can't score a call, and neither can judges
   that need the tool calls of a conversation, because a call doesn't store them. Old callers with both
   channels are left out.
+- With voice callers the dialog offers **Record the calls** while calls
+  [can be recorded](architecture.md#recording-a-simulated-call). It is off each time the dialog opens
+  and counts for this run only. Its note says that the recordings are deleted after 30 days.
 - **Cancel run** ends a call at once and written conversations after their current turn.
 - A run on a draft uses a frozen copy. Later changes don't affect the run but make its result **out of
   date**, until the draft has the same content again. A new or discarded draft starts as **Not run**, and
@@ -736,6 +739,11 @@ module](architecture.md#evaluation-module) runs, scores and decides.
   the verdict and aren't compared with the live version. Each opens its transcript. A call has the
   mark **Voice**, and its transcript has the time of each part. Above it are the expected outcome of
   a test case and a link to its dataset, or a link to the simulated caller.
+- **Recorded calls** lists every call of the shown run that has a recording, also those that no judge
+  failed. A call opens its transcript with the player of Test Lab above it, from this list and from the
+  failed conversations. A call without a recording says so in one sentence, as in
+  [Try one call](#try-one-call). A cancelled run keeps the recordings of the calls that it held. Whoever
+  sees the result can play them, so those of a run on a draft are only for its owner.
 - Each failure of a draft has a label that [compares it with the live
   version](architecture.md#what-got-worse-in-a-draft), in this order:
 

@@ -1,6 +1,7 @@
 """Formats and limits of made-up callers, datasets and judges."""
 
 import copy
+import json
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -262,3 +263,36 @@ def test_a_call_names_only_a_recording_of_its_own():
             CallerTry.model_validate(one_call(**damaged))
     with pytest.raises(ValidationError):
         call.changed(recordings=OTHER)
+
+
+def test_a_run_names_only_recordings_of_its_own_calls():
+    caller = {"id": f"caller-{5:032x}", "version": 1}
+    names = [caller | {"name": "Made-up caller", "judges": SCORED["judges"]}]
+
+    def run(*items, **fields):
+        done = {"simulatedCaller": caller, "state": "finished", "ending": "gave_up"}
+        items = [done | {"position": place} | item for place, item in enumerate(items)]
+        counts = SCORED["counts"] | {"finished": len(items)}
+        return SCORED | {"callers": names, "items": items, "counts": counts} | fields
+
+    call, own = {"channel": "voice"}, {"recording": f"r_{OWN}_{OTHER}"}
+    before = Run.model_validate(run({}, call)).model_dump(mode="json", by_alias=True)
+    assert "recordings" not in before
+    assert not any("recording" in item for item in before["items"])
+    recorded = Run.model_validate(run({}, call | own, call, recordings=OWN))
+    stored = recorded.model_dump(mode="json", by_alias=True)
+    assert stored["recordings"] == OWN
+    assert [item.get("recording") for item in stored["items"]] == [None, own["recording"], None]
+    assert Run.model_validate_json(json.dumps(stored)) == recorded
+    for damaged in (
+        run({}, call | own),
+        run({}, call | own, recordings=OTHER),
+        run(own, call, recordings=OWN),
+        run({}, recordings=OWN),
+        run({}, call, recordings=OWN, purpose=None),
+        run({}, call, recordings="1"),
+        run({}, call | {"recording": f"t_{OWN}"}, recordings=OWN),
+        SCORED | {"recordings": OWN},
+    ):
+        with pytest.raises(ValidationError):
+            Run.model_validate(damaged)

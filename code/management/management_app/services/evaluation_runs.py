@@ -16,6 +16,7 @@ from contextlib import contextmanager, suppress
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from functools import partial
+from secrets import token_hex
 from typing import Any, Final, Literal, Protocol
 
 from opentelemetry import trace
@@ -62,7 +63,7 @@ from management_app.models.evaluation_runs import (
     Stretch,
 )
 from management_app.models.judging import unjudged_call
-from management_app.models.test_session import NamedRevision
+from management_app.models.test_session import NamedRevision, RecordingRequest
 from management_app.observability import sanitize_correlation_id
 from management_app.services.agent_sound import AgentSound, Sounds
 from management_app.services.caller_calls import START_SECONDS, checked, hold_call
@@ -185,7 +186,9 @@ class EvaluationRuns:
         discard: Callable[[str], Awaitable[None]] | None = None,
         tell_starter: Callable[[EvaluationRuns, Run], Awaitable[None]] | None = None,
         has_speech_model: Callable[[], Awaitable[bool]] | None = None,
+        can_record: Callable[[], Awaitable[bool]] | None = None,
     ) -> None:
+        self.can_record = can_record
         self.tell_starter, self._has_speech_model = tell_starter, has_speech_model
         # What the agent said in calls that a judge still has to hear.
         self.sounds = Sounds()
@@ -246,6 +249,10 @@ class EvaluationRuns:
             raise EvaluationRefused("limit_reached")
         return estimated(seconds, audio)
 
+    async def recordable(self) -> bool:
+        """Whether a call that starts now can be recorded."""
+        return self.can_record is not None and await self.can_record()
+
     async def start(
         self,
         actor: Actor,
@@ -258,12 +265,14 @@ class EvaluationRuns:
         case: int | None = None,
         revision: LiveRevision | None = None,
         draft: RunDraft | None = None,
+        record: bool = False,
     ) -> RunDetails:
         """Queue a run with one item per case and, if wanted, some per text caller and the calls.
 
         `total` is the number of conversations that the editor saw, and `revision` the live version.
         Another one is a conflict. With a `draft`, `revision` is its frozen copy. A `case` is the
-        place of the only one that runs.
+        place of the only one that runs. `record` only counts for the calls of a Quality run, and
+        without a way to record them the run goes on without it.
         """
         self.require_editor(actor)
         # A run with a purpose picks text cases, so a voice case without a clip is no problem.
@@ -306,6 +315,7 @@ class EvaluationRuns:
             for judge in (await self.datasets.items("judge") if chosen else [])
             if judge.summary["appliesTo"] != "callers"
         ]
+        recorded = record and purpose == "quality" and bool(voices) and await self.recordable()
         async with self.changes:
             tested = revision if draft and revision else await self.live_revision()
             if revision is not None and revision != tested:
@@ -329,6 +339,7 @@ class EvaluationRuns:
                     judges=judges or None,
                     purpose=purpose,
                     draft=draft,
+                    recordings=token_hex(16) if recorded else None,
                 )
 
             run = await self.store.start(
@@ -877,6 +888,8 @@ class EvaluationTask:
         A call gives its places back when it ends, so that slow storage can't hold them.
         """
         number, called = run.number, isinstance(item, CallerItem)
+        # Another runtime can answer by now, so ask again before each call.
+        recorded = run.recordings and is_call(item) and await self._runs.recordable()
         talk = Talk(
             self.talks.permit(
                 item.caller or "",
@@ -885,6 +898,15 @@ class EvaluationTask:
                 if run.draft
                 else None,
                 mode="speech" if is_call(item) else "text",
+                recording=RecordingRequest(
+                    v=1,
+                    requested=True,
+                    source="quality_run",
+                    runId=run.recordings,
+                    ownerId=run.started_by,
+                )
+                if recorded
+                else None,
             )
         )
         kept: list[Message] = []
@@ -905,6 +927,7 @@ class EvaluationTask:
                 await self._hold_case(number, item, talk)
         except Waits:
             fields = {"state": "waiting", "started_at": None, "caller": None}
+            talk.recording = None
         except Ended as end:
             fields = {"state": end.state, "reason": end.reason}
         if is_call(item):
@@ -1188,6 +1211,8 @@ class EvaluationTask:
             if stored.state != "running" or stored.started_at != item.started_at:
                 return run
             changes = {"conversation_id": talk.conversation} | fields
+            if isinstance(item, CallerItem):
+                changes["recording"] = talk.recording
             # A cancel ends a call at once, so the call itself only knows that it was interrupted.
             cut = is_call(item) and changes.get("reason") == "interrupted"
             if _outdated(run, live) or (

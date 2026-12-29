@@ -13,7 +13,7 @@ from management_app.services.caller_runs import Estimate
 from management_app.services.evaluation_runs import PlannedCaller
 from management_app.services.quality_comparison import Comparison, LiveRun
 from management_app.services.quality_runs import Parts, QualityOverview, Trend
-from management_app.services.run_reading import Latest
+from management_app.services.run_reading import CallerConversation, Latest
 from management_app.services.run_summary import ConversationSummary, RunSummary
 from management_app.services.run_target import Target
 from management_app.state import evaluation_page
@@ -67,6 +67,7 @@ class Page:
             "live": seen(LIVE, result("passed", draft=False)),
         }
         self.slow: asyncio.Event | None = None
+        self.recordable, self.started = True, []
 
     def service(self, wish):
         page = self
@@ -79,6 +80,17 @@ class Page:
                 if answer is None:
                     raise RuntimeError("made up")
                 return answer
+
+            async def recordable(self, _actor):
+                if page.recordable is None:
+                    raise RuntimeError("made up")
+                return page.recordable
+
+            async def start(self, *_, record=False):
+                page.started.append(record)
+
+            async def conversation(self, _actor, _number, position):
+                return CallerConversation(f"Caller {position}", "gave_up", None, [], [])
 
         return Service()
 
@@ -422,5 +434,85 @@ def test_the_question_before_the_start_names_the_calls(opened, parts, shown, rea
         await opened.open()
         assert {name: opened.state.start[name] for name in shown} == shown
         assert opened.state.sources["callers"]["ready"] == ready
+
+    asyncio.run(scenario())
+
+
+def test_the_choice_to_record_is_off_each_time_the_question_opens(opened):
+    async def ask(state):
+        event = state.act_on_run("start")
+        assert (state.asks_to_start, state.record, state.offers_recording) == (True, False, False)
+        if event is not None:
+            await QualityState.read_recordable.fn(state)
+
+    async def scenario():
+        state = opened.state
+        await opened.open()
+        # Only texts: there is nothing to choose.
+        await ask(state)
+        assert not state.offers_recording
+        state.keep_waiting()
+        parts = Parts([], [], 0, [], 0, Estimate(1, 360, 0), voices=callers(1))
+        opened.answers["draft"] = replace(seen(), parts=parts)
+        for possible, chosen in ((True, True), (True, False), (False, True), (None, True)):
+            opened.recordable = possible
+            await opened.open()
+            await ask(state)
+            assert state.offers_recording == bool(possible)
+            state.choose_recording(chosen)
+            await QualityState.start_run.fn(state)
+            assert opened.started.pop() == (bool(possible) and chosen)
+        # Closed without a start, and asked again.
+        opened.recordable = True
+        await ask(state)
+        state.choose_recording(True)
+        state.keep_waiting()
+        await ask(state)
+
+    asyncio.run(scenario())
+
+
+def test_the_list_names_every_recorded_call_and_nothing_else_opens(opened):
+    caller = {"id": f"caller-{1:032x}", "version": 1}
+    recording = {"channel": "voice", "recording": f"r_{'a' * 32}_{'b' * 32}"}
+
+    def item(position, **fields):
+        return CallerItem(position=position, simulated_caller=caller, **fields)
+
+    async def scenario():
+        latest = result("failed", "passed", "passed", "error")
+        items = [
+            item(0, state="finished", ending="gave_up", **recording),
+            item(1, state="finished", ending="goal_reached", **recording),
+            item(2, state="finished", ending="goal_reached", channel="voice"),
+            item(3, state="failed", reason="interrupted", **recording),
+        ]
+        run = latest.run.model_copy(update={"items": items})
+        latest = replace(latest, run=run, callers=[callers(1)[0].entry])
+        opened.answers["draft"] = seen(DRAFT, latest)
+        state = opened.state
+        await opened.open()
+        assert state.has_calls
+        rows = [(row["position"], row["caller"], row["judge"]) for row in state.recorded_calls]
+        assert rows == [
+            ("0", "Caller 1", "Gave up"),
+            ("1", "Caller 1", "Goal reached"),
+            ("3", "Caller 1", "Error"),
+        ]
+        for position, listed, found in (
+            ("0", "failure", True),
+            ("0", "call", True),
+            ("1", "call", True),
+            ("1", "failure", False),
+            ("2", "call", False),
+            ("9", "call", False),
+        ):
+            state.dialog = {}
+            await QualityState.open_conversation.fn(state, position, listed)
+            opener = state.dialog.get("opener")
+            assert opener == (f"run-{listed}-{position}" if found else None)
+        opened.answers["draft"] = seen(DRAFT, latest, going_on=latest.run)
+        await opened.open()
+        assert not state.has_calls
 
     asyncio.run(scenario())

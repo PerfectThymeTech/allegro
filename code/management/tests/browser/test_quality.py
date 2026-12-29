@@ -5,7 +5,7 @@ import re
 import pytest
 from playwright.sync_api import Browser, Locator, Page, expect
 
-from tests.browser.test_callers import USER, callers_host, prepare
+from tests.browser.test_callers import USER, callers_host, peaks, prepare, stored_recordings
 from tests.browser.test_display import _check_visual_contrast
 from tests.browser.test_judges import check_accessible, reach
 
@@ -33,6 +33,7 @@ def test_an_editor_runs_everything_with_the_keyboard_and_a_tester_reads_the_resu
     look = {"color_scheme": theme, "viewport": {"width": width, "height": 900}}
     prepare(callers_host, "quality/new")
     context, page = open_quality(browser, callers_host, **look)
+    peaks(stored_recordings(page))
 
     def button(name: str) -> Locator:
         return part(page, "Result").get_by_role("button", name=name, exact=True)
@@ -42,6 +43,19 @@ def test_an_editor_runs_everything_with_the_keyboard_and_a_tester_reads_the_resu
         check_accessible(page)
         _check_visual_contrast(page.locator("#caller-content"))
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+
+    def play(opener: Locator) -> None:
+        """Hear the call that the button opens, with nothing but the keyboard."""
+        reach(page, opener).press("Enter")
+        opened = page.get_by_role("dialog", name="Booked hotel")
+        player = opened.get_by_role("group", name="Recording", exact=True).locator("audio")
+        reach(page, player).press("Space")
+        page.wait_for_function("document.querySelector('.caller-recording audio').currentTime > 0")
+        check_accessible(page)
+        assert opened.evaluate("found => found.scrollWidth <= found.clientWidth")
+        page.keyboard.press("Escape")
+        expect(opened).to_have_count(0)
+        expect(opener).to_be_focused()
 
     try:
         result = part(page, "Result")
@@ -58,7 +72,13 @@ def test_an_editor_runs_everything_with_the_keyboard_and_a_tester_reads_the_resu
         expect(dialog).to_contain_text("2 calls, at most 12 min.")
         expect(dialog).to_contain_text("1 caller with both channels")
         expect(dialog).to_contain_text("No verdict for Worried Anna: the run can pass")
+        record = dialog.get_by_role("checkbox", name="Record the calls", exact=True)
+        expect(record).to_have_accessible_description("The recordings are deleted after 30 days.")
+        expect(record).not_to_be_checked()
+        reach(page, record).press("Space")
+        expect(record).to_be_checked()
         check_accessible(page)
+        assert dialog.evaluate("found => found.scrollWidth <= found.clientWidth")
         reach(page, dialog.get_by_role("button", name="Start run")).press("Enter")
         expect(result).to_contain_text("0 of 3 done")
         prepare(callers_host, "quality/next")
@@ -72,8 +92,13 @@ def test_an_editor_runs_everything_with_the_keyboard_and_a_tester_reads_the_resu
         expect(says).to_contain_text("Draft R14 is not run")
 
         reach(page, button("Run all on Draft R14")).press("Enter")
+        # The choice was for that run only.
+        expect(record).not_to_be_checked()
+        reach(page, record).press("Space")
+        expect(record).to_be_checked()
         reach(page, dialog.get_by_role("button", name="Start run")).press("Enter")
         expect(button("Cancel run")).to_be_visible()
+        expect(part(page, "Recorded calls")).to_have_count(0)
         prepare(callers_host, "quality/end")
         expect(says).to_contain_text("Draft R14 fails the gate", timeout=15_000)
         expect(result).to_contain_text("33%")
@@ -111,6 +136,11 @@ def test_an_editor_runs_everything_with_the_keyboard_and_a_tester_reads_the_resu
         )
         page.keyboard.press("Escape")
         expect(caller).to_be_focused()
+        play(caller)
+        # No judge failed the second call, so only the list of recorded calls has it.
+        recorded = part(page, "Recorded calls").get_by_role("listitem")
+        expect(recorded).to_have_count(2)
+        play(recorded.last.get_by_role("button"))
 
         # Without a run of the live version there is nothing to compare with yet.
         how = "To see what is new, choose Live R13 and run all once."

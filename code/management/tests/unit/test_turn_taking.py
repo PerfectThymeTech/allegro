@@ -192,6 +192,12 @@ def test_a_sentence_can_start_again_within_the_same_part(words, outcome):
     assert taken(parse("judge", TURN_TAKING_JUDGE), messages).outcome == outcome
 
 
+def test_a_call_in_which_only_the_agent_spoke_keeps_every_rule():
+    finding = taken(parse("judge", TURN_TAKING_JUDGE), call(GREETING))
+    assert (finding.outcome, finding.reason) == ("pass", KEPT)
+    assert longest_wait(call(GREETING)) is None
+
+
 def test_a_call_with_a_part_without_times_is_older_than_the_check():
     old = [message.model_copy(update={"stretches": None}) for message in call(GREETING)]
     finding = taken(parse("judge", TURN_TAKING_JUDGE), [*old, *call(ASKS)])

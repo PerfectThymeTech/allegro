@@ -12,8 +12,9 @@ from websockets.http11 import Response
 
 from management_app.models.evaluation import EvaluationRefused
 from management_app.observability import Telemetry
+from management_app.services.run_reading import conversation_of, latest_of
 from tests.evaluation_double import CALLER, PRIVATE, TURN_TAKING_JUDGE
-from tests.integration.test_caller_tries import Tries
+from tests.integration.test_caller_tries import ENDS, Tries, recorded
 from tests.integration.test_evaluation_runs import (
     CALLER_ID,
     EDITOR,
@@ -634,5 +635,153 @@ def test_at_most_twenty_callers_can_be_called():
         assert len(calls.run()["items"]) == 20
         await calls.add_voice(digit=60)
         await refused(calls.service.start(EDITOR, calls=True), "limit_reached")
+
+    play(scenario)
+
+
+def with_recordings(calls, *answers):
+    """Recording is possible; `answers` say so once for the start and once before each call."""
+    known = list(answers)
+
+    async def recordable():
+        return known.pop(0) if known else True
+
+    calls.service.can_record = recordable
+    calls.runtime.origins = {"simulated_caller", "quality_run"}
+    calls.voices.recording = recorded
+    return calls
+
+
+def recording_of(calls, position):
+    return calls.run()["items"][position].get("recording")
+
+
+async def quality(calls, texts=0, voices=2, **choice):
+    for digit in range(texts):
+        await calls.add_caller(digit=20 + digit, turns=1)
+    for digit in range(voices):
+        await calls.add_voice(digit=40 + digit)
+    conversations = 1 if texts else None
+    await calls.service.start(
+        EDITOR, conversations=conversations, calls=True, purpose="quality", **choice
+    )
+
+
+def test_each_call_of_a_run_has_its_own_recording_and_a_text_has_none(caplog):
+    caplog.set_level(logging.DEBUG)
+
+    async def scenario():
+        calls = with_recordings(Calls([("goal_reached", "Thanks")] * 2))
+        ids = iter("ab")
+        calls.voices.recording = lambda claim: {
+            "active": True,
+            "id": f"r_{claim['runId']}_{next(ids) * 32}",
+        }
+        calls.voices.greeting = PRIVATE
+        # The first call finds no place, so it is put back and starts again.
+        calls.voices.refusals = {"allegro": "capacity_unavailable"}
+        await quality(calls, texts=1, record=True)
+        run = calls.run()["recordings"]
+        async with calls.working():
+            await calls.until(lambda: len(calls.voices.sessions) == 2)
+            await calls.until(lambda: calls.item(1)[0] == "waiting")
+            assert recording_of(calls, 1) is None
+            calls.voices.refusals = {}
+            assert await calls.ended() == ("finished", None)
+        claims = calls.claims()
+        assert claims[0::2] == [None] * 3
+        asked = {"v": 1, "requested": True, "source": "quality_run", "runId": run}
+        assert claims[1::2] == [asked | {"ownerId": EDITOR.key}] * 3
+        origins = {json.loads(side.start["permit"])["origin"] for side in calls.voices.sessions}
+        assert origins == {"simulated_caller"}
+        found = [recording_of(calls, position) for position in range(3)]
+        assert found == [None, f"r_{run}_{'a' * 32}", f"r_{run}_{'b' * 32}"]
+        stored, _ = await calls.store.run(1)
+        for position, recording in enumerate(found):
+            shown = await conversation_of(calls.service, stored, position)
+            assert shown.recording == recording
+        assert run not in json.dumps(list(calls.audit.documents.values()))
+
+    play(scenario)
+    assert PRIVATE not in caplog.text
+
+
+def test_when_recording_ends_between_two_calls_the_next_one_has_no_claim():
+    async def scenario():
+        calls = with_recordings(Calls([("goal_reached", "Thanks")] * 2), True, True, False)
+        await quality(calls, record=True)
+        async with calls.working():
+            assert await calls.ended() == ("finished", None)
+        assert [bool(claim) for claim in calls.claims()] == [False, True, False, False]
+        assert recording_of(calls, 0) and recording_of(calls, 1) is None
+
+    play(scenario)
+
+
+@pytest.mark.parametrize(
+    ("answers", "purpose", "choice"),
+    [([False], "quality", True), ([], "quality", False), ([], None, True)],
+)
+def test_a_run_without_a_possible_choice_records_nothing(answers, purpose, choice):
+    async def scenario():
+        calls = with_recordings(Calls([("gave_up", "")]), *answers)
+        await calls.add_voice()
+        await calls.service.start(EDITOR, calls=True, purpose=purpose, record=choice)
+        async with calls.working():
+            assert await calls.ended() == ("finished", None)
+        assert "recordings" not in calls.run() and recording_of(calls, 0) is None
+        assert not any(calls.claims())
+
+    play(scenario)
+
+
+def test_a_run_cancelled_during_a_call_keeps_the_id_of_its_recording():
+    async def scenario():
+        for elsewhere in (False, True):
+            calls = with_recordings(Calls([("go_on", "Tell me")], [long]))
+            await quality(calls, record=True)
+            async with calls.working():
+                await calls.speaking()
+                other = beside(calls) if elsewhere else calls
+                await other.service.cancel(EDITOR, 1)
+                assert await calls.ended() == ("cancelled", None)
+            assert calls.items() == [("cancelled", None)] * 2
+            assert recording_of(calls, 0) == f"r_{calls.run()['recordings']}_{ENDS}"
+            assert recording_of(calls, 1) is None
+
+    play(scenario)
+
+
+def test_a_recording_never_changes_what_a_run_says_and_how_it_is_scored():
+    async def result(said, **choice):
+        calls = with_recordings(
+            Judged(
+                [("go_on", "Marigold"), ("goal_reached", "Thanks")],
+                [stops_when_interrupted("Your card comes on Monday.")],
+            )
+        )
+        calls.voices.recording = said
+        await calls.add_voice(judges=[await calls.add_judge(1, TURN_TAKING_JUDGE)])
+        await calls.service.start(EDITOR, calls=True, purpose="quality", **choice)
+        async with calls.working(), calls.scoring():
+            await calls.judged()
+        run, _ = await calls.store.run(1)
+        latest = await latest_of(calls.service, run, None)
+        shown = await conversation_of(calls.service, run, 0)
+        words = [(one.turn, one.agent_name, one.text) for one in shown.messages]
+        scores = [(one.name, one.result.outcome, one.result.reason) for one in shown.scores]
+        return shown.recording, (words, scores, latest.summary, run.figures, run.state)
+
+    async def scenario():
+        kept, expected = await result(recorded, record=True)
+        assert kept and expected[1]
+        # All places for recordings are taken, the recorder breaks, or nobody chose it.
+        for said, choice in (
+            (lambda claim: {"active": False}, {"record": True}),
+            (lambda claim: {"active": True, "id": "broken"}, {"record": True}),
+            (recorded, {}),
+        ):
+            lost, found = await result(said, **choice)
+            assert lost is None and found == expected
 
     play(scenario)

@@ -144,6 +144,7 @@ async def conversation_of(runs: EvaluationRuns, run: Run, position: int) -> Call
         scores=scores,
         caller_id=item.simulated_caller.id,
         spoken=spoken,
+        recording=item.recording,
     )
 
 

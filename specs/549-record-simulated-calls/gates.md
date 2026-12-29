@@ -69,3 +69,6 @@ as a person's answer or approval.
 - 2026-12-29 — merged main with 541 and 548 without conflicts after the tests of T002. It changed no code of the runtime or the console. With 548 recording is on in int, so the review for 267 has to come before an image with this feature is pinned there
 - 2026-12-29 — CodeQL gave no result in this session, because it skipped the analysis for the size of the database
 - 2026-12-29 — paused after T002: session time budget
+- 2026-12-29 — resumed: T003
+- 2026-12-29 — scope before T003: issue 549, the design approved at 9eda07dd and the diff of T001 and T002 compared; scope, impacts and obligations are unchanged
+- 2026-12-29 — T003 done: the tests that need the new code failed on the old code for the expected reasons and pass now. The files the task names pass, the recorded Quality journey passed ten of ten times, and the quick check passes with 1679 tests. Also fixed in services/turn_taking.py: a call in which the caller never spoke raised an error when its waits were measured, which a recorded call can now show. Not tried with a real call.

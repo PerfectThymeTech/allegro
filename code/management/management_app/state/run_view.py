@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING, Any, ClassVar
 
 import reflex as rx
 
-from management_app.models.evaluation_runs import RunDetails
+from management_app.models.evaluation_runs import CallerItem, RunDetails
 from management_app.services.evaluation import Actor
 from management_app.services.evaluation_runs import is_call
 from management_app.services.quality_comparison import Label
@@ -159,6 +159,25 @@ def failure_rows(
     ]
 
 
+def recorded_rows(latest: Latest) -> list[dict[str, str]]:
+    """Every recorded call of the run, in the form of a failed conversation."""
+    names = {caller.id: caller.name for caller in latest.callers}
+    rows = []
+    for item in latest.run.items:
+        if isinstance(item, CallerItem) and item.recording:
+            ended, sentence = ENDINGS[item.ending or ("error" if item.reason else "cancelled")]
+            rows.append(
+                {
+                    "position": str(item.position),
+                    "caller": names.get(item.simulated_caller.id, "Simulated caller"),
+                    "judge": ended,
+                    "reason": sentence,
+                    "voice": "Voice",
+                }
+            )
+    return rows
+
+
 def _score(score: Score) -> dict[str, str]:
     result = score.result
     shown = {"name": score.name, "gate": "Blocks a release" if score.gate else "Advisory"}
@@ -256,6 +275,11 @@ class RunView(rx.State, mixin=True):
         limit = None if self.shows_all else SHOWN_FAILURES
         return failure_rows(latest, latest.summary, limit, self._labels())
 
+    @rx.var
+    def recorded_calls(self) -> list[dict[str, str]]:
+        latest = self._seen.latest if self._seen else None
+        return recorded_rows(latest) if latest else []
+
     def _labels(self) -> Mapping[int, Label] | None:
         """How each failure compares with the live version, on a page that compares them."""
         return None
@@ -313,14 +337,16 @@ class RunView(rx.State, mixin=True):
         return rx.set_focus(self.RUN_BUTTON)
 
     @rx.event(background=True)
-    async def open_conversation(self, position: str) -> None:
+    async def open_conversation(self, position: str, listed: str = "failure") -> None:
+        """Open a conversation of one of the two lists. `listed` names the one with the button."""
         async with self:
             latest = self._seen.latest if self._seen else None
-            if latest is None or position not in {row["position"] for row in self.failures}:
+            rows = self.recorded_calls if listed == "call" else self.failures
+            if latest is None or position not in {row["position"] for row in rows}:
                 return
             wanted = latest.run.number, int(position)
             self._reading, self.transcript, self.scores = wanted, [], []
-            self.dialog = {"state": "loading", "opener": f"run-failure-{position}"}
+            self.dialog = {"state": "loading", "opener": f"run-{listed}-{position}"}
         await _read_conversation(self, wanted)
 
     @rx.event
@@ -331,7 +357,7 @@ class RunView(rx.State, mixin=True):
 
     @rx.event
     def focus_opener(self) -> Any:
-        """Go back to the failed conversation, or to its card if another run took its place."""
+        """Go back to the button that opened it, or to the card if another run took its place."""
         found = f'document.getElementById("{self.dialog.get("opener", "")}")'
         card = f'document.getElementById("{self.RESULT_CARD}")'
         return rx.call_script(f"({found} ?? {card})?.focus()")

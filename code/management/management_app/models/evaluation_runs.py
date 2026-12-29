@@ -139,6 +139,7 @@ class CallerItem(Stored):
     conversation_id: str | None = None
     # Left out for a written conversation, so that those stored before keep their form.
     channel: Literal["voice"] | None = Field(default=None, exclude_if=lambda value: value is None)
+    recording: RecordingId | None = Field(default=None, exclude_if=lambda value: value is None)
 
 
 class Counts(Stored):
@@ -219,6 +220,8 @@ class Run(RunDetails):
     # Every result exists.
     judged_at: AwareDatetime | None = Field(default=None, exclude_if=lambda value: value is None)
     figures: RunFigures | None = Field(default=None, exclude_if=lambda value: value is None)
+    # The ID that its recordings share, only if whoever started this run chose to record its calls.
+    recordings: RunId | None = Field(default=None, exclude_if=lambda value: value is None)
 
     @field_validator("purpose", mode="before")
     @classmethod
@@ -270,6 +273,12 @@ class Run(RunDetails):
                     raise ValueError("invalid_item_caller")
                 if (item.ending is not None) != (item.state == "finished"):
                     raise ValueError("invalid_ending")
+                check_recording(item.recording, self.recordings if item.channel else None)
+        if self.recordings is not None and not (
+            self.quality
+            and any(isinstance(item, CallerItem) and item.channel for item in self.items)
+        ):
+            raise ValueError("invalid_recordings")
         return self
 
     def judges_of(self, item: RunItem | CallerItem) -> list[JudgeRef]:

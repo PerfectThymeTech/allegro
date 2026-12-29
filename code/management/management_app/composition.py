@@ -1006,6 +1006,14 @@ async def compose_management(
                 and signer is not None
             ):
                 resolved.evaluation_runs.metrics = metrics
+                can_record = recording_possible(
+                    status_client.fetch
+                    if resolved.recordings is not None and status_client is not None
+                    else None,
+                    test_clock,
+                    fresh_seconds=CACHE_SECONDS,
+                    skew_seconds=request.tests.max_clock_skew_seconds,
+                )
                 api.state.evaluation_runs = EvaluationRuns(
                     resolved.evaluation,
                     resolved.evaluation_runs,
@@ -1016,6 +1024,7 @@ async def compose_management(
                     if startup.notifications
                     else None,
                     has_speech_model=status_client.has_speech_model if status_client else None,
+                    can_record=can_record,
                 )
                 permits = JudgePermits(
                     issuer=request.tests.issuer,
@@ -1101,14 +1110,7 @@ async def compose_management(
                     api.state.judging.places,
                     repository.read_revision,
                     voice,
-                    recording_possible(
-                        status_client.fetch
-                        if resolved.recordings is not None and status_client is not None
-                        else None,
-                        test_clock,
-                        fresh_seconds=CACHE_SECONDS,
-                        skew_seconds=request.tests.max_clock_skew_seconds,
-                    ),
+                    can_record,
                 )
                 api.include_router(
                     caller_audio_router(
