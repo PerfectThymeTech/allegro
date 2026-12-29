@@ -11,8 +11,8 @@ analyze_passes: 3
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: in-progress
-converge: pending
+implement: done
+converge: in-progress
 converge_passes: 0
 converge_gap_passes: 0
 updated: 2026-12-29
@@ -66,3 +66,6 @@ as a person's answer or approval.
 - 2026-12-28 — T001 done: its tests failed before the change for the missing value, setting, status entry and deletion, and pass after it (tools 419, backend, console status 37). verify_terraform passed with 205 mocked tests and ci.py check passed. No environment file changed. One test more than planned covers the way from the setting to the status in test_live_composition.py
 - 2026-12-28 — scope before T002: compared the issue, the answers Q1 to Q8, the approved spec, plan and tasks at 6acfb49 and the full diff with T001. Scope and impacts are unchanged
 - 2026-12-29 — T002 done: the new tests failed first for the missing behavior and pass now; the four tools test files 426 passed, console settings and draft tests 130 passed, verify_terraform check passed with 210 native tests, ci.py check passed with 1582 tests, no file below code/infra/environments changed
+- 2026-12-29 — scope at the end: compared the issue, the answers Q1 to Q8, the approved design at 6acfb49 and the full diff to main. Scope and impacts are unchanged
+- 2026-12-29 — implementation complete
+- 2026-12-29 — converge pass 1 found one small point and fixed it in the same pass as asked in the approval: the runbook now also names the default prompts command for the gate

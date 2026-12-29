@@ -158,7 +158,8 @@ affected. Stored drafts are neither shown nor used, and expire by themselves.
 One value, `app_environment.application.quality_gate_required`, adds the console's setting
 `CALLER_QUALITY_GATE=required`. Then only a draft that passed its run on **Quality** with exactly
 its current content can be published. Nothing can be published without a draft any more, also not
-with an access token. The value is `false` by default, and no environment selects it yet.
+with an access token or the default prompts command: make the change in a draft instead. The value is
+`false` by default, and no environment selects it yet.
 
 **Before the first activation**, record the independent security and privacy reviews in
 [#273](https://github.com/PerfectThymeTech/allegro/issues/273). The security review covers the gate
