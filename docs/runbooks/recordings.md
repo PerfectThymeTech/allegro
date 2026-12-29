@@ -8,8 +8,9 @@ storage paths to an incident. See [policy](../security.md#test-voice-recordings)
 
 ## Where it stands
 
-`int` records since 2026-12-29, for one person and with made-up data. A session is recorded only if the
-tester switches it on for that session. The first real recording is the check of the rights in step 4
+`int` records since 2026-12-29, for one person and with made-up data. The proof of the first successful
+sweep (step 3) is in [#267](https://github.com/PerfectThymeTech/allegro/issues/267). A session is recorded
+only if the tester switches it on for that session. The first real recording is the check of the rights in step 4
 of [Before enabling capture](#before-enabling-capture). To stop recording, set `enabled` to `false`
 and deploy: the storage, the hourly sweep and the alerts stay.
 
