@@ -11,8 +11,8 @@ analyze_passes: 2
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: in-progress
-converge: pending
+implement: done
+converge: in-progress
 converge_passes: 1
 converge_gap_passes: 0
 updated: 2026-12-29
@@ -72,3 +72,4 @@ as a person's answer or approval.
 - 2026-12-29 — clarify passed again: a fresh scan of the corrected spec found no question; the comment of the reset settled the two points that were unclear, and both stand under Clarifications
 - 2026-12-29 — analyze pass 2 on the design of commit:ff46fa9682291ff730a9cc3dfe2587e79cd23f36 and the quickstart of this commit: spec, plan, data model, contract, quickstart and tasks read against each other, the constitution and the code. 0 findings. The four tasks keep their words, because T001 already covers the rules and their tests, and T004 the runbook. Before the pass, the quickstart got the new cases
 - 2026-12-29 — approval for the corrected design: marvinbuss decided each of these corrections in https://github.com/PerfectThymeTech/allegro/pull/534#issuecomment-8175269346 and wrote there that they are inside the approved scope and need no new approval. The design has nothing beyond them, so that comment is recorded as the approval; no separate one was asked for. It doesn't cover merging
+- 2026-12-29 — scope compared before converge pass 2 with issue 155, the answers of round 1, the comment 8175269346, the design approved at ce9e248c and the full diff to main at a007c6bc: the six points are done and nothing beyond them was added. The same scope and impacts, sdd-scope is unchanged. The four tasks keep their ticks
