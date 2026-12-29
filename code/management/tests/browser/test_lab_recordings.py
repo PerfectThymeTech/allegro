@@ -228,8 +228,8 @@ def test_lab_recordings(lab):
         (known[:3], {recording(2): {"status": 404}}, 2, False),
         (known[:3], {recording(2): busy, recording(3): busy}, 1, True),
         (known[:2], dict.fromkeys((recording(1), recording(2)), page_instead), 0, False),
-        ([{"id": recording(1), "at": now - 30 * DAY}, {"id": "../x", "at": now}, 7], {}, 0, False),
         ({"damaged": True}, {}, 0, False),
+        ([{"id": recording(1), "at": now - 30 * DAY}, {"id": "../x", "at": now}, 7], {}, 0, False),
     ):
         lab.answers = everything | changed
         lab.remember(key, remembered)
@@ -247,6 +247,9 @@ def test_lab_recordings(lab):
             part.get_by_role("button", name="Try again").click()
             expect(players).to_have_count(3)
             expect(part.get_by_text(BUSY)).to_have_count(0)
+
+    # What has expired or can't be read is gone from the browser, too.
+    assert page.evaluate(MEMORY) == []
 
     # Deleting needs a yes. Without one, or if the server fails, everything stays.
     lab.answers = everything

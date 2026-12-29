@@ -39,8 +39,10 @@ function callerReadRecordings(owner) {
 }
 function callerWriteRecordings(owner, change) {
     try {
-        localStorage.setItem(callerRecordingsKey(owner), JSON.stringify(
-            change(callerReadRecordings(owner)).slice(0, CALLER_RECORDINGS_KEPT)));
+        const key = callerRecordingsKey(owner);
+        const left = change(callerReadRecordings(owner)).slice(0, CALLER_RECORDINGS_KEPT);
+        if (left.length) localStorage.setItem(key, JSON.stringify(left));
+        else localStorage.removeItem(key);
     } catch {}
 }
 // The levels of 10 ms say whether there is a recording and how long it is, without its sound.
@@ -59,6 +61,8 @@ async function callerAskRecording(id) {
 // that runs or just ended; it says what happened to it. Of the others, only those that can be
 // played show.
 const createCallerRecordings = (owner, changed) => {
+    // What has expired also leaves the browser, as soon as the page opens.
+    callerWriteRecordings(owner, known => known);
     const entries = new Map();
     const say = text => {
         const status = document.getElementById("test-recording-status");
