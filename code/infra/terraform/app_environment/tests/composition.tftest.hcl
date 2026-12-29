@@ -51,7 +51,7 @@ variables {
     subscription_id = "00000000-0000-4000-8000-000000000002"
     client_id       = "00000000-0000-4000-8000-000000000003"
     location        = "swedencentral"
-    tags            = { owner = "platform-team" }
+    tags            = { owner = "platform-team", SecurityControl = "Ignore" }
     public_access   = { enabled = true, allowed_cidrs = ["0.0.0.0/0"] }
   }
 
@@ -126,6 +126,11 @@ variables {
 
 run "every_service_is_wired_with_the_configured_images" {
   command = plan
+
+  assert {
+    condition     = azurerm_resource_group.apps.tags == tomap({ owner = "platform-team", environment = "int" })
+    error_message = "The objects of this root must not get the tag that the tenant removes again."
+  }
 
   assert {
     condition = (
