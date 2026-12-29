@@ -1164,10 +1164,11 @@ only in a runtime with `CALLER_AUDIO_DEPLOYMENT`; otherwise it's 404, like any u
 - **Data, not orders.** The model gets fixed instructions, and text, speed and accent as one JSON document that they
   call data. It's asked once, without tools and without storing the request there.
 - **The same words.** The model also returns the words it spoke. They have to be those of the text; only case,
-  punctuation and spaces may differ. Otherwise the answer is `unusable_answer` with the kind of `difference`, for
+  punctuation and spaces may differ. A number in digits may also come back in words, such as "twelve" for "12".
+  Nobody checks that it's the same number: any words in its place pass, up to two for each digit. Otherwise the answer is `unusable_answer` with the kind of `difference`, for
   example `{"error": {"code": "unusable_answer", "difference": "number"}}`:
   - `more_words` or `fewer_words`: more or fewer words than the text has.
-  - `number`: only numbers differ, such as "12" and "twelve".
+  - `number`: only numbers differ, such as "12" and "13", or "twelve" in the text and "12" in the answer.
   - `other_words`: as many words, but other ones.
 - **People first.** One request runs at a time, and only while one of the five conversation slots is free.
 - **Answer**: raw sound (`audio/pcm`, 24 kHz, mono, 16 bits), at most 30 MiB. Nothing is stored. The log has the

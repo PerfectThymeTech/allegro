@@ -6,6 +6,7 @@ instruction. The model also returns the words it spoke, and only the words of th
 
 import json
 import unicodedata
+from collections.abc import Iterable
 from difflib import SequenceMatcher
 from typing import Annotated, Final, Literal
 
@@ -81,7 +82,10 @@ def model_input(request: SpeechRequest) -> tuple[str, str]:
 
 
 def difference(text: str, spoken: str) -> Difference | None:
-    """How the spoken words differ from the text, or nothing if they are the same."""
+    """How the spoken words differ from the text, or nothing if they are the same.
+
+    Words in the place of a number in digits are taken for that number, whatever they are.
+    """
     # The limit only bounds the comparison: longer speech differs in any case.
     wanted, said = _words(text), _words(spoken[: 2 * MAX_TEXT])
     if "".join(wanted) == "".join(said):
@@ -91,8 +95,22 @@ def difference(text: str, spoken: str) -> Difference | None:
         for tag, a, b, c, d in SequenceMatcher(None, wanted, said, autojunk=False).get_opcodes()
         if tag != "equal"
     ]
-    if all(old and new and any(map(str.isdigit, "".join(old + new))) for old, new in changes):
+    changes = [(old, new) for old, new in changes if not _in_words(old, new)]
+    if not changes:
+        return None
+    if all(old and new and len(new) <= 2 * _digits(old + new) for old, new in changes):
         return "number"
-    if len(said) == len(wanted):
+    more = sum(len(new) - len(old) for old, new in changes)
+    if more == 0:
         return "other_words"
-    return "more_words" if len(said) > len(wanted) else "fewer_words"
+    return "more_words" if more > 0 else "fewer_words"
+
+
+def _in_words(old: list[str], new: list[str]) -> bool:
+    """Whether the text has only numbers in digits here, and the speech only words."""
+    # A digit takes two words at most, so an added sentence isn't taken for a number.
+    return all(map(_digits, old)) and not _digits(new) and 0 < len(new) <= 2 * _digits(old)
+
+
+def _digits(words: Iterable[str]) -> int:
+    return sum(map(str.isdigit, "".join(words)))
