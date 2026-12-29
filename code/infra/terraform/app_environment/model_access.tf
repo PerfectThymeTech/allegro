@@ -8,6 +8,7 @@ module "model_access" {
   tags                 = local.tags
   text                 = var.app_environment.model.text
   live                 = var.app_environment.model.live
+  audio                = var.app_environment.model.audio
   runtime_principal_id = data.azurerm_user_assigned_identity.runtime.principal_id
 }
 

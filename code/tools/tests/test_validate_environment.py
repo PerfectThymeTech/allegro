@@ -144,6 +144,40 @@ def test_an_optional_part_of_the_console_is_on_in_int(base, switch):
     assert not problems(base)
 
 
+GATE = "app_environment.application.quality_gate_required"
+SHELL = "app_environment.application.management_shell"
+DRAFTS = "app_environment.data_store.drafts_enabled"
+
+
+@pytest.mark.parametrize(
+    ("changes", "expected"),
+    [
+        ({GATE: True}, []),
+        ({GATE: True, "app_environment.evaluation.enabled": KeyError}, ["evaluation.enabled"]),
+        ({GATE: True, "app_environment.evaluation": KeyError}, ["evaluation.enabled"]),
+        ({GATE: True, DRAFTS: False}, ["data_store.drafts_enabled"]),
+        ({GATE: True, DRAFTS: 1}, ["data_store.drafts_enabled"]),
+        ({GATE: True, SHELL: KeyError}, ["application.management_shell"]),
+        (
+            {GATE: True, "app_environment.evaluation": None, SHELL: "legacy", DRAFTS: KeyError},
+            ["application.management_shell", "data_store.drafts_enabled", "evaluation.enabled"],
+        ),
+    ],
+)
+def test_the_release_gate_names_each_value_that_it_misses(base, changes, expected):
+    for path, value in changes.items():
+        mutate(base, path, value)
+    found = sorted(problems(base))
+    assert [path.removeprefix("app_environment.") for path, _ in found] == expected
+    assert all("because quality_gate_required is true" in problem for _, problem in found)
+    # Without the gate, the same file is fine: nothing else needs these values together.
+    for value in (False, None, KeyError):
+        mutate(base, GATE, value)
+        assert not problems(base)
+    mutate(base, GATE, "true")
+    assert problems(base) == {(GATE, "invalid_format")}
+
+
 def test_evaluation_is_on_in_int_and_recordings_have_only_their_storage(base):
     app = read(base)["app_environment"]
     assert app["evaluation"] == {"storage_account": "callerintevaluation", "enabled": True}
@@ -809,6 +843,36 @@ def test_an_approver_role_is_optional_but_needs_a_name_of_its_own(base):
     assert (setting, "missing") in problems(base)
     mutate(base, setting, read(base)["app_environment"]["identity"]["roles"]["editor"])
     assert (setting, "must_differ") in problems(base)
+
+
+AUDIO = {
+    "deployment": "gpt-audio-1.5",
+    "model": "gpt-audio-1.5",
+    "version": "2026-02-23",
+    "sku": "GlobalStandard",
+    "capacity": 1,
+}
+
+
+@pytest.mark.parametrize(
+    ("audio", "expected"),
+    [
+        (AUDIO, set()),
+        (None, set()),
+        ("gpt-audio-1.5", {("", "invalid_format")}),
+        ({**AUDIO, "voice": "alloy"}, {(".voice", "unknown_key")}),
+        ({k: v for k, v in AUDIO.items() if k != "sku"}, {(".sku", "missing")}),
+        ({**AUDIO, "capacity": 0}, {(".capacity", "invalid_format")}),
+        ({**AUDIO, "deployment": "gpt-6.2-sol"}, {(".deployment", "must_differ")}),
+        ({**AUDIO, "deployment": "gpt-live-1"}, {(".deployment", "must_differ")}),
+    ],
+)
+def test_the_speech_model_is_optional_but_complete_with_a_name_of_its_own(base, audio, expected):
+    assert "audio" not in read(base)["app_environment"]["model"]
+    mutate(base, "app_environment.model.audio", audio)
+    assert problems(base) == {
+        ("app_environment.model.audio" + field, problem) for field, problem in expected
+    }
 
 
 COSMOS_CONTAINERS = "module.data_store.azurerm_cosmosdb_sql_container.this"

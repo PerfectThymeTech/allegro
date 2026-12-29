@@ -9,6 +9,7 @@ from typing import Any
 import pytest
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
+from fastapi import APIRouter
 from fastapi.testclient import TestClient
 
 from caller_runtime.composition import ConversationRuntime, RuntimeOptions
@@ -153,6 +154,22 @@ def test_an_empty_review_reference_stops_the_start_with_review_missing(monkeypat
     with pytest.raises(StartupError) as raised:
         build_live_runtime(settings, credential_factory=Credential, cosmos_factory=Cosmos)
     assert raised.value.code == "review_missing"
+
+
+def test_the_speech_model_reaches_the_status(monkeypatch) -> None:
+    values = environment() | {"CALLER_AUDIO_DEPLOYMENT": "gpt-audio-1.5"}
+    composition = build_live_runtime(
+        load(monkeypatch, values), credential_factory=Credential, cosmos_factory=Cosmos
+    )
+    seen: list[Any] = []
+
+    def status_router(**arguments: Any) -> APIRouter:
+        seen.append(arguments["bindings"].audio_deployment)
+        return APIRouter()
+
+    monkeypatch.setattr("caller_runtime.composition.create_status_router", status_router)
+    composition.runtime.router()
+    assert seen == ["gpt-audio-1.5"]
 
 
 def test_the_review_flags_are_never_set_without_a_reference(monkeypatch) -> None:

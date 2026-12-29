@@ -79,7 +79,9 @@ module "runtime_app" {
     CALLER_TRANSCRIPTION_WAIT_SECONDS = local.runtime_tuning.transcription_wait_seconds
     CALLER_REASONING_EFFORT           = local.runtime_tuning.reasoning_effort
     CALLER_VOICE_DELEGATION_UPDATES   = local.runtime_tuning.voice_delegation_updates
-  })
+    }, var.app_environment.model.audio != null ? {
+    CALLER_AUDIO_DEPLOYMENT = module.model_access.audio_deployment
+  } : {})
 
   depends_on = [
     module.secret_store, module.data_store, module.model_access,
@@ -139,6 +141,8 @@ module "management_app" {
     CALLER_DRAFT_STORAGE = "enabled"
     } : {}, var.app_environment.identity.roles.approver != null ? {
     CALLER_APPROVER_ROLE = var.app_environment.identity.roles.approver
+    } : {}, var.app_environment.application.quality_gate_required ? {
+    CALLER_QUALITY_GATE = "required"
   } : {})
 
   # Secrets reach the container only as Key Vault references.

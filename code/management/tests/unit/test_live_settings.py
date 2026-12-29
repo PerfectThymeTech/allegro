@@ -57,7 +57,7 @@ def complete() -> dict[str, str]:
 
 
 def load(monkeypatch: pytest.MonkeyPatch, values: dict[str, str]) -> Settings:
-    optional = INT_SHELL | EVALUATION | NOTIFICATIONS | DRAFTS | APPROVER | REQUIRED
+    optional = INT_SHELL | EVALUATION | NOTIFICATIONS | DRAFTS | APPROVER | REQUIRED | GATE
     for name in complete() | optional:
         monkeypatch.delenv(name, raising=False)
     for name, value in values.items():
@@ -195,7 +195,12 @@ def test_optional_storage_changes_the_review_only_in_the_v2_shell(monkeypatch, n
         (APPROVER | REQUIRED, "approval_needs_drafts"),
         (EVALUATION | {"CALLER_QUALITY_GATE": ""}, "settings_invalid"),
         (GATE, "quality_gate_needs_evaluation"),
+        (DRAFTS | GATE, "quality_gate_needs_evaluation"),
         (EVALUATION | GATE, "quality_gate_needs_drafts"),
+        (
+            EVALUATION | DRAFTS | GATE | {"CALLER_MANAGEMENT_SHELL": "legacy"},
+            "quality_gate_needs_drafts",
+        ),
     ],
 )
 def test_a_condition_for_publishing_that_cannot_work_refuses_the_start(monkeypatch, change, code):
@@ -206,6 +211,19 @@ def test_a_condition_for_publishing_that_cannot_work_refuses_the_start(monkeypat
         load(monkeypatch, values).validate_startup()
     with pytest.raises(StartupError, match=f"^{code}$"):
         fingerprint_of(values)
+
+
+def test_the_quality_gate_starts_with_evaluation_and_drafts_and_needs_a_new_review(monkeypatch):
+    from management_app.live import reviewed_fingerprint
+
+    def read(values):
+        settings = load(monkeypatch, values)
+        settings.validate_startup()
+        return settings.live().quality_gate, reviewed_fingerprint(settings.live())
+
+    off = complete() | INT_SHELL | EVALUATION | DRAFTS
+    assert read(off)[0] is None and read(off | GATE)[0] == "required"
+    assert read(off)[1] != read(off | GATE)[1]
 
 
 def test_only_a_named_approver_role_in_v2_needs_a_new_review(monkeypatch):
@@ -374,10 +392,10 @@ def test_a_public_origin_that_is_not_the_management_origin_is_refused(
     [
         (REQUIRED | APPROVER, "approval_needs_drafts"),
         (REQUIRED, "approval_needs_role"),
-        (GATE | EVALUATION, "quality_gate_needs_drafts"),
+        (REQUIRED | APPROVER | GATE | EVALUATION, "approval_needs_drafts"),
     ],
 )
-def test_approval_and_the_quality_gate_still_stop_a_start_with_drafts(monkeypatch, change, code):
+def test_approval_still_stops_a_start_with_drafts(monkeypatch, change, code):
     settings = load(monkeypatch, complete() | INT_SHELL | DRAFTS | change)
     with pytest.raises(StartupError, match=f"^{code}$"):
         settings.validate_startup()

@@ -179,3 +179,59 @@ run "capacity_below_one_is_rejected" {
 
   expect_failures = [var.live]
 }
+
+run "creates_no_speech_model_without_the_value" {
+  command = plan
+
+  assert {
+    condition     = length(azurerm_cognitive_deployment.audio) == 0 && output.audio_deployment == null
+    error_message = "Without the value there must be no third deployment."
+  }
+}
+
+run "adds_the_speech_model_pinned" {
+  command = plan
+
+  variables {
+    audio = {
+      deployment = "speech"
+      model      = "gpt-audio-1.5"
+      version    = "2026-02-23"
+      sku        = "GlobalStandard"
+      capacity   = 1
+    }
+  }
+
+  assert {
+    condition = (
+      azurerm_cognitive_deployment.audio[0].name == "speech" &&
+      azurerm_cognitive_deployment.audio[0].model[0].name == "gpt-audio-1.5" &&
+      azurerm_cognitive_deployment.audio[0].model[0].version == "2026-02-23" &&
+      azurerm_cognitive_deployment.audio[0].sku[0].name == "GlobalStandard" &&
+      azurerm_cognitive_deployment.audio[0].sku[0].capacity == 1 &&
+      output.audio_deployment == "speech"
+    )
+    error_message = "The speech deployment follows the variable file."
+  }
+
+  assert {
+    condition     = azurerm_cognitive_deployment.audio[0].version_upgrade_option == "NoAutoUpgrade"
+    error_message = "The reviewed model version must not change on its own."
+  }
+}
+
+run "the_speech_model_needs_a_name_of_its_own" {
+  command = plan
+
+  variables {
+    audio = {
+      deployment = "gpt-6.2-sol"
+      model      = "gpt-audio-1.5"
+      version    = "2026-02-23"
+      sku        = "GlobalStandard"
+      capacity   = 1
+    }
+  }
+
+  expect_failures = [var.audio]
+}

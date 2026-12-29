@@ -1,8 +1,9 @@
 """Reads `GET /v1/status` from the runtime with the management workload credential.
 
-The body names hosts, the text deployment, the region, the voice model, the voice catalog and the
-conversation limits; it is checked for shape and size before it reaches the browser. Any failure
-raises, so the caller reports the runtime as unreachable rather than showing partial data.
+The body names hosts, the text deployment, the speech deployment if there is one, the region, the
+voice model, the voice catalog and the conversation limits; it is checked for shape and size before
+it reaches the browser. Any failure raises, so the caller reports the runtime as unreachable rather
+than showing partial data.
 """
 
 import json
@@ -26,11 +27,21 @@ VOICE_KEYS = frozenset(
 VOICE_ENTRY_KEYS = frozenset({"id", "name", "language", "accent", "presentation"})
 
 
+def _speech_model(value: Any) -> bool:
+    return (
+        isinstance(value, dict)
+        and set(value) == {"deployment"}
+        and isinstance(value["deployment"], str)
+        and bool(value["deployment"])
+    )
+
+
 def checked(body: Any) -> dict[str, Any]:
     """The runtime body if it has exactly the contract's shape; otherwise `ValueError`."""
     if (
         not isinstance(body, dict)
-        or set(body) != BODY_KEYS
+        or set(body) - {"audio"} != BODY_KEYS
+        or ("audio" in body and not _speech_model(body["audio"]))
         or not isinstance(body["text"], dict)
         or set(body["text"]) != TEXT_KEYS
         or not isinstance(body["voice"], dict)

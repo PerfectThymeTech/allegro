@@ -35,10 +35,13 @@ flowchart TD
   the run, the inputs and a one-day window. The workflow prints the hash and the number of changes, never the plan.
 - **Apply.** The apply job downloads the stored plan, checks the hash, the manifest and the inputs, and applies
   that exact plan. Nothing is re-planned. A deletion in a plan is blocked unless the plan was created with
-  `destroy`. There are three exceptions:
+  `destroy`. There are four exceptions:
   - the replacement of the text model deployment
     (`module.model_access.azurerm_cognitive_deployment.text`): a model change renames it, and Azure can only
     replace a deployment to rename it;
+  - the deletion of the [speech model](platform.md#speech-model)
+    (`module.model_access.azurerm_cognitive_deployment.audio[0]`), when `app_environment.model.audio` is taken out,
+    also next to creates and updates. Replacing it stays blocked;
   - the [evaluation services teardown](../environments.md#private-evaluation-services): a plan that deletes
     exactly the six evaluation addresses (`terraform_data.synthetic_evidence[0]`, both
     `azurerm_cognitive_account.synthetic` accounts, `azurerm_cognitive_deployment.synthetic[0]` and both

@@ -150,6 +150,19 @@ def test_a_deployment_name_may_contain_dots(
     assert load(monkeypatch, values).live().text_deployment == deployment
 
 
+def test_the_speech_deployment_is_optional(monkeypatch: pytest.MonkeyPatch) -> None:
+    assert load(monkeypatch, complete()).live().audio_deployment is None
+    values = complete() | {"CALLER_AUDIO_DEPLOYMENT": "gpt-audio-1.5"}
+    assert load(monkeypatch, values).live().audio_deployment == "gpt-audio-1.5"
+
+
+@pytest.mark.parametrize("value", ["", " ", "https://model.openai.azure.com", "a" * 129])
+def test_an_invalid_speech_deployment_stops_the_start(monkeypatch, value) -> None:
+    settings = load(monkeypatch, complete() | {"CALLER_AUDIO_DEPLOYMENT": value})
+    with pytest.raises(StartupError, match="^settings_invalid$"):
+        settings.live()
+
+
 def test_local_mode_needs_no_other_setting(monkeypatch: pytest.MonkeyPatch) -> None:
     settings = load(monkeypatch, {})
     settings.validate_startup()

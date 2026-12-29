@@ -31,6 +31,7 @@ from tests.unit.test_live_settings import (
     DISPLAY,
     DRAFTS,
     EVALUATION,
+    GATE,
     INT_SHELL,
     NOTIFICATIONS,
     REQUIRED,
@@ -59,7 +60,7 @@ def settings_for(
     monkeypatch: pytest.MonkeyPatch, changes: dict[str, str] | None = None
 ) -> Settings:
     entries = {**values(), **(changes or {})}
-    optional = INT_SHELL | EVALUATION | NOTIFICATIONS | DRAFTS | APPROVER | REQUIRED
+    optional = INT_SHELL | EVALUATION | NOTIFICATIONS | DRAFTS | APPROVER | REQUIRED | GATE
     for name in values() | optional:
         monkeypatch.delenv(name, raising=False)
     for name, value in entries.items():

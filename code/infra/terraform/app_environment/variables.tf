@@ -126,6 +126,8 @@ variable "app_environment" {
         sku        = string
         capacity   = number
       })
+      # Optional speech model with the fields of text. The validation below refuses any other field.
+      audio = optional(any)
     })
 
     # Preserve unknown keys and raw types for validation before object conversion.
@@ -174,6 +176,8 @@ variable "app_environment" {
         environment_description = string
         tenant_display_name     = string
       }))
+      # true: only a draft that passed its quality run can be published (docs/runbooks/platform.md).
+      quality_gate_required = optional(bool, false)
       # Optional runtime tuning of feature 007; an unset value keeps the runtime default.
       tuning = optional(object({
         transcription_wait_seconds = optional(number)
@@ -252,11 +256,34 @@ variable "app_environment" {
   }
 
   validation {
+    condition = var.app_environment.model.audio == null ? true : try(
+      toset(keys(var.app_environment.model.audio)) == toset(["deployment", "model", "version", "sku", "capacity"]),
+      false
+    )
+    error_message = "app_environment.model.audio accepts exactly deployment, model, version, sku and capacity."
+  }
+
+  validation {
     condition = var.app_environment.application.management_shell == "legacy" || (
       var.app_environment.application.management_shell == "v2" &&
       var.environment.name == "int" && var.app_environment.application.shell_v2 != null
     )
     error_message = "management_shell must be legacy or v2; v2 requires int and the complete shell_v2 group."
+  }
+
+  validation {
+    condition     = !var.app_environment.application.quality_gate_required || try(var.app_environment.evaluation.enabled == true, false)
+    error_message = "app_environment.evaluation.enabled must be true, because app_environment.application.quality_gate_required is true."
+  }
+
+  validation {
+    condition     = !var.app_environment.application.quality_gate_required || var.app_environment.data_store.drafts_enabled
+    error_message = "app_environment.data_store.drafts_enabled must be true, because app_environment.application.quality_gate_required is true."
+  }
+
+  validation {
+    condition     = !var.app_environment.application.quality_gate_required || var.app_environment.application.management_shell == "v2"
+    error_message = "app_environment.application.management_shell must be v2, because app_environment.application.quality_gate_required is true."
   }
 
   validation {
