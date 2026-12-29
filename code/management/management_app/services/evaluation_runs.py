@@ -58,6 +58,7 @@ from management_app.models.evaluation_runs import (
     RunItem,
     RunPurpose,
 )
+from management_app.models.judging import unjudged_call
 from management_app.models.test_session import NamedRevision
 from management_app.observability import sanitize_correlation_id
 from management_app.services.caller_calls import START_SECONDS, checked, hold_call
@@ -123,6 +124,8 @@ class PlannedCaller:
 
     entry: RunCaller
     seconds: int
+    # A call can't get a verdict, because a judge needs its trace and no other one can block.
+    unjudged: bool = False
 
 
 def estimated(seconds: list[int], audio_cases: int = 0) -> Estimate:
@@ -329,8 +332,11 @@ class EvaluationRuns:
             self.wake()
             return details(await self.settled(run))
 
-    async def cancel(self, actor: Actor, number: int) -> RunDetails:
-        """Cancel the waiting items and end a call at once; texts end after their current turn."""
+    async def cancel(self, actor: Actor, number: int, *, quality: bool = False) -> RunDetails:
+        """Cancel the waiting items and end a call at once; texts end after their current turn.
+
+        With `quality` only a run of the Quality page is found.
+        """
         self.require_editor(actor)
         if self.call is not None:
             called, task = self.call
@@ -339,6 +345,8 @@ class EvaluationRuns:
 
         def cancelled(run: Run) -> Run:
             self._require_readable(actor, run)
+            if quality and not run.quality:
+                raise EvaluationRefused("not_found")
             if run.state not in {"waiting", "active"}:
                 return run
             moment = self.clock()
@@ -474,7 +482,8 @@ class EvaluationRuns:
             entry = RunCaller(
                 id=caller.id, version=caller.latest_version, name=name, judges=fitting
             )
-            return PlannedCaller(entry, seconds)
+            summaries = [judges[judge.id].summary for judge in fitting]
+            return PlannedCaller(entry, seconds, channel == "voice" and unjudged_call(summaries))
 
         texts, voices = (
             [planned(caller, channel) for caller in enabled if caller.summary["channel"] == channel]

@@ -125,12 +125,14 @@ def failure_list(state: Any) -> rx.Component:
 def _failure(state: Any, row: Any) -> rx.Component:
     position = row["position"].to(str)
     label = row["label"].to(str)
+    voice = cast(Any, rx.cond(row["voice"], ", Voice", ""))
     also = cast(Any, rx.cond(row["label"], f", {label}", ""))
     return cast(
         rx.Component,
         rx.el.li(
             rx.el.div(
                 rx.el.strong(row["caller"].to(str)),
+                rx.cond(row["voice"], rx.fragment(" ", chip("Voice", size="sm"))),
                 rx.cond(
                     row["label"],
                     rx.fragment(
@@ -150,7 +152,7 @@ def _failure(state: Any, row: Any) -> rx.Component:
             button(
                 "Open conversation",
                 size="sm",
-                accessible_name=f"Open conversation with {row['caller'].to(str)}{also}",
+                accessible_name=f"Open conversation with {row['caller'].to(str)}{voice}{also}",
                 on_click=state.open_conversation(position),
                 element_id=f"run-failure-{position}",
             ),
@@ -185,11 +187,14 @@ def _score(row: Any) -> rx.Component:
     )
 
 
-def cancel_question(state: Any) -> rx.Component:
+def cancel_question(
+    state: Any,
+    detail: str = "Conversations that wait never start, and those that go on end after their "
+    "current turn. What has finished stays.",
+) -> rx.Component:
     return ask(
         "Cancel this run?",
-        "Conversations that wait never start, and those that go on end after their "
-        "current turn. What has finished stays.",
+        detail,
         "Keep running",
         "Cancel run",
         on_go=state.cancel_run,

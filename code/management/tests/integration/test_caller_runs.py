@@ -49,6 +49,7 @@ def test_the_latest_result_stays_while_the_next_run_goes_on():
                 shown for shown in first.latest.summary.conversations if shown.standing == "failed"
             ]
             assert (failed.judge, failed.reason) == ("Goal", FAIL["reason"])
+            assert not bench.voices.sessions, "a voice caller is left out"
             read = await service.conversation(TESTER, 1, failed.position)
             assert [message.speaker for message in read.messages] == ["agent"]
             assert [(score.name, score.gate) for score in read.scores] == [

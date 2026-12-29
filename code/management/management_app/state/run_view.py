@@ -13,6 +13,7 @@ import reflex as rx
 
 from management_app.models.evaluation_runs import RunDetails
 from management_app.services.evaluation import Actor
+from management_app.services.evaluation_runs import is_call
 from management_app.services.quality_comparison import Label
 from management_app.services.run_reading import CallerConversation, Latest, Score
 from management_app.services.run_summary import ConversationSummary, RunSummary, passes
@@ -122,6 +123,7 @@ def failure_rows(
         return (labels or {}).get(found.position, "not_compared")
 
     names = {caller.id: caller.name for caller in latest.callers}
+    calls = {item.position for item in latest.run.items if is_call(item)}
     seen: Counter[str | None] = Counter()
     ranked: list[tuple[int, ConversationSummary]] = []
     for found in summary.conversations:
@@ -139,6 +141,7 @@ def failure_rows(
             else latest.cases.get(found.position, "Dataset case"),
             "judge": found.judge or "",
             "reason": found.reason or "",
+            "voice": "Voice" if found.position in calls else "",
         }
         | ({"label": LABELS[label(found)]} if labels is not None else {})
         for _, found in ranked[:limit]

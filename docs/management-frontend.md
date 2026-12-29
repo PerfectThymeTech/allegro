@@ -622,11 +622,16 @@ module](architecture.md#evaluation-module) runs, scores and decides.
   R13**. It decides whose result the page shows and what the button runs. The page starts with the
   draft each time it opens. While a run goes on there is no choice.
 - **Run all on Draft R14** runs every text case of the datasets for the quality gate and every text
-  caller once. It keeps the text cases from mixed datasets and names datasets without any text cases
-  in the dialog. Without an own draft the button names the live version. The dialog shows the number
+  caller once, and then makes one [call](architecture.md#calls-in-a-run) with every voice caller. It
+  keeps the text cases from mixed datasets and names datasets without any text cases in the dialog. Without an own draft the button names the live version. The dialog shows the number
   of conversations, about how long they take and which tools the live version doesn't allow. With
   nothing to run or more than 200 conversations it can't start. If the target or count changes after
   the dialog opens, nothing starts until the editor confirms the refreshed details.
+- With voice callers the dialog also says how many calls there are and how many minutes they take at
+  most. With more than 20 it says how many callers to switch off. It names the callers that get no
+  verdict, because their judges need the tool calls of a conversation, which a call doesn't store. Old
+  callers with both channels are left out.
+- **Cancel run** ends a call at once and written conversations after their current turn.
 - A run on a draft uses a frozen copy. Later changes don't affect the run but make its result **out of
   date**, until the draft has the same content again. A new or discarded draft starts as **Not run**, and
   so does a run that was cancelled or stopped.
@@ -636,8 +641,9 @@ module](architecture.md#evaluation-module) runs, scores and decides.
 - **Datasets** and **Simulated callers** show how many of their conversations passed and link to their
   pages.
 - Three failed conversations are listed with the judge's reason and **Show all** lists the rest. Each
-  opens its transcript. Above it are the expected outcome of a test case and a link to its dataset, or
-  a link to the simulated caller.
+  opens its transcript. A call has the mark **Voice**, and its transcript has the time of each part.
+  Above it are the expected outcome of a test case and a link to its dataset, or a link to the
+  simulated caller.
 - Each failure of a draft has a label that [compares it with the live
   version](architecture.md#what-got-worse-in-a-draft), in this order:
 

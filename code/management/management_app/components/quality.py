@@ -221,14 +221,18 @@ def _start_question() -> rx.Component:
     shown = cast(Any, QualityState.start)
     off = shown["off"].to(str)
     lines = [
-        rx.cond(shown[name], rx.el.li(shown[name].to(str))) for name in ("left_out", "limited")
+        rx.cond(shown[name], rx.el.li(shown[name].to(str)))
+        for name in ("left_out", "limited", "unjudged")
     ]
     return cast(
         rx.Component,
         rx.alert_dialog.root(
             rx.alert_dialog.content(
                 rx.alert_dialog.title(shown["title"].to(str)),
-                rx.alert_dialog.description(shown["total"].to(str)),
+                rx.alert_dialog.description(
+                    shown["total"].to(str),
+                    rx.cond(shown["calls"], rx.el.span(shown["calls"].to(str), display="block")),
+                ),
                 rx.el.div(
                     rx.el.ul(*lines, style=LIST),
                     rx.el.p(
@@ -278,14 +282,18 @@ def quality_board() -> rx.Component:
                     "callers",
                     "Simulated callers",
                     "i-sim",
-                    "Nothing to run. There is no text caller.",
+                    "Nothing to run. There is no simulated caller.",
                     "/callers",
                 ),
                 columns=2,
             ),
             _failed(),
             _start_question(),
-            cancel_question(QualityState),
+            cancel_question(
+                QualityState,
+                "Conversations that wait never start. A call ends at once, and written "
+                "conversations end after their current turn. What has finished stays.",
+            ),
             conversation_dialog(QualityState, above=_origin()),
             display="grid",
             grid_template_columns="minmax(0, 1fr)",

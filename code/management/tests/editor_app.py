@@ -881,6 +881,25 @@ class MadeUpQuality(MadeUpRuns):
     changed = failing = passing = False
     live_run = None
 
+    def begin(self, actor, conversations, total):
+        """The conversations after the first one are calls."""
+        super().begin(actor, conversations, total)
+        run = self.runs[-1]
+        calls = [item.model_copy(update={"channel": "voice"}) for item in run.items[1:]]
+        self.runs[-1] = run.changed(items=[run.items[0], *calls])
+
+    @staticmethod
+    def parts(callers):
+        voices = [
+            PlannedCaller(
+                RunCaller(id=f"caller-{digit:032x}", version=1, name=name, judges=[]),
+                360,
+                unjudged=name == "Worried Anna",
+            )
+            for digit, name in ((3, "Worried Anna"), (4, "Calm Ben"))
+        ]
+        return Parts([], callers, 0, [], 1, Estimate(3, 780, 0), voices=voices)
+
     def wishing(self, wish):
         """The same runs for the choice of one request."""
         self.wish = wish
@@ -913,7 +932,7 @@ class MadeUpQuality(MadeUpRuns):
                 target=live,
                 draft=draft,
                 live=live,
-                parts=Parts([], seen.callers, 0, [], 1, Estimate(3, 180, 0)),
+                parts=self.parts(seen.callers),
                 going_on=None,
                 busy=None,
                 latest=self.live_run,
@@ -927,7 +946,7 @@ class MadeUpQuality(MadeUpRuns):
             target=draft or live,
             draft=draft,
             live=live,
-            parts=Parts([], seen.callers, 0, [], 1, Estimate(3, 180, 0)),
+            parts=self.parts(seen.callers),
             going_on=seen.going_on,
             busy="quality" if seen.going_on else None,
             latest=seen.latest,
