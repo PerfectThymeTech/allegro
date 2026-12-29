@@ -5,7 +5,7 @@ awaiting: agent
 clarify: passed
 clarify_rounds: 1
 plan: done
-tasks: pending
+tasks: done
 analyze: pending
 analyze_passes: 0
 accepted_risks: 0
@@ -49,3 +49,4 @@ as a person's answer or approval.
 - 2026-12-29 — agent decision Q5 (clarify): Quality lists every recorded call of the shown run — its page opens only failed conversations today, so a call that passed could never be played
 - 2026-12-29 — clarify passed after 1 round; fresh scan found no remaining questions, two agent decisions recorded
 - 2026-12-29 — plan done: signed claim with the starter as owner, a status field that shows the support of the runtime, console before runtime at the rollout, and a server check that a run has ended before its recordings are deleted
+- 2026-12-29 — tasks done: four tasks in the order of the maintainer, first one recorded call, then runs on Quality, then deleting
