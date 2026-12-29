@@ -15,8 +15,9 @@ from management_app.models.evaluation import (
     Content,
     EvaluationRefused,
     HandoverJudge,
-    Judge,
+    JudgeSummary,
     ModelJudgeSummary,
+    ReadingJudge,
     ToolUseJudge,
     TurnTakingJudge,
     judge_order,
@@ -43,7 +44,7 @@ class JudgeNoLongerFits(Exception):
     """The judge stopped being eligible before it could be asked."""
 
 
-def _fits(judge: Content | ModelJudgeSummary, mode: Mode) -> bool:
+def _fits(judge: Content | JudgeSummary, mode: Mode) -> bool:
     channel = "voice" if mode == "speech" else "text"
     return (
         isinstance(judge, (ModelJudgeSummary, HandoverJudge, ToolUseJudge))
@@ -136,7 +137,7 @@ class LastTurn:
     steps: list[dict[str, Any]] | Cause
     agents: Sequence[AgentTools]
 
-    def request(self, judge: Judge) -> dict[str, Any] | Finding:
+    def request(self, judge: ReadingJudge) -> dict[str, Any] | Finding:
         """What the runtime gets to see for this judge, or why it can't be asked."""
         if isinstance(judge, HandoverJudge | TurnTakingJudge) or judge.needs_case:
             return Finding(outcome="error", cause="refused")

@@ -26,7 +26,7 @@ from management_app.components.evaluation_page import (
     refused,
 )
 from management_app.components.frame import page_content
-from management_app.components.icons import IconName
+from management_app.components.icons import icon_tile
 from management_app.components.judge_try import judge_try
 from management_app.components.states import empty_state, inline_notice
 from management_app.state.judges import (
@@ -57,6 +57,10 @@ GROUP = {
 }
 GONE = "This judge doesn't exist or was archived."
 SCORE_NOTE = "On the 1 to 5 scale, a score of 4 or more counts as passed."
+SOUND_NOTE = (
+    "This judge hears a call only while a run makes it. The sound isn't stored, so you can't try "
+    "the judge on an earlier call."
+)
 RUN_NOTE = (
     "This judge checks the voice calls of a run with simulated callers, so it can't be tried here."
 )
@@ -78,20 +82,25 @@ def _effect(judge: Any) -> rx.Component:
     )
 
 
+def _listens(judge: Any) -> rx.Var[bool]:
+    return cast(rx.Var[bool], judge["type"].to(str) == "speech_tone")
+
+
 def _times(judge: Any) -> rx.Var[bool]:
     return cast(rx.Var[bool], judge["type"].to(str) == "turn_taking")
 
 
 def _row(judge: Any) -> rx.Component:
-    return cast(
-        rx.Component,
-        rx.cond(_times(judge), _row_with("i-clock", judge), _row_with("i-judge", judge)),
-    )
-
-
-def _row_with(icon: IconName, judge: Any) -> rx.Component:
     return selectable_row(
-        icon,
+        cast(
+            rx.Component,
+            rx.match(
+                judge["type"].to(str),
+                ("speech_tone", icon_tile("i-mic")),
+                ("turn_taking", icon_tile("i-clock")),
+                icon_tile("i-judge"),
+            ),
+        ),
         judge["name"].to(str),
         rx.el.span(
             judge["typeLabel"].to(str),
@@ -115,6 +124,24 @@ def _list() -> rx.Component:
     )
 
 
+def _sound_settings() -> rx.Component:
+    """What is fixed for a judge that listens. There is nothing to choose."""
+    texts = cast(Any, JudgesState.texts)
+    return cast(
+        rx.Component,
+        rx.fragment(
+            facts(
+                ("Scale", texts["scale"].to(str)),
+                ("Applies to", texts["appliesTo"].to(str)),
+                ("Channels", texts["channels"].to(str)),
+                ("Hears", "The agent, in calls of up to 10 minutes"),
+            ),
+            rx.el.p(SCORE_NOTE, style=MUTED),
+            rx.el.p(SOUND_NOTE, style=MUTED),
+        ),
+    )
+
+
 def _reading() -> rx.Component:
     judge, texts = cast(Any, JudgesState.saved), cast(Any, JudgesState.texts)
     asks_a_model = judge["type"].to(str) == "model"
@@ -122,21 +149,31 @@ def _reading() -> rx.Component:
         rx.Component,
         rx.el.div(
             rx.cond(
-                asks_a_model,
+                asks_a_model | _listens(judge),
                 rx.el.div(
                     section_label("Instructions"),
                     rx.el.p(judge["rubric"].to(str), margin="0", white_space="pre-wrap"),
                 ),
                 rx.el.div(section_label("Rule"), rx.el.p(texts["rule"].to(str), margin="0")),
             ),
-            rx.cond(
-                asks_a_model,
-                facts(
-                    ("Model", judge["model"].to(str)),
-                    ("Scale", texts["scale"].to(str)),
-                    ("Reads", texts["reads"].to(str)),
-                    ("Applies to", texts["appliesTo"].to(str)),
-                    ("Channels", texts["channels"].to(str)),
+            rx.match(
+                judge["type"].to(str),
+                ("speech_tone", _sound_settings()),
+                (
+                    "model",
+                    rx.fragment(
+                        facts(
+                            ("Model", judge["model"].to(str)),
+                            ("Scale", texts["scale"].to(str)),
+                            ("Reads", texts["reads"].to(str)),
+                            ("Applies to", texts["appliesTo"].to(str)),
+                            ("Channels", texts["channels"].to(str)),
+                        ),
+                        rx.cond(
+                            judge["scale"].to(str) == "one_to_five",
+                            rx.el.p(SCORE_NOTE, style=MUTED),
+                        ),
+                    ),
                 ),
                 rx.cond(
                     _times(judge),
@@ -148,7 +185,6 @@ def _reading() -> rx.Component:
                     ),
                 ),
             ),
-            rx.cond(judge["scale"].to(str) == "one_to_five", rx.el.p(SCORE_NOTE, style=MUTED)),
             rx.el.div(section_label("Release gate"), rx.el.p(texts["gate"].to(str), margin="0")),
             display="grid",
             grid_template_columns="minmax(0, 1fr)",
@@ -335,13 +371,18 @@ def _threshold() -> rx.Component:
 
 def _editing() -> rx.Component:
     draft, dirty = cast(Any, JudgesState.draft), cast(rx.Var[bool], JudgesState.dirty)
-    asks_a_model, times = draft["type"].to(str) == "model", _times(draft)
+    asks_a_model = draft["type"].to(str) == "model"
+    listens, times = _listens(draft), _times(draft)
     return cast(
         rx.Component,
         rx.el.div(
-            _gate_switch(),
             rx.cond(
-                asks_a_model,
+                listens,
+                rx.el.p(JudgesState.effect, margin="0", font_size=var("fs-13")),
+                _gate_switch(),
+            ),
+            rx.cond(
+                asks_a_model | listens,
                 field(
                     "judge-rubric",
                     "Instructions",
@@ -352,31 +393,48 @@ def _editing() -> rx.Component:
                         on_change=cast(Any, JudgesState.write),
                         reset_id=cast(rx.Var[int], JudgesState.reset_id),
                     ),
-                    hint="Say what passes and what fails. Don't enter secrets or personal data.",
+                    hint=cast(
+                        rx.Var[str],
+                        rx.cond(
+                            listens,
+                            "Say what to listen for and which accent you expect. Don't enter "
+                            "secrets or personal data.",
+                            "Say what passes and what fails. Don't enter secrets or personal data.",
+                        ),
+                    ),
                     byte_limit=8192,
                 ),
                 rx.cond(times, _turn_taking(), _rule()),
             ),
             rx.cond(
-                asks_a_model,
+                listens,
+                _sound_settings(),
                 rx.fragment(
-                    facts(("Model", draft["model"].to(str))),
-                    _choice("Scale", "scale", SCALES),
                     rx.cond(
-                        draft["scale"].to(str) == "one_to_five", rx.el.p(SCORE_NOTE, style=MUTED)
+                        asks_a_model,
+                        rx.fragment(
+                            facts(("Model", draft["model"].to(str))),
+                            _choice("Scale", "scale", SCALES),
+                            rx.cond(
+                                draft["scale"].to(str) == "one_to_five",
+                                rx.el.p(SCORE_NOTE, style=MUTED),
+                            ),
+                            _sources(),
+                        ),
+                        rx.cond(
+                            ~times, facts(("Reads", cast(Any, JudgesState.texts)["reads"].to(str)))
+                        ),
                     ),
-                    _sources(),
+                    rx.cond(
+                        ~times,
+                        rx.fragment(
+                            _choice("Applies to", "appliesTo", APPLIES_TO),
+                            _choice("Channels", "channels", CHANNELS),
+                        ),
+                    ),
+                    _threshold(),
                 ),
-                rx.cond(~times, facts(("Reads", cast(Any, JudgesState.texts)["reads"].to(str)))),
             ),
-            rx.cond(
-                ~times,
-                rx.fragment(
-                    _choice("Applies to", "appliesTo", APPLIES_TO),
-                    _choice("Channels", "channels", CHANNELS),
-                ),
-            ),
-            _threshold(),
             refused(
                 cast(rx.Var[str], JudgesState.refusal),
                 cast(rx.Var[bool], JudgesState.outdated),
@@ -471,7 +529,11 @@ def _new_judge() -> rx.Component:
             rx.dialog.content(
                 rx.dialog.title("New judge"),
                 rx.dialog.description(
-                    "It starts as advisory, so it doesn't block a release until you allow it."
+                    rx.cond(
+                        JudgesState.new_type == "speech_tone",
+                        "It is advisory, so it never blocks a release.",
+                        "It starts as advisory, so it doesn't block a release until you allow it.",
+                    )
                 ),
                 rx.el.div(
                     rx.el.div(
@@ -565,6 +627,13 @@ def _detail() -> rx.Component:
         rx.Component,
         rx.el.section(
             card(
+                rx.cond(
+                    _listens(judge) & (JudgesState.speech_model != ""),
+                    rx.el.div(
+                        inline_notice("info", cast(rx.Var[str], JudgesState.speech_model)),
+                        margin_bottom=var("v-14"),
+                    ),
+                ),
                 rx.cond(JudgesState.can_edit, _editing(), _reading()),
                 title=judge["name"].to(str),
                 subtext=f"{texts['type'].to(str)} · Version {JudgesState.version}",
@@ -597,7 +666,7 @@ def _library() -> rx.Component:
                 rx.el.div(
                     _detail(),
                     rx.cond(
-                        JudgesState.can_edit,
+                        JudgesState.can_edit & ~_listens(JudgesState.saved),
                         rx.cond(
                             _times(JudgesState.saved), inline_notice("info", RUN_NOTE), judge_try()
                         ),

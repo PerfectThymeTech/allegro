@@ -23,10 +23,9 @@ from management_app.models.evaluation import (
     EvaluationDamaged,
     EvaluationRefused,
     HandoverJudge,
-    Judge,
     Kind,
-    ModelJudge,
-    RuleJudge,
+    ReadingJudge,
+    SpeechJudge,
     ToolUseJudge,
     TurnTakingJudge,
 )
@@ -40,6 +39,7 @@ from management_app.models.evaluation_runs import (
     as_spoken,
 )
 from management_app.models.judging import CaseRef, Finding, Result, misfit
+from management_app.services.agent_sound import Key
 from management_app.services.evaluation import Actor
 from management_app.services.evaluation_runs import IDLE_SECONDS, EvaluationRuns, is_call
 from management_app.services.evaluation_talk import pause_seconds
@@ -64,7 +64,7 @@ Ask = Callable[[dict[str, Any]], Awaitable[Finding]]
 class Subject(Protocol):
     """What a judge is asked about."""
 
-    def request(self, judge: Judge) -> dict[str, Any] | Finding: ...
+    def request(self, judge: ReadingJudge) -> dict[str, Any] | Finding: ...
 
 
 @dataclass(frozen=True, slots=True, repr=False)
@@ -84,7 +84,7 @@ class Talk:
     # The parts of a call with their times.
     parts: Sequence[Message] = ()
 
-    def request(self, judge: Judge) -> dict[str, Any] | Finding:
+    def request(self, judge: ReadingJudge) -> dict[str, Any] | Finding:
         """What the runtime gets to see for this judge, or why the judge doesn't fit."""
         if cause := misfit(judge, caller=self.caller, spoken=self.spoken):
             return Finding(outcome="not_applicable", cause=cause)
@@ -204,6 +204,8 @@ class Judging:
     ) -> None:
         self.runs, self._client, self._read_revision = runs, client, read_revision
         self._checked, self.places = checked, ModelPlaces()
+        # The speech model hears one call at a time, beside the requests of the other judges.
+        self._listening = asyncio.Lock()
         # When each editor started the tries of the last minute.
         self._tries: dict[str, list[float]] = {}
         # When the runtime stopped answering the background work.
@@ -394,7 +396,10 @@ class Judging:
     ) -> Result:
         """The result of one remembered judge. It waits while the runtime is full or away."""
         judge = await until_stored(partial(self._version, ref.id, ref.version))
-        finding = await self._find(judge, talk, partial(self._patiently, item))
+        if isinstance(judge, SpeechJudge):
+            finding = await self._heard((run.number, item.position), item, talk, judge)
+        else:
+            finding = await self._find(judge, talk, partial(self._patiently, item))
         tested: dict[str, Any] = (
             {"simulated_caller": item.simulated_caller}
             if isinstance(item, CallerItem)
@@ -420,7 +425,7 @@ class Judging:
     @staticmethod
     async def _find(judge: Content | None, talk: Subject | None, ask: Ask) -> Finding:
         """Ask once more after an unusable answer, then give up."""
-        if talk is None or not isinstance(judge, ModelJudge | RuleJudge):
+        if talk is None or not isinstance(judge, ReadingJudge):
             return Finding(outcome="error", cause="refused")
         request = talk.request(judge)
         if isinstance(request, Finding):
@@ -434,6 +439,49 @@ class Judging:
                 if failure.code != "unusable_answer":
                     return Finding.model_validate({"outcome": "error", "cause": failure.code})
         return Finding(outcome="error", cause="no_usable_answer")
+
+    async def _heard(
+        self, key: Key, item: RunItem | CallerItem, talk: Talk | None, judge: SpeechJudge
+    ) -> Finding:
+        """How the agent sounds in a call, asked for as long as its sound waits."""
+        if talk is None or item.caller is None or item.conversation_id is None:
+            return Finding(outcome="error", cause="refused")
+        if cause := misfit(judge, caller=talk.caller, spoken=talk.spoken):
+            return Finding(outcome="not_applicable", cause=cause)
+        listen = partial(
+            self._client.listen,
+            judge.rubric,
+            len(talk.turns),
+            actor_id=item.caller,
+            conversation_id=item.conversation_id,
+        )
+        pauses, unusable = pause_seconds(), 0
+        while unusable < 2:
+            async with self._listening:
+                found = await self._listened(key, listen)
+            if isinstance(found, Finding):
+                return found
+            if found in WAITING:
+                await asyncio.sleep(next(pauses))
+            elif found == "unusable_answer":
+                unusable += 1
+            else:
+                return Finding.model_validate({"outcome": "error", "cause": found})
+        return Finding(outcome="error", cause="no_usable_answer")
+
+    async def _listened(
+        self, key: Key, listen: Callable[[bytearray], Awaitable[Finding]]
+    ) -> Finding | str:
+        """One try, or why it failed. Only this holds the sound, so no pause keeps it."""
+        with self.runs.sounds.used(key) as sound:
+            if sound is None:
+                return Finding(outcome="error", cause="sound_gone")
+            if isinstance(sound, str):
+                return Finding(outcome="not_applicable", cause=sound)
+            try:
+                return await listen(sound)
+            except JudgeFailed as failure:
+                return failure.code
 
     async def _ask(
         self, item: RunItem | CallerItem, request: dict[str, Any], *, trying: bool = False
@@ -561,4 +609,5 @@ class JudgingTask:
                 for ref in missing:
                     result = await self._judging.score(run, item, talk, ref)
                     await until_stored(partial(store.add_result, result))
+            self._runs.sounds.drop((run.number, item.position))
             self._done.add((run.number, item.position))

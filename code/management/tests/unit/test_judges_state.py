@@ -25,6 +25,7 @@ from tests.evaluation_double import (
     JUDGE,
     JUDGE_ID,
     PRIVATE,
+    SPEECH_JUDGE,
     TOOL_USE_JUDGE,
     TURN_TAKING_JUDGE,
     AuditDouble,
@@ -502,6 +503,37 @@ def test_without_a_model_name_only_a_rule_can_be_added(empty, status):
     page.pick_type("tool_use")
     empty.follow(page, page.create())
     assert [judge["name"] for judge in empty.judges()] == ["Made-up politeness"]
+
+
+def test_a_new_judge_of_sound_has_fixed_settings_and_needs_no_text_model(empty):
+    empty.status = NO_MODEL
+    page = empty.page(EDITOR)
+    add(empty, page, "speech_tone", "Speech and tone")
+    (stored,) = empty.judges()
+    assert stored == SPEECH_JUDGE | {"rubric": stored["rubric"]}
+    for part in ("clear", "friendly", "accent"):
+        assert part in stored["rubric"]
+    assert page.texts["gate"] == "Advisory. It never blocks a release."
+    page.set_gate(True)
+    run(page.save())
+    assert page.refusal.startswith("Not saved.") and empty.judges() == [stored]
+
+
+@pytest.mark.parametrize(
+    ("status", "notice"),
+    [
+        ({"status": {"text": {}, "audio": {"deployment": "made-up-audio"}}}, ""),
+        ({"status": {"text": {}}}, "This judge is off."),
+        (NO_MODEL, "can't be read right now"),
+        ({}, "can't be read right now"),
+    ],
+)
+def test_the_page_says_whether_a_judge_of_sound_has_its_model(empty, status, notice):
+    empty.store(JUDGE_ID, SPEECH_JUDGE)
+    empty.status = status
+    page = empty.page(TESTER)
+    assert page.status == "ready" and page.selected == JUDGE_ID
+    assert notice in page.speech_model and bool(notice) == bool(page.speech_model)
 
 
 def test_the_starter_set_adds_five_advisory_judges(empty):

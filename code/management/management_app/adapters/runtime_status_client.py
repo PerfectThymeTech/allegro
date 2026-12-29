@@ -107,3 +107,6 @@ class RuntimeStatusClient:
                     if len(body) > MAX_STATUS_BYTES:
                         raise ValueError("runtime_status_limit")
         return checked(json.loads(bytes(body)))
+
+    async def has_speech_model(self) -> bool:
+        return "audio" in await self.fetch()

@@ -9,6 +9,7 @@ from management_app.models.capabilities import Identifier
 from management_app.models.evaluation import (
     HandoverJudge,
     JudgeSummary,
+    SpeechJudgeSummary,
     ToolUseJudge,
     judge_summary,
 )
@@ -26,9 +27,14 @@ Cause = Literal[
     "trace_shortened",
     "too_long",
     "refused",
+    "call_too_long",
+    "agent_silent",
+    "sound_gone",
 ]
 
-NOT_APPLICABLE: Final = frozenset({"channel", "no_expected_agent", "no_trace", "no_times"})
+NOT_APPLICABLE: Final = frozenset(
+    {"channel", "no_expected_agent", "no_trace", "no_times", "call_too_long", "agent_silent"}
+)
 Reason = Annotated[
     str, StringConstraints(min_length=1, max_length=300, pattern=r"^[^\x00-\x1f\x7f]+$")
 ]
@@ -69,6 +75,8 @@ def misfit(judge: JudgeSummary, *, caller: bool, spoken: bool = False) -> Cause 
     """Why a judge can never score this kind of conversation, if it can't."""
     if judge.channels == ("text" if spoken else "voice"):
         return "channel"
+    if isinstance(judge, SpeechJudgeSummary):
+        return None
     # Nobody says which agent a simulated caller should end with.
     if caller and isinstance(judge, HandoverJudge):
         return "no_expected_agent"

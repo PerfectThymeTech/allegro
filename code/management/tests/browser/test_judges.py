@@ -346,6 +346,50 @@ def test_an_editor_builds_a_library_with_the_keyboard_only(
         context.close()
 
 
+@pytest.mark.parametrize(("theme", "width"), [("light", 320), ("dark", 320), ("dark", 1280)])
+def test_an_editor_adds_a_judge_of_sound_with_the_keyboard(
+    browser: Browser, judges_host, theme, width
+):
+    judges(judges_host, "some")
+    context, page = open_judges(
+        browser, judges_host, color_scheme=theme, viewport={"width": width, "height": 800}
+    )
+    try:
+        reach(page, page.get_by_role("button", name="New judge", exact=True)).press("Enter")
+        dialog = page.get_by_role("dialog", name="New judge")
+        kind = dialog.get_by_role("button", name="Speech and tone", exact=True)
+        reach(page, kind).press("Enter")
+        expect(kind).to_have_attribute("aria-pressed", "true")
+        expect(dialog).to_contain_text("It is advisory, so it never blocks a release.")
+        check_accessible(page, "[role=dialog]")
+        reach(page, dialog.get_by_role("textbox", name="Name"))
+        page.keyboard.type("How it sounds")
+        reach(page, dialog.get_by_role("button", name="Add judge")).press("Enter")
+
+        expect(editor(page).get_by_role("heading", level=2)).to_have_text("How it sounds")
+        row = rows(page).filter(has_text="How it sounds")
+        expect(row).to_contain_text("Listens to calls · 1 to 5")
+        expect(row).to_contain_text("Advisory")
+        # The made-up environment has no speech model.
+        for text in ("This judge is off.", "Advisory. It never blocks", "The sound isn't stored"):
+            expect(editor(page)).to_contain_text(text)
+        expect(page.get_by_role("switch")).to_have_count(0)
+        expect(try_it(page)).to_have_count(0)
+
+        reach(page, page.get_by_role("textbox", name="Instructions", exact=True))
+        page.keyboard.press("ControlOrMeta+a")
+        page.keyboard.type("Is the voice clear, friendly and without a foreign accent?")
+        reach(page, page.get_by_role("button", name="Save", exact=True)).press("Enter")
+        expect(editor(page)).to_contain_text("Version 2")
+        expect(page.locator(".allegro-toast")).to_have_count(0, timeout=10_000)
+        page.evaluate("scrollTo(0, 0)")
+        check_accessible(page)
+        _check_visual_contrast(page.locator("#caller-content"))
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    finally:
+        context.close()
+
+
 @pytest.mark.parametrize(("theme", "width"), [("light", 1280), ("dark", 320)])
 def test_an_editor_lets_a_judge_that_asks_a_model_block_a_release(
     browser: Browser, judges_host, theme, width

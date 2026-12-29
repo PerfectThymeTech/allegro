@@ -229,6 +229,21 @@ class ToolUseJudge(_Judge):
         return False
 
 
+class SpeechJudgeSummary(ConfigurationModel):
+    """It listens to the agent in calls of simulated callers and only advises."""
+
+    type: Literal["speech_tone"]
+    name: Name
+    scale: Literal["one_to_five"]
+    applies_to: Literal["callers"] = Field(alias="appliesTo")
+    channels: Literal["voice"]
+    gate: Literal[False]
+
+
+class SpeechJudge(SpeechJudgeSummary):
+    rubric: Annotated[str, _long_text(8192)]
+
+
 Limit = Annotated[int, Field(ge=100, le=30_000, multiple_of=100)]
 
 
@@ -245,10 +260,13 @@ class TurnTakingJudge(_Judge):
     restart_fails: bool = Field(alias="restartFails")
 
 
+# Each group of judge types has its one name here.
 RuleJudge = HandoverJudge | ToolUseJudge | TurnTakingJudge
-Judge = Annotated[ModelJudge | RuleJudge, Field(discriminator="type")]
-JudgeSummary = ModelJudgeSummary | RuleJudge
-Content = Caller | Dataset | ModelJudge | RuleJudge
+# The judges that read a conversation. The speech judge gets none of its words.
+ReadingJudge = ModelJudge | RuleJudge
+Judge = Annotated[ReadingJudge | SpeechJudge, Field(discriminator="type")]
+JudgeSummary = ModelJudgeSummary | RuleJudge | SpeechJudgeSummary
+Content = Caller | Dataset | ReadingJudge | SpeechJudge
 _FORMATS: dict[Kind, TypeAdapter[Any]] = {
     "caller": TypeAdapter(Caller),
     "dataset": TypeAdapter(Dataset),

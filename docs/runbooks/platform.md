@@ -56,13 +56,16 @@ Every text model use (the working agents, greetings, goodbyes, condensing and th
 
 `app_environment.model.audio` adds a model that speaks and listens. It has the same fields as `text` and `live`.
 Without it there is no deployment and no setting. No environment has selected it yet.
-[Generated speech for datasets](../management-frontend.md#generate-speech-and-variants) uses it, and the judge for
-speech and tone (#373) will. For `int` it is:
+[Generated speech for datasets](../management-frontend.md#generate-speech-and-variants) and the
+[judge for speech and tone](../architecture.md#how-the-agent-sounds-in-a-call) use it. For `int` it is:
 
 ```json
-"audio": { "deployment": "gpt-audio-1.5", "model": "gpt-audio-1.5", "version": "2026-02-23", "sku": "GlobalStandard", "capacity": 1 }
+"audio": { "deployment": "gpt-audio-1.5", "model": "gpt-audio-1.5", "version": "2026-02-23", "sku": "GlobalStandard", "capacity": 10 }
 ```
 
+- **Capacity 10** allows about 10,000 tokens a minute. The judge sends a whole call in one request, and a call of
+  10 minutes needs about 6,000. Capacity 1 allows only about 1,000, so the model would refuse long calls. The
+  model is billed by use, not by this number.
 - **GlobalStandard** can process requests outside the EU. That is fine in `int`, because only made-up text and
   generated voices are sent. Choose again before real data is used.
 - **Retirement**: version `2026-02-23` retires on **2027-08-24**. Plan its successor before that date.
