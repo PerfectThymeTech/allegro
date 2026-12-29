@@ -416,6 +416,9 @@ class ConversationsState(ConversationPanel, rx.State):
     loading: bool = True
     # The runtime has no conversation records. Only an answer changes it, never a new read.
     off: bool = False
+    # The list has answered since the page opened, so `off` is known. Until then no other
+    # card shows an error that records being off could explain.
+    answered: bool = False
     failed: bool = False
     # "none" without any conversation, "no_match" when only the filters leave nothing.
     empty: str = ""
@@ -595,6 +598,10 @@ class ConversationsState(ConversationPanel, rx.State):
             self._show_choices()
             self._show_matches()
 
+    @rx.event
+    def enter(self) -> None:
+        self.answered = False
+
     @rx.event(background=True)
     async def load(self) -> AsyncIterator[Any]:
         async with self:
@@ -643,6 +650,7 @@ class ConversationsState(ConversationPanel, rx.State):
                         yield rx.call_script(leave("caller-content"))
                         async with self:
                             self.off, self.loading, self.more_loading = True, False, False
+                            self.answered = True
         except BaseException:
             async with self:
                 self._reading = False
@@ -679,6 +687,7 @@ class ConversationsState(ConversationPanel, rx.State):
             if wanted != self._wanted:
                 return None
             self.loading = self.off = False
+            self.answered = True
             if page is None:
                 self.failed = True
                 return None

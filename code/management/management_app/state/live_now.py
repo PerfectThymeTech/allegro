@@ -12,6 +12,7 @@ from reflex_base.registry import RegistrationContext
 
 from management_app.adapters.record_client import RecordsOff
 from management_app.observability import Telemetry
+from management_app.state.overview_kpis import OverviewKpiState, forget
 from management_app.state.overview_traffic import leave
 
 REFRESH_SECONDS = 5
@@ -159,3 +160,5 @@ class LiveNowState(rx.State):
             yield rx.call_script(leave("overview-records", "overview-range"))
         async with self:
             self.live = live
+            if live.off and not was_off:
+                await forget(await self.get_state(OverviewKpiState))

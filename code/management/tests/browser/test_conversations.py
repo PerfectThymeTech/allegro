@@ -151,6 +151,27 @@ def test_records_off_leave_one_calm_state(browser: Browser, host):
         context.close()
 
 
+def test_the_insights_wait_with_their_error_until_the_list_answers(browser: Browser, host):
+    context, page = signed_in(browser, host, target=PATH)
+    card = page.get_by_role("region", name="Insights", exact=True)
+    try:
+        expect(page.get_by_text("60 conversations", exact=True)).to_be_visible()
+        fixture_call(host, "/_test/fault", path="conversations-insights", fail=True)
+        fixture_call(host, "/_test/fault", path="conversations", off=True, delay=2)
+        page.add_init_script(f"addEventListener('DOMContentLoaded', {LISTEN})")
+        page.reload()
+        expect(card.get_by_role("status")).to_have_text("Looking for patterns…")
+        expect(page.get_by_role("group", name="Conversations aren't set up here")).to_be_visible()
+        assert "Insights unavailable" not in "".join(page.evaluate("window.said"))
+
+        fixture_call(host, "/_test/fault", path="conversations", fail=True)
+        page.reload()
+        expect(card.get_by_role("alert")).to_contain_text("Insights unavailable")
+        expect(page.get_by_role("alert")).to_have_count(2)
+    finally:
+        context.close()
+
+
 def test_the_keyboard_reaches_the_last_column_on_a_narrow_screen(browser: Browser, host):
     context, page = signed_in(browser, host, target=PATH)
     try:

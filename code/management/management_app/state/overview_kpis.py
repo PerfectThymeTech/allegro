@@ -63,6 +63,13 @@ def _reader() -> OverviewKpis:
     return reader
 
 
+async def forget(page: Any) -> None:
+    """Records are off: no figure from before shows again, also none that is still being read."""
+    page._clear()
+    page.off = True
+    (await page.get_state(OverviewTrafficState))._begin(clear=True)
+
+
 async def _read(page: Any, *, announce: bool) -> AsyncIterator[Any]:
     async with page:
         key, session = page.range, page.router.session

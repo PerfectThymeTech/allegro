@@ -484,7 +484,9 @@ def _insights() -> Any:
     """Findings above the list, with one announcement when they are there."""
     insights = cast(rx.Var[list[Insight]], ConversationInsightsState.insights)
     found = cast(Any, insights).length()
-    failed, loading = ConversationInsightsState.failed, ConversationInsightsState.loading
+    failed = cast(Any, ConversationInsightsState.failed)
+    answered = cast(Any, ConversationsState.answered)
+    loading = cast(Any, ConversationInsightsState.loading) | (failed & ~answered)
     return rx.el.section(
         card(
             rx.el.div(
@@ -502,7 +504,7 @@ def _insights() -> Any:
                 color=var("fg-muted"),
             ),
             rx.cond(
-                failed,
+                failed & answered,
                 error_state(
                     "Insights unavailable",
                     on_retry=[rx.set_focus(INSIGHTS), ConversationInsightsState.retry],
@@ -574,6 +576,7 @@ def conversations_content() -> rx.Component:
             ),
             on_mount=[
                 ConversationExportState.arrive,
+                ConversationsState.enter,
                 ConversationsState.load,
                 ConversationsState.load_options,
                 ConversationInsightsState.load,
