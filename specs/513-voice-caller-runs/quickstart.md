@@ -21,12 +21,15 @@ uv run --project code/tools --locked python code/tools/scripts/ci.py check
 | A text conversation that was put back starts before the first call | FR-005 |
 | With three text conversations ending at different times, the call gets its two places, and all three are free afterwards | FR-006, SC-004, SC-005 |
 | A try holds places: the call waits, then starts | FR-006, FR-007 |
-| **Cancel run** ends a speaking call within two seconds, also from another instance and while it connects | FR-008, SC-003 |
+| **Cancel run** ends a speaking call within two seconds, also while it connects, with a slow storage, and from another instance with a storage that answers | FR-008, SC-003 |
+| A cancel that can't be stored ends the call as an error, and the run goes on | FR-008, FR-009 |
+| A person who may not read the run can't end its call | FR-008 |
 | A lost connection, an unexpected error and a restart fail only this call. The next one is made | FR-009 |
 | 20 calls start, 21 don't, and the page says how many to switch off. No copy of the draft is made then | FR-004 |
 | Only voice callers: a run starts | FR-003 |
 | A call that misses a threshold fails the gate | FR-010, SC-002 |
 | A judge that reads the trace is "Not applicable" for a call and doesn't count | FR-010 |
+| The question before the start names exactly the voice callers whose calls get no verdict because of the trace | FR-002 |
 | A call on a draft uses the copy, its actions and another voice for the caller | FR-001 |
 | A run stored before has the same verdict and no mark | FR-012, SC-006 |
 | Known test text of a call is in no log, trace or audit record | FR-014, SC-007 |

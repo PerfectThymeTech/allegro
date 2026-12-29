@@ -1,6 +1,6 @@
 # Research: Console v2 · Quality: calls of voice callers in a run
 
-Checked in the code on 2026-12-28.
+Checked in the code on 2026-12-28, and again on 2026-12-29 for the answers of @marvinbuss.
 
 | Decision | Reason | Not chosen |
 | --- | --- | --- |
@@ -9,10 +9,13 @@ Checked in the code on 2026-12-28.
 | Calls are items behind all text items of the run | The queue takes the first waiting item, so the order follows from the position | A second queue for calls |
 | One worker makes all calls and keeps its place while it waits | Three workers with one place each would block each other, and a place that was given back could go to a text conversation | Taking two places at once and giving up otherwise: a call could wait for ever |
 | A call waits until every text conversation has begun, not only been taken | A conversation is put back when the runtime is full. It would then start after the call | Looking only at waiting items |
-| Cancel is read from the stored run every half second, for at most half a second | It works from every instance, and with 0.8 seconds for closing a call ends within two seconds | Only a signal inside one instance |
+| A cancel ends the call directly inside the app, before the storage is read. The stored run, read every half second, stays the way for another instance (Q7) | The app runs with one worker process and at most one instance outside a deployment, so the direct way is the normal one and doesn't wait for the storage | Only the stored run: a slow read hides a cancel. Only the direct way: it misses another instance and another live version |
+| The direct way comes before the first read of the run | `QualityRuns.cancel` reads the run first, and `EvaluationRuns.cancel` then waits for other changes and writes. A signal after that would be as late as the storage | A signal once the cancel is stored |
 | Both permits of a call on a draft name the copy | The runtime gives the caller the first voice that the named version doesn't use | Naming it only for Allegro's side: the caller could get the draft's own voice |
 | `channel` on the item, only for calls | The same field as for a try. Runs stored before keep their exact form | Reading the caller's version for each row |
-| "Not applicable" for judges that read the trace | See the first finding | An error for each call, or storing the trace of calls in the runtime |
+| "Not applicable" for judges that read the trace (Q3) | See the first finding | An error for each call, or storing the trace of calls in the runtime |
+| The question before the start names voice callers without a verdict because of the trace | Otherwise an editor learns only after the run that a call decided nothing | A new part on the page, or a refused start |
+| The minutes of calls come from the callers' limits | They are certain, as "at most" has to be. The first real call took about 100 seconds, but one call says little about the next | A guess from earlier calls |
 
 ## Findings
 
@@ -32,5 +35,10 @@ Checked in the code on 2026-12-28.
 - `ABANDONED_TIME` is 12 minutes and a call lasts at most 10, so a running call isn't taken for abandoned.
 - The runtime allows one spoken simulated call in the whole app. So a try and a call of a run exclude
   each other, also between two instances.
+- The first real call of a voice caller in `int`, on 28 December, took about 100 seconds, with a greeting after 6
+  seconds, one interruption and "Gave up" at the end (reported by @marvinbuss). The start time of a try
+  is 60 seconds, so it fits for calls in a run too.
+- The stored summary of a judge holds what it reads and whether it can block a release. So the page can
+  tell before the start which calls get no verdict.
 - #492 has only its specification so far. Its requirement that times, turns and endings don't
   depend on the noise fits this plan.

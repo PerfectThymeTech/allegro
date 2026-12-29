@@ -2,7 +2,7 @@
 feature: 513-voice-caller-runs
 gate: analyze
 round: 1
-status: open
+status: answered
 presentation_id: P513-2
 ---
 

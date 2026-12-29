@@ -1,7 +1,7 @@
 ---
 feature: 513-voice-caller-runs
 issue: 513
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 1
 plan: done
@@ -15,7 +15,7 @@ implement: pending
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
-updated: 2026-12-28
+updated: 2026-12-29
 ---
 
 # Gate ledger: 513-voice-caller-runs
@@ -59,3 +59,11 @@ as a person's answer or approval.
 - 2026-12-28 — tasks updated: T001 and T002 have the tests of Q6 to Q10; still three tasks
 - 2026-12-28 — analyze pass 2 at commit:70aa61bb6bc15a56f785260a5c659730344dcb10: F3, F5, F7 and F8 are resolved. F4 reappeared after remediation and is now HIGH: repeating a slow read can hide a cancel, so Q7 is reopened for a person and the agent decision Q7 no longer stands. The independent review agent also read the design for security and privacy (access to drafts, both permits, draft tools, stored transcripts, judges' input, logs and audit, cost) and has no finding there. F1, F2 and F6 are unchanged
 - 2026-12-28 — analyze pass 2: 4 finding(s) posted as questions (P513-2: Q4, Q3, Q7, Q5)
+- 2026-12-29 — scope compared with issue #513, the approved answers and the full diff on resume: the issue is unchanged and only feature documents exist. The answers add a notice before the start, so the later gates reopen
+- 2026-12-29 — analyze round 1 (P513-2): 4 answered, 0 deferred: Q4 A, Q3 A with a notice before the run, Q7 A, Q5 A (@marvinbuss, https://github.com/PerfectThymeTech/allegro/pull/517#issuecomment-8168529728)
+- 2026-12-29 — spec, plan and tasks change with the answers of P513-2: clarify and all later gates reopened
+- 2026-12-29 — agent decision Q11: the notice before the start names each voice caller for whose call no blocking judge can give a verdict and at least one judge needs the trace — it matches the verdict that the run will show, also when the other judges only advise
+- 2026-12-29 — agent decision Q12: if the cancel ended the call but can't be stored, the page says that cancelling failed, the call counts as an error, and the run goes on — nothing is reported as cancelled that isn't stored, and the editor can cancel again
+- 2026-12-29 — clarify passed after 1 round(s); fresh scan found no remaining questions
+- 2026-12-29 — plan created or updated
+- 2026-12-29 — tasks updated for the answers Q3, Q4, Q5 and Q7; still 3 tasks
