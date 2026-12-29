@@ -1367,6 +1367,11 @@ def create_router(
                     finished.result()
                 if reader not in completed:
                     raise AdmissionError("terminal")
+            recording_failure = None
+            if decision is not None and decision.reservation is not None:
+                # The recording is complete, however the connection closes.
+                with suppress(Exception):
+                    decision.reservation.release(recording_failure)
             end_record(cast(EndReason, ended_code))
             stopped.set()
             background = (tasks | greeters) - {writer, reader}
@@ -1376,17 +1381,22 @@ def create_router(
             if background:
                 await asyncio.wait(background)
             released = await session.close()
-            await wire.emit(
-                {
-                    "type": "ended",
-                    "code": ended_code,
-                    "cleanupStatus": "complete" if released else "pending",
-                }
-            )
-            async with asyncio.timeout(1):
-                await wire._outbound.join()
-            await socket.close(code=1000, reason=ended_code)
-            recording_failure = None
+            try:
+                if socket.application_state == WebSocketState.CONNECTED:
+                    await wire.emit(
+                        {
+                            "type": "ended",
+                            "code": ended_code,
+                            "cleanupStatus": "complete" if released else "pending",
+                        }
+                    )
+                    async with asyncio.timeout(1):
+                        await wire._outbound.join()
+                    await socket.close(code=1000, reason=ended_code)
+            except Exception:
+                # A caller that closes right after its stop doesn't wait for the answer.
+                if socket.application_state == WebSocketState.CONNECTED:
+                    raise
         except WebSocketDisconnect:
             recording_failure = "disconnect"
             terminate_local()

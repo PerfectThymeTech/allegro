@@ -898,7 +898,15 @@ def test_a_simulated_caller_speaks_with_allegro_through_both_apps(monkeypatch, r
             "headers": [(name.lower().encode(), value.encode()) for name, value in headers.items()],
             "subprotocols": subprotocols,
         }
-        session = asyncio.create_task(apps(scope, sent.get, received.put))
+        closed = False
+
+        async def answer(message):
+            # The real server refuses every send as soon as the console has closed.
+            if closed:
+                raise OSError
+            await received.put(message)
+
+        session = asyncio.create_task(apps(scope, sent.get, answer))
         paths.append(target.path)
         sessions.append(session)
         await sent.put({"type": "websocket.connect"})
@@ -915,6 +923,8 @@ def test_a_simulated_caller_speaks_with_allegro_through_both_apps(monkeypatch, r
             return message.get("text") or message["bytes"]
 
         async def close():
+            nonlocal closed
+            closed = True
             await sent.put({"type": "websocket.disconnect", "code": 1000})
             await asyncio.wait([session])
 
@@ -938,10 +948,12 @@ def test_a_simulated_caller_speaks_with_allegro_through_both_apps(monkeypatch, r
         found = client.portal.call(scenario)
         if record:
             deadline = time.monotonic() + 3
-            while not any(e["event"] == "recording.finished" for e in telemetry.events):
+            ends = {"recording.finished", "recording.failed"}
+            while not any(e["event"] in ends for e in telemetry.events):
                 assert time.monotonic() < deadline
                 time.sleep(0.01)
-            assert [e["event"] for e in telemetry.events].count("recording.started") == 1
+            recording = [e["event"] for e in telemetry.events if "recording." in e["event"]]
+            assert recording == ["recording.started", "recording.finished"]
             assert found.recording is not None and found.recording.startswith("r_")
             # Both voices send the same sound here.
             for track in ("caller", "assistant"):
@@ -962,6 +974,7 @@ def test_a_simulated_caller_speaks_with_allegro_through_both_apps(monkeypatch, r
         assert found.recording is None and blob.metadata is None
         container.get_blob_client.assert_not_called()
         assert not world.calls.records
+    assert not any(e["event"] == "test.session.failure" for e in telemetry.events)
     assert found.result == "goal_reached"
     assert [(said.turn, said.agent_name, said.text) for said in found.messages] == [
         (0, "Welcome", GREETING),

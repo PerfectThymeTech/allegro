@@ -187,6 +187,57 @@ def test_a_simulated_call_is_the_same_without_a_recording_and_with_a_failed_one(
         endpoint.client.portal.call(pool.close)
 
 
+@pytest.mark.parametrize("endpoint", [(True, "int", "test")], indirect=True)
+@pytest.mark.parametrize("sending", [False, True])
+def test_a_recording_is_complete_when_the_console_closes_right_after_its_stop(endpoint, sending):
+    store = AsyncMock()
+    pool = capture_pool(store, endpoint.runtime._telemetry, lambda: 0)
+    endpoint.recorder.reserve.side_effect = pool.reserve
+    app, closed = endpoint.client.app, threading.Event()
+
+    async def console(scope, receive, send):
+        async def received():
+            message = await receive()
+            if '"stop"' in (message.get("text") or ""):
+                closed.set()
+            return message
+
+        async def sent(message):
+            # Like the real server, once the other side has closed.
+            if closed.is_set():
+                raise OSError
+            await send(message)
+
+        await app(scope, received, sent)
+
+    try:
+        endpoint.client._transport.app = console
+        with endpoint.connect() as socket:
+            socket.send_json(endpoint.message(1, permit=PERMITS["quality_run"]))
+            ready = socket.receive_json()
+            wait_for(lambda: general_commentary(endpoint.provider_sockets[0]))
+            for _ in range(5 if sending else 1):
+                provider_event(
+                    endpoint,
+                    {"type": "session.output_audio.delta", "delta": base64.b64encode(PCM).decode()},
+                )
+            while not sending and socket.receive().get("bytes") is None:
+                pass
+            socket.send_json({"type": "stop", "sequence": 1, "sessionId": ready["sessionId"]})
+            wait_for(lambda: not authority_slots(endpoint))
+        wait_for(lambda: len(recording_events(endpoint)) == 2)
+        assert [event["event"] for event in recording_events(endpoint)] == [
+            "recording.started",
+            "recording.finished",
+        ]
+        assert index(store.create.return_value.append.await_args.args[0])["state"] == "complete"
+        events = endpoint.runtime._telemetry.events
+        assert not any(event["event"] == "test.session.failure" for event in events)
+        assert not any(event.get("failure") for event in events)
+    finally:
+        endpoint.client.portal.call(pool.close)
+
+
 @pytest.fixture
 def anyio_backend():
     return "asyncio"

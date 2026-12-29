@@ -251,7 +251,9 @@ def test_only_an_enabled_test_path_reserves_after_admission(endpoint):
                 )
             stop_recording_case(endpoint, socket, ready)
         if endpoint.recorder.reserve.called:
-            endpoint.recorder.reserve.return_value.release.assert_called_once()
+            # Only the first call counts.
+            released = endpoint.recorder.reserve.return_value.release.call_args_list
+            assert released[0].args == (None,)
 
 
 @pytest.mark.parametrize("endpoint", [(True, "int", "test")], indirect=True)
