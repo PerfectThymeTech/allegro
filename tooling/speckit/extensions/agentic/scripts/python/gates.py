@@ -346,38 +346,59 @@ def _has_approval(text: str) -> bool:
             and re.fullmatch(r"@?[a-zA-Z0-9-]+", approvers[0]) is not None)
 
 
-def _anchored_statement(text: str, anchor: str, spec: bool) -> bool:
-    """Resolve a line range, numbered requirement or Markdown heading, not a whole spec."""
+def _without_code(lines: list[str]) -> list[str]:
+    """The same lines with fenced code emptied: a `# comment` in it is no heading."""
+    fence, kept = "", []
+    for line in lines:
+        mark = re.match(r" {0,3}(`{3,}|~{3,})(.*)$", line)
+        if fence:
+            kept.append("")
+            if mark and mark[1].startswith(fence) and not mark[2].strip():
+                fence = ""
+        elif mark and not (mark[1][0] == "`" and "`" in mark[2]):
+            kept.append("")
+            fence = mark[1]
+        else:
+            kept.append(line)
+    return kept
+
+
+def _anchored_statement(text: str, anchor: str, spec: bool) -> str:
+    """The text of a line range, numbered requirement or Markdown chapter with its sub-chapters. '' unless the anchor
+    names exactly one that says something before its first sub-chapter. A whole spec is no statement."""
     lines = text.splitlines()
+    plain = _without_code(lines)
+    heading = re.compile(r"^#{1,6} ")
+    marker = re.compile(r"^(?:#{1,6} |[-*] )\*{0,2}(FR-\d+)\b\*{0,2}:?\s*(.*)$")
     line_range = re.fullmatch(r"L([1-9]\d{0,8})(?:-L([1-9]\d{0,8}))?", anchor)
     if line_range:
-        start, end = int(line_range[1]), int(line_range[2] or line_range[1])
-        if not start <= end <= len(lines):
-            return False
-        lines = lines[start - 1:end]
-    elif not spec:
-        headings = [i for i, line in enumerate(lines) if re.match(r"^#{1,6} ", line)]
-        matches = [i for i in headings if re.sub(r"[^\w -]", "", lines[i].lower()).strip().replace(" ", "-")
-                   == anchor.lower()]
-        if len(matches) != 1:
-            return False
-        end = next((i for i in headings if i > matches[0]), len(lines))
-        lines = lines[matches[0] + 1:end]
-    if not spec:
-        return _filled("\n".join(lines))
-
-    marker = re.compile(r"^(?:#{1,6} |[-*] )\*{0,2}(FR-\d+)\b\*{0,2}:?\s*(.*)$")
-    matches = [(index, marker.match(line)) for index, line in enumerate(lines)
-               if marker.match(line) and (line_range or marker.match(line)[1].lower() == anchor.lower())]
-    if len(matches) != 1:
-        return False
-    index, match = matches[0]
-    if line_range:
-        end = len(lines)
+        start, end = int(line_range[1]) - 1, int(line_range[2] or line_range[1])
+        if not start < end <= len(lines):
+            return ""
+        matches = [i for i in range(start, end) if marker.match(plain[i])] if spec else [start]
+    elif spec:
+        matches = [i for i, line in enumerate(plain) if (found := marker.match(line)) and found[1].lower() == anchor.lower()]
     else:
-        end = next((position for position in range(index + 1, len(lines))
-                    if re.match(r"^#{1,6} ", lines[position]) or marker.match(lines[position])), len(lines))
-    return _filled("\n".join([match[2], *lines[index + 1:end]]))
+        matches = [i for i, line in enumerate(plain) if heading.match(line)
+                   and re.sub(r"[^\w -]", "", line.lower()).strip().replace(" ", "-") == anchor.lower()]
+    if len(matches) != 1:
+        return ""
+    first = matches[0]
+    if line_range:
+        stop = end
+    else:
+        # A heading of the same or a higher level ends it, or any heading if it's a list item.
+        level = re.match(r"#*", plain[first]).end() or 6
+        start, end = first, next((i for i in range(first + 1, len(lines)) if re.match(rf"^#{{1,{level}}} ", plain[i])
+                                  or spec and marker.match(plain[i])), len(lines))
+        stop = next((i for i in range(first + 1, end) if heading.match(plain[i])), end)
+    said = [marker.match(plain[first])[2], *lines[first + 1:stop]] if spec else lines[start:stop]
+    if not _filled("\n".join(said)):
+        return ""
+    # A chapter added behind the last one separates it with a blank line.
+    while end > start and not lines[end - 1].strip():
+        end -= 1
+    return "\n".join(lines[start:end])
 
 
 def _source_verified(feature_dir: Path, source: object, at: str = "") -> bool:
@@ -410,8 +431,9 @@ def _source_verified(feature_dir: Path, source: object, at: str = "") -> bool:
         if root is None or not feature_dir.resolve().is_relative_to(root):
             return False
         _local_git(root, "merge-base", "--is-ancestor", revision, at or _history())
-        text = (_historical_document if at else _pinned_document)(root, revision, name)
-        if text != current(name) or not _anchored_statement(text, anchor, is_spec):
+        # Only the cited part counts: other pull requests change the rest of the document (#427).
+        cited = _anchored_statement((_historical_document if at else _pinned_document)(root, revision, name), anchor, is_spec)
+        if not cited or cited != _anchored_statement(current(name), anchor, is_spec):
             return False
         if is_spec:
             return (_has_approval(_historical_document(root, revision, ledger))
@@ -923,9 +945,16 @@ def _observation_revision(feature: Path, observation: dict, entry: str) -> str:
         return revision
     if not re.fullmatch("snapshot:[0-9a-f]{64}", revision):
         raise ValueError("Invalid checked revision")
-    # Before the task push this is the index. Afterwards verify the tree of the recording commit.
-    commit = _local_git(root, "log", "-1", "--format=%H", "-S" + entry, _history(),
-                        "--", f"specs/{feature.name}/{LEDGER}").strip()
+    # Before the task push this is the index. Afterwards verify the tree of the newest commit that recorded the
+    # entry. Read what each commit changed in the ledger, because `git log -S` misses some entries (#419).
+    commit = ""
+    for change in _local_git(root, "log", "--format=%x00%H", "-p", "--text", "--no-color", "--no-ext-diff", "--no-textconv",
+                             _history(), "--", f"specs/{feature.name}/{LEDGER}").split("\0")[1:]:
+        candidate, *lines = change.split("\n")
+        signs = [line[0] for line in lines if entry in line]
+        if signs.count("+") > signs.count("-"):
+            commit = candidate
+            break
     if revision != _snapshot(feature, commit):
         raise ValueError("Stale checked revision")
     return commit

@@ -349,7 +349,8 @@ in the reviewer instructions:
   fixed, the changes in `since.patch`, and what these changes break elsewhere.
   Everything else is only context.
 - A finding names the earlier finding whose described problem isn't fully fixed,
-  or the change that causes the problem. A maintainer's refusal with a reason
+  also at other places of the pull request's own change, or the change that
+  causes the problem. A maintainer's refusal with a reason
   still stands, but a reply that only calls a finding fixed proves nothing, such
   as `triage: fixed`, also after `triage: reject`: check the code. Any other
   problem that was already there at the last review is no finding, also when an

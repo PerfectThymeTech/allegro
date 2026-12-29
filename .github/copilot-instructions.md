@@ -90,6 +90,40 @@ non-negotiable.
 - Harness helper scripts use Bash and Python 3 (standard library only). Run
   them from the repository root.
 
+## This project's working rules
+
+This section belongs to the project: template upgrades keep it. Add the rules
+that you would otherwise repeat in every approval. The SDD agents follow them.
+They can't weaken a rule of the constitution or skip a gate.
+
+Also name your commands here: the quick check after each task, and the full suite
+that converge runs when CI isn't finished. The second one must run every test,
+because converge accepts no partial run.
+
+`<ci>` below is
+`uv run --project code/tools --locked python code/tools/scripts/ci.py`.
+
+- **Quick check after each task:** `<ci> check`. In a new environment, run
+  `<ci> prepare` once first.
+- **Tests that a task names:** run the test file alone, for example
+  `uv run --directory code/backend --no-sync python -m pytest -q <file>`, or
+  with `code/management` for a management test. Browser tests need Chromium:
+  run `<ci> frontend` once first. If another management test needs the
+  prepared frontend, run `<ci> test --only management-core` instead; it leaves
+  out the browser tests.
+- **Full suite:** the green `Project checks` of CI for the pushed commit. If CI
+  isn't finished, run `<ci> check`, `<ci> frontend`, `<ci> test` and
+  `<ci> e2e`. If you changed Terraform, images or `docs/`, wait for CI: these
+  commands don't cover them completely. `<ci> quick` never counts as the full
+  suite, because it runs only the unit and contract tests.
+- **One heavy command at a time.** The management tests depend on time and fail
+  when something else uses the machine.
+- **Browser tests** wait for what the page shows, never for a fixed time.
+- **Evidence in the gate ledger:** write plain sentences without `@`, backticks,
+  `=` or quotation marks, and without long identifiers or IP addresses. The
+  secret scan can reject such lines. Links to allegro's pull requests and
+  Actions runs are fine.
+
 <!-- sdd-agents:start -->
 <!-- Template upgrades replace this block, through sdd-agents:end, as a unit (docs/versioning.md). Keep your own instructions outside it. -->
 ## SDD agents' rules
@@ -252,6 +286,13 @@ a repair.
   session on GitHub Actions ends at its time limit (59 minutes, setup
   included), and work you haven't pushed is lost. Refresh the pull request
   status block with `/speckit-agentic-pr` after each phase.
+- Test what you changed. After each task, run the project's quick check (named in
+  *This project's working rules*, otherwise its linter) and the tests that the
+  task names. Leave the full suite to CI, unless CI has none. Only converge needs
+  its result: a finished green run for the pushed head counts, otherwise run the
+  suite there yourself.
+- Choose the simplest test that proves the behavior. Put cases with the same
+  setup into one table.
 - Respect the session budget: run `gates.py budget --feature-dir <dir>`
   before each task and before each clarify, analyze, or converge round. When
   it exits non-zero, pause cleanly: merge the default branch,
@@ -261,14 +302,15 @@ a repair.
   call and adds a ⏱️ stop notice to the tool's result under the reserve:
   pause the same way as soon as you see it. Otherwise go on with the next
   phase, and with converge when every task is done.
-- Keep the branch mergeable. When you resume a branch, and before you end a
-  session that pushed, merge the default branch: `git fetch origin main` and
-  `git merge --no-edit origin/main`. A cloud agent's clone is shallow, so
+- Keep the branch mergeable. When you resume a branch, before the first task,
+  and before the last push of a session, merge the default branch:
+  `git fetch origin main` and `git merge --no-edit origin/main`. Never merge a
+  commit from a `gh-readonly-queue/*` branch. A cloud agent's clone is shallow, so
   run `git fetch --unshallow origin` first when
   `git rev-parse --is-shallow-repository` prints `true`; never merge with
   `--allow-unrelated-histories`. Never rebase or force-push. Resolve
-  conflicts, then re-run the tests. GitHub runs no pull request checks while
-  a pull request conflicts with its base.
+  conflicts, then rerun the tests that they affect. GitHub runs no pull request
+  checks while a pull request conflicts with its base.
 - Never end a session with uncommitted changes or a stale pull request
   status block: commit and push the ledger too, and refresh the status block
   with `/speckit-agentic-pr`.
@@ -280,7 +322,9 @@ workflow, which follows `.github/agents/review-triager.agent.md`. It applies,
 rejects, or escalates each thread. When a person asks you to address review
 comments yourself, follow the same rubric and reply format, and also:
 
-1. Fix the code, or explain in a reply why a comment doesn't apply.
+1. Fix the code, or explain in a reply why a comment doesn't apply. First look
+   for the same mistake in the rest of the pull request's own change, fix all
+   places together and name them in the reply.
 2. If the fix changes behavior, update `spec.md`, `plan.md`, or `tasks.md`
    first. That reopens gates as described above.
 3. Run the affected tests. Don't run `/speckit-converge` again unless step 2
