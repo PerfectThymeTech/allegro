@@ -281,6 +281,9 @@ CONTROL_CSS = f"""
   gap: {var("v-8")} {var("sp-8")};
   overflow-wrap: anywhere;
 }}
+.allegro-switch-label > span {{
+  flex: none;
+}}
 .allegro-switch-label .allegro-switch {{
   flex: none;
   width: 34px;

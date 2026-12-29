@@ -14,7 +14,7 @@ on `main`. Until T003, every call is "Not applicable", so each push works by its
 
 ## Phase 2: The Judges page (US2)
 
-- [ ] T002 [US2] Offer "Turn-taking" in **New judge** and show its limits, switch and two sentences in `management_app/state/judges.py` and `pages/judges.py`, for editors and testers, with a note in place of **Try it**. (FR-001, FR-002, FR-003, FR-004, FR-016, FR-017)
+- [X] T002 [US2] Offer "Turn-taking" in **New judge** and show its limits, switch and two sentences in `management_app/state/judges.py` and `pages/judges.py`, for editors and testers, with a note in place of **Try it**. (FR-001, FR-002, FR-003, FR-004, FR-016, FR-017)
   - Tests first in `tests/unit/test_judges_state.py`: the first values, a changed limit as a new version, a refused limit that keeps the typed text, and the words a tester reads. In `tests/browser/test_judges.py`: the editor by keyboard at 320 px in both themes, and a tester without controls.
   - Check: these two files pass.
 

@@ -420,6 +420,70 @@ def test_an_editor_lets_a_judge_that_asks_a_model_block_a_release(
         context.close()
 
 
+@pytest.mark.parametrize("theme", ["light", "dark"])
+def test_an_editor_adds_a_check_for_turn_taking_and_a_tester_reads_it(
+    browser: Browser, judges_host, theme
+):
+    judges(judges_host, "some")
+    options = {
+        "color_scheme": theme,
+        "reduced_motion": "reduce",
+        "viewport": {"width": 320, "height": 800},
+    }
+    context, page = open_judges(browser, judges_host, **options)
+    heading = editor(page).get_by_role("heading", level=2)
+
+    def button(name: str) -> Locator:
+        return page.get_by_role("button", name=name, exact=True)
+
+    def check(shown: Page) -> None:
+        check_accessible(shown)
+        _check_visual_contrast(shown.locator("#caller-content"))
+        assert shown.evaluate("document.documentElement.scrollWidth <= innerWidth")
+
+    try:
+        expect(heading).to_have_text("Correct handover")
+        reach(page, button("New judge")).press("Enter")
+        reach(page, button("Turn-taking")).press("Enter")
+        reach(page, page.get_by_role("textbox", name="Name", exact=True)).fill("Good manners")
+        reach(page, button("Add judge")).press("Enter")
+        expect(heading).to_have_text("Good manners")
+        row = rows(page).filter(has_text="Good manners")
+        expect(row).to_contain_text("Audio check · timing, interruptions")
+        expect(row).to_contain_text("Advisory")
+        answer = page.get_by_role("textbox", name="Time until the answer starts", exact=True)
+        expect(answer).to_have_value("2.0")
+        expect(answer).to_have_accessible_description("Seconds, from 0.1 to 30.0")
+        restart = page.get_by_role("switch", name="Starting the whole sentence again fails")
+        expect(restart).to_be_checked()
+        expect(restart).to_have_accessible_description(re.compile("first four words"))
+        expect(editor(page)).to_contain_text("not while the caller interrupts")
+        expect(page.get_by_role("group", name="Channels")).to_have_count(0)
+        expect(try_it(page)).to_have_count(0)
+        expect(page.get_by_text("checks the voice calls of a run")).to_be_visible()
+
+        reach(page, answer).fill("5.4")
+        reach(page, restart).press("Space")
+        reach(page, button("Save")).press("Enter")
+        expect(editor(page)).to_contain_text("Version 2")
+        page.reload()
+        expect(answer).to_have_value("5.4")
+        expect(restart).not_to_be_checked()
+        check(page)
+
+        link = page.url.split("judge=")[1]
+        reader, shown = open_judges(browser, judges_host, roles="tester", link=link, **options)
+        try:
+            expect(editor(shown)).to_contain_text("the answer starts within 5.4 seconds")
+            for role in ("textbox", "switch", "button"):
+                expect(editor(shown).get_by_role(role)).to_have_count(0)
+            check(shown)
+        finally:
+            reader.close()
+    finally:
+        context.close()
+
+
 class Editing(NamedTuple):
     """One editor page: how to open it, its field, a link away and how it saves."""
 

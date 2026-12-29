@@ -26,6 +26,7 @@ from tests.evaluation_double import (
     JUDGE_ID,
     PRIVATE,
     TOOL_USE_JUDGE,
+    TURN_TAKING_JUDGE,
     AuditDouble,
     ControlDouble,
 )
@@ -33,6 +34,7 @@ from tests.integration.test_live_composition import reflex_environment  # noqa: 
 from tests.unit.test_overview_state import EDITOR, TESTER, composed, connect
 
 HANDOVER_ID, TOOL_USE_ID = f"judge-{2:032x}", f"judge-{3:032x}"
+TURNS_ID = f"judge-{4:032x}"
 SOMEONE = Actor("made-up-key", "Made-up Editor", editor=True, tester=False)
 
 
@@ -614,6 +616,61 @@ def test_an_editor_decides_whether_failed_calls_count(library):
     library.follow(page, page.save())
     assert library.control.documents[f"{TOOL_USE_ID}-v3"]["content"] == TOOL_USE_JUDGE
     assert "no call failed" in page.texts["rule"]
+
+
+def test_an_editor_changes_the_limits_of_turn_taking(library):
+    page = library.page(EDITOR)
+    add(library, page, "turn_taking", "Turn-taking")
+    assert library.judges()[-1] == TURN_TAKING_JUDGE | {"unsureToPeople": True}
+    assert page.seconds == {"answerMs": "2.0", "stopMs": "0.5", "overlapMs": "0.3"}
+    for text, stored in (("9.3", 9300), ("5,4", 5400), (" 3 ", 3000)):
+        page.set_limit("answerMs", text, 1, page.reset_id)
+        assert page.draft["answerMs"] == stored
+    page.set_limit("answerMs", "1.0", 1, page.reset_id - 1)
+    page.set_limit("gateThreshold", "1.0", 1, page.reset_id)
+    page.fail_restart(False)
+    library.follow(page, page.save())
+    assert (
+        page.version == 2
+        and page.saved == library.control.documents[f"{page.selected}-v2"]["content"]
+    )
+    assert page.saved == TURN_TAKING_JUDGE | {
+        "unsureToPeople": True,
+        "answerMs": 3000,
+        "restartFails": False,
+    }
+
+
+@pytest.mark.parametrize(
+    ("name", "text", "reason"),
+    [
+        ("answerMs", "30.1", "Time until the answer starts is out of range."),
+        ("stopMs", "0", "Time until the agent stops after an interruption is out of range."),
+        ("overlapMs", "0.25", "Talking at the same time is not valid."),
+        ("answerMs", "200x", "Time until the answer starts is not valid."),
+        ("answerMs", "+200", "Time until the answer starts is not valid."),
+        ("answerMs", "", "Time until the answer starts is not valid."),
+    ],
+)
+def test_a_refused_limit_is_named_and_keeps_its_text(library, name, text, reason):
+    library.store(TURNS_ID, TURN_TAKING_JUDGE)
+    page = library.page(EDITOR, link=TURNS_ID)
+    page.set_limit(name, text, 1, page.reset_id)
+    run(page.save())
+    assert library.version(TURNS_ID) == 1 and page.dirty
+    assert page.refusal == f"Not saved. {reason}"
+
+
+@pytest.mark.parametrize(("fails", "word"), [(True, "fails"), (False, "passes")])
+def test_a_tester_reads_the_limits_of_turn_taking_in_words(library, fails, word):
+    library.store(TURNS_ID, TURN_TAKING_JUDGE | {"restartFails": fails})
+    texts = library.page(TESTER, link=TURNS_ID).texts
+    assert texts["type"] == "Audio check · timing, interruptions"
+    assert texts["rule"] == (
+        "Passes when the answer starts within 2.0 seconds, the agent stops within 0.5 seconds "
+        "after an interruption and both talk at the same time for at most 0.3 seconds. "
+        f"{judges.OVERLAP_RULE} Starting the whole sentence again {word}. {judges.RESTART_RULE}"
+    )
 
 
 class TryCard:
