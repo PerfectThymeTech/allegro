@@ -20,7 +20,6 @@ from fastapi import HTTPException
 from fastapi.testclient import TestClient
 from starlette.websockets import WebSocketDisconnect
 
-from caller_runtime.domain.conversation import owner_key
 from tests.contract.test_permit_vector import PERMITS
 from tests.integration.test_conversation import reviewed_runtime_options as reviewed_runtime_options
 from tests.unit.test_admission import admission_case as admission_case
@@ -215,6 +214,8 @@ def stop_recording_case(endpoint, socket, ready):
     indirect=True,
 )
 def test_only_an_enabled_test_path_reserves_after_admission(endpoint):
+    from caller_runtime.domain.conversation import owner_key
+
     policy = endpoint.runtime.recording
     for number, source in enumerate(("legacy", "test_lab", "simulated_caller", "quality_run"), 1):
         endpoint.recorder.reset_mock()
