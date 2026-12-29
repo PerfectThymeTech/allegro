@@ -113,7 +113,7 @@ def difference(text: str, spoken: str) -> Difference | None:
     """
     # The limit only bounds the comparison: longer speech differs in any case.
     wanted, said = _words(text), _words(spoken[: 2 * MAX_TEXT])
-    if "".join(wanted) == "".join(said):
+    if wanted == said:
         return None
     changes = [
         (wanted[a:b], said[c:d])

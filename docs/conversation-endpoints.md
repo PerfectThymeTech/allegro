@@ -1164,7 +1164,8 @@ only in a runtime with `CALLER_AUDIO_DEPLOYMENT`; otherwise it's 404, like any u
 - **Data, not orders.** The model gets fixed instructions, and text, speed and accent as one JSON document that they
   call data. It's asked once, without tools and without storing the request there.
 - **The same words.** The model also returns the words it spoke. They have to be those of the text; only case,
-  punctuation and spaces may differ. A number in digits may also come back in words, such as "twelve" for "12".
+  punctuation and the spacing between words may differ. A number in digits may also come back in words, such as
+  "twelve" for "12".
   Only number words in English and German pass there, with the words around them such as "point", "Uhr" or "euros",
   up to two words for each digit. Nobody checks that it's the same number. Otherwise the answer is
   `unusable_answer` with the kind of `difference`, for example

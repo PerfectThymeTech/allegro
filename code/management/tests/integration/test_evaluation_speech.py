@@ -142,6 +142,27 @@ def test_all_cases_come_in_one_version(saved_meanwhile):
     play(scenario)
 
 
+@pytest.mark.parametrize("channels", [("voice",), ("voice", "text", "both")])
+def test_only_text_cases_are_eligible_even_when_a_voice_case_has_no_clip(channels):
+    async def scenario():
+        speaking = Speaking()
+        await speaking.add(channels=channels)
+        total = len(channels) - 1
+        if not total:
+            with pytest.raises(EvaluationRefused, match="invalid") as invalid:
+                await speaking.speech.start(EDITOR, (DATASET_ID, 1), CHOICE, total=1)
+            assert invalid.value.problems == (("cases", "no_cases"),)
+            assert not speaking.asked
+            return
+        await speaking.speech.start(EDITOR, (DATASET_ID, 1), CHOICE, total=total)
+        async with speaking.working():
+            assert await speaking.over() == ("finished", None)
+        assert [request["voice"] for request in speaking.asked] == ["coral", "ash"]
+        assert len(speaking.versions()[-1]) == len(channels) + total
+
+    play(scenario)
+
+
 def test_variants_keep_their_original_and_carry_the_mark():
     async def scenario():
         speaking = Speaking()
@@ -297,7 +318,74 @@ def test_a_cancel_during_the_save_waits_and_changes_nothing():
     play(scenario)
 
 
-@pytest.mark.parametrize("began", [True, False], ids=["began_it", "did_not_begin_it"])
+def test_only_the_worker_that_claims_a_waiting_job_calls_the_model(monkeypatch):
+    async def scenario():
+        speaking = Speaking()
+        await speaking.begin(1)
+        other = speaking.instance()
+        read = speaking.store.job
+        both_read = asyncio.Event()
+        reads = 0
+
+        async def read_waiting(number):
+            nonlocal reads
+            found = await read(number)
+            reads += 1
+            if reads == 2:
+                both_read.set()
+            await both_read.wait()
+            return found
+
+        monkeypatch.setattr(speaking.store, "job", read_waiting)
+        workers = (speaking.speech, other)
+        outcomes = await asyncio.gather(*(worker.work() for worker in workers))
+
+        assert outcomes.count(True) == 1
+        assert len(speaking.asked) == len(speaking.job["clips"]) == 1
+        assert not await workers[outcomes.index(False)].work()
+        assert len(speaking.versions()) == 1
+        assert await workers[outcomes.index(True)].work()
+        assert speaking.job["state"] == "finished"
+        assert len(speaking.versions()) == 2
+
+    play(scenario)
+
+
+def test_a_job_goes_on_if_the_answer_to_its_claim_is_lost(monkeypatch):
+    async def scenario():
+        speaking = Speaking()
+        await speaking.begin(1)
+        change = speaking.store.change_job
+
+        async def lost(*arguments):
+            await change(*arguments)
+            monkeypatch.setattr(speaking.store, "change_job", change)
+            raise EvaluationRefused("unavailable")
+
+        monkeypatch.setattr(speaking.store, "change_job", lost)
+        async with speaking.working():
+            await speaking.until(lambda: speaking.job["state"] == "finished", minutes=5)
+
+    play(scenario)
+
+
+def test_a_job_whose_instance_is_gone_ends_at_the_time_limit():
+    async def scenario():
+        speaking = Speaking()
+        await speaking.begin()
+        assert await speaking.speech.work()
+        other = speaking.instance()
+        assert not await other.work()
+        await asyncio.sleep(evaluation_speech.JOB_TIME.total_seconds())
+        assert await other.work()
+        assert (speaking.job["state"], speaking.job["reason"]) == ("failed", "time_limit")
+        assert len(speaking.asked) == 1
+        assert speaking.nothing_left()
+
+    play(scenario)
+
+
+@pytest.mark.parametrize("queued", [True, False], ids=["queued_it", "did_not_queue_it"])
 @pytest.mark.parametrize(
     ("meanwhile", "audited"),
     [
@@ -306,14 +394,14 @@ def test_a_cancel_during_the_save_waits_and_changes_nothing():
         ("work", ["start", "finish finished"]),
     ],
 )
-def test_a_saved_version_wins_over_what_another_instance_does_meanwhile(meanwhile, audited, began):
+def test_a_saved_version_wins_over_what_another_instance_does_meanwhile(meanwhile, audited, queued):
     async def scenario():
         speaking = Speaking()
         await speaking.begin()
         first, second = speaking.speech, speaking.instance()
+        saver, other = (first, second) if queued else (second, first)
         for _ in range(3):
-            assert await first.work()
-        saver, other = (first, second) if began else (second, first)
+            assert await saver.work()
         save, saving = speaking.evaluation.save, asyncio.Event()
 
         async def slow(*arguments):

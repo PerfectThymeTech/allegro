@@ -25,6 +25,8 @@ ASKED = {"text": "Hello", "voice": "coral", "speed": "slow"}
         ("My order is late", "My order", "fewer_words"),
         ("My order is late", "", "fewer_words"),
         ("My order is late", "My parcel is late", "other_words"),
+        ("ab c", "a bc", "other_words"),
+        ("Pay Pal", "PayPal", "fewer_words"),
         ("Order 12 is late", "Order twelve is late", None),
         ("At 7:30 I paid €5.99", "At half past seven I paid five euros ninety nine", None),
         ("The B2B line, on the 21st", "The B two B line, on the twenty-first", None),

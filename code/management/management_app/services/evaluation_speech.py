@@ -28,6 +28,7 @@ from management_app.models.evaluation import (
     EvaluationDamaged,
     EvaluationRefused,
     dump,
+    is_text_channel,
 )
 from management_app.models.evaluation_runs import DatasetRef
 from management_app.models.evaluation_speech import (
@@ -85,11 +86,6 @@ class Offer:
     problem: str = ""
     # How many variants of each case can still be made with these choices.
     possible: int = 0
-
-
-def is_text(channel: str) -> bool:
-    """Whether a case is a text case, as for the runs. One for voice isn't, also without a clip."""
-    return channel != "voice"
 
 
 def _accent(choice: SpeechChoice) -> str:
@@ -158,9 +154,10 @@ def new_cases(dataset: Dataset, choice: SpeechChoice) -> list[NewCase]:
     if choice.kind == "variants":
         return _open_variants(dataset, choice)[0]
     accent, voices = _accent(choice), choice.voices
+    sources = (case for case in dataset.cases if is_text_channel(case.channel))
     return [
         NewCase(case, voice, ", ".join(filter(None, (voice, accent))))
-        for index, case in enumerate(case for case in dataset.cases if is_text(case.channel))
+        for index, case in enumerate(sources)
         for voice in [voices[index % len(voices)]]
     ]
 
@@ -239,7 +236,7 @@ class _Failed(Exception):
 
 
 class _Ended(Exception):
-    """The job ended while its case was spoken, usually by a cancel."""
+    """The job is no longer waiting to be claimed or active for this case."""
 
 
 class EvaluationSpeech:
@@ -256,6 +253,8 @@ class EvaluationSpeech:
         self._client, self._fetch_status, self._detector = client, fetch_status, detector
         # The case, by job and position, whose first try had other words.
         self._tried: tuple[int, int] | None = None
+        # The job that this instance moved to active, and when. No other instance works on it.
+        self._own: tuple[int, datetime] | None = None
         # Whether the storage can have a job to work on. Only then is it asked for one.
         self._due = True
         self._waits()
@@ -377,16 +376,28 @@ class EvaluationSpeech:
     async def _step(self, job: SpeechJob) -> bool:
         moment = self._runs.clock()
         if job.state == "waiting":
+
+            def claim(current: SpeechJob) -> SpeechJob:
+                if current.state != "waiting":
+                    raise _Ended
+                return current.changed(state="active", active_at=moment)
+
+            # Kept after an error, because the change can be stored all the same.
+            self._own = job.number, moment
+            try:
+                async with self._runs.changes:
+                    job = await self._runs.store.change_job(job.number, claim)
+            except _Ended:
+                self._own = None
+                return False
             self._waits()
-            async with self._runs.changes:
-                job = await self._runs.store.change_job(
-                    job.number,
-                    lambda job: (
-                        job.changed(state="active", active_at=moment)
-                        if job.state == "waiting"
-                        else job
-                    ),
-                )
+        elif (
+            job.active_at is not None
+            and (job.number, job.active_at) != self._own
+            and moment - job.active_at < JOB_TIME
+        ):
+            # Another instance works on it. After the time limit, that one is gone.
+            return False
         try:
             if job.active_at is not None and moment - job.active_at >= JOB_TIME:
                 raise _Failed("time_limit")

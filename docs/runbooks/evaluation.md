@@ -168,7 +168,8 @@ A job for [generated speech](../architecture.md#evaluation-module) that ends bef
 them at once. If that fails, it tries again, and the hourly clean-up finds what is left. After a cancel or an error
 at the very end, when all clips exist, they go with this clean-up within 24 hours, unless a version uses them. During
 a deployment the other console can still save such a job. It then ends as finished, although the audit also has a
-cancel or a failure.
+cancel or a failure. Only the console that moved a job to active works on it. If that console is gone, another one
+ends the job at the time limit.
 
 | Limit | Value |
 | --- | --- |

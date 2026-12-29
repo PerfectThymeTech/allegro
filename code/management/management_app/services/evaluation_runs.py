@@ -32,6 +32,7 @@ from management_app.models.evaluation import (
     EvaluationDamaged,
     EvaluationRefused,
     Problem,
+    is_text_channel,
     judge_fits,
 )
 from management_app.models.evaluation_runs import (
@@ -546,7 +547,9 @@ class EvaluationRuns:
                     raise EvaluationRefused("unavailable")
                 problems.append((path, cases))
                 continue
-            text = [(place, case) for place, case in enumerate(cases) if case.channel != "voice"]
+            text = [
+                (place, case) for place, case in enumerate(cases) if is_text_channel(case.channel)
+            ]
             audio += len(cases) - len(text)
             if text:
                 found.append((dataset, text))
