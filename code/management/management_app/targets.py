@@ -2,3 +2,5 @@
 
 # From the end of the caller's sentence to the first audio of the answer.
 VOICE_ANSWER_TARGET_SECONDS = 2.0
+# With fewer turns, a percentile is little more than the slowest single answer.
+MIN_VOICE_TURNS = 20

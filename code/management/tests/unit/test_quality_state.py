@@ -7,12 +7,12 @@ import pytest
 import reflex as rx
 from reflex.istate.data import RouterData
 
-from management_app.models.evaluation_runs import RunCaller
+from management_app.models.evaluation_runs import CallerItem, RunCaller, RunFigures
 from management_app.page_registry import V2
 from management_app.services.caller_runs import Estimate
 from management_app.services.evaluation_runs import PlannedCaller
 from management_app.services.quality_comparison import Comparison, LiveRun
-from management_app.services.quality_runs import Parts, QualityOverview
+from management_app.services.quality_runs import Parts, QualityOverview, Trend
 from management_app.services.run_reading import Latest
 from management_app.services.run_summary import ConversationSummary, RunSummary
 from management_app.services.run_target import Target
@@ -289,6 +289,82 @@ def test_the_numbers_of_the_live_version_wait_for_those_of_the_draft(opened, sco
     found = [banner.get(name) for name in ("rate", "live", "live_rate", "live_ended")]
     ended = opened.answers["draft"].comparison.live.latest.run.ended_at.isoformat()
     assert found == (["50%", "Live R13", "66%", ended] if scored else [None] * 4)
+
+
+def called(rate, time, turns=20, *, calls=True, stored=True, draft=True):
+    """A run with this pass rate, and with calls that have this response time in ms."""
+    latest = result(*["passed"] * rate, *["failed"] * (100 - rate), draft=draft)
+    figures = RunFigures(pass_rate=rate, response_ms=time, voice_turns=turns) if stored else None
+    call = {"simulated_caller": {"id": f"caller-{1:032x}", "version": 1}, "channel": "voice"}
+    items = [CallerItem(position=0, state="finished", **call)] if calls else latest.run.items
+    return replace(latest, run=latest.run.model_copy(update={"items": items}), figures=figures)
+
+
+@pytest.mark.parametrize(
+    ("own", "live", "values", "changes"),
+    [
+        (
+            called(90, 1840),
+            called(80, 1200),
+            ("1.8 s", "1.2 s"),
+            ("10 points higher, better than Live R13", "0.6 s higher, worse than Live R13"),
+        ),
+        (
+            called(79, 1149),
+            called(80, 1351),
+            ("1.1 s", "1.4 s"),
+            ("1 point lower, worse than Live R13", "0.3 s lower, better than Live R13"),
+        ),
+        (called(80, 1249), called(80, 1151), ("1.2 s", "1.2 s"), ("No change", "No change")),
+        (
+            called(80, None, 19),
+            called(80, 1200),
+            ("Too few voice turns", "1.2 s"),
+            ("No change", None),
+        ),
+        (
+            called(80, 1200),
+            called(80, None, 0, calls=False),
+            ("1.2 s", "No calls"),
+            ("No change", None),
+        ),
+        (
+            called(80, 1200),
+            called(80, None, stored=False),
+            ("1.2 s", "Not measured"),
+            ("No change", None),
+        ),
+        (called(80, 1200), None, ("1.2 s", None), (None, None)),
+    ],
+)
+def test_the_numbers_are_compared_with_the_live_version_in_words(
+    opened, own, live, values, changes
+):
+    comparison = Comparison("ready", LiveRun(live, [])) if live else Comparison("missing")
+    opened.answers["draft"] = seen(latest=own, comparison=comparison)
+    asyncio.run(opened.open())
+    banner = opened.state.banner
+    assert (banner["response"], banner.get("live_response")) == values
+    found = [banner.get(name, {}) for name in ("rate_change", "response_change")]
+    assert tuple(change.get("text") for change in found) == changes
+
+
+def test_a_run_without_calls_has_no_response_time(opened):
+    opened.answers["draft"] = seen(latest=called(80, None, 0, calls=False))
+    asyncio.run(opened.open())
+    assert opened.state.banner["response"] == ""
+
+
+def test_a_line_needs_two_runs(opened):
+    shown = seen(latest=called(80, 1240))
+    opened.answers["draft"] = replace(shown, trend=Trend([70, 90, 80], [1240]))
+    asyncio.run(opened.open())
+    banner = opened.state.banner
+    assert banner["rate_line"] == {
+        "line": "0,100 50,0 100,50",
+        "line_text": "Pass rate of the last runs: first 70%, last 80%, lowest 70%, highest 90%",
+    }
+    assert "response_line" not in banner
 
 
 def callers(count, *, unjudged=False):

@@ -7,7 +7,7 @@ import pytest
 from pydantic import ValidationError
 
 from management_app.models.evaluation import EvaluationRefused, dump, parse, summary
-from management_app.models.evaluation_runs import CallerItem, Message
+from management_app.models.evaluation_runs import CallerItem, Message, Run
 from tests.evaluation_double import (
     CALLER,
     DATASET,
@@ -159,3 +159,48 @@ def test_a_part_of_a_call_keeps_its_stretches_and_an_older_one_its_form():
     without = {key: value for key, value in part((0, 4, 0)).items() if key not in times}
     with pytest.raises(ValidationError):
         Message.model_validate(without | {"at": NOW})
+
+
+SCORED = {
+    "id": "run-1",
+    "number": 1,
+    "state": "finished",
+    "revisionId": "made-up-revision",
+    "revisionNumber": 4,
+    "datasets": [{"id": f"dataset-{1:032x}", "version": 1}],
+    "judges": [{"id": f"judge-{1:032x}", "version": 1}],
+    "startedAt": NOW,
+    "endedAt": NOW,
+    "judgedAt": NOW,
+    "startedBy": "made-up-editor-id",
+    "startedByName": "Made-up Editor",
+    "purpose": "quality",
+    "counts": {"waiting": 0, "running": 0, "finished": 1, "failed": 0, "cancelled": 0},
+    "items": [
+        {"position": 0, "datasetId": f"dataset-{1:032x}", "datasetVersion": 1, "case": 0}
+        | {"state": "finished"}
+    ],
+}
+FIGURES = {"passRate": 90, "responseMs": 1900, "voiceTurns": 20}
+
+
+def test_only_a_run_with_numbers_says_so_and_older_runs_keep_their_form():
+    older = Run.model_validate(SCORED)
+    assert "figures" not in older.model_dump(mode="json", by_alias=True)
+    run = Run.model_validate(SCORED | {"figures": FIGURES})
+    assert run.model_dump(mode="json", by_alias=True)["figures"] == FIGURES
+
+
+@pytest.mark.parametrize(
+    "fields",
+    [
+        {"figures": FIGURES | {"voiceTurns": 19}},
+        {"figures": FIGURES | {"responseMs": None}},
+        {"figures": FIGURES, "judgedAt": None},
+        {"figures": FIGURES, "purpose": None},
+        {"figures": FIGURES, "state": "cancelled"},
+    ],
+)
+def test_numbers_that_dont_fit_the_run_are_damage(fields):
+    with pytest.raises(ValueError, match="invalid_run_figures"):
+        Run.model_validate(SCORED | fields)

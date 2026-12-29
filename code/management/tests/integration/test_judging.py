@@ -22,7 +22,7 @@ from management_app.models.evaluation_runs import LISTED_RUNS, JudgeRef, Message
 from management_app.models.judging import Result
 from management_app.services.evaluation import EvaluationService
 from management_app.services.judging import Judging, JudgingTask
-from management_app.services.run_reading import conversation_of
+from management_app.services.run_reading import conversation_of, latest_of
 from tests.evaluation_double import (
     CALLER,
     DATASET,
@@ -815,6 +815,79 @@ def test_a_call_shows_its_slowest_answer_only_for_the_check_of_turn_taking(limit
         shown = await conversation_of(bench.service, run, 0)
         assert found.outcome == outcome
         assert [score.longest_wait for score in shown.scores] == [9000, None]
+
+    play(scenario)
+
+
+async def called(bench, *, purpose="quality", state="finished"):
+    """A run of two calls that has ended: one with 20 voice turns, and one that broke off."""
+    judge = await bench.add_judge(1, JUDGE | {"gate": True, "channels": "both"})
+    for digit in (5, 6):
+        await bench.add_caller(digit=digit, channel="voice", judges=[judge])
+    await bench.service.start(EDITOR, calls=True, purpose=purpose)
+    for item, turns in enumerate((20, 1)):
+        for position in range(2 * turns):
+            turn, answer = position // 2 + 1, position % 2
+            # The answers come after 0.1, 0.2 and more seconds, and after 9.1 in the broken call.
+            began = NOW + timedelta(seconds=20 * turn + answer * (1 + turn / 10 + 9 * item))
+            words = {"speaker": "agent" if answer else "caller", "text": f"{PRIVATE} words"}
+            times = {"at": began, "started_at": began, "stopped_at": began + timedelta(seconds=1)}
+            place = {"run": 1, "item": item, "position": position, "turn": turn}
+            await bench.store.add_message(Message(**place, **words, **times))
+
+    def end(run):
+        talked, broken = run.items
+        ids = {"caller": "evaluation-1", "conversation_id": "made-up-conversation"}
+        items = [
+            talked.model_copy(update=ids | {"state": "finished", "ending": "goal_reached"}),
+            broken.model_copy(update={"state": "failed", "reason": "conversation_broke"}),
+        ]
+        return run.changed(state=state, items=items, ended_at=NOW + timedelta(minutes=9))
+
+    await bench.store.change(1, end)
+
+
+def test_a_scored_quality_run_keeps_its_numbers_and_never_changes_them():
+    async def scenario():
+        bench = Bench()
+        await called(bench)
+        async with bench.scoring():
+            await bench.judged()
+        assert bench.run()["figures"] == {"passRate": 50, "responseMs": 1900, "voiceTurns": 20}
+        # Two instances of the app overlap during a deployment.
+        before = copy.deepcopy(bench.run())
+        del bench.records.documents["run-1", "run-1-item-0-message-39"]
+        assert not await JudgingTask(Judging(*bench.parts))._judge(1)
+        assert bench.run() == before
+
+    play(scenario)
+
+
+@pytest.mark.parametrize("wrong", [{"case": 99}, {"datasetVersion": 2}])
+def test_a_case_that_its_dataset_lacks_is_damage_and_not_an_error(wrong):
+    async def scenario():
+        bench = Bench()
+        await bench.talked(JUDGE)
+        bench.run()["items"][0].update(wrong)
+        run, _ = await bench.store.run(1)
+        assert (await latest_of(bench.service, run, None)).summary is None
+
+    play(scenario)
+
+
+@pytest.mark.parametrize(
+    ("run", "damaged"),
+    [({}, True), ({"purpose": None}, False), ({"state": "cancelled"}, False)],
+)
+def test_a_run_is_scored_without_numbers_if_they_are_damaged_or_not_wanted(run, damaged):
+    async def scenario():
+        bench = Bench()
+        await called(bench, **run)
+        if damaged:
+            bench.records.documents["run-1", "run-1-item-0-message-3"]["turn"] = PRIVATE
+        async with bench.scoring():
+            await bench.judged()
+        assert "figures" not in bench.run()
 
     play(scenario)
 
