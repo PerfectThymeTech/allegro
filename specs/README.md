@@ -27,5 +27,5 @@ upgrades never copy them ([versioning](../docs/versioning.md)).
 **In Allegro,** features `001` to `008` predate the harness and constitution
 Principle X (Specification Before Code): they were numbered in sequence, not
 by issue, and have no `gates.md`. They keep their numbers as the record of
-what was built. Allegro's issue and pull request numbers are already past 500,
+what was built. Allegro's issue and pull request numbers are already past 90,
 so new issue-numbered features don't collide with them.
