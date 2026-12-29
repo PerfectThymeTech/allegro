@@ -35,6 +35,8 @@ Rejected:
   written conversations.
 - At the edge of a part that is cut off, the words can be a few off, as for an
   interruption in #363.
-- Quality runs call with voice callers since #517. They get the same first
-  ending, but keep their own way to store parts, with a limit. A last part that a
-  run can't store in time gives "not stored", as before, not a missing part.
+- Quality runs call with voice callers since #517. They store their parts beside
+  the call too, with the way in which a run already waits to store its results.
+  The rules of #513 stay: **Cancel run** or a new live version before the call is
+  stored makes it "cancelled", because it stops the whole run. A part that the
+  storage refuses for good gives "not stored", not a missing part.

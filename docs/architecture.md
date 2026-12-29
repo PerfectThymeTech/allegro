@@ -446,6 +446,9 @@ flowchart TD
   the call ends it directly and starts no other one until the cancel is stored. If it can't be stored
   within ten seconds, the page says that the cancel failed, the ended call counts as an error and the
   run goes on. Another instance learns of a cancel from the stored run.
+- The first reason that ends a call is its result here too, and its last parts are stored after both
+  sides are closed. **Cancel run** or a new live version in that time still makes it cancelled, because
+  it stops the whole run.
 - A call that breaks counts as an error and isn't repeated. So does one whose instance stops.
 - The runtime doesn't store tool calls and handovers of a call. Judges that read them say **Not
   applicable** with this reason and don't count for the call, so they don't find wrong tool use in it.
