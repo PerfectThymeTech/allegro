@@ -143,8 +143,12 @@ def condensed(history: SharedHistory, chosen: Plan, account: str) -> SharedHisto
     if history.timeline:
         at_ms = min((entry.at_ms or 0.0) for entry in chosen.condensed)
     result.record_condensed(account, at_ms=at_ms)
-    for entry in (*chosen.kept, *chosen.rest):
-        result.record(entry)
+    # The history can have grown since the choice, so only the condensed entries are left out. They
+    # are told apart by identity, because the caller can say the same words twice.
+    replaced = {id(entry) for entry in chosen.condensed}
+    for entry in history.entries:
+        if id(entry) not in replaced:
+            result.record(entry)
     if result.rendered_bytes > HISTORY_LIMIT:
         raise PermissionError("conversation_context_limit")
     return result

@@ -270,6 +270,7 @@ described above.
 2,048 entries, is condensed: one bounded, tool-free request (at most 2,048 output tokens)
 replaces the oldest entries with an account until the history is below 128 KiB. Every handover,
 every progress entry and the user's reply to a question or to a waiting update stay verbatim.
+In a voice call, words recorded during that request stay verbatim too, in the order of the call.
 The client gets `history.condensed`. If condensing fails or cannot get below the limits, the
 text conversation ends with `limit_exceeded` and reason `conversation_context_limit`. A voice
 call ends with a goodbye instead (`ended_by_server`, see
