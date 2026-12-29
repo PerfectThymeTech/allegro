@@ -9,7 +9,8 @@ No stored field, format or table changes. The meaning of one existing value grow
 
 Records from before stay as they are.
 
-In memory only, per call: the time of the last line of the application, the time of the
-caller's last words, and the newest request. They end with the call.
+In memory only, per call: the time of the last line of the application and how many lines are
+unspoken, the time of the caller's last words, who spoke first after an answer was sent, and
+the newest request. They end with the call.
 
 The log event `test.delivery` has an outcome and a reason from a closed list, and no words.

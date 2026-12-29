@@ -97,6 +97,8 @@ All answers and decisions are from
   spoken since the answer was sent.
 - Decision 2: It is sent again, once, as soon as the caller has finished speaking,
   but not if a newer request has started. Only the first part needs this.
+  [A later comment](https://github.com/PerfectThymeTech/allegro/pull/546#issuecomment-8184183134)
+  corrects the rule for the later parts: late words of the request itself don't drop them.
 - Decision 3: Words of the voice model itself since the request count as the first
   remark. The next remark comes 10 seconds after those words.
 - Decision 4: A log event says that an answer was sent again or not delivered, with
@@ -255,8 +257,9 @@ As a caller, I want to hear only words that are meant for me.
 - **FR-003**: An answer MUST NOT be sent again when a newer request has started or the
   call is ending.
 - **FR-004**: An answer that is finally not delivered MUST be in the shared history
-  with the existing mark "not delivered", as a whole. The rule for later parts of a
-  delivered answer MUST stay as it is.
+  with the existing mark "not delivered", as a whole. New speech of the caller MUST
+  still drop the later parts of a delivered answer, but late words of the request
+  itself MUST NOT.
 - **FR-005**: A log event MUST say that an answer was sent again or was not delivered,
   with the reason and without words of the call.
 - **FR-006**: An answer MUST wait until every earlier remark and progress report, and

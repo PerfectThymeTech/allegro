@@ -2,17 +2,17 @@
 feature: 542-answer-ends-wait
 issue: 542
 awaiting: agent
-clarify: passed
+clarify: pending
 clarify_rounds: 1
-plan: done
-tasks: done
-analyze: passed
+plan: pending
+tasks: pending
+analyze: pending
 analyze_passes: 3
 accepted_risks: 0
-approval: approved
-approved_by: marvinbuss
-implement: done
-converge: in-progress
+approval: pending
+approved_by:
+implement: pending
+converge: pending
 converge_passes: 4
 converge_gap_passes: 3
 updated: 2026-12-29
@@ -100,3 +100,5 @@ as a person's answer or approval.
 - 2026-12-29 — T002 and T003 completed again: whoever speaks first after an answer was sent now decides whether it was heard, also when both speak within 50 milliseconds. The second attempt is checked again right before it is written, and its event comes only after it was sent. A remark and a report before an answer each need words of their own. Five of the seven new test cases failed before the fix, the other two are controls. The tests that both tasks name pass, 2018 tests, and the repository check passes
 - 2026-12-29 — regression {"requirement":"specs/008-allegro-platform-hardening/contracts/voice-session.md#wait-sequence","test":"code/backend/tests/integration/test_voice_wait_feedback.py::test_an_answer_lost_to_the_caller_is_sent_again_once","revision":"commit:51bf513d69d2290bc38971c866e44f9774bea1e7","expected":"In a voice call, an answer that the caller did not hear is sent again once, unless a newer request has replaced it. Words about waiting are said before the answer and apart from it. After the answer nothing says that work is still going on, and the quiet update is never spoken.","actual":"In a voice call, an answer that the caller did not hear is sent again once, unless a newer request has replaced it. Words about waiting are said before the answer and apart from it. After the answer nothing says that work is still going on, and the quiet update is never spoken.","result":"pass"}
 - 2026-12-29 — paused after the repair of T002 and T003, before converge pass 5: session time budget
+- 2026-12-29 — resumed: the comment 8184183134 of the maintainer on pull request 546 decides how the six findings of the spec review are fixed
+- 2026-12-29 — scope compared on resume: issue 542, the comments of the maintainer, the approved spec, plan and tasks and the full diff. Points 1, 2, 4 and 5 are already in the code from commit 73273cc. New are point 3, where late words of the request no longer drop the later parts of an answer and FR-004 changes, and the limit of 4 seconds in point 6. The spec, steps 1 to 3 of the plan, the research and the data notes change, so all gates are reopened. No new task, and the impacts and the standard track stay the same

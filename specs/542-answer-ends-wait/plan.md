@@ -27,33 +27,42 @@ audio.
 All paths are below `code/backend/src/caller_runtime/`.
 
 1. **Was it heard? (FR-001 to FR-005)**, `services/conversation.py`: one helper sends the
-   first part and then looks at the clock times that `accept_transcript` already keeps for
-   the voice model, plus a new one for the caller:
-   - words of the voice model: the part is spoken, and the later parts follow as today;
-   - words of the caller, a newer request, 4 seconds without a word, or the end of the
-     call: the part is lost.
+   first part. For each attempt, `accept_transcript` remembers which side's words came first
+   after it was sent, and the helper reads only that:
+   - the voice model: the part is spoken, and the later parts follow as today;
+   - the caller, a newer request, 4 seconds without a word, or the end of the call: the part
+     is lost.
 
    The 4 seconds are a constant of their own, `ANSWER_START_SECONDS`. The 2 seconds for a
-   remark or a progress report (step 3) stay.
+   remark or a progress report (step 3) stay. Once the first part has been sent, the running
+   timeout of the work is extended by these 4 seconds, once, so that the check can end and its
+   result is recorded. Nothing else gets more time: a second attempt or a later part never
+   starts after the time limit of the work.
 
    After the first loss it waits until neither side has said a word for 0.5 seconds and
    sends the same part again, but not when a newer request was accepted, the call is ending
    or the time limit of the work has passed. While it waits, words of the voice model still
    count if the caller hasn't spoken since the part was sent: the part was heard, so there is
    no second attempt and no event. After words of the caller they are a reaction to the
-   caller and don't count. After the second loss it gives up. `_speak`
+   caller and don't count. `append_context` (`adapters/gpt_live.py`) takes an optional check
+   that runs under the write lock right before the write. It withholds the second attempt when
+   a newer request has come or the first one is being spoken by then. After the second loss it
+   gives up. `_speak`
    then returns the whole reply as dropped, and the existing code records it as
    `not_delivered`. Late words of the request itself, up to the position in the audio at
-   which the request was made, don't count as an interruption.
+   which the request was made, don't count as an interruption. `api/voice.py` uses the same
+   check before it drops the later parts of an answer.
 2. **Log event (FR-005)**, `observability.py`: `test.delivery`, `success` when an answer is
-   sent again and `failure` when it isn't delivered, with one reason: `caller_spoke`,
-   `no_words`, `newer_request`, `closing` or `budget`. No other field.
+   sent again, only after the write, and `failure` when it isn't delivered, with one reason:
+   `caller_spoke`, `no_words`, `newer_request`, `closing` or `budget`. No other field.
 3. **Wait before the answer (FR-006)**, `services/conversation.py`: `_remark_spoken` looks
    at the time of the last line that the application sent, a remark or a progress report,
    and at the voice model's words. That time moves from `WaitFeedback.remarked_at` to the
    executor, because a report that names a final state ends the wait before the answer
    comes. The limits stay: 0.5 seconds of quiet, 2 seconds without a word, 8 seconds in
-   total, and the time limit of the work.
+   total, and the time limit of the work. A line that was sent while an earlier one is still
+   unspoken or being spoken needs words of its own: its 2 seconds begin when the earlier words
+   have ended.
 4. **Complete answer (FR-007)**, `services/speech_parts.py`: `answer_parts` puts a fixed
    text before the first part. Together they stay within 500 bytes. `_speak` adds the text
    only when it sends, so the history and the records hold the answer alone.
@@ -86,5 +95,5 @@ Before design: no violation. After design: no violation.
 
 ## Project Structure
 
-Changed: the four modules above, their tests in `code/backend/tests`, and two documents.
+Changed: the six modules above, their tests in `code/backend/tests`, and two documents.
 New: nothing outside this directory.

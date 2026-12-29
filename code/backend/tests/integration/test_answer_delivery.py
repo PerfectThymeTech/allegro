@@ -217,6 +217,45 @@ def test_the_first_word_may_come_after_the_time_limit(
         assert hang_up(browser)["code"] == "stopped"
 
 
+@pytest.mark.parametrize("stuck", ["before the answer is sent", "after it was sent"])
+def test_only_the_check_of_the_first_word_gets_more_time(endpoint, monkeypatch, stuck):
+    from caller_runtime.services import conversation
+    from caller_runtime.services.conversation import ConversationExecutor
+    from caller_runtime.services.delegation import DelegationQueue
+
+    limit, extra = 2, 1.5
+    create = DelegationQueue.__init__
+    step = "_others_spoken" if stuck.startswith("before") else "_lost"
+    original = getattr(ConversationExecutor, step)
+    reached = []
+
+    def short(self, **options):
+        create(self, **options)
+        self._speech_work_seconds = limit
+
+    async def once(self, *args):
+        reached.append(time.monotonic())
+        if len(reached) == 1:
+            await asyncio.Event().wait()
+        return await original(self, *args)
+
+    monkeypatch.setattr(DelegationQueue, "__init__", short)
+    monkeypatch.setattr(conversation, "ANSWER_START_SECONDS", extra)
+    monkeypatch.setattr(ConversationExecutor, step, once)
+    endpoint.controls.update(clarity=True, stream_block=True)
+    with endpoint.connect() as socket:
+        browser, provider = start(endpoint, socket)
+        began = time.monotonic()
+        asked(endpoint, browser, provider, REQUEST)
+        release_model(endpoint)
+        wait_for(lambda: answers(provider, REQUEST, WORK_FAILED_LINE), timeout=10)
+        # Without the end of the work, the first step would never return.
+        ended = reached[1] - began
+        assert limit <= ended < limit + extra if stuck.startswith("before") else ended >= limit + extra
+        speak(endpoint, WORK_FAILED_LINE)
+        assert hang_up(browser)["code"] == "stopped"
+
+
 def test_later_parts_of_a_lost_answer_are_not_sent(endpoint, results):
     reply = "This sentence is one part of a long answer to the caller. " * 20
     endpoint.controls.update(clarity=True, stream_block=True, reply=reply)
@@ -250,6 +289,34 @@ def test_an_answer_that_is_spoken_is_sent_once(endpoint, results, late_words):
         assert len(answers(provider, REQUEST)) == 1
         assert deliveries(endpoint) == []
         wait_for(lambda: results() == [GIVEN])
+        assert hang_up(browser)["code"] == "stopped"
+
+
+@pytest.mark.parametrize("caller", ["late words of the request", "new speech"])
+def test_only_new_speech_drops_the_later_parts(endpoint, results, caller):
+    reply = "This sentence is one part of a long answer to the caller. " * 20
+    endpoint.controls.update(clarity=True, stream_block=True, reply=reply)
+    with endpoint.connect() as socket:
+        browser, provider = start(endpoint, socket)
+        asked(endpoint, browser, provider, REQUEST)
+        release_model(endpoint)
+        wait_for(lambda: commentary(provider, REQUEST))
+        # Both come right after the first words of the answer; the request was made at 40 ms.
+        speak(endpoint, "This sentence")
+        caller_says(
+            endpoint, " about my invoice", end_ms=40 if caller.startswith("late") else 1000
+        )
+        wait_for(lambda: results())
+        time.sleep(0.2)
+        sent = "".join(commentary(provider, REQUEST)).removeprefix(ANSWER_NOTE)
+        given = f"[Result given to the voice assistant] {sent}"
+        if caller.startswith("late"):
+            assert sent == reply
+            assert results() == [given]
+        else:
+            assert reply.startswith(sent) and len(sent) < len(reply)
+            assert results() == [given, f"[Not delivered] {reply[len(sent) :]}"]
+        assert deliveries(endpoint) == []
         assert hang_up(browser)["code"] == "stopped"
 
 
