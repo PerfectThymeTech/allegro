@@ -468,16 +468,25 @@ A **Tool use** judge passes when only assigned tools that read data were called 
 With **Failed calls count as a fail** off, failed calls don't matter. The switch is on for new and
 existing judges.
 
+A **Speech and tone** judge listens to the agent in the calls of voice callers in a run. It gives a
+score from 1 to 5 with one sentence. Its instructions say what to listen for and name the accent to
+expect. Everything else is fixed: the scale, voice calls of simulated callers, and calls of up to 10
+minutes. It is always advisory, so the page shows a sentence instead of the switch for the gate. There
+is no **Try it**, because the [sound isn't stored](architecture.md#how-the-agent-sounds-in-a-call). If the
+environment has no speech model, the page says that the judge is off, and runs give no results of it.
+If the page can't read whether there is one, it says that instead.
+
 **New judge** asks for a type and a name and opens an advisory judge. While there are no judges,
 **Add starter set** adds Task success, Correct handover, Tool use, Grounded answer, and Privacy and
 policy, one after the other. If it stops halfway, the added ones stay, and the page names the rest
 and offers **Add the missing ones**. A new judge keeps its ID while its dialog is open, and a missing
 one until it is added, so a retry can't add it twice. A judge that asks a model stores the
 name of the text model that the agents use, read from the Status answer. Without that name neither
-such a judge nor the starter set is added. There can be 50 judges.
+such a judge nor the starter set is added. A Speech and tone judge doesn't need that name and isn't
+in the starter set. There can be 50 judges.
 
 **Try it** beside the editor judges one of the 50 newest finished test conversations with what is
-in the editor now, saved or not. Only editors see it. The answer is Pass, Fail, Unsure, a score,
+in the editor now, saved or not. Only editors see it, and not for a Speech and tone judge. The answer is Pass, Fail, Unsure, a score,
 Not applicable or Error, with the turn and one sentence. It isn't stored or logged, and it
 disappears when the judge or the conversation changes. **Unsaved** shows that the judge isn't
 stored like this yet. An editor can try 10 times a minute, and a try ends after 65 seconds at the

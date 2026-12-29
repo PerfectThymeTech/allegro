@@ -11,7 +11,7 @@ analyze_passes: 2
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: in-progress
+implement: done
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -59,3 +59,5 @@ as a person's answer or approval.
 - 2026-12-29 — T001: the named tests pass (61). A request with 10 minutes of sound took under 2 seconds in the test, and the event loop paused at most 0.13 seconds, including the stand-in that decodes the request in the same loop. The checks found one import order, which is fixed; the client of #531 was not on main, so this feature has its own
 - 2026-12-29 — scope compared before T002: the issue, the approval in comment 8172732000, the approved design and the full diff agree; no new impact, no gate reopened
 - 2026-12-29 — T002 done: 225 tests of its seven test files pass and ci.py check passes; the runtime service of T001 is named services/speech_judging.py because services/listening.py is an unrelated existing file; no design change
+- 2026-12-29 — scope compared before T003: issue, approved spec, plan and tasks, and the full diff agree; no new impact, no gate reopened; main has nothing newer
+- 2026-12-29 — T003 done: the 55 state tests and 12 browser tests of its two files pass, the new one at 320 px in both themes and at 1280 px in the dark theme; ci.py check passes; no design change

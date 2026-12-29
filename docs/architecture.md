@@ -444,6 +444,36 @@ flowchart TD
 - The runtime doesn't store tool calls and handovers of a call. Judges that read them say **Not
   applicable** with this reason and don't count for the call, so they don't find wrong tool use in it.
 
+### How the agent sounds in a call
+
+A **Speech and tone** judge gets the agent's sound of a call instead of its text. The sound stays in
+the memory of the instance that made the call and is never stored.
+
+```mermaid
+flowchart TD
+    C[Call of a voice caller<br/>that has this judge] -->|agent's side only| K[Sound in memory,<br/>up to 10 minutes of call]
+    K -->|call is longer,<br/>or the agent says nothing| N[Sound dropped:<br/>Not applicable]
+    K -->|call fails or is cancelled| X[Sound dropped:<br/>no result]
+    K -->|call ends| W{Fewer than three<br/>sounds waiting?}
+    W -->|no| E[Sound dropped:<br/>Error with the reason]
+    W -->|yes| A[Waits for the judge,<br/>at most 10 minutes]
+    A -->|time is up, or the instance stops| E
+    A -->|one request at a time,<br/>permit for listening| L[Listening endpoint<br/>of the runtime]
+    L --> M[Speech model, without tools]
+    M --> R[Score with one sentence]
+    R -->|results stored| D[Sound dropped]
+```
+
+- The instance keeps at most three sounds that wait and the one of the current call, about 90 MB with
+  the request that is sent.
+- An unusable or late answer is asked for once more, then the result is **Error**. While the runtime is
+  busy or can't be reached, judging asks again until the 10 minutes are over. A request that is under
+  way at that moment may still finish.
+- Without a speech model, new runs leave the judge out. Text conversations are **Not applicable**.
+- The score never counts for the release gate.
+- The [endpoint](conversation-endpoints.md#judge-how-the-agent-sounds) describes the request, and
+  [security](security.md#sound-of-simulated-calls) who can hear what.
+
 ### What got worse in a draft
 
 The Quality page compares the failed conversations of a draft with the newest finished Quality run of
