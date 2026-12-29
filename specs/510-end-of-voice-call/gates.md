@@ -6,8 +6,8 @@ clarify: passed
 clarify_rounds: 1
 plan: done
 tasks: done
-analyze: pending
-analyze_passes: 0
+analyze: passed
+analyze_passes: 1
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -47,3 +47,7 @@ as a person's answer or approval.
 - 2026-12-29 — clarify round 1 answered in https://github.com/PerfectThymeTech/allegro/pull/530#issuecomment-8171293277 (Q1: A, Q2: A, Q3: A): 3 answered, 0 deferred. Decided by Copilot in the maintainer's local Allegro Project under the standing instruction https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685, posted from the account of marvinbuss as principle XI allows; not personal decisions of his
 - 2026-12-29 — clarify passed after 1 round: decisions.py settled Q1 to Q3 and a fresh scan of the updated spec found no remaining question. Two limits follow from Q2 without a new stored field and are named as edge cases: End call through another instance, and a live version that is unknown at the end
 - 2026-12-29 — requirement source corrected to FR-007 of the approved spec 363: the gate verifies one numbered requirement, not a chapter. The scope is unchanged
+- 2026-12-29 — agent decision Q4 (time of the end with slow storage): the time at which the call ended, not the time at which the storage answered — the panel and the transcript then agree, and no stored field changes
+- 2026-12-29 — agent decision Q5 (storage is slow before the greeting is stored): as today, the call has not begun, keeps nothing and holds its places until the start is refused after at most a minute — otherwise a refused start would leave a conversation behind
+- 2026-12-29 — analyze pass 1 at 6b10c4b: every requirement, scenario and success criterion has a task and a test, the citations match the code, and no principle is violated. No finding needs a decision. The conditions of the advance approval hold: one piece of work in services/voice_conversation.py and the code that stores its parts, their tests and the documentation, without a new setting, route or stored field
+- 2026-12-29 — analyze passed after 1 pass(es) at 6b10c4b
