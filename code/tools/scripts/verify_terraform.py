@@ -106,13 +106,16 @@ def verify_archive(content: bytes, filename: str, manifest: str) -> None:
 
 def download[T](what: str, action: Callable[[], T]) -> T:
     """Run a download up to three times: one failed request must not fail the whole CI run."""
-    for wait in (5, 20):
+    waits = [5, 20]
+    while True:
         try:
             return action()
         except (httpx.HTTPError, subprocess.SubprocessError) as error:
-            print(f"{what}: {type(error).__name__}, next try in {wait} s", file=sys.stderr)
-            time.sleep(wait)
-    return action()
+            following = f"next try in {waits[0]} s" if waits else "no more tries"
+            print(f"{what}: {type(error).__name__}, {following}", file=sys.stderr)
+            if not waits:
+                raise
+            time.sleep(waits.pop(0))
 
 
 def fetch_archive(filename: str) -> tuple[bytes, str]:

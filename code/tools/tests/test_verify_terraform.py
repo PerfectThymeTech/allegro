@@ -1,9 +1,13 @@
 """Offline contracts for the credential-free Terraform verification."""
 
+import hashlib
+import io
 import json
 import subprocess
+import zipfile
 from pathlib import Path
 
+import httpx
 import pytest
 
 SCRIPTS = Path(__file__).resolve().parents[1] / "scripts"
@@ -49,7 +53,43 @@ def test_a_failed_provider_download_is_tried_again_twice(
         module.prepare()
         assert calls == [module.ROOTS[0]] * 2 + [*module.ROOTS, *module.modules()]
     assert waits == [5, 20]
-    assert "terraform_init_state: CalledProcessError" in capsys.readouterr().err
+    lines = capsys.readouterr().err.splitlines()
+    assert len(lines) == failures
+    assert all(line.startswith("terraform_init_state: CalledProcessError") for line in lines)
+
+
+@pytest.mark.parametrize("checksum_matches", [True, False])
+def test_only_the_download_of_the_archive_is_tried_again(
+    module, monkeypatch, tmp_path, checksum_matches
+):
+    tool = tmp_path / "bin" / "terraform"
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w") as archive:
+        archive.writestr(module.executable_name(), b"binary")
+    content = buffer.getvalue()
+    digest = hashlib.sha256(content if checksum_matches else b"other").hexdigest()
+    calls, waits = [], []
+
+    def fetch_archive(filename):
+        calls.append(filename)
+        if len(calls) <= 2:
+            raise httpx.ConnectError("refused")
+        return content, f"{digest}  {filename}\n"
+
+    monkeypatch.setattr(module, "tool_path", lambda: tool)
+    monkeypatch.setattr(module, "require_toolchain", lambda: tool)
+    monkeypatch.setattr(module, "execute", lambda *_, **__: None)
+    monkeypatch.setattr(module, "fetch_archive", fetch_archive)
+    monkeypatch.setattr(module.time, "sleep", waits.append)
+    if checksum_matches:
+        module.prepare()
+        assert tool.read_bytes() == b"binary"
+    else:
+        with pytest.raises(ValueError, match="terraform_checksum_mismatch"):
+            module.prepare()
+        assert not tool.exists()
+    assert len(calls) == 3
+    assert waits == [5, 20]
 
 
 def test_check_runs_fmt_validate_and_test_for_each_root_and_module(module, monkeypatch):
