@@ -11,7 +11,7 @@ analyze_passes: 1
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: in-progress
+implement: done
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -53,3 +53,4 @@ as a person's answer or approval.
 - 2026-12-29 — analyze passed after 1 pass(es) at 6b10c4b
 - 2026-12-29 — approved for implementation in advance for the design at 6b10c4b, including Q4 and Q5, in https://github.com/PerfectThymeTech/allegro/pull/530#issuecomment-8171293277. Decided by Copilot in the maintainer's local Allegro Project under the standing instruction https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685, posted from the account of marvinbuss; not a personal decision of his. Merging is not covered
 - 2026-12-29 — reproduction {"requirement":"specs/363-voice-callers/spec.md#FR-007","test":"code/management/tests/integration/test_voice_calls.py::test_the_first_reason_stays_the_result_while_the_last_parts_are_stored","revision":"snapshot:2acb9ecc3fa7f57fef74f001877cd26dbf4db5dc4b3c046790db641901a31006","expected":"The first reason that ends a voice call is its result, whatever happens while the last parts are stored. What was heard until the end of the call is kept in the transcript, and spec, documentation and code say so.","actual":"The result is error, cancelled and error instead of minute_limit when an error, End call or a new live version follows while the last parts are stored.","result":"fail"}
+- 2026-12-29 — regression {"requirement":"specs/363-voice-callers/spec.md#FR-007","test":"code/management/tests/integration/test_voice_calls.py::test_the_first_reason_stays_the_result_while_the_last_parts_are_stored","revision":"snapshot:05269d36143964056cc4746cb3e28b374b6ae7e0ac84a7fdac9e11d695261baa","expected":"The first reason that ends a voice call is its result, whatever happens while the last parts are stored. What was heard until the end of the call is kept in the transcript, and spec, documentation and code say so.","actual":"The first reason that ends a voice call is its result, whatever happens while the last parts are stored. What was heard until the end of the call is kept in the transcript, and spec, documentation and code say so.","result":"pass"}

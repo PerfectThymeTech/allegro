@@ -12,7 +12,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from itertools import cycle, starmap
-from typing import Any, Final, Literal, NoReturn, Protocol
+from typing import Any, Final, Literal, Protocol
 
 from management_app.adapters.backend_errors import BackendRefusal
 from management_app.adapters.caller_voice_client import Choice, audible, samples_of
@@ -225,7 +225,7 @@ class VoiceCall:
         self._over: asyncio.Future[CallerEnding] = asyncio.get_running_loop().create_future()
         self._parts: asyncio.Queue[Part] = asyncio.Queue()
         self._ready, self._spoken = asyncio.Event(), asyncio.Event()
-        self._turn, self._finishing = 0, False
+        self._turn = 0
         # The caller decided to speak, and its sound hasn't started.
         self._expected = False
         # What the caller heard since it was asked last, and until when.
@@ -239,10 +239,9 @@ class VoiceCall:
         self._heard_until = self._asked_until = self._asked_at = self._start
 
     async def hold(self) -> CallerEnding:
-        """Until the first ending; nothing goes on after it."""
+        """Until the first ending and until `keep` has every part; nothing else goes on after it."""
         works: tuple[Coroutine[Any, Any, None], ...] = (
             self._play(),
-            self._store(),
             self._decide(),
             self._listen_to_caller(),
             self._listen_to_agents(),
@@ -250,36 +249,41 @@ class VoiceCall:
             self._every(WATCH_SECONDS, self._watch),
         )
         tasks = [asyncio.create_task(self._guarded(work)) for work in works]
+        storing = asyncio.create_task(self._guarded(self._store()))
         try:
-            return await self._over
-        finally:
+            await asyncio.wait({self._over})
             for task in tasks:
                 task.cancel()
-            await asyncio.gather(*tasks, return_exceptions=True)
+            self._parts.shutdown()
+            await storing
+            return await self._over
+        finally:
+            for task in (*tasks, storing):
+                task.cancel()
+            await asyncio.gather(*tasks, storing, return_exceptions=True)
 
     async def _guarded(self, work: Coroutine[Any, Any, None]) -> None:
         try:
             await work
         except Exception as error:
             # The text of an error can hold content, so only the kind of ending goes on.
-            ended = error if isinstance(error, Ended) else Ended("failed", "conversation_broke")
-            if not self._over.done():
-                self._over.set_exception(ended)
+            self._end(error if isinstance(error, Ended) else Ended("failed", "conversation_broke"))
 
-    async def _said(self) -> None:
-        """Play nothing more, and wait until everything that was said is stored."""
-        self._finishing = True
-        await self._parts.join()
-
-    async def _time_is_up(self) -> NoReturn:
-        await self._said()
-        raise Ended("failed", "time_limit")
-
-    async def _finish(self, ending: CallerEnding) -> None:
-        """A natural ending."""
-        await self._said()
-        if not self._over.done():
+    def _end(self, ending: CallerEnding | Ended) -> None:
+        """The first ending counts. It waits for nothing, so no other one can come in between."""
+        if self._over.done():
+            return
+        if not isinstance(ending, Ended) or ending.reason == "time_limit":
+            # A normal end keeps what was heard of an unfinished part.
+            for side in (self._caller, self._agent):
+                if side.part is not None:
+                    self._parts.put_nowait(side.part)
+                    side.part = None
+        if isinstance(ending, Ended):
+            self._over.set_exception(ending)
+        else:
             self._over.set_result(ending)
+        self._listeners.end(cut=isinstance(ending, Ended) and ending.state == "cancelled")
 
     @staticmethod
     async def _every(seconds: float, work: Callable[[], Awaitable[None]]) -> None:
@@ -299,36 +303,32 @@ class VoiceCall:
             raise Ended("failed", "caller_failed" if failed else "conversation_broke") from None
         if code != "time_limit":
             raise Ended("failed", "conversation_broke")
-        await self._time_is_up()
+        raise Ended("failed", "time_limit")
 
     async def _listen_to_agents(self) -> None:
         code = await self._answering.read()
         if code not in {"inactivity", "ended_by_server", "time_limit"}:
             raise Ended("failed", "conversation_broke")
-        # The runtime said goodbye itself. What nobody heard isn't kept.
-        part = self._agent.part
-        if part is not None and not self._answering.sound_left:
+        # The runtime said goodbye itself.
+        if part := self._agent.part:
             part.agent = next(iter(self._closing), part.agent)
-            self._agent.part = None
-            self._parts.put_nowait(part)
         if code == "time_limit":
-            await self._time_is_up()
-        await self._finish("ended_by_agents")
+            raise Ended("failed", "time_limit")
+        self._end("ended_by_agents")
 
     async def _play(self) -> None:
         loop = asyncio.get_running_loop()
         due = self._start
-        while not self._finishing:
+        while not self._over.done():
             now = loop.time()
             if now < due:
                 await asyncio.sleep(due - now)
             else:
                 due = max(due, now - LATE_SECONDS)
             if self._talk.left <= 0:
-                await self._time_is_up()
+                raise Ended("failed", "time_limit")
             if await self._step(due):
-                await self._finish("ended_by_agents")
-                return
+                self._end("ended_by_agents")
             due += STEP_SECONDS
 
     async def _step(self, now: float) -> bool:
@@ -423,15 +423,11 @@ class VoiceCall:
             if choice.next != "go_on":
                 self._expected = True
                 await self._last_words()
-                if part := self._agent.part:
-                    # The caller went in the middle of an answer, kept as far as it was heard.
-                    self._agent.part = None
-                    self._parts.put_nowait(part)
-                await self._finish(choice.next)
+                self._end(choice.next)
                 return
             # The caller was asked once more, so a goal that it just reached wins over the limit.
             if self._turn >= self._limit:
-                await self._finish("turn_limit")
+                self._end("turn_limit")
                 return
             self._expected = True
 
@@ -470,13 +466,12 @@ class VoiceCall:
             await asyncio.sleep(STEP_SECONDS)
 
     async def _store(self) -> None:
-        """Beside the clock, so that slow storage doesn't delay the sound."""
+        """Beside the clock, so that slow storage delays neither the sound nor the end."""
         while True:
             part = await self._parts.get()
             if part.text:
                 times = (self._at(part.started), self._at(part.stopped))
                 await self._keep(part.turn, part.speaker, part.agent, part.text, times)
-            self._parts.task_done()
 
     def _at(self, moment: float) -> datetime:
         return self._began + timedelta(seconds=moment - self._start)

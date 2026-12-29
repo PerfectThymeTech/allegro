@@ -98,6 +98,8 @@ class CallerTries:
         self._starting = asyncio.Lock()
         # The conversations that this instance holds, and all work that outlives a page.
         self._held: dict[int, _Held] = {}
+        # What still stores the parts of a call, also after its end.
+        self._storing: dict[int, asyncio.Task[None]] = {}
         self._tasks: set[asyncio.Task[Any]] = set()
         self._began = runs.clock()
 
@@ -125,8 +127,13 @@ class CallerTries:
             )
 
         if held := self._held.get(number):
-            held.task.cancel()
+            # An ending that came first stays, and may only wait for the storage.
+            over = held.listeners.over
+            if not over:
+                held.task.cancel()
             await asyncio.wait({held.task}, timeout=END_SECONDS)
+            if over and not held.task.done():
+                raise EvaluationRefused("unavailable")
         storing = self._spawn(self._finish(number, cancelled))
         done, _ = await asyncio.wait({storing}, timeout=END_SECONDS)
         if not done:
@@ -345,10 +352,13 @@ class CallerTries:
                         greeted.set_result(None)
 
                 await self._settled(run)
-                keep = self._keeper(run.number, talk, agents, stored)
                 go_on = partial(self._go_on, run, talk)
+                keeper = partial(self._keeper, run.number, talk, agents, stored)
                 if caller.channel == "voice":
-                    ending = await self._call(run, caller, talk, agents, keep, go_on, listeners)
+                    keep = keeper(until_stored)
+                    ending = await self._speak(
+                        run, caller, talk, agents, keep, go_on, listeners, greeted
+                    )
                 else:
                     ending = await converse(
                         caller,
@@ -357,7 +367,7 @@ class CallerTries:
                         ask=partial(
                             ask_caller, self._client, partial(self._model.taken, trying=True), talk
                         ),
-                        keep=keep,
+                        keep=keeper(partial(store_patiently, talk)),
                         go_on=go_on,
                         closing=agents.closing,
                     )
@@ -381,9 +391,9 @@ class CallerTries:
         finally:
             listeners.end(cut=stopped)
             self._give_back(places)
+        moment = self._runs.clock()
 
         def ended(moved: bool, current: CallerTry) -> CallerTry:
-            moment = self._runs.clock()
             if moved:
                 state = {"state": "stopped", "reason": "revision_changed"}
                 item = {"state": "cancelled", "reason": None, "ending": None}
@@ -394,6 +404,47 @@ class CallerTries:
         moved = stopped or await until_stored(partial(self._moved, run))
         await self._finish(run.number, partial(ended, moved))
         return "busy" if full else None
+
+    async def _speak(
+        self,
+        run: CallerTry,
+        caller: Caller,
+        talk: Talk,
+        agents: Agents,
+        keep: Any,
+        go_on: Callable[[], Awaitable[None]],
+        listeners: Listeners,
+        greeted: asyncio.Future[None],
+    ) -> CallerEnding:
+        """Hold a spoken conversation, and store its parts beside it, also after its end."""
+        said: asyncio.Queue[tuple[Any, ...]] = asyncio.Queue()
+
+        async def later(*part: Any) -> None:
+            said.put_nowait(part)
+
+        storing = self._spawn(self._store_said(said, keep))
+        self._storing[run.number] = storing
+        storing.add_done_callback(lambda _: self._storing.pop(run.number, None))
+        try:
+            ending = await self._call(run, caller, talk, agents, later, go_on, listeners)
+            said.shutdown()
+            either: set[asyncio.Future[Any]] = {greeted, storing}
+            await asyncio.wait(either, return_when=asyncio.FIRST_COMPLETED)
+            return ending
+        finally:
+            said.shutdown()
+            if not greeted.done():
+                # The start is refused, so nothing of the call is kept.
+                storing.cancel()
+
+    async def _store_said(self, said: asyncio.Queue[tuple[Any, ...]], keep: Any) -> None:
+        """Until the call is over. If a part can't be stored, the call ends with the next one."""
+        with self._runs.logged("evaluation.caller_try"), suppress(asyncio.QueueShutDown, Ended):
+            try:
+                while True:
+                    await keep(*await said.get())
+            finally:
+                said.shutdown()
 
     async def _call(
         self,
@@ -444,8 +495,10 @@ class CallerTries:
         if moved:
             raise Ended("cancelled")
 
-    def _keeper(self, number: int, talk: Talk, agents: Agents, stored: Callable[[], None]) -> Any:
-        """Stores each message once and in order, and none after the end."""
+    def _keeper(
+        self, number: int, talk: Talk, agents: Agents, stored: Callable[[], None], store: Any
+    ) -> Any:
+        """Stores each message once and in order, and none after the end; `store` waits for it."""
         position = 0
 
         async def keep(
@@ -482,14 +535,19 @@ class CallerTries:
                     }
                 )
 
-            await store_patiently(talk, partial(self._store.change_try, number, added, message))
+            await store(partial(self._store.change_try, number, added, message))
             position += 1
             stored()
 
         return keep
 
     async def _finish(self, number: int, update: Callable[[CallerTry], CallerTry]) -> CallerTry:
-        """Store the end, unless the try has ended already, with its audit record."""
+        """Store the end, unless the try has ended already, with its audit record.
+
+        The parts of a call come first, since none is stored after the end.
+        """
+        if storing := self._storing.get(number):
+            await asyncio.wait({storing})
         run = await until_stored(
             lambda: self._store.change_try(
                 number, lambda current: current if current.ended_at else update(current)
