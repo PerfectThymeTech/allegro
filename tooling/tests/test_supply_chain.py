@@ -242,6 +242,7 @@ class SpecOnlyChangesTests(unittest.TestCase):
             result = subprocess.run(
                 [shutil.which("bash"), "-e", script.as_posix()], cwd=work, capture_output=True, text=True, timeout=60,
                 env={**os.environ, "PATH": f"{tools}{os.pathsep}{os.environ['PATH']}", "PR": "1",
+                     "GITHUB_EVENT_NAME": "pull_request",
                      "GITHUB_REPOSITORY": "octo/repo", "GITHUB_OUTPUT": output.as_posix(),
                      "RESPONSE": Path(tmp, "response.json").as_posix()})
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
@@ -291,8 +292,61 @@ class SpecOnlyChangesTests(unittest.TestCase):
         self.commit("ledger", {"specs/001-a/gates.md": "1\n"})
         self.assertEqual(self.decide(merge=False), "code=true")
 
+    def test_a_push_skips_only_what_the_merge_queue_tested(self):
+        queue, commit = "gh-readonly-queue/main/pr-7-abc", "a" * 40
+        green = (queue, "success", "success")
+        for why, suites, missing, code in (
+            ("tested in the queue", [("main", None, None), green], "", "false"),
+            ("no queue", [("main", "success", "success"), (None, "success", "success")], "", "true"),
+            ("failed", [(queue, "failure", "failure")], "", "true"),
+            ("another job failed", [(queue, "failure", "success")], "", "true"),
+            ("still running", [(queue, None, "success")], "", "true"),
+            ("not included", [(queue, "success", "skipped"), ("main", "success", "success")], "", "true"),
+            ("no result", [], "", "true"),
+            ("suites unavailable", [green], "check-suites", "true"),
+            ("checks unavailable", [green], "check-runs", "true"),
+        ):
+            with self.subTest(why), tempfile.TemporaryDirectory(dir=self.tmp) as tmp:
+                for name, answer in (
+                    ("check-suites", {"check_suites": [{"id": i, "app": {"slug": "github-actions"}, "head_branch": branch,
+                                                        "conclusion": run} for i, (branch, run, _) in enumerate(suites)]}),
+                    ("check-runs", {"check_runs": [{"conclusion": project, "check_suite": {"id": i}}
+                                                   for i, (_, _, project) in enumerate(suites)]}),
+                ):
+                    if name != missing:
+                        Path(tmp, name).write_text(json.dumps(answer), encoding="utf-8")
+                gh = Path(tmp, "gh")
+                gh.write_text(f'#!/bin/bash\npath="${{2%%\\?*}}"\ncat "{Path(tmp).as_posix()}/'
+                              f'${{path#repos/octo/repo/commits/{commit}/}}"\n', encoding="utf-8", newline="\n")
+                gh.chmod(0o755)
+                script, output = Path(tmp, "step.sh"), Path(tmp, "output")
+                script.write_text(run_script(step_block(self.job, "Compare with the base and the last green commit")),
+                                  encoding="utf-8", newline="\n")
+                result = subprocess.run(
+                    [shutil.which("bash"), "-e", script.as_posix()], cwd=self.origin, capture_output=True, text=True,
+                    timeout=60, env={**os.environ, "PATH": f"{tmp}{os.pathsep}{os.environ['PATH']}", "GITHUB_EVENT_NAME": "push",
+                                     "GITHUB_SHA": commit, "GITHUB_REPOSITORY": "octo/repo", "GITHUB_OUTPUT": output.as_posix()})
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                self.assertEqual(output.read_text(encoding="utf-8").strip(), f"code={code}")
+
+    def test_the_documented_collecting_job_accepts_a_skip_only_when_changes_said_so(self):
+        guide = (ROOT / "docs/setup.md").read_text(encoding="utf-8")
+        recipe = textwrap.dedent(re.search(r"^ *jq -e --arg event .*?<<< \"\$JOBS\"$", guide, re.M | re.S)[0])
+        for event, changes, code, build, passes in (
+            ("pull_request", "success", "false", "skipped", True), ("push", "success", "false", "skipped", True),
+            ("push", "success", "true", "success", True), ("merge_group", "skipped", "", "success", True),
+            ("push", "success", "false", "failure", False), ("push", "success", "true", "skipped", False),
+            ("push", "failure", "", "skipped", False), ("push", "success", "false", "cancelled", False),
+            ("merge_group", "skipped", "", "skipped", False), ("pull_request", "skipped", "", "success", False),
+        ):
+            with self.subTest(event=event, changes=changes, code=code, build=build):
+                jobs = json.dumps({"changes": {"result": changes}, "build": {"result": build}, "lint": {"result": "success"}})
+                result = subprocess.run([shutil.which("bash"), "-c", recipe], capture_output=True, text=True,
+                                        env={**os.environ, "EVENT": event, "CODE": code, "JOBS": jobs})
+                self.assertEqual(result.returncode == 0, passes, result.stderr)
+
     def test_dependent_jobs_run_when_the_decision_is_missing(self):
-        self.assertIn("\n    if: github.event_name == 'pull_request'\n", self.job)
+        self.assertIn("\n    if: github.event_name == 'pull_request' || github.event_name == 'push'\n", self.job)
         jobs = re.findall(r"^  [\w-]+:\n(?:    .*\n|\n)+", CI.split("\njobs:\n", 1)[1], re.M)
         users = [job for job in jobs if "needs.changes." in job]
         self.assertTrue(users, "no job uses the decision")

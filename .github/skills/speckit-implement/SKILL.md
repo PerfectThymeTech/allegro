@@ -75,7 +75,8 @@ In this section, `gates.py <subcommand>` means
    Run a new test that depends on time, focus, a connection or load at least
    10 times before the commit, also while other tests are running. Repeat only
    such tests, not the suite. If a run fails, fix the cause: a longer wait or a
-   retry isn't a fix.
+   retry isn't a fix. Such a test waits for a condition that the page or the
+   program shows, never for a fixed time.
 
    Stage the checked files first. For each observation use `gates.py log`
    with **one** message: `reproduction ` or `regression ` followed by one

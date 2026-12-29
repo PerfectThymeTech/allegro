@@ -106,6 +106,11 @@ engine:
   # Exact catalog IDs plus reasoning effort; see docs/setup.md#models-per-agent.
   # The lock job's thread snapshot routes each round to a tier (TIERS there); the fallback is the strong tier.
   model: ${{ needs.lock.outputs.model || 'gpt-6.2-sol?effort=high' }}
+  harness:
+    # Seconds. Once the agent has queued a reply or a label, gh-aw ends it after
+    # this long without output, and the round's fixes are lost. Agents wait up
+    # to 300 seconds for a test run at once; the default is 120.
+    watchdog-timeout: 600
 # Keep an explicit model (gh-aw 1.3+ would otherwise route by cost).
 model-routing: false
 timeout-minutes: 30
@@ -1455,6 +1460,10 @@ How this workflow carries out your decisions:
   committed, call `push_to_pull_request_branch` **once**, and never without a
   fix. Commits are pushed
   to the pull request's head branch when the run finishes.
+- **Queue everything at the end:** the push, replies, resolutions, labels and
+  summary, one right after the other, when the last test has finished. Once
+  something is queued, a long quiet wait, for example for a test, ends your
+  session, and then no fix is published.
 - **Proof for every inline `triage: apply`, handoff recheck and finding that
   is already fixed:** when verifying an existing fix without a push, include a separate line starting
   ``Evidence: passed at `<first 12 hex digits of evidence.head>`: `` followed

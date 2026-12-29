@@ -178,7 +178,7 @@ def leave_out(guards: list[dict], changed: list[dict], items: list[dict], url: s
     return kept, result
 
 
-def check_inline_outputs(guards: list[dict], items: list[dict], *, url: str = "") -> None:
+def check_inline_outputs(guards: list[dict], items: list[dict], *, url: str = "", ended: bool = False) -> None:
     """Check decided handoffs and explicit rechecks against the lock job's original targets."""
     if not url:
         prefixes = {g["source"].split("#", 1)[0] for g in guards if g.get("source")}
@@ -204,8 +204,10 @@ def check_inline_outputs(guards: list[dict], items: list[dict], *, url: str = ""
                 reason = str(reports[0].get("reason") or reports[0].get("details") or "no reason given")
                 raise RoundStopped(f"The triage agent reported the round as incomplete: {quoted(reason)}. "
                                    "Settle that, then add `sdd:re-triage`.")
+            why = (" gh-aw ended the agent, because it was quiet for too long after its first result, usually while "
+                   "it waited for a test." if ended else "")
             raise RoundStopped(f"The required reply to [{key}]({url}#discussion_r{guard['root']}) is missing from the "
-                               "agent's output. Add `sdd:re-triage` to try again.")
+                               f"agent's output.{why} Add `sdd:re-triage` to try again.")
         if len(answers) != 1 or len(closures) > 1 or (guard["resolved"] and closures):
             raise ValueError(f"{key} needs one reply in the original thread; never resolve twice.")
         answer = answers[0]
