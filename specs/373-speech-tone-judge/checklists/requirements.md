@@ -31,4 +31,4 @@
 
 ## Notes
 
-- FR-009 leaves open how long sound may wait. The first clarify round asks it.
+- Clarify round 1 decided how long sound may wait and how many calls may (FR-009).

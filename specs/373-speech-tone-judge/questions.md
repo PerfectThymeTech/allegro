@@ -2,7 +2,7 @@
 feature: 373-speech-tone-judge
 gate: clarify
 round: 1
-status: open
+status: answered
 presentation_id: P373-1
 ---
 
@@ -64,4 +64,8 @@ Nothing.
 
 ## Settled
 
-Nothing yet.
+- Q1: A, with one addition: at most three calls wait at the same time, and one more gets Error at once
+  with the same kind of reason. [marvinbuss](https://github.com/PerfectThymeTech/allegro/pull/533#issuecomment-8172732000), for the version of P373-1.
+  Covers: FR-007, FR-008, FR-009, SC-001, SC-003.
+- Q2: A. The independent review isn't a condition for merging.
+  [marvinbuss](https://github.com/PerfectThymeTech/allegro/pull/533#issuecomment-8172732000), for the version of P373-1. Covers: FR-010, FR-012, FR-013.

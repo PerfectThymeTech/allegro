@@ -1,9 +1,9 @@
 ---
 feature: 373-speech-tone-judge
 issue: 373
-awaiting: human
-clarify: in-progress
-clarify_rounds: 0
+awaiting: agent
+clarify: passed
+clarify_rounds: 1
 plan: pending
 tasks: pending
 analyze: pending
@@ -44,3 +44,7 @@ as a person's answer or approval.
 
 - 2026-12-29 — agent decision (visual): keep the Judges page and add one row with a microphone icon, the line "Listens to calls · 1 to 5" and the Advisory mark; one sentence replaces the gate switch — it follows the picture of the issue and the existing components
 - 2026-12-29 — clarify round 1: 2 question(s) posted
+- 2026-12-29 — scope compared with issue 373, the answers and the full diff on resume: unchanged, only feature documents so far. main was merged first
+- 2026-12-29 — clarify round 1 (P373-1): 2 answered, 0 deferred: Q1 A with at most three waiting calls, Q2 A (marvinbuss, https://github.com/PerfectThymeTech/allegro/pull/533#issuecomment-8172732000). Decided by Copilot, in the maintainer's local Allegro Project, under the standing instruction (https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685)
+- 2026-12-29 — agent decision (sound): the agent's sound is sent with 16,000 samples a second, because the model takes files of at most 20 MB and 10 minutes then need 19.2 MB. The limit of the issue stays
+- 2026-12-29 — clarify scan 2: nothing left to ask. The sound, its limits, the model, the review and every failure have an answer

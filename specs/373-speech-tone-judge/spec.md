@@ -37,6 +37,23 @@ Visual decision: the Judges page keeps its list, editor and **New judge** dialog
 
 Diagram decision: required
 
+## Clarifications
+
+### Session 2026-12-29
+
+Both answers were decided by Copilot, in the maintainer's local Allegro Project, under the
+[standing instruction](https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685),
+and posted from the account of @marvinbuss, as principle XI allows. They aren't personal decisions of his.
+
+- Q1: How long may the sound of a call wait in memory when the speech model is busy or away? → A: At most
+  10 minutes after the call has ended. Then the result is Error with the reason, and the sound is dropped.
+  At most three calls wait at the same time. One more doesn't wait: its result is Error with the same kind of
+  reason. So the memory has a fixed upper limit of about 90 MB.
+  [marvinbuss](https://github.com/PerfectThymeTech/allegro/pull/533#issuecomment-8172732000) (FR-007, FR-008, FR-009, SC-001, SC-003)
+- Q2: Who reviews security and privacy of this judge, and when? → A: As for #513, an independent review agent
+  reads the finished code before the judge is used in `int`. The maintainer arranges that and records it in
+  #273. It isn't a condition for merging. [marvinbuss](https://github.com/PerfectThymeTech/allegro/pull/533#issuecomment-8172732000) (FR-010, FR-012, FR-013)
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - Hear a worse voice before customers do (Priority: P1)
@@ -67,7 +84,8 @@ An editor can tell a bad voice from a call that couldn't be judged.
 
 1. **Given** a text conversation or a call with more than 10 minutes of sound, **When** this judge would score it, **Then** the result is "Not applicable" with the reason and doesn't count.
 2. **Given** an answer that is unusable or late, **When** the second answer is no better, **Then** the result is Error, as for every judge that asks a model.
-3. **Given** no speech model in this environment, **When** an editor opens the judge, **Then** the page says so. A run then stores no result of this judge, asks no model for it and doesn't wait for it.
+3. **Given** a speech model that stays busy or away, **When** 10 minutes have passed since the call ended, or three other calls wait already, **Then** the result is Error with the reason, and the sound is gone.
+4. **Given** no speech model in this environment, **When** an editor opens the judge, **Then** the page says so. A run then stores no result of this judge, asks no model for it and doesn't wait for it.
 
 ---
 
@@ -89,8 +107,9 @@ The score informs the editor but never decides about a release.
 
 - The agent says nothing in the call: "Not applicable", because there is nothing to hear.
 - The call was cancelled or failed: it isn't judged, as for every judge, and its sound is dropped at once.
-- The app restarts before a call was judged: its sound is gone. The run still ends.
-- The speech model is busy or away for a long time: the sound can't wait in memory without an end.
+- The app restarts before a call was judged: its sound is gone, so the result is Error with this reason. The run still ends.
+- The speech model is busy or away: the sound waits for at most 10 minutes after the call has ended. Then the result is Error with this reason.
+- Three calls already wait when another one ends: this one gets Error at once, with the same kind of reason.
 - The agent is interrupted: the judge hears what the caller could hear, not what was cut off.
 - Several agents speak in one call: the call gets one score.
 - A **Try one call** isn't part of a run, so it isn't judged, as today.
@@ -112,8 +131,8 @@ The score informs the editor but never decides about a release.
 - **FR-005 What it hears**: Only the agent's side of a finished call of a run, as the caller could hear it. It gets no transcript, trace or case, and nothing from the caller's side.
 - **FR-006 Result**: One whole score from 1 to 5 for the whole call, with one sentence of at most 300 characters.
 - **FR-007 Not applicable**: A text conversation, a call with more than 10 minutes of sound and a call in which the agent says nothing are "Not applicable" with the reason. They don't count.
-- **FR-008 Failures**: The rules of #139 apply: the model is asked at most twice, and two unusable or late answers give Error.
-- **FR-009 Sound in memory**: The agent's sound of a call is kept in memory until its result is stored or it can no longer be judged, and is then dropped. It is never stored. Waiting sound can't make the app run out of memory.
+- **FR-008 Failures**: The rules of #139 apply: the model is asked at most twice, and two unusable or late answers give Error. A busy or absent model is asked again only while the sound still waits (FR-009).
+- **FR-009 Sound in memory**: The agent's sound of a call is kept in memory until its result is stored or it can no longer be judged, and is then dropped. It is never stored. It waits for at most 10 minutes after the call has ended, and at most three calls wait at the same time. Sound that waited too long or found no place is dropped, and its result is Error with the reason. All of it together needs at most about 90 MB.
 - **FR-010 Sound is content**: Nothing that is said in the sound can change the judge's instructions, and only an answer in the fixed structure is accepted.
 
 **Operation**
@@ -147,7 +166,8 @@ The score informs the editor but never decides about a release.
 - Results look like those of other advisory judges: the run shows how many calls got 4 or more, and each call shows its score, for example "3 of 5".
 - An editor adds the judge to voice callers on their page, as every other judge. It isn't part of the starter set.
 - #520 and #513 have merged. No environment has the speech model yet; the maintainer approves its cost with the deployment that adds it.
-- Whether the model takes 10 minutes of sound in one request is checked while planning. If it takes less, the maintainer is asked before the limit changes.
+- The model takes files of at most 20 MB. 10 minutes of the agent's sound fit when they are sent with 16,000 samples a second, so the limit of the issue stays (see [research](research.md)).
+- Nothing is switched on by merging. The review of Q2 comes before the first use in `int`.
 
 ### Out of scope
 
