@@ -112,6 +112,8 @@ no model is called.
 - Only spaces were transcribed: this is a request without words, as today.
 - The caller's words were already used for an earlier request, and none came since:
   this is a request without words, as today.
+- A very long conversation is condensed before the agent answers: this stays, as in a
+  text chat. It makes the history fit and doesn't judge the request.
 - The work reaches its limits: they stay as they are. A voice request has one more of
   its eight steps for the agents, because the check used one.
 
