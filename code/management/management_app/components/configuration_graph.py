@@ -188,6 +188,7 @@ function useCallerGraphView(nodes, edges, actor, type) {
     }, [shaped, setLocalNodes]);
     const changed = updates => {
         changeNodes(updates);
+        const places = {};
         for (const update of updates) {
             if (update.type !== "position" || update.dragging === true || !update.position ||
                 !callerNodeId.test(update.id)) continue;
@@ -195,7 +196,11 @@ function useCallerGraphView(nodes, edges, actor, type) {
             if (!Number.isFinite(x) || !Number.isFinite(y) ||
                 Math.abs(x) > 100000 || Math.abs(y) > 100000) continue;
             callerWriteView(actor, update.id, {x, y});
+            places[update.id] = {x, y};
         }
+        // Otherwise the next change of the items puts a moved card back.
+        if (Object.keys(places).length) setView(current => ({...current, ...Object.fromEntries(
+            Object.entries(places).map(([id, place]) => [id, {...current[id], ...place}]))}));
     };
     return [localNodes, shownEdges, changed];
 }
