@@ -5,6 +5,7 @@ import copy
 import pytest
 
 from management_app.models.evaluation import EvaluationRefused, dump, parse, summary
+from management_app.models.evaluation_runs import CallerItem
 from tests.evaluation_double import CALLER, DATASET, HANDOVER_JUDGE, JUDGE, TOOL_USE_JUDGE
 
 
@@ -96,3 +97,12 @@ def test_only_a_judge_that_ignores_failed_calls_says_so():
     assert dump(parse("judge", TOOL_USE_JUDGE | {"failedCallsFail": True})) == TOOL_USE_JUDGE
     ignoring = TOOL_USE_JUDGE | {"failedCallsFail": False}
     assert dump(parse("judge", ignoring)) == ignoring
+
+
+def test_only_a_call_says_its_channel_so_older_items_keep_their_form():
+    caller = {"id": f"caller-{5:032x}", "version": 1}
+    text = CallerItem.model_validate({"position": 0, "simulatedCaller": caller})
+    stored = text.model_dump(mode="json", by_alias=True)
+    assert "channel" not in stored and CallerItem.model_validate(stored) == text
+    call = CallerItem.model_validate(stored | {"channel": "voice"})
+    assert call.model_dump(mode="json", by_alias=True) == stored | {"channel": "voice"}

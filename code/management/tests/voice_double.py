@@ -165,11 +165,11 @@ class Voices:
 
     @property
     def caller(self):
-        return self.sessions[0]
+        return [session for session in self.sessions if session.simulated][-1]
 
     @property
     def allegro(self):
-        return self.sessions[1]
+        return [session for session in self.sessions if not session.simulated][-1]
 
     def client(self, clock):
         signer = SimpleNamespace(sign=lambda claims: claims.model_dump_json(by_alias=True))

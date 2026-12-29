@@ -13,6 +13,7 @@ import reflex as rx
 
 from management_app.models.evaluation_runs import RunDetails
 from management_app.services.evaluation import Actor
+from management_app.services.evaluation_runs import is_call
 from management_app.services.quality_comparison import Label
 from management_app.services.run_reading import CallerConversation, Latest, Score
 from management_app.services.run_summary import ConversationSummary, RunSummary, passes
@@ -23,7 +24,10 @@ from management_app.state.judge_try import RESULTS as OUTCOMES
 
 SECONDS = 10
 SHOWN_FAILURES = 3
-CAUSES = CASE_CAUSES | {"no_expected_agent": "Nobody says which agent a caller should end with."}
+CAUSES = CASE_CAUSES | {
+    "no_expected_agent": "Nobody says which agent a caller should end with.",
+    "no_trace": "The tool calls and handovers of a call aren't stored.",
+}
 VERDICTS = {
     "passed": ("Passed", "Every judge that can block a release reached its threshold."),
     "failed": ("Failed", "A judge that can block a release is below its threshold."),
@@ -119,6 +123,7 @@ def failure_rows(
         return (labels or {}).get(found.position, "not_compared")
 
     names = {caller.id: caller.name for caller in latest.callers}
+    calls = {item.position for item in latest.run.items if is_call(item)}
     seen: Counter[str | None] = Counter()
     ranked: list[tuple[int, ConversationSummary]] = []
     for found in summary.conversations:
@@ -136,6 +141,7 @@ def failure_rows(
             else latest.cases.get(found.position, "Dataset case"),
             "judge": found.judge or "",
             "reason": found.reason or "",
+            "voice": "Voice" if found.position in calls else "",
         }
         | ({"label": LABELS[label(found)]} if labels is not None else {})
         for _, found in ranked[:limit]

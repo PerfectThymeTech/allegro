@@ -48,12 +48,16 @@ def test_an_editor_runs_everything_with_the_keyboard_and_a_tester_reads_the_resu
         says = result.get_by_role("status")
         expect(says).to_contain_text("Draft R14 is not run")
         expect(part(page, "Datasets")).to_contain_text("Nothing to run.")
-        expect(part(page, "Simulated callers")).to_contain_text("The next run has 1 text caller.")
+        expect(part(page, "Simulated callers")).to_contain_text(
+            "The next run has 1 text caller and 2 voice callers."
+        )
 
         reach(page, button("Run all on Draft R14")).press("Enter")
         dialog = page.get_by_role("alertdialog", name="Run all on Draft R14?")
-        expect(dialog).to_contain_text("3 conversations, up to about 3 min")
-        expect(dialog).to_contain_text("1 voice caller")
+        expect(dialog).to_contain_text("3 conversations, up to about 13 min")
+        expect(dialog).to_contain_text("2 calls, at most 12 min.")
+        expect(dialog).to_contain_text("1 caller with both channels")
+        expect(dialog).to_contain_text("No verdict for Worried Anna: the run can pass")
         check_accessible(page)
         reach(page, dialog.get_by_role("button", name="Start run")).press("Enter")
         expect(result).to_contain_text("0 of 3 done")
@@ -62,6 +66,8 @@ def test_an_editor_runs_everything_with_the_keyboard_and_a_tester_reads_the_resu
         expect(button("Cancel run")).to_be_focused()
         page.keyboard.press("Enter")
         question = page.get_by_role("alertdialog", name="Cancel this run?")
+        expect(question).to_contain_text("A call ends at once")
+        check_accessible(page)
         reach(page, question.get_by_role("button", name="Cancel run")).press("Enter")
         expect(says).to_contain_text("Draft R14 is not run")
 
@@ -87,7 +93,10 @@ def test_an_editor_runs_everything_with_the_keyboard_and_a_tester_reads_the_resu
         expect(opener).to_be_focused()
 
         caller = rows.filter(has_text="Nobody confirmed the booking.").get_by_role("button")
+        expect(caller).to_have_accessible_name("Open conversation with Booked hotel, Voice")
+        expect(rows.get_by_text("Voice", exact=True)).to_have_count(1)
         reach(page, caller).press("Enter")
+        expect(transcript.get_by_role("list", name="Messages").locator("time")).to_have_count(2)
         expect(transcript.get_by_role("link", name="Open caller")).to_have_attribute(
             "href", f"/callers?caller=caller-{2:032x}"
         )

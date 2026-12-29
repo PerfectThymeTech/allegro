@@ -1032,6 +1032,12 @@ async def compose_management(
                     repository.read_revision,
                     api.state.evaluation.checked,
                 )
+                voice = CallerVoiceClient(
+                    origin=urlsplit(request.tests.runtime_endpoint).netloc,
+                    audience=request.tests.runtime_audience,
+                    credential=resolved.tests.credential,
+                    permits=TurnPermits(signer, test_clock),
+                )
                 startup.evaluation = EvaluationTask(
                     api.state.evaluation_runs,
                     partial(
@@ -1047,6 +1053,7 @@ async def compose_management(
                         ask_caller, client, partial(api.state.judging.places.taken, trying=False)
                     ),
                     repository.read_revision,
+                    voice,
                     issuer=request.tests.issuer,
                     audience=request.tests.permit_audience,
                     tenant_id=request.policy.tenant_id,
@@ -1071,12 +1078,7 @@ async def compose_management(
                     client,
                     api.state.judging.places,
                     repository.read_revision,
-                    CallerVoiceClient(
-                        origin=urlsplit(request.tests.runtime_endpoint).netloc,
-                        audience=request.tests.runtime_audience,
-                        credential=resolved.tests.credential,
-                        permits=TurnPermits(signer, test_clock),
-                    ),
+                    voice,
                 )
                 api.include_router(
                     caller_audio_router(
