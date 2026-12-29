@@ -12,7 +12,7 @@ accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
 implement: done
-converge: pending
+converge: in-progress
 converge_passes: 0
 converge_gap_passes: 0
 updated: 2026-12-29
@@ -77,3 +77,5 @@ as a person's answer or approval.
 - 2026-12-29 — T003 done: the runtime role has only add/action; verify_terraform check passes with 199 native tests; not tried on real storage, the runbook checks it before capture is enabled
 - 2026-12-29 — scope after T003 unchanged: the full diff holds only the approved playing, deleting, texts, right of the runtime, tests and documents
 - 2026-12-29 — implementation complete
+- 2026-12-29 — on the merge with main at ca54125 the browser tests of WCAG and recordings and the unit test of the theme pass, 941 in total; ci.py quick was cut off after 150 seconds without a result; CodeQL skipped its analysis because the database is too large
+- 2026-12-29 — paused in converge after pass 0: session time budget
