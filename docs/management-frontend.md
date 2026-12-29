@@ -579,6 +579,10 @@ conversation, with its limits, model calls and storage. A caller with the channe
   by itself. What a caller writes, and what is said in a voice call, stays plain text.
 - For a voice call the panel says "Only the transcript is kept", because no call is recorded. What
   each side says appears once it has finished, in the order in which the sides started to speak.
+  If the call ends in the middle of a sentence, the transcript keeps what was heard until then. After
+  **End call**, a new live version or an error it doesn't keep that sentence.
+- A voice call shows as running until its last parts and its result are stored. If an editor selects
+  **End call** in that time, the first reason stays the result.
 - **Listen in** plays both sides of a running voice call, for editors and testers. It is off at
   first and turns off when the call ends or another caller is opened. A caller's background sound is
   part of what is heard. The sound comes from
