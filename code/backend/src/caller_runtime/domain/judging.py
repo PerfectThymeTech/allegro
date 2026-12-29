@@ -101,7 +101,7 @@ class JudgePermit(Metadata):
         return self
 
 
-def _bounded_rubric(value: str) -> str:
+def bounded_rubric(value: str) -> str:
     if not value.strip() or len(value.encode("utf-8")) > MAX_RUBRIC_BYTES:
         raise ValueError("invalid_rubric")
     return value
@@ -162,7 +162,7 @@ class _Request(Metadata):
 class ModelJudgeRequest(_Request):
     kind: Literal["model"]
     scale: Literal["pass_fail", "one_to_five"]
-    rubric: Annotated[str, AfterValidator(_bounded_rubric)] = Field(repr=False)
+    rubric: Annotated[str, AfterValidator(bounded_rubric)] = Field(repr=False)
     reads: list[Literal["transcript", "trace", "case"]] = Field(min_length=1, max_length=3)
     transcript: list[TranscriptTurn] | None = Field(default=None, repr=False)
     case: JudgedCase | None = Field(default=None, repr=False)

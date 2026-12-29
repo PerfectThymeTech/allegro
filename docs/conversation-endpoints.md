@@ -13,6 +13,7 @@ development routes, and the earlier `/v1/internal/test-sessions` WebSocket) is n
 | Service status | `GET /v1/status` | HTTP JSON, management workload only |
 | [Conversation records](#conversation-record-reads) | `GET /v1/conversation-records`, `/{id}`, `/aggregates`, `/live` under that base | HTTP JSON, management workload only |
 | [Judge a test conversation](#judge-a-test-conversation) | `POST /v1/evaluation/judge` | HTTP JSON, management workload and a permit for judging |
+| [Judge how the agent sounds](#judge-how-the-agent-sounds) | `POST /v1/evaluation/listen` | HTTP, JSON and sound, management workload and a permit for listening; only with a speech model |
 | [Write a caller's message](#write-the-next-message-of-a-simulated-caller) | `POST /v1/evaluation/caller-turn` | HTTP JSON, management workload and a permit for callers |
 | [Write a caller](#write-a-simulated-caller-from-a-conversation) | `POST /v1/evaluation/written-caller` | HTTP JSON, management workload and a permit for callers |
 | [Speak as a caller](#speak-as-a-simulated-caller) | `GET /v1/evaluation/caller-voice` (upgrade) | WebSocket, subprotocol `caller.simulated.v1`, management workload and a permit for the caller's side |
@@ -1108,6 +1109,38 @@ its results.
 | 502 | `unusable_answer` | The model's answer isn't in the format, or it took over 30 seconds |
 | 503 | `capacity_unavailable` | Two requests run already, no slot is free, or the model is busy |
 | 503 | `upstream_unavailable` | The history store or the model can't be reached |
+
+## Judge how the agent sounds
+
+`POST /v1/evaluation/listen` scores the agent's voice in one call of a simulated caller. The management
+app calls it for the judge *Speech and tone*. The path exists only where a
+[speech model](#speech-model-in-the-status) is set.
+
+- **Its own permit**, in the header `X-Listen-Permit`, with the same rules as for
+  [judging](#judge-a-test-conversation). A permit for another path is refused here, and this one there.
+- **Checked before anything is read.** First the identity, the permit, the size in `Content-Length` and
+  a free place. Only then the runtime reads the sound, for at most 20 seconds. At the end its hash has
+  to be the signed one. The permit is used up also when the request is refused after it was checked.
+- **Request**: `application/octet-stream` with one line of JSON (`rubric`, at most 8 KiB, and `turns`, the
+  number of the last turn), a line feed, and the agent's sound: 16-bit little-endian, one channel,
+  16,000 samples a second, at most 10 minutes (19.2 MB).
+- **Data, not orders.** The model gets the instructions as the system message, and the sound alone as
+  the user message. The fixed instructions call it data. The model has no tools, and the request isn't
+  stored there.
+- **One at a time.** A model is asked once, for at most 120 seconds, and only while one of the five
+  conversation slots is free.
+- **Answer**: as for the other judges, with `outcome` `score`, a `score` from 1 to 5 and one sentence as
+  `reason`. Nothing is stored. The log has the code and the duration.
+
+| Status | Code | Meaning |
+|--------|------|---------|
+| 400 | `invalid_request` | No size, no sound, or not in the format |
+| 401 | `unauthorized` | No valid workload credential, or no HTTPS |
+| 403 | `invalid_permit` | The permit is missing, expired, used or for something else |
+| 413 | `too_long` | Over 10 minutes, or over the limit for the whole request |
+| 502 | `unusable_answer` | The model's answer isn't in the format, or it took over 120 seconds |
+| 503 | `capacity_unavailable` | Another call is judged, no slot is free, or the model is busy |
+| 503 | `upstream_unavailable` | The session store or the model can't be reached |
 
 ## Write the next message of a simulated caller
 

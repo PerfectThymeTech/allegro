@@ -54,6 +54,40 @@ async def _body(request: Request) -> bytes:
     return bytes(body)
 
 
+async def require_console(request: Request, workload_identity: WorkloadIdentity) -> None:
+    """Only the console's own identity, and only over HTTPS."""
+    if request.url.scheme != "https":
+        raise JudgeRefused("unauthorized")
+    try:
+        principal = await workload_identity.require_runtime(request)
+    except Exception:
+        raise JudgeRefused("unauthorized") from None
+    if not isinstance(principal, str) or not principal.strip() or len(principal) > 128:
+        raise JudgeRefused("unauthorized")
+
+
+def record(
+    request: Request,
+    event: str,
+    started: float,
+    reason: str,
+    *,
+    success: bool,
+    fields: Mapping[str, str] | None = None,
+) -> None:
+    telemetry = getattr(request.app.state, "telemetry", None)
+    if isinstance(telemetry, Telemetry):
+        telemetry.event(
+            event,
+            outcome="success" if success else "failure",
+            correlation_id=getattr(request.state, "correlation_id", None),
+            reason=reason,
+            fields=fields,
+            measurement="latency_ms",
+            value=(asyncio.get_running_loop().time() - started) * 1000,
+        )
+
+
 def create_router(
     *,
     workload_identity: WorkloadIdentity,
@@ -74,14 +108,7 @@ def create_router(
         asked: Asked | None = None
         code: RefusalCode
         try:
-            if request.url.scheme != "https":
-                raise JudgeRefused("unauthorized")
-            try:
-                principal = await workload_identity.require_runtime(request)
-            except Exception:
-                raise JudgeRefused("unauthorized") from None
-            if not isinstance(principal, str) or not principal.strip() or len(principal) > 128:
-                raise JudgeRefused("unauthorized")
+            await require_console(request, workload_identity)
             raw = request.headers.get(header)
             if raw is None:
                 raise JudgeRefused("invalid_permit")
@@ -98,27 +125,6 @@ def create_router(
             code = "upstream_unavailable"
         refused = JSONResponse({"error": {"code": code}}, status_code=STATUS[code], headers=HEADERS)
         return refused, code, asked
-
-    def record(
-        request: Request,
-        event: str,
-        started: float,
-        reason: str,
-        *,
-        success: bool,
-        fields: Mapping[str, str] | None = None,
-    ) -> None:
-        telemetry = getattr(request.app.state, "telemetry", None)
-        if isinstance(telemetry, Telemetry):
-            telemetry.event(
-                event,
-                outcome="success" if success else "failure",
-                correlation_id=getattr(request.state, "correlation_id", None),
-                reason=reason,
-                fields=fields,
-                measurement="latency_ms",
-                value=(asyncio.get_running_loop().time() - started) * 1000,
-            )
 
     async def ask_judge(permit: JudgePermit, asked: JudgeRequest) -> dict[str, Any]:
         verdict, model = await service.judge(permit, asked)

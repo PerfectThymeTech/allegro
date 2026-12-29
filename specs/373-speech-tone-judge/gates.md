@@ -11,7 +11,7 @@ analyze_passes: 2
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: pending
+implement: in-progress
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -55,3 +55,5 @@ as a person's answer or approval.
 - 2026-12-29 — analyze pass 2 at commit:a70fda3e1a6e0bbb0ed4014bc830562606642a5f: F1 to F4 are resolved, no finding left. All 17 requirements, the scenarios, the edge cases, the plan and all tasks were read again
 - 2026-12-29 — approval for implementation of the design at commit:a70fda3e1a6e0bbb0ed4014bc830562606642a5f, given in advance with the answers of P373-1 (https://github.com/PerfectThymeTech/allegro/pull/533#issuecomment-8172732000). Decided by Copilot, in the maintainer's local Allegro Project, under the standing instruction (https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685), and not a personal decision of his. It includes the agent decisions about sound with 16,000 samples a second, a permit that is opened before the body is read, a judge that isn't part of a run without a speech model, and F1 to F4. It doesn't cover merging
 - 2026-12-29 — conditions of the approval checked: 3 tasks, one kind of judge and one operation; no new setting, container, role or Azure resource; identity, own one-time permit and size are checked before the body is read; sound is never stored or logged and is dropped once the result is stored; only the agent's side is sent, apart from the instructions
+- 2026-12-29 — scope compared before T001 with the issue, the answers of P373-1 and the approved design: unchanged
+- 2026-12-29 — T001: the named tests pass (61). A request with 10 minutes of sound took under 2 seconds in the test, and the event loop paused at most 0.13 seconds, including the stand-in that decodes the request in the same loop. The checks found one import order, which is fixed; the client of #531 was not on main, so this feature has its own
