@@ -16,10 +16,10 @@ deployment without a change shows no updates.
   "repair": true,
   "expected": "The approver of a deployment sees the number and the addresses of the created, updated, replaced and deleted objects without any value, and a deployment with unchanged inputs shows zero planned changes.",
   "source": {
-    "kind": "spec",
-    "revision": "commit:f1ae2a1c6765606dd8ca6548493537f0fb06690c",
-    "reference": "specs/004-int-environment-setup/spec.md#FR-026",
-    "authority": "Merged spec of the int environment: repeating a deployment with unchanged inputs must produce zero planned changes. The list for the approver isn't in it; issue 525 decides that."
+    "kind": "manual",
+    "revision": "75a944c342336a734764762a9f4f1026f69ce1e3",
+    "reference": "docs/runbooks/environment-bring-up.md#6-repeatability",
+    "authority": "Maintained runbook: a repeated deployment must show zero changes. It states FR-026 of spec 004, which predates the gate ledgers. The list for the approver is in neither; issue 525 decides that."
   },
   "impact": {
     "internalOnly": {"value": "no", "fact": "The person who approves a deployment sees new information."},
