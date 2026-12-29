@@ -109,18 +109,23 @@ def model_input(request: SpeechRequest) -> tuple[str, str]:
 def difference(text: str, spoken: str) -> Difference | None:
     """How the spoken words differ from the text, or nothing if they are the same.
 
-    A number in words in the place of one in digits is taken for the same number.
+    A number in words in the place of one in digits is taken for the same number. Where the
+    transcript puts a space doesn't count, because "voicemail" and "voice mail" sound the same.
     """
     # The limit only bounds the comparison: longer speech differs in any case.
     wanted, said = _words(text), _words(spoken[: 2 * MAX_TEXT])
-    if wanted == said:
+    if "".join(wanted) == "".join(said):
         return None
     changes = [
         (wanted[a:b], said[c:d])
         for tag, a, b, c, d in SequenceMatcher(None, wanted, said, autojunk=False).get_opcodes()
         if tag != "equal"
     ]
-    changes = [(old, new) for old, new in changes if not _in_words(old, new)]
+    changes = [
+        (old, new)
+        for old, new in changes
+        if "".join(old) != "".join(new) and not _in_words(old, new)
+    ]
     if not changes:
         return None
     if all(_is_number(old) and _is_number(new) for old, new in changes):
