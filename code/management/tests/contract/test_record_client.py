@@ -237,6 +237,7 @@ def test_live_rejects_the_entire_invalid_response(body):
         (403, "forbidden"),
         (404, "record_not_found"),
         (503, "records_unavailable"),
+        (503, "records_off"),
     ],
 )
 def test_live_errors_are_fixed_and_never_mean_a_missing_conversation(status, code):
@@ -316,6 +317,7 @@ def test_aggregate_responses_are_closed_and_match_the_requested_bucket(body):
         (401, "unauthorized"),
         (403, "forbidden"),
         (503, "records_unavailable"),
+        (503, "records_off"),
     ],
 )
 def test_aggregate_errors_are_fixed(status, code):
@@ -398,6 +400,7 @@ def test_detail_rejects_extra_fields_wrong_identity_and_invalid_values(change):
         (403, "forbidden"),
         (404, "record_not_found"),
         (503, "records_unavailable"),
+        (503, "records_off"),
     ],
 )
 def test_fixed_error_codes(status, code):
@@ -405,6 +408,14 @@ def test_fixed_error_codes(status, code):
     with pytest.raises(record_client.RecordReadError) as failure:
         asyncio.run(client(lambda _: response).detail("c1"))
     assert failure.value.args == (code,)
+
+
+@pytest.mark.parametrize("status", [403, 404, 500])
+def test_records_off_is_only_accepted_with_503(status):
+    response = httpx.Response(status, json={"error": {"code": "records_off"}})
+    with pytest.raises(record_client.RecordReadError) as failure:
+        asyncio.run(client(lambda _: response).detail("c1"))
+    assert failure.value.args == ("records_unavailable",)
 
 
 @pytest.mark.parametrize(

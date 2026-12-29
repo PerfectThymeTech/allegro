@@ -117,9 +117,7 @@ def test_disabled_reads_preserve_auth_without_store_or_record_telemetry(
                 (BASE + "/c1", {}),
             ):
                 for headers in (AUTH, AUTH | {"Prefer": "turn-latency"}):
-                    check_error(
-                        client.get(path, params=params, headers=headers), 503, "records_unavailable"
-                    )
+                    check_error(client.get(path, params=params, headers=headers), 503, "records_off")
         composed._container_factory.assert_not_awaited()
         assert not telemetry.events and not telemetry.spans
         metrics.record_duration.assert_not_called()

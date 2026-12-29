@@ -163,7 +163,8 @@ class Runtime:
         }
         self.gate = asyncio.Event()
         self.gate.set()
-        self.steps, self.reading, self.fail, self.refused = [], False, False, set()
+        self.steps, self.reading, self.refused = [], False, set()
+        self.fail = self.incomplete = False
         self.telemetry = Telemetry("management", "local")
         self.insights = ConversationInsights(
             authorize=self.authorize,
@@ -199,7 +200,11 @@ class Runtime:
         pages = self.weeks.get(params.get("revisionId"), [[]])
         page = int(params.get("continuationToken", "0"))
         following = str(page + 1) if page + 1 < len(pages) else None
-        return {"items": pages[page], "continuationToken": following}
+        return {
+            "items": pages[page],
+            "continuationToken": following,
+            "potentiallyIncomplete": self.incomplete,
+        }
 
     async def sleep(self, seconds):
         self.steps.append("pause")
@@ -327,6 +332,18 @@ def test_a_failure_is_not_kept():
             await runtime.read()
         assert runtime.events == [("conversations.insights", "interruptions", "failure", "0")]
         runtime.fail = False
+        assert len((await runtime.read()).findings) == 2
+
+    asyncio.run(scenario())
+
+
+def test_a_possibly_incomplete_page_gives_no_finding_and_is_not_kept():
+    async def scenario():
+        runtime = Runtime()
+        runtime.incomplete = True
+        with pytest.raises(InsightsUnavailable):
+            await runtime.read()
+        runtime.incomplete = False
         assert len((await runtime.read()).findings) == 2
 
     asyncio.run(scenario())
