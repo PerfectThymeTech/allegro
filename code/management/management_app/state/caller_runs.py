@@ -119,7 +119,9 @@ class CallerRunsState(RunView, CallersState):
             "off": off,
             "total": f"{many(len(seen.callers), 'text caller')}, "
             f"{many(estimate.conversations, 'conversation')}, up to about {minutes} min",
-            "left_out": f"{left_out} left out. Runs can't call yet." if seen.left_out else "",
+            "left_out": f"{left_out} left out. Runs on Quality make the calls."
+            if seen.left_out
+            else "",
         }
 
     @rx.var
