@@ -1,6 +1,10 @@
 """Protects today's CI: required jobs, pinned actions and no skipped steps."""
 
+import json
+import os
 import re
+import shutil
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -8,6 +12,9 @@ import yaml
 
 ROOT = Path(__file__).resolve().parents[3]
 WORKFLOWS = ROOT / ".github/workflows"
+# These don't read specs/, so a pull request that changes only specs/ may skip them.
+SKIPPABLE = ("browser", "runtime", "images", "terraform", "e2e")
+SKIP = "${{ !cancelled() && needs.changes.outputs.code != 'false' }}"
 
 
 def test_foundation_retains_independent_gates_and_full_ubuntu_work():
@@ -43,7 +50,7 @@ def test_foundation_retains_independent_gates_and_full_ubuntu_work():
     [
         (
             "ci.yml",
-            {"native", "browser", "runtime", "images", "terraform", "e2e", "candidate-history"},
+            {"native", *SKIPPABLE, "candidate-history"},
         ),
         ("windows-validation.yml", {"windows"}),
     ],
@@ -60,8 +67,95 @@ def test_draft_predictions_cannot_route_or_skip_validation(workflow, required):
             assert not {"paths", "paths-ignore"}.intersection(event)
     for name in required:
         job = config["jobs"][name]
-        assert "if" not in job and "continue-on-error" not in job
+        if workflow == "ci.yml" and name in SKIPPABLE:
+            assert (job["needs"], job["if"]) == ("changes", SKIP)
+        else:
+            assert not {"if", "needs"} & job.keys()
+        assert "continue-on-error" not in job
         assert all("if" not in step and "continue-on-error" not in step for step in job["steps"])
     if workflow == "ci.yml":
-        assert set(config["jobs"]["project"]["needs"]) == required
+        assert set(config["jobs"]["project"]["needs"]) == {*required, "changes"}
         assert config["jobs"]["project"]["if"] == "always()"
+
+
+def test_checks_that_read_specs_run_in_a_job_that_is_never_skipped():
+    jobs = yaml.load((WORKFLOWS / "ci.yml").read_text(encoding="utf-8"), Loader=yaml.BaseLoader)[
+        "jobs"
+    ]
+    for command in ("ci.py check", "verify_docs.py", "tests/contract/test_record_schema.py"):
+        users = [
+            name
+            for name, job in jobs.items()
+            if any(command in step.get("run", "") for step in job["steps"])
+        ]
+        assert users == ["native"]
+
+
+SKIPPED = dict.fromkeys(SKIPPABLE, "skipped")
+OTHER_EVENTS = ("merge_group", "push", "workflow_dispatch")
+
+
+@pytest.mark.parametrize(
+    ("event", "code", "results", "passes"),
+    [
+        ("pull_request", "true", {}, True),
+        ("pull_request", "false", SKIPPED, True),
+        ("pull_request", "false", {}, True),
+        *((event, None, {"changes": "skipped"}, True) for event in OTHER_EVENTS),
+        # Skipped for any other reason
+        ("pull_request", "true", SKIPPED, False),
+        ("pull_request", None, SKIPPED, False),
+        *(("pull_request", "true", {name: "skipped"}, False) for name in SKIPPABLE),
+        *((event, None, {"changes": "skipped", **SKIPPED}, False) for event in OTHER_EVENTS),
+        *((event, "false", SKIPPED, False) for event in OTHER_EVENTS),
+        # The decision itself is missing
+        *(
+            ("pull_request", code, {**SKIPPED, "changes": result}, False)
+            for code in ("false", None)
+            for result in ("failure", "cancelled", "skipped", None)
+        ),
+        ("pull_request", None, {"changes": "failure"}, False),
+        # Never skipped, failed, cancelled or missing, also when only specs/ changed
+        *(
+            ("pull_request", "false", {**SKIPPED, name: result}, False)
+            for name in ("native", "candidate-history")
+            for result in ("skipped", "failure", "cancelled", None)
+        ),
+        *(
+            ("pull_request", "false", {**SKIPPED, name: result}, False)
+            for name in SKIPPABLE
+            for result in ("failure", "cancelled", None)
+        ),
+        *(
+            ("merge_group", None, {"changes": "skipped", name: result}, False)
+            for name in ("native", *SKIPPABLE, "candidate-history")
+            for result in ("skipped", "failure", "cancelled", None)
+        ),
+    ],
+)
+def test_project_checks_accepts_only_jobs_skipped_for_specs(tmp_path, event, code, results, passes):
+    """Run the real step. A result of None means that the job is missing."""
+    bash = shutil.which("bash")
+    if not bash or not shutil.which("jq"):
+        if os.environ.get("GITHUB_ACTIONS") == "true":
+            pytest.fail("bash and jq are required in CI")
+        pytest.skip("bash or jq is not installed")
+    config = yaml.load((WORKFLOWS / "ci.yml").read_text(encoding="utf-8"), Loader=yaml.BaseLoader)
+    project = config["jobs"]["project"]
+    (step,) = project["steps"]
+    assert step["env"] == {"EVENT": "${{ github.event_name }}", "JOBS": "${{ toJSON(needs) }}"}
+    results = {**dict.fromkeys(project["needs"], "success"), **results}
+    jobs = {name: {"result": result, "outputs": {}} for name, result in results.items() if result}
+    if code and "changes" in jobs:
+        jobs["changes"]["outputs"]["code"] = code
+    script = tmp_path / "step.sh"
+    script.write_text(step["run"], encoding="utf-8", newline="\n")
+    run = subprocess.run(
+        [bash, "-e", script.as_posix()],
+        env={**os.environ, "EVENT": event, "JOBS": json.dumps(jobs)},
+        capture_output=True,
+        text=True,
+        timeout=30,
+        check=False,
+    )
+    assert (run.returncode, "::error::" in run.stdout) == ((0, False) if passes else (1, True))

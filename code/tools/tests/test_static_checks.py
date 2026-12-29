@@ -1793,36 +1793,41 @@ def test_workflow_has_unprivileged_native_jobs() -> None:
         "push": {"branches": ["main"]},
         "workflow_dispatch": "",
     }
-    application = ("native", "browser", "runtime", "images", "terraform", "e2e")
+    skippable = ("browser", "runtime", "images", "terraform", "e2e")
+    application = ("native", *skippable)
+    # Runs in `native` too, because `runtime` is skipped when only specs/ changed.
+    contract = (
+        "uv run --directory code/backend --locked python -m pytest -q "
+        "tests/contract/test_record_schema.py"
+    )
     jobs = workflow["jobs"]
     assert jobs["harness"]["name"] == "Harness checks"
     assert jobs["dependency-review"]["name"] == "Dependency review"
-    for name in ("harness", "dependency-review", *application):
+    for name in ("harness", "dependency-review", "native"):
         assert "if" not in jobs[name] and "needs" not in jobs[name]
     assert "benchmark-mermaid" not in jobs
     for job in jobs.values():
         assert job["runs-on"].startswith("ubuntu-")
         assert "continue-on-error" not in job
-    # The harness requires `Project checks`; it passes only when every application job passed.
+    # The harness requires `Project checks`; test_ci_policy.py runs its condition.
     project = workflow["jobs"]["project"]
     assert project["name"] == "Project checks" and project["if"] == "always()"
-    assert set(project["needs"]) == {*application, "candidate-history"}
+    assert set(project["needs"]) == {"changes", *application, "candidate-history"}
     gate = project["steps"][0]
-    assert gate["env"]["RESULTS"] == "${{ join(needs.*.result, ' ') }}"
     assert "if" not in gate and "continue-on-error" not in gate
-    assert 'if [ "${result}" != "success" ]; then' in gate["run"] and "exit 1" in gate["run"]
     native = workflow["jobs"]["native"]
     assert native["runs-on"] == "ubuntu-24.04"
     assert native["name"] == "Native checks (ubuntu-24.04)"
     for step in native["steps"]:
         if "uses" in step:
             assert re.fullmatch(r"[a-zA-Z0-9_/-]+@[0-9a-f]{40}", step["uses"])
-        if "run" in step:
+        if "run" in step and step["run"] != contract:
             assert step["run"].startswith(
                 "uv run --project code/tools --locked python code/tools/scripts/"
             )
     assert native["steps"][0]["with"]["persist-credentials"] == "false"
     native_commands = [step["run"] for step in native["steps"] if "run" in step]
+    assert native_commands.count(contract) == 1
     assert (
         "uv run --project code/tools --locked python code/tools/scripts/ci.py frontend"
         in native_commands
@@ -1859,7 +1864,7 @@ def test_workflow_has_unprivileged_native_jobs() -> None:
         for step in job["steps"]:
             if "uses" in step:
                 assert re.fullmatch(r"[a-zA-Z0-9_/-]+@[0-9a-f]{40}", step["uses"])
-            if "run" in step:
+            if "run" in step and (name, step["run"]) != ("native", contract):
                 assert step["run"].startswith(
                     "uv run --project code/tools --locked python code/tools/scripts/"
                 )
@@ -1925,23 +1930,24 @@ def test_journey_propagates_failure_of_full_locked_pytest_command(monkeypatch):
         ci.main()
 
 
-def test_runtime_documentation_steps_are_full_and_sequential() -> None:
+def test_native_documentation_steps_are_full_and_sequential() -> None:
     source = (SCRIPTS.parents[2] / ".github/workflows/ci.yml").read_text(encoding="utf-8")
     workflow = yaml.load(source, Loader=yaml.BaseLoader)
-    runtime = workflow["jobs"]["runtime"]
+    native = workflow["jobs"]["native"]
     assert set(workflow["on"]) == {"pull_request", "merge_group", "push", "workflow_dispatch"}
     assert {"native", "browser", "runtime"} <= set(workflow["jobs"]["project"]["needs"])
     for job in (workflow["jobs"][name] for name in ("native", "browser", "runtime")):
         assert job["runs-on"] == "ubuntu-24.04"
         assert job["timeout-minutes"] == "45"
-        assert "if" not in job and "continue-on-error" not in job
-    steps = runtime["steps"]
+        assert "continue-on-error" not in job
+    assert "if" not in native
+    steps = native["steps"]
     commands = [step.get("run", "") for step in steps]
     prefix = "uv run --project code/tools --locked python code/tools/scripts/"
     docs = [i for i, command in enumerate(commands) if "verify_docs.py" in command]
     assert [commands[i] for i in docs] == [prefix + "verify_docs.py"]
     (verify,) = docs
-    assert commands.index(prefix + "ci.py test --only backend") < verify
+    assert commands.index(prefix + "ci.py frontend") < verify
     assert "if" not in steps[verify] and "continue-on-error" not in steps[verify]
 
 
@@ -1991,13 +1997,6 @@ def test_candidate_history_is_required_even_for_drafts_and_dispatch():
     project = jobs["project"]
     assert "candidate-history" in project["needs"] and "repository-history" not in project["needs"]
     assert not jobs["harness"].get("needs") and not jobs["dependency-review"].get("needs")
-    aggregate = project["steps"][0]
-    assert "needs.*.result" in aggregate["env"]["RESULTS"]
-    # Require a positive success for every job, not just the absence of failures.
-    assert f"${{#outcomes[@]}} != {len(project['needs'])}" in aggregate["run"]
-    assert 'for result in "${outcomes[@]}"' in aggregate["run"]
-    assert 'if [ "${result}" != "success" ]' in aggregate["run"]
-    assert "exit 1" in aggregate["run"]
 
 
 def test_repository_history_is_an_independent_complete_dispatch_report():
@@ -2533,7 +2532,8 @@ def test_native_ci_collects_complete_apps_docs_and_no_live_endurance(monkeypatch
         (SCRIPTS.parents[2] / ".github/workflows/windows-validation.yml").read_text(),
         Loader=yaml.BaseLoader,
     )
-    steps = [*native["steps"]]
+    # `runtime` runs the contract test in its suite; `native` repeats it for specs/ changes.
+    steps = [s for s in native["steps"] if "test_record_schema.py" not in s.get("run", "")]
     for name in ("browser", "runtime"):
         steps += [s for s in workflow["jobs"][name]["steps"] if s not in steps]
     suites = [s["run"].split("ci.py ")[1] for s in steps if "ci.py test" in s.get("run", "")]
