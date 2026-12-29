@@ -1,6 +1,6 @@
 """Read a run for a page: what came out, and one conversation with what the judges say."""
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Literal
 
 from management_app.models.evaluation import (
@@ -20,6 +20,7 @@ from management_app.models.evaluation_runs import (
     Run,
     RunCaller,
     RunDetails,
+    RunFigures,
     RunItem,
     TryReason,
     as_spoken,
@@ -39,6 +40,8 @@ class Latest:
     summary: RunSummary | None
     # The name of each dataset case by its position in the run.
     cases: dict[int, str] = field(default_factory=dict)
+    # Older runs have none.
+    figures: RunFigures | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -76,7 +79,8 @@ async def latest_of(
     Whoever has read the `results` of the run already passes them.
     """
     if known and known.run.number == run.number and known.summary and known.summary.scored:
-        return known
+        # They are stored after the last score.
+        return known if known.figures == run.figures else replace(known, figures=run.figures)
     try:
         refs = [ref for caller in run.callers or [] for ref in caller.judges]
         versions = await _judges(runs, refs + (run.judges or []))
@@ -91,7 +95,7 @@ async def latest_of(
         }
     except EvaluationDamaged:
         summary, cases = None, {}
-    return Latest(details(run), run.callers or [], summary, cases)
+    return Latest(details(run), run.callers or [], summary, cases, run.figures)
 
 
 async def conversation_of(runs: EvaluationRuns, run: Run, position: int) -> CallerConversation:

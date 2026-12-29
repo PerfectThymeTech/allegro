@@ -23,6 +23,8 @@ from management_app.adapters.evaluation_run_store import (
     OPEN_LONG_RUNS,
     OPEN_NUMBERS,
     OPEN_SINGLE_RUN,
+    PASS_RATES,
+    RESPONSE_TIMES,
     RESULTS,
     REVISION_RUN,
     RUN_RESULTS,
@@ -387,6 +389,17 @@ class RecordsDouble(_Double):
                 and values["@dataset"] in {dataset["id"] for dataset in row["datasets"]}
                 and ("draft" not in row or row["startedBy"] == values["@reader"])
             )[-1:]
+        elif query in {PASS_RATES, RESPONSE_TIMES}:
+            figure = "passRate" if query == PASS_RATES else "responseMs"
+            found = [
+                row["figures"][figure]
+                for row in sorted(runs, key=lambda row: row["number"], reverse=True)
+                if _quality(row)
+                and row["state"] == "finished"
+                and row["number"] <= values["@number"]
+                and ("draft" not in row or row["startedBy"] == values["@reader"])
+                and row.get("figures", {}).get(figure) is not None
+            ][:8]
         elif query in {SINGLE_RUN, OPEN_SINGLE_RUN}:
             wanted = [values.get(f"@{name}") for name in ("dataset", "version", "case")]
             found = [

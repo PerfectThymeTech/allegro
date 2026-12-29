@@ -19,7 +19,7 @@ pushed commit. Write its tests first and see them fail. Results go to the ledger
 **Goal**: The overview of the Quality page has the numbers of both sides and the values of both lines.
 **Independent test**: ten stored runs with known numbers, read by two people.
 
-- [ ] T002 [US2] Read the last eight values of each number in `code/management/management_app/adapters/evaluation_run_store.py`, carry the stored numbers in `services/run_reading.py`, and add the lines to the overview in `services/quality_runs.py`, with the time limit and the reuse of the plan. (FR-001, FR-005, FR-006, FR-007)
+- [X] T002 [US2] Read the last eight values of each number in `code/management/management_app/adapters/evaluation_run_store.py`, carry the stored numbers in `services/run_reading.py`, and add the lines to the overview in `services/quality_runs.py`, with the time limit and the reuse of the plan. (FR-001, FR-005, FR-006, FR-007)
   - Tests first in `code/management/tests/integration/test_quality_runs.py`: the lines have the last eight values, oldest first, up to the shown run, and leave out runs without the number, cancelled runs and single cases; a draft of somebody else is in no line, and no draft is in the line of the live version; no conversation of another run is read; a storage error leaves out only the lines.
   - Check: `uv run --locked pytest tests/integration/test_quality_runs.py` passes in `code/management`.
 
