@@ -1,87 +1,36 @@
 ---
 feature: 525-deployment-plan-summary
-gate: clarify
-round: 1
-status: answered
-presentation_id: P525-1
+gate: analyze
+round: 3
+status: open
 ---
 
-# Open questions: clarify round 1
+# Implementation approval
 
-Presentation ID: **P525-1**
+[Round 1 of clarify](https://github.com/PerfectThymeTech/allegro/blob/1c925d5/specs/525-deployment-plan-summary/questions.md)
+(`P525-1`, Q1 to Q3) is answered; the answers are in the [spec](spec.md#clarifications).
 
-Three decisions need a person. Answer them in one comment on
-[the pull request](https://github.com/PerfectThymeTech/allegro/pull/528). To accept all recommendations:
-`@copilot P525-1 Q1: A, Q2: B, Q3: A`
+## Q8: Implementation approval
 
-You can also answer only some of them; the others stay open. This answer doesn't approve the implementation.
+**Question:** Do you approve the spec, plan, and tasks at `1c925d5` for implementation, on the Standard track of principle X? Approving also confirms these agent decisions: Q4: a setting whose new value is known only after the deployment counts as changed, because the list could otherwise hide why an object is updated; Q5: the plan proposes the Standard track and lists the threats, because no right, trust or handling of values changes; Q6: `docs/security.md` gets one row about what the public summary shows; Q7: an empty nested block in Terraform's list of unknown values doesn't count as a change, because the list would otherwise name settings that stay the same.
 
-## Presentation
+**Recommended:** A, approve. The design follows your answers, needs two tasks and changes no workflow file.
 
-```json
-{"gate": "clarify", "revision": "commit:e104a6634adce610e3ba33e54548416e0fdd096f", "presentation_id": "P525-1", "ready_ids": ["Q1", "Q2", "Q3"], "prior_ids": []}
-```
+Review the [spec](spec.md), [plan](plan.md) and [tasks](tasks.md) at `1c925d5`.
 
-## Ready
+Why it matters: implementation starts automatically once you approve. Look at two points:
 
-## Q1: Repeated updates
+- **Track:** the summary makes public which objects change and the names of their
+  settings. If you count that as changed handling of sensitive data, principle X makes it
+  Enhanced, and an independent review of the design comes before the approval. Then
+  choose C.
+- **Repeated updates:** this pull request only shows them. The cause gets your follow-up
+  issue after the next deployment, but merging closes #525.
 
-**Question:** Should this pull request deliver only the list for the approver, and a follow-up issue the fix of the 26 repeated updates? (FR-007)
-
-Why it matters: merging this pull request closes #525. The deployment workflow plans only from `main`, so the new list can show the 26 objects only after the merge.
-
-**Recommended:** Option A: The list helps every approver at once, and the cause can then be fixed from facts instead of a guess.
+Approval doesn't authorize a merge.
 
 | Option | Description |
 | --- | --- |
-| A | Only the list here. After the next deployment, you open a follow-up issue with the 26 addresses, and FR-007 moves there |
-| B | Both here. Someone with access to the private plans reads the latest one and posts the 26 addresses and the names of the changed settings, without values. This pull request waits for that |
-| Short | Your own answer (5 words or fewer) |
-
-Depends on: nothing. Covers: FR-007 in the [spec](https://github.com/PerfectThymeTech/allegro/blob/e104a6634adce610e3ba33e54548416e0fdd096f/specs/525-deployment-plan-summary/spec.md#functional-requirements).
-
-Scope: FR-007 and what closing issue 525 means. Premises: A deployment can only be planned from main; The addresses of the 26 objects are only in the private plan. Consequences: Decides whether issue 525 closes before the repeated updates are fixed.
-
-## Q2: Names of changed settings
-
-**Question:** May the list also name the changed settings of an updated object, for example "tags", but never their values? (FR-003)
-
-Why it matters: an address shows which object is updated, but not why. The issue asks for numbers and addresses only, and the log is public.
-
-**Recommended:** Option B: Without the names, someone still has to open the private plan to find the cause. Only the setting's own name from the public provider documentation is shown, nothing from inside it, such as the name of a single tag.
-
-| Option | Description |
-| --- | --- |
-| A | Numbers and addresses only, as the issue says |
-| B | Also the names of the changed settings of updated objects |
-| Short | Your own answer (5 words or fewer) |
-
-Depends on: nothing. Covers: FR-003 in the [spec](https://github.com/PerfectThymeTech/allegro/blob/e104a6634adce610e3ba33e54548416e0fdd096f/specs/525-deployment-plan-summary/spec.md#functional-requirements).
-
-Scope: FR-003, for updated objects only. Premises: The log is public; An address alone doesn't tell why an object is updated. Consequences: Decides whether the public list can show the cause of an update.
-
-## Q3: Stopped plans
-
-**Question:** Should the list also appear when the plan step stops because of its changes? (FR-006)
-
-Why it matters: the step stops when a run with `expect_no_changes` finds changes, or when a plan deletes something that isn't allowed. Today such a run shows only a reason code, so nobody sees which objects caused it.
-
-**Recommended:** Option A: That is when somebody has to find the objects. The run still stops, and the list follows the same rules about values.
-
-| Option | Description |
-| --- | --- |
-| A | Yes, also for a stopped plan, marked as stopped |
-| B | No, only for a plan that waits for approval |
-| Short | Your own answer (5 words or fewer) |
-
-Depends on: nothing. Covers: FR-006 in the [spec](https://github.com/PerfectThymeTech/allegro/blob/e104a6634adce610e3ba33e54548416e0fdd096f/specs/525-deployment-plan-summary/spec.md#functional-requirements).
-
-Scope: FR-006, for plans that never reach an approver. Premises: Today such a run shows only a reason code. Consequences: Decides whether a failed check names the objects behind it.
-
-## Blocked
-
-None.
-
-## Settled
-
-None.
+| A | Approve: comment `@copilot approve` on the pull request. |
+| B | Request changes: comment `@copilot Q8: B` and describe them, or name the agent decision to overturn. |
+| C | Enhanced track: comment `@copilot Q8: C` and name who reviews the security of the design. |

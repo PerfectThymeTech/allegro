@@ -1,13 +1,13 @@
 ---
 feature: 525-deployment-plan-summary
 issue: 525
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 1
 plan: done
 tasks: done
-analyze: in-progress
-analyze_passes: 2
+analyze: passed
+analyze_passes: 3
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -57,3 +57,6 @@ as a person's answer or approval.
 - 2026-12-29 — analyze pass 2 at aaefb1f: 1 finding: D2 (MEDIUM, plan.md, an empty nested block in after_unknown would name an unchanged setting)
 - 2026-12-29 — agent decision Q7 (D2): only true at any depth in after_unknown marks a setting as changed; otherwise the list names settings that don't change
 - 2026-12-29 — plan and T001 changed after analyze pass 2; tasks rechecked
+- 2026-12-29 — analyze pass 3 at 1c925d5: no findings; 2 tasks, no size limit exceeded
+- 2026-12-29 — analyze passed after 3 pass(es); waiting for approval
+- 2026-12-29 — approval question Q8 posted for the design at 1c925d5
