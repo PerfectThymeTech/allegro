@@ -15,8 +15,10 @@ import re
 import subprocess
 import sys
 import tempfile
+import time
 import zipfile
 from collections.abc import Callable, Sequence
+from functools import partial
 from pathlib import Path
 
 import httpx
@@ -102,6 +104,35 @@ def verify_archive(content: bytes, filename: str, manifest: str) -> None:
         raise ValueError("terraform_checksum_mismatch")
 
 
+def download[T](what: str, action: Callable[[], T]) -> T:
+    """Run a download up to three times: one failed request must not fail the whole CI run."""
+    waits = [5, 20]
+    while True:
+        try:
+            return action()
+        except (httpx.HTTPError, subprocess.SubprocessError) as error:
+            following = f"next try in {waits[0]} s" if waits else "no more tries"
+            print(f"{what}: {type(error).__name__}, {following}", file=sys.stderr)
+            if not waits:
+                raise
+            time.sleep(waits.pop(0))
+
+
+def fetch_archive(filename: str) -> tuple[bytes, str]:
+    base = f"https://releases.hashicorp.com/terraform/{version()}"
+    with httpx.Client(timeout=60, follow_redirects=False) as client:
+        manifest = client.get(f"{base}/terraform_{version()}_SHA256SUMS")
+        manifest.raise_for_status()
+        content = bytearray()
+        with client.stream("GET", f"{base}/{filename}") as response:
+            response.raise_for_status()
+            for chunk in response.iter_bytes():
+                content.extend(chunk)
+                if len(content) > 100 * 1024 * 1024:
+                    raise ValueError("terraform_archive_too_large")
+    return bytes(content), manifest.text
+
+
 def prepare() -> None:
     if not tool_path().is_file():
         if platform.machine().lower() not in {"amd64", "x86_64"} or sys.platform not in {
@@ -111,18 +142,8 @@ def prepare() -> None:
             raise RuntimeError("unsupported_terraform_tooling_platform")
         operating_system = "windows" if os.name == "nt" else "linux"
         filename = f"terraform_{version()}_{operating_system}_amd64.zip"
-        base = f"https://releases.hashicorp.com/terraform/{version()}"
-        with httpx.Client(timeout=60, follow_redirects=False) as client:
-            manifest = client.get(f"{base}/terraform_{version()}_SHA256SUMS")
-            manifest.raise_for_status()
-            content = bytearray()
-            with client.stream("GET", f"{base}/{filename}") as response:
-                response.raise_for_status()
-                for chunk in response.iter_bytes():
-                    content.extend(chunk)
-                    if len(content) > 100 * 1024 * 1024:
-                        raise ValueError("terraform_archive_too_large")
-        verify_archive(bytes(content), filename, manifest.text)
+        content, manifest = download("terraform_archive", partial(fetch_archive, filename))
+        verify_archive(content, filename, manifest)
         with zipfile.ZipFile(io.BytesIO(content)) as archive:
             binary = archive.read(executable_name())
         tool_path().parent.mkdir(parents=True, exist_ok=True)
@@ -133,11 +154,15 @@ def prepare() -> None:
         values = verification_environment(Path(temporary))
         for directory in (*ROOTS, *modules()):
             lock = ["-lockfile=readonly"] if (directory / ".terraform.lock.hcl").is_file() else []
-            execute(
-                binary_path,
-                ["init", "-backend=false", "-input=false", *lock, "-no-color"],
-                directory=directory,
-                values=values,
+            download(
+                f"terraform_init_{directory.name}",
+                partial(
+                    execute,
+                    binary_path,
+                    ["init", "-backend=false", "-input=false", *lock, "-no-color"],
+                    directory=directory,
+                    values=values,
+                ),
             )
     print(
         json.dumps(
