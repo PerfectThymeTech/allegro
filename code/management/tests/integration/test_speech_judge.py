@@ -87,7 +87,8 @@ def test_the_model_hears_only_the_agent_and_its_score_is_stored(caplog):
     caplog.set_level(logging.DEBUG)
 
     async def scenario():
-        calls = Listened()
+        said = (("go_on", f"{PRIVATE} A card"), ("goal_reached", "Thanks"))
+        calls = Listened(said, [f"{PRIVATE} An answer"])
         (result,) = await calls.judged()
         assert (result.outcome, result.score, result.reason) == ("score", 4, REASON)
         assert result.model == "made-up-audio" and result.judge.id == JUDGE_ID
@@ -99,9 +100,18 @@ def test_the_model_hears_only_the_agent_and_its_score_is_stored(caplog):
         loud = sum(sample > 2000 for sample in samples) / 16_000
         assert loud == pytest.approx(2, abs=0.1) and len(samples) > 4 * 16_000
         noted = caplog.text + json.dumps(list(calls.audit.documents.values()))
-        spoken = pcm[2 * next(at for at, sample in enumerate(samples) if sample > 2000) :]
-        for private in (REASON, SPEECH_JUDGE["rubric"], PRIVATE, *written(spoken)):
+        for private in (REASON, SPEECH_JUDGE["rubric"], PRIVATE):
             assert private not in noted
+        # What was said is only in the transcript, and the sound is nowhere.
+        kept = [(row["recordType"], json.dumps(row)) for row in calls.records.documents.values()]
+        kinds = {kind for kind, _ in kept}
+        assert {"evaluation-run-v1", "evaluation-result-v1"} < kinds
+        assert {kind for kind, text in kept if PRIVATE in text} == {"evaluation-message-v1"}
+        # From every third sample on, base64 looks like that of the whole sound.
+        first = next(at for at, sample in enumerate(samples) if sample > 2000)
+        everything = noted + "".join(text for _, text in kept)
+        for form in written(pcm[2 * (first + -first % 3) :]):
+            assert form not in everything and json.dumps(form)[1:-1] not in everything
 
     play(scenario)
 
