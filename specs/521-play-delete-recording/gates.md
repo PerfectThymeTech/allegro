@@ -79,3 +79,4 @@ as a person's answer or approval.
 - 2026-12-29 — implementation complete
 - 2026-12-29 — on the merge with main at ca54125 the browser tests of WCAG and recordings and the unit test of the theme pass, 941 in total; ci.py quick was cut off after 150 seconds without a result; CodeQL skipped its analysis because the database is too large
 - 2026-12-29 — paused in converge after pass 0: session time budget
+- 2026-12-29 — resumed: converge pass 1, after merging main with 519
