@@ -479,7 +479,8 @@ _PLAYER_STYLE = {
 }
 _SENTENCE_STYLE = {
     "& .caller-recording p": {"margin": "0", "overflow_wrap": "anywhere"},
-    "& .caller-recording p:empty": {"display": "none"},
+    # Out of the grid, so that it leaves no gap, but still there for a screen reader.
+    "& .caller-recording p:empty": {"position": "absolute"},
 }
 _QUESTION_STYLE = {
     "& .caller-recording dialog": {

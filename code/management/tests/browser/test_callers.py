@@ -638,6 +638,8 @@ def test_exactly_one_sentence_says_what_happened_to_a_recording(browser: Browser
         end = panel.get_by_role("button", name="End call", exact=True)
         expect(end).to_be_visible()
         expect(part.locator("p")).to_be_empty()
+        # A screen reader only says a sentence that appears in a part that it already knows.
+        assert part.locator("p").evaluate("part => getComputedStyle(part).display") != "none"
         end.click()
         said("The recording is being stored.")
         peaks(answers)
