@@ -427,7 +427,7 @@ def test_runtime_composition_rejects_unreviewed_binding_before_any_factory_call(
     credentials.assert_not_called()
 
 
-def test_composition_requires_explicit_structured_output_review_for_fragment_clarity(
+def test_composition_requires_explicit_structured_output_review(
     reviewed_runtime_options,
 ):
     from caller_runtime.composition import RuntimeOptions
@@ -1650,7 +1650,7 @@ def test_a_voice_request_reaches_routing_unless_it_has_no_words(
         client.portal.call(watch_commentary)
         assert [request.get("stream") for request in requests] == [True] * calls
         for request in requests:
-            assert request["instructions"].endswith("Synthetic prompt for routing")
+            assert request["instructions"].endswith("Synthetic routing prompt")
             assert request["input"][-1]["content"] == "[Caller, spoken] " + words
         appended = [
             event
