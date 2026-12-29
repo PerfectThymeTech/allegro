@@ -8,7 +8,7 @@ from jsonschema import Draft202012Validator
 
 ROOT = Path(__file__).resolve().parents[4]
 NAME = "conversation-records.openapi.json"
-SOURCE = ROOT / "specs/350-record-turn-latency/contracts" / NAME
+SOURCE = ROOT / "specs/500-records-off-state/contracts" / NAME
 PUBLISHED = ROOT / "code/contracts" / NAME
 BASE = "/v1/conversation-records"
 
@@ -41,7 +41,7 @@ def test_published_contract_matches_approved_source():
 
 def test_versioned_workload_reads_are_not_an_audit_trail(contract):
     assert contract["openapi"] == "3.1.0"
-    assert contract["info"]["version"] == "1.1.0"
+    assert contract["info"]["version"] == "1.2.0"
     assert "never an audit trail" in contract["info"]["description"]
     assert contract["security"] == [{"managementWorkload": []}]
     assert contract["components"]["securitySchemes"]["managementWorkload"]["scheme"] == "bearer"
@@ -50,6 +50,20 @@ def test_versioned_workload_reads_are_not_an_audit_trail(contract):
         assert set(operations) == {"get"}
         assert operations["get"].get("security", contract["security"]) == contract["security"]
         assert {"200", "400", "401", "403", "503"} <= operations["get"]["responses"].keys()
+
+
+def test_503_tells_a_missing_store_from_one_that_cannot_be_read(contract):
+    for operations in contract["paths"].values():
+        assert operations["get"]["responses"]["503"] == {
+            "$ref": "#/components/responses/Unavailable"
+        }
+    schema = contract["components"]["responses"]["Unavailable"]["content"]["application/json"]
+    validator = Draft202012Validator({**schema["schema"], "components": contract["components"]})
+    codes = contract["components"]["schemas"]["Error"]["properties"]["error"]["properties"]
+    allowed = [
+        code for code in codes["code"]["enum"] if validator.is_valid({"error": {"code": code}})
+    ]
+    assert allowed == ["records_unavailable", "records_off"]
 
 
 def response_validator(contract, suffix):

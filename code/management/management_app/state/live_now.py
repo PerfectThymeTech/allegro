@@ -2,7 +2,7 @@
 
 import asyncio
 import time
-from collections.abc import Awaitable, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from typing import Any
@@ -10,7 +10,10 @@ from typing import Any
 import reflex as rx
 from reflex_base.registry import RegistrationContext
 
+from management_app.adapters.record_client import RecordsOff
 from management_app.observability import Telemetry
+from management_app.state.overview_kpis import OverviewKpiState, forget
+from management_app.state.overview_traffic import leave
 
 REFRESH_SECONDS = 5
 KEEP_SECONDS = 30
@@ -28,7 +31,10 @@ class LiveRow:
 
 @dataclass(frozen=True)
 class LiveNow:
-    """All that a browser gets. Without `updated_at` there are no values."""
+    """All that a browser gets. Without `updated_at` there are no values.
+
+    `off` says that the runtime has no conversation records, so there can't be any.
+    """
 
     total: int = 0
     voice: int = 0
@@ -37,6 +43,7 @@ class LiveNow:
     age: float = 0
     asked: int = 0
     rows: list[LiveRow] = field(default_factory=list)
+    off: bool = False
 
 
 @dataclass
@@ -49,6 +56,7 @@ class LiveNowServices:
     telemetry: Telemetry = field(repr=False)
     clock: Callable[[], float] = field(default=time.monotonic, repr=False)
     _values: LiveNow | None = field(default=None, init=False, repr=False)
+    _off: bool = field(default=False, init=False, repr=False)
     _read_at: float = field(default=0, init=False, repr=False)
     _started_at: float | None = field(default=None, init=False, repr=False)
     _reading: asyncio.Task[None] | None = field(default=None, init=False, repr=False)
@@ -70,7 +78,7 @@ class LiveNowServices:
             await asyncio.shield(self._reading)
             self.authorize(sid, token)
         if self._values is None or self.clock() - self._read_at >= KEEP_SECONDS:
-            return LiveNow(asked=asked)
+            return LiveNow(asked=asked, off=self._off)
         # The browser adds the time since it asked, so values read after that have a negative age.
         return replace(self._values, age=round(arrived - self._read_at, 3), asked=asked)
 
@@ -88,10 +96,14 @@ class LiveNowServices:
                 **counts,
                 updated_at=updated_at.isoformat(timespec="milliseconds").replace("+00:00", "Z"),
                 rows=rows,
+                off=False,
             )
-            self._read_at = read_at
+            self._read_at, self._off = read_at, False
             outcome = "success"
-        except Exception:
+        except Exception as error:
+            self._off = isinstance(error, RecordsOff)
+            if self._off:
+                self._values = None
             outcome = "failure"
         if outcome != self._outcome:
             self._outcome = outcome
@@ -134,15 +146,19 @@ class LiveNowState(rx.State):
 
     # In the background, so that a slow read cannot hold up the rest of the page.
     @rx.event(background=True)
-    async def refresh(self, asked: int, again: bool = False) -> None:
+    async def refresh(self, asked: int, again: bool = False) -> AsyncIterator[Any]:
         """`asked` is the browser's own time. With `again` the card first says Loading."""
         async with self:
             if again:
-                self.live = LiveNow()
-            session = self.router.session
+                self.live = LiveNow(off=self.live.off)
+            session, was_off = self.router.session, self.live.off
         try:
             live = await self._services().read(session.session_id, session.client_token, asked)
         except Exception:
             live = LiveNow(asked=asked)
+        if live.off and not was_off:
+            yield rx.call_script(leave("overview-records", "overview-range"))
         async with self:
             self.live = live
+            if live.off and not was_off:
+                await forget(await self.get_state(OverviewKpiState))

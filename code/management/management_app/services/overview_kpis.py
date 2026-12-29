@@ -13,6 +13,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any, Final, TypedDict
 
+from management_app.adapters.record_client import RecordsOff
 from management_app.observability import Telemetry
 from management_app.services.audible_latency import Latency, card
 
@@ -28,6 +29,10 @@ RANGES: Final[dict[str, tuple[str, timedelta, str]]] = {
 
 class KpisUnavailable(Exception):
     """The counts can't be read or aren't complete; it carries no detail."""
+
+
+class KpisOff(KpisUnavailable):
+    """The runtime has no conversation records, so there is nothing to count."""
 
 
 class Figure(TypedDict):
@@ -267,8 +272,11 @@ class OverviewKpis:
             try:
                 answers = await self._both(aggregates, periods(key, now))
                 found = figures(key, now, *answers)
-            except Exception:
+            except Exception as error:
                 self._record(key, "failure", started)
+                if isinstance(error, ExceptionGroup) and error.subgroup(RecordsOff):
+                    self._kept.clear()
+                    raise KpisOff from None
                 raise KpisUnavailable from None
             self._record(key, "success", started)
             return _Kept(found, answers[0], started)

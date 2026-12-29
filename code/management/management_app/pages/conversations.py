@@ -16,6 +16,7 @@ from management_app.components.states import (
     error_state,
     inline_notice,
     loading_state,
+    records_off,
 )
 from management_app.components.table import TableColumn, TableRow, data_table
 from management_app.components.time_display import time_display, zone_name
@@ -47,6 +48,7 @@ COLUMNS = (
     TableColumn("Outcome"),
 )
 EXPORT = "conversations-export"
+RECORDS_OFF = "Conversations aren't set up here"
 _RETRY = [rx.set_focus(TABLE), ConversationsState.load, ConversationsState.load_options]
 
 
@@ -482,7 +484,9 @@ def _insights() -> Any:
     """Findings above the list, with one announcement when they are there."""
     insights = cast(rx.Var[list[Insight]], ConversationInsightsState.insights)
     found = cast(Any, insights).length()
-    failed, loading = ConversationInsightsState.failed, ConversationInsightsState.loading
+    failed = cast(Any, ConversationInsightsState.failed)
+    answered = cast(Any, ConversationsState.answered)
+    loading = cast(Any, ConversationInsightsState.loading) | (failed & ~answered)
     return rx.el.section(
         card(
             rx.el.div(
@@ -500,7 +504,7 @@ def _insights() -> Any:
                 color=var("fg-muted"),
             ),
             rx.cond(
-                failed,
+                failed & answered,
                 error_state(
                     "Insights unavailable",
                     on_retry=[rx.set_focus(INSIGHTS), ConversationInsightsState.retry],
@@ -534,6 +538,7 @@ def _insights() -> Any:
 @rx.memo
 def conversations_content() -> rx.Component:
     """Start the reads when the access gate mounts the page, not on route load."""
+    off = cast(rx.Var[bool], ConversationsState.off)
     return cast(
         rx.Component,
         rx.fragment(
@@ -543,27 +548,35 @@ def conversations_content() -> rx.Component:
                     "Every voice and text conversation, with timings and handovers. "
                     "Content-safe by default."
                 ),
-                actions=[_export()],
+                actions=[rx.cond(~off, _export())],
             ),
-            _export_problem(),
-            _insights(),
-            rx.el.div(
-                *_filters(),
-                _number(),
-                _search_note(),
-                display="flex",
-                align_items="center",
-                flex_wrap="wrap",
-                gap=f"{var('v-8')} {var('sp-8')}",
-                margin_bottom=var("v-12"),
-            ),
-            conversation_panel(_table(), channel=_channel(ConversationsState.timeline)),
-            toast_region(
-                cast(rx.Var[int], ConversationExportState.export_id),
-                cast(rx.Var[str], ConversationExportState.export_ready),
+            rx.el.div(rx.cond(off, RECORDS_OFF, ""), role="status", class_name="allegro-sr-only"),
+            rx.cond(
+                off,
+                card(records_off(RECORDS_OFF)),
+                rx.fragment(
+                    _export_problem(),
+                    _insights(),
+                    rx.el.div(
+                        *_filters(),
+                        _number(),
+                        _search_note(),
+                        display="flex",
+                        align_items="center",
+                        flex_wrap="wrap",
+                        gap=f"{var('v-8')} {var('sp-8')}",
+                        margin_bottom=var("v-12"),
+                    ),
+                    conversation_panel(_table(), channel=_channel(ConversationsState.timeline)),
+                    toast_region(
+                        cast(rx.Var[int], ConversationExportState.export_id),
+                        cast(rx.Var[str], ConversationExportState.export_ready),
+                    ),
+                ),
             ),
             on_mount=[
                 ConversationExportState.arrive,
+                ConversationsState.enter,
                 ConversationsState.load,
                 ConversationsState.load_options,
                 ConversationInsightsState.load,

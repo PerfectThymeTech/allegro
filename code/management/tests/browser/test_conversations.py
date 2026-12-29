@@ -23,10 +23,11 @@ LISTEN = """() => {
         for (const {target, addedNodes} of changes) {
             const added = [...addedNodes].flatMap(
                 node => node.querySelectorAll ? [node, ...node.querySelectorAll(live)] : []);
-            for (const node of [target.closest?.(live), ...added])
+            const changed = target.closest ? target : target.parentElement;
+            for (const node of [changed?.closest(live), ...added])
                 if (node?.matches(live) && node.textContent) window.said.push(node.textContent);
         }
-    }).observe(document.body, {subtree: true, childList: true});
+    }).observe(document.body, {subtree: true, childList: true, characterData: true});
 }"""
 
 
@@ -114,6 +115,59 @@ def test_a_tester_looks_back_and_recovers_from_failed_reads(browser: Browser, ho
         fixture_call(host, "/_test/fault", path="conversations-number")
         retry.press("Enter")
         expect(page.get_by_text("60 conversations", exact=True)).to_be_visible()
+    finally:
+        context.close()
+
+
+def test_records_off_leave_one_calm_state(browser: Browser, host):
+    title = "Conversations aren't set up here"
+    context, page = signed_in(browser, host, target=PATH)
+    empty = page.get_by_role("group", name=title, exact=True)
+    try:
+        expect(page.get_by_text("60 conversations", exact=True)).to_be_visible()
+        fixture_call(host, "/_test/fault", path="conversations", fail=True)
+        page.reload()
+        retry = page.get_by_role("alert").get_by_role("button", name="Retry", exact=True)
+        expect(retry).to_be_visible()
+        expect(empty).to_have_count(0)
+        page.evaluate(LISTEN)
+        fixture_call(host, "/_test/fault", path="conversations", off=True)
+        retry.press("Enter")
+        expect(empty).to_contain_text(
+            "This environment doesn't record conversations. Ask the people who run it."
+        )
+        expect(page.get_by_role("main")).to_be_focused()
+        assert page.evaluate("window.said").count(title) == 1
+        for role in ("button", "textbox", "combobox", "region", "grid", "alert"):
+            expect(page.get_by_role("main").get_by_role(role)).to_have_count(0)
+
+        page.reload()
+        expect(empty).to_have_count(1)
+        fixture_call(host, "/_test/fault", path="conversations")
+        page.reload()
+        expect(rows(page)).to_have_count(50)
+        expect(empty).to_have_count(0)
+    finally:
+        context.close()
+
+
+def test_the_insights_wait_with_their_error_until_the_list_answers(browser: Browser, host):
+    context, page = signed_in(browser, host, target=PATH)
+    card = page.get_by_role("region", name="Insights", exact=True)
+    try:
+        expect(page.get_by_text("60 conversations", exact=True)).to_be_visible()
+        fixture_call(host, "/_test/fault", path="conversations-insights", fail=True)
+        fixture_call(host, "/_test/fault", path="conversations", off=True, delay=2)
+        page.add_init_script(f"addEventListener('DOMContentLoaded', {LISTEN})")
+        page.reload()
+        expect(card.get_by_role("status")).to_have_text("Looking for patterns…")
+        expect(page.get_by_role("group", name="Conversations aren't set up here")).to_be_visible()
+        assert "Insights unavailable" not in "".join(page.evaluate("window.said"))
+
+        fixture_call(host, "/_test/fault", path="conversations", fail=True)
+        page.reload()
+        expect(card.get_by_role("alert")).to_contain_text("Insights unavailable")
+        expect(page.get_by_role("alert")).to_have_count(2)
     finally:
         context.close()
 

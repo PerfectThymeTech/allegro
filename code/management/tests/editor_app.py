@@ -105,7 +105,13 @@ from management_app.state.overview import OverviewServices
 from management_app.state.test_console import ConsoleServices
 from management_app.state.test_session import LabServices
 from tests.conftest import capability_graph_document
-from tests.conversation_records import RecordReadError, Records, fixture_conversations, record
+from tests.conversation_records import (
+    RecordReadError,
+    Records,
+    RecordsOff,
+    fixture_conversations,
+    record,
+)
 from tests.evaluation_double import (
     CALLER,
     DATASET,
@@ -455,7 +461,7 @@ def fixture_voice_samples(mode: str):
 faults: dict[str, dict[str, float]] = {}
 overview_reads: list[str] = []
 # Real time never moves `later`, so the speed of the machine cannot expire the live values.
-live_now = {"running": 0, "since": 0.0, "later": 0.0, "fail": False, "reads": 0}
+live_now = {"running": 0, "since": 0.0, "later": 0.0, "fail": False, "off": False, "reads": 0}
 
 
 FAULTY_PREFIXES = ("/v2/revisions", "/v2/agents/", "/v2/voices/", "/v2/runtime/test-revisions/")
@@ -489,6 +495,7 @@ async def fixture_fault(
     unrouted: bool = False,
     incomplete: bool = False,
     no_waits: bool = False,
+    off: bool = False,
 ):
     known = {
         "/v2/configuration",
@@ -505,7 +512,7 @@ async def fixture_fault(
     # Past the ten seconds after which the pages give up.
     if not (path in known or path.startswith(FAULTY_PREFIXES)) or not 0 <= delay <= 12:
         raise HTTPException(400, "unknown_fixture_fault")
-    if delay == 0 and not any((fail, nothing, unrouted, incomplete, no_waits)):
+    if delay == 0 and not any((fail, nothing, unrouted, incomplete, no_waits, off)):
         faults.pop(path, None)
     else:
         faults[path] = {
@@ -515,6 +522,7 @@ async def fixture_fault(
             "unrouted": float(unrouted),
             "incomplete": float(incomplete),
             "no_waits": float(no_waits),
+            "off": float(off),
         }
     return {"faults": faults}
 
@@ -1083,12 +1091,12 @@ async def fixture_notifications(failing: bool = False, hanging: bool = False, em
 
 
 @api.get("/_test/live")
-async def fixture_live(running: int = -1, later: float = 0, fail: bool = False):
+async def fixture_live(running: int = -1, later: float = 0, fail: bool = False, off: bool = False):
     """Set the conversations or let time pass for the shared read; return the reads so far."""
     live_now["later"] += later
     if running >= 0:
         live_now.update(running=running, since=live_now["later"])
-    live_now["fail"] = fail
+    live_now["fail"], live_now["off"] = fail, off
     return {"reads": live_now["reads"]}
 
 
@@ -1159,6 +1167,8 @@ def made_up_evaluation():
 
 async def live_conversations():
     live_now["reads"] += 1
+    if live_now["off"]:
+        raise RecordsOff("records_off")
     if live_now["fail"]:
         raise RuntimeError("fixture_failure")
     document = (await repository.read_active())[0]
@@ -1204,6 +1214,7 @@ async def conversation_reads(kind):
         raise RecordReadError("record_not_found")
     conversations.failing = {kind} if fault.get("fail") else set()
     conversations.incomplete = {kind} if fault.get("incomplete") else set()
+    conversations.off = {kind} if fault.get("off") else set()
 
 
 conversations.during = conversation_reads
@@ -1314,6 +1325,8 @@ if registry.v2:
         kpi_clock["reads"] += 1
         fault = faults.get("overview-kpis", {})
         await asyncio.sleep(fault.get("delay", 0))
+        if fault.get("off"):
+            raise RecordsOff("records_off")
         if fault.get("fail"):
             raise RuntimeError("fixture_failure")
         current, earlier = kpi_rows[params["bucket"]]

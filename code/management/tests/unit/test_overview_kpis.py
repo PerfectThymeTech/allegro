@@ -3,12 +3,20 @@
 import asyncio
 from datetime import UTC, datetime, timedelta
 from itertools import zip_longest
+from unittest.mock import AsyncMock, patch
 
 import pytest
 from fastapi import HTTPException
 
+from management_app.adapters.record_client import RecordsOff
 from management_app.observability import Telemetry
-from management_app.services.overview_kpis import KpisUnavailable, OverviewKpis, figures, periods
+from management_app.services.overview_kpis import (
+    KpisOff,
+    KpisUnavailable,
+    OverviewKpis,
+    figures,
+    periods,
+)
 
 NOON = datetime(2026, 12, 26, 12, 30, 15, tzinfo=UTC)
 MIDNIGHT = datetime(2026, 12, 26, tzinfo=UTC)
@@ -284,6 +292,25 @@ def test_a_failure_is_not_kept():
         runtime.fail = False
         assert (await runtime.read())[0]["conversations"]["value"] == "5"
         assert [event[2] for event in runtime.events] == ["failure", "success"]
+
+    asyncio.run(scenario())
+
+
+@pytest.mark.parametrize("refused", [1, 2], ids=["one period", "both periods"])
+def test_records_off_drop_every_kept_range(refused):
+    async def scenario():
+        runtime = Runtime()
+        runtime.gate.set()
+        await runtime.read("1h")
+        replies = [RecordsOff("records_off")] * refused + [RuntimeError()] * (2 - refused)
+        with patch.object(runtime.reader, "_aggregates", AsyncMock(side_effect=replies)):
+            with pytest.raises(KpisOff):
+                await runtime.read("24h")
+        runtime.fail = True
+        with pytest.raises(KpisUnavailable) as failed:
+            await runtime.read("1h")
+        assert failed.type is KpisUnavailable
+        assert [event[2] for event in runtime.events] == ["success", "failure", "failure"]
 
     asyncio.run(scenario())
 

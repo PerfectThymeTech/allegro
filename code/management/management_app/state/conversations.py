@@ -14,7 +14,7 @@ import reflex as rx
 from fastapi import FastAPI
 from reflex_base.registry import RegistrationContext
 
-from management_app.adapters.record_client import RecordClient, RecordReadError
+from management_app.adapters.record_client import RecordClient, RecordReadError, RecordsOff
 from management_app.observability import Telemetry
 from management_app.services.audible_latency import conversation
 from management_app.state.conversation_insights import ConversationInsightsState
@@ -29,6 +29,7 @@ from management_app.state.conversation_timeline import (
     timeline,
 )
 from management_app.state.overview import READ_SECONDS
+from management_app.state.overview_traffic import leave
 
 Document = dict[str, Any]
 
@@ -423,6 +424,11 @@ class ConversationsState(ConversationPanel, rx.State):
     by_id: bool = False
     rows: list[Row] = []
     loading: bool = True
+    # The runtime has no conversation records. Only an answer changes it, never a new read.
+    off: bool = False
+    # The list has answered since the page opened, so `off` is known. Until then no other
+    # card shows an error that records being off could explain.
+    answered: bool = False
     failed: bool = False
     # "none" without any conversation, "no_match" when only the filters leave nothing.
     empty: str = ""
@@ -602,8 +608,12 @@ class ConversationsState(ConversationPanel, rx.State):
             self._show_choices()
             self._show_matches()
 
+    @rx.event
+    def enter(self) -> None:
+        self.answered = False
+
     @rx.event(background=True)
-    async def load(self) -> Any:
+    async def load(self) -> AsyncIterator[Any]:
         async with self:
             self._wanted += 1
             self._reset()
@@ -612,23 +622,25 @@ class ConversationsState(ConversationPanel, rx.State):
                 with suppress(Exception):
                     services, sid, token = self._connection()
                     services.end_turn(services.person(sid, token))
-                return None
+                return
             self._reading = True
-        return await self._read_waiting()
+        async for sent in self._read_waiting():
+            yield sent
 
     @rx.event(background=True)
-    async def load_more(self) -> Any:
+    async def load_more(self) -> AsyncIterator[Any]:
         async with self:
             if not self.more or self.more_loading:
-                return None
+                return
             self.more_loading, self.more_failed = True, False
             if self._reading:
-                return None
+                return
             self._reading = True
-        return await self._read_waiting()
+        async for sent in self._read_waiting():
+            yield sent
 
-    async def _read_waiting(self) -> Any:
-        """Read until nothing waits any more; returns the last read's event for the browser."""
+    async def _read_waiting(self) -> AsyncIterator[Any]:
+        """Read until nothing waits any more, then send the last read's event to the browser."""
         event, turn = None, None
         try:
             with ExitStack() as held:
@@ -636,16 +648,25 @@ class ConversationsState(ConversationPanel, rx.State):
                     async with self:
                         if self._loaded == self._wanted and not self.more_loading:
                             self._reading = False
-                            return event
+                            break
                         newer = self._loaded != self._wanted
-                    if newer:
-                        event, turn = None, await self._load_latest(held)
-                    else:
-                        event, turn = await self._load_next(held, turn), None
+                    try:
+                        if newer:
+                            event, turn = None, await self._load_latest(held)
+                        else:
+                            event, turn = await self._load_next(held, turn), None
+                    except RecordsOff:
+                        event, turn = None, None
+                        yield rx.call_script(leave("caller-content"))
+                        async with self:
+                            self.off, self.loading, self.more_loading = True, False, False
+                            self.answered = True
         except BaseException:
             async with self:
                 self._reading = False
             raise
+        if event is not None:
+            yield event
 
     async def _load_latest(self, held: ExitStack) -> Turn | None:
         """Read the rows, then the number, unless a newer load replaces this one.
@@ -668,12 +689,15 @@ class ConversationsState(ConversationPanel, rx.State):
                     everywhere = Query.of(LONGEST_PERIOD, {})
                     recent = await services.page(sid, token, everywhere, turn, size=1)
                 empty = "no_match" if recent.rows else "none"
+        except RecordsOff:
+            raise
         except Exception:
             page = None
         async with self:
             if wanted != self._wanted:
                 return None
-            self.loading = False
+            self.loading = self.off = False
+            self.answered = True
             if page is None:
                 self.failed = True
                 return None
@@ -684,6 +708,8 @@ class ConversationsState(ConversationPanel, rx.State):
             async with self:
                 services, sid, token = self._connection()
             number = await services.number(sid, token, query, turn)
+        except RecordsOff:
+            raise
         except Exception:
             number = None
         async with self:
@@ -710,6 +736,8 @@ class ConversationsState(ConversationPanel, rx.State):
             if turn is None:
                 turn = held.enter_context(services.turn(sid, token))
             page = await services.page(sid, token, query, turn, cursor=cursor, first=first)
+        except RecordsOff:
+            raise
         except Exception:
             page = None
         async with self:

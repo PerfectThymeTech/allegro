@@ -39,6 +39,15 @@ def keep_focus(*cards: str) -> str:
     return f"document.activeElement?.closest('{selector}')?.focus({{preventScroll: true}})"
 
 
+def leave(*parts: str) -> str:
+    """The page takes the focus first when the parts that may hold it are about to disappear."""
+    selector = ", ".join(f"#{part}" for part in parts)
+    return (
+        f"document.activeElement?.closest('{selector}') && "
+        "document.getElementById('caller-content')?.focus({preventScroll: true})"
+    )
+
+
 def _said(cards: TrafficCards) -> Moment:
     """The peak and the largest share, or nothing when a card is unavailable."""
     if cards.traffic is None or cards.routes is None:

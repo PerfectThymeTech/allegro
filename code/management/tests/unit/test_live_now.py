@@ -3,10 +3,12 @@
 import asyncio
 import json
 from dataclasses import asdict
+from unittest.mock import AsyncMock
 
 import pytest
 from fastapi import HTTPException
 
+from management_app.adapters.record_client import RecordsOff
 from management_app.page_registry import LEGACY, V2
 from tests.integration.test_live_composition import reflex_environment  # noqa: F401  (fixture)
 from tests.unit.test_overview_state import EDITOR, TESTER, composed, connect
@@ -108,7 +110,7 @@ def test_names_come_from_the_published_revision_and_no_identifier_leaves_the_ser
         ("text", "Unknown agent", "Unknown community"),
     ]
     sent = asdict(result)
-    assert set(sent) == {"total", "voice", "text", "updated_at", "age", "asked", "rows"}
+    assert set(sent) == {"total", "voice", "text", "updated_at", "age", "asked", "rows", "off"}
     assert all(set(row) == {"channel", "agent", "community", "started_at"} for row in sent["rows"])
     text = json.dumps(sent)
     assert not any(part in text for part in ("conversation-", "agent-", "community-"))
@@ -139,6 +141,26 @@ def test_a_failed_refresh_keeps_the_last_values_for_thirty_seconds(failure):
         ]
         assert set(source.events[0][2]) == {"duration_ms", "total", "voice", "text"}
         assert set(source.events[1][2]) == {"duration_ms"}
+
+    asyncio.run(run())
+
+
+def test_records_off_drop_the_values_until_another_answer():
+    async def run():
+        source = Source(running(1))
+        services = service(source)
+        assert not (await ask(services)).off
+        services.live = AsyncMock(side_effect=RecordsOff("records_off"))
+        source.now += 5
+        off = await ask(services)
+        assert (off.off, off.total, off.updated_at) == (True, 0, "")
+        services.live, source.fail = source.live, True
+        source.now += 5
+        failed = await ask(services)
+        assert (failed.off, failed.updated_at) == (False, "")
+        source.fail = False
+        source.now += 5
+        assert (await ask(services)).total == 1
 
     asyncio.run(run())
 
