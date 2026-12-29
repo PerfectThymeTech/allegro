@@ -7,7 +7,7 @@ clarify_rounds: 0
 plan: done
 tasks: done
 analyze: in-progress
-analyze_passes: 0
+analyze_passes: 1
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -45,3 +45,5 @@ as a person's answer or approval.
 - 2026-12-29 — clarify passed after 0 round(s): the full scan found no open choice. Issue 551 decides the behavior, the exclusions, the tests and the documents. Assumptions, to be confirmed with the approval: the start condition for structured output stays, docs/capacity.md also gets a note, and requests that fail before an agent starts keep their log entry
 - 2026-12-29 — spec: added the edge case that a very long conversation is still condensed before the agent answers, as in a text chat. A new full scan found no open choice, so clarify stays passed
 - 2026-12-29 — plan and tasks written: three tasks. The planned fix was tried in a scratch copy outside the repository; research.md has the results and what the trial did not cover
+- 2026-12-29 — analyze pass 1: 1 finding, F1 (MEDIUM). The search in T003 missed the architecture page, where the name of the check is split over two lines, and one sentence of the configuration guide
+- 2026-12-29 — agent decision Q1 (F1, MEDIUM): widen the search in T003 so that it finds both places — otherwise the check could pass with the pages unchanged

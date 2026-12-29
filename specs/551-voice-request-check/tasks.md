@@ -25,7 +25,7 @@ before it. A request without words reaches no agent.
 
 - [ ] T003 [US1] Remove the check from `docs/architecture.md`, `docs/conversation-endpoints.md`, `docs/configuration-guide.md`, `docs/environments.md`, `docs/runbooks/monitoring.md` and `docs/runbooks/platform.md`, and say in `docs/capacity.md` that it is gone and won't be measured again (FR-007)
   Where a page explained the check, say that the active agent gets the request with the shared history and asks back itself, and that only a request without words is answered with the request to repeat it. Keep the start condition for structured output in `docs/configuration-guide.md`, without the check as its reason. Leave dated results as they are.
-  Check: `git grep -niE "clarity check|fragment clarity|unambiguous" -- docs` finds only the dated result in `docs/acceptance/allegro-platform-hardening.md` and the sentence in `docs/capacity.md` that the check is gone. `uv run --project code/tools --locked python code/tools/scripts/ci.py check` passes.
+  Check: `git grep -niE "clarity|ambiguous co" -- docs` finds only the dated result in `docs/acceptance/allegro-platform-hardening.md` and, if it uses the word, the sentence in `docs/capacity.md` that the check is gone. `uv run --project code/tools --locked python code/tools/scripts/ci.py check` passes.
 
 ## Dependencies and execution order
 
