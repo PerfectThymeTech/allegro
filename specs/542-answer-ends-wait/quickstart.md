@@ -10,7 +10,7 @@ Run the commands from the repository root, after
 
 Expected: both pass. The first one covers an answer that is lost because the caller speaks,
 one that the voice model never says, one that a newer request replaces, and one that is
-spoken and isn't repeated.
+spoken and isn't repeated, also when its first word comes late.
 
 ## In `int`, after the deployment
 
