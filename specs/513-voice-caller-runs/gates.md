@@ -11,8 +11,8 @@ analyze_passes: 4
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: in-progress
-converge: pending
+implement: done
+converge: in-progress
 converge_passes: 0
 converge_gap_passes: 0
 updated: 2026-12-29
@@ -85,3 +85,5 @@ as a person's answer or approval.
 - 2026-12-29 — T002: the new tests of the judges, the summary and the gate pass. The three named files ran once together at the end: 202 passed, 2 skipped, and ci.py check passes. The first run had 11 failures, all from wrong assumptions in the new tests and none from the code. The rule for the notice before a run is unjudged_call in models/judging.py, so the page of T003 and the summary use the same rule
 - 2026-12-29 — scope compared before T003 (issue 513, approved design, full diff): unchanged. The diff has the queue of T001, the judges of T002, their tests and the ledger
 - 2026-12-29 — T003: the five named files ran once together at the end, browser journeys included: 113 passed. ci.py check passes. Before that, two runs failed: once from a judge in the new test that only covered text, once from a real mistake, because the voice mark read the items of a run by index. After the check only one more assertion was added to test_quality_runs.py, that the Quality page cannot cancel a run of the callers page, and that file passed again. Cancel run no longer reads the run first, so a slow storage does not delay the end of a call
+- 2026-12-29 — scope compared after T003 (issue 513, approved design, full diff): unchanged. The diff has the queue, the judges, the Quality page, their tests, the docs and the ledger
+- 2026-12-29 — implementation complete
