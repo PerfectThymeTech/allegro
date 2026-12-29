@@ -6,7 +6,7 @@ clarify: passed
 clarify_rounds: 1
 plan: done
 tasks: done
-analyze: pending
+analyze: in-progress
 analyze_passes: 0
 accepted_risks: 0
 approval: pending
@@ -48,3 +48,4 @@ as a person's answer or approval.
 - 2026-12-29 — clarify round 1: 2 answered, 0 deferred, Q1 A and Q2 A (https://github.com/PerfectThymeTech/allegro/pull/532#issuecomment-8172640362). Decided by Copilot, in the maintainer's local Allegro Project, under the standing instruction (https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685), posted from the account of marvinbuss as principle XI allows since version 8.1.0, and not as a personal decision of his
 - 2026-12-29 — agent decision (texts): a run with calls from before this feature says Not measured, and a live run without calls says No calls. Neither is compared. The spec already asks to say why a value is missing
 - 2026-12-29 — clarify passed after 1 round(s); fresh scan found no remaining questions
+- 2026-12-29 — draft correction before analyze pass 1: T001 names the three fields of the data model, no other change
