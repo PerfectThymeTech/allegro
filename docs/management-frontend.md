@@ -469,7 +469,8 @@ the meantime, nothing is stored, the typed text stays, and **Load current versio
 stored now. A refusal names the field and the problem, never the text. The page asks before
 unsaved changes are lost: on another judge, on **Load current version**, on another page of the
 console, and on closing or reloading the tab. A change counts from the first key, also before the
-server has answered it. When a dialog closes, the focus returns to the
+server has answered it. One attempt to open another page asks once, also when an answer arrives
+while the question is open. When a dialog closes, the focus returns to the
 control that opened it, or to **New judge** after that control is gone.
 
 A save or an archive can be stored although its answer never arrives. The page then reads the judge
@@ -588,6 +589,7 @@ else saved first, nothing is stored, the typed text stays, and **Load current ve
 is stored now. A lost answer is looked up once before the page calls it unclear. Opening another
 caller or page, loading the current version, and closing or reloading the tab ask first when there
 are unsaved changes. A change counts from the first key, also before the server has answered it.
+One attempt to open another page asks once, also when an answer arrives while the question is open.
 
 **New caller** (`/callers?caller=new`, editors only) opens an empty caller: Text, neutral English, a
 quiet background, a neutral mood, no interruptions, 5 minutes and 20 turns. The judges that can
