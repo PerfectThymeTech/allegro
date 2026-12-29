@@ -187,8 +187,9 @@ draft on Conversations.
   callers says "no verdict", and the last result of a dataset "No verdict".
 - **FR-006 Mixed runs**: When only some conversations have a verdict, the pass rate and
   "N of M passed" MUST leave out those without one. An error still counts as not passed
-  when a judge that can block a release applies to the conversation. This holds wherever the result shows: Quality, Simulated callers, the last result of a
-  dataset and **Ready to publish?**. One count MUST serve all of them.
+  when a judge that can block a release applies to the conversation. This holds wherever
+  the result shows: Quality, Simulated callers, the last result of a dataset and **Ready
+  to publish?**. One count MUST serve all of them.
 - **FR-007 Advisory failures**: On Quality a conversation that only advisory judges failed
   MUST be listed after the others, with judge and reason, marked "advisory", and MUST
   open its transcript. It MUST NOT change the verdict or any count of passed or failed

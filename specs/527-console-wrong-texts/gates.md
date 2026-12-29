@@ -6,8 +6,8 @@ clarify: passed
 clarify_rounds: 1
 plan: done
 tasks: done
-analyze: pending
-analyze_passes: 0
+analyze: in-progress
+analyze_passes: 1
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -53,3 +53,5 @@ as a person's answer or approval.
 - 2026-12-29 — fresh clarify scan after Q5: nothing left to ask
 - 2026-12-29 — plan created or updated
 - 2026-12-29 — tasks created or updated
+- 2026-12-29 — analyze pass 1 on the plan and tasks: F1 (MEDIUM) T001 selects another stored caller before New caller, so it would fail earlier than it says; F2 (MEDIUM) T002 is pushed without ci.py check; F3 (LOW) a long line in FR-006
+- 2026-12-29 — agent decision Q6 (F1, F2, F3; at most MEDIUM): T001 starts with New caller, T002 also runs ci.py check, FR-006 is wrapped — the reproducer must fail for the reason it names and each push needs its check
