@@ -1810,6 +1810,41 @@ reduces the revision to what the role may see before it reaches the page's state
 conversation id is part of `ConsoleSnapshot`: a voice session's own id, or the one text
 gets with its first turn. A revision that can't be read shows “Not available”.
 
+Above the facts, `components/lab_recordings.py` shows the tester's own voice recordings, through the
+unchanged addresses under `/v1/recordings`. It stands outside the engine, which only tells it the ID
+of an accepted recording and the status of the session (`window.__callerRecordings`). The ID never
+reaches Reflex.
+
+```mermaid
+stateDiagram-v2
+    [*] --> Running: the server accepts the recording
+    Running --> Waiting: the session ends
+    Waiting --> Ready: it has a length
+    Waiting --> Unstored: its length is 0
+    Waiting --> Failed: server error or no connection
+    Waiting --> Missing: not there after 60 seconds
+    Failed --> Ready: Try again, or the next question
+```
+
+- **After a session** the page asks for 10 ms of levels after 2, 5, 10, 20, 30, 45 and 60 seconds.
+  The answer has the length and says whether the recording is complete.
+- **Earlier recordings** are the last ten that this browser remembers for this tester. The page asks
+  for them one after the other, and only when the tab opens. One that is gone or belongs to somebody
+  else isn't shown, but it isn't forgotten either: the server gives the same answer for both. When
+  the tab opens again, a recording that was deleted in another tab or has expired disappears, and one
+  that is ready isn't asked for again. If some can't be loaded, the page says so to screen readers
+  too, and also what **Try again** brought.
+- **Every request** of the page for a recording's state or its deletion ends after 10 seconds. A
+  state then counts as failed, and a recording that was to be deleted stays.
+- **Playing** one stops the others, and a new session stops all. Sound loads only on play.
+- **Deleting** asks first. Then the page loads the session again for a fresh token, and sends nothing
+  if somebody else has signed in or the session has expired. Only the answer 204 counts as deleted,
+  and only then does the browser forget the recording. The server also answers 404 when it no longer
+  accepts the session: the recording then disappears from the page, which says that it couldn't be
+  found, but the browser keeps its ID. After any other answer it stays, with “The recording wasn't
+  deleted. Try again.”
+- **Expired** entries of every tester leave the browser as soon as somebody opens the page.
+
 **Save to dataset** in the header opens the dialog of `components/save_case.py` with its state in
 `state/save_case.py`; [Conversations](#conversations) uses the same dialog. It is offered only to
 editors while the evaluation setting is present.
