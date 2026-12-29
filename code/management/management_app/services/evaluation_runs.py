@@ -887,10 +887,19 @@ class EvaluationTask:
             )
         )
         kept: list[Message] = []
+        sounds, key = self._runs.sounds, (number, item.position)
+
+        def over() -> None:
+            """The sound's time to wait starts here, also while the last parts are stored."""
+            hung_up()
+            if talk.sound is not None:
+                sounds.keep(key, talk.sound)
+                talk.sound = None
+
         fields: dict[str, Any] = {"state": "finished"}
         try:
             if isinstance(item, CallerItem):
-                fields["ending"] = await self._hold_call(run, item, talk, kept, hung_up)
+                fields["ending"] = await self._hold_call(run, item, talk, kept, over)
             else:
                 await self._hold_case(number, item, talk)
         except Waits:
@@ -898,14 +907,14 @@ class EvaluationTask:
         except Ended as end:
             fields = {"state": end.state, "reason": end.reason}
         if is_call(item):
-            hung_up()
+            over()
         ended = bool(fields["state"] != "waiting")
         if ended:
             fields["ended_at"] = self._runs.clock()
             if called:
                 fields["messages"] = len(kept)
-        if talk.sound is not None and fields["state"] == "finished":
-            self._runs.sounds.keep((number, item.position), talk.sound)
+        if fields["state"] != "finished":
+            sounds.drop(key)
         await self._stored(partial(self._change_item, number, item, talk, **fields))
         return ended
 

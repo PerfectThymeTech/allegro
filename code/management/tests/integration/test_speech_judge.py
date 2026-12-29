@@ -17,7 +17,7 @@ from management_app.models import evaluation_runs as stored_runs
 from management_app.models.evaluation import parse
 from management_app.models.evaluation_runs import JudgeRef
 from management_app.services import agent_sound, evaluation_runs, run_figures
-from management_app.services.agent_sound import AgentSound, Sounds
+from management_app.services.agent_sound import AgentSound
 from management_app.services.judging import Judging, JudgingTask
 from tests.evaluation_double import JUDGE_ID, PRIVATE, SPEECH_JUDGE
 from tests.integration.test_evaluation_runs import EDITOR, play
@@ -111,6 +111,8 @@ def test_the_model_hears_only_the_agent_and_its_score_is_stored(caplog):
         ("long", [], ("not_applicable", "call_too_long"), 0),
         ("silent", [], ("not_applicable", "agent_silent"), 0),
         ("fourth", [], ("error", "sound_gone"), 0),
+        # The ten minutes count from the end of the call, also while its last parts are stored.
+        ("slow storage", [], ("error", "sound_gone"), 0),
         (None, [UNUSABLE, SCORE | {"score": 9}], ("error", "no_usable_answer"), 2),
         (None, [UNUSABLE, BUSY, BUSY, SCORE], ("score", None), 4),
         (None, [httpx.Response(403, json={})], ("error", "refused"), 1),
@@ -130,6 +132,14 @@ def test_what_a_call_gets_without_a_usable_score(problem, replies, found, asked,
         calls = Listened([("gave_up", "")] if problem == "silent" else [("goal_reached", "Bye")])
         if problem == "silent":
             calls.voices.greeting = None
+        if problem == "slow storage":
+            add_message = calls.store.add_message
+
+            async def slowly(message):
+                await asyncio.sleep(11 * 60 if message.position else 0)
+                return await add_message(message)
+
+            calls.store.add_message = slowly
         calls.replies = replies
         (result,) = await calls.judged()
         assert (result.outcome, result.cause) == found
@@ -196,14 +206,13 @@ def test_without_a_speech_model_the_judge_is_not_part_of_the_run(status, part):
     [("no such judge", 0), ("try", 0), ("broken", 1), ("cancelled", 1)],
 )
 def test_a_call_that_no_judge_hears_keeps_no_sound(call, recorded, monkeypatch):
-    made, kept = [], []
+    made = []
 
     def recording():
         made.append(AgentSound())
         return made[-1]
 
     monkeypatch.setattr(evaluation_runs, "AgentSound", recording)
-    monkeypatch.setattr(Sounds, "keep", lambda *sound: kept.append(sound))
 
     async def scenario():
         calls = Listened(answers=[long])
@@ -222,6 +231,6 @@ def test_a_call_that_no_judge_hears_keeps_no_sound(call, recorded, monkeypatch):
             elif call == "cancelled":
                 await calls.service.cancel(EDITOR, 1)
             await (calls.over() if call == "try" else calls.ended())
-        assert (len(made), kept) == (recorded, [])
+        assert (len(made), calls.service.sounds._waiting) == (recorded, {})
 
     play(scenario)
