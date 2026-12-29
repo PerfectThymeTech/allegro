@@ -73,7 +73,8 @@ def _waits(callers: list[_Heard], agents: list[_Heard]) -> Iterator[_Wait]:
         start, stop = turns.get(said.turn, (said.start, said.stop))
         turns[said.turn] = start, max(stop, said.stop)
     following = [start for start, _ in list(turns.values())[1:]] + [None]
-    for (turn, (start, stop)), after in zip(turns.items(), following, strict=True):
+    # Without a word of the caller there is no turn to wait in.
+    for (turn, (start, stop)), after in zip(turns.items(), following, strict=False):
         answers = (
             answer.start
             for answer in agents

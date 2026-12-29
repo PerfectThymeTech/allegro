@@ -100,7 +100,10 @@ def test_only_the_workload_can_read_bound_recording_availability(available):
     client, _, _ = build(connect, bindings=replace(BINDINGS, test_recording_available=available))
     assert client.get("/v1/status").status_code == 401 and not hosts
     response = client.get("/v1/status", headers=AUTH)
-    assert response.json()["voice"]["testRecordingAvailable"] is available
+    voice = response.json()["voice"]
+    assert voice["testRecordingAvailable"] is available
+    # Missing, not false: an older console refuses a field that it doesn't know.
+    assert voice.get("simulatedRecordingAvailable") is (True if available else None)
     assert response.headers["cache-control"] == "no-store"
 
 

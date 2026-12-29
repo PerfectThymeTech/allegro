@@ -20,6 +20,8 @@ from management_app.state.callers import SECONDS, CallersState
 
 # The greeting takes at most a minute. The service then says so itself.
 START_SECONDS = 75
+# So long after its end, a recording may still be on its way to the storage.
+STORING_SECONDS = 60
 SAVE_FIRST = "Save the caller first."
 ONE_CHANNEL = "This caller uses voice and text. Choose one of them and save first."
 STILL_READING = "The last conversation is still being read. Try again in a moment."
@@ -79,6 +81,14 @@ def shown_messages(messages: list[Message], *, spoken: bool = False) -> list[dic
     ]
 
 
+def storing(ended: datetime | None) -> str:
+    """How many seconds a recording may still take until it is stored."""
+    if ended is None:
+        return "0"
+    age = (datetime.now(UTC) - ended).total_seconds()
+    return str(round(min(STORING_SECONDS, max(0.0, STORING_SECONDS - age))))
+
+
 def _length(talk: Conversation) -> str:
     seconds = max(0, int(((talk.ended_at or datetime.now(UTC)) - talk.started_at).total_seconds()))
     return f"{seconds // 60}:{seconds % 60:02}"
@@ -99,11 +109,18 @@ def _shown(talk: Conversation, *, editor: bool) -> dict[str, Any]:
         "revision": f"R{talk.revision_number}",
         "by": talk.started_by_name if editor else "",
         "started": talk.started_at.isoformat(),
+        "recorded": "yes" if talk.recorded else "",
+        "recording": talk.recording or "",
+        "deletable": talk.deletable or "",
+        "left": storing(talk.ended_at),
         "messages": shown_messages(talk.messages, spoken=talk.spoken),
     }
 
 
 class CallerTryState(CallersState):
+    # The choice for the next call. It is off again after each start.
+    record: bool = False
+    _recordable: bool = False
     # The caller that everything below is about, so that a late answer never shows with another.
     _about: str = ""
     _talk: dict[str, Any] = {}
@@ -172,6 +189,18 @@ class CallerTryState(CallersState):
         return channel == "voice"
 
     @rx.var
+    def offers_recording(self) -> bool:
+        waits = self.panel["state"] not in {"starting", "running"}
+        channel = (self.draft or {}).get("channel")
+        return self._recordable and self.can_edit and waits and channel == "voice"
+
+    @rx.var
+    def only_text(self) -> bool:
+        """Whether the next or the running call leaves nothing but its transcript."""
+        chosen = self.record or self.panel.get("recorded")
+        return self.spoken and self.panel["state"] != "ended" and not chosen
+
+    @rx.var
     def off(self) -> str:
         """Why no conversation can start. One that runs can always be ended."""
         return "" if self.action == "end" else self._not_ready()
@@ -194,7 +223,17 @@ class CallerTryState(CallersState):
             self._known = not self.version
             self._unread, self._refused, self._doing, self._followed = "", "", "", 0
             self._listening = False
+            self.record = self._recordable = False
+            session, editor = self.router.session, self.can_edit
         await _read(self)
+        recordable = editor and await _recordable(session)
+        async with self:
+            if self._about == caller:
+                self._recordable = recordable
+
+    @rx.event
+    def choose_recording(self, on: bool) -> None:
+        self.record = on
 
     @rx.event
     def listen(self, on: bool) -> None:
@@ -218,6 +257,8 @@ class CallerTryState(CallersState):
             if action == "start" and self.off:
                 self._refused = self.off
                 return
+            # A choice that isn't offered any more doesn't count.
+            record = self.record and self.offers_recording
             self._doing, self._refused = action, ""
             session = self.router.session
         refused = ""
@@ -226,7 +267,7 @@ class CallerTryState(CallersState):
             actor = callers._actor(state, session, mutation=True)
             async with asyncio.timeout(START_SECONDS if action == "start" else SECONDS):
                 if action == "start":
-                    await state.caller_tries.start(actor, caller, version)
+                    await state.caller_tries.start(actor, caller, version, record=record)
                 else:
                     await state.caller_tries.end(actor, number)
         except Exception as error:
@@ -239,6 +280,20 @@ class CallerTryState(CallersState):
         async with self:
             if self._about == caller and self._doing == action:
                 self._doing, self._refused = "", refused
+                if action == "start":
+                    self.record = False
+
+
+async def _recordable(session: SessionData) -> bool:
+    """Whether the next call can be recorded. Without an answer, the page doesn't offer it."""
+    try:
+        state = callers._app_state()
+        actor = callers._actor(state, session, mutation=False)
+        async with asyncio.timeout(SECONDS):
+            possible: bool = await state.caller_tries.recordable(actor)
+        return possible
+    except Exception:
+        return False
 
 
 async def _last(session: SessionData, caller: str) -> dict[str, Any]:

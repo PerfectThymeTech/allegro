@@ -1,6 +1,7 @@
 """Exercise erasure through the authenticated API with conditional Blob and Cosmos doubles."""
 
 import asyncio
+from copy import deepcopy
 from datetime import timedelta
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock, patch
@@ -9,12 +10,14 @@ import pytest
 from azure.core import MatchConditions
 from azure.core.exceptions import HttpResponseError, ResourceModifiedError, ResourceNotFoundError
 
+from management_app.adapters.evaluation_run_store import EvaluationRunStore
 from management_app.adapters.recording_audit import RecordingAudit
 from management_app.adapters.recording_store import RecordingStore
 from management_app.services.recordings import Recordings
 from tests.contract.test_recordings import LAB, NOW, OWNER, RUN, browser, missing, private
 from tests.contract.test_recordings import access as access
 from tests.contract.test_recordings import audio as audio
+from tests.evaluation_double import AuditDouble, RecordsDouble
 from tests.unit.test_recording_store import METADATA, VECTOR
 from tests.unit.test_security import security as security
 from tests.unit.test_security import signing_key as signing_key
@@ -624,3 +627,61 @@ def test_sweep_resumes_after_interrupted_page_without_touching_foreign_data(eras
         assert telemetry.events[-2]["event"] == "recording.deleted"
     finally:
         telemetry.close()
+
+
+def recorded_as(kind, ended):
+    """The stored call or run whose recordings share the ID."""
+    return {
+        "recordType": f"evaluation-{kind}-v1",
+        "recordings": RUN,
+        "endedAt": ended.isoformat() if ended else None,
+    }
+
+
+@pytest.mark.parametrize("kind", ["try", "run"])
+@pytest.mark.parametrize(
+    ("ended", "refused"),
+    [(None, True), (59, True), (60, False), ("expired", False)],
+    ids=["goes_on", "59_seconds_ago", "60_seconds_ago", "record_expired"],
+)
+def test_nothing_is_deleted_until_every_recording_is_stored(erasure, kind, ended, refused):
+    records = RecordsDouble()
+    erasure.gate.service.goes_on = EvaluationRunStore(records, AuditDouble()).goes_on
+    end = NOW - timedelta(seconds=ended) if isinstance(ended, int) else None
+    # Another run that goes on doesn't matter.
+    records.documents["runs", "run-2"] = recorded_as("run", None) | {"recordings": "b" * 32}
+    if ended != "expired":
+        records.documents["runs", f"{kind}-1"] = recorded_as(kind, end)
+    # Between two calls, every recording so far is complete.
+    erasure.blobs.add(member(1))
+    if refused:
+        result = erasure.client.delete(RUN_URL, headers=erasure.headers)
+        assert (result.status_code, result.json()) == (409, {"code": "conflict"})
+        private(result)
+        assert not erasure.blobs.deleted
+        assert [d["reason"] for d in erasure.container.documents.values()] == ["conflict"]
+        # The next call is stored, and the run ends.
+        erasure.blobs.add(member(2))
+        records.documents["runs", f"{kind}-1"] = recorded_as(kind, NOW - timedelta(seconds=60))
+    results = deepcopy(records.documents)
+    for _ in range(3):
+        if (result := erasure.client.delete(RUN_URL, headers=erasure.headers)).status_code != 202:
+            break
+    assert result.status_code == 204
+    assert not erasure.blobs.entries and len(erasure.blobs.deleted) == 1 + refused
+    assert records.documents == results
+
+
+@pytest.mark.parametrize("damaged", [False, True])
+def test_a_run_that_cannot_be_read_keeps_its_recordings(erasure, damaged):
+    records = RecordsDouble()
+    erasure.gate.service.goes_on = EvaluationRunStore(records, AuditDouble()).goes_on
+    if damaged:
+        records.documents["runs", "run-1"] = recorded_as("run", None) | {"endedAt": "soon"}
+    else:
+        records.query_items = Mock(side_effect=TimeoutError)
+    erasure.blobs.add(member(1))
+    result = erasure.client.delete(RUN_URL, headers=erasure.headers)
+    assert result.status_code == 503
+    private(result)
+    assert erasure.blobs.entries and not erasure.blobs.deleted

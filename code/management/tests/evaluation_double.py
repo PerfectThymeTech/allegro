@@ -25,6 +25,7 @@ from management_app.adapters.evaluation_run_store import (
     OPEN_NUMBERS,
     OPEN_SINGLE_RUN,
     PASS_RATES,
+    RECORDED_END,
     RESPONSE_TIMES,
     RESULTS,
     REVISION_RUN,
@@ -446,9 +447,17 @@ class RecordsDouble(_Double):
                 for row in rows
                 if row["recordType"] == "evaluation-try-v1"
                 and row["items"][0]["simulatedCaller"]["id"] == values["@caller"]
-                and (row["endedAt"] is None or row["items"][0]["messages"] > 0)
+                and (
+                    row["endedAt"] is None
+                    or row["items"][0]["messages"] > 0
+                    or "recording" in row["items"][0]
+                )
             ]
             found = sorted(tries)[-1:]
+        elif query == RECORDED_END:
+            found = [
+                row["endedAt"] for row in rows if row.get("recordings") == values["@recordings"]
+            ]
         elif query == UNSETTLED_TRIES:
             found = sorted(
                 row["number"]

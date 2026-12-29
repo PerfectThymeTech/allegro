@@ -371,7 +371,11 @@ def test_an_editor_adds_a_judge_of_sound_with_the_keyboard(
         expect(row).to_contain_text("Listens to calls · 1 to 5")
         expect(row).to_contain_text("Advisory")
         # The made-up environment has no speech model.
-        for text in ("This judge is off.", "Advisory. It never blocks", "The sound isn't stored"):
+        for text in (
+            "This judge is off.",
+            "Advisory. It never blocks",
+            "It never uses a recording",
+        ):
             expect(editor(page)).to_contain_text(text)
         expect(page.get_by_role("switch")).to_have_count(0)
         expect(try_it(page)).to_have_count(0)

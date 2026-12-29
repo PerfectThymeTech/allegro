@@ -6,6 +6,7 @@ from contextlib import contextmanager, suppress
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from functools import partial
+from secrets import token_hex
 from typing import Any, Final, Literal
 
 from management_app.adapters.caller_voice_client import CallerVoiceClient
@@ -20,6 +21,7 @@ from management_app.models.evaluation_runs import (
     Stretch,
     TryItem,
 )
+from management_app.models.test_session import RecordingRequest
 from management_app.services.caller_calls import START_SECONDS, hold_call
 from management_app.services.caller_conversation import (
     Agents,
@@ -31,7 +33,7 @@ from management_app.services.caller_conversation import (
     store_patiently,
 )
 from management_app.services.evaluation import Actor
-from management_app.services.evaluation_runs import EvaluationRuns
+from management_app.services.evaluation_runs import EvaluationRuns, deletable
 from management_app.services.evaluation_talk import Ended, Talk, Talks, Waits
 from management_app.services.judging import ModelPlaces, until_stored
 from management_app.services.voice_conversation import Listeners, Sound
@@ -57,6 +59,12 @@ class Conversation:
     spoken: bool = False
     # The agent that answers next, as far as this instance knows.
     answering: str | None = None
+    # The recording of this call. Without one, the call wasn't recorded.
+    recording: str | None = None
+    # Whoever started this call chose to record it.
+    recorded: bool = False
+    # What the reader may delete now: the ID that the recordings of this call share.
+    deletable: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -87,10 +95,11 @@ class CallerTries:
         model: ModelPlaces,
         read_revision: Callable[[str], Awaitable[dict[str, Any] | None]],
         voice: CallerVoiceClient,
+        can_record: Callable[[], Awaitable[bool]],
     ) -> None:
         self._runs, self._store, self._talks = runs, runs.store, talks
         self._client, self._model, self._read_revision = client, model, read_revision
-        self._voice = voice
+        self._voice, self._can_record = voice, can_record
         self._starting = asyncio.Lock()
         # The conversations that this instance holds, and all work that outlives a page.
         self._held: dict[int, _Held] = {}
@@ -99,14 +108,22 @@ class CallerTries:
         self._tasks: set[asyncio.Task[Any]] = set()
         self._began = runs.clock()
 
-    async def start(self, actor: Actor, caller_id: str, version: int) -> int:
+    async def recordable(self, actor: Actor) -> bool:
+        """Whether a page can offer to record the next call."""
+        self._require_editor(actor)
+        return await self._can_record()
+
+    async def start(
+        self, actor: Actor, caller_id: str, version: int, *, record: bool = False
+    ) -> int:
         """Start a conversation, or join the running one of this caller, and return its number.
 
         It has begun once its greeting is stored. If it ends before that, the start is refused.
+        `record` only counts for a new voice call. If recording isn't possible, it goes on without.
         """
         self._require_editor(actor)
         # A page that closes meanwhile doesn't leave a half-started conversation.
-        return await asyncio.shield(self._spawn(self._start(actor, caller_id, version)))
+        return await asyncio.shield(self._spawn(self._start(actor, caller_id, version, record)))
 
     async def end(self, actor: Actor, number: int) -> None:
         """Stop the conversation without waiting for an answer that is on its way."""
@@ -130,7 +147,7 @@ class CallerTries:
             await asyncio.wait({held.task}, timeout=END_SECONDS)
             if over and not held.task.done():
                 raise EvaluationRefused("unavailable")
-        storing = self._spawn(self._finish(number, cancelled))
+        storing = self._spawn(self._finish(number, cancelled, held.talk if held else None))
         done, _ = await asyncio.wait({storing}, timeout=END_SECONDS)
         if not done:
             # The conversation has stopped. Its end is stored as soon as the storage answers.
@@ -141,14 +158,14 @@ class CallerTries:
         """The running conversation of a caller, or else the newest one that began."""
         self._require_reader(actor)
         run = await self._store.last_try(caller_id)
-        return None if run is None else await self._shown(run)
+        return None if run is None else await self._shown(run, actor)
 
     async def conversation(self, actor: Actor, number: int) -> Conversation:
         self._require_reader(actor)
         found = await self._store.caller_try(number)
         if found is None:
             raise EvaluationRefused("not_found")
-        return await self._shown(found[0])
+        return await self._shown(found[0], actor)
 
     @contextmanager
     def listen(self, actor: Actor, number: str) -> Iterator[Sound]:
@@ -195,7 +212,7 @@ class CallerTries:
         task.add_done_callback(self._tasks.discard)
         return task
 
-    async def _shown(self, run: CallerTry) -> Conversation:
+    async def _shown(self, run: CallerTry, actor: Actor) -> Conversation:
         held = self._held.get(run.number) if run.ended_at is None else None
         return Conversation(
             number=run.number,
@@ -212,14 +229,18 @@ class CallerTries:
             ),
             spoken=run.item.channel == "voice",
             answering=held.agents.names.get(held.talk.agent or "") if held else None,
+            recording=run.item.recording,
+            recorded=run.recordings is not None,
+            deletable=deletable(run, actor),
         )
 
-    async def _start(self, actor: Actor, caller_id: str, version: int) -> int:
+    async def _start(self, actor: Actor, caller_id: str, version: int, record: bool) -> int:
         async with self._starting:
             caller = await self._caller(caller_id, version)
             number = await self._running(caller_id)
             if number is None:
-                number = await self._begin(actor, caller, caller_id, version)
+                record = record and caller.channel == "voice" and await self._can_record()
+                number = await self._begin(actor, caller, caller_id, version, record)
             held = self._held.get(number)
         # Only the instance that holds a conversation knows whether its greeting will come.
         if held is not None:
@@ -230,12 +251,16 @@ class CallerTries:
                 raise EvaluationRefused("busy" if full else "unavailable")
         return number
 
-    async def _begin(self, actor: Actor, caller: Caller, caller_id: str, version: int) -> int:
+    async def _begin(
+        self, actor: Actor, caller: Caller, caller_id: str, version: int, record: bool
+    ) -> int:
         spoken = caller.channel == "voice"
         places = self._take(2 if spoken else 1)
         place = places[0]
         try:
-            run, agents = await self._stored_try(actor, place, caller_id, version, spoken)
+            run, agents = await self._stored_try(
+                actor, place, caller_id, version, spoken, token_hex(16) if record else None
+            )
         except BaseException as error:
             self._give_back(places)
             if isinstance(error, EvaluationRefused) and error.code == "conflict":
@@ -244,7 +269,20 @@ class CallerTries:
                     return number
             raise
         time = timedelta(minutes=caller.limits.minutes)
-        permit = self._talks.permit(place, "simulated_caller", mode="speech" if spoken else "text")
+        permit = self._talks.permit(
+            place,
+            "simulated_caller",
+            mode="speech" if spoken else "text",
+            recording=RecordingRequest(
+                v=1,
+                requested=True,
+                source="simulated_caller",
+                runId=run.recordings,
+                ownerId=run.started_by,
+            )
+            if run.recordings
+            else None,
+        )
         talk = Talk(permit, time=time, agent=agents.welcome)
         greeted = asyncio.get_running_loop().create_future()
         listeners = Listeners()
@@ -281,7 +319,13 @@ class CallerTries:
         return run.number if run is not None and run.ended_at is None else None
 
     async def _stored_try(
-        self, actor: Actor, place: str, caller_id: str, version: int, spoken: bool
+        self,
+        actor: Actor,
+        place: str,
+        caller_id: str,
+        version: int,
+        spoken: bool,
+        recordings: str | None,
     ) -> tuple[CallerTry, Agents]:
         revision = await self._runs.live_revision()
         agents = await read_agents(self._read_revision, revision.id)
@@ -305,6 +349,7 @@ class CallerTries:
                 active_at=moment,
                 counts=Counts.of([item]),
                 items=[item],
+                recordings=recordings,
             )
 
         return await self._store.start_try(build, caller_id), agents
@@ -407,7 +452,7 @@ class CallerTries:
             return current.changed(**state, ended_at=moment, item=item | {"ended_at": moment})
 
         moved = stopped or await until_stored(partial(self._moved, run))
-        await self._finish(run.number, partial(ended, moved))
+        await self._finish(run.number, partial(ended, moved), talk)
         return "busy" if full else None
 
     async def _speak(
@@ -501,6 +546,7 @@ class CallerTries:
                     item={
                         "messages": message.position + 1,
                         "conversation_id": talk.conversation,
+                        "recording": talk.recording,
                     }
                 )
 
@@ -510,18 +556,24 @@ class CallerTries:
 
         return keep
 
-    async def _finish(self, number: int, update: Callable[[CallerTry], CallerTry]) -> CallerTry:
+    async def _finish(
+        self, number: int, update: Callable[[CallerTry], CallerTry], talk: Talk | None = None
+    ) -> CallerTry:
         """Store the end, unless the try has ended already, with its audit record.
 
-        The parts of a call come first, since none is stored after the end.
+        The parts of a call come first, since none is stored after the end. The recording is
+        named even if nothing was said or another instance ended the call, so that it can be found.
         """
+
+        def over(current: CallerTry) -> CallerTry:
+            ended = current if current.ended_at else update(current)
+            if talk is None or talk.recording is None:
+                return ended
+            return ended.changed(item={"recording": talk.recording})
+
         if storing := self._storing.get(number):
             await asyncio.wait({storing})
-        run = await until_stored(
-            lambda: self._store.change_try(
-                number, lambda current: current if current.ended_at else update(current)
-            )
-        )
+        run = await until_stored(lambda: self._store.change_try(number, over))
         return await self._settled(run)
 
     async def _settled(self, run: CallerTry) -> CallerTry:

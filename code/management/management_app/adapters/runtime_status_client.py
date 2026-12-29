@@ -24,6 +24,8 @@ TEXT_KEYS = frozenset(
 VOICE_KEYS = frozenset(
     {"endpointHost", "region", "model", "reachable", "checkedAt", "lastCallOutcome", "lastCallAt"}
 )
+# The runtime adds them only when it can record; the status pages never show them.
+RECORDING_KEYS = frozenset({"testRecordingAvailable", "simulatedRecordingAvailable"})
 VOICE_ENTRY_KEYS = frozenset({"id", "name", "language", "accent", "presentation"})
 
 
@@ -45,8 +47,8 @@ def checked(body: Any) -> dict[str, Any]:
         or not isinstance(body["text"], dict)
         or set(body["text"]) != TEXT_KEYS
         or not isinstance(body["voice"], dict)
-        or set(body["voice"]) - {"testRecordingAvailable"} != VOICE_KEYS
-        or type(body["voice"].get("testRecordingAvailable", False)) is not bool
+        or set(body["voice"]) - RECORDING_KEYS != VOICE_KEYS
+        or any(type(body["voice"].get(key, False)) is not bool for key in RECORDING_KEYS)
         or not isinstance(body["supportedVoices"], list)
         or not body["supportedVoices"]
         or any(

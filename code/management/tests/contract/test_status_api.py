@@ -162,9 +162,10 @@ def test_availability_accepts_only_the_verified_tester_application(security, sig
     fetch.assert_awaited_once()
 
 
-def test_general_browser_status_omits_the_workload_recording_flag(security):
+def test_general_browser_status_omits_the_workload_recording_flags(security):
     identity, _ = security
-    body = RUNTIME_BODY | {"voice": RUNTIME_BODY["voice"] | {"testRecordingAvailable": True}}
+    flags = {"testRecordingAvailable": True, "simulatedRecordingAvailable": True}
+    body = RUNTIME_BODY | {"voice": RUNTIME_BODY["voice"] | flags}
     app = FastAPI()
     app.include_router(
         create_router(identity=identity, fetch=AsyncMock(return_value=body), test_role=TESTER)
@@ -172,7 +173,21 @@ def test_general_browser_status_omits_the_workload_recording_flag(security):
     client = TestClient(app, base_url=ORIGIN)
     signed_in(identity, client, "Configuration.Manager")
     assert client.get("/v1/status").json()["status"] == RUNTIME_BODY
-    assert body["voice"]["testRecordingAvailable"] is True
+    assert body["voice"].items() >= flags.items()
+
+
+@pytest.mark.parametrize("value", [None, "true", 1])
+def test_a_status_may_only_say_whether_simulated_calls_can_be_recorded(value):
+    for flag in (True, False):
+        body = RUNTIME_BODY | {
+            "voice": RUNTIME_BODY["voice"] | {"simulatedRecordingAvailable": flag}
+        }
+        runtime, _ = client_for(lambda request, body=body: httpx.Response(200, json=body))
+        assert asyncio.run(runtime.fetch()) == body
+    body = RUNTIME_BODY | {"voice": RUNTIME_BODY["voice"] | {"simulatedRecordingAvailable": value}}
+    runtime, _ = client_for(lambda request: httpx.Response(200, json=body))
+    with pytest.raises(ValueError):
+        asyncio.run(runtime.fetch())
 
 
 @pytest.mark.parametrize(

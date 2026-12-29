@@ -3,7 +3,7 @@
 What passed is decided in `run_summary`. Here is only which run counts and what that means.
 """
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Literal
 
@@ -35,6 +35,8 @@ class QualityResult:
     latest: Latest | None = None
     # The draft has other content than the one that `latest` tested.
     outdated: bool = False
+    # The stored run of `latest`.
+    stored: Run | None = field(default=None, repr=False)
 
     @property
     def state(self) -> QualityState:
@@ -102,7 +104,7 @@ async def _result(
 ) -> QualityResult:
     if newest is None:
         return QualityResult()
-    return QualityResult(await latest_of(runs, newest, known), outdated)
+    return QualityResult(await latest_of(runs, newest, known), outdated, newest)
 
 
 async def tell_starter(sender: Sender, runs: EvaluationRuns, run: Run) -> None:

@@ -4,11 +4,12 @@ from typing import Any, cast
 
 import reflex as rx
 
-from management_app.components.caller_try import NOTE, STACK
+from management_app.components.caller_try import NOTE, STACK, record_choice
 from management_app.components.charts import sparkline
 from management_app.components.controls import button
 from management_app.components.display import MeterSegment, card, card_grid, facts, meter
 from management_app.components.icons import IconName, icon_tile
+from management_app.components.lab_recordings import delete_recordings
 from management_app.components.run_view import (
     LIST,
     cancel_question,
@@ -16,6 +17,7 @@ from management_app.components.run_view import (
     failure_list,
     follow_run,
     judge_list,
+    recorded_list,
     refusal,
     target_choice,
     unread_notice,
@@ -238,6 +240,30 @@ def _failed() -> rx.Component:
     )
 
 
+def _recorded() -> rx.Component:
+    return cast(
+        rx.Component,
+        rx.cond(
+            QualityState.has_calls,
+            rx.el.section(
+                card(
+                    rx.el.div(
+                        recorded_list(QualityState),
+                        rx.cond(
+                            QualityState.deletable,
+                            delete_recordings(cast(Any, QualityState.deletable)),
+                        ),
+                        style=STACK,
+                    ),
+                    title="Recorded calls",
+                ),
+                aria_label="Recorded calls",
+                min_width="0",
+            ),
+        ),
+    )
+
+
 def _origin() -> rx.Component:
     """What the case expects, and the way to its dataset or to the caller."""
     shown = cast(Any, QualityState.dialog)
@@ -291,6 +317,10 @@ def _start_question() -> rx.Component:
                     ),
                     rx.cond(off, inline_notice("warning", off)),
                     refusal(QualityState),
+                    rx.cond(
+                        QualityState.offers_recording,
+                        record_choice(QualityState, "quality-record"),
+                    ),
                     rx.el.div(
                         rx.alert_dialog.cancel(rx.button("Not now", variant="soft")),
                         button(
@@ -337,6 +367,7 @@ def quality_board() -> rx.Component:
                 columns=2,
             ),
             _failed(),
+            _recorded(),
             _start_question(),
             cancel_question(
                 QualityState,

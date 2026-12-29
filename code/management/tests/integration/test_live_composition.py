@@ -730,6 +730,8 @@ def test_reviewed_recordings_use_the_live_identity_and_separate_call_audit(monke
                 assert access.identity is managed.api.state.management_identity
                 assert access.service.audit.container is Cosmos.shared["call-audit"]
                 assert access.service.environment == access.service.store.environment == "int"
+                # Without the storage of runs there is nothing that could go on.
+                assert access.service.goes_on is None
                 client.assert_called_once_with(
                     "https://synthetic123.blob.core.windows.net",
                     "recordings",

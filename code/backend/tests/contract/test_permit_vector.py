@@ -70,11 +70,16 @@ def test_any_other_caller_claim_is_refused(change):
         verified(change)
 
 
-@pytest.mark.parametrize("side", ["CALLER_SIDE", "ANSWERING_SIDE"])
 @pytest.mark.parametrize("recording", [PERMITS["simulated_caller"]["recording"], None, {"v": 9}])
-def test_neither_side_of_a_call_records(side, recording):
+def test_the_callers_side_of_a_call_never_records(recording):
     with pytest.raises(PermissionError, match="invalid_test_permit"):
-        verified(CONTRACT[side] | {"recording": recording})
+        verified(CONTRACT["CALLER_SIDE"] | {"recording": recording})
+
+
+@pytest.mark.parametrize("source", ["simulated_caller", "quality_run"])
+def test_the_answering_side_may_name_its_recording_and_the_starter(source):
+    permit = verified(PERMITS[source]).model_dump(by_alias=True)
+    assert {name: permit[name] for name in PERMITS[source]} == PERMITS[source]
 
 
 def test_a_voice_permit_may_name_a_catalog_voice_and_a_recording():

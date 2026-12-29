@@ -1156,6 +1156,7 @@ def test_relay_only_accepts_exact_recording_decisions_for_opted_in_speech():
                         "requested": True,
                         "source": "quality_run",
                         "runId": "a" * 32,
+                        "ownerId": "owner",
                     }
                 }
             )

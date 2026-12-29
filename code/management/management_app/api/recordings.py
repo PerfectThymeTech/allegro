@@ -25,7 +25,14 @@ from management_app.models.recording import RECORDING, RUN, Action, Outcome, Rea
 from management_app.observability import Telemetry
 from management_app.security import IdentityService
 from management_app.services.recording_playback import RATE, length
-from management_app.services.recordings import STEP_MS, Actor, Grant, InvalidRunRequest, Recordings
+from management_app.services.recordings import (
+    STEP_MS,
+    Actor,
+    Grant,
+    InvalidRunRequest,
+    Recordings,
+    RunGoesOn,
+)
 
 FAILURES: dict[int, Reason] = {
     400: "invalid_request",
@@ -174,6 +181,8 @@ class RecordingAccess:
                         return response
             except InvalidRunRequest:
                 response, reason = failure(400), "invalid_request"
+            except RunGoesOn:
+                response, reason = failure(409), "conflict"
             except AuditUnavailable:
                 raise
             except asyncio.CancelledError:

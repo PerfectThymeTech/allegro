@@ -41,7 +41,10 @@ prevention or publication prerequisites, including #196, are met. Do not reuse t
    extension before issuing recording tickets. Start with capture disabled, reviewed settings,
    management v1 readers, expiry and audit working. Do not roll out a new media version while
    only v1 readers exist. Both images must contain #521, so that testers can play and delete what
-   they record.
+   they record. For the [recorded calls of simulated callers](https://github.com/PerfectThymeTech/allegro/issues/549),
+   deploy the console first and the runtime second. The console before that feature refuses the new field in the
+   runtime's status, so in the other order its status page and the recording choice in Test Lab fail until
+   it is updated. The [way back](image-publishing.md#roll-back) is the other way round.
 3. From the approved environment verify private Blob resolution and TLS, deny public and key
    access and inspect effective grants including inheritance: the runtime has only `add/action`,
    management only read/list/delete, and neither identity can mint delegation keys. Wait for role
@@ -69,15 +72,16 @@ prevention or publication prerequisites, including #196, are met. Do not reuse t
   are eligible too. `404` alone does not prove erasure: it also protects active or foreign
   recordings. Confirm `204`, successful audit, subsequent not-found and absence in the
   authorized metadata inventory. Never download media to check removal.
-- For #156 and #167, prevent new starts, let outstanding permits expire and drain all writers
-  first. The starter calls `DELETE /v1/recordings/runs/{runId}`. On `202` retry as that same
+- For a call or run of simulated callers, the starter selects **Delete recordings** next to its result.
+  The page calls `DELETE /v1/recordings/runs/{runId}`. The console refuses this with `409` while the call
+  or run goes on and until 60 seconds after its end, so all writers are done. On `202` retry as that same
   actor with backoff. Verification must finish before removal. Each request processes at most
   256 members within 30 seconds. Track progress by run reference and the one owner audit;
   no new run ID or client cursor. A restart resumes from the durable checkpoint. If expiry
   or individual deletion removes the last unverified member, deletion still starts at the
   beginning of the run. Only an empty listing from the beginning confirms erasure. On `409`
-  check drain and version conflicts. On `503` follow reconciliation below. Require `204`,
-  empty prefix and completed count before declaring success. Never reuse a run ID.
+  wait until a minute after the end, then check version conflicts. On `503` follow reconciliation below.
+  Require `204`, empty prefix and completed count before declaring success. Never reuse a run ID.
   Send no query or body: each invalid owner request returns `400` and records a separate
   failure with zero deletions, leaving the pending or completed run audit unchanged.
 - No conversation deletion is implied. Dataset copies, if added by #158, have independent

@@ -296,6 +296,7 @@ flowchart LR
     C <-->|sound and words, signed permit,<br/>origin simulated_caller| A[Voice endpoint<br/>Allegro's side]
     C <-->|sound and words, signed permit,<br/>instructions, mood and language| V[Caller's voice endpoint<br/>caller's side]
     A --> R[Voice model]
+    A -->|both voices, only if the<br/>starter chose to record| W[(recordings)]
     V -->|says the chosen words| R
     V -->|what the caller heard, as data| M[Text model, without tools<br/>chooses the next words]
     C -->|each part with start and stop,<br/>then one ending| D[(evaluation-records<br/>words and times, no sound)]
@@ -331,8 +332,8 @@ flowchart LR
 - Noise doesn't keep a call alive. The runtime counts only written words of the caller as activity, so
   it ends a call in which both sides are silent as before. If the voice model writes words that nobody
   said, the call ends at the caller's limits of minutes and turns.
-- Nothing is recorded, also where storage for recordings is active, and the recording service gets no
-  request. Only the transcript with its times is kept.
+- Without the choice to record, no sound is kept and the recording service gets no request. Only the
+  transcript with its times is kept. The next part shows a [recorded call](#recording-a-simulated-call).
 - The runtime starts its goodbye 25 seconds before its own limit of 10 minutes. So a caller with a
   limit of 10 minutes ends about 25 seconds early, at its limit of minutes.
   That goodbye is kept as far as it was heard.
@@ -490,6 +491,60 @@ flowchart TD
 - A call that breaks counts as an error and isn't repeated. So does one whose instance stops.
 - The runtime doesn't store tool calls and handovers of a call. Judges that read them say **Not
   applicable** with this reason and don't count for the call, so they don't find wrong tool use in it.
+
+### Recording a simulated call
+
+An editor can choose to record one voice call. The choice counts for this start only. The runtime
+records on Allegro's side, which hears both voices, and never on the caller's side.
+
+```mermaid
+sequenceDiagram
+    actor Editor
+    participant Page as Last conversation panel
+    participant Try as Try service
+    participant Runtime as Voice endpoint, Allegro's side
+    participant Store as Recording store
+    participant Audio as Recordings routes of the console
+    Page->>Try: Can a call be recorded now?
+    Try->>Runtime: Status, for at most 3 seconds
+    Runtime-->>Page: Yes, so the choice is offered
+    Editor->>Page: Record the calls, Try one call
+    Page->>Try: Start with the choice
+    Try->>Runtime: Status once more
+    Try->>Runtime: Signed permit with the claim, the starter as owner
+    alt Place for a recording free
+        Runtime-->>Try: Ready, with the ID of the recording
+        Runtime->>Store: Both voices, while the call goes on
+        Try->>Try: Keep the ID with the call
+    else No place, or an error
+        Runtime-->>Try: Ready, without an ID
+        Note over Try: The call takes place and says that it wasn't recorded
+    end
+    Page->>Audio: Levels of the recording, after the call
+    Audio->>Audio: Check the role
+    Audio->>Store: Read the data about the sound
+    Audio-->>Page: Levels, length and whether it is complete, or why there is none
+    opt There is a recording
+        Page->>Audio: The sound, in a separate request
+        Audio->>Audio: Check the role again
+        Audio->>Store: Read the sound
+        Audio-->>Page: Sound with both voices
+    end
+    opt The starter deletes the recordings
+        Editor->>Page: Delete recordings, after a question
+        Page->>Audio: Delete all recordings of the call
+        Audio->>Audio: Check the owner, and that the call ended at least 60 seconds ago
+        Audio->>Store: Delete the recordings
+        Audio-->>Page: Deleted, or why not
+        Note over Page: The result and the transcript stay
+    end
+```
+
+- Without storage in the console, without the answer of the runtime within 3 seconds, or with
+  recording off, the choice isn't offered. Recordings that exist can still be played.
+- The call, its transcript and its scores are the same with and without a recording. The recording
+  is deleted after 30 days, like every [test voice recording](#test-voice-recording).
+- The console keeps only the ID, never the state of a recording. The player asks each time it opens.
 
 ### How the agent sounds in a call
 

@@ -10,6 +10,7 @@ from management_app.components.controls import button, chip
 from management_app.components.display import card, facts
 from management_app.components.evaluation_page import reader
 from management_app.components.formatted_text_js import MessageText
+from management_app.components.lab_recordings import call_recording, delete_recordings
 from management_app.components.states import inline_notice
 from management_app.components.time_display import time_display
 from management_app.state.caller_try import CallerTryState
@@ -72,11 +73,37 @@ def _transcript() -> rx.Component:
     )
 
 
+def record_choice(state: Any, name: str) -> rx.Component:
+    """The choice to record the voice calls of one start."""
+    return cast(
+        rx.Component,
+        rx.el.div(
+            rx.el.label(
+                rx.el.input(
+                    type="checkbox",
+                    id=name,
+                    checked=state.record,
+                    on_change=state.choose_recording,
+                    aria_describedby=f"{name}-note",
+                ),
+                "Record the calls",
+                display="flex",
+                align_items="center",
+                gap=f"{var('v-8')} 8px",
+            ),
+            rx.el.p("The recordings are deleted after 30 days.", id=f"{name}-note", style=NOTE),
+        ),
+    )
+
+
 def _controls() -> rx.Component:
     return cast(
         rx.Component,
         rx.el.div(
             rx.cond(CallerTryState.off != "", rx.el.p(CallerTryState.off, style=NOTE)),
+            rx.cond(
+                CallerTryState.offers_recording, record_choice(CallerTryState, "caller-record")
+            ),
             button(
                 cast(Any, CallerTryState.action_label),
                 on_click=cast(Any, CallerTryState.act)(CallerTryState.action),
@@ -122,7 +149,8 @@ def caller_try() -> rx.Component:
                         gap=f"{var('v-10')} {var('sp-16')}",
                     ),
                     rx.cond(
-                        CallerTryState.spoken, rx.el.p("Only the transcript is kept.", style=NOTE)
+                        CallerTryState.only_text,
+                        rx.el.p("Only the transcript is kept.", style=NOTE),
                     ),
                     rx.el.div(
                         rx.cond(refused, inline_notice("danger", refused)),
@@ -176,7 +204,20 @@ def caller_try() -> rx.Component:
                                 facts(*known, ("Started by", started_by)),
                                 facts(*known),
                             ),
+                            rx.cond(
+                                panel["channel"].to(str) == "voice",
+                                call_recording(
+                                    panel["recording"].to(str),
+                                    panel["started"].to(str),
+                                    ended=~running,
+                                    left=panel["left"].to(str),
+                                ),
+                            ),
                             _transcript(),
+                            rx.cond(
+                                panel["deletable"],
+                                delete_recordings(panel["deletable"].to(str)),
+                            ),
                         ),
                     ),
                     rx.cond(
