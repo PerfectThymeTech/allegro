@@ -1,7 +1,7 @@
 ---
 feature: 374-quality-response-time
 issue: 374
-awaiting: agent
+awaiting: human
 clarify: in-progress
 clarify_rounds: 0
 plan: pending
@@ -43,3 +43,4 @@ as a person's answer or approval.
 ## History
 
 - 2026-12-29 — agent decision (visual): the numbers stay in place, Response time follows the pass rate, and the Overview's small line stands below each value — the issue asks for exactly this
+- 2026-12-29 — clarify round 1: 2 question(s) posted
