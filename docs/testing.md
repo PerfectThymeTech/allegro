@@ -610,7 +610,8 @@ scans, shared arguments, failure cases and cleanup with a stubbed Docker.
 fake stores, a local identity authority and a streamed model. One test publishes a configuration, reads
 it as a tester application, requests a signed ticket, runs a text turn through the console socket and the
 runtime, and checks the stored history and the one correlation id in both apps' events. The suite also
-exercises voice and recording. To reproduce the CI job from a clean checkout, run from the repository root:
+exercises voice and recording, including a recorded call of a simulated caller that its starter plays.
+To reproduce the CI job from a clean checkout, run from the repository root:
 
 ```sh
 uv run --project code/tools --locked python code/tools/scripts/ci.py e2e

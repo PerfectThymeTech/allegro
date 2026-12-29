@@ -85,3 +85,4 @@ as a person's answer or approval.
 - 2026-12-29 — T005 done: the new unit test for a recorded call in which nobody spoke failed first because the conversation had no start time, and passes now that both times come from the call. The four named files pass, with the browser tests of Quality
 - 2026-12-29 — T006 done: the test failed in CI and here because it expected no ID for the starter. It passes now, and it failed again when the owner check was taken out for a trial
 - 2026-12-29 — T007 done: the new browser check failed first because the empty live region was not displayed, and passes now. The browser tests of the callers and of Quality pass
+- 2026-12-29 — T008 done: one call of a simulated caller runs through both real apps with and without the choice. With it, one recording is stored and its starter plays both voices. Without it, nothing is stored. The end-to-end suite passes with 24 tests

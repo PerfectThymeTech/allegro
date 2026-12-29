@@ -68,6 +68,6 @@ there after T002.
 - [X] T007 Keep the empty live region of a recording in the accessibility tree, without a gap on the page, so that a screen reader says the sentence when it appears, in `code/management/management_app/components/lab_recordings.py`, per SC-005 (partial)
   - Test first in `code/management/tests/browser/test_callers.py`: the empty region is rendered before its sentence appears. Evidence goes to the ledger's history.
   - Check: `uv run --locked pytest tests/browser/test_callers.py tests/browser/test_quality.py` passes in `code/management`.
-- [ ] T008 Record and play one call of a simulated caller through the real runtime and the real console in `code/e2e/tests/test_live_journey.py`, per US1/AC2 (partial)
+- [X] T008 Record and play one call of a simulated caller through the real runtime and the real console in `code/e2e/tests/test_live_journey.py`, per US1/AC2 (partial)
   - With the choice, one recording with both voices is stored, the call has its ID and the starter plays it. Without the choice nothing is stored.
   - Check: `uv run --project code/tools --locked python code/tools/scripts/ci.py e2e` passes. Evidence goes to the ledger's history.

@@ -849,12 +849,21 @@ def evaluation_double() -> Any:
     return module
 
 
-def test_a_simulated_caller_speaks_with_allegro_through_both_apps(monkeypatch):
+@pytest.mark.parametrize("record", [True, False])
+def test_a_simulated_caller_speaks_with_allegro_through_both_apps(monkeypatch, record):
     from management_app.services.evaluation import Actor
 
     double = evaluation_double()
+    blob = Blob()
+    container = Mock(close=AsyncMock())
+    container.get_blob_client.return_value = blob
+    for app in ("caller_runtime", "management_app"):
+        monkeypatch.setattr(
+            f"{app}.adapters.recording_store.ContainerClient", Mock(return_value=container)
+        )
     world = Journey(
         monkeypatch,
+        recording=True,
         evaluation={
             "evaluation-control": double.ControlDouble(),
             "evaluation-records": double.RecordsDouble(),
@@ -870,7 +879,8 @@ def test_a_simulated_caller_speaks_with_allegro_through_both_apps(monkeypatch):
     world.live.side_effect = lambda *a, **kw: Voice((GREETING, question, thanks))
     api = world.management.api
     api.state.ready = True
-    editor = Actor("made-up-editor", "Made-up Editor", editor=True, tester=False)
+    # The person whose token plays the call below.
+    editor = Actor(TESTER_PRINCIPAL, "Made-up Editor", editor=True, tester=True)
     caller, tries = f"caller-{1:032x}", api.state.caller_tries
     apps = Hosts(world.runtime, api)
     paths, sessions = [], []
@@ -910,13 +920,15 @@ def test_a_simulated_caller_speaks_with_allegro_through_both_apps(monkeypatch):
 
         return SimpleNamespace(send=send, recv=recv, close=close)
 
-    with TestClient(apps, base_url=MANAGEMENT_ORIGIN) as client:
+    with TestClient(apps, base_url=MANAGEMENT_ORIGIN) as client, ExitStack() as stack:
+        stack.callback(api.state.recording_access.service.playback.close)
         tries._voice._factory = connect
+        telemetry = world.runtime.state.telemetry
 
         async def scenario():
             await api.state.evaluation.save(editor, "judge", double.JUDGE_ID, double.JUDGE, 0)
             await api.state.evaluation.save(editor, "caller", caller, double.CALLER, 0)
-            number = await tries.start(editor, caller, 1)
+            number = await tries.start(editor, caller, 1, record=record)
             async with asyncio.timeout(20):
                 while (found := await tries.conversation(editor, number)).result == "running":
                     await asyncio.sleep(0.05)
@@ -924,7 +936,32 @@ def test_a_simulated_caller_speaks_with_allegro_through_both_apps(monkeypatch):
             return found
 
         found = client.portal.call(scenario)
+        if record:
+            deadline = time.monotonic() + 3
+            while not any(e["event"] == "recording.finished" for e in telemetry.events):
+                assert time.monotonic() < deadline
+                time.sleep(0.01)
+            assert [e["event"] for e in telemetry.events].count("recording.started") == 1
+            assert found.recording is not None and found.recording.startswith("r_")
+            # Both voices send the same sound here.
+            for track in ("caller", "assistant"):
+                audio = client.get(
+                    f"/v1/recordings/{found.recording}/audio?track={track}",
+                    headers=bearer_headers(),
+                )
+                assert audio.status_code == 200, audio.text
+                assert audio.headers["x-recording-state"] == "complete"
+                assert ASSISTANT in audio.content[44:]
 
+    if record:
+        assert {call.args for call in container.get_blob_client.call_args_list} == {
+            (f"v1/run/{found.recording[2:].replace('_', '/')}",)
+        }
+        assert [audit["reason"] for audit in world.calls.records.values()] == ["play", "play"]
+    else:
+        assert found.recording is None and blob.metadata is None
+        container.get_blob_client.assert_not_called()
+        assert not world.calls.records
     assert found.result == "goal_reached"
     assert [(said.turn, said.agent_name, said.text) for said in found.messages] == [
         (0, "Welcome", GREETING),
@@ -935,7 +972,7 @@ def test_a_simulated_caller_speaks_with_allegro_through_both_apps(monkeypatch):
     times = [at for said in found.messages for at in (said.started_at, said.stopped_at)]
     assert None not in times and times == sorted(times)
     assert paths == ["/v1/evaluation/caller-voice", "/v1/conversations/voice"]
-    assert world.live.await_count == 2 and not world.choices and not world.calls.records
+    assert world.live.await_count == 2 and not world.choices
 
 
 def test_a_text_case_gets_its_speech_through_both_apps(monkeypatch):
