@@ -3,7 +3,7 @@ feature: 570-save-after-stay
 issue: 570
 awaiting: human
 clarify: in-progress
-clarify_rounds: 0
+clarify_rounds: 1
 plan: pending
 tasks: pending
 analyze: pending
@@ -45,3 +45,5 @@ as a person's answer or approval.
 - 2026-12-29 — agent decision (visual): no visible change, existing question reused, because the repair only removes a surplus question and an error page
 - 2026-12-29 — reproduction: 171 tries of the test steps, 114 on Judges and 57 on the configuration page of today; no timeout at the save button; 4 tries on Judges failed one step later with the error page; forced without load in 10 of 10 tries
 - 2026-12-29 — clarify round 1: 2 question(s) posted as C570-1
+- 2026-12-29 — scope comparison on resume: issue, linked specs 131 and 140 and the diff compared; repair of one documented requirement as before, no new impact
+- 2026-12-29 — clarify round 1: 2 answered, 0 deferred

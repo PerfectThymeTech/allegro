@@ -2,7 +2,7 @@
 feature: 570-save-after-stay
 gate: clarify
 round: 1
-status: open
+status: answered
 presentation_id: C570-1
 ---
 
@@ -38,6 +38,8 @@ Depends on: none. Covers: FR-001, FR-002, FR-003, FR-004, FR-005.
 Scope, premises and consequences: Judges and Simulated callers only. B leaves the
 second question and the error page as they are.
 
+**Answer:** A, repair it and close #570, and say in the pull request that the timeout wasn't reproduced and isn't explained. By @marvinbuss in [this comment](https://github.com/PerfectThymeTech/allegro/pull/571#issuecomment-8199626216).
+
 ## Q2: What the test says when it fails
 
 **Question:** Should the existing browser test also say which page it was on and what state the save button had, if saving fails again? (SC-002)
@@ -55,3 +57,5 @@ couldn't be read from it. No time limit changes, and the test gets no extra trie
 
 Depends on: none (with Q1: B it no longer applies). Covers: SC-002.
 Scope, premises and consequences: this one test only, no product code.
+
+**Answer:** A, name the page and the state of the button. No time limit changes and no extra tries. By @marvinbuss in [this comment](https://github.com/PerfectThymeTech/allegro/pull/571#issuecomment-8199626216).

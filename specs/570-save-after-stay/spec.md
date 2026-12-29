@@ -8,7 +8,10 @@ the page asks the same question again. If that answer says the change is saved,
 the whole page is replaced by "An error occurred while rendering this page."
 
 **Expected behavior**: The page asks once. After "stay" it is as it was, and
-the change can be saved.
+the change can be saved. After "leave" the other page opens.
+
+**Not explained**: the timeout of the merge queue run in the issue wasn't
+reproduced. This repair closes the issue without claiming to be its cause.
 
 ```sdd-scope
 {
@@ -21,7 +24,7 @@ the change can be saved.
     "authority": "Approved and merged spec of issue 131: mark unsaved changes and ask before anything discards them. FR-014 of spec 140 asks for the same on the callers page."
   },
   "impact": {
-    "internalOnly": {"value": "yes", "fact": "Only how often the existing question is asked and what happens after stay differ."},
+    "internalOnly": {"value": "yes", "fact": "Only how often the existing question is asked and what happens after the choice differ."},
     "intentChanged": {"value": "no", "fact": "Specs 131 and 140 already require a question that protects the change; a page lost after stay contradicts it."},
     "interaction": {"value": "no", "fact": "No question, text, control or look is added; a surplus repetition and an error page go away."},
     "interface": {"value": "no", "fact": "No API, server event or contract changes."},
@@ -71,6 +74,24 @@ slowed-down browser and other work on the machine:
   question for a moment. When an answer changes whether something is unsaved, it
   handles that question again: it asks again, or it tries to leave although the
   user stayed.
+- **More tries while planning, also forced without load:** Simulated callers has
+  the same fault, with a second question in 5 of 5 tries for typed text and the
+  error page in 5 of 5 for a save. Choosing to leave while the answer arrives
+  ended on the error page too, in 13 of 13 tries on both pages.
+
+## Clarifications
+
+### Session 2026-12-29
+
+- Q1: Should this pull request repair the fault that was found, although the
+  timeout was not reproduced? → A: Yes, and close #570 with it. The pull request
+  says that the timeout wasn't reproduced and isn't explained. Only the handling
+  of the question on Judges and Simulated callers changes. Both forced cases, a
+  typed change and a save, are tested and seen to fail before the repair.
+  ([answer](https://github.com/PerfectThymeTech/allegro/pull/571#issuecomment-8199626216))
+- Q2: Should the existing browser test also say which page it was on and what
+  state the save button had? → A: Yes. No time limit changes and no extra tries.
+  ([answer](https://github.com/PerfectThymeTech/allegro/pull/571#issuecomment-8199626216))
 
 ## User Scenarios & Testing
 
@@ -96,7 +117,7 @@ answer arrive while the question is open, and choose to stay.
 4. **Given** the user stayed and still has an unsaved change, **When** the user
    follows a link again, **Then** the page asks again, once.
 5. **Given** the user chooses to leave, **When** the answer arrived while the
-   question was open, **Then** the other page opens as today.
+   question was open, **Then** the other page opens, without an error page.
 
 ### Edge Cases
 
@@ -111,19 +132,25 @@ answer arrive while the question is open, and choose to stay.
 - **FR-001**: One attempt to leave MUST cause at most one question, whenever the
   server's answers arrive.
 - **FR-002**: After "stay" the page MUST remain usable, and no answer of the
-  server may open the other page or discard the typed text.
+  server may open the other page or discard the typed text. After "leave" the
+  other page MUST open.
 - **FR-003**: A change made before or after "stay" MUST be kept and be savable.
 - **FR-004**: A new attempt to leave with an unsaved change MUST ask again. The
   question from #385 for a change that the server hasn't answered MUST stay.
 - **FR-005**: This MUST hold on Judges and Simulated callers, the pages with this
   question. The texts and the look MUST stay as they are.
+- **FR-006**: If the save button can't be clicked in the existing browser test,
+  the failure MUST tell the page and whether the button was missing, disabled or
+  enabled, also in the log of CI.
 
 ## Success Criteria
 
 - **SC-001**: With the answer arriving while the question is open, 10 of 10 tries
   end with one question and a saved change, for a typed change and for a save.
 - **SC-002**: The existing browser test still fails without the fix of #477, and
-  no time limit is raised.
+  no time limit is raised and no try is added.
+- **SC-003**: For each of the two pages and three button states, the log of CI
+  shows a different failure.
 
 ## Assumptions
 
