@@ -20,6 +20,7 @@ from management_app.services.caller_runs import Overview
 from management_app.services.caller_tries import Conversation
 from management_app.services.evaluation import Actor, EvaluationService
 from management_app.services.evaluation_runs import TextCaller
+from management_app.services.formatted_text import to_tree
 from management_app.services.run_summary import ConversationSummary, RunSummary
 from management_app.state import callers
 from management_app.state.caller_runs import (
@@ -37,7 +38,9 @@ from management_app.state.caller_try import (
     ONE_CHANNEL,
     REFUSED_END,
     SAVE_FIRST,
+    STILL_READING,
     CallerTryState,
+    shown_messages,
 )
 from management_app.state.callers import CallersState, callers_badge
 from tests.evaluation_double import (
@@ -532,20 +535,33 @@ def test_a_late_answer_never_shows_with_another_caller(library):
     panel = Panel(page)
 
     async def scenario():
-        first = asyncio.create_task(CallerTryState.open_panel.fn(panel))
+        first = asyncio.create_task(CallerTryState.open_panel.fn(panel, page.selected))
         await asyncio.sleep(0)
         async for _ in page._read(CARD_ID):
             pass
-        assert page.selected == CARD_ID and panel.panel == {"state": "loading"}
-        second = asyncio.create_task(CallerTryState.open_panel.fn(panel))
+        assert page.selected == CARD_ID and panel.panel["state"] == "loading"
+        await CallerTryState.act.fn(panel, "start")
+        assert panel.panel["refused"] == STILL_READING
+        # The event of a caller that is no longer selected changes nothing.
+        await CallerTryState.open_panel.fn(panel, HOTEL_ID)
+        assert panel.panel["refused"] == STILL_READING
+        second = asyncio.create_task(CallerTryState.open_panel.fn(panel, page.selected))
         await asyncio.sleep(0)
         answers[CARD_ID].set_result(None)
         await second
         answers[HOTEL_ID].set_result(talk())
         await first
         assert panel.panel["state"] == "none" and panel.messages == []
+        assert panel.panel["refused"] == ""
 
     asyncio.run(scenario())
+
+
+def test_only_what_an_agent_writes_is_formatted():
+    said = talk().messages[0].model_copy(update={"text": "**Bold**"})
+    asked = said.model_copy(update={"speaker": "caller"})
+    written, spoken = shown_messages([said, asked]), shown_messages([said], spoken=True)
+    assert [row["tree"] for row in (*written, *spoken)] == [to_tree("**Bold**"), None, None]
 
 
 def test_the_button_says_why_it_is_off_and_starts_the_saved_version_only(library):
@@ -562,7 +578,7 @@ def test_the_button_says_why_it_is_off_and_starts_the_saved_version_only(library
     page = library.page(EDITOR, link=HOTEL_ID)
     panel = Panel(page)
     act = CallerTryState.act.fn
-    asyncio.run(CallerTryState.open_panel.fn(panel))
+    asyncio.run(CallerTryState.open_panel.fn(panel, page.selected))
     assert (panel.panel["sentence"], panel.panel["length"]) == (
         "The caller reached its goal.",
         "1:05",
@@ -571,13 +587,15 @@ def test_the_button_says_why_it_is_off_and_starts_the_saved_version_only(library
     page.draft = page.draft | {"summary": "Another summary"}
     assert panel.off == SAVE_FIRST
     asyncio.run(act(panel, "start"))
+    assert panel.panel["refused"] == SAVE_FIRST
     page.draft = page.draft | {"channel": "both"}
     assert panel.off == ONE_CHANNEL
     asyncio.run(act(panel, "start"))
+    assert panel.panel["refused"] == ONE_CHANNEL
     assert started == []
 
     page.draft = page.saved
-    assert panel.off == "" and panel.action_label == "Try one call"
+    assert panel.off == panel.panel["refused"] == "" and panel.action_label == "Try one call"
     asyncio.run(act(panel, "start"))
     assert started == [(HOTEL_ID, 1)] and not panel.busy
     assert panel.panel["refused"].startswith("All test slots are in use.")
@@ -603,7 +621,7 @@ def test_a_voice_caller_can_be_called_and_only_an_editor_starts_and_ends(library
     act = CallerTryState.act.fn
 
     async def scenario():
-        await CallerTryState.open_panel.fn(panel)
+        await CallerTryState.open_panel.fn(panel, CARD_ID)
         assert panel.spoken
         if roles == TESTER:
             # The page has no button for a tester, and the server refuses both.
@@ -644,7 +662,7 @@ def test_a_start_that_fails_before_the_greeting_says_so_and_keeps_the_last_conve
             before = await tries.over()
             # The runtime accepts the conversation, and then its answer breaks off.
             tries.runtime.answer = lambda _: sse(("conversation", {"conversationId": "made-up"}))
-            await CallerTryState.open_panel.fn(panel)
+            await CallerTryState.open_panel.fn(panel, CALLER_ID)
             # A second editor who starts at the same time joins the same conversation.
             await asyncio.gather(
                 CallerTryState.act.fn(panel, "start"), refused(tries.start(), "unavailable")
@@ -670,7 +688,7 @@ def test_after_a_handover_the_page_names_the_agent_that_answers_next(library):
         await tries.add_caller()
         async with tries.working():
             library.app.caller_tries = tries.tries
-            await CallerTryState.open_panel.fn(panel)
+            await CallerTryState.open_panel.fn(panel, CALLER_ID)
             await CallerTryState.act.fn(panel, "start")
             assert [message["name"] for message in panel.messages] == ["Welcome"]
             assert (panel.panel["state"], panel.panel["agent"]) == ("running", "Cards")
@@ -692,7 +710,7 @@ def test_someone_who_loses_the_role_no_longer_sees_the_messages(library):
 
     library.app.caller_tries = SimpleNamespace(last=last)
     panel = Panel(library.page(TESTER, link=HOTEL_ID))
-    asyncio.run(CallerTryState.open_panel.fn(panel))
+    asyncio.run(CallerTryState.open_panel.fn(panel, HOTEL_ID))
     assert panel.action == "end" and panel.messages[0]["text"] == PRIVATE
     asyncio.run(CallerTryState.read_again.fn(panel))
     assert panel.messages == [] and PRIVATE not in str(panel.panel)
@@ -713,7 +731,7 @@ def test_only_an_editor_gets_the_name_of_who_started_the_conversation(library):
     ):
         page = library.page(*roles, link=HOTEL_ID)
         panel = Panel(page)
-        asyncio.run(CallerTryState.open_panel.fn(panel))
+        asyncio.run(CallerTryState.open_panel.fn(panel, page.selected))
         assert names(panel) == shown, roles
 
     library.sid, library.token = connect(library.app, TESTER)
@@ -726,9 +744,9 @@ def test_without_the_evaluation_setting_there_is_no_panel(library):
     del library.app.evaluation
     page = library.page(EDITOR, link=HOTEL_ID)
     panel = Panel(page)
-    asyncio.run(CallerTryState.open_panel.fn(panel))
+    asyncio.run(CallerTryState.open_panel.fn(panel, page.selected))
     assert (page.status, page.selected) == ("missing", "")
-    assert panel.panel == {"state": "loading"}
+    assert panel.panel["state"] == "loading"
 
 
 def overview(callers=1) -> Overview:

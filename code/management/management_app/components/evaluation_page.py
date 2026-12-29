@@ -54,6 +54,15 @@ class LeaveQuestion(rx.Component):
         return super().get_event_triggers() | {"on_leave": lambda: []}
 
 
+@rx.memo
+def reader(on_shown: rx.EventHandler) -> rx.Component:
+    """Read when this shows, and again for each new `key`.
+
+    Reflex runs `on_mount` of any other element once per page visit, also when its key changes.
+    """
+    return cast(rx.Component, rx.fragment(on_mount=on_shown))
+
+
 class CountProbe(SessionProbe):
     """Reads the session again, without a page view, when the number of items changes."""
 

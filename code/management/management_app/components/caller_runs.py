@@ -8,6 +8,7 @@ from management_app.components.caller_try import NOTE, STACK
 from management_app.components.control_selection import stepper
 from management_app.components.controls import button
 from management_app.components.display import MeterSegment, card, facts, meter, section_label
+from management_app.components.evaluation_page import reader
 from management_app.components.run_view import (
     cancel_question,
     conversation_dialog,
@@ -206,10 +207,9 @@ def caller_runs() -> rx.Component:
             cancel_question(CallerRunsState),
             conversation_dialog(CallerRunsState),
             # A stored change of a caller also changes what a run has, so the cards read again.
-            rx.el.span(
-                key=CallersState.message_id,
-                hidden=True,
-                on_mount=cast(Any, CallerRunsState.read_runs),
+            reader(
+                key=cast(Any, CallersState.message_id).to(str),
+                on_shown=cast(Any, CallerRunsState.read_runs),
             ),
             display="grid",
             align_items="start",

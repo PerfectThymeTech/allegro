@@ -561,7 +561,11 @@ conversation, with its limits, model calls and storage. A caller with the channe
   call, **End call**, and after an error **Try again**. It keeps the focus when it changes. Testers
   can read the conversation.
 - The button is off with a reason while the caller has unsaved changes, or while a caller from an
-  earlier version still has both channels.
+  earlier version still has both channels. After **Save** it works right away. A start that can't
+  happen always says why.
+- What an agent writes is formatted like in Test Lab, with the same script
+  (`components/formatted_text_js.py`). Embedded HTML and images stay text or links, and nothing loads
+  by itself. What a caller writes, and what is said in a voice call, stays plain text.
 - For a voice call the panel says "Only the transcript is kept", because no call is recorded. What
   each side says appears once it has finished, in the order in which the sides started to speak.
 - **Listen in** plays both sides of a running voice call, for editors and testers. It is off at
@@ -602,7 +606,8 @@ module](architecture.md#evaluation-module) runs and scores the conversations and
   block a release. A cancelled or stopped run has neither. The card notes that the release gate is
   on the Quality page.
 - Up to three failed conversations are shown with the judge's reason, of different callers first.
-  Each opens its transcript with the result of every judge.
+  Each opens its transcript with the result of every judge. Agents' answers are formatted as in the
+  panel above.
 - Each caller in the list shows how many of its conversations passed in that run.
 - The page reads the cards when it opens and after a caller is saved or archived. It asks again every
   5 seconds only while it knows of a run that goes on or is still scored, so a run that someone else

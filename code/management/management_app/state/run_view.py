@@ -185,7 +185,7 @@ class RunView(rx.State, mixin=True):
     shows_all: bool = False
     # The conversation in the dialog: its caller and how it ended.
     dialog: dict[str, str] = {}
-    transcript: list[dict[str, str]] = []
+    transcript: list[dict[str, Any]] = []
     scores: list[dict[str, str]] = []
     # What the service of the page answered. It has `going_on`, `open_run` and `latest`.
     _seen: Any = None
