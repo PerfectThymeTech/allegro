@@ -3,7 +3,7 @@
 Only the management app reads and writes these records. Two versions of it can run side by side for a
 moment during a deployment. The runtime gets no new request.
 
-Compatibility: additive for the new image, which reads everything stored before without a change. An older image is strict and refuses a message with `stretches`, a judge of the type `turn_taking` and a result with the cause `no_times`; it can read them only after the newer image is back. No release depends on both reading them.
+Compatibility: additive for the new image, which reads everything stored before without a change. An older image is strict and refuses a message with `stretches`, a judge of the type `turn_taking` and a result with the cause `no_times`. Every voice call that the new image stores has `stretches`, also without such a judge. Only a newer image can read them again. No release depends on both reading them.
 
 A turn-taking judge:
 
@@ -27,4 +27,4 @@ The new part of a message of a call:
 }
 ```
 
-Unknown fields are refused, as in every stored record.
+The first stretch always has 0 `words`. Unknown fields are refused, as in every stored record.

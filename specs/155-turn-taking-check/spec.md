@@ -48,6 +48,11 @@ Answers to P155-1 in [comment 8172703642](https://github.com/PerfectThymeTech/al
 - Q: How many first words must be the same for a restart? → A: The first four, or all words of a shorter sentence, but at least two. The form says so in one sentence (Q3, FR-002, FR-009).
 - Q: What if the agent never answers a turn? → A: It fails, and the wait counts as the slowest answer. A turn that the end of the call cuts off doesn't count (Q4, FR-006, FR-011).
 
+Decisions after the first reviews, in [comment 8175269346](https://github.com/PerfectThymeTech/allegro/pull/534#issuecomment-8175269346).
+
+- Q: Which rule does a fail name if one turn broke several? → A: The one whose limit was passed first. A sentence that starts again counts from its start. The sentence names the measured value and the limit (FR-010).
+- Q: Does a short pause after the first word change whether a sentence starts again? → A: No. The words after the pause count too (FR-009).
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - See which call failed and where (Priority: P1)
@@ -61,8 +66,8 @@ An editor opens a voice call of a run and reads whether the agent took turns wel
 **Acceptance Scenarios**:
 
 1. **Given** a voice call in which every time is within the limits, **When** the check reads it, **Then** the result is Pass, with one sentence and the slowest answer of the call.
-2. **Given** a limit of 2.0 seconds and an answer that starts after 5.4 seconds in turn 3, **When** the check reads the call, **Then** the result is Fail, and the sentence names turn 3 and 5.4 seconds.
-3. **Given** two turns that broke a limit, **When** the check reads the call, **Then** the sentence names the first one.
+2. **Given** a limit of 2.0 seconds and an answer that starts after 5.4 seconds in turn 3, **When** the check reads the call, **Then** the result is Fail, and the result names turn 3, with the sentence "The answer started after 5.4 seconds, over the limit of 2.0 seconds."
+3. **Given** two turns that broke a limit, **When** the check reads the call, **Then** the result names the first one. If one turn broke several rules, it names the one whose limit was passed first.
 4. **Given** a caller who interrupts, **When** the agent goes on speaking for longer than the limit, **Then** the result is Fail, with the turn and the measured time.
 5. **Given** an interruption and the switch on, **When** the agent starts again with the first words of the same sentence, **Then** the result is Fail and says so.
 6. **Given** the same call and the switch off, **When** the check reads it, **Then** the restart doesn't fail it.
@@ -117,11 +122,11 @@ An editor adds the check, chooses limits that fit the agent and decides whether 
 - **FR-006 Answer**: The time from the end of the caller's words to the first audible sound of the agent's answer must not be longer than the limit. If no answer comes and the caller speaks again, the wait until then counts as the time, also as the slowest answer. A turn that the end of the call cuts off doesn't count.
 - **FR-007 Stopping**: After the caller interrupts, the agent must be silent within the limit.
 - **FR-008 Talking at the same time**: Both sides must not be audible together for longer than the limit. This limit applies when the agent starts while the caller is still speaking. When the caller interrupts the agent, only FR-007 applies.
-- **FR-009 Starting again**: If the agent starts the interrupted sentence again with its first words, the switch decides whether this fails. Going on or saying it differently passes. The first words are the first four, or all words of a shorter sentence, but at least two. Capital letters and punctuation don't matter.
+- **FR-009 Starting again**: If the agent starts the interrupted sentence again with its first words, the switch decides whether this fails. Going on or saying it differently passes. The first words are the first four, or all words of a shorter sentence, but at least two. Capital letters, punctuation and a short pause between these words don't matter.
 
 **Results**
 
-- **FR-010 Sentence**: A result is Pass or Fail with one sentence. A fail names the first turn that broke a limit and, for a limit, the measured value. The sentence quotes no words of the call.
+- **FR-010 Sentence**: A result is Pass or Fail with one sentence. A fail names the first turn that broke a rule and, for a limit, the measured value and the limit. If that turn broke several rules, the one whose limit was passed first is named; a sentence that starts again counts from its start. The sentence quotes no words of the call.
 - **FR-011 Slowest answer**: Next to the result, in the dialog of a conversation that exists today, stands the slowest answer of the call, also when the call passed.
 - **FR-012 Not applicable**: A text conversation or a call without measured times is "Not applicable" with the reason. For a call, the reason is that it is older than the check. It doesn't count for the pass rate or the release gate.
 - **FR-013 Stored judges and runs**: Judges, runs and results from before this feature stay readable and keep their verdict.

@@ -11,9 +11,9 @@
 
 The stored message is the only record with a new field. The slowest answer isn't stored.
 
-Integrity: stretches exist only with the start and stop of the part. The first one starts and the last one stops with the part, they don't overlap, and the number of words never falls and never exceeds the words of the part. A judge with another scale, channel or kind of conversation is refused. A result stays with the version of the judge that made it.
+Integrity: stretches exist only with the start and stop of the part. The first one starts and the last one stops with the part, the first one has no words before it, they don't overlap, and the number of words never falls and never exceeds the words of the part. A judge with another scale, channel or kind of conversation is refused. A result stays with the version of the judge that made it.
 
-Transition: nothing is migrated. A missing field keeps its exact form, so judges, calls and results from before stay valid and unchanged. Older calls get no times later. An older image can't read the new values, as described under *Recovery* in the [plan](plan.md).
+Transition: nothing is migrated. A missing field keeps its exact form, so judges, calls and results from before stay valid and unchanged. Older calls get no times later. Every voice call of a run or a try gets the field from now on, with or without the check, so an older image can't read any of these calls. It can't read the other new values either, as described under *Recovery* in the [plan](plan.md).
 
 ## Kept and deleted
 

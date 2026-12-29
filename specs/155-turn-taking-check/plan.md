@@ -16,13 +16,13 @@ Rationale: The harness says high-risk, because the stored form grows and an olde
 
 Checks: the tests in [quickstart.md](quickstart.md) with fixed times and generated audio, then `ci.py check` and the required CI jobs.
 
-Impact: only runs with voice callers, and only when an editor has added the check. It is one more judge of a caller, scores after the call and delays nothing. A new check is advisory. With 2.0 seconds almost every call fails today, so switching the gate on without a fitting limit would fail every run. The slowest answer next to the result helps to choose one.
+Impact: every voice call of a run or a try stores the new field, also without the check. The rest concerns only runs with voice callers for which an editor has added the check. It is one more judge of a caller, scores after the call and delays nothing. A new check is advisory. With 2.0 seconds almost every call fails today, so switching the gate on without a fitting limit would fail every run. The slowest answer next to the result helps to choose one.
 
 Rollout: merging deploys nothing. Only the management app has to be deployed. Calls made before that stay "Not applicable" for this check. Evaluation is live in `int` only, with made-up data.
 
 Success and failure checks: tests prove every rule with fixed times, a new version for a changed limit, that a new check never blocks a release, that "Not applicable" doesn't count, that judges and calls stored before keep their exact form, and that known words of a call are in no log, trace or audit record.
 
-Recovery: **an older image can't read a call with the new field, a turn-taking judge or a result that says the call is too old for the check**, because stored records are strict. After a rollback the page of a run with such a call says that it can't be read, and the Judges page fails while such a judge exists. Nothing is lost: a later image reads everything again. So a small error is corrected with a newer image. If the older image is needed, archive the turn-taking judges first, because the page doesn't read archived ones, and let running calls end. Runs that already used them stay unreadable until the newer image is back. Nothing has to be migrated or deleted.
+Recovery: **an older image can't read any voice call that a newer one stored, also without a turn-taking judge**, because stored records are strict and every such call has the new field. It can't read a turn-taking judge or a result that says the call is too old for the check either. After a rollback such a conversation can't be opened, and the Judges page and the start of a run fail while such a judge exists. Nothing is lost: a newer image reads everything again. So a small error is corrected with a newer image. If the older image is needed, let running calls end and archive the turn-taking judges first. That only makes the Judges page and the start of runs work again. The calls, and runs that used such a judge, can be read again with the newer image. Nothing has to be migrated or deleted.
 
 ## Technical Context
 
@@ -57,10 +57,12 @@ second before they are compared, so a sentence never says "2.0 seconds" for a li
 | No answer | The caller speaks again: until then. The call ends: doesn't count | over the first limit |
 | Stopping | A caller stretch starts while the agent is audible: until that agent stretch stops | over the second limit |
 | Same time | An agent stretch starts while the caller is audible: until one of them stops | over the third limit |
-| Starting again | After an interruption, the first four words of the interrupted sentence are the first words of the agent's next stretch. All words if it is shorter, at least two | if the switch is on |
+| Starting again | After an interruption, the first four words of the interrupted sentence come again. All words if it is shorter, at least two. The comparison begins at the agent's next stretch and may go on over a short pause in the same part | if the switch is on |
 
-The first turn with a broken rule is named, and within a turn the rule that was broken first. The turn is
-the caller's. The slowest answer is the longest wait of the first two rows. A pass names the last turn.
+The first turn with a broken rule is named, and within a turn the rule whose limit was passed first: the
+start of what is measured plus the limit. Starting again counts from the start of the repeated sentence.
+The sentence has the measured value and the limit. The turn is the caller's. The slowest answer is the
+longest wait of the first two rows. A pass names the last turn.
 
 The interrupted sentence is the last one, with at least two words, of what was said up to the next
 stretch of that part. A sentence ends with `.`, `!` or `?` and a space.
@@ -110,5 +112,5 @@ Diagram index: The flow stays under "Evaluation Module" in `docs/architecture.md
 | Risk | Answer |
 | --- | --- |
 | #529, #530 and #533 change neighboring lines | `main` is merged before each task that touches them, and their tests run too |
-| Words arrive a little before or after their sound | Only times decide the limits. Starting again needs four equal words at the start of a stretch |
+| Words arrive a little before or after their sound | Only times decide the limits. Starting again needs equal first words from the start of a stretch on, four of them for a longer sentence |
 | Network delay counts as waiting | Wanted: a real caller waits for it too |
