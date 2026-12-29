@@ -1,13 +1,13 @@
 ---
 feature: 513-voice-caller-runs
 issue: 513
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 1
 plan: done
 tasks: done
 analyze: in-progress
-analyze_passes: 2
+analyze_passes: 3
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -67,3 +67,5 @@ as a person's answer or approval.
 - 2026-12-29 — clarify passed after 1 round(s); fresh scan found no remaining questions
 - 2026-12-29 — plan created or updated
 - 2026-12-29 — tasks updated for the answers Q3, Q4, Q5 and Q7; still 3 tasks
+- 2026-12-29 — analyze pass 3 at commit:2f547d70425649781fdfd6ccbc43b50531c5bb84: F1, F2 and F6 of pass 2 are resolved with the answers of P513-2. The implementing agent read all artifacts, and an independent review agent read the changed parts against the code, also for security and privacy, where it found no problem. 2 findings: F9 HIGH a cancel that is broken off after 10 seconds could leave the call waiting with its two places; F10 HIGH a cancel between two calls doesn't stop the next one. Both are gaps in the fix of F4, so a person decides
+- 2026-12-29 — analyze pass 3: 2 finding(s) posted as one question (P513-3: Q13)
