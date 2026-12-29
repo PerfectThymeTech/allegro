@@ -25,7 +25,7 @@ ledger, not here.
 
 ## Phase 3: Verification
 
-- [ ] T004 Verify both pages (FR-002 to FR-005; SC-001, SC-002): run `uv run --directory code/management --no-sync python -m pytest -q tests/browser/test_judges.py tests/browser/test_callers.py`. Repeat the T001 test 10 times. Without the checks of #477 in the leave guard and the leave question, the existing test must still fail; undo that afterwards. Then hold back the answers by hand and try what the regression test leaves out: both cases on Simulated callers, a second link after "stay", and leaving while an answer arrives, on both pages. Add no test for these.
+- [X] T004 Verify both pages (FR-002 to FR-005; SC-001, SC-002): run `uv run --directory code/management --no-sync python -m pytest -q tests/browser/test_judges.py tests/browser/test_callers.py`. Repeat the T001 test 10 times. Without the checks of #477 in the leave guard and the leave question, the existing test must still fail; undo that afterwards. Then hold back the answers by hand and try what the regression test leaves out: both cases on Simulated callers, a second link after "stay", and leaving while an answer arrives, on both pages. Add no test for these.
   Check: all tests and 10 of 10 repeats pass, each manual try matches the spec, and Project checks are green before merge.
 
 ## Dependencies and execution order
