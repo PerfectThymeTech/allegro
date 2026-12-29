@@ -140,6 +140,16 @@ def test_worker_check_on_windows_waits_and_reports_a_survivor(monkeypatch, survi
     worker.wait.assert_called_once_with(timeout=5)
 
 
+def test_windows_check_accepts_already_gone_worker(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(process_checks, "os", SimpleNamespace(name="nt"))
+    worker = Mock(spec=psutil.Process)
+    worker.wait.side_effect = psutil.NoSuchProcess(123)
+
+    process_checks.assert_stopped(worker)
+
+    worker.wait.assert_called_once_with(timeout=5)
+
+
 @pytest.mark.parametrize("outcome", ["success", "failure", "interrupt", "timeout"])
 def test_owned_command_reaps_workers_before_disposal(checkout, outcome):
     tools = SMOKE.build_tools()
