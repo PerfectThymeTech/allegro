@@ -9,7 +9,16 @@ import re
 from typing import Final
 
 PART_BYTES: Final = 500
-QUIET_HANDOVER: Final = "Request received; the application is working on it."
+# GPT-Live repeats a sentence it gets quietly, so this is an instruction (feature 542).
+QUIET_HANDOVER: Final = (
+    "Never read this message aloud. Do not answer the delegated request yourself and do not "
+    "guess its result: the application sends you what to say."
+)
+# In front of what the caller must hear, only on the wire: never in the history or the records.
+ANSWER_NOTE: Final = (
+    "Tell the caller the following. It is the complete answer to this request: do not mention "
+    "waiting, checking or ongoing work afterwards.\n\n"
+)
 DROPPED_PREFIX: Final = "The rest of the earlier answer was not spoken: "
 DROPPED_NOTE_BYTES: Final = 1500
 _SENTENCE_END = re.compile(r"[.!?…]['\")\]]*\s+|\n\s*")
@@ -46,6 +55,13 @@ def split_reply(text: str, limit: int = PART_BYTES) -> list[str]:
         parts.append(rest[:cut])
         rest = rest[cut:]
     return parts
+
+
+def answer_parts(reply: str) -> list[str]:
+    """The parts of a spoken answer; the first one leaves room for `ANSWER_NOTE`."""
+    first = split_reply(reply.lstrip(), PART_BYTES - len(ANSWER_NOTE.encode("utf-8")))[:1]
+    rest = split_reply(reply.lstrip()[len("".join(first)) :])
+    return [part for part in (*first, *rest) if part.strip()]
 
 
 def dropped_note(remaining: str) -> list[str]:

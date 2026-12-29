@@ -75,6 +75,11 @@ def remarks(provider, delegation_id):
     return [text for text in commentary(provider, delegation_id) if text in REMARK_CUES]
 
 
+def answers(provider, delegation_id, text=ANSWER):
+    """The times this answer was sent, with or without the fixed text in front of it."""
+    return [sent for sent in commentary(provider, delegation_id) if sent.endswith(text)]
+
+
 def wait_events(endpoint):
     return [
         event
@@ -121,11 +126,12 @@ def test_remarks_fill_the_wait_and_stop_at_the_answer(endpoint):
         )
         wait_for(lambda: len(remarks(provider, "delegation-wait")) >= 3)
         release_model(endpoint)
-        wait_for(lambda: ANSWER in commentary(provider, "delegation-wait"))
+        wait_for(lambda: answers(provider, "delegation-wait"))
+        speak(endpoint, ANSWER)
         time.sleep(0.9)
         spoken = commentary(provider, "delegation-wait")
         # Remarks only while waiting, each with the delegation id; the answer ends them.
-        assert spoken[-1] == ANSWER and spoken.count(ANSWER) == 1
+        assert answers(provider, "delegation-wait") == spoken[-1:]
         cues = spoken[:-1]
         assert len(cues) >= 3 and all(cue in REMARK_CUES for cue in cues)
         assert all(first != second for first, second in zip(cues, cues[1:], strict=False))
@@ -155,13 +161,41 @@ def test_an_answer_right_after_a_remark_waits_until_the_remark_is_spoken(endpoin
             time.sleep(0.05)
             speak(endpoint, f"Still checking, part {index}.")
         spoken_until = time.monotonic()
-        assert ANSWER not in commentary(provider, "delegation-race")
-        wait_for(lambda: ANSWER in commentary(provider, "delegation-race"))
+        assert not answers(provider, "delegation-race")
+        wait_for(lambda: answers(provider, "delegation-race"))
         assert time.monotonic() - spoken_until >= wait_feedback.SPEAKING_SECONDS
-        assert commentary(provider, "delegation-race")[-1] == ANSWER
+        speak(endpoint, ANSWER)
+        assert answers(provider, "delegation-race") == commentary(provider, "delegation-race")[-1:]
         assert hang_up(browser)["code"] == "stopped"
     [event] = wait_events(endpoint)
     assert (event["reason_code"], event["remarks"]) == ("answer", "1")
+
+
+def test_an_answer_lost_to_the_caller_is_sent_again_once(endpoint, monkeypatch):
+    # On int the caller spoke right after the answer was sent, and no word of it was spoken.
+    from caller_runtime.services import conversation, wait_feedback
+
+    monkeypatch.setattr(wait_feedback, "FIRST_REMARK_SECONDS", 30.0)
+    monkeypatch.setattr(wait_feedback, "SPEAKING_SECONDS", 0.5)
+    monkeypatch.setattr(conversation, "REMARK_START_SECONDS", 1.0)
+    endpoint.controls.update(stream_block=True)
+    with endpoint.connect() as socket:
+        browser, provider = start(endpoint, socket)
+        asked(endpoint, browser, provider, "delegation-lost")
+        release_model(endpoint)
+        wait_for(lambda: answers(provider, "delegation-lost"))
+        for index in range(6):
+            spoken_until = time.monotonic()
+            caller_says(endpoint, f" Are you there, {index}?", end_ms=1000 + 100 * index)
+            time.sleep(0.05)
+        assert len(answers(provider, "delegation-lost")) == 1
+        # It comes again only after the caller has finished.
+        wait_for(lambda: len(answers(provider, "delegation-lost")) == 2)
+        assert time.monotonic() - spoken_until >= wait_feedback.SPEAKING_SECONDS
+        speak(endpoint, ANSWER)
+        time.sleep(1.5)
+        assert len(answers(provider, "delegation-lost")) == 2
+        assert hang_up(browser)["code"] == "stopped"
 
 
 def test_a_failed_request_ends_the_remarks_and_the_failure_line_is_spoken(endpoint, monkeypatch):
@@ -177,11 +211,12 @@ def test_a_failed_request_ends_the_remarks_and_the_failure_line_is_spoken(endpoi
     with endpoint.connect() as socket:
         browser, provider = start(endpoint, socket)
         delegate(endpoint, "delegation-failing")
-        wait_for(lambda: WORK_FAILED_LINE in commentary(provider, "delegation-failing"))
+        wait_for(lambda: answers(provider, "delegation-failing", WORK_FAILED_LINE))
+        speak(endpoint, WORK_FAILED_LINE)
         time.sleep(0.9)
         spoken = commentary(provider, "delegation-failing")
         # The existing failure line comes last (FR-028); no remark follows it.
-        assert spoken[-1] == WORK_FAILED_LINE and spoken.count(WORK_FAILED_LINE) == 1
+        assert answers(provider, "delegation-failing", WORK_FAILED_LINE) == spoken[-1:]
         assert spoken[:-1] and all(cue in REMARK_CUES for cue in spoken[:-1])
         release_model(endpoint)
         assert hang_up(browser)["code"] == "stopped"
@@ -221,7 +256,7 @@ def test_a_server_side_end_cancels_the_remarks(endpoint, admission_case):
     goodbye = sent.index(("session.commentary.append", None, FALLBACK_CANCELLED_GOODBYE))
     # Every remark came before the goodbye, and the dropped answer was never spoken.
     assert [entry for entry in sent[goodbye:] if entry[1] == "delegation-closing"] == []
-    assert ANSWER not in commentary(provider, "delegation-closing")
+    assert not answers(provider, "delegation-closing")
     [event] = wait_events(endpoint)
     assert (event["outcome"], event["reason_code"]) == ("success", "closing")
     assert int(event["remarks"]) == len(remarks(provider, "delegation-closing")) >= 1

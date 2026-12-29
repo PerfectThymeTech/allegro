@@ -893,6 +893,29 @@ def test_server_side_end_events_use_closed_sets_without_content(caplog):
         telemetry.close()
 
 
+def test_delivery_events_carry_only_the_reason():
+    """Feature 542 (FR-005): an answer was sent again (success) or not delivered (failure)."""
+    telemetry = Telemetry("caller-runtime", "local")
+    try:
+        reasons = ("caller_spoke", "no_words", "newer_request", "closing", "budget")
+        for reason in reasons:
+            telemetry.event("test.delivery", "failure", mode="speech", reason=reason)
+        assert [event["reason_code"] for event in telemetry.events] == list(reasons)
+        assert "measurement" not in telemetry.events[0]
+        with pytest.raises(ValueError, match="unsafe_test_metadata"):
+            telemetry.event("test.delivery", "failure", mode="speech", reason="Your invoice")
+        with pytest.raises(ValueError, match="unsafe_test_field"):
+            telemetry.event(
+                "test.delivery",
+                "failure",
+                mode="speech",
+                reason="no_words",
+                fields={"answer": "Your invoice"},
+            )
+    finally:
+        telemetry.close()
+
+
 def test_wait_events_carry_the_count_and_the_times_without_content(caplog):
     """Feature 008 (FR-029): `test.wait` names how a voice wait ended, its remarks and times."""
     telemetry = Telemetry("caller-runtime", "local")

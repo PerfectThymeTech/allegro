@@ -417,9 +417,10 @@ working agents get those (see [configuration guide](configuration-guide.md#setti
   `session.started` and again after a handover that changes the reachable communities. A list
   that does not fit ends with `- …and more capabilities`, and the model is told to delegate
   other requests too. No agent prompt or user content is included.
-- **Quiet update on delegation.** On each `session.delegation.created` the runtime sends
-  `Request received; the application is working on it.` as `session.thinking.append` with that
-  delegation id, before backend work starts. `conversationSettings.quietHandover: false`
+- **Quiet update on delegation.** On each `session.delegation.created` the runtime sends a fixed
+  instruction as `session.thinking.append` with that delegation id, before backend work starts:
+  never read it aloud, don't answer the request, don't guess its result. It has no sentence for
+  the caller, because GPT-Live can repeat one. `conversationSettings.quietHandover: false`
   switches it off; a missing value means on.
 - **Transcription wait.** A delegation can arrive before the caller's transcript has caught up.
   Before its work starts, the runtime waits up to `CALLER_TRANSCRIPTION_WAIT_SECONDS` (default
@@ -427,13 +428,30 @@ working agents get those (see [configuration guide](configuration-guide.md#setti
   starts with what is there; the caller's turn is marked `[rest not transcribed]` and the
   delegation as untranscribed.
 - **Spoken parts.** A spoken reply is sent in parts of at most 500 bytes, each after the
-  previous part's `.appended` acknowledgement or 2 seconds. When the caller speaks or a new
-  delegation arrives, the parts not yet sent are dropped and summarized in one quiet note (at
-  most 1,500 bytes, at most three parts).
+  previous part's `.appended` acknowledgement or 2 seconds. When the caller speaks (late words of
+  the request itself don't count) or a new delegation arrives, the parts not yet sent are dropped
+  and summarized in one quiet note (at most 1,500 bytes, at most three parts). The first part
+  starts with a fixed text: this is the complete answer, so waiting must not be mentioned
+  afterwards. Both together stay within 500 bytes. The history, the transcript and the records
+  hold the answer without that text.
+- **An answer that nobody heard.** GPT-Live drops an answer when the caller speaks just as it
+  arrives. The first part therefore counts as spoken only when words of GPT-Live follow it. When
+  the caller speaks first (late words of the request itself don't count) or no word comes within
+  4 seconds, the runtime sends the part once more, as soon as nobody has said a word for 0.5
+  seconds. Words of GPT-Live that come after the 4 seconds but before the second attempt still
+  count, unless the caller has spoken since the part was sent: then they are a reaction to the
+  caller. These 4 seconds may last past the work budget, so a spoken answer isn't followed by
+  the failure line; nothing else gets more time. The part isn't sent again after a newer
+  delegation, once the call is ending or at the work budget. An answer that stays unheard is
+  recorded as `not_delivered`, so the agents see `[Not delivered]` in the shared history. Each
+  case is reported as
+  [`test.delivery`](runbooks/monitoring.md#greeting-spoken-parts-and-progress-events).
 - **Progress.** An agent's `report_progress` update is sent as `session.commentary.append` with
   the delegation id (parts of at most 500 bytes) and to the client as a `progress` control event
-  (`state`, `text`). The fixed line "I could not finish that, please try again." is spoken only
-  when the work fails without a reported final state.
+  (`state`, `text`). An answer waits until the update has been spoken, whatever state it names
+  (see [Waits](#waits)). The fixed line "I could not finish that, please try again." is spoken
+  only when the work fails without a reported final state. It and "Please clarify your request."
+  are sent like the first part of an answer, with the same fixed text, but aren't in the history.
 
 ```mermaid
 sequenceDiagram
@@ -462,6 +480,11 @@ sequenceDiagram
     R->>A: entry agent step with the shared history
     A-->>R: answer
     R->>L: session.commentary.append (progress, reply parts)
+    alt words of GPT-Live follow
+        L-->>B: answer audio (via runtime)
+    else the caller speaks first, or no word within 4 s
+        R->>L: the first part once more, when nobody speaks
+    end
 ```
 
 ### Waits
@@ -471,8 +494,8 @@ While a delegated request is being worked on, the caller hears that the work goe
 | Time since the delegation | If no answer output yet |
 |---------------------------|-------------------------|
 | 0 s | the quiet update (thinking, see above) |
-| 2.5 s | the first spoken remark |
-| every 10 s after the last remark or agent progress report | another remark, at most 10 per wait |
+| 2.5 s | the first spoken remark, unless GPT-Live has said something itself since the request |
+| every 10 s after the last remark or agent progress report, or after GPT-Live's own first words | another remark, at most 10 per wait |
 
 - **Remarks.** The runtime appends one cue from a closed list as `session.commentary.append` with
   the delegation id, and GPT-Live says it in the language of the conversation. Each cue asks for
@@ -483,15 +506,20 @@ While a delegated request is being worked on, the caller hears that the work goe
   (a transcript delta in the last 0.5 seconds) waits until both are quiet. Output audio without a
   transcript does not hold it back.
 - **Progress counts.** An agent's `still_working` update restarts the 10-second timer, so remarks
-  and updates do not pile up.
+  and updates do not pile up. Words that GPT-Live says itself after the caller's request and before
+  the first remark or report, such as "Sure, I'm on it", count as the first remark: the next one
+  comes 10 seconds after the last of them. Words after a remark or report do not move the next one.
 - **End.** The wait ends at the answer's first output (or a `completed`, `waiting_for_input`,
   `failed` or `cancellation_confirmed` update), when the work fails (the fixed failure line is
   then spoken, never a remark after it), when it is cancelled, at the work budget (30 seconds) and
   when a [server-side end](#server-side-end) begins.
-- **An answer right after a remark.** GPT-Live drops an answer that arrives while it starts
-  speaking a remark. An answer that comes within 2 seconds of a remark therefore waits until the
-  remark's words have ended (0.5 seconds without a transcript delta), or until 2 seconds passed
-  without any words; it never waits more than 8 seconds after the remark or past the work budget.
+- **An answer after other words.** GPT-Live drops an answer that arrives while it starts speaking
+  a remark, or says both in one utterance. An answer therefore waits until each remark or
+  progress report before it and GPT-Live's own words have ended (0.5 seconds without a transcript
+  delta). Words of a remark don't count for a report after it. For a remark or report that stays
+  unspoken, the answer waits 2 seconds after it was sent or, if later, after GPT-Live's last
+  words. It never waits more than 8 seconds after the last remark or report (without one, 8
+  seconds in all) or past the work budget. When nothing is being spoken and nothing is still unspoken, it is sent at once.
 - **A request during the greeting.** A delegation that arrives while the greeting's model request
   still runs waits until that request has ended, within its own work budget and with the same
   remarks, and is then answered. If the budget runs out first, the caller hears the failure line
@@ -513,7 +541,7 @@ sequenceDiagram
     R->>T: work (budget 30 s)
     R->>L: thinking.append(quiet note)
     R->>W: start(delegation)
-    W->>L: +2.5 s commentary(remark cue 1) → first remark
+    W->>L: +2.5 s, or 10 s after its own words: commentary(remark cue 1)
     loop every 10 s while no answer
         W->>L: commentary(next remark cue) when nobody is speaking words
     end

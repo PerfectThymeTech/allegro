@@ -118,8 +118,9 @@ Every voice delegation records how its wait ended (feature 008, see
 There is no waiting sound: the instruction was removed after the listening check of feature 008
 (research R11), so the caller hears silence between remarks.
 
-**SC-004 (the caller hears that the work goes on).** The first remark comes within 5 seconds and
-a new one every 10 seconds:
+**SC-004 (the caller hears that the work goes on).** The first remark comes within 5 seconds (or,
+when GPT-Live said something itself after the request, 10 seconds after those words) and a
+new one every 10 seconds:
 
 ```kusto
 ContainerAppConsoleLogs_CL
@@ -130,8 +131,9 @@ ContainerAppConsoleLogs_CL
     remarks = avg(todouble(entry["remarks"])) by reason = tostring(entry["reason_code"])
 ```
 
-`p90_first_remark` above 5 seconds means remarks are held back by speech (long caller turns or
-long GPT-Live sentences) or the runtime is overloaded. Many `budget` ends point at slow agents or
+`p90_first_remark` at about 10 seconds is normal when GPT-Live often says something itself first.
+Clearly higher values mean remarks are held back by speech (long caller turns or long GPT-Live
+sentences) or the runtime is overloaded. Many `budget` ends point at slow agents or
 tools (compare `test.latency` `work_seconds`); many `failed` ends at the model or the
 capabilities (compare `test.work.failure`).
 
@@ -205,7 +207,7 @@ Recheck legacy sign-in, allowed and denied bookmarks, titles and page IDs.
 
 ## Greeting, Spoken Parts and Progress Events
 
-The modality-aware conversation (feature 006) adds three runtime events. They use the same
+The modality-aware conversation (feature 006) adds these runtime events. They use the same
 structured schema (`event`, `outcome`, `reason_code`, `kind` = `voice` or `text`, and for timings
 `measurement` and `value`) and never carry greeting, answer, note or progress text.
 
@@ -216,6 +218,8 @@ structured schema (`event`, `outcome`, `reason_code`, `kind` = `voice` or `text`
 | `test.greeting` | failure | `deadline` | `greeting_seconds` (time of first audio, or 5.0 if none) | Voice: no greeting audio within 5 s, the request was cancelled. Text: the greeting arrived late |
 | `test.greeting` | success | `skipped` | none | Voice only: the caller spoke or a delegation arrived before the greeting |
 | `test.speech_parts` | success | `ready` | `parts`, `dropped_parts` | A spoken reply needed more than one part, or parts were dropped |
+| `test.delivery` | success | `caller_spoke`, `no_words` | none | Voice only: nobody heard an answer, so it was sent once more (feature 542). `no_words` means no word of GPT-Live within 4 seconds. If words come later but before the second attempt, the answer counts as heard and there is no event |
+| `test.delivery` | failure | `caller_spoke`, `no_words`, `newer_request`, `closing`, `budget` | none | Voice only: an answer was not delivered. The reason says why it was lost, or why it wasn't sent again |
 | `test.progress` | success | `still_working`, `waiting_for_input`, `completed`, `failed`, `cancellation_confirmed` | none | A progress update was delivered |
 | `test.progress` | failure | `rate_limited`, `stale` | none | An update was suppressed |
 | `test.progress` | failure | `fallback_line` | none | The fixed failure line was spoken because no final state was reported |
@@ -250,7 +254,7 @@ are closed sets.
 |-------|---------|---------------|--------|--------------|
 | `test.handover` | success | `applied` | `source_role`, `destination_role`, `path` | A handover was applied, the Welcome → Routing move (`path` = `lifecycle`) included |
 | `test.handover` | failure | `refused_graph`, `refused_stale`, `refused_budget`, `refused_step_limit` | `source_role`, `destination_role`, `path` | A handover was refused when it was applied; the active agent stayed |
-| `test.delegation` | success / failure | `ready` / `invalid_input` | `first_role`, `handled_role`, `handed_on` (`true`/`false`), `untranscribed` (`true`/`false`) | A voice delegation's work item ended: `ready` when the request had words and went to the active agent, also when that agent asked back. `invalid_input` when there were no words after the transcription wait and the voice assistant was told to ask the caller to repeat the request, or when the request failed before an agent started. `first_role` handled it first, `handled_role` last; `untranscribed` means the caller's speech was still not transcribed when the transcription wait ended |
+| `test.delegation` | success / failure | `ready` / `invalid_input` | `first_role`, `handled_role`, `handed_on` (`true`/`false`), `untranscribed` (`true`/`false`) | A voice delegation's work item ended: `ready` when the request had words and was passed on to the active agent, also when that agent asked back or the work failed after that. `invalid_input` when there were no words after the transcription wait and the voice assistant was told to ask the caller to repeat the request, or when the request failed before that. `first_role` handled it first, `handled_role` last; `untranscribed` means the caller's speech was still not transcribed when the transcription wait ended |
 | `test.history` | success | `ready` | `history_kib` | At every applied handover: the size of the history the destination continues with |
 | `test.history` | success / failure | `condensed` / `limit` | `history_kib` | Condensing ran / the conversation ended at the limit |
 | `test.latency` | success | `ready` | `path`; measurement `handover_seconds` | From the handoff to the destination's first output |

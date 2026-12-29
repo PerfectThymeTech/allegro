@@ -1166,7 +1166,8 @@ def create_router(
                             delivery.output()
                         elif input_speech and event["delta"].strip():
                             skip_greeting()
-                            session.interrupt_speech()
+                            if session.after_request(generation, event["end_ms"]):
+                                session.interrupt_speech()
                             session.timing.caller_words(
                                 event["start_ms"], event["end_ms"], generation=generation
                             )
