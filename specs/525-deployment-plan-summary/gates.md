@@ -1,9 +1,9 @@
 ---
 feature: 525-deployment-plan-summary
 issue: 525
-awaiting: human
-clarify: in-progress
-clarify_rounds: 0
+awaiting: agent
+clarify: passed
+clarify_rounds: 1
 plan: pending
 tasks: pending
 analyze: pending
@@ -44,3 +44,7 @@ as a person's answer or approval.
 
 - 2026-12-29 — specified; the repeated updates existed on 2026-11-24, before the provider upgrade of 2026-11-30
 - 2026-12-29 — clarify round 1: 3 question(s) posted
+- 2026-12-29 — clarify round 1: 3 answered, 0 deferred
+- 2026-12-29 — scope changed with the answers: the repeated updates move to a follow-up issue, so this is no longer a repair of FR-026 of spec 004; the obligations of a high-risk change stay
+- 2026-12-29 — agent decision Q4 (clarify): a setting whose new value is known only after the deployment counts as changed — otherwise the list could hide why an object is updated
+- 2026-12-29 — clarify passed after 1 round(s); fresh scan found no remaining questions

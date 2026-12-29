@@ -2,7 +2,7 @@
 feature: 525-deployment-plan-summary
 gate: clarify
 round: 1
-status: open
+status: answered
 presentation_id: P525-1
 ---
 
