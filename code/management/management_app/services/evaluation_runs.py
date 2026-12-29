@@ -33,6 +33,7 @@ from management_app.models.evaluation import (
     EvaluationRefused,
     Problem,
     SpeechJudge,
+    is_text_channel,
     judge_fits,
 )
 from management_app.models.evaluation_runs import (
@@ -562,7 +563,9 @@ class EvaluationRuns:
                     raise EvaluationRefused("unavailable")
                 problems.append((path, cases))
                 continue
-            text = [(place, case) for place, case in enumerate(cases) if case.channel != "voice"]
+            text = [
+                (place, case) for place, case in enumerate(cases) if is_text_channel(case.channel)
+            ]
             audio += len(cases) - len(text)
             if text:
                 found.append((dataset, text))
@@ -593,6 +596,14 @@ class EvaluationRuns:
         return version.content.cases
 
 
+class OtherWork(Protocol):
+    """Work of another kind in the same queue, in steps that are short enough for a run to wait."""
+
+    async def recover(self) -> None: ...
+
+    async def work(self) -> bool: ...
+
+
 class EvaluationTask:
     """Works off the queue: one run after the other, with one worker per place."""
 
@@ -607,8 +618,11 @@ class EvaluationTask:
         issuer: str,
         audience: str,
         tenant_id: str,
+        speech: OtherWork | None = None,
     ) -> None:
         self._runs, self._ask, self._read_revision = runs, ask, read_revision
+        # Works only while no run waits.
+        self._speech = speech
         self._voice = voice
         # A worker makes the calls of the current run.
         self._calling = False
@@ -675,6 +689,8 @@ class EvaluationTask:
             with self._runs.logged("evaluation.task", EvaluationDamaged):
                 async with self._runs.changes:
                     await self._runs.store.change(number, interrupted)
+        if self._speech is not None:
+            await self._speech.recover()
 
     async def _work(self) -> bool:
         """Work off the oldest run that hasn't ended; False when there is nothing to do now."""
@@ -690,7 +706,7 @@ class EvaluationTask:
                 for _ in CALLERS:
                     workers.create_task(self._worker(number))
             return await self._end(number)
-        return False
+        return self._speech is not None and await self._speech.work()
 
     async def _end(self, number: int) -> bool:
         """Bring the run up to date and, once it has ended, write what its end still misses."""
@@ -857,7 +873,7 @@ class EvaluationTask:
     ) -> bool:
         """Hold the conversation of an item; False when it goes back to the waiting ones.
 
-        A call gives its places back before its end is stored, so that slow storage can't hold them.
+        A call gives its places back when it ends, so that slow storage can't hold them.
         """
         number, called = run.number, isinstance(item, CallerItem)
         talk = Talk(
@@ -874,7 +890,7 @@ class EvaluationTask:
         fields: dict[str, Any] = {"state": "finished"}
         try:
             if isinstance(item, CallerItem):
-                fields["ending"] = await self._hold_call(run, item, talk, kept)
+                fields["ending"] = await self._hold_call(run, item, talk, kept, hung_up)
             else:
                 await self._hold_case(number, item, talk)
         except Waits:
@@ -908,7 +924,12 @@ class EvaluationTask:
         await self._go_on(number, item, talk, pause_seconds())
 
     async def _hold_call(
-        self, run: Run, item: CallerItem, talk: Talk, kept: list[Message]
+        self,
+        run: Run,
+        item: CallerItem,
+        talk: Talk,
+        kept: list[Message],
+        hung_up: Callable[[], None],
     ) -> CallerEnding:
         """The conversation with a simulated caller, whose own limits apply to it."""
         caller, agents = await self._caller(run, item)
@@ -922,7 +943,16 @@ class EvaluationTask:
                 ending = await self._reachable(
                     run,
                     partial(
-                        self._call, run.number, item, caller, talk, agents, keep, go_on, listening
+                        self._call,
+                        run.number,
+                        item,
+                        caller,
+                        talk,
+                        agents,
+                        keep,
+                        go_on,
+                        hung_up,
+                        listening,
                     ),
                 )
             else:
@@ -968,9 +998,23 @@ class EvaluationTask:
         agents: Agents,
         store: KeepSaid,
         go_on: Callable[[Iterator[int]], Awaitable[None]],
+        hung_up: Callable[[], None],
         listening: bool,
     ) -> CallerEnding:
-        """The call itself, which ends when its item isn't running any more."""
+        """The call itself, which ends when its item isn't running any more.
+
+        Its parts are stored beside it, also after its end.
+        """
+        said: asyncio.Queue[tuple[Any, ...]] = asyncio.Queue()
+
+        async def keep(
+            turn: int,
+            speaker: Literal["caller", "agent"],
+            agent: str | None,
+            text: str,
+            times: tuple[datetime, datetime],
+        ) -> None:
+            said.put_nowait((turn, speaker, agent, text, times))
 
         async def check() -> None:
             with suppress(EvaluationRefused):
@@ -983,15 +1027,15 @@ class EvaluationTask:
         try:
             async with asyncio.timeout(START_SECONDS) as start:
 
-                async def keep(
-                    turn: int,
-                    speaker: Literal["caller", "agent"],
-                    agent: str | None,
-                    text: str,
-                    times: tuple[datetime, datetime],
-                ) -> None:
-                    await store(turn, speaker, agent, text, times)
-                    start.reschedule(None)
+                async def store_said() -> None:
+                    with suppress(asyncio.QueueShutDown):
+                        try:
+                            while True:
+                                await store(*await said.get())
+                                start.reschedule(None)
+                        finally:
+                            # If a part can't be stored, the call ends with the next one.
+                            said.shutdown()
 
                 call = hold_call(
                     caller,
@@ -1005,7 +1049,18 @@ class EvaluationTask:
                     closing=agents.closing,
                     listeners=talk.sound or Listeners(),
                 )
-                return await checked(call, check)
+                storing = asyncio.create_task(store_said())
+                try:
+                    (ended,) = await asyncio.gather(checked(call, check), return_exceptions=True)
+                    hung_up()
+                    said.shutdown()
+                    await storing
+                finally:
+                    storing.cancel()
+                    await asyncio.gather(storing, return_exceptions=True)
+                if isinstance(ended, BaseException):
+                    raise ended
+                return ended
         except Waits, Ended:
             raise
         except Exception as error:
@@ -1090,7 +1145,8 @@ class EvaluationTask:
                 return await self._runs.store.add_message(message)
 
             try:
-                await store_patiently(talk, store)
+                # A call goes on beside its storage, and its end doesn't depend on it.
+                await (store_patiently(talk, store) if times is None else self._stored(store))
             except EvaluationRefused:
                 raise Ended("failed", "not_stored") from None
             kept.append(message)

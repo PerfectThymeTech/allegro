@@ -4,7 +4,7 @@ import asyncio
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 
-from caller_runtime.adapters.foundry_listen import FoundryListener
+from caller_runtime.adapters.foundry_speech import FoundrySpeech
 from caller_runtime.domain.judging import JudgeRefused, Verdict
 from caller_runtime.domain.listening import check_heard, instructions, parse_listening
 from caller_runtime.services.admission import TestAdmissionService
@@ -16,7 +16,7 @@ class ListenService:
         self,
         *,
         admission: Callable[[], TestAdmissionService | None],
-        model: FoundryListener,
+        model: FoundrySpeech,
     ) -> None:
         self._admission, self._model = admission, model
         self._running = asyncio.Lock()
@@ -33,5 +33,5 @@ class ListenService:
     async def listen(self, body: bytearray) -> tuple[Verdict, str]:
         """The verdict, and the model that gave it."""
         request, sound = parse_listening(body)
-        answer = await self._model.answer(instructions(request), sound)
+        answer = await self._model.listen(instructions(request), sound)
         return check_heard(request, answer), self._model.deployment

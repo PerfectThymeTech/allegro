@@ -96,7 +96,7 @@ def test_the_model_gets_the_sound_only_as_data(listen):
         "score": 2,
         "turn": 3,
         "reason": HEARD["reason"],
-        "model": "audio",
+        "model": "speech-model",
     }
     (request,) = listen.model.requests
     assert request["store"] is False and request["modalities"] == ["text"]
@@ -140,7 +140,7 @@ def test_only_a_complete_answer_in_the_format_counts(listen, monkeypatch):
     ):
         listen.model.status = status
         refused(listen.listen(), answer, code)
-    monkeypatch.setattr("caller_runtime.adapters.foundry_listen.ANSWER_SECONDS", 0.05)
+    monkeypatch.setattr("caller_runtime.adapters.foundry_speech.LISTEN_SECONDS", 0.05)
     listen.model.status, listen.model.wait = 200, asyncio.Event()
     refused(listen.listen(), 502, "unusable_answer")
 

@@ -38,6 +38,7 @@ from management_app.state.case_form import (
 from management_app.state.datasets_audio import SENDING, DatasetsAudio, clip_length
 from management_app.state.datasets_coverage import DatasetsCoverage
 from management_app.state.datasets_import import DatasetsImport
+from management_app.state.datasets_speech import SPEECH_DIALOGS, DatasetsSpeech
 
 ALL = "all"
 SOURCES = {"synthetic": "Synthetic", "simulated_callers": "Simulated callers", "chats": "Chats"}
@@ -73,7 +74,9 @@ def _last_result(found: DatasetResult | None, newest: int) -> str:
     return f"{found.share[0]} of {found.share[1]} passed {where}"
 
 
-class DatasetsState(CaseForm, DatasetsAudio, DatasetsCoverage, DatasetsImport, rx.State):
+class DatasetsState(
+    CaseForm, DatasetsAudio, DatasetsCoverage, DatasetsImport, DatasetsSpeech, rx.State
+):
     available: bool = True
     loading: bool = True
     error: str = ""
@@ -93,7 +96,7 @@ class DatasetsState(CaseForm, DatasetsAudio, DatasetsCoverage, DatasetsImport, r
     versions: list[Document] = []
     versions_loading: bool = False
     versions_error: str = ""
-    # The open dialog: "dataset", "case", "import", "remove" or "versions".
+    # The open dialog: "dataset", "case", "import", "remove", "versions", "speech" or "variants".
     dialog: str = ""
     saving: bool = False
     # Why nothing was saved; shown in the open dialog, or on the page without one.
@@ -120,7 +123,8 @@ class DatasetsState(CaseForm, DatasetsAudio, DatasetsCoverage, DatasetsImport, r
         self.versions, self.versions_error, self.versions_loading = [], "", False
         self._want_latest()
         self.unknown_link = self.loading = self.detail_loading = self.can_create = False
-        self.notice = self.result = ""
+        self.notice = self.result = self.speech_model = ""
+        self.speech_job, self.speech_cancelling = {}, False
         self._clear_coverage()
         self._close()
 
@@ -240,10 +244,11 @@ class DatasetsState(CaseForm, DatasetsAudio, DatasetsCoverage, DatasetsImport, r
 
     # One client's events run in order, and this reads the current selection when it starts.
     @rx.event
-    async def load_details(self) -> AsyncIterator[None]:
+    async def load_details(self) -> AsyncIterator[Any]:
         self._expect_details()
         yield
         await self._read_details()
+        yield DatasetsState.load_speech
 
     async def _read_details(self) -> None:
         self.details, self._content, self.detail_error = {}, {}, ""
@@ -296,7 +301,7 @@ class DatasetsState(CaseForm, DatasetsAudio, DatasetsCoverage, DatasetsImport, r
             "lastResult": result,
             "audioNote": note if audio else "",
             "cases": [
-                {key: value for key, value in case.items() if key != "clip"}
+                {key: value for key, value in case.items() if key not in {"clip", "variant"}}
                 | {
                     "clipId": (case.get("clip") or {"id": ""})["id"],
                     "clipLength": clip_length(case.get("clip")),
@@ -431,7 +436,7 @@ class DatasetsState(CaseForm, DatasetsAudio, DatasetsCoverage, DatasetsImport, r
     @rx.event
     async def save(self, result: int = 0) -> AsyncIterator[Any]:
         """Save what the open dialog shows; an import also needs the number of its result."""
-        if self.dialog in ("", "versions"):
+        if self.dialog in ("", "versions", *SPEECH_DIALOGS):
             return
         if self.dialog == "import" and (not self._import_content or result != self.import_result):
             return
@@ -451,6 +456,7 @@ class DatasetsState(CaseForm, DatasetsAudio, DatasetsCoverage, DatasetsImport, r
         finally:
             self.saving = False
         yield DatasetsState.load_coverage
+        yield DatasetsState.load_speech
 
     async def _save(self, actor: Actor, service: EvaluationService) -> None:
         repeated = self._sent is not None

@@ -67,7 +67,7 @@ class JudgePermits:
         *,
         actor_id: str,
         conversation_id: str,
-        purpose: Literal["judge", "caller"] = "judge",
+        purpose: Literal["judge", "caller", "speech"] = "judge",
     ) -> str:
         return self.sign_hash(
             hashlib.sha256(body).hexdigest(),
@@ -82,7 +82,7 @@ class JudgePermits:
         *,
         actor_id: str,
         conversation_id: str,
-        purpose: Literal["judge", "caller", "listen"],
+        purpose: Literal["judge", "caller", "speech", "listen"],
     ) -> str:
         now = int(self._utc_now().timestamp())
         return jwt.encode(

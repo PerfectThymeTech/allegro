@@ -146,6 +146,16 @@ changelog. Harness pull requests (`sdd:exempt`) add a line under
   finding was right and is fixed. A review or triage run can use at most 400 AI
   credits. Merge `main` into open pull requests
   ([upgrade notes](docs/versioning.md#233-to-240)).
+- Upgraded from 2.4.0 to
+  [agentic-engineering 2.5.0](https://github.com/PerfectThymeTech/agentic-engineering/releases/tag/v2.5.0)
+  ([#232](https://github.com/PerfectThymeTech/allegro/issues/232)).
+  Reviews block less: a missing test for correct behavior no longer blocks a
+  merge on its own, and one finding lists every place with the same mistake.
+  Tests that depend on time run at least ten times before their commit.
+  Allegro's own commands and habits for agents are now in
+  [`copilot-instructions.md`](.github/copilot-instructions.md) under *This
+  project's working rules*. Merge `main` into open pull requests
+  ([upgrade notes](docs/versioning.md#240-to-250)).
 
 ### Changed (Allegro differences from the template)
 

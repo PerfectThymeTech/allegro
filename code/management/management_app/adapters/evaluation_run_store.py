@@ -36,6 +36,7 @@ from management_app.models.evaluation_runs import (
     Run,
     RunInfo,
 )
+from management_app.models.evaluation_speech import SpeechJob
 from management_app.models.judging import Result
 from management_app.services.configuration_validation import encoded
 
@@ -113,6 +114,14 @@ LAST_TRY: Final = (
 UNSETTLED_TRIES: Final = (
     "SELECT VALUE c.number FROM c WHERE c.recordType = 'evaluation-try-v1' "
     "AND c.settled = false ORDER BY c.number"
+)
+UNSETTLED_JOBS: Final = (
+    "SELECT VALUE c.number FROM c WHERE c.recordType = 'evaluation-speech-v1' "
+    "AND c.settled = false ORDER BY c.number"
+)
+LAST_JOB: Final = (
+    "SELECT TOP 1 VALUE c.number FROM c WHERE c.recordType = 'evaluation-speech-v1' "
+    "AND c.dataset.id = @dataset ORDER BY c.number DESC"
 )
 MESSAGES: Final = "SELECT * FROM c WHERE c.recordType = 'evaluation-message-v1' AND c.run = @run"
 ITEM_MESSAGES: Final = (
@@ -198,6 +207,32 @@ def _audit_records(run: Run | CallerTry) -> list[Document]:
     return due
 
 
+def _speech_audit_records(job: SpeechJob) -> list[Document]:
+    """Like those of a run, without the choices and the names."""
+
+    def record(name: str, action: str, moment: datetime, **fields: object) -> Document:
+        moment = moment.astimezone(UTC)
+        return {
+            "id": f"{job.id}-{name}",
+            "recordType": "evaluation-speech-audit-v1",
+            "dayBucket": moment.date().isoformat(),
+            "action": action,
+            "job": job.number,
+            "datasetId": job.dataset.id,
+            "total": job.total,
+            "timestamp": moment.isoformat(),
+            **fields,
+        }
+
+    due = [record("started", "start", job.started_at, actorId=job.started_by)]
+    if job.cancelled_at is not None:
+        due.append(record("cancelled", "cancel", job.cancelled_at, actorId=job.cancelled_by))
+    # A version saved meanwhile makes a cancelled or failed job a finished one: a second record.
+    if job.ended_at is not None and job.state != "cancelled":
+        due.append(record(job.state, "finish", job.ended_at, state=job.state, reason=job.reason))
+    return due
+
+
 class EvaluationRunStore:
     def __init__(self, records: ControlContainer, audit: AuditContainer) -> None:
         self._records, self._audit = records, audit
@@ -280,7 +315,19 @@ class EvaluationRunStore:
 
         return await self._start(build, check, self.caller_try)
 
-    async def _start[Kept: (Run, CallerTry)](
+    async def start_job(self, build: Callable[[int], SpeechJob], dataset_id: str) -> SpeechJob:
+        """Store the job for the next number, unless this dataset has an open one."""
+
+        async def check() -> None:
+            last = await self.last_job(dataset_id)
+            if last is not None and last.ended_at is None:
+                raise EvaluationRefused("conflict", (("job", "open"),))
+            if len(await self.unsettled_jobs()) >= OPEN_RUNS:
+                raise EvaluationRefused("limit_reached")
+
+        return await self._start(build, check, self.job)
+
+    async def _start[Kept: (Run, CallerTry, SpeechJob)](
         self,
         build: Callable[[int], Kept],
         check: Callable[[], Awaitable[None]],
@@ -322,7 +369,22 @@ class EvaluationRunStore:
         """The try with the ETag that its next change needs."""
         return await self._found(CallerTry, f"try-{number}")
 
-    async def _found[Kept: (Run, CallerTry)](
+    async def job(self, number: int) -> tuple[SpeechJob, str] | None:
+        """The speech job with the ETag that its next change needs."""
+        return await self._found(SpeechJob, f"speech-{number}")
+
+    async def last_job(self, dataset_id: str) -> SpeechJob | None:
+        """The newest speech job of a dataset."""
+        for number in await self._numbers(LAST_JOB, dataset=dataset_id):
+            found = await self.job(number)
+            return found and found[0]
+        return None
+
+    async def unsettled_jobs(self) -> list[int]:
+        """The numbers of the speech jobs that haven't ended or whose end isn't complete."""
+        return await self._numbers(UNSETTLED_JOBS)
+
+    async def _found[Kept: (Run, CallerTry, SpeechJob)](
         self, model: type[Kept], identifier: str
     ) -> tuple[Kept, str] | None:
         async def read() -> tuple[Kept, str] | None:
@@ -438,6 +500,9 @@ class EvaluationRunStore:
         """Replace the run with what `update` returns; after a conflict it is read again."""
         return await self._change(partial(self.run, number), update)
 
+    async def change_job(self, number: int, update: Callable[[SpeechJob], SpeechJob]) -> SpeechJob:
+        return await self._change(partial(self.job, number), update)
+
     async def change_try(
         self,
         number: int,
@@ -451,7 +516,7 @@ class EvaluationRunStore:
             added.append(("create", (_document(message, BUCKET, id=identifier),)))
         return await self._change(partial(self.caller_try, number), update, *added)
 
-    async def _change[Kept: (Run, CallerTry)](
+    async def _change[Kept: (Run, CallerTry, SpeechJob)](
         self,
         read: Callable[[], Awaitable[tuple[Kept, str] | None]],
         update: Callable[[Kept], Kept],
@@ -555,11 +620,23 @@ class EvaluationRunStore:
             return run
         return await self.change_try(run.number, lambda current: current.changed(settled=True))
 
-    async def _recorded(self, run: Run | CallerTry) -> bool:
+    async def settle_job(self, job: SpeechJob) -> SpeechJob:
+        if not await self._recorded(job):
+            return job
+
+        def settled(current: SpeechJob) -> SpeechJob:
+            # Another end has another record.
+            same = current.ended_at == job.ended_at and current.state == job.state
+            return current.changed(settled=True) if same else current
+
+        return await self.change_job(job.number, settled)
+
+    async def _recorded(self, run: Run | CallerTry | SpeechJob) -> bool:
         """Write the records that are due; True when the run has ended and isn't settled yet."""
         if run.settled:
             return False
-        for body in _audit_records(run):
+        due = _speech_audit_records(run) if isinstance(run, SpeechJob) else _audit_records(run)
+        for body in due:
             await self._record(body)
         return run.ended_at is not None
 

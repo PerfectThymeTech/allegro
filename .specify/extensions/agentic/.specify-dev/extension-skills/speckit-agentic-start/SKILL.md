@@ -65,14 +65,15 @@ specify → [human] clarify loop → plan → tasks → [human] analyze loop + a
   the session. A hook also checks the budget after every tool call and adds
   a ⏱️ stop notice to the tool's result under the reserve: pause the same way
   as soon as you see it. Otherwise go on with the next task, phase or gate.
-- Keep the branch mergeable. When you resume an existing branch, and again
-  before you end a session that pushed commits, merge the latest default
+- Follow *This project's working rules* in `.github/copilot-instructions.md`.
+- Keep the branch mergeable. When you resume an existing branch, before the
+  first task, and before the last push of a session, merge the latest default
   branch into it: `git fetch origin <default>` and
   `git merge --no-edit origin/<default>` (if git reports a shallow clone, run
   `git fetch --unshallow origin` first). Never rebase or force-push. Resolve
-  conflicts so both sides' changes survive, then re-run the tests. GitHub
-  doesn't run pull request checks (CI, SDD gates) while a pull request
-  conflicts with its base, so a conflict blocks every gate silently.
+  conflicts so both sides' changes survive, then rerun the tests that they
+  affect. GitHub doesn't run pull request checks (CI, SDD gates) while a pull
+  request conflicts with its base, so a conflict blocks every gate silently.
 - End every session with a clean working tree: commit and push everything,
   ledger updates included, and make sure the pull request's status block
   matches the ledger (step 7).

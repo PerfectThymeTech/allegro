@@ -12,7 +12,7 @@ from fastapi.responses import JSONResponse
 
 from caller_runtime.adapters.identity import JudgePermitVerifier
 from caller_runtime.api.connection import WorkloadIdentity
-from caller_runtime.api.judge import HEADERS, STATUS, record, require_console
+from caller_runtime.api.judge import HEADERS, STATUS, read_body, record, signed_in
 from caller_runtime.domain.judging import JudgeRefused, RefusalCode
 from caller_runtime.domain.listening import MAX_LISTEN_BYTES
 from caller_runtime.services.speech_judging import ListenService
@@ -30,19 +30,6 @@ def _size(request: Request) -> int:
     return int(given)
 
 
-async def _body(request: Request, size: int) -> bytearray:
-    body = bytearray()
-    try:
-        async with asyncio.timeout(BODY_SECONDS):
-            async for chunk in request.stream():
-                if len(body) + len(chunk) > size:
-                    raise JudgeRefused("too_long")
-                body.extend(chunk)
-    except TimeoutError:
-        raise JudgeRefused("invalid_request") from None
-    return body
-
-
 def create_router(
     *,
     workload_identity: WorkloadIdentity,
@@ -52,14 +39,14 @@ def create_router(
     router = APIRouter()
 
     async def answer(request: Request) -> JSONResponse:
-        await require_console(request, workload_identity)
+        raw = await signed_in(request, workload_identity, "x-listen-permit")
         try:
-            permit = permits.open(request.headers.get("x-listen-permit", ""))
+            permit = permits.open(raw)
         except PermissionError:
             raise JudgeRefused("invalid_permit") from None
         size = _size(request)
         async with service.place():
-            body = await _body(request, size)
+            body = await read_body(request, size, BODY_SECONDS)
             digest = (await asyncio.to_thread(hashlib.sha256, body)).hexdigest()
             if not hmac.compare_digest(permit.body_sha256, digest):
                 raise JudgeRefused("invalid_permit")

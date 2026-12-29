@@ -31,6 +31,7 @@ from opentelemetry.trace.propagation.tracecontext import TraceContextTextMapProp
 from opentelemetry.trace.status import Status, StatusCode
 
 from caller_runtime.domain.judging import RefusalCode
+from caller_runtime.domain.speech import Difference
 from caller_runtime.metrics import ROUTE_PATHS, RuntimeMetrics
 
 RECORD_REASONS = {
@@ -42,6 +43,7 @@ RECORD_REASONS = {
     "evaluation.listen": frozenset({"judged", *get_args(RefusalCode)}),
     "evaluation.caller_turn": frozenset({"written", *get_args(RefusalCode)}),
     "evaluation.written_caller": frozenset({"written", *get_args(RefusalCode)}),
+    "evaluation.speech": frozenset({"spoken", *get_args(RefusalCode)}),
     "evaluation.caller_voice": frozenset(
         {"stopped", "time_limit", "disconnected", "refused", "failed"}
     ),
@@ -197,6 +199,7 @@ TEST_FIELDS: dict[str, dict[str, frozenset[str] | type[bool] | type[float]]] = {
         "untranscribed": bool,
     },
     "evaluation.judge": {"judge": frozenset({"model", "correct_handover", "tool_use", "unknown"})},
+    "evaluation.speech": {"difference": frozenset(get_args(Difference))},
     "test.history": {"history_kib": HISTORY_RANGES},
     "test.latency": {"path": HANDOVER_PATHS},
     "test.slot": {"failure": SLOT_FAILURES, "unconfirmed": bool, "by": SLOT_RELEASERS},

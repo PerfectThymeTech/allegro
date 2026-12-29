@@ -763,6 +763,9 @@ class Queue(Setup):
     `caller_replies` are the next messages of the simulated callers, which then always go on.
     """
 
+    # Other work of the background task.
+    speech = None
+
     def __init__(self):
         super().__init__()
         self.runtime, self.model, self.voices = Runtime(), ModelPlaces(), Voices()
@@ -817,6 +820,7 @@ class Queue(Setup):
             issuer="made-up-issuer",
             audience="made-up-audience",
             tenant_id="made-up-tenant",
+            speech=self.speech,
         )
         task = asyncio.create_task(engine.run())
         try:

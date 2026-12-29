@@ -12,7 +12,7 @@ from management_app.adapters.caller_voice_client import samples_of
 from management_app.models.evaluation import CallLimits
 from management_app.services.caller_background import noise_steps
 from management_app.services.evaluation_talk import Ended, Talk, Talks
-from management_app.services.voice_conversation import Speaker, VoiceCall, _mixed
+from management_app.services.voice_conversation import Speaker, VoiceCall, mixed
 from tests.integration.test_evaluation_runs import NOW, play
 from tests.voice_double import LOUD, QUIET, Voices
 
@@ -452,6 +452,58 @@ def test_last_words_in_the_middle_of_an_answer_do_not_stop_it():
     play(scenario)
 
 
+async def says_much(side):
+    await side.say("Long", 120)
+
+
+async def fails_midway(side):
+    await side.say("Long")
+    side.put("error", code="internal_error")
+
+
+async def goodbye_with_sound_left(side):
+    side.words("Bye")
+    for _ in range(25):
+        side.sound()
+    await asyncio.sleep(0.2)
+    side.put("ended", code="ended_by_server")
+
+
+@pytest.mark.parametrize(
+    ("side", "speaks", "ending", "last"),
+    [
+        ("allegro", says_much, "time_limit", (1, "agent", "agent-cards", "Long")),
+        ("caller", says_much, "time_limit", (1, "caller", None, "Long")),
+        (
+            "allegro",
+            goodbye_with_sound_left,
+            "ended_by_agents",
+            (1, "agent", "agent-goodbye", "Bye"),
+        ),
+        ("allegro", fails_midway, "conversation_broke", (1, "caller", None, "More")),
+        ("caller", fails_midway, "conversation_broke", (0, "agent", "agent-welcome", "Hello")),
+    ],
+)
+def test_a_normal_end_keeps_the_open_part_as_far_as_it_was_heard(side, speaks, ending, last):
+    async def scenario():
+        voices = Voices(answers=[speaks])
+
+        async def reply(turn):
+            voices.caller.put("turn", id=turn["id"], next="go_on", interruptNext=False)
+            await speaks(voices.caller)
+
+        if side == "caller":
+            voices.reply = reply
+        kept, ended = await call(voices, minutes=1)
+        assert (ended, kept[-1][:4]) == (ending, last)
+        if ending == "time_limit":
+            assert kept[-1][5] == pytest.approx(60, abs=0.1)
+        if last[3] == "Bye":
+            assert kept[-1][5] - kept[-1][4] == pytest.approx(0.2, abs=0.05)
+
+    play(scenario)
+
+
 def test_what_allegro_says_in_spite_of_an_interruption_is_told_once():
     async def scenario():
         async def goes_on(allegro):
@@ -492,7 +544,7 @@ def test_noise_changes_only_what_allegro_hears(background, lines, answer, option
     assert noisy == quiet and quiet[0][1] == ending
     # The noise is there for the whole call, also in silence and during the last words.
     steps = zip(clean, cycle(noise_steps(background)), strict=False)
-    assert heard == [_mixed(voice, noise) for voice, noise in steps]
+    assert heard == [mixed(voice, noise) for voice, noise in steps]
 
 
 @pytest.mark.parametrize("background", ["Quiet", "Street, loud"])
