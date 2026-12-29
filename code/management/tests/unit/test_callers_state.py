@@ -844,7 +844,7 @@ def test_failed_conversations_of_different_callers_come_first():
         judges=[],
         callers={},
     )
-    shown = _failures(SimpleNamespace(callers=[]), summary)
+    shown = _failures(SimpleNamespace(callers=[], run=SimpleNamespace(items=[])), summary)
     assert [row["position"] for row in shown] == ["0", "3", "1"]
 
 
