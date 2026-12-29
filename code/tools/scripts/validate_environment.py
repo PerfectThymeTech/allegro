@@ -338,7 +338,8 @@ def check_quality_gate(data: dict[str, Any], report: Report, file: str) -> None:
         ("data_store.drafts_enabled", data_store.get("drafts_enabled"), True),
         ("application.management_shell", application.get("management_shell"), "v2"),
     ):
-        if value != needed:
+        # Python counts 1 as true, so the type is compared as well.
+        if type(value) is not type(needed) or value != needed:
             problem = f"must be {json.dumps(needed)}, because quality_gate_required is true"
             report.error(file, f"app_environment.{setting}", problem)
 

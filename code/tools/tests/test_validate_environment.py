@@ -156,6 +156,7 @@ DRAFTS = "app_environment.data_store.drafts_enabled"
         ({GATE: True, "app_environment.evaluation.enabled": KeyError}, ["evaluation.enabled"]),
         ({GATE: True, "app_environment.evaluation": KeyError}, ["evaluation.enabled"]),
         ({GATE: True, DRAFTS: False}, ["data_store.drafts_enabled"]),
+        ({GATE: True, DRAFTS: 1}, ["data_store.drafts_enabled"]),
         ({GATE: True, SHELL: KeyError}, ["application.management_shell"]),
         (
             {GATE: True, "app_environment.evaluation": None, SHELL: "legacy", DRAFTS: KeyError},

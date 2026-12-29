@@ -15,6 +15,7 @@ from fastapi.testclient import TestClient
 
 from management_app.adapters.draft_repository import COMMAND_PREFIX
 from management_app.composition import compose_live_drafts, live_draft_store
+from management_app.fingerprint import fingerprint_of
 from management_app.health import lifecycle
 from management_app.models.evaluation_runs import DatasetRef
 from management_app.page_registry import V2
@@ -25,6 +26,7 @@ from management_app.services.evaluation import Actor
 from management_app.services.notifications import send_published
 from management_app.services.quality_gate import QualityGate
 from management_app.services.single_runs import DatasetCase
+from management_app.settings import StartupError
 from tests.conftest import CosmosStandIn
 from tests.contract.test_draft_review import IDLE, drafts, save
 from tests.contract.test_drafts import command, publish
@@ -43,6 +45,7 @@ from tests.integration.test_live_composition import (
     reflex_environment,
     runtime_token,
     settings_for,
+    values,
 )
 from tests.unit.test_backend_connection import sse
 from tests.unit.test_configuration_bootstrap_audit import AuditContainerDouble
@@ -468,8 +471,37 @@ def test_the_real_console_publishes_only_a_draft_that_passed(console, monkeypatc
             assert refused(await publish_draft(app)) == ["quality_not_run"]
             assert store.items["active"] == live
             await quality(app, "draft", 1)
+            await save_agent_name(app.client, "Changed after its run")
+            assert refused(await publish_draft(app)) == ["quality_outdated"]
+            assert store.items["active"] == live
+            await quality(app, "draft", 2)
             assert (await publish_draft(app)).status_code == 200
             assert store.items["active"] != live
+
+    asyncio.run(scenario())
+
+
+def test_the_gate_starts_only_after_a_new_review_and_goes_with_its_setting(console):
+    store = Cosmos.shared["configuration"]
+    reviewed = fingerprint_of(values() | INT_SHELL | EVALUATION | DRAFTS, registry=V2)
+    before = DRAFTS | {"CALLER_REVIEWED_FINGERPRINT": reviewed}
+
+    async def publishes_without_a_run(name):
+        async with console(before) as app:
+            await save_agent_name(app.client, name)
+            live = store.items["active"]
+            assert (await publish_draft(app)).status_code == 200
+            assert store.items["active"] != live
+
+    async def scenario():
+        await publishes_without_a_run("Before the gate")
+        with pytest.raises(StartupError, match="^fingerprint_mismatch$"):
+            async with console(before | GATE):
+                pass
+        async with console(DRAFTS | GATE) as app:
+            await save_agent_name(app.client, "With the gate")
+            assert (await publish_draft(app)).status_code == 422
+        await publishes_without_a_run("After the gate")
 
     asyncio.run(scenario())
 

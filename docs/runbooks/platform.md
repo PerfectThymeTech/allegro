@@ -68,7 +68,9 @@ generated speech for datasets (#356) and the judge for speech and tone (#373) wi
 
 ### Switching the speech model on
 
-1. Before `int`: the platform review of the deployment in #273 is done.
+1. Before any environment: the platform review of the deployment is recorded in
+   [#273](https://github.com/PerfectThymeTech/allegro/issues/273), by a reviewer whom principle X of the
+   [constitution](../../.specify/memory/constitution.md) allows.
 2. Update the console and the runtime to images that contain #520, the console first. An older console refuses a
    status with the new entry and shows the runtime as unreachable.
 3. Add the value to `code/infra/environments/<env>/<env>.tfvars.json`, merge it and rerun the infrastructure
@@ -164,17 +166,17 @@ with an access token or the default prompts command: make the change in a draft 
 **Before the first activation**, record the independent security and privacy reviews in
 [#273](https://github.com/PerfectThymeTech/allegro/issues/273). The security review covers the gate
 in the real console, which works since
-[#520](https://github.com/PerfectThymeTech/allegro/issues/520). For `int` with one person and
-made-up data, an independent review agent may do them. A person reviews before anybody else gets
-access.
+[#520](https://github.com/PerfectThymeTech/allegro/issues/520). Principle X of the
+[constitution](../../.specify/memory/constitution.md) says who may do them. A person reviews before
+anybody else gets access.
 
 The gate also needs:
 
 - `app_environment.evaluation.enabled` and `app_environment.data_store.drafts_enabled` set to
   `true`, and the v2 console. The validation names each value that is missing.
 - A console image that contains #520. An older one refuses to start with the setting.
-- Test cases, and callers with at least one judge that blocks a release. Without them no draft can
-  pass, so nothing could be published.
+- Test cases or callers with at least one judge that blocks a release, and one draft that has already
+  passed on **Quality**. Otherwise no draft may be able to pass, so nothing could be published.
 
 1. Set the value to `true` in the environment file and calculate the new reviewed fingerprint
    (see [Quality Result before Publishing](../configuration-guide.md#quality-result-before-publishing)).
@@ -185,6 +187,10 @@ The gate also needs:
 
 **To switch it off**, remove the value and restore the earlier fingerprint, or calculate it again if
 another reviewed setting has changed since. Drafts, runs and the live version stay as they are.
+
+**If no draft can pass**, for example because the model of the judges is down, a bad live version can't
+be replaced in the console either: going back to an earlier version is a draft as well and needs its
+own run. Switch the gate off, publish, and switch it on again afterwards.
 
 ## What is not built here
 
