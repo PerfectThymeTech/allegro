@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING, Any
 import reflex as rx
 from pydantic import ValidationError
 
-from management_app.models.evaluation import EvaluationRefused, parse
+from management_app.models.evaluation import EvaluationRefused, is_text_channel, parse
 from management_app.models.evaluation_speech import (
     JOB_CASES,
     NOISES,
@@ -30,7 +30,7 @@ NO_STORAGE = "Speech can't be generated here, because this environment can't sto
 SPEECH_DIALOGS = {"speech": "generate-speech", "variants": "make-variants"}
 OPTIONS: dict[str, tuple[str, ...]] = {"voices": VOICES, "speeds": SPEEDS, "noises": NOISES}
 NO_CASES = {
-    "speech": "This dataset has no cases without audio.",
+    "speech": "This dataset has no text cases.",
     "variants": "This dataset has no spoken cases to vary.",
 }
 UNREAD = "The progress of the generated speech can't be read right now."
@@ -184,7 +184,7 @@ class DatasetsSpeech(rx.State, mixin=True):
         """For each dialog, why this dataset has nothing for it; empty if it has."""
         cases = self._content.get("cases", [])
         fitting = {
-            "speech": any("clip" not in case for case in cases),
+            "speech": any(is_text_channel(case.get("channel")) for case in cases),
             "variants": any("clip" in case and "variant" not in case for case in cases),
         }
         return {kind: "" if fitting[kind] else reason for kind, reason in NO_CASES.items()}

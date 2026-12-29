@@ -85,6 +85,10 @@ JudgeId = Annotated[str, StringConstraints(pattern=r"^judge-[0-9a-f]{32}$")]
 Channel = Literal["voice", "text", "both"]
 
 
+def is_text_channel(channel: object) -> bool:
+    return channel in ("text", "both")
+
+
 class Persona(ConfigurationModel):
     language_accent: Short = Field(alias="languageAccent")
     background: Short

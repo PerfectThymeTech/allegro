@@ -230,8 +230,8 @@ sequenceDiagram
 `state/datasets_speech.py` holds the choices. The job and its rules are in
 `services/evaluation_speech.py`; the [architecture](architecture.md#evaluation-module) has the diagram.
 
-- **Generate speech** gives each case without audio a spoken version. **Make synthetic variants** varies
-  the cases with audio by voice, speed, accent and noise.
+- **Generate speech** gives each text case a spoken version; voice-only cases are skipped even if they
+  have no audio clip. **Make synthetic variants** varies the cases with audio by voice, speed, accent and noise.
 - The dialog shows the number of new cases and spoken minutes, or why **Start** is off. A start sends
   this number along, so another number of cases is never made.
 - While a job is open, the page shows its progress instead of the buttons, also after a reload and to

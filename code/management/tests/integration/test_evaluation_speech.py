@@ -142,6 +142,27 @@ def test_all_cases_come_in_one_version(saved_meanwhile):
     play(scenario)
 
 
+@pytest.mark.parametrize("channels", [("voice",), ("voice", "text", "both")])
+def test_only_text_cases_are_eligible_even_when_a_voice_case_has_no_clip(channels):
+    async def scenario():
+        speaking = Speaking()
+        await speaking.add(channels=channels)
+        total = len(channels) - 1
+        if not total:
+            with pytest.raises(EvaluationRefused, match="invalid") as invalid:
+                await speaking.speech.start(EDITOR, (DATASET_ID, 1), CHOICE, total=1)
+            assert invalid.value.problems == (("cases", "no_cases"),)
+            assert not speaking.asked
+            return
+        await speaking.speech.start(EDITOR, (DATASET_ID, 1), CHOICE, total=total)
+        async with speaking.working():
+            assert await speaking.over() == ("finished", None)
+        assert [request["voice"] for request in speaking.asked] == ["coral", "ash"]
+        assert len(speaking.versions()[-1]) == len(channels) + total
+
+    play(scenario)
+
+
 def test_variants_keep_their_original_and_carry_the_mark():
     async def scenario():
         speaking = Speaking()

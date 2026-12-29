@@ -27,6 +27,7 @@ from management_app.models.evaluation import (
     EvaluationDamaged,
     EvaluationRefused,
     dump,
+    is_text_channel,
 )
 from management_app.models.evaluation_runs import DatasetRef
 from management_app.models.evaluation_speech import (
@@ -150,9 +151,10 @@ def new_cases(dataset: Dataset, choice: SpeechChoice) -> list[NewCase]:
     if choice.kind == "variants":
         return _open_variants(dataset, choice)[0]
     accent, voices = _accent(choice), choice.voices
+    sources = (case for case in dataset.cases if is_text_channel(case.channel))
     return [
         NewCase(case, voice, ", ".join(filter(None, (voice, accent))))
-        for index, case in enumerate(case for case in dataset.cases if case.clip is None)
+        for index, case in enumerate(sources)
         for voice in [voices[index % len(voices)]]
     ]
 

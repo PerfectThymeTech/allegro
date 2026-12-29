@@ -1203,9 +1203,11 @@ def test_without_storage_for_audio_speech_is_off_for_that_reason(page):
     ("cases", "possible"),
     [
         ([], set()),
-        ([{}], {"speech"}),
-        ([{"clip": {}}], {"variants"}),
-        ([{"clip": {}, "variant": True}], set()),
+        ([{"channel": "text"}], {"speech"}),
+        ([{"channel": "voice"}], set()),
+        ([{"channel": "voice"}, {"channel": "both"}], {"speech"}),
+        ([{"channel": "voice", "clip": {}}], {"variants"}),
+        ([{"channel": "voice", "clip": {}, "variant": True}], set()),
     ],
 )
 def test_speech_without_a_fitting_case_is_off_for_that_reason(page, cases, possible):
