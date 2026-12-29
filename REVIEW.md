@@ -10,15 +10,15 @@ Copilot code review, and the spec-conformance reviewer agent.
   (`specs/<NNN>-<slug>/`). Changes that don't alter the behavior of what the
   repository builds carry the `sdd:exempt` label and explain why:
   documentation, CI, dependencies, and the harness (agents, agentic
-  workflows, and scripts under `.github/` and `tooling/`; Constitution
-  Principle X calls this tooling). Harness changes that change how the
-  automation behaves still qualify.
+  workflows, and scripts under `.github/` and `tooling/`; *Specification
+  Before Code* in the constitution calls this tooling). Harness changes that
+  change how the automation behaves still qualify.
 - **Scope.** Flag code that implements behavior missing from `spec.md`, and
   flag edits to other features' `specs/` directories or to shared assets
   (`.specify/`, `tooling/`, `.github/`, and the constitution) that a feature
   pull request makes as a side effect. Don't flag files that come unchanged
-  from an open pull request that the description names with `Builds on #N`:
-  `SDD gates` makes sure that one merges first.
+  from an open pull request that the description names, with `Builds on #N` or
+  in the status row **Builds on**: `SDD gates` makes sure that one merges first.
 - **Tests.** Each functional requirement touched by the pull request has a test
   that would fail without the change. Flag tests that only restate the
   implementation. Ask for every acceptance scenario and success criterion:
@@ -40,12 +40,24 @@ Copilot code review, and the spec-conformance reviewer agent.
 ## How serious a finding is
 
 - **BLOCKING:** the change does something wrong, opens a security or privacy
-  hole, breaks a main flow, or lacks a requirement or a decision that the
-  constitution reserves for a person. The finding says what goes wrong for whom.
-  For any other violation of the constitution, it quotes the violated sentence.
+  hole, loses data, breaks a main flow, or lacks a requirement or a decision that
+  the constitution reserves for a person. For any other violation of the
+  constitution, the finding quotes the violated sentence.
 - **MAJOR:** a real gap without such an effect today. A missing test for behavior
   that is right is MAJOR, also when a principle asks for the test.
 - **MINOR:** everything else.
+
+**Normal use.** A BLOCKING or MAJOR finding about behavior says how it happens in
+normal use: who does what, and what goes wrong. If it takes several rare events at
+once, it's MINOR at most. Exception: security or privacy holes and lost data.
+
+**Reachable code.** Before you report, read the callers of that code and the lines
+above it. If the code can't get there, it's no finding.
+
+**Later reviews.** An earlier finding is settled when the reported case no longer
+happens, or what was missing is there. A narrower variant counts only if it happens
+in normal use, with the same exception. What a person rejected isn't raised again,
+unless a later change causes it anew.
 
 What the approved plan or tasks decide on purpose is settled, for example that
 something is checked by hand instead of by a test. They can't waive a rule of the
@@ -80,7 +92,7 @@ say which ones count, for every person and agent that checks them:
 ## SDD pull requests
 
 - `gates.md` must be truthful. Flag a passed gate if any decision that
-  Constitution Principle XI reserves for a person lacks matching human
+  *Humans Own Intent and Decisions* reserves for a person lacks matching human
   evidence (for example in `## Clarifications`, the accepted-risk list, or
   the implementation approval recorded with `approved_by`).
   [Who decided](#who-decided) says what counts. Without that evidence, a
@@ -159,8 +171,8 @@ The **SDD review triage** Automation processes every unresolved review thread
   thread with `triage: apply` or one of these:
   - `triage: fixed <commit or reason>`: the finding was right and is fixed.
     Resolve the thread first only if you've verified the fix; otherwise leave
-    it open for triage to verify. A later review still checks the code and may
-    report it again.
+    it open for triage to verify. A later review still checks whether the case
+    happens.
   - `triage: reject <reason>`: the finding is wrong or not wanted. Resolve the
     thread first. That's final.
 

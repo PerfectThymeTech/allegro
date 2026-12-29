@@ -306,7 +306,8 @@ class DecisionTest(unittest.TestCase):
             for why, target, changes, again in (
                     ("the branch moved", self.live["head"], {"sha": "b" * 40}, True),
                     ("the branch was renamed", self.live["head"], {"ref": "other"}, True),
-                    ("merged", self.live, {"state": "closed"}, False),
+                    ("merged and unlocked", self.live, {"state": "closed", "labels": []}, False),
+                    ("back to draft", self.live, {"draft": True}, False),
                     ("resolved, but the change is still open", self.threads[0], {"isResolved": True}, True),
                     ("the finding was edited, so its decision is stale", root, {"lastEditedAt": at(5)}, False),
                     ("the finding's text differs", root, {"body": "Review. Also rename it."}, True),
@@ -328,6 +329,34 @@ class DecisionTest(unittest.TestCase):
             with patch.object(sweep, "fetch_threads", side_effect=sweep.HistoryIncomplete("partial page")), \
                     redirect_stdout(StringIO()):
                 self.assertEqual(sweep.main(), 1)
+
+    def test_a_missing_reply_names_the_watchdog_that_ended_the_agent(self):
+        thread = self.threads[1]
+        guard = {"thread": thread["id"], "root": thread["comments"][0]["databaseId"], "source": "", "branch": "feature",
+                 "head": HEAD, "resolved": False, "action": "review", "revision": sweep.root_revision(thread["comments"][0])}
+        del thread["comments"][1:]
+        armed = "[copilot-harness] attempt 1: post-result watchdog armed inactivityTimeout=600000ms\n"
+        fired = "[copilot-harness] attempt 1: post-result watchdog terminating idle process after 600703ms (SIGTERM)\n"
+        with self.publication([guard], []) as publish:
+            log = Path(os.environ["GH_AW_AGENT_OUTPUT"]).with_name("agent-stdio.log")
+            for text, named in ((None, False), (armed, False), (armed + "$ grep " + fired, False), (armed + fired, True)):
+                with self.subTest(text), self.assertRaises(choices.RoundStopped) as error:
+                    if text:
+                        log.write_text(text, encoding="utf-8")
+                    publish()
+                self.assertEqual("gh-aw ended the agent" in str(error.exception), named)
+
+    def test_a_draft_still_requires_the_original_locked_round(self):
+        guard = {"head": HEAD, "branch": "feature"}
+        with self.publication([guard], []):
+            self.live["draft"] = True
+            for why, target, changes in (
+                    ("fork", self.live["head"], {"repo": {"full_name": "other/repo"}}),
+                    ("missing lock", self.live, {"labels": []}),
+                    ("missing guards", os.environ, {"INLINE_GUARDS": ""})):
+                with self.subTest(why), patch.dict(target, changes), \
+                        self.assertRaisesRegex(ValueError, "original locked round"):
+                    sweep.validate_live_decisions(REPO, 14, self.writer)
 
     def test_a_changed_thread_is_left_out_and_its_fix_keeps_every_fix_back(self):
         """#341: E11 changes during the round. E22 is another fix, E33 is a rejection."""

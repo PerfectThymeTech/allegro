@@ -1438,7 +1438,9 @@ and record lower-severity findings as risks.
             (d / "contracts").mkdir()
             (d / "contracts/result.md").write_text("Compatibility: Existing fields retained.")
             (d / "research.md").write_text("Considered two options.")
-            body, = self.refresh(d)
+            with patch.object(status_block, "builds_on", return_value=[12]):
+                body, = self.refresh(d, paths=["specs/002-y/spec.md"])
+            self.assertIn("| **Builds on** | #12 |", body)
             base = f"https://github.com/o/r/blob/{self.CHECKED_OUT_SHA}/specs/003-x"
             top, rest = body.split("<details open>")
             details, after = rest.split("</details>")
@@ -1482,6 +1484,8 @@ and record lower-severity findings as risks.
                     self.assertEqual(lines[3], "| **Tasks** | 3/8 |")
                     self.assertIn(action, lines[4])
                     self.assertEqual(lines[5], "| **Changes** | 1 feature artifact · 1 test path · 2 other paths |")
+            summary = status_block.feature_summary(d, snapshot, paths, "", "", sources=[12, 15])
+            self.assertTrue(summary.endswith("\n| **Builds on** | #12, #15 |"), summary)
             self.assertIn("| **Changes** | unavailable |", status_block.feature_summary(d, snapshot, None, "", ""))
             analyze = {**snapshot, "phase": "analyze", "analyze_passes": "2", "paused": ""}
             summary = status_block.feature_summary(d, analyze, paths, "", "", metadata={"gate": "analyze", "round": "7"})

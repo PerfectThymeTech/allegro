@@ -113,8 +113,8 @@ commit, and resolve. It must meet **What verifies a fix**; otherwise escalate.
 Copilot code review and the spec-conformance reviewer.
 
 - The comment is outdated: the code it's about is gone. Cite the commit.
-- The suggestion misreads the code: the case is already handled. Cite the
-  file and line.
+- The suggestion misreads the code: the case is already handled, or the code
+  can't get there. Cite the file and line.
 - The suggestion contradicts a reference above. Quote it.
 - The comment is a style preference that `REVIEW.md` says not to flag, or a
   speculative concern with no concrete failure.

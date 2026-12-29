@@ -8,7 +8,9 @@ replaces it as one block. The profiles only point there, and no other instructio
 carries a second copy (docs/setup.md#one-source-for-the-agents-rules).
 """
 
+import os
 import re
+import subprocess
 import unittest
 from pathlib import Path
 
@@ -125,6 +127,20 @@ class AgentRulesTest(unittest.TestCase):
             with self.subTest(checker=name):
                 self.assertIn("*Who decided* in `REVIEW.md`", flat(text))
                 self.assertNotIn("standing instruction", flat(text))
+
+    # Only in the template's own CI: a project may number the principles in its own texts.
+    @unittest.skipUnless(os.environ.get("GITHUB_REPOSITORY") == "PerfectThymeTech/agentic-engineering", "template only")
+    def test_shared_files_name_principles_instead_of_numbering_them(self):
+        """A project's constitution can have the same principles under other numbers (#441)."""
+        history = ("specs", ".specify/assessments", "CHANGELOG.md", ".specify/memory/constitution.md", "tooling/tests")
+        files = subprocess.run(["git", "ls-files", "-z", "--", ".", *(f":(exclude){path}" for path in history)],
+                               cwd=ROOT, capture_output=True, text=True, check=True).stdout.split("\0")
+        self.assertIn("REVIEW.md", files)
+        number = re.compile(r"(?:[Pp]rinciples?\s+\(?|constitution:)(?:[IVXLC]+|[0-9]+)\b")
+        for path in filter(None, files):
+            with self.subTest(file=path):
+                found = number.findall((ROOT / path).read_text(encoding="utf-8", errors="replace"))
+                self.assertEqual(found, [], "use the principle's name, because other constitutions have other numbers")
 
     def test_ledger_guidance_uses_the_canonical_approval_rule(self):
         for path in (

@@ -233,14 +233,16 @@ jobs:
       - name: Check all fetched history
         run: python -I -S code/tools/scripts/check_publication.py check --require-complete
 
-  # Decides whether a pull request needs the jobs below. It doesn't if only
-  # files under specs/ differ from its base, or from its newest commit with a
-  # green CI run that included `Project checks`. If this job is skipped or
-  # fails, they run. Your own expensive jobs opt in with the same two lines,
-  # `needs` and `if`, as `project` (docs/setup.md).
+  # Decides whether the jobs below have to run. A pull request doesn't need them
+  # if only files under specs/ differ from its base, or from its newest commit
+  # with a green CI run that included `Project checks`. A push to the default
+  # branch doesn't if nothing changed since the merge queue: exactly this commit
+  # passed there. If this job is skipped or fails, they run. Your own expensive
+  # jobs opt in with the same two lines, `needs` and `if`, as `project`
+  # (docs/setup.md).
   changes:
     name: Changed files
-    if: github.event_name == 'pull_request'
+    if: github.event_name == 'pull_request' || github.event_name == 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -280,8 +282,26 @@ jobs:
                 | select(any(.checkSuites.nodes[]; .conclusion == "SUCCESS" and .checkRuns.nodes[0].conclusion == "SUCCESS"))
                 | .oid] | last // empty'
           }
+          # Only the queue's own runs carry its branch name, also after the branch is gone.
+          passed_in_queue() (
+            set -o pipefail # a failed request never counts as passed
+            commit="repos/${GITHUB_REPOSITORY}/commits/${GITHUB_SHA}"
+            suites="$(gh api "${commit}/check-suites?per_page=100" | jq -ec '[.check_suites[]
+              | select(.app.slug == "github-actions" and .conclusion == "success"
+                  and (.head_branch // "" | startswith("gh-readonly-queue/"))) | .id]')" &&
+              gh api "${commit}/check-runs?check_name=Project%20checks&filter=all&per_page=100" |
+              jq -e --argjson suites "${suites}" 'any(.check_runs[];
+                .conclusion == "success" and (.check_suite.id | IN($suites[])))' >/dev/null
+          )
           code=true
-          if ! git rev-parse --quiet --verify HEAD^2 >/dev/null; then
+          if [[ "${GITHUB_EVENT_NAME}" == push ]]; then
+            if passed_in_queue; then
+              code=false
+              echo "The merge queue has tested exactly this commit."
+            else
+              echo "No green run of the merge queue for this commit: running everything."
+            fi
+          elif ! git rev-parse --quiet --verify HEAD^2 >/dev/null; then
             echo "Not a test merge commit: running everything."
           elif only_specs HEAD^1 HEAD; then
             code=false
@@ -509,20 +529,20 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
-      # A skipped job passes only in a pull request where `changes` succeeded and
-      # found nothing but specs/ files. Two jobs must always run.
+      # A skipped job passes only if `changes` succeeded and said `false`: only
+      # specs/ files changed in the pull request, or the merge queue has just
+      # tested the pushed commit. Two jobs must always run.
       - name: Require every application job to pass
         env:
           EVENT: ${{ github.event_name }}
           JOBS: ${{ toJSON(needs) }}
         run: |
           if ! jq -e --arg event "${EVENT}" '
-            ($event == "pull_request" and .changes.result == "success"
-              and .changes.outputs.code == "false") as $only_specs
-            | .changes.result == (if $event == "pull_request" then "success" else "skipped" end)
+            (.changes.result == "success" and .changes.outputs.code == "false") as $may_skip
+            | .changes.result == (if $event == "pull_request" or $event == "push" then "success" else "skipped" end)
               and all(.native, ."candidate-history"; .result == "success")
               and all(.browser, .runtime, .images, .terraform, .e2e;
-                .result == "success" or ($only_specs and .result == "skipped"))
+                .result == "success" or ($may_skip and .result == "skipped"))
           ' <<<"${JOBS}" >/dev/null; then
             echo "::error::An application job did not succeed: $(jq -c 'map_values(.result)' <<<"${JOBS}")"
             exit 1
