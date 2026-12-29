@@ -355,10 +355,11 @@ the deployed settings and legacy sign-in routes before resuming.
 
 ## Test recording binding
 
-The disabled increment keeps every environment, including `int`, unbound. Preserve both
-image references and the reviewed fingerprint. No recording resources, grants, settings
-or alerts are added. Reject invalid inputs before rollout and retain the working pair.
-The first binding is separate work under [#267](https://github.com/PerfectThymeTech/allegro/issues/267).
+`int` is bound with `enabled: false`: it has the storage, its grants and its alerts, and nothing is
+recorded. Recording follows once Test Lab can play and delete a recording
+([#521](https://github.com/PerfectThymeTech/allegro/issues/521)); [#267](https://github.com/PerfectThymeTech/allegro/issues/267)
+tracks it. Every other environment stays unbound, without any of these. Reject invalid inputs
+before rollout and retain the working pair.
 
 `app_environment.recordings` is optional. Omit it for unbound environments. Binding
 `account_name` provisions dedicated private regional storage, endpoint, grants, deletion
