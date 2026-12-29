@@ -998,6 +998,9 @@ async def fixture_quality(step: str):
         runs.failing = step == "fail"
     elif step == "pass":
         runs.passing = True
+    elif step == "advise":
+        advising = {"gate": False}
+        runs.judges = {ref: judge.model_copy(update=advising) for ref, judge in runs.judges.items()}
     else:
         raise HTTPException(400, "unknown_fixture_quality")
     return {"step": step}

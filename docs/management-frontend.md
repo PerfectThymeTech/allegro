@@ -163,7 +163,8 @@ datasets that the app read last, and no number before the first read. Without th
 setting, the page says that datasets aren't set up.
 
 **Last result** in the details of a dataset is the newest Quality run that used it, for example
-"5 of 5 passed on R14". A run on a draft shows only to the person who has the draft. The version of
+"5 of 5 passed on R14", or "No verdict on R14" when no judge that can block a release applies to its
+cases. A run on a draft shows only to the person who has the draft. The version of
 the dataset is added when there is a newer one. If the result can't be read, the line says so and
 the dataset still opens. Releases, the Overview and Datasets get their answer from
 `services/quality_result.py`, as the Quality page does; none of them counts again.
@@ -601,14 +602,17 @@ module](architecture.md#evaluation-module) runs and scores the conversations and
   run**, which asks first. What has finished stays. The run goes on without the page.
 - **Latest run** shows the last run that ended, also while a new one goes on: its number, the tested
   version, the time, how many conversations passed, and each judge with its pass rate and threshold.
-  Errors, cancelled conversations and those without a verdict are counted beside it.
+  Errors, cancelled conversations and those without a verdict are counted beside it. Only
+  conversations with a judge that can block a release are in "5 of 6 passed"; without any, the
+  line is left out.
 - The run says **Passed** or **Failed**, or **No verdict** when no conversation has a judge that can
   block a release. A cancelled or stopped run has neither. The card notes that the release gate is
   on the Quality page.
 - Up to three failed conversations are shown with the judge's reason, of different callers first.
+  Those that only an advisory judge failed come last and are marked **advisory**.
   Each opens its transcript with the result of every judge. Agents' answers are formatted as in the
   panel above.
-- Each caller in the list shows how many of its conversations passed in that run.
+- Each caller in the list shows how many of its conversations passed in that run, or "no verdict".
 - The page reads the cards when it opens and after a caller is saved or archived. It asks again every
   5 seconds only while it knows of a run that goes on or is still scored, so a run that someone else
   starts shows after a reload.
@@ -637,11 +641,13 @@ module](architecture.md#evaluation-module) runs, scores and decides.
   so does a run that was cancelled or stopped.
 - The banner says that the version **passes the gate** or **fails the gate**, with the pass rate, the
   number of judges below their threshold and the time. Only judges that can block a release count.
-  Without such a judge there is no verdict. Errors never count as passed.
+  Without such a judge there is no verdict and no pass rate, and its conversations are counted as
+  "without a verdict", not as failed. Errors never count as passed.
 - **Datasets** and **Simulated callers** show how many of their conversations passed and link to their
   pages.
-- Three failed conversations are listed with the judge's reason and **Show all** lists the rest. Each
-  opens its transcript. Above it are the expected outcome of a test case and a link to its dataset, or
+- Three failed conversations are listed with the judge's reason and **Show all** lists the rest.
+  Those that only an advisory judge failed come last and are marked **advisory**. They don't change
+  the verdict and aren't compared with the live version. Each opens its transcript. Above it are the expected outcome of a test case and a link to its dataset, or
   a link to the simulated caller.
 - Each failure of a draft has a label that [compares it with the live
   version](architecture.md#what-got-worse-in-a-draft), in this order:
@@ -839,7 +845,9 @@ arguments or results, or who called. Times are in the
 - **Clear filters** shows the last 30 days.
 - **Path** shows the last two agents. Welcome and Goodbye appear only when nobody else took part.
   All agents are in the tooltip and for a screen reader. Names come from the revision that the
-  conversation started with; a name that can't be found shows as "Unknown agent".
+  conversation started with; a name that can't be found shows as "Unknown agent". A conversation
+  with a draft shows the names of the live version, and "Agent of a draft" for an agent that the
+  live version doesn't have.
 - **Audible p95** is how long the caller waited at most in 95 percent of the timed voice turns of
   this conversation, from the end of the caller's speech to the first audio of the answer. It
   needs no minimum number of turns, and a running conversation shows its value so far. A value
@@ -996,7 +1004,8 @@ confirmation. From top to bottom it shows:
 - A checkbox to confirm changed voice instructions or platform rules.
 - **Approval:** whether this environment needs one and, if it does, the state with name, time and
   reason, and **Request review**. See [Approval](#approval).
-- **Quality** (only with the evaluation setting): what the Quality page says about exactly this
+- **Quality** (only with the evaluation setting; the step "Quality" of the draft points here): what
+  the Quality page says about exactly this
   draft, with "178 of 180 conversations" for passed and failed and a link to Quality. Where the
   environment requires a passed result, anything else is the reason next to the button, after the
   approval; elsewhere it's a warning. See

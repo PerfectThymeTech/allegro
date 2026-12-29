@@ -22,14 +22,21 @@ from tests.unit.test_single_run_state import run_of
 DRAFT, LIVE = Target("draft", "made-up", 14), Target("live", "made-up", 13)
 
 
-def result(*standings, draft=True, scored=True):
-    """A finished run whose conversations ended like this."""
+def result(*standings, draft=True, scored=True, advised=()):
+    """A finished run whose conversations ended like this, some failed by an advisory judge."""
     found = [
-        ConversationSummary(place, None, standing, "Made-up judge")
+        ConversationSummary(
+            place,
+            None,
+            standing,
+            "Made-up judge",
+            **({"advised_by": "Adviser", "advice": "Too long."} if place in advised else {}),
+        )
         for place, standing in enumerate(standings)
     ]
-    verdict = "failed" if "failed" in standings else "passed"
-    share = standings.count("passed"), len(standings)
+    counted = len(standings) - standings.count("no_verdict")
+    verdict = "failed" if "failed" in standings else "passed" if counted else "no_verdict"
+    share = standings.count("passed"), counted
     summary = RunSummary(verdict if scored else "scoring", scored, found, [], {}, cases=share)
     return Latest(run_of(1 if draft else 2, draft=draft), [], summary)
 
@@ -225,12 +232,47 @@ def test_new_failures_come_first_in_the_short_and_in_the_full_list(opened):
         (seen(latest=result("failed"), comparison=with_live(["new"])), ""),
         (seen(latest=result("passed"), comparison=Comparison("missing")), ""),
         (seen(LIVE, result("failed", draft=False)), ""),
+        # An advisory failure isn't compared.
+        (seen(latest=result("no_verdict", advised=[0]), comparison=Comparison("missing")), ""),
     ],
 )
 def test_one_sentence_says_how_to_get_the_comparison(opened, shown, sentence):
     opened.answers["draft"] = shown
     asyncio.run(opened.open())
     assert opened.state.comparison_note == sentence
+
+
+def test_a_run_without_a_verdict_has_no_rate_and_lists_what_an_adviser_failed(opened):
+    latest = result("no_verdict", "no_verdict", "no_verdict", advised=[1])
+    opened.answers["draft"] = seen(latest=latest)
+    asyncio.run(opened.open())
+    state = opened.state
+    assert (state.banner["state"], state.banner["rate"]) == ("no_verdict", "–")
+    assert "0 of" not in str(state.sources)
+    assert state.failures == [
+        {
+            "position": "1",
+            "caller": "Dataset case",
+            "judge": "Adviser",
+            "reason": "Too long.",
+            "label": "advisory",
+        }
+    ]
+
+
+def test_advisory_failures_come_last_and_count_in_show_all(opened):
+    latest = result("passed", "failed", "passed", "failed", advised=[0, 2])
+    opened.answers["draft"] = seen(latest=latest, comparison=with_live([None, "also_live"]))
+    asyncio.run(opened.open())
+    assert opened.state.failed_others == "Show all 4"
+    opened.state.show_all()
+    rows = [(row["position"], row["judge"], row["label"]) for row in opened.state.failures]
+    assert rows == [
+        ("3", "Made-up judge", "Not compared"),
+        ("1", "Made-up judge", "Also fails live"),
+        ("0", "Adviser", "advisory"),
+        ("2", "Adviser", "advisory"),
+    ]
 
 
 @pytest.mark.parametrize("scored", [True, False])

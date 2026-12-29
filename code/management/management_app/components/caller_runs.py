@@ -125,7 +125,12 @@ def _result(shown: Any) -> rx.Component:
         rx.Component,
         rx.fragment(
             rx.el.p(shown["sentence"].to(str), role="status", margin="0"),
-            rx.el.div(shown["passed"].to(str), font_size=var("fs-15"), font_weight=var("fw-650")),
+            rx.cond(
+                shown["passed"],
+                rx.el.div(
+                    shown["passed"].to(str), font_size=var("fs-15"), font_weight=var("fw-650")
+                ),
+            ),
             rx.cond(shown["beside"], rx.el.p(shown["beside"].to(str), margin="0")),
             facts(
                 ("Run", shown["number"].to(str)),

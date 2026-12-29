@@ -561,7 +561,8 @@ def test_every_place_says_the_same_about_a_run(lab, state):
         assert (
             QualityResult(page.latest, page.outdated).state == review["quality"]["state"] == state
         )
-        assert dataset.share == ((1, 1) if state == "passed" else (0, 1))
+        shares = {"passed": (1, 1), "failed": (0, 1), "no_verdict": (0, 0)}
+        assert dataset.share == shares[state]
         found = {
             LIVE: SimpleNamespace(number=4),
             DRAFT: Drafts("R5", quality=review["quality"]["state"]),

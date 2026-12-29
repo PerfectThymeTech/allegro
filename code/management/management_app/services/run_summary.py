@@ -2,7 +2,7 @@
 
 from collections import Counter
 from collections.abc import Iterable, Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Literal
 
 from management_app.models.evaluation import EvaluationDamaged, Judge
@@ -26,6 +26,9 @@ class ConversationSummary:
     judge: str | None = None
     reason: str | None = field(default=None, repr=False)
     judged_by: JudgeRef | None = None
+    # The first advisory judge that failed it, if no judge that can block did, and why.
+    advised_by: str | None = None
+    advice: str | None = field(default=None, repr=False)
 
 
 @dataclass(frozen=True, slots=True)
@@ -60,7 +63,8 @@ class RunSummary:
     scored: bool
     conversations: list[ConversationSummary]
     judges: list[JudgeSummary]
-    # The conversations of each simulated caller that passed and that ended.
+    # The conversations of each simulated caller that passed, and those that ended and have a
+    # judge that can block. The others can't get a verdict, so they are in no such count.
     callers: dict[str, tuple[int, int]]
     # The same for all dataset cases, and for the conversations of all callers.
     cases: tuple[int, int] = (0, 0)
@@ -72,6 +76,13 @@ class RunSummary:
     def share(self) -> tuple[int, int]:
         """The same for all conversations."""
         return self.cases[0] + self.called[0], self.cases[1] + self.called[1]
+
+    @property
+    def failures(self) -> list[ConversationSummary]:
+        """The conversations that a judge failed, also if it only advises."""
+        return [
+            found for found in self.conversations if found.standing == "failed" or found.advised_by
+        ]
 
     def count(self, standing: Standing) -> int:
         return sum(found.standing == standing for found in self.conversations)
@@ -135,6 +146,16 @@ def summarize(
             return counts_as("open")
         return counts_as("passed" if gates else "no_verdict")
 
+    def advised(item: RunItem | CallerItem) -> ConversationSummary:
+        shown = conversation(item)
+        if shown.standing == "failed":
+            return shown
+        for _, version, result in scores(item):
+            if version.gate or result is None or result.outcome == "error" or passes(result):
+                continue
+            return replace(shown, advised_by=version.name, advice=result.reason)
+        return shown
+
     passed: Counter[tuple[str, int]] = Counter()
     errors: Counter[tuple[str, int]] = Counter()
     counted: Counter[tuple[str, int]] = Counter()
@@ -165,11 +186,16 @@ def summarize(
         for ref in {(ref.id, ref.version): ref for ref in refs}.values()
         for version in [judge(ref)]
     ]
-    conversations = [conversation(item) for item in run.items]
-    ended = {item.position for item in run.items if item.state in {"finished", "failed"}}
+    conversations = [advised(item) for item in run.items]
+    decided = {
+        item.position
+        for item in run.items
+        if item.state in {"finished", "failed"}
+        and any(version.gate for _, version, _ in scores(item))
+    }
 
     def share(found: Iterable[ConversationSummary]) -> tuple[int, int]:
-        listed = [shown for shown in found if shown.position in ended]
+        listed = [shown for shown in found if shown.position in decided]
         return sum(shown.standing == "passed" for shown in listed), len(listed)
 
     callers = {

@@ -451,6 +451,28 @@ def test_a_failed_lookup_shows_unknown_agents_and_is_tried_again(tab):
 
 
 @pytest.mark.parametrize(
+    ("published", "last", "everyone"),
+    [
+        (PUBLISHED, "Agent of a draft", "Reception › Billing Desk › Agent of a draft"),
+        (None, "Unknown agent", "Unknown agent › Unknown agent › Unknown agent"),
+    ],
+)
+def test_a_tested_draft_has_the_names_of_the_live_version(tab, published, last, everyone):
+    draft = {"id": "test-copy-" + "1" * 32, "number": 14}
+    handovers = [handover("a-billing"), handover("a-new")]
+    tested = {"revision": draft, "currentAgentId": "a-new", "handovers": handovers}
+    tab.records.items, tab.published = [record(1, **tested), record(2, **tested)], published
+    tab.go(LOAD)
+    assert [(row.last, row.agents) for row in tab.state.rows] == [(last, everyone)] * 2
+    assert tab.read == []
+    # The live version changes, so its names are read again.
+    agents = PUBLISHED["agents"] + [{"agentId": "a-new", "name": "Refunds", "role": "specialist"}]
+    tab.published = PUBLISHED | {"agents": agents}
+    tab.go(LOAD)
+    assert tab.state.rows[0].last == "Refunds"
+
+
+@pytest.mark.parametrize(
     "current,handovers,truncated,previous,last,everyone",
     [
         (

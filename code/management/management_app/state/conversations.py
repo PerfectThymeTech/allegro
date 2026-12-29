@@ -6,7 +6,7 @@ import time
 from collections import OrderedDict
 from collections.abc import AsyncIterator, Awaitable, Callable, Iterable, Iterator, Mapping
 from contextlib import ExitStack, asynccontextmanager, contextmanager, suppress
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime, timedelta
 from typing import Any, Literal
 
@@ -22,7 +22,6 @@ from management_app.state.conversation_panel import ConversationPanel
 from management_app.state.conversation_timeline import (
     CHANNELS,
     OUTCOMES,
-    UNKNOWN_AGENT,
     Names,
     Timeline,
     channel_label,
@@ -61,6 +60,8 @@ MENUS = ("channel", "outcome", "community", "revision")
 SEARCHED = {"agent": "Agent", "tool": "Tool"}
 RECENT_REVISIONS = 100
 RECORD_ID = re.compile(r"(?:test-)?[0-9a-f]{32}")
+# How the ID of the frozen copy starts that a conversation with a draft names.
+TESTED_COPY = "test-copy-"
 
 
 def _now() -> datetime:
@@ -167,7 +168,7 @@ def _visited(record: Document) -> list[str]:
 
 
 def _row(record: Document, names: Names, key: str) -> Row:
-    agents = [names.agents.get(agent, (UNKNOWN_AGENT, "")) for agent in _visited(record)]
+    agents = [names.agents.get(agent, (names.unknown, "")) for agent in _visited(record)]
     shown = [agent for agent in agents if agent[1] not in {"welcome", "goodbye"}] or agents
     running = record["status"] == "active"
     audible, slow = conversation(record.get("latency"))
@@ -250,6 +251,12 @@ class ConversationsServices:
     async def _read_names(self, revision: str) -> Names:
         try:
             async with asyncio.timeout(READ_SECONDS):
+                if revision == TESTED_COPY:
+                    # The live version changes, so nothing is kept.
+                    live = await self.read_active()
+                    if live is None:
+                        return Names()
+                    return replace(Names.of(live[0]), unknown="Agent of a draft")
                 document = await self.read_revision(revision)
             if document is None:
                 return Names()
@@ -265,6 +272,9 @@ class ConversationsServices:
         """Names and roles per revision. A revision never changes, so each is read once."""
 
         async def read(revision: str) -> Names:
+            if revision.startswith(TESTED_COPY):
+                # One read of the live version serves all copies.
+                revision = TESTED_COPY
             if revision in self._names:
                 self._names.move_to_end(revision)
                 return self._names[revision]

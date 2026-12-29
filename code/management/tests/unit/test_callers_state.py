@@ -866,6 +866,33 @@ def test_failed_conversations_of_different_callers_come_first():
     assert [row["position"] for row in shown] == ["0", "3", "1"]
 
 
+@pytest.mark.parametrize(
+    ("standings", "share", "said", "card"),
+    [
+        (["passed", "no_verdict"], (1, 1), "Run 3: 1 of 1 passed", "1 of 1 passed"),
+        (["no_verdict", "cancelled"], (0, 0), "Run 3: no verdict", ""),
+        # It broke, and no judge that can block applies to it.
+        (["error"], (0, 0), "Run 3: no verdict", ""),
+        (["cancelled"], (0, 0), "Run 3: cancelled", ""),
+    ],
+)
+def test_a_result_counts_only_conversations_with_a_verdict(library, standings, share, said, card):
+    found = [
+        ConversationSummary(place, CARD_ID, standing, advised_by="Adviser")
+        for place, standing in enumerate(standings * 4)
+    ]
+    summary = RunSummary("no_verdict", True, found, [], {CARD_ID: share}, called=share)
+    run = SimpleNamespace(number=3, revision_number=7, ended_at=None, reason=None)
+    cards = Panel(library.page(TESTER), CallerRunsState)
+    cards._seen = replace(overview(), latest=SimpleNamespace(run=run, summary=summary))
+    cards.rows = [{"id": CARD_ID}]
+    assert cards.caller_results == {CARD_ID: said}
+    assert cards.latest_run["passed"] == card
+    assert cards.latest_run["others"] == f"{len(found) - 3} more conversation" + (
+        "s failed." if len(found) > 4 else " failed."
+    )
+
+
 def test_without_the_evaluation_setting_no_run_is_read(library):
     del library.app.evaluation
     library.app.caller_runs = SimpleNamespace(overview=AsyncMock())

@@ -169,6 +169,8 @@ def test_keyboard_journey_from_a_failed_result_to_publish(browser: Browser, qual
         announced = card.get_by_role("status").and_(card.locator('[aria-live="polite"]'))
         action = card.get_by_role("button", name=re.compile("^Publish R"))
         expect(quality).to_contain_text("Not run")
+        steps = page.get_by_role("list", name="Steps", exact=True)
+        expect(steps).to_contain_text(re.compile("Quality.*See Ready to publish. on this page"))
         expect(announced).to_have_text("Quality: Not run")
         press(page, quality.get_by_role("link", name="Open Quality"))
         run("end")
