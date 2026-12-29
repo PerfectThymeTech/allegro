@@ -2,8 +2,8 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Allegro runtime conversation records",
-    "version": "1.1.0",
-    "description": "HTTPS, management workload only. Content-free operational records can be dropped, truncated or expired; never an audit trail. All responses use Cache-Control: no-store. Unknown, malformed or repeated parameters return 400. No partial results. Times are UTC. Filters are exact and conjunctive, all origins by default. Latency of turns is returned only for `Prefer: turn-latency` (since 1.1.0). Channel switching is a future minor version."
+    "version": "1.2.0",
+    "description": "HTTPS, management workload only. Content-free operational records can be dropped, truncated or expired; never an audit trail. All responses use Cache-Control: no-store. Unknown, malformed or repeated parameters return 400. No partial results. Times are UTC. Filters are exact and conjunctive, all origins by default. Latency of turns is returned only for `Prefer: turn-latency` (since 1.1.0). A runtime without a record store answers valid requests with 503 `records_off` (since 1.2.0). Channel switching is a future minor version."
   },
   "security": [{"managementWorkload": []}],
   "paths": {
@@ -109,10 +109,10 @@
       "Unauthorized": {"description": "unauthorized", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error", "properties": {"error": {"const": {"code": "unauthorized"}}}}}}},
       "Forbidden": {"description": "forbidden", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error", "properties": {"error": {"const": {"code": "forbidden"}}}}}}},
       "NotFound": {"description": "Unknown or expired", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error", "properties": {"error": {"const": {"code": "record_not_found"}}}}}}},
-      "Unavailable": {"description": "Unavailable or deadline exceeded, within five seconds", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error", "properties": {"error": {"const": {"code": "records_unavailable"}}}}}}}
+      "Unavailable": {"description": "Within five seconds. `records_unavailable`: unavailable or deadline exceeded. `records_off`: this environment has no record store, so retrying does not help.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error", "properties": {"error": {"enum": [{"code": "records_unavailable"}, {"code": "records_off"}]}}}}}}
     },
     "schemas": {
-      "Error": {"type": "object", "additionalProperties": false, "required": ["error"], "properties": {"error": {"type": "object", "required": ["code"], "additionalProperties": false, "properties": {"code": {"enum": ["invalid_request", "unauthorized", "forbidden", "record_not_found", "records_unavailable"]}}}}},
+      "Error": {"type": "object", "additionalProperties": false, "required": ["error"], "properties": {"error": {"type": "object", "required": ["code"], "additionalProperties": false, "properties": {"code": {"enum": ["invalid_request", "unauthorized", "forbidden", "record_not_found", "records_unavailable", "records_off"]}}}}},
       "Id": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$"},
       "Time": {"type": "string", "format": "date-time", "pattern": "Z$"},
       "Count": {"type": "integer", "minimum": 0},

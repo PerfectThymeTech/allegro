@@ -696,6 +696,7 @@ once every 5 seconds. See [what the browser receives](security.md#threats-and-co
 | Running | The counts and rows, with the time of the last update. They stay for up to 30 seconds while refreshes fail |
 | Nothing running | 0 and **No conversations right now.** |
 | Unavailable | **Live data unavailable** with **Retry**: the first read failed, or the last values are older than 30 seconds |
+| Records off | No card: see [Without conversation records](#without-conversation-records) |
 
 While conversations are running, the **Overview** link in the sidebar shows the same number on
 every page, for example "3 live", also in its accessible name ("Overview, 3 live"). On other
@@ -727,7 +728,8 @@ text** says so. Its clock times follow the [chosen zone](#header-sidebar-and-acc
   can therefore show the day before for up to a minute.
 - An open, visible page refreshes the cards every 60 seconds. A hidden page waits until it is
   visible again.
-- A failed or incomplete read shows **Metrics unavailable** with **Retry**, never zero.
+- A failed or incomplete read shows **Metrics unavailable** with **Retry**, never zero. Where
+  records are switched off, the cards [give way to one](#without-conversation-records).
 - The 7-day comparison needs conversation records that are kept for at least 14 days. A shorter
   retention understates the earlier figures without a warning.
 
@@ -771,6 +773,20 @@ of their sentence to the first audio of the answer. It uses the same range and t
   turns stays there.
 - If the read fails, or the runtime sends no waiting times, the card shows **Latency data
   unavailable** with **Retry**. In the second case the other cards keep their figures.
+
+#### Without conversation records
+
+Where the runtime has no record store, it answers `records_off` instead of `records_unavailable`.
+One card, **Conversation figures aren't set up here**, then takes the place of Live now, the two
+figures, Voice and text, Where calls go and Audible latency, without **Retry**. The time range is
+hidden too. Service health, Release and Needs attention stay as they are.
+
+- One such answer to the live read or the figures is enough, and no earlier value is kept. The
+  refreshes go on, so the cards return within about a minute after records are switched on.
+- The page announces the change once. If the focus was on a part that goes away, it moves to the
+  page.
+- Records that are on but can't be read still show the errors with **Retry**. So does a console
+  without a connection to the runtime.
 
 #### Release card
 
@@ -865,6 +881,9 @@ arguments or results, or who called. Times are in the
 - **Retry** starts a new period, up to now. If only **Show 50 more** fails, the rows stay and
   the button tries again for the same period.
 - "No conversations yet" appears only when the last 30 days hold none.
+- **Conversations aren't set up here** appears alone, without filters, export, insights or
+  **Retry**, when the runtime answers `records_off` because it has no record store. The page asks
+  again when it is opened or reloaded. Records that can't be read still show an error with **Retry**.
 - **One longer read per person:** the rows with their number, or the next 50 rows, are one read. A newer
   one ends the older one of the same person, also in another tab, so that one person can't keep the
   records from others. The older tab then shows the message of a failed read with its button and
@@ -897,8 +916,9 @@ stored records. No model reads a conversation, and a finding holds only names an
 - Each rule has 60 seconds to read its records, 100 at a time with a pause after each page. A rule
   that needs longer is skipped; it never judges a part of the records. The other rule still counts.
 - "Nothing unusual in this week's conversations." appears only when both rules ran. "Insights
-  unavailable" with **Retry** appears when the records can't be read, or when a rule was skipped and
-  the other one found nothing.
+  unavailable" with **Retry** appears when the records can't be read, when a page of them says that
+  matches may be missing (`potentiallyIncomplete`), or when a rule was skipped and the other one
+  found nothing. Findings from possibly incomplete records are neither shown nor kept.
 
 The limits are constants at the top of `services/conversation_insights.py`, which reads the records,
 applies both rules and checks the role for every request. `state/conversation_insights.py` gives the
