@@ -12,6 +12,7 @@ from management_app.components.controls import button, chip, icon_button, key_hi
 from management_app.components.display import card, page_header
 from management_app.components.icons import icon
 from management_app.components.lab_audio_js import LAB_CODE
+from management_app.components.lab_recordings import lab_recordings, recordings_status
 from management_app.components.lab_replay import (
     comparison_card,
     held_actions,
@@ -475,12 +476,17 @@ def _side_panel() -> rx.Component:
                 "trace": rx.fragment(
                     turn_trace(on_open=panel.set("trace")), turn_judging(), replay_actions()
                 ),
-                "session": rx.el.div(session_facts(), padding_top=var("v-14")),
+                "session": rx.el.div(
+                    lab_recordings(panel.value == "session"),
+                    session_facts(),
+                    padding_top=var("v-14"),
+                ),
             },
             on_change=panel.set,
             # A turn fills the Trace tab also while the other one is open.
             keep_mounted=True,
         ),
+        recordings_status(),
         title="Behind the scenes",
     )
 
