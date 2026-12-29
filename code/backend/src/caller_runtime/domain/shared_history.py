@@ -222,6 +222,13 @@ class SharedHistory:
     ) -> HistoryEntry:
         return self._add("caller_speech", content, at_ms=at_ms, delivery=delivery)
 
+    def mark_partial(self, entry: HistoryEntry) -> None:
+        """Mark a recorded entry as `partial` in its place; a condensed one is left alone."""
+        for index, recorded in enumerate(self._entries):
+            if recorded is entry:
+                self._entries[index] = entry.model_copy(update={"delivery": "partial"})
+                return
+
     def record_assistant_speech(self, content: str, *, at_ms: float) -> HistoryEntry:
         return self._add("assistant_speech", content, at_ms=at_ms, delivery="transcribed")
 

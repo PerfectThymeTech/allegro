@@ -245,6 +245,8 @@ class ConversationExecutor:
         # How far the caller's transcript has come, for the transcription wait (FR-024).
         self._caller_end_ms = -1.0
         self._caller_heard = asyncio.Event()
+        # The caller's recorded words that no handled request has taken yet.
+        self._request_speech: list[HistoryEntry] = []
         self._failed = False
         self._speech: dict[str, GptLiveSession] = {}
         self._speaking = False
@@ -907,7 +909,8 @@ class ConversationExecutor:
 
     async def _await_transcript(self, item: WorkItem) -> None:
         """Wait up to the transcription wait for the caller's transcript to reach the delegation
-        (FR-024), then record the caller's speech up to it, `partial` if it did not catch up."""
+        (FR-024), then record the speech up to it. If the transcript did not catch up, the
+        caller's last entry up to it is `partial`, also if a speaker change recorded it before."""
         if item.offset_ms is None:
             return
         loop = asyncio.get_running_loop()
@@ -936,10 +939,17 @@ class ConversationExecutor:
             )
         if self._open_speech is not None and self._open_speech[1] <= item.offset_ms:
             # Speech up to the delegation is recorded; later speech is still in progress.
-            unheard = self._open_speech[0] == "caller" and item.untranscribed
-            self.flush_speech(delivery="partial" if unheard else "transcribed")
+            self.flush_speech()
+        words = [e for e in self._request_speech if (e.at_ms or 0.0) <= item.offset_ms]
+        if item.untranscribed and words:
+            # Words can arrive out of order: the last one is the last in the history's order.
+            words.sort(key=lambda e: e.at_ms or 0.0)
+            self.history.mark_partial(words[-1])
+        self._request_speech = [
+            e for e in self._request_speech if (e.at_ms or 0.0) > item.offset_ms
+        ]
 
-    def flush_speech(self, *, delivery: Literal["transcribed", "partial"] = "transcribed") -> None:
+    def flush_speech(self) -> None:
         """Record the transcript of the turn or response in progress as one entry (FR-003)."""
         if self._open_speech is None:
             return
@@ -949,7 +959,7 @@ class ConversationExecutor:
         if not content:
             return
         if speaker == "caller":
-            self.history.record_caller_speech(content, at_ms=at_ms, delivery=delivery)
+            self._request_speech.append(self.history.record_caller_speech(content, at_ms=at_ms))
         else:
             self.history.record_assistant_speech(content, at_ms=at_ms)
 
@@ -1925,6 +1935,9 @@ class ConversationExecutor:
             self._event("test.history", "failure", reason="limit", fields=size)
             raise PermissionError("conversation_context_limit") from None
         self.history = history
+        # Condensed words are no longer held; the others are the same objects as before.
+        held = {id(entry) for entry in history.entries}
+        self._request_speech = [e for e in self._request_speech if id(e) in held]
         self._event("test.history", "success", reason="condensed", fields=size)
         await emit({"type": "history.condensed", "generation": slot.generation})
 
@@ -2122,6 +2135,7 @@ class ConversationExecutor:
         self.history.clear()
         self._item_entries.clear()
         self._open_speech = None
+        self._request_speech.clear()
         self.speech_fragments.clear()
         self._speech.clear()
         for run in self._runs:
