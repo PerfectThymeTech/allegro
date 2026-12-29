@@ -158,3 +158,30 @@ def test_an_editor_runs_everything_with_the_keyboard_and_a_tester_reads_the_resu
             first_read.close()
     finally:
         context.close()
+
+
+def test_a_run_with_advisory_judges_has_no_rate_and_opens_what_one_failed(
+    browser: Browser, callers_host
+):
+    for step in ("quality/new", "quality/advise"):
+        prepare(callers_host, step)
+    context, page = open_quality(browser, callers_host)
+    try:
+        result, failed = part(page, "Result"), part(page, "Failed conversations")
+        result.get_by_role("button", name="Run all on Draft R14", exact=True).click()
+        page.get_by_role("alertdialog").get_by_role("button", name="Start run").click()
+        expect(result).to_contain_text("0 of 3 done")
+        prepare(callers_host, "quality/end")
+        expect(result.get_by_role("status")).to_contain_text("no verdict", timeout=15_000)
+        expect(result).to_contain_text("3 without a verdict")
+        expect(result).not_to_contain_text("0%")
+        expect(part(page, "Simulated callers")).not_to_contain_text("0 of")
+
+        name = "Open conversation with Booked hotel, advisory"
+        opener = failed.get_by_role("button", name=name, exact=True).first
+        check_accessible(page)
+        reach(page, opener).press("Enter")
+        transcript = page.get_by_role("dialog", name="Booked hotel")
+        expect(transcript).to_contain_text("Nobody named the new date.")
+    finally:
+        context.close()

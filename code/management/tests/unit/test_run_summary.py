@@ -129,7 +129,10 @@ def summary(judges, talks, *, state="finished", scored=True, cases=(), case_judg
         # A judge that can't block never decides, and one that doesn't apply isn't asked.
         (["gate", "advice"], {"gate": "pass", "advice": "fail"}, True, "passed", None),
         (["gate", "advice"], {"gate": "pass"}, False, "passed", None),
+        (["gate", "advice"], {"gate": "error", "advice": "fail"}, True, "error", "gate"),
+        (["gate", "advice"], {"gate": "fail", "advice": "fail"}, True, "failed", "gate"),
         (["advice"], {"advice": "fail"}, True, "no_verdict", None),
+        (["advice"], "failed", True, "error", None),
         ([], {}, True, "no_verdict", None),
         (["handover"], {"handover": "not_applicable"}, True, "no_verdict", None),
         (["voice", "handover"], {}, False, "no_verdict", None),
@@ -141,8 +144,13 @@ def test_how_a_conversation_counts(judges, talk, scored, standing, judge):
     assert (shown.standing, shown.judge, shown.caller) == (standing, judge, CALLERS[0])
     assert shown.reason == (f"{judge} says so" if standing == "failed" else None)
     assert (shown.judged_by and shown.judged_by.id) == (IDS[judge] if judge else None)
-    ended = 0 if talk == "cancelled" else 1
-    share = int(standing == "passed"), ended
+    # What only an advisory judge failed is named, and doesn't change how it counts.
+    advised = standing != "failed" and "advice" in talk and talk["advice"] == "fail"
+    advice = ("advice", "advice says so") if advised else (None, None)
+    assert (shown.advised_by, shown.advice) == advice
+    # Without a judge that can block, a conversation can't pass or fail.
+    counted = talk != "cancelled" and not {"gate", "strict"}.isdisjoint(judges)
+    share = int(standing == "passed"), int(counted)
     assert found.callers == {CALLERS[0]: share, CALLERS[1]: (0, 0)}
     assert (found.called, found.cases) == (share, (0, 0))
 
@@ -199,15 +207,17 @@ def test_the_rate_of_a_judge_and_the_verdict_of_a_run(judges, talks, options, ve
 
 
 @pytest.mark.parametrize(
-    ("talks", "cases", "called", "of_cases"),
+    ("judges", "talks", "cases", "called", "of_cases"),
     [
-        ([PASS, FAIL], [PASS, PASS, FAIL], (1, 2), (2, 3)),
-        ([PASS, "cancelled"], ["failed", "cancelled", ERROR], (1, 1), (0, 2)),
-        ([], [PASS], (0, 0), (1, 1)),
+        (["gate"], [PASS, FAIL], [PASS, PASS, FAIL], (1, 2), (2, 3)),
+        (["gate"], [PASS, "cancelled"], ["failed", "cancelled", ERROR], (1, 1), (0, 2)),
+        (["gate"], [], [PASS], (0, 0), (1, 1)),
+        # Only the cases have a judge that can block.
+        (["advice"], [{"advice": "fail"}, "failed"], [PASS, FAIL], (0, 0), (1, 2)),
     ],
 )
-def test_how_many_cases_and_callers_passed(talks, cases, called, of_cases):
-    found = summary(["gate"], talks, cases=cases, case_judges=["gate"])
+def test_how_many_cases_and_callers_passed(judges, talks, cases, called, of_cases):
+    found = summary(judges, talks, cases=cases, case_judges=["gate"])
     assert (found.called, found.cases) == (called, of_cases)
     # The callers don't count for the dataset, but for all conversations.
     assert found.datasets == {(DATASET["id"], 1): of_cases}

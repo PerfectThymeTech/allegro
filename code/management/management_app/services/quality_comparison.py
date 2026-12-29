@@ -93,6 +93,8 @@ async def _read(runs: EvaluationRuns, live: str) -> LiveRun | None:
     results = await runs.store.results(run.number)
     latest = await latest_of(runs, run, None, results)
     if latest.summary:
-        silent = [replace(found, reason=None) for found in latest.summary.conversations]
+        silent = [
+            replace(found, reason=None, advice=None) for found in latest.summary.conversations
+        ]
         latest = replace(latest, summary=replace(latest.summary, conversations=silent))
     return LiveRun(latest, [result.model_copy(update={"reason": None}) for result in results])

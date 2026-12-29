@@ -68,6 +68,9 @@ def test_keyboard_journey_through_draft_review(browser: Browser, review_host, th
         # Read each change, then discard one.
         press(page, drafts.first)
         expect(changes).to_have_count(2)
+        quality = card.get_by_role("list", name="Steps", exact=True).get_by_role("listitem")
+        quality = quality.filter(has_text="Quality")
+        expect(quality).to_contain_text("Not available yet.")
         shared = "A colleague's draft also changes this"
         expect(changes.filter(has_text=shared)).to_have_count(1)
         expect(changes.filter(has_text="rules")).not_to_contain_text(shared)
@@ -99,6 +102,7 @@ def test_keyboard_journey_through_draft_review(browser: Browser, review_host, th
         press(page, drafts.last)
         expect(card).to_contain_text("read-only")
         expect(card).to_contain_text("Only the author can publish this draft.")
+        expect(quality).to_contain_text("Only the author can check this draft.")
         expect(lines).to_contain_text("55")
         expect(card.get_by_role("button", name="Discard")).to_have_count(0)
         release = page.get_by_role("region", name="Ready to publish?", exact=True)

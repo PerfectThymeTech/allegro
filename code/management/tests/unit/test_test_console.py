@@ -1613,10 +1613,12 @@ def test_browser_formatted_reply_builds_only_safe_nodes_and_keeps_https_urls():
     import shutil
     import subprocess
 
+    from management_app.components.formatted_text_js import FORMATTED_CODE, MESSAGE_CODE
     from management_app.components.live_audio_js import BUDGET_CODE, ENGINE_CODE
 
     format_code = ENGINE_CODE[ENGINE_CODE.index("    format(row, tree)") :]
-    format_code = format_code[: format_code.index("    submit(text)")]
+    format_code = FORMATTED_CODE + format_code[: format_code.index("    submit(text)")]
+    assert "HTML" not in FORMATTED_CODE + MESSAGE_CODE
     assert re.search(r"innerHTML|outerHTML|insertAdjacentHTML|\beval\b", ENGINE_CODE) is None
     assert "setAttribute" not in format_code
     assert 'parsed.protocol === "https:"' in format_code
