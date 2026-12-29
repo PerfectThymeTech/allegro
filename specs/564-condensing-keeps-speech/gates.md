@@ -1,7 +1,7 @@
 ---
 feature: 564-condensing-keeps-speech
 issue: 564
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 0
 plan: done
@@ -9,8 +9,8 @@ tasks: done
 analyze: passed
 analyze_passes: 2
 accepted_risks: 0
-approval: pending
-approved_by:
+approval: approved
+approved_by: marvinbuss
 implement: pending
 converge: pending
 converge_passes: 0
@@ -49,3 +49,6 @@ as a person's answer or approval.
 - 2026-12-29 — analyze pass 1: one low finding, the plan did not say that the mark for missing words and the condensing cannot overlap. Checked in the code and added to the plan by the agent, no change of scope or tasks
 - 2026-12-29 — analyze passed after 2 pass(es); waiting for approval
 - 2026-12-29 — implementation approval posted as question 1. The first task also waits until pull request 558 is in main
+- 2026-12-29 — resumed: approval answered, next task T001. Pull request 558 is in main and main is merged into the branch
+- 2026-12-29 — scope compared on resume: issue, approved design at 5f90fe4 and full diff match, no new impact. The final condense of pull request 558 keeps the words of an open request that are in the new history, so the plan fits without a change
+- 2026-12-29 — approved for implementation by @marvinbuss: design at 5f90fe4, https://github.com/PerfectThymeTech/allegro/pull/565#issuecomment-8194401116
