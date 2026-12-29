@@ -181,6 +181,45 @@ def test_end_call_cuts_a_speaking_side_at_once_also_from_another_instance():
     play(scenario)
 
 
+async def an_error(calls):
+    calls.voices.allegro.put("error", code="internal_error")
+
+
+async def end_call(calls):
+    await refused(calls.tries.end(EDITOR, 1), "unavailable")
+
+
+async def a_new_live_version(calls):
+    calls.live = {"id": "made-up-next-revision", "revisionNumber": 5}
+
+
+@pytest.mark.parametrize("follows", [an_error, end_call, a_new_live_version])
+def test_the_first_reason_stays_the_result_while_the_last_parts_are_stored(follows):
+    async def scenario():
+        calls = Calls()
+        await calls.add_voice(minutes=1, turns=50)
+        async with calls.working():
+            await calls.start()
+            talk = calls.tries._held[1].talk
+            await calls.until(lambda: talk.left < 10)
+            calls.records.failing = True
+            await calls.until(lambda: talk.left <= 0)
+            await follows(calls)
+            await asyncio.sleep(5)
+            # The storage still doesn't answer, but other calls can use the places.
+            assert calls.stored()["state"] == "active"
+            assert len(calls.service.places._free) == 3
+            calls.records.failing = False
+            found = await calls.over()
+            assert found.result == "minute_limit"
+            texts = [said.text for said in found.messages]
+            assert texts == ["Hello", *["More", "An answer"] * 50][: len(texts)]
+            assert (found.ended_at - found.messages[-1].stopped_at).total_seconds() < 2
+            assert 60 <= (found.ended_at - found.started_at).total_seconds() <= 64
+
+    play(scenario)
+
+
 def test_a_call_takes_two_of_the_three_places_and_gives_both_back():
     async def scenario():
         calls = Calls([("gave_up", "")] * 2)
@@ -311,6 +350,33 @@ def test_the_calls_of_a_run_follow_its_texts_one_at_a_time_and_keep_their_times(
         assert {(permit["mode"], permit["origin"]) for permit in permits} == {
             ("speech", "simulated_caller")
         }
+
+    play(scenario)
+
+
+@pytest.mark.parametrize("storage", ["slow", "paused"])
+def test_a_call_of_a_run_that_reaches_its_minutes_in_an_answer_keeps_result_and_parts(storage):
+    async def scenario():
+        calls = Calls([("go_on", "Tell me")], [long])
+        await calls.add_voice(minutes=1)
+        calls.runtime.origins = {"simulated_caller"}
+        calls.store.add_message = slowly(calls.store.add_message)
+        await calls.service.start(EDITOR, calls=True)
+        async with calls.working():
+            await calls.speaking()
+            if storage == "paused":
+                await asyncio.sleep(30)
+                calls.records.failing = True
+                await asyncio.sleep(40)
+                # The storage still doesn't answer, but other calls can use the places.
+                assert calls.free() == 3
+                assert all(session.closed_at for session in calls.voices.sessions)
+                calls.records.failing = False
+            assert await calls.ended() == ("finished", None)
+        found = calls.run()["items"][0]
+        assert (calls.item(), found["ending"]) == (("finished", None), "minute_limit")
+        said = await calls.store.messages(1, 0)
+        assert [one.text for one in said] == ["Hello", "Tell me", "Long"]
 
     play(scenario)
 

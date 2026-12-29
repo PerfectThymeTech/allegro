@@ -30,11 +30,13 @@
 > [2.3.2](https://github.com/PerfectThymeTech/agentic-engineering/releases/tag/v2.3.2)
 > on 2026-12-27 (diffed from `v2.3.1`), to
 > [2.3.3](https://github.com/PerfectThymeTech/agentic-engineering/releases/tag/v2.3.3)
-> on 2026-12-28 (diffed from `v2.3.2`), and to
+> on 2026-12-28 (diffed from `v2.3.2`), to
 > [2.4.0](https://github.com/PerfectThymeTech/agentic-engineering/releases/tag/v2.4.0)
-> on 2026-12-28 (diffed from `v2.3.3`).
-> `tooling/TEMPLATE_VERSION` is `2.4.0`, so the next upgrade diffs from the
-> `v2.4.0` tag as step 2 describes. "This repository uses …" in the upgrade
+> on 2026-12-28 (diffed from `v2.3.3`), and to
+> [2.5.0](https://github.com/PerfectThymeTech/agentic-engineering/releases/tag/v2.5.0)
+> on 2026-12-29 (diffed from `v2.4.0`).
+> `tooling/TEMPLATE_VERSION` is `2.5.0`, so the next upgrade diffs from the
+> `v2.5.0` tag as step 2 describes. "This repository uses …" in the upgrade
 > notes below means the template's repository; Allegro's choices for
 > `SDD_INTAKE_ASSIGN`, `SDD_AUTO_CONTINUE` and `SDD_TRIAGE` are the repository
 > variables that `tooling/repo/setup-repo.sh` sets. Allegro's own
@@ -93,7 +95,7 @@ changes in GitHub even if all workflow runs passed.
    # The template's tags go to their own namespace, so they never clash with yours.
    git fetch --no-tags template '+refs/tags/*:refs/template/tags/*'
    from="refs/template/tags/v$(cat tooling/TEMPLATE_VERSION)"
-   to=refs/template/tags/v2.4.0
+   to=refs/template/tags/v2.5.0
    paths=(.github tooling docs .specify REVIEW.md ':(exclude).specify/assessments')
    # Changed and new files. Conflicts make this command fail; that's expected.
    git diff --no-renames --diff-filter=d "$from" "$to" -- "${paths[@]}" | git apply --3way
@@ -117,6 +119,7 @@ changes in GitHub even if all workflow runs passed.
 
    Keep your own versions of the constitution
    (`.specify/memory/constitution.md`), `.github/CODEOWNERS`,
+   your entries under *How this project reads its rules* in `REVIEW.md`,
    the URLs in `.github/ISSUE_TEMPLATE/config.yml`, and anything under
    `specs/`. The template's own features (`specs/NNN-*`) and assessments
    (`.specify/assessments/NNN-*`) are its history, not part of the harness:
@@ -126,7 +129,7 @@ changes in GitHub even if all workflow runs passed.
    In `.github/copilot-instructions.md`, replace the block from
    `<!-- sdd-agents:start -->` to `<!-- sdd-agents:end -->` (the agents'
    rules) with the template's as a unit, and keep your own instructions
-   outside it.
+   outside it, also your entries under *This project's working rules*.
 3. **Regenerate and check:** run `gh aw compile` if a workflow changed (its
    `GH_AW_VERSION` is in `.github/workflows/ci.yml`), then
    `python3 -m unittest discover -s tooling/tests`. If
@@ -149,6 +152,48 @@ changes in GitHub even if all workflow runs passed.
 ## Upgrade notes
 
 Upgrading across several releases? Follow every section from your version on.
+
+### 2.4.0 to 2.5.0
+
+A minor release. Follow the
+[upgrade steps](#upgrade-a-repository-created-from-the-template), including
+`gh aw compile`. You need no new repository setting, secret, label or permission,
+so you can skip `setup-repo.sh`. The constitution didn't change.
+
+**In the upgrade pull request:**
+
+1. **`.github/copilot-instructions.md`.** Check that the section
+   *This project's working rules* is there, above `<!-- sdd-agents:start -->`.
+   Without it, `Harness checks` fails and says what to add. Then write your
+   project's rules into it: the quick check after each task, the command that runs
+   every test, and what you repeat in approvals. You can also do that later.
+2. **`REVIEW.md`, if you adapted it.** Take over these parts:
+   - under *Every pull request*, the questions on tests, *Changes during a wait* and
+     *Parts that work together*
+   - the section *How serious a finding is*
+   - the section *How this project reads its rules*, at the end
+
+   Remove the sentence "Constitution violations are always blocking". It contradicts
+   the new section. Later upgrades keep your entries under *How this project reads
+   its rules*.
+3. **Spec Kit files.** The commands for start, implement and converge changed,
+   and their generated copies are part of the changes. When you push the upgrade
+   branch, **Spec Kit sync** runs by itself and corrects the copies if needed. If
+   you customized the commands, resolve conflicts in `tooling/speckit/`, and take
+   the template's side in the generated files and in
+   `.specify/integrations/copilot.manifest.json`. After a commit from the sync, pull
+   before you push again.
+
+**After the upgrade is merged:** merge the upgraded default branch into open pull
+requests. No gate reopens. Until then, `SDD gates` can still call recorded evidence
+stale or missing there, or reset an approved repair after a change elsewhere in a
+document that it cites. Agents follow the old working rules, and reviews and triage
+rounds can use the old rules.
+
+**Only if you customized `review-triager.agent.md`, `spec-reviewer.agent.md`,
+`sdd-review-triage.md` or `sdd-spec-review.md`:** take their changes together with
+`REVIEW.md`. An old reviewer profile still calls every violation of the constitution
+BLOCKING.
 
 ### 2.3.3 to 2.4.0
 
