@@ -26,6 +26,10 @@ matched the text.
 | `upstream_unavailable` | 503 | No answer in 180 seconds, or the model can't be reached | Asks again for 10 minutes, then the job fails |
 | `invalid_request`, `unauthorized`, `invalid_permit`, `too_long` | 400, 401, 403, 413 | As for judging | The job fails as `refused` |
 
-**Limits**: one request at a time in the runtime. Logs and metrics hold code, duration and size only.
+If other words were spoken, `error` also has `difference`, a code without text: `more_words`, `fewer_words`, `number`
+(only numbers differ) or `other_words`. The console shows it. Asked for with the
+[approval](https://github.com/PerfectThymeTech/allegro/pull/531#issuecomment-8171931872).
+
+**Limits**: one request at a time in the runtime. Logs and metrics hold the codes and the duration only.
 
 Compatibility: The path is new and nothing else changes, so either application can be deployed first. The console offers the actions only if the runtime's status names the speech model. With an older runtime that has the model but not the path, a job fails as `unavailable` and leaves nothing behind.

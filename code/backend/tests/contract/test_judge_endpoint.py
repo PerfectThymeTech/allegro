@@ -89,7 +89,11 @@ def judge(reviewed_runtime_options, signed_test_permit):
     def sign(claims):
         return jwt.encode(claims, key, algorithm="RS256", headers={"kid": "manager-fixture-key"})
 
-    options = {"manager_issuer": start.issuer, "manager_audience": start.audience}
+    options = {
+        "manager_issuer": start.issuer,
+        "manager_audience": start.audience,
+        "audio_deployment": "speech-model",
+    }
     composed = runtime(reviewed_runtime_options | options, public)
     now = clock.utc_now()
     epoch = int(now.timestamp())
@@ -116,7 +120,7 @@ def judge(reviewed_runtime_options, signed_test_permit):
 
     composed._workload_identity = Workload()
     composed._utc_now = composed._judge_permits._utc_now = clock.utc_now
-    composed._caller_permits._utc_now = clock.utc_now
+    composed._caller_permits._utc_now = composed._speech_permits._utc_now = clock.utc_now
     composed._text_transport = model
     composed._credential = Credential()
     composed.history = TextHistoryRepository(container=store, ttl_seconds=60, utc_now=clock.utc_now)

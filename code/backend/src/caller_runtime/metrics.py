@@ -36,6 +36,7 @@ ROUTE_PATHS = {
     "/v1/evaluation/caller-turn": "caller_turn",
     "/v1/evaluation/written-caller": "written_caller",
     "/v1/evaluation/caller-voice": "caller_voice",
+    "/v1/evaluation/speech": "speech",
     "/v1/status": "status",
     "/v1/conversation-records": "record_list",
     "/v1/conversation-records/aggregates": "record_aggregates",

@@ -1,7 +1,8 @@
 # Conversation endpoints
 
 The backend runtime serves two conversation endpoints, management-only status, record reads,
-judging, messages and speech of simulated callers, and two operational probes. The conversation endpoints
+judging, messages and speech of simulated callers, speech for test cases, and two operational
+probes. The conversation endpoints
 share one connection contract, so a caller handles errors, limits and settings the same way for
 text and voice. Everything else a caller might try (the retired call, provider-callback, drain and
 development routes, and the earlier `/v1/internal/test-sessions` WebSocket) is not found.
@@ -16,6 +17,7 @@ development routes, and the earlier `/v1/internal/test-sessions` WebSocket) is n
 | [Write a caller's message](#write-the-next-message-of-a-simulated-caller) | `POST /v1/evaluation/caller-turn` | HTTP JSON, management workload and a permit for callers |
 | [Write a caller](#write-a-simulated-caller-from-a-conversation) | `POST /v1/evaluation/written-caller` | HTTP JSON, management workload and a permit for callers |
 | [Speak as a caller](#speak-as-a-simulated-caller) | `GET /v1/evaluation/caller-voice` (upgrade) | WebSocket, subprotocol `caller.simulated.v1`, management workload and a permit for the caller's side |
+| [Speak a test case](#speak-a-test-case) | `POST /v1/evaluation/speech` | HTTP JSON request, `audio/pcm` response, management workload and a permit for speech. Only with the speech model |
 | Liveness and readiness | `GET /healthz`, `GET /readyz` | HTTP, operational only |
 
 Both conversation endpoints require TLS, accept no query string and are reached by the
@@ -708,7 +710,8 @@ can't validate and the conversation goes on.
 
 A runtime with `CALLER_AUDIO_DEPLOYMENT` adds `"audio": {"deployment": "<name>"}` to `GET /v1/status`. Without the
 setting the entry is missing and the answer is the same as before; an empty or invalid value stops the start with
-`settings_invalid`. The entry says that the model is configured, not that it answers: nothing calls it yet. See
+`settings_invalid`. The entry says that the model is configured, not that it answers. Only
+[speech for test cases](#speak-a-test-case) calls it. See
 [the speech model](runbooks/platform.md#speech-model).
 
 ## Conversation record reads
@@ -1147,6 +1150,32 @@ limits, model, places and refusals.
   `successCriteria`, at most 16 KiB. The runtime checks only this structure, and the management app
   checks the limits of each field.
 - Nothing is stored. The log has the code and the duration.
+
+## Speak a test case
+
+`POST /v1/evaluation/speech` turns the text of a test case into sound, for generated clips of a dataset. It exists
+only in a runtime with `CALLER_AUDIO_DEPLOYMENT`; otherwise it's 404, like any unknown path.
+
+- **Two proofs** as for [judging](#judge-a-test-conversation), with its own permit in the header `X-Speech-Permit`.
+  Permits for judging, callers or a start are refused here, and this one is refused there.
+- **Request**: `text` (1 to 4,096 characters, with at least one letter or digit), `voice` (`alloy`, `ash`, `ballad`,
+  `coral`, `echo`, `sage`, `shimmer`, `verse`, `marin` or `cedar`), `speed` (`slow`, `normal` or `fast`) and optionally
+  `accent` (1 to 200 characters). Unknown fields are refused.
+- **Data, not orders.** The model gets fixed instructions, and text, speed and accent as one JSON document that they
+  call data. It's asked once, without tools and without storing the request there.
+- **The same words.** The model also returns the words it spoke. They have to be those of the text; only case,
+  punctuation and spaces may differ. Otherwise the answer is `unusable_answer` with the kind of `difference`, for
+  example `{"error": {"code": "unusable_answer", "difference": "number"}}`:
+  - `more_words` or `fewer_words`: more or fewer words than the text has.
+  - `number`: only numbers differ, such as "12" and "twelve".
+  - `other_words`: as many words, but other ones.
+- **People first.** One request runs at a time, and only while one of the five conversation slots is free.
+- **Answer**: raw sound (`audio/pcm`, 24 kHz, mono, 16 bits), at most 30 MiB. Nothing is stored. The log has the
+  code, the kind of difference and the duration.
+
+The other refusals are those of [judging](#judge-a-test-conversation), with these differences: `unusable_answer` also
+means that the model refused or gave no usable sound, `capacity_unavailable` that one request runs already, and
+`upstream_unavailable` that there was no answer in 180 seconds.
 
 ## Speak as a simulated caller
 

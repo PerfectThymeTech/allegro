@@ -26,6 +26,7 @@ LIVE_ROUTES = {
     ("POST", "/v1/evaluation/caller-turn"),
     ("POST", "/v1/evaluation/written-caller"),
     ("WEBSOCKET", "/v1/evaluation/caller-voice"),
+    ("POST", "/v1/evaluation/speech"),
     ("GET", "/v1/status"),
     ("GET", "/v1/conversation-records"),
     ("GET", "/v1/conversation-records/aggregates"),
@@ -82,8 +83,10 @@ def declared(application) -> set[tuple[str, str]]:
 def test_composed_runtime_serves_exactly_the_live_routes(
     reviewed_runtime_options, signed_test_permit
 ):
-    application = create_app(runtime=runtime(reviewed_runtime_options, signed_test_permit[0]))
-    assert declared(application) == LIVE_ROUTES
+    speech = {("POST", "/v1/evaluation/speech")}
+    for model, routes in (({}, LIVE_ROUTES - speech), ({"audio_deployment": "a"}, LIVE_ROUTES)):
+        options = reviewed_runtime_options | model
+        assert declared(create_app(runtime=runtime(options, signed_test_permit[0]))) == routes
 
 
 def test_default_runtime_serves_only_the_health_routes():

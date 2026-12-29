@@ -10,7 +10,7 @@ Results go into the ledger history (`gates.py log`), never into this file.
 
 **Goal**: A job turns the text cases of a dataset into spoken ones. **Independent test**: start a job through the service with a fake model and play the new cases.
 
-- [ ] T001 [US1] Add the speech operation of [the contract](contracts/speech.md) to the runtime in `code/backend/src/caller_runtime/api/speech.py`, `services/speech.py`, `domain/speech.py` and `adapters/foundry_speech.py` beside those for judging, with its permit and wiring in `composition.py` and its route name in `metrics.py` (FR-005, FR-011, FR-013, FR-015)
+- [X] T001 [US1] Add the speech operation of [the contract](contracts/speech.md) to the runtime in `code/backend/src/caller_runtime/api/speech.py`, `services/speech.py`, `domain/speech.py` and `adapters/foundry_speech.py` beside those for judging, with its permit and wiring in `composition.py` and its route name in `metrics.py` (FR-005, FR-011, FR-013, FR-015)
   - Tests first in `code/backend/tests/contract/test_speech_endpoint.py` and `code/backend/tests/unit/test_speech.py`, with the new path in `code/backend/tests/contract/test_route_inventory.py`: the same words with other case and punctuation pass, other words are refused; the accent reaches the model only as data; no speech without the model, with a wrong or used permit, or while all conversation slots are taken; no text in the log.
   - Documents: the operation in `docs/conversation-endpoints.md`, what reaches the model and what stops misuse in `docs/security.md`.
   - Check: `ci.py check` and the backend tests of `ci.py test` pass (`docs/testing.md`).

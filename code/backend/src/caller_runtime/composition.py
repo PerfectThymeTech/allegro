@@ -29,6 +29,7 @@ from caller_runtime.adapters.admission_repository import (
 from caller_runtime.adapters.capability_client import ConversationCapabilityClient
 from caller_runtime.adapters.configuration_client import ConfigurationClient
 from caller_runtime.adapters.foundry_judge import FoundryJudge
+from caller_runtime.adapters.foundry_speech import FoundrySpeech
 from caller_runtime.adapters.foundry_text import FoundryTextAdapter
 from caller_runtime.adapters.gpt_live import GptLiveAdapter, LiveSocket, sdk_socket
 from caller_runtime.adapters.identity import JudgePermitVerifier, TestPermitVerifier
@@ -40,6 +41,7 @@ from caller_runtime.api.caller_voice import create_router as create_caller_voice
 from caller_runtime.api.connection import WorkloadIdentity
 from caller_runtime.api.judge import create_router as create_judge_router
 from caller_runtime.api.records import create_router as create_records_router
+from caller_runtime.api.speech import create_router as create_speech_router
 from caller_runtime.api.status import StatusBindings
 from caller_runtime.api.status import create_router as create_status_router
 from caller_runtime.api.text import create_router as create_text_router
@@ -69,6 +71,7 @@ from caller_runtime.services.delegation_update import static_delegation_block
 from caller_runtime.services.judging import JudgeService
 from caller_runtime.services.record_writer import RecordWriter
 from caller_runtime.services.recording import DISABLED, RecordingPolicy, RecordingPool
+from caller_runtime.services.speech import SpeechService
 from caller_runtime.services.text_conversation import TextConversationService
 from caller_runtime.settings import (
     REASONING_EFFORT,
@@ -271,7 +274,7 @@ class ConversationRuntime:
             utc_now=utc_now,
             max_clock_skew_seconds=options.max_clock_skew_seconds,
         )
-        self._judge_permits, self._caller_permits = (
+        self._judge_permits, self._caller_permits, self._speech_permits = (
             JudgePermitVerifier(
                 issuer=options.manager_issuer,
                 audience=options.manager_audience + path,
@@ -279,7 +282,7 @@ class ConversationRuntime:
                 utc_now=utc_now,
                 max_clock_skew_seconds=options.max_clock_skew_seconds,
             )
-            for path in ("/judge", "/caller")
+            for path in ("/judge", "/caller", "/speech")
         )
         self._running = False
         self._used = False
@@ -405,6 +408,20 @@ class ConversationRuntime:
                 ),
             )
         )
+        if self.options.audio_deployment is not None:
+            speech_model = FoundrySpeech(
+                endpoint=self.options.text_endpoint,
+                deployment=self.options.audio_deployment,
+                credential=lambda: self._credential,
+                transport=self._text_transport,
+            )
+            router.include_router(
+                create_speech_router(
+                    workload_identity=self._workload_identity,
+                    permits=self._speech_permits,
+                    service=SpeechService(admission=lambda: self.admission, model=speech_model),
+                )
+            )
         router.include_router(
             create_caller_voice_router(
                 service=self,

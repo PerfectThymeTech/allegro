@@ -44,6 +44,18 @@ MAX_CONVERSATIONS = 5
 READ_SECONDS = 3
 
 
+async def require_free_slot(admission: TestAdmissionService | None) -> None:
+    if admission is None:
+        raise JudgeRefused("upstream_unavailable")
+    deadline = asyncio.get_running_loop().time() + READ_SECONDS
+    try:
+        snapshot = await admission.repository.read(deadline=deadline)
+    except Exception:
+        raise JudgeRefused("upstream_unavailable") from None
+    if len(snapshot.authority.slots) >= MAX_CONVERSATIONS:
+        raise JudgeRefused("capacity_unavailable")
+
+
 class JudgeService:
     def __init__(
         self,
@@ -64,7 +76,7 @@ class JudgeService:
             if not isinstance(request, ModelJudgeRequest):
                 return apply_rule(request, entries), None
             instructions, document = model_input(request, entries)
-            await self._require_free_slot()
+            await require_free_slot(self._admission())
             answer = await self._model.answer(instructions, document, answer_format(request))
             return check_answer(request, answer), self._model.deployment
 
@@ -77,7 +89,7 @@ class JudgeService:
         async with self._running:
             # The conversation must exist for the technical caller in the permit.
             await self._entries(permit)
-            await self._require_free_slot()
+            await require_free_slot(self._admission())
             answer = await self._model.answer(*turn_input(request), turn_format())
             return check_turn(answer), self._model.deployment
 
@@ -86,7 +98,7 @@ class JudgeService:
         if self._running.locked():
             raise JudgeRefused("capacity_unavailable")
         async with self._running:
-            await self._require_free_slot()
+            await require_free_slot(self._admission())
             answer = await self._model.answer(*written_input(request), written_format())
             return check_written(answer)
 
@@ -102,15 +114,3 @@ class JudgeService:
         if not isinstance(stored, StoredConversation):
             raise JudgeRefused("trace_gone")
         return stored.conversation.entries
-
-    async def _require_free_slot(self) -> None:
-        admission = self._admission()
-        if admission is None:
-            raise JudgeRefused("upstream_unavailable")
-        deadline = asyncio.get_running_loop().time() + READ_SECONDS
-        try:
-            snapshot = await admission.repository.read(deadline=deadline)
-        except Exception:
-            raise JudgeRefused("upstream_unavailable") from None
-        if len(snapshot.authority.slots) >= MAX_CONVERSATIONS:
-            raise JudgeRefused("capacity_unavailable")

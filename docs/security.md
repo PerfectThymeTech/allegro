@@ -829,6 +829,20 @@ caller. It needs the same evaluation setting.
 | Another person in the same browser tab sees the text | The text belongs to the person who made it and is dropped for everyone else. |
 | Clicks cause too many model calls | A click asks the model at most twice, uses the places of the judges and counts toward the limit of **Try it**. |
 
+### Generated speech for test cases
+
+The [speech operation](conversation-endpoints.md#speak-a-test-case) sends the text of a test case to the speech
+model. It exists only where an environment has that model; none has it yet. The independent security and privacy
+review is due before it's switched on ([#273](https://github.com/PerfectThymeTech/allegro/issues/273)).
+
+| Risk | Control |
+| --- | --- |
+| Someone else calls it and causes cost | It needs the management workload and a permit that lasts at most 30 seconds, works once and only for this text. One request runs at a time. |
+| A text or an accent gives the model orders | Both are data in one JSON document, and the model has no tools. If it says other words than the text, the sound is refused. |
+| The text reaches a log | The log has the code, the kind of difference and the duration. No text, accent, voice or sound. |
+| Speech takes capacity from callers | It's refused while all conversation slots are taken. |
+| A huge answer fills the memory | The answer is cut off above 30 MiB of sound. |
+
 ## Conversation records and model last calls
 
 Off by default. Only `int` may switch it on, for tests of the maintainer with made-up data, after an independent

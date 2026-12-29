@@ -11,7 +11,7 @@ analyze_passes: 3
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: pending
+implement: in-progress
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -68,3 +68,4 @@ as a person's answer or approval.
 - 2026-12-29 — deferral granted with the approval: the independent security and privacy review moves to https://github.com/PerfectThymeTech/allegro/issues/273, owner marvinbuss, due before the speech model is switched on; for int with one person and made-up data an independent review agent does it (issue 514, option A)
 - 2026-12-29 — directions with the approval (https://github.com/PerfectThymeTech/allegro/pull/531#issuecomment-8171931872): a code without text says which kind of difference the words had; calls of a run come before a speech case; main with 517 is merged before the job task; the simpler rule for earlier variants applies if Q8 and Q9 need more than about 80 lines
 - 2026-12-29 — scope before T001: compared the issue, the answers Q1 to Q14, the design at 7856254 and the full diff to main. Only feature documents differ. Scope and impacts are unchanged; the difference code refines FR-005 within FR-013
+- 2026-12-29 — T001 done: ci.py check passes (management part 1583 passed, 12 skipped), and the speech, route list and judge tests of the runtime pass (57). The full backend suite runs in CI, as directed with the approval. The difference codes are more_words, fewer_words, number and other_words; the last one was added for as many words with other content
