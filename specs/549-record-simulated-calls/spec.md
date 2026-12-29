@@ -41,15 +41,40 @@ Visual decision: the pages keep their structure and reading order. The choice **
 
 Diagram decision: required
 
+## Clarifications
+
+### Session 2026-12-29
+
+- Q: May calls of simulated callers be recorded when their starter chooses it, although #363 decided that their sound is never kept? → A: Yes, for one call and for runs on Quality. Only the side that answers the call is recorded, once per call. For calls whose starter chose it, this replaces the answer to Q2 of spec 363. (Q1, covers FR-002, FR-003, FR-009, FR-011; [@marvinbuss](https://github.com/PerfectThymeTech/allegro/pull/550#issuecomment-8182184411))
+- Q: Who can play the recordings of a Quality run on a draft, which only its starter can open? → A: The rules stay. Only the starter sees the player; the server would still play it for a tester or editor who knows the ID. The reason stands in FR-007, so that it can be checked again before other people get access. (Q2, covers FR-007; [@marvinbuss](https://github.com/PerfectThymeTech/allegro/pull/550#issuecomment-8182184411))
+- Q: May an independent review agent review security and privacy on the finished code, before the feature is deployed to `int`? → A: Yes. @marvinbuss arranges it and records it in #267. The approval of the plan names the deferral. (Q3, covers Assumptions; [@marvinbuss](https://github.com/PerfectThymeTech/allegro/pull/550#issuecomment-8182184411))
+
 ## User Scenarios & Testing *(mandatory)*
 
 "Starter" is the person who started the call or the run. Only editors can start them, as today. "Tester" and "editor" are the existing roles.
 
-### User Story 1 - Listen to the calls of a Quality run (Priority: P1)
+### User Story 1 - Listen to one call (Priority: P1)
+
+An editor tries one voice caller on the Simulated callers page and listens to the call afterwards.
+
+**Why this priority**: it is the quickest way to hear one caller, and everything that a run needs is built with it.
+
+**Independent Test**: start one call with the choice on, wait for its end and play it.
+
+**Acceptance Scenarios**:
+
+1. **Given** recording is on and a voice caller is selected, **When** an editor looks at the button that starts the call, **Then** **Record the calls** is offered, switched off, with the same sentence.
+2. **Given** the choice is on, **When** the call has ended, **Then** its recording plays above the transcript.
+3. **Given** a caller for text, **When** an editor looks at the same place, **Then** the choice isn't offered.
+4. **Given** a call of this caller is already going on, **When** another editor starts it with the choice on, **Then** they see the call that is going on, and its starter's choice stays.
+
+---
+
+### User Story 2 - Listen to the calls of a Quality run (Priority: P2)
 
 An editor starts a run on Quality, chooses to record its calls, and listens to the ones that failed.
 
-**Why this priority**: a run has the most calls, and a failed call is the reason to listen.
+**Why this priority**: a run has the most calls, and a failed call is the reason to listen. It uses the parts of story 1.
 
 **Independent Test**: start a run with two voice callers and the choice on, open each result and play it.
 
@@ -60,23 +85,6 @@ An editor starts a run on Quality, chooses to record its calls, and listens to t
 3. **Given** the choice is off, **When** the run ends, **Then** no sound was stored and the result of each call says that it wasn't recorded.
 4. **Given** a run without voice callers, **When** the editor starts it, **Then** the choice isn't offered.
 5. **Given** the editor recorded the last run, **When** they start another one, **Then** the choice is off again.
-
----
-
-### User Story 2 - Listen to one call (Priority: P2)
-
-An editor tries one voice caller on the Simulated callers page and listens to the call afterwards.
-
-**Why this priority**: it is the quickest way to check one caller, and uses the same parts as story 1.
-
-**Independent Test**: start one call with the choice on, wait for its end and play it.
-
-**Acceptance Scenarios**:
-
-1. **Given** recording is on and a voice caller is selected, **When** an editor looks at the button that starts the call, **Then** **Record the calls** is offered, switched off, with the same sentence.
-2. **Given** the choice is on, **When** the call has ended, **Then** its recording plays above the transcript.
-3. **Given** a caller for text, **When** an editor looks at the same place, **Then** the choice isn't offered.
-4. **Given** a call of this caller is already going on, **When** another editor starts it with the choice on, **Then** they see the call that is going on, and its starter's choice stays.
 
 ---
 
@@ -130,11 +138,11 @@ The starter deletes the recordings of a call or a run that they no longer need.
 
 - **FR-001 Choice**: Before a call of a voice caller, and before a Quality run with at least one voice caller, the editor can choose **Record the calls**. It is off each time, is never saved for a caller or person, and says that the recordings are deleted after 30 days.
 - **FR-002 When it's offered**: The choice is offered only if the environment records, recording can be reached and the runtime can record simulated calls. Otherwise the pages work as today.
-- **FR-003 What is recorded**: With the choice on, each voice call of the call or run is recorded with both voices, once. Without it, and for text, nothing is recorded. The runtime accepts it only for a call whose signed permit asks for it. [NEEDS CLARIFICATION: Q1, may this replace the rule that simulated calls are never recorded?]
+- **FR-003 What is recorded**: With the choice on, each voice call of the call or run is recorded once, with both voices, on the side that answers the call. The side of the simulated caller is never recorded, and the runtime keeps refusing it. Without the choice, and for text, nothing is recorded. The runtime records only a call whose signed permit asks for it. For calls whose starter chose it, this replaces the answer to [Q2 of spec 363](../363-voice-callers/spec.md#clarifications), which said that the sound is never recorded; for all other calls that answer stays.
 - **FR-004 Playing**: The result of a recorded call has the player of Test Lab, with play, pause and jump. There is no second player.
 - **FR-005 Missing recordings**: The result of a voice call without a playable recording says so in one sentence, as in story 3. Expired, deleted and never stored recordings share one sentence, because the server deliberately doesn't tell them apart.
 - **FR-006 No effect on the call**: A refused, failed or incomplete recording changes neither the call, its transcript, its scores nor the result of the run.
-- **FR-007 Listening**: Testers and editors can play the recordings of calls and runs that they can open. [NEEDS CLARIFICATION: Q2, who can play recordings of a run on a draft?]
+- **FR-007 Listening**: Testers and editors can play the recordings of calls and runs that they can open. The rules for listening stay as they are: the server checks the role, not the run. A run on a draft can be opened only by its starter, so nobody else sees its player or the IDs of its recordings. A tester or editor who knows such an ID could still play it. This is accepted because the ID is long and random, no page or answer shows it to anybody else, and one person uses `int` with made-up data. It has to be checked again before other people get access (#297).
 - **FR-008 Deleting**: Only the starter can delete, after a question, and always all recordings of the call or run together. It is possible once the call or run has ended. The results stay. The server checks this, not only the page.
 - **FR-009 Owner**: The owner of a recording is the person who started the call or run, not the technical name under which the console makes the call.
 - **FR-010 Records**: Logs hold identifiers and outcomes, never sound or words. Playing and deleting are recorded for audit as today.
@@ -163,7 +171,7 @@ The starter deletes the recordings of a call or a run that they no longer need.
 - A dataset case with recorded audio isn't a call of a simulated caller and is never recorded.
 - A run lasts for at least as long as its recordings, so a result never disappears before its recording.
 - Merging changes nothing in `int` until its images are updated and deployed. Recording itself is switched on separately (#267).
-- The changed boundaries need independent reviews of security and privacy by the constitution. [NEEDS CLARIFICATION: Q3, when do they take place?]
+- The changed boundaries need independent reviews of security and privacy by the constitution. They are deferred: an independent agent reviews the finished code before images with this feature go to `int`. @marvinbuss arranges this and records it in #267, and the approval of the plan names the deferral. The reviews by the owners stay due before other people get access (#297).
 
 ## Out of scope
 

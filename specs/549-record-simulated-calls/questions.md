@@ -2,7 +2,7 @@
 feature: 549-record-simulated-calls
 gate: clarify
 round: 1
-status: open
+status: answered
 presentation_id: P549C1
 ---
 
