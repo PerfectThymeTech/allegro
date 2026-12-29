@@ -8,7 +8,7 @@ Pages and components never use a literal colour (a unit test guards this); they 
 `var(name)`, which fails on an unknown name, so a theme switch restyles every page at once.
 A new token goes into `GLOBAL_TOKENS`, or into both themes of `THEME_TOKENS`, and each pair it
 forms goes into `TEXT_PAIRS` or `GRAPHIC_PAIRS`.
-Every `ContrastPair` in `TEXT_PAIRS` meets WCAG 2.1 AA for normal text (4.5:1) and every one in
+Every `ContrastPair` in `TEXT_PAIRS` meets WCAG 2.2 AA for normal text (4.5:1) and every one in
 `GRAPHIC_PAIRS` meets the 3:1 non-text minimum, in both themes, with translucent tokens blended
 over the surface they sit on; `tests/unit/test_theme.py` checks both.
 Default and custom graph nodes differ in fill, border style, icon and label, so the difference

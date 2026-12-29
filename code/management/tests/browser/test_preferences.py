@@ -52,6 +52,7 @@ def console(
     *,
     stored: dict[str, str] | None = None,
     script: str = "",
+    session_seconds: int = 900,
     **options,
 ) -> Iterator[Page]:
     entries = [{"name": name, "value": value} for name, value in (stored or {}).items()]
@@ -62,7 +63,11 @@ def console(
     ) as context:
         if script:
             context.add_init_script(script)
-        query = {"roles": "editor+tester", "target": route}
+        query = {
+            "roles": "editor+tester",
+            "target": route,
+            "session_seconds": str(session_seconds),
+        }
         login = host["management"] + "/_test/login/frame-one"
         assert context.request.get(login, params=query).ok
         page = context.new_page()
@@ -298,14 +303,22 @@ def test_compact_shows_more_rows_of_the_same_size(browser: Browser, host):
         assert (dense["width"], dense_text) == (roomy["width"], text)
 
 
-# Controls that overlap or are smaller than 24 px, and boxes that cut off their content.
-PROBLEMS = """() => {
+# The controls that a page shows, without links inside a text.
+CONTROLS = """
     const shown = item => item.checkVisibility({visibilityProperty: true, opacityProperty: true})
-        && !item.closest(".allegro-sr-only, [aria-hidden=true], .react-flow");
+        && !item.closest(".allegro-sr-only, [aria-hidden=true]");
     const name = item => `${item.tagName} ${item.getAttribute("aria-label") || item.innerText}`;
-    const all = [...document.querySelectorAll(".caller-topbar *, main *")].filter(shown);
-    const controls = all.filter(item => item.matches("button, a[href], input, select, textarea")
-        && getComputedStyle(item).display !== "inline" && item.offsetWidth > 1);
+    const isControl = item => item.matches("button, a[href], input, select, textarea")
+        && getComputedStyle(item).display !== "inline" && item.offsetWidth > 1;
+"""
+# Controls that overlap or are smaller than 24 px, and boxes that cut off their content.
+PROBLEMS = (
+    """() => {"""
+    + CONTROLS
+    + """
+    const all = [...document.querySelectorAll(".caller-topbar *, main *")]
+        .filter(item => shown(item) && !item.closest(".react-flow"));
+    const controls = all.filter(isControl);
     const found = [];
     controls.forEach((item, index) => {
         const a = item.getBoundingClientRect();
@@ -326,6 +339,7 @@ PROBLEMS = """() => {
     if (document.documentElement.scrollWidth > innerWidth) found.push("wider than the window");
     return found;
 }"""
+)
 
 
 # What a page shows once it is loaded, by its route in the sidebar.
