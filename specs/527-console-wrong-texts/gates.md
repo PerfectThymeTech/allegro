@@ -1,7 +1,7 @@
 ---
 feature: 527-console-wrong-texts
 issue: 527
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 1
 plan: done
@@ -9,8 +9,8 @@ tasks: done
 analyze: passed
 analyze_passes: 2
 accepted_risks: 0
-approval: pending
-approved_by:
+approval: approved
+approved_by: marvinbuss
 implement: pending
 converge: pending
 converge_passes: 0
@@ -57,3 +57,5 @@ as a person's answer or approval.
 - 2026-12-29 — agent decision Q6 (F1, F2, F3; at most MEDIUM): T001 starts with New caller, T002 also runs ci.py check, FR-006 is wrapped — the reproducer must fail for the reason it names and each push needs its check
 - 2026-12-29 — analyze pass 2 at 8d37645: no findings, every requirement has a task
 - 2026-12-29 — analyze passed after 2 pass(es); waiting for approval (Q7)
+- 2026-12-29 — approved for implementation by marvinbuss (Q7: A, design 8d37645, with Q4 to Q6 and the visual decision): https://github.com/PerfectThymeTech/allegro/pull/529#issuecomment-8170023938 — decided by Copilot under the maintainer's standing instruction and posted from the account of marvinbuss, see principle XI; it doesn't cover merging
+- 2026-12-29 — scope compared before T001: issue 527, design 8d37645 and the diff, which holds only the feature artifacts; the approval keeps the scope and adds working directions only; unchanged

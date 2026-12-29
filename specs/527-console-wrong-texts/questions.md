@@ -2,7 +2,7 @@
 feature: 527-console-wrong-texts
 gate: analyze
 round: 3
-status: open
+status: answered
 ---
 
 # Implementation approval
