@@ -1,7 +1,7 @@
 ---
 feature: 549-record-simulated-calls
 issue: 549
-awaiting: agent
+awaiting: human
 clarify: in-progress
 clarify_rounds: 0
 plan: pending
@@ -43,3 +43,4 @@ as a person's answer or approval.
 ## History
 
 - 2026-12-29 — agent decision (visual): the choice stands before the start button, the player between outcome and transcript, and one delete button per run — the pages keep their reading order and the player of Test Lab is reused
+- 2026-12-29 — clarify round 1: 3 question(s) posted
