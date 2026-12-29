@@ -23,7 +23,10 @@ from management_app.state.judge_try import RESULTS as OUTCOMES
 
 SECONDS = 10
 SHOWN_FAILURES = 3
-CAUSES = CASE_CAUSES | {"no_expected_agent": "Nobody says which agent a caller should end with."}
+CAUSES = CASE_CAUSES | {
+    "no_expected_agent": "Nobody says which agent a caller should end with.",
+    "no_trace": "The tool calls and handovers of a call aren't stored.",
+}
 VERDICTS = {
     "passed": ("Passed", "Every judge that can block a release reached its threshold."),
     "failed": ("Failed", "A judge that can block a release is below its threshold."),

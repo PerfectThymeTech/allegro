@@ -6,7 +6,7 @@ Items name the case or the simulated caller they belong to, but hold none of its
 
 import re
 from collections import Counter
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from datetime import timedelta
 from typing import Annotated, Any, Final, Literal, Self
 
@@ -366,6 +366,11 @@ class Message(Stored):
         if self.at != self.started_at or self.stopped_at <= self.started_at:
             raise ValueError("invalid_times")
         return self
+
+
+def as_spoken(messages: Iterable[Message]) -> list[Message]:
+    """The parts of a call by turn and by when they began. They are stored when they end."""
+    return sorted(messages, key=lambda said: (said.turn, said.at, said.position))
 
 
 class CallerTurn(ConfigurationModel):

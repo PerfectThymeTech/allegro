@@ -18,7 +18,7 @@ from management_app.adapters.evaluation_run_store import EvaluationRunStore
 from management_app.adapters.judge_client import JudgeClient
 from management_app.models.configuration import RevisionDamaged
 from management_app.models.evaluation import EvaluationRefused, parse
-from management_app.models.evaluation_runs import LISTED_RUNS
+from management_app.models.evaluation_runs import LISTED_RUNS, Message
 from management_app.models.judging import Result
 from management_app.services.evaluation import EvaluationService
 from management_app.services.judging import Judging, JudgingTask
@@ -716,6 +716,45 @@ def test_a_judge_never_gets_a_last_message_without_an_answer(last, ending):
         assert (await bench.store.messages(1, 0))[-1].text == "Last"
         ((body, _),) = bench.asked
         assert body["turns"] == 1 and "Last" not in json.dumps(body)
+
+    play(scenario)
+
+
+@pytest.mark.parametrize(
+    ("said", "turns"),
+    [
+        # The parts are stored when they end, so an answer can come before an interruption.
+        (
+            [(0, "agent", 0), (1, "agent", 5), (1, "caller", 2), (1, "agent", 4), (1, "caller", 3)],
+            [("2 3", ["4", "5"])],
+        ),
+        # Nobody answered the first turn, and nobody understood the caller in the second.
+        ([(0, "agent", 0), (1, "caller", 2), (2, "agent", 5)], [("2", []), ("", ["5"])]),
+        # Only the last words may lack an answer.
+        (
+            [(0, "agent", 0), (1, "caller", 2), (1, "agent", 3), (2, "caller", 4)],
+            [("2", ["3"])],
+        ),
+        ([(0, "agent", 0), (1, "caller", 2), (2, "caller", 4)], [("2", [])]),
+        ([(1, "caller", 2)], []),
+    ],
+)
+def test_a_judge_gets_the_parts_of_a_call_by_turn_and_by_when_they_began(said, turns):
+    async def scenario():
+        bench = Bench()
+        await bench.add_caller(channel="voice")
+        await bench.service.start(EDITOR, calls=True)
+        for position, (turn, speaker, second) in enumerate(said):
+            began = NOW + timedelta(seconds=second)
+            times = {"at": began, "started_at": began, "stopped_at": began + timedelta(seconds=1)}
+            words = {"turn": turn, "speaker": speaker, "text": str(second)}
+            await bench.store.add_message(Message(run=1, position=position, **words, **times))
+        run, _ = await bench.store.run(1)
+        talk = await bench.judging.conversation(run, run.items[0])
+        greeting = [{"assistant": ["0"] if said[0][0] == 0 else []}]
+        assert talk.request(parse("judge", JUDGE))["transcript"] == greeting + [
+            {"caller": words, "assistant": answers} for words, answers in turns
+        ]
 
     play(scenario)
 
