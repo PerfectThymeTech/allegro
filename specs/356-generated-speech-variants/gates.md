@@ -1,7 +1,7 @@
 ---
 feature: 356-generated-speech-variants
 issue: 356
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 1
 plan: done
@@ -63,3 +63,4 @@ as a person's answer or approval.
 - 2026-12-29 — clarify rescan after the changes for Q9 and Q13: no remaining questions
 - 2026-12-29 — analyze pass 3: no findings; 20 of 20 requirements covered, 4 tasks, no size limit exceeded
 - 2026-12-29 — analyze passed after 3 pass(es); waiting for approval
+- 2026-12-29 — approval requested for design revision 7856254 (Q14), with the deferral of the independent security and privacy review to issue 273
