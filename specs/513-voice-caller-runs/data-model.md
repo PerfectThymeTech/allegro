@@ -9,8 +9,8 @@ endings and rules. Only these optional values are new.
 | Message of a run | `Message.startedAt`, `Message.stoppedAt` | as for a call of a try (#363): both or neither, in UTC. Missing for text |
 | Result of a judge | `Finding.cause` | new value `no_trace`: the judge reads the trace, which a call doesn't have. Only with the outcome `not_applicable` |
 
-The call that is going on is also kept in memory, so that a cancel in the same instance reaches it. That is
-never stored and holds no words.
+The call that is going on is also kept in memory, so that a cancel in the same instance reaches it, together
+with the lock that a cancel holds until it is stored or has failed. Neither is stored or holds words.
 
 The callers of the run (`Run.callers`) hold voice callers like text callers, with their version and
 judges at the start.

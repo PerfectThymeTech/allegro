@@ -52,6 +52,7 @@ Diagram decision: required
 - Q: How should **Cancel run** end a call within two seconds when the storage answers slowly? → A: The cancel reaches the call directly inside the app. The stored run stays the way for another instance. (Q7, covers FR-008 and SC-003; [@marvinbuss](https://github.com/PerfectThymeTech/allegro/pull/517#issuecomment-8168529728))
 - Q: Which voice callers does the notice before the start name? → A: Each one whose call gets no verdict because of the trace: no judge that can block a release can score the call, and at least one of its judges needs the trace. So it also names a caller whose other judges only advise. (Q11, covers FR-002; agent decision Q11)
 - Q: What happens if the cancel has ended the call but can't be stored? → A: The page says that cancelling failed, as today. The call counts as an error and isn't repeated, and the run goes on until it is cancelled again. (Q12, covers FR-008 and FR-009; agent decision Q12)
+- Q: What should **Cancel run** do when the next call is just starting, or when the cancel can't be stored in time? → A: No call begins after a cancel, and the page never claims more than what is stored. From that moment the app starts no further call of this run and ends one that is still connecting. If the cancel can't be stored within 10 seconds, the page says that it failed, as today, and the run goes on. (Q13, covers FR-008 and FR-009; [@marvinbuss](https://github.com/PerfectThymeTech/allegro/pull/517#issuecomment-8168918243))
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -114,7 +115,8 @@ A call never holds up a run or its places longer than needed.
 - The runtime is full or away before anyone has spoken: the call waits and is tried again, as a text conversation does. The run stops as today if nothing can start for an hour.
 - An instance of the app stops: its call ends as an error, and the run goes on. Calls that hadn't started still run.
 - **Cancel run** comes from another instance of the app, which exists only during a deployment: the call still ends within two seconds, unless the storage answers slowly at that moment. Then it ends with the first answer.
-- **Cancel run** has ended the call, but the storage fails: the page says that cancelling failed. The call counts as an error, and the run goes on until it is cancelled again.
+- **Cancel run** arrives between two calls, or while the next one is connecting: that call doesn't begin.
+- **Cancel run** has ended the call, but the storage fails or takes longer than 10 seconds: the page says that cancelling failed. The call counts as an error, and the run goes on until it is cancelled again.
 - Two instances of the app run side by side during a deployment: for a moment, the evaluation can hold four of the five conversations.
 - Another version goes live during a run on the live version: the run stops as today, and its call ends.
 - A voice caller is changed or switched off after the start: the run uses the version from the start.
@@ -142,8 +144,8 @@ A call never holds up a run or its places longer than needed.
 
 **Endings**
 
-- **FR-008 Cancel**: **Cancel run** ends a call within two seconds, also in the middle of a sentence and while the storage answers slowly. From another instance of the app it does the same through the stored run, and can take longer only while the storage answers slowly. If the cancel can't be stored, the page says that it failed, and the run goes on. Text conversations still end after their current turn. The question about cancelling says both.
-- **FR-009 Errors**: A call that fails, loses its connection or is interrupted by a stopping instance counts as an error, like any other conversation of a run. The run goes on.
+- **FR-008 Cancel**: **Cancel run** ends a call within two seconds, also while it connects, in the middle of a sentence and while the storage answers slowly. From that moment, no further call of the run begins. From another instance of the app it does the same through the stored run, and can take longer only while the storage answers slowly. If the cancel can't be stored within 10 seconds, the page says that it failed, and the run goes on. The page never says that a run is cancelled before that is stored. Text conversations still end after their current turn. The question about cancelling says both.
+- **FR-009 Errors**: A call that fails, loses its connection or is interrupted by a stopping instance counts as an error, like any other conversation of a run. The run goes on. So does a call that a cancel has ended, if the cancel couldn't be stored: it counts as an error, gives its places back and isn't repeated.
 
 **Results**
 

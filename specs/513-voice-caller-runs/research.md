@@ -1,6 +1,6 @@
 # Research: Console v2 · Quality: calls of voice callers in a run
 
-Checked in the code on 2026-12-28, and again on 2026-12-29 for the answers of @marvinbuss.
+Checked in the code on 2026-12-28, and again on 2026-12-29 for the answers on the pull request.
 
 | Decision | Reason | Not chosen |
 | --- | --- | --- |
@@ -11,6 +11,7 @@ Checked in the code on 2026-12-28, and again on 2026-12-29 for the answers of @m
 | A call waits until every text conversation has begun, not only been taken | A conversation is put back when the runtime is full. It would then start after the call | Looking only at waiting items |
 | A cancel ends the call directly inside the app, before the storage is read. The stored run, read every half second, stays the way for another instance (Q7) | The app runs with one worker process and at most one instance outside a deployment, so the direct way is the normal one and doesn't wait for the storage | Only the stored run: a slow read hides a cancel. Only the direct way: it misses another instance and another live version |
 | The direct way comes before the first read of the run | `QualityRuns.cancel` reads the run first, and `EvaluationRuns.cancel` then waits for other changes and writes. A signal after that would be as late as the storage | A signal once the cancel is stored |
+| One lock that a cancel holds until it is stored, has failed or was given up. The task of the run takes it before a call opens and before it stores the end of a cancelled call (Q13) | It releases itself in every case, also when the page breaks the request off, so no call can wait for ever | A list of runs that are being cancelled plus an event: two things to keep in step. Storing the cancel later: the page would need a new text |
 | Both permits of a call on a draft name the copy | The runtime gives the caller the first voice that the named version doesn't use | Naming it only for Allegro's side: the caller could get the draft's own voice |
 | `channel` on the item, only for calls | The same field as for a try. Runs stored before keep their exact form | Reading the caller's version for each row |
 | "Not applicable" for judges that read the trace (Q3) | See the first finding | An error for each call, or storing the trace of calls in the runtime |

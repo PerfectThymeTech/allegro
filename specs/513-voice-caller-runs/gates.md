@@ -1,7 +1,7 @@
 ---
 feature: 513-voice-caller-runs
 issue: 513
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 1
 plan: done
@@ -69,3 +69,10 @@ as a person's answer or approval.
 - 2026-12-29 — tasks updated for the answers Q3, Q4, Q5 and Q7; still 3 tasks
 - 2026-12-29 — analyze pass 3 at commit:2f547d70425649781fdfd6ccbc43b50531c5bb84: F1, F2 and F6 of pass 2 are resolved with the answers of P513-2. The implementing agent read all artifacts, and an independent review agent read the changed parts against the code, also for security and privacy, where it found no problem. 2 findings: F9 HIGH a cancel that is broken off after 10 seconds could leave the call waiting with its two places; F10 HIGH a cancel between two calls doesn't stop the next one. Both are gaps in the fix of F4, so a person decides
 - 2026-12-29 — analyze pass 3: 2 finding(s) posted as one question (P513-3: Q13)
+- 2026-12-29 — scope compared with issue #513, the approved answers and the full diff on resume: the issue is unchanged and only feature documents exist. The answer to Q13 completes the cancel, with no new part
+- 2026-12-29 — analyze round 2 (P513-3): 1 answered, 0 deferred: Q13 A (marvinbuss, https://github.com/PerfectThymeTech/allegro/pull/517#issuecomment-8168918243)
+- 2026-12-29 — spec, plan and tasks change with the answer of P513-3: clarify and all later gates reopened. T001 bundles its tests of cancelling in tables, as the same comment asks
+- 2026-12-29 — the plan now names who decided Q3 and Q4: decided by Copilot, in the maintainer's local Allegro Project, under the standing instruction (https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685), posted from the account of marvinbuss. The same holds for the answers Q5, Q7 and Q13. Only #514, option A, is a personal decision of marvinbuss
+- 2026-12-29 — clarify passed after 1 round(s); fresh scan found no remaining questions
+- 2026-12-29 — plan updated for Q13: one lock for the cancel
+- 2026-12-29 — tasks updated for Q13; still 3 tasks

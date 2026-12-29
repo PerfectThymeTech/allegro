@@ -114,16 +114,28 @@ The queue still has one worker for each of the three places. These rules are new
 | Any other error in the call | failed as interrupted, logged with its type only. The run goes on |
 | The app stops | failed as interrupted at the next start |
 | **Cancel run**, or another version goes live | cancelled |
-| **Cancel run** has ended the call, but couldn't be stored | failed as interrupted. The run goes on |
+| **Cancel run** has ended the call, but couldn't be stored within 10 seconds | failed as interrupted. The run goes on |
+| **Cancel run** arrives between two calls | the next one doesn't begin. It is cancelled, or made if the cancel couldn't be stored |
 
-**Cancel run in the same instance** reaches the call directly. The shared `EvaluationRuns` keeps the call
-that is going on in memory, with its run. `QualityRuns.cancel` checks the role, then ends this call
-if it belongs to the run and the person may read that run, and only then reads and changes the stored run. So
+**Cancel run in the same instance** reaches the call directly, with one small lock. The shared
+`EvaluationRuns` keeps the call that is going on in memory, with its run. A cancel checks the role, ends this
+call if it belongs to the run and the person may read that run, and holds the lock until the cancel is stored,
+has failed or was given up by the page after 10 seconds. Only then does it read and change the stored run. So
 neither a slow read nor the wait for another change delays the end. Closing takes at most 0.8 seconds.
-Then the call waits until the cancel is stored or has failed, before it stores its own end and before the
-next call can begin. If the run is cancelled, so is the call. If the cancel couldn't be stored, the
-call counts as an error, the page says that cancelling failed, and the run goes on. One worker process and one instance serve the app, so
-outside a deployment every cancel takes this way.
+
+The task that makes the calls takes the same lock at two moments, and never while it changes the run:
+
+- **Before a call opens its connections.** With the lock it puts the call in memory, where a cancel finds it.
+  Only then does the call read the stored run, and it doesn't begin if that is cancelled. So a cancel either
+  comes first and is read, or ends the call. No call begins after a cancel (Q13).
+- **Before it stores the end of a call that a cancel has ended.** If the run is cancelled then, so is the call.
+  If not, the call counts as an error, the page has said that cancelling failed, and the run goes on.
+  The places are given back before this end is stored, so a longer outage of the storage doesn't hold them.
+
+A call that ends by itself in the same moment keeps its own ending if that was stored first. The lock costs
+this: the two places stay taken until the cancel is stored or has failed, at most 10 seconds, and a second
+cancel in that time waits for the first one. One worker process and one instance serve the app, so outside a
+deployment every cancel takes this way.
 
 **The stored run** stays the way for everything else: a cancel from another instance, another live version and
 an item that isn't running any more. A call of a run has its own check in `caller_calls.py`, from the
@@ -149,7 +161,7 @@ read it, because they only read finished conversations.
 - **A judge that reads the trace** can't score a call: the runtime stores the handovers and tool calls
   of written conversations only. That concerns every "Tool use" judge and model judges like
   "Grounded answer". It is "Not applicable" with the reason "The tool calls and handovers of a
-  call aren't stored." and doesn't count for this call, as @marvinbuss decided (Q3). So wrong tool use in a
+  call aren't stored." and doesn't count for this call (Q3, decided by Copilot under the [standing instruction](https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685)). So wrong tool use in a
   call isn't found by a judge. Without this rule each call would end as an error, and the gate would fail
   whatever the draft does.
 - Pass rate, thresholds, errors and "Not compared" stay as they are.
@@ -183,8 +195,9 @@ Diagram index: The flow stays under "Evaluation Module" in `docs/architecture.md
 | A spoken call reaches a draft's tools | The call names the copy like a text conversation, and a test proves that both get the same actions |
 | Cost: up to 20 calls with two voice sessions each | Only an editor starts a run, the question names the minutes, and nothing repeats |
 
-Principle X lets the owners' reviews wait only if a person says so with the approval. @marvinbuss decided how
-they are done here (Q4):
+Principle X lets the owners' reviews wait only if a person says so with the approval. How they are done here
+(Q4) was decided by Copilot, in the maintainer's local project, under the [standing instruction](https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685).
+It was posted from the account of @marvinbuss, as principle XI allows, and isn't a personal decision of his:
 
 - **Now**: an independent review agent has read the design against the code. Security and privacy are part
   of what it reads.
@@ -193,9 +206,9 @@ they are done here (Q4):
 - **Before other people get access, before real callers and before another environment**: the owners review
   security and privacy, also for calls with a draft. #273 tracks that, and @marvinbuss owns it.
 
-This applies while one person uses `int` with made-up data (#514, option A). The change of the
-constitution that writes it down is pull request #524. It hasn't merged yet, so this plan relies on his
-decision and not on that text. Until the review of the code, nothing is live: merging deploys nothing, and
+This applies while one person uses `int` with made-up data. That is the personal decision of @marvinbuss
+(#514, option A). The change of the constitution that writes it down is pull request #524. It hasn't merged
+yet, so this plan relies on #514 and not on that text. Until the review of the code, nothing is live: merging deploys nothing, and
 *Recovery* says how to go back. Reviews of the pull request aren't deferred.
 
 ## Project Structure

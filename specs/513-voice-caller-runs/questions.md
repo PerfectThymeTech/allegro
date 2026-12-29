@@ -2,18 +2,14 @@
 feature: 513-voice-caller-runs
 gate: analyze
 round: 2
-status: open
+status: answered
 presentation_id: P513-3
 ---
 
-# Open questions: analyze round 2
+# Questions: analyze round 2
 
-Your answers are in the design. The check of the design then found one more gap in **Cancel run**, which needs
-your decision before I can ask for the approval to implement. Answer it in one pull request comment, for example
-`@copilot P513-3 Q13: A`. `yes` accepts the recommendation.
-
-It is about the [design at 2f547d7](https://github.com/PerfectThymeTech/allegro/tree/2f547d70425649781fdfd6ccbc43b50531c5bb84/specs/513-voice-caller-runs).
-The approval is a separate question afterwards.
+Q13 is answered with option A ([comment](https://github.com/PerfectThymeTech/allegro/pull/517#issuecomment-8168918243)): no call begins after a cancel, and the page never claims more
+than what is stored. It is in FR-008, FR-009, the plan and T001. Nothing is open.
 
 ### Analysis scan
 
@@ -32,6 +28,8 @@ The approval is a separate question afterwards.
 **Question:** What should "Cancel run" do when the next call is just starting, or when the cancel can't be stored in time? (F9 and F10, HIGH)
 
 Why it matters: The design ends a call that is already open. It doesn't cover a cancel that arrives between two calls, so the next customer call could still begin. It also doesn't say what a call does when the page gives up on the cancel after 10 seconds. If this were missed, the call could wait forever and keep its two places.
+
+**Answer:** A
 
 **Recommended:** Option A: no call begins after a cancel, and the page never claims more than what is stored.
 

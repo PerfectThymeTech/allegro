@@ -22,7 +22,8 @@ uv run --project code/tools --locked python code/tools/scripts/ci.py check
 | With three text conversations ending at different times, the call gets its two places, and all three are free afterwards | FR-006, SC-004, SC-005 |
 | A try holds places: the call waits, then starts | FR-006, FR-007 |
 | **Cancel run** ends a speaking call within two seconds, also while it connects, with a slow storage, and from another instance with a storage that answers | FR-008, SC-003 |
-| A cancel that can't be stored ends the call as an error, and the run goes on | FR-008, FR-009 |
+| A cancel that fails or is given up after 10 seconds ends the call as an error, and the run goes on | FR-008, FR-009 |
+| A cancel between two calls: the next one doesn't begin | FR-008 |
 | A person who may not read the run can't end its call | FR-008 |
 | A lost connection, an unexpected error and a restart fail only this call. The next one is made | FR-009 |
 | 20 calls start, 21 don't, and the page says how many to switch off. No copy of the draft is made then | FR-004 |
