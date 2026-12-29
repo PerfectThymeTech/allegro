@@ -4,8 +4,8 @@ issue: 527
 awaiting: agent
 clarify: passed
 clarify_rounds: 1
-plan: pending
-tasks: pending
+plan: done
+tasks: done
 analyze: pending
 analyze_passes: 0
 accepted_risks: 0
@@ -49,3 +49,7 @@ as a person's answer or approval.
 - 2026-12-29 — agent decision Q4: without any verdict the list of callers says "no verdict", the last result of a dataset "No verdict", and the pass rate on Quality is "–" — follows from the answer to Q1 and SC-003
 - 2026-12-29 — faults 1 and 2 measured in a browser with throwaway code, since removed: on_mount runs once per page visit although the key changes, so the panel never opens for another caller (5 of 5) and the number of callers is never read again (3 of 3)
 - 2026-12-29 — clarify passed after 1 round(s); fresh scan found no remaining questions
+- 2026-12-29 — agent decision Q5: a broken conversation without a judge that can block a release isn't counted as not passed; it shows as an error — follows from Q1 and FR-005
+- 2026-12-29 — fresh clarify scan after Q5: nothing left to ask
+- 2026-12-29 — plan created or updated
+- 2026-12-29 — tasks created or updated

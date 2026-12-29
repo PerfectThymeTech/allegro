@@ -66,6 +66,9 @@ Diagram decision: not required
 - Q: What do the other pages show when no conversation has a verdict? → A: The list of
   simulated callers says "no verdict", the last result of a dataset "No verdict", and
   the pass rate on Quality is "–". This follows from Q1. (agent decision Q4)
+- Q: Does a conversation that broke count as not passed when no judge that can block a
+  release applies to it? → A: No, it can't get a verdict either. It shows as "1 error"
+  beside the result, as today. This follows from Q1 and FR-005. (agent decision Q5)
 
 Q1 replaces agent decision Q6 of
 [`specs/167-simulated-caller-runs`](../167-simulated-caller-runs/spec.md), which counted
@@ -150,6 +153,8 @@ draft on Conversations.
   on "Loading…". FR-001 covers it.
 - A conversation has an error for a judge that can block a release, and an advisory
   judge failed it: it still counts as an error and is also listed as advisory.
+- A conversation broke in a run in which no judge can block a release: "1 error" shows, and
+  still no pass rate.
 - An advisory judge was unsure: this counts as not passed, as for other judges.
 - A failure of an advisory judge on a draft: it says "advisory" and isn't compared with
   the live version.
@@ -181,8 +186,8 @@ draft on Conversations.
   without a result to count, and keeps "N without a verdict". The list of simulated
   callers says "no verdict", and the last result of a dataset "No verdict".
 - **FR-006 Mixed runs**: When only some conversations have a verdict, the pass rate and
-  "N of M passed" MUST leave out those without one. An error still counts as not passed. This
-  holds wherever the result shows: Quality, Simulated callers, the last result of a
+  "N of M passed" MUST leave out those without one. An error still counts as not passed
+  when a judge that can block a release applies to the conversation. This holds wherever the result shows: Quality, Simulated callers, the last result of a
   dataset and **Ready to publish?**. One count MUST serve all of them.
 - **FR-007 Advisory failures**: On Quality a conversation that only advisory judges failed
   MUST be listed after the others, with judge and reason, marked "advisory", and MUST
