@@ -1677,6 +1677,100 @@ def test_a_voice_request_reaches_routing_unless_it_has_no_words(
         ] == [outcome]
 
 
+@pytest.mark.parametrize("spoken", ["before the request", "during the wait"])
+def test_a_cut_off_voice_request_is_partial_after_the_voice_model_spoke(
+    owned_voice_socket, monkeypatch, spoken
+):
+    # Feature 556, SC-001: the rest of "I want to change my address" never arrives.
+    import asyncio
+    import json
+    import struct
+
+    from caller_runtime.services.conversation import ConversationExecutor
+
+    client, service, requests, clock, assertion, telemetry = owned_voice_socket
+    with client.websocket_connect(
+        SOCKET_URL,
+        subprotocols=["caller.voice.v1"],
+        headers={"Authorization": "Bearer synthetic-management-workload"},
+    ) as socket:
+        ready = authenticate(socket, assertion)
+        assert socket.receive_json()["type"] in {"audio.credit", "agent.changed"}
+        socket.send_bytes(struct.pack(">BII", 1, ready["generation"], 1) + b"\0" * 960)
+        socket.send_json(
+            {
+                "type": "ping",
+                "sequence": 1,
+                "sessionId": ready["sessionId"],
+                "nonce": "audio-forwarded",
+            }
+        )
+        while socket.receive_json()["type"] != "pong":
+            pass
+        assert client.portal is not None
+
+        async def speak_and_delegate():
+            completed = asyncio.Event()
+            send = service.provider_socket.send
+            await_transcript = ConversationExecutor._await_transcript
+
+            async def provide(event):
+                await service.provider_socket.events.put(json.dumps(event))
+
+            async def voice_model_speaks():
+                await provide(
+                    {
+                        "type": "session.output_transcript.delta",
+                        "delta": "Sure, I'm on it.",
+                        "start_ms": 12,
+                        "end_ms": 18,
+                    }
+                )
+
+            async def observed_send(raw):
+                await send(raw)
+                if json.loads(raw)["type"] == "session.commentary.append":
+                    completed.set()
+
+            async def observed_wait(self, item):
+                if spoken == "during the wait":
+                    await voice_model_speaks()
+                await await_transcript(self, item)
+
+            monkeypatch.setattr(service.provider_socket, "send", observed_send)
+            monkeypatch.setattr(ConversationExecutor, "_await_transcript", observed_wait)
+            await provide(
+                {
+                    "type": "session.input_transcript.delta",
+                    "delta": "I want to change my",
+                    "start_ms": 0,
+                    "end_ms": 10,
+                }
+            )
+            if spoken == "before the request":
+                await voice_model_speaks()
+            await provide(
+                {
+                    "type": "session.delegation.created",
+                    "delegation": {
+                        "id": "delegation-cut-off",
+                        "type": "delegation",
+                        "target": "client",
+                    },
+                    "offset_ms": 20,
+                }
+            )
+            await asyncio.wait_for(completed.wait(), 10)
+
+        client.portal.call(speak_and_delegate)
+        assert len(requests) == 1
+        assert requests[0]["instructions"].endswith("Synthetic routing prompt")
+        assert [item["content"] for item in requests[0]["input"][-2:]] == [
+            "[Caller, spoken] I want to change my [rest not transcribed]",
+            "[Voice assistant, spoken] Sure, I'm on it.",
+        ]
+
+
 def test_owned_socket_keeps_controls_working_while_an_agent_change_is_under_way(
     owned_voice_socket, monkeypatch
 ):
