@@ -10,7 +10,7 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from typing import Final, Literal
 
-from management_app.adapters.caller_voice_client import audible, samples_of
+from management_app.adapters.caller_voice_client import AUDIBLE_PEAK, audible, samples_of
 from management_app.services.voice_conversation import Listeners
 
 # The model hears 16,000 samples a second. A call has 24,000.
@@ -59,6 +59,9 @@ class AgentSound(Listeners):
             self.unheard = None
         samples = self._before + [float(sample) for sample in samples_of(answer)]
         self._before = samples[1 - TAPS :]
+        if max(map(abs, samples)) < AUDIBLE_PEAK:
+            self.pcm += bytes(STEP)
+            return
         found = []
         for start in range(0, len(samples) - TAPS, 3):
             for weights, first in ((AT, start), (BETWEEN, start + 1)):

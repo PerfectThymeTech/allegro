@@ -50,6 +50,18 @@ def test_a_tone_keeps_its_length_pitch_and_strength_and_the_caller_is_left_out()
     assert silent.unheard == "agent_silent" and max(silent.pcm[1::2]) == 0
 
 
+def test_silence_skips_the_filter_and_what_is_said_around_it_stays_the_same(monkeypatch):
+    said = tone(1000)[:5]
+    alone, sound = kept(said).pcm, kept([QUIET, *said, QUIET, QUIET])
+    step = agent_sound.STEP
+    assert sound.pcm[:step] == bytes(step) and sound.pcm[-step:] == bytes(step)
+    # The filter still sees the end of the tone in the step after it, and the silence before it.
+    assert any(sound.pcm[-2 * step : -step])
+    assert sound.pcm[step + 48 : 6 * step] == alone[48:]
+    monkeypatch.setattr(agent_sound, "AT", None)
+    assert kept([QUIET] * 2).pcm == bytes(2 * step)
+
+
 def test_a_call_over_the_limit_keeps_nothing(monkeypatch):
     monkeypatch.setattr(agent_sound, "LIMIT", 50 * agent_sound.STEP)
     sound = kept([LOUD] * 50)

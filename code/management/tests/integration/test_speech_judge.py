@@ -10,15 +10,17 @@ from unittest.mock import AsyncMock
 
 import httpx
 import pytest
+from websockets.exceptions import ConnectionClosedError
 
 from management_app.adapters.judge_client import JudgeClient
 from management_app.models.evaluation import parse
 from management_app.models.evaluation_runs import JudgeRef
-from management_app.services import agent_sound
+from management_app.services import agent_sound, evaluation_runs
+from management_app.services.agent_sound import AgentSound, Sounds
 from management_app.services.judging import Judging, JudgingTask
 from tests.evaluation_double import JUDGE_ID, PRIVATE, SPEECH_JUDGE
 from tests.integration.test_evaluation_runs import EDITOR, play
-from tests.integration.test_judging import BUSY, REVISION, UNUSABLE
+from tests.integration.test_judging import BUSY, REVISION, UNUSABLE, refusal
 from tests.integration.test_voice_calls import Calls, long
 from tests.voice_double import written
 
@@ -95,7 +97,8 @@ def test_the_model_hears_only_the_agent_and_its_score_is_stored(caplog):
         loud = sum(sample > 2000 for sample in samples) / 16_000
         assert loud == pytest.approx(2, abs=0.1) and len(samples) > 4 * 16_000
         noted = caplog.text + json.dumps(list(calls.audit.documents.values()))
-        for private in (REASON, SPEECH_JUDGE["rubric"], PRIVATE, *written(pcm[-64_000:])):
+        spoken = pcm[2 * next(at for at, sample in enumerate(samples) if sample > 2000) :]
+        for private in (REASON, SPEECH_JUDGE["rubric"], PRIVATE, *written(spoken)):
             assert private not in noted
 
     play(scenario)
@@ -110,6 +113,8 @@ def test_the_model_hears_only_the_agent_and_its_score_is_stored(caplog):
         (None, [UNUSABLE, SCORE | {"score": 9}], ("error", "no_usable_answer"), 2),
         (None, [UNUSABLE, BUSY, BUSY, SCORE], ("score", None), 4),
         (None, [httpx.Response(403, json={})], ("error", "refused"), 1),
+        # The model refuses for good.
+        (None, [refusal(502, "refused")], ("error", "refused"), 1),
         # Asked again until the sound is gone after ten minutes.
         (None, [BUSY], ("error", "sound_gone"), None),
     ],
@@ -164,15 +169,37 @@ def test_without_a_speech_model_the_judge_is_not_part_of_the_run(status, part):
     play(scenario)
 
 
-def test_a_cancelled_call_keeps_no_sound():
+@pytest.mark.parametrize(
+    ("call", "recorded"),
+    [("no such judge", 0), ("try", 0), ("broken", 1), ("cancelled", 1)],
+)
+def test_a_call_that_no_judge_hears_keeps_no_sound(call, recorded, monkeypatch):
+    made, kept = [], []
+
+    def recording():
+        made.append(AgentSound())
+        return made[-1]
+
+    monkeypatch.setattr(evaluation_runs, "AgentSound", recording)
+    monkeypatch.setattr(Sounds, "keep", lambda *sound: kept.append(sound))
+
     async def scenario():
         calls = Listened(answers=[long])
-        await calls.add_judge(1, SPEECH_JUDGE)
-        await calls.begun(voices=1)
-        async with calls.working():
+        if call != "no such judge":
+            await calls.add_judge(1, SPEECH_JUDGE)
+        if call == "try":
+            await calls.add_voice()
+        else:
+            await calls.begun(voices=1)
+        async with Calls.working(calls):
+            if call == "try":
+                await calls.start()
             await calls.speaking()
-            await calls.service.cancel(EDITOR, 1)
-            assert await calls.ended() == ("cancelled", None)
-        assert calls.service.sounds._waiting == {} and calls.heard == []
+            if call == "broken":
+                calls.voices.allegro.waiting.put_nowait(ConnectionClosedError(None, None))
+            elif call == "cancelled":
+                await calls.service.cancel(EDITOR, 1)
+            await (calls.over() if call == "try" else calls.ended())
+        assert (len(made), kept) == (recorded, [])
 
     play(scenario)
