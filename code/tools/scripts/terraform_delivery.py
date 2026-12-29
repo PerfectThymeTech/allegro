@@ -4,10 +4,12 @@ The stage name and state key come from the backend and variable files, and the p
 deployment environment comes from the workflow input, so no stage list exists here. A plan is saved
 privately and bound to the exact source, workflow run and inputs for one day; apply refuses a
 tampered, expired or cross-run plan and any plan that deletes a resource, except the replacement of
-the text model deployment. Output is fixed metadata only and plan bytes are never published.
+the text model deployment. Output is fixed metadata only and plan bytes are never published. The
+public job summary of a plan has only numbers, addresses and first-level names of changed settings.
 """
 
 import argparse
+import contextlib
 import hashlib
 import json
 import os
@@ -65,6 +67,17 @@ SWITCHED_GRANTS = frozenset(
         "azurerm_role_assignment.evaluation[0]",
     }
 )
+# Kinds of change in the order of the job summary; None is not listed (#525, FR-002).
+KINDS = {
+    "delete": "Destroyed",
+    "create+delete": "Replaced",
+    "create": "Added",
+    "update": "Changed",
+    "no-op": None,
+    "read": None,
+}
+# GitHub allows 1 MiB for the summary of a step; the rest is for the fixed text.
+SUMMARY_LIST_BYTES = 899_000
 
 # Removing app_environment.model.audio deletes only this deployment (#520, FR-005).
 OPTIONAL_DEPLOYMENTS = frozenset({"module.model_access.azurerm_cognitive_deployment.audio[0]"})
@@ -381,6 +394,93 @@ def plan_changes(document: dict[str, Any], *, allow_delete: bool = False) -> int
     return count
 
 
+def summary_line(item: dict[str, Any]) -> str:
+    """Name an object by its address, and an updated one also by the settings that change."""
+    address = item.get("address")
+    if not isinstance(address, str) or not address:
+        address = "(no address)"
+    line = "".join(character if character.isprintable() else "?" for character in address)
+    change = item["change"]
+    if change["actions"] != ["update"]:
+        return line
+
+    def unknown(value: Any) -> bool:
+        if isinstance(value, dict):
+            value = list(value.values())
+        return any(map(unknown, value)) if isinstance(value, list) else value is True
+
+    before, after, after_unknown = (
+        value if isinstance(value := change.get(key), dict) else {}
+        for key in ("before", "after", "after_unknown")
+    )
+    names = sorted(
+        name
+        for name in {*before, *after, *after_unknown}
+        if re.fullmatch(r"[a-z][a-z0-9_]*", name)
+        and (before.get(name) != after.get(name) or unknown(after_unknown.get(name)))
+    )
+    return f"{line}: {', '.join(names)}" if names else line
+
+
+def plan_summary(document: dict[str, Any], stopped: str = "") -> str:
+    """Describe a plan for the public job summary, without any value from it."""
+    note = f"Stopped: `{stopped}`. This plan was not stored and can't be applied.\n"
+    listed: dict[str, list[str]] = {kind: [] for kind in KINDS.values() if kind}
+    try:
+        for item in document.get("resource_changes", []):
+            kind = KINDS["+".join(sorted(item["change"]["actions"]))]
+            if kind:
+                listed[kind].append(summary_line(item))
+        outputs = sum(
+            KINDS["+".join(sorted(output["actions"]))] is not None
+            for output in document.get("output_changes", {}).values()
+        )
+    except AttributeError, KeyError, TypeError:
+        # Only a stopped plan gets here: plan_changes() accepts no plan that can't be interpreted.
+        return note
+    replaced = len(listed["Replaced"])
+    parts = [
+        f"{len(listed['Added']) + replaced} to add, {len(listed['Changed'])} to change, "
+        f"{len(listed['Destroyed']) + replaced} to destroy\n"
+    ]
+    if stopped:
+        parts.append(note)
+    if replaced == 1:
+        parts.append("1 object is replaced. It counts as one to add and one to destroy.\n")
+    elif replaced:
+        parts.append(
+            f"{replaced} objects are replaced. Each counts as one to add and one to destroy.\n"
+        )
+    parts.append(
+        f"Outputs that change: {outputs}\n" if outputs or any(listed.values()) else "No changes.\n"
+    )
+    room, left_out = SUMMARY_LIST_BYTES, 0
+    for kind, lines in listed.items():
+        shown = []
+        for line in lines:
+            size = len(line.encode()) + 1
+            if size > room:
+                left_out += 1
+                continue
+            room -= size
+            shown.append(line)
+        if lines:
+            parts.append(f"**{kind} ({len(lines)})**\n")
+        if shown:
+            parts.append("\n".join(["```text", *shown, "```", ""]))
+    if left_out:
+        parts.append(f"Addresses left out because the list is too long: {left_out}\n")
+    return "\n".join(parts)
+
+
+def write_summary(text: str, values: dict[str, str]) -> None:
+    """Add the text to the job summary; a missing or unwritable file never changes the delivery."""
+    target = values.get("GITHUB_STEP_SUMMARY")
+    if target:
+        with contextlib.suppress(OSError), Path(target).open("a", encoding="utf-8") as summary:
+            summary.write(text)
+
+
 Runner = Callable[..., subprocess.CompletedProcess[str]]
 
 
@@ -650,12 +750,18 @@ def deliver(
                 )
                 if not plan.is_file() or not 0 < plan.stat().st_size <= 64 * 1024 * 1024:
                     raise ValueError("terraform_plan_invalid")
-                changes = plan_changes(
-                    json.loads(command([binary, "show", "-json", str(plan)])),
-                    allow_delete=destroy,
-                )
-                if expect_no_changes and changes:
-                    raise ValueError("terraform_unexpected_changes")
+                shown = command([binary, "show", "-json", str(plan)])
+                try:
+                    document = json.loads(shown)
+                except json.JSONDecodeError:
+                    document = {"resource_changes": None}  # refused below like any unreadable plan
+                try:
+                    changes = plan_changes(document, allow_delete=destroy)
+                    if expect_no_changes and changes:
+                        raise ValueError("terraform_unexpected_changes")
+                except ValueError as error:
+                    write_summary(plan_summary(document, str(error)), original)
+                    raise
                 review.write_text(
                     command([binary, "show", "-no-color", str(plan)]), encoding="utf-8"
                 )
@@ -671,6 +777,7 @@ def deliver(
                 for artifact in (plan, review, manifest_path):
                     artifact.chmod(0o600)
                     blob("upload", artifact)
+                write_summary(plan_summary(document), original)
                 return {
                     "result": "terraform_plan_stored",
                     "changes": changes,

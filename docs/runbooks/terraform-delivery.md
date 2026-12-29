@@ -23,7 +23,9 @@ flowchart TD
     Check --> Guard["Verify the protected plan environment"]
     Guard --> Login["Azure login with OIDC"]
     Login --> Plan["terraform plan, saved to the tfplans container with a hash and change count"]
-    Plan --> Review["Reviewer reads the private plan"]
+    Plan --> Summary["Job summary: numbers, addresses and names of changed settings"]
+    Plan --> Review["Reviewer reads the job summary and the private plan"]
+    Summary --> Review
     Review --> Approve["Required reviewer approves the apply environment"]
     Approve --> Apply["Apply only the saved plan whose hash matches"]
     Apply --> Verify["app_environment: environment check, result in the job summary"]
@@ -33,6 +35,8 @@ flowchart TD
   state coordinates), written to a temporary file outside the repository and removed afterwards.
 - **Plan.** The plan is stored privately in the `tfplans` container with a manifest that binds it to the commit,
   the run, the inputs and a one-day window. The workflow prints the hash and the number of changes, never the plan.
+- **Job summary.** Before the apply job is approved, the page of the run shows [what the plan changes](#what-the-job-summary-shows),
+  without any value.
 - **Apply.** The apply job downloads the stored plan, checks the hash, the manifest and the inputs, and applies
   that exact plan. Nothing is re-planned. A deletion in a plan is blocked unless the plan was created with
   `destroy`. There are four exceptions:
@@ -59,6 +63,31 @@ flowchart TD
 - **Check.** After an `app_environment` apply the job runs `check_environment.py` against the
   `environment_manifest` output and fails when a check fails.
 
+## What the job summary shows
+
+The `plan` job starts its summary with one line such as "9 to add, 5 to change, 0 to destroy". Compare it with
+the numbers that the pull request announced. Then it shows:
+
+- how many objects are replaced. Each counts as one to add and one to destroy;
+- how many outputs change, without their names;
+- the address of every object that is destroyed, replaced, added or changed, in this order. Objects that are only
+  read or stay the same are not listed;
+- for a changed object, the names of the settings that change, for example `backup, tags`. A setting whose new
+  value is known only after the deployment counts as changed. If no name follows the address, Terraform updates
+  the object without a visible difference.
+
+The run is public, so the summary never shows a value, the name of an output or a name from inside a setting, such
+as the key of a tag. Read those in the private plan, which stays the authority for the approval.
+
+The number `changes` in the log is a different one: it adds objects and outputs and counts a replacement once.
+
+A plan that is stopped because of its changes shows the same, with a second line "Stopped:" and the reason code. It
+was not stored and can't be applied. If the plan can't be interpreted, only that line appears. The numbers are always
+complete. If the list is too long for GitHub, the last line says how many addresses are left out.
+
+If a value ever appears in the summary, delete the workflow run, which removes its summary. If the value is a
+secret, replace it. Then revert the change that made it visible.
+
 ## Protection
 
 One GitHub environment exists per deployment environment, named exactly like it (`int`). The plan and apply
@@ -67,7 +96,7 @@ credential with the subject `repo:PerfectThymeTech@98260977/allegro@1430241032:e
 (see [Move to the PerfectThymeTech organization](#move-to-the-perfectthymetech-organization)). GitHub puts the
 owner ID (98260977) and the repository ID (1430241032) into the subject next to the names. `Set-DeploymentFederation.ps1` adds or
 removes it. The environment requires reviewers who are not the author of the
-run, so a reviewer approves both the plan job and, after reading the plan, the apply job. The delivery script
+run, so a reviewer approves both the plan job and, after reading the job summary and the plan, the apply job. The delivery script
 verifies that the environment exists and, for an apply, that review is
 required and self-review is prevented; it also requires the `main` branch to be protected. Workflows run only
 from `main`, only on manual dispatch, and use short-lived OIDC tokens (`id-token: write`, `contents: read`). No
