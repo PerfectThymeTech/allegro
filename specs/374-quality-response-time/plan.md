@@ -14,7 +14,7 @@ Evidence: {"track": "standard", "reason": "intentChanged, interaction, data", "r
 
 Rationale: Standard, because the page shows more and a finished run keeps one more optional object. There is no new setting, route, container, index, role, dependency or Terraform. Only the management app changes.
 
-Checks: the targeted tests in [quickstart.md](quickstart.md) for the calculation, missing numbers, nothing to compare with and too few voice turns, then `ci.py check` after each task, `ci.py quick` once at the end, and the required CI jobs.
+Checks: the targeted tests in [quickstart.md](quickstart.md) for the calculation, missing numbers, nothing to compare with and too few voice turns, then `ci.py check` after each task, and the required CI jobs, which run everything once the pull request is ready. `ci.py quick` is left out, as the [maintainer asked](https://github.com/PerfectThymeTech/allegro/pull/532#issuecomment-8173628519).
 
 ## Technical Context
 
@@ -84,13 +84,13 @@ second kind of query is needed.
 
 ## Interaction
 
-Flow: the person opens Quality or chooses the draft or the live version, and reads the numbers. Pointer or focus on **Response time** shows the explanation, and Escape hides it. Nothing else can be operated, and nothing new loads by itself.
+Flow: the person opens Quality or chooses the draft or the live version, and reads the numbers and the explanation of **Response time**. Nothing in the numbers can be operated, and nothing new loads by itself.
 
-Layout: the list of numbers stays. **Response time** follows **Pass rate**, and the response time of the live version follows its pass rate. The words for the difference stand beside the draft's value, and the small line stands below it. At 320 px the parts of a value wrap, and nothing scrolls sideways.
+Layout: the list of numbers stays. **Response time** follows **Pass rate**, and the response time of the live version follows its pass rate. The words for the difference stand beside the draft's value, and the small line stands below it. The explanation follows as small, muted text below the response time. At 320 px the parts of a value wrap, and nothing scrolls sideways.
 
-Reading order: pass rate with difference and line, response time with difference and line, judges below their threshold, last run, then the live version's pass rate, response time and last run.
+Reading order: pass rate with difference and line, response time with difference, line and explanation, judges below their threshold, last run, then the live version's pass rate, response time and last run.
 
-Accessible use: the name **Response time** has a button with the explanation, reachable by keyboard and named for screen readers. The difference has an arrow, the amount and "better" or "worse", read as "higher" or "lower". Each line has its first, last, lowest and highest value as text. Color is never the only sign, in both themes.
+Accessible use: the explanation is plain text, always visible and part of the value for screen readers. The [maintainer chose it](https://github.com/PerfectThymeTech/allegro/pull/532#issuecomment-8173628519) over a tooltip, because the existing one closes when the page scrolls to the focus and has no setting against that. The difference has an arrow, the amount and "better" or "worse", read as "higher" or "lower". Each line has its first, last, lowest and highest value as text. Color is never the only sign, in both themes.
 
 ### Texts
 

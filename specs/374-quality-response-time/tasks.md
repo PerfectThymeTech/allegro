@@ -29,7 +29,7 @@ pushed commit. Write its tests first and see them fail. Results go to the ledger
 **Independent test**: the browser journey of the Quality page.
 
 - [ ] T003 [US1] Show the numbers, the differences, the lines, the explanation and the texts of the plan in `code/management/management_app/state/quality.py` and `components/quality.py`, with the parts that the Overview already has. Update `docs/management-frontend.md`, `docs/architecture.md` and, for an older image, `docs/runbooks/evaluation.md`. (FR-001, FR-003, FR-004, FR-005, FR-008, FR-009, FR-011, FR-012)
-  - Tests first in `code/management/tests/unit/test_quality_state.py`: one table for faster, slower, the same, too few voice turns, no calls, not measured and nothing to compare with; a line only with two values. Extend the journey in `tests/browser/test_quality.py` with the explanation on focus, the text of the lines, both themes with axe, and 320 px.
+  - Tests first in `code/management/tests/unit/test_quality_state.py`: one table for faster, slower, the same, too few voice turns, no calls, not measured and nothing to compare with; a line only with two values. Extend the journey in `tests/browser/test_quality.py` with the visible explanation, the text of the lines, both themes with axe, and 320 px.
   - Check: `uv run --locked pytest tests/unit/test_quality_state.py tests/browser/test_quality.py` passes in `code/management`.
 
 ## Order and coverage

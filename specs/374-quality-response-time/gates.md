@@ -2,16 +2,16 @@
 feature: 374-quality-response-time
 issue: 374
 awaiting: agent
-clarify: passed
+clarify: pending
 clarify_rounds: 1
-plan: done
-tasks: done
-analyze: passed
+plan: pending
+tasks: pending
+analyze: pending
 analyze_passes: 2
 accepted_risks: 0
-approval: approved
-approved_by: marvinbuss
-implement: in-progress
+approval: pending
+approved_by:
+implement: pending
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -63,3 +63,7 @@ as a person's answer or approval.
 - 2026-12-29 — T003 started, not done and not ticked: page, state, texts and documentation are written. Types, lint and the 31 unit tests of test_quality_state pass. ci.py check failed once on types that are corrected since and must run again
 - 2026-12-29 — T003 open: the browser journey of test_quality fails. At 1440 px the explanation closes after the focus reaches Response time, probably because the page scrolls, which breaks FR-008; at 320 px it was read. The check for a tester now allows the button with the explanation and has not run since. The last case of the file passes
 - 2026-12-29 — paused after T002: session time budget. Next: keep the explanation open on focus, run ci.py check and the two test files of T003, tick it, then ci.py quick and converge
+- 2026-12-29 — resumed: T003
+- 2026-12-29 — scope compared on resume at commit:4e49721 (issue 374, approved design, full diff, comment https://github.com/PerfectThymeTech/allegro/pull/532#issuecomment-8173628519): the issue is unchanged. The comment changes how the explanation is shown: a visible text below Response time instead of a tooltip, and no ci.py quick in the session. The tooltip can't be kept open simply: the installed part closes on every scroll of an element around its trigger and has no setting for it
+- 2026-12-29 — spec, plan, quickstart and T003 change for FR-008 and the checks as the maintainer directed (marvinbuss, https://github.com/PerfectThymeTech/allegro/pull/532#issuecomment-8173628519): clarify and all later gates reopened. T001 and T002 stay as built
+- 2026-12-29 — the two new queries of the lines compared with DATASET_RUN as the model, which is in the image that int is pinned to (6a4f3b9) with the same text as here: same container, one partition runs, TOP and no OFFSET LIMIT, ORDER BY c.number DESC, same condition for drafts, and the default index covers it. Three parts differ: TOP 8 instead of 1; the value is a nested number and not the sorted field; and two conditions, IS_NUMBER, which the list of datasets already uses, and a range on the sorted field with a parameter, as the list of waiting receipts has it. No fault found and no text changed. Compared by reading only, not run against Cosmos DB

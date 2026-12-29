@@ -18,7 +18,7 @@
   "impact": {
     "internalOnly": {"value": "no", "fact": "Everyone who can open the Quality page sees the new number, the words and the lines"},
     "intentChanged": {"value": "yes", "fact": "The page shows only the pass rate of one run and of the live version today"},
-    "interaction": {"value": "yes", "fact": "The result gets one more number with an explanation on pointer or focus, words for the difference and two small lines"},
+    "interaction": {"value": "yes", "fact": "The result gets one more number with a short explanation below it, words for the difference and two small lines"},
     "interface": {"value": "no", "fact": "Nothing changes between the console and the runtime; the times of a call are already stored"},
     "data": {"value": "yes", "fact": "A finished run also keeps its response time, its number of voice turns and its pass rate"},
     "access": {"value": "no", "fact": "The roles and the rules for who may read a run stay as they are, and the lines follow them"},
@@ -45,6 +45,7 @@ Diagram decision: not required
 - Q: Which voice turns count when the caller and the agent interrupt each other or a call breaks off? → A: Every turn where the agent is heard after the caller has stopped, also if the caller then cuts in. A turn without an answer, or where the agent starts before the caller has stopped, doesn't count. Calls that end as errors don't count at all. The same rule holds for the draft and the live version, and the explanation on the page says it in one sentence. (Q2, covers FR-002, FR-003 and FR-008; [@marvinbuss](https://github.com/PerfectThymeTech/allegro/pull/532#issuecomment-8172640362))
 - Q: What does the page say for a run with calls that was finished before this feature, and for a live run without calls? → A: "Not measured" and "No calls", without a comparison. (Covers FR-001 and FR-007; agent decision)
 - Q: What about a voice turn whose first answer was sound without understood words? → A: A call stores times only for understood parts, and the issue takes the times from there. Such a turn counts with the next stored part, or not at all. (Q3, covers FR-002; agent decision Q3)
+- Q: How does the page explain the response time, when a tooltip closes as soon as the page scrolls? → A: With a short line of text below **Response time**. It is always readable, also for a screen reader and on a phone, and a tester sees no button in **Result**. (Covers FR-008; [@marvinbuss](https://github.com/PerfectThymeTech/allegro/pull/532#issuecomment-8173628519))
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -62,7 +63,7 @@ An editor sees before publishing that the draft answers more slowly than the liv
 2. **Given** a draft that answers more slowly, **When** the page shows both values, **Then** words say by how much and that this is worse. For a higher pass rate, they say that it is better.
 3. **Given** two values that look the same on the page, **When** it compares them, **Then** it says "No change".
 4. **Given** a finished run with calls but fewer than 20 voice turns, **When** the page shows it, **Then** it says "Too few voice turns" instead of a value, and compares nothing.
-5. **Given** the pointer or the focus on **Response time**, **When** the explanation appears, **Then** it says that the time runs from the end of the caller's turn until the agent is heard, that 95 % of the voice turns are faster, and which voice turns count.
+5. **Given** a run with calls, **When** the page shows **Response time**, **Then** a short text below it, always visible and so also with the pointer or the focus there, says that the time runs from the end of the caller's turn until the agent is heard, that 95 % of the voice turns are faster, and which voice turns count.
 
 ---
 
@@ -103,7 +104,7 @@ An editor sees over the last runs whether results get better or worse.
 - **FR-005 Lines**: The pass rate and the response time each have a small line of the last eight finished runs of the Quality page that have the number, oldest first. It needs at least two. For a draft these are runs on all published versions and on the person's own drafts, up to the run that the page shows. For the live version they are only runs on published versions.
 - **FR-006 Who sees what**: The lines contain only runs that the person may read. A run on somebody else's draft never shows, not even as a gap or in a count.
 - **FR-007 Calculated once**: The numbers are calculated once when a run has finished and all its results exist, and are stored with it. The page doesn't read the conversations of older runs for the lines. Runs without the numbers are left out and not calculated later.
-- **FR-008 Explanation**: Pointer and focus on **Response time** explain how it is calculated, and say in one sentence which voice turns count.
+- **FR-008 Explanation**: A short text below **Response time**, always visible, explains how it is calculated, and says in one sentence which voice turns count.
 - **FR-009 Accessibility**: The new parts work with the keyboard, in both themes and at 320 px. A screen reader reads the value, the difference and each line as text.
 - **FR-010 Logs**: Logs hold only numbers about this, no words of a call.
 - **FR-011 Availability**: All of this exists only in v2 and only with the evaluation setting.
