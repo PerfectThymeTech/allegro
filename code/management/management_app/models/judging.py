@@ -1,17 +1,24 @@
 """The stored result of one judge for one conversation of an evaluation run."""
 
-from typing import Annotated, Final, Literal, Self
+from collections.abc import Iterable, Mapping
+from typing import Annotated, Any, Final, Literal, Self
 
 from pydantic import AwareDatetime, Field, StringConstraints, model_validator
 
 from management_app.models.capabilities import Identifier
-from management_app.models.evaluation import HandoverJudge, Judge
+from management_app.models.evaluation import (
+    HandoverJudge,
+    ModelJudgeSummary,
+    ToolUseJudge,
+    judge_summary,
+)
 from management_app.models.evaluation_runs import CallerRef, Count, DatasetId, JudgeRef, Stored
 
 Verdict = Literal["pass", "fail", "unsure", "score"]
 Cause = Literal[
     "channel",
     "no_expected_agent",
+    "no_trace",
     "no_usable_answer",
     "unavailable",
     "trace_gone",
@@ -20,7 +27,7 @@ Cause = Literal[
     "refused",
 ]
 
-NOT_APPLICABLE: Final = frozenset({"channel", "no_expected_agent"})
+NOT_APPLICABLE: Final = frozenset({"channel", "no_expected_agent", "no_trace"})
 Reason = Annotated[
     str, StringConstraints(min_length=1, max_length=300, pattern=r"^[^\x00-\x1f\x7f]+$")
 ]
@@ -57,14 +64,27 @@ class Finding(Stored):
         return self
 
 
-def misfit(judge: Judge, *, caller: bool) -> Cause | None:
-    """Why a judge can never score this kind of text conversation, if it can't."""
-    if judge.channels == "voice":
+def misfit(
+    judge: ModelJudgeSummary | HandoverJudge | ToolUseJudge, *, caller: bool, spoken: bool = False
+) -> Cause | None:
+    """Why a judge can never score this kind of conversation, if it can't."""
+    if judge.channels == ("text" if spoken else "voice"):
         return "channel"
     # Nobody says which agent a simulated caller should end with.
     if caller and isinstance(judge, HandoverJudge):
         return "no_expected_agent"
+    # The runtime stores the handovers and tool calls of written conversations only.
+    if spoken and (isinstance(judge, ToolUseJudge) or "trace" in judge.reads):
+        return "no_trace"
     return None
+
+
+def unjudged_call(summaries: Iterable[Mapping[str, Any]]) -> bool:
+    """Whether none of these judges can both block a release and score a call."""
+    judges = [judge_summary(summary) for summary in summaries]
+    return not any(
+        judge.gate and misfit(judge, caller=True, spoken=True) is None for judge in judges
+    )
 
 
 class Result(Finding):

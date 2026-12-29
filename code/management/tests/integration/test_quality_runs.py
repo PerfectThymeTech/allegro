@@ -38,8 +38,10 @@ from tests.integration.test_evaluation_runs import (
 )
 from tests.integration.test_judging import PASS, Bench
 from tests.integration.test_test_copies import lab, rename
+from tests.integration.test_voice_calls import long, slowly
 from tests.unit.test_permission_ordering import attempt
 from tests.unit.test_security import security, signing_key
+from tests.voice_double import Voices
 
 __all__ = ["draft_access", "lab", "security", "signing_key"]
 COLLEAGUE = Actor(key="made-up-second-id", name="Made-up Colleague", editor=True, tester=True)
@@ -103,6 +105,8 @@ def test_a_run_keeps_its_copy_while_the_draft_and_live_change(lab):
     async def scenario():
         board, read = Board(lab), []
         await board.filled()
+        board.voices = Voices([("gave_up", "")])
+        await board.add_caller(digit=6, channel="voice")
         await board.started()
         [identifier] = lab.stored()
         assert lab.audit.records[-1].revision_id == identifier
@@ -126,6 +130,11 @@ def test_a_run_keeps_its_copy_while_the_draft_and_live_change(lab):
         assert {tuple(sent.revision.values()) for sent in board.runtime.requests} == {
             (identifier, fingerprint)
         }
+        # Both sides of the call, which came after the draft and the live version had changed.
+        permits = [json.loads(session.start["permit"]) for session in board.voices.sessions]
+        assert [permit["revision"] for permit in permits] == [
+            {"id": identifier, "fingerprint": fingerprint}
+        ] * 2
         assert read == [[identifier]] * len(board.runtime.requests)
         # The judges still know the agents and tools of the copy, and nothing read a revision.
         agents = [body["agents"] for body, _ in board.asked if body["kind"] == "tool_use"]
@@ -474,6 +483,7 @@ def test_one_long_run_at_a_time_over_both_pages(lab):
         await board.callers.start(EDITOR, 1, 1)
         await refused(board.started(), "conflict")
         assert (await board.mine.overview(EDITOR)).busy == "callers"
+        await refused(board.mine.cancel(EDITOR, 3), "not_found")
         await board.callers.cancel(EDITOR, 3)
         await board.started()
         shown = await board.callers.overview(EDITOR)
@@ -492,20 +502,103 @@ def test_what_runs_and_the_limit(lab):
         content = (await board.datasets.version(f"dataset-{4:032x}", 1)).content
         other = content.model_copy(update={"intended_use": exploratory["intendedUse"]})
         await board.store_item(f"dataset-{5:032x}", "dataset", other, 1, 1, False)
-        await board.add(channels=("text",) * 199)
+        await board.add(channels=("text",) * 198)
         await board.add_caller(judges=[await board.add_judge(1)])
         await board.add_caller(digit=6, channel="voice")
         shown = await board.mine.overview(EDITOR)
         assert [ref.id for ref in shown.parts.datasets] == [DATASET_ID]
-        assert shown.parts.cases == 199
+        assert shown.parts.cases == 198
         assert shown.parts.datasets_left_out == [DATASET["name"]]
-        assert (len(shown.parts.callers), shown.parts.callers_left_out) == (1, 1)
+        assert (len(shown.parts.callers), len(shown.parts.voices)) == (1, 1)
         await board.add(OTHER_ID)
         await refused(board.mine.start(EDITOR, shown.target, 200), "conflict")
         assert (await board.mine.overview(EDITOR)).parts.estimate.conversations == 201
         await refused(board.started(), "limit_reached")
         await board.add(OTHER_ID, number=2, archived=True)
         assert (await board.started()).counts.waiting == 200
+
+    play(scenario)
+
+
+def test_the_numbers_before_the_start_match_the_calls_of_the_run(lab):
+    async def scenario():
+        board = Board(lab)
+        await board.with_cases(("text",))
+        reads = f"judge-{1:032x}"
+        traces = await board.add_judge(
+            2, TOOL_USE_JUDGE | {"appliesTo": "both", "channels": "both"}
+        )
+        writes = await board.add_judge(3, JUDGE | {"gate": True, "channels": "text"})
+        await board.add_caller(judges=[reads])
+        voices = {
+            "Anna": [traces],
+            "Ben": [traces, reads],
+            "Carl": [writes],
+            "Dora": [await board.add_judge(4, JUDGE | {"gate": True}, archived=True)],
+        }
+        for digit, (name, judges) in enumerate(voices.items(), 6):
+            await board.add_caller(
+                digit=digit, name=name, judges=judges, channel="voice", minutes=digit
+            )
+        await board.add_caller(digit=20, channel="both")
+        parts = (await board.mine.overview(EDITOR)).parts
+        assert [caller.entry.name for caller in parts.voices] == [*voices]
+        assert (parts.call_minutes, parts.callers_left_out) == (30, 1)
+        assert parts.unjudged == ["Anna", "Carl", "Dora"]
+        # The case and the text caller share three places, the calls go one by one.
+        texts = await board.service.estimate(EDITOR, [(DATASET_ID, 1)], conversations=1)
+        assert parts.estimate.seconds == texts.seconds + 30 * 60
+
+        async with board.working(), board.scoring():
+            run = await board.started()
+            assert len(run.items) == parts.estimate.conversations == 6
+            await board.judged()
+        channels = [item.get("channel") for item in board.run()["items"]]
+        assert channels == [None] * 2 + ["voice"] * 4
+        summary = (await board.mine.overview(EDITOR)).latest.summary
+        assert [talk.standing for talk in summary.conversations] == [
+            "passed",
+            "passed",
+            "no_verdict",
+            "passed",
+            "no_verdict",
+            "no_verdict",
+        ]
+
+    play(scenario)
+
+
+@pytest.mark.parametrize("count", [20, 21])
+def test_only_voice_callers_can_start_and_at_most_20_of_them(lab, count):
+    async def scenario():
+        board = Board(lab)
+        lab.save(board.cookies[0], rename("My draft"))
+        for digit in range(30, 30 + count):
+            await board.add_caller(digit=digit, channel="voice")
+        if count == 20:
+            assert (await board.started()).counts.waiting == 20
+            return
+        await refused(board.started(), "limit_reached")
+        assert not lab.stored() and (await board.mine.overview(EDITOR)).busy is None
+
+    play(scenario)
+
+
+def test_cancel_ends_a_call_within_two_seconds_while_the_storage_is_slow(lab):
+    async def scenario():
+        board = Board(lab)
+        board.voices = Voices([("go_on", "Tell me")], [long])
+        await board.add_caller(channel="voice")
+        async with board.working():
+            await board.started()
+            await board.until(lambda: len(board.voices.sessions) == 2)
+            await board.until(lambda: board.voices.allegro.played > 200)
+            for name in ("run", "change"):
+                setattr(board.store, name, slowly(getattr(board.store, name)))
+            begun = asyncio.get_running_loop().time()
+            await board.mine.cancel(EDITOR, 1)
+            assert all(session.closed_at - begun < 2 for session in board.voices.sessions)
+            assert await board.ended() == ("cancelled", None)
 
     play(scenario)
 

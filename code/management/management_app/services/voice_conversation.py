@@ -225,7 +225,7 @@ class VoiceCall:
         self._over: asyncio.Future[CallerEnding] = asyncio.get_running_loop().create_future()
         self._parts: asyncio.Queue[Part] = asyncio.Queue()
         self._ready, self._spoken = asyncio.Event(), asyncio.Event()
-        self._turn = 0
+        self._turn, self._normal = 0, False
         # The caller decided to speak, and its sound hasn't started.
         self._expected = False
         # What the caller heard since it was asked last, and until when.
@@ -255,25 +255,32 @@ class VoiceCall:
             for task in tasks:
                 task.cancel()
             self._parts.shutdown()
-            await storing
+            lost = await storing
+            # A run stores with a limit of its own, and must say that a part is missing.
+            if self._normal and lost is not None and lost.reason == "not_stored":
+                raise lost
             return await self._over
         finally:
             for task in (*tasks, storing):
                 task.cancel()
             await asyncio.gather(*tasks, storing, return_exceptions=True)
 
-    async def _guarded(self, work: Coroutine[Any, Any, None]) -> None:
+    async def _guarded(self, work: Coroutine[Any, Any, None]) -> Ended | None:
         try:
             await work
         except Exception as error:
             # The text of an error can hold content, so only the kind of ending goes on.
-            self._end(error if isinstance(error, Ended) else Ended("failed", "conversation_broke"))
+            ended = error if isinstance(error, Ended) else Ended("failed", "conversation_broke")
+            self._end(ended)
+            return ended
+        return None
 
     def _end(self, ending: CallerEnding | Ended) -> None:
         """The first ending counts. It waits for nothing, so no other one can come in between."""
         if self._over.done():
             return
-        if not isinstance(ending, Ended) or ending.reason == "time_limit":
+        self._normal = not isinstance(ending, Ended) or ending.reason == "time_limit"
+        if self._normal:
             # A normal end keeps what was heard of an unfinished part.
             for side in (self._caller, self._agent):
                 if side.part is not None:

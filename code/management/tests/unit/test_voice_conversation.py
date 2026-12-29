@@ -504,6 +504,18 @@ def test_a_normal_end_keeps_the_open_part_as_far_as_it_was_heard(side, speaks, e
     play(scenario)
 
 
+def test_a_part_that_a_run_can_not_store_after_the_end_is_not_lost_silently():
+    async def scenario():
+        async def keep(turn, *part):
+            if asyncio.get_running_loop().time() >= 60:
+                raise Ended("failed", "not_stored")
+
+        _, ended = await call(Voices(answers=[says_much]), minutes=1, keep=keep)
+        assert ended == "not_stored"
+
+    play(scenario)
+
+
 def test_what_allegro_says_in_spite_of_an_interruption_is_told_once():
     async def scenario():
         async def goes_on(allegro):

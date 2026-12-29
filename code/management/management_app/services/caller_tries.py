@@ -8,11 +8,7 @@ from datetime import datetime, timedelta
 from functools import partial
 from typing import Any, Final, Literal
 
-from management_app.adapters.caller_voice_client import (
-    CALLER_ACTOR,
-    CallerVoiceClient,
-    caller_text,
-)
+from management_app.adapters.caller_voice_client import CallerVoiceClient
 from management_app.adapters.judge_client import JudgeClient
 from management_app.models.evaluation import Caller, EvaluationRefused
 from management_app.models.evaluation_runs import (
@@ -23,6 +19,7 @@ from management_app.models.evaluation_runs import (
     Message,
     TryItem,
 )
+from management_app.services.caller_calls import START_SECONDS, hold_call
 from management_app.services.caller_conversation import (
     Agents,
     ask_caller,
@@ -36,13 +33,11 @@ from management_app.services.evaluation import Actor
 from management_app.services.evaluation_runs import EvaluationRuns
 from management_app.services.evaluation_talk import Ended, Talk, Talks, Waits
 from management_app.services.judging import ModelPlaces, until_stored
-from management_app.services.voice_conversation import Listeners, Sound, VoiceCall
+from management_app.services.voice_conversation import Listeners, Sound
 
 SWEEP_SECONDS: Final = 60
 # Ending takes at most this long for stopping the work and again for storing the end.
 END_SECONDS: Final = 0.9
-# Longer than a greeting takes until it is stored, even a slow one.
-START_SECONDS: Final = 60
 
 
 @dataclass(frozen=True, slots=True)
@@ -355,10 +350,19 @@ class CallerTries:
                 go_on = partial(self._go_on, run, talk)
                 keeper = partial(self._keeper, run.number, talk, agents, stored)
                 if caller.channel == "voice":
-                    keep = keeper(until_stored)
-                    ending = await self._speak(
-                        run, caller, talk, agents, keep, go_on, listeners, greeted
+                    call = partial(
+                        hold_call,
+                        caller,
+                        talk,
+                        self._talks,
+                        self._voice,
+                        clock=self._runs.clock,
+                        go_on=go_on,
+                        watch=partial(self._not_ended, run.number),
+                        closing=agents.closing,
+                        listeners=listeners,
                     )
+                    ending = await self._speak(run.number, call, keeper(until_stored), greeted)
                 else:
                     ending = await converse(
                         caller,
@@ -407,13 +411,9 @@ class CallerTries:
 
     async def _speak(
         self,
-        run: CallerTry,
-        caller: Caller,
-        talk: Talk,
-        agents: Agents,
+        number: int,
+        call: Callable[..., Awaitable[CallerEnding]],
         keep: Any,
-        go_on: Callable[[], Awaitable[None]],
-        listeners: Listeners,
         greeted: asyncio.Future[None],
     ) -> CallerEnding:
         """Hold a spoken conversation, and store its parts beside it, also after its end."""
@@ -423,10 +423,10 @@ class CallerTries:
             said.put_nowait(part)
 
         storing = self._spawn(self._store_said(said, keep))
-        self._storing[run.number] = storing
-        storing.add_done_callback(lambda _: self._storing.pop(run.number, None))
+        self._storing[number] = storing
+        storing.add_done_callback(lambda _: self._storing.pop(number, None))
         try:
-            ending = await self._call(run, caller, talk, agents, later, go_on, listeners)
+            ending = await call(keep=later)
             said.shutdown()
             either: set[asyncio.Future[Any]] = {greeted, storing}
             await asyncio.wait(either, return_when=asyncio.FIRST_COMPLETED)
@@ -445,40 +445,6 @@ class CallerTries:
                     await keep(*await said.get())
             finally:
                 said.shutdown()
-
-    async def _call(
-        self,
-        run: CallerTry,
-        caller: Caller,
-        talk: Talk,
-        agents: Agents,
-        keep: Any,
-        go_on: Callable[[], Awaitable[None]],
-        listeners: Listeners,
-    ) -> CallerEnding:
-        """Hold a spoken conversation: the caller's side first, so a refusal greets nobody."""
-        await go_on()
-        text, described = caller_text(caller)
-        permit = self._talks.permit(
-            CALLER_ACTOR, "simulated_caller", mode="speech", described=described
-        )
-        async with self._voice.open(permit, text) as speaking:
-            async with self._voice.open(talk.permit) as answering:
-                talk.conversation, talk.opened_at = answering.session_id, self._runs.clock()
-                talk.deadline = asyncio.get_running_loop().time() + talk.time.total_seconds()
-                call = VoiceCall(
-                    caller,
-                    talk,
-                    speaking,
-                    answering,
-                    clock=self._runs.clock,
-                    keep=keep,
-                    go_on=go_on,
-                    watch=partial(self._not_ended, run.number),
-                    closing=agents.closing,
-                    listeners=listeners,
-                )
-                return await call.hold()
 
     async def _not_ended(self, number: int) -> None:
         """**End call** can come from another instance."""

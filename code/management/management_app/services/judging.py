@@ -28,7 +28,7 @@ from management_app.models.evaluation import (
     ModelJudge,
     ToolUseJudge,
 )
-from management_app.models.evaluation_runs import CallerItem, JudgeRef, Run, RunItem
+from management_app.models.evaluation_runs import CallerItem, JudgeRef, Run, RunItem, as_spoken
 from management_app.models.judging import CaseRef, Finding, Result, misfit
 from management_app.services.evaluation import Actor
 from management_app.services.evaluation_runs import IDLE_SECONDS, EvaluationRuns
@@ -67,10 +67,11 @@ class Talk:
     agents: list[dict[str, Any]]
     # Whether a simulated caller held it.
     caller: bool = False
+    spoken: bool = False
 
     def request(self, judge: Judge) -> dict[str, Any] | Finding:
         """What the runtime gets to see for this judge, or why the judge doesn't fit."""
-        if cause := misfit(judge, caller=self.caller):
+        if cause := misfit(judge, caller=self.caller, spoken=self.spoken):
             return Finding(outcome="not_applicable", cause=cause)
         request: dict[str, Any] = {"kind": judge.type, "turns": len(self.turns)}
         if isinstance(judge, HandoverJudge):
@@ -310,7 +311,7 @@ class Judging:
             return None
         try:
             if isinstance(item, CallerItem) and isinstance(tested, Caller):
-                return await self._call(run.number, item.position, tested, agents)
+                return await self._simulated(run.number, item, tested, agents)
             if isinstance(item, RunItem) and isinstance(tested, Dataset):
                 answers = await self.runs.store.answers(run.number, item.position)
                 case = tested.cases[item.case]
@@ -338,29 +339,36 @@ class Judging:
             raise EvaluationRefused("unavailable") from None
         return None if revision is None else agents_of(revision)
 
-    async def _call(
-        self, number: int, position: int, caller: Caller, agents: list[dict[str, Any]]
+    async def _simulated(
+        self, number: int, item: CallerItem, caller: Caller, agents: list[dict[str, Any]]
     ) -> Talk:
-        """A simulated call, whose success criteria say what was expected of it.
+        """A caller's conversation, whose success criteria say what was expected of it.
 
         The last message of the caller can lack an answer. The runtime knows no such turn, so the
-        judges don't get the message.
+        judges don't get the message. In a call, an earlier turn can lack its answer or its words.
+        It stays, because a caller who gets no answer is something to judge.
         """
-        said: dict[int, str] = {}
+        said: dict[int, list[str]] = {}
         texts: dict[int, list[str]] = {}
-        for message in await self.runs.store.messages(number, position):
-            if message.speaker == "caller":
-                said[message.turn] = message.text
-            else:
-                texts.setdefault(message.turn, []).append(message.text)
+        spoken = item.channel == "voice"
+        messages = await self.runs.store.messages(number, item.position)
+        for message in as_spoken(messages) if spoken else messages:
+            by_turn = said if message.speaker == "caller" else texts
+            by_turn.setdefault(message.turn, []).append(message.text)
+        if spoken:
+            last = max([0, *said, *texts])
+            turns = list(range(1, last + (last in texts)))
+        else:
+            turns = [turn for turn in sorted(said) if turn in texts]
         return Talk(
             caller.summary,
             "\n".join(caller.success_criteria),
             None,
-            [text for turn, text in sorted(said.items()) if turn in texts],
+            [" ".join(said.get(turn, [])) for turn in turns],
             texts,
             agents,
             caller=True,
+            spoken=spoken,
         )
 
     async def score(
