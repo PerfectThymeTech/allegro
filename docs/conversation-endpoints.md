@@ -428,11 +428,12 @@ working agents get those (see [configuration guide](configuration-guide.md#setti
   starts with what is there; the caller's turn is marked `[rest not transcribed]` and the
   delegation as untranscribed.
 - **Spoken parts.** A spoken reply is sent in parts of at most 500 bytes, each after the
-  previous part's `.appended` acknowledgement or 2 seconds. When the caller speaks or a new
-  delegation arrives, the parts not yet sent are dropped and summarized in one quiet note (at
-  most 1,500 bytes, at most three parts). The first part starts with a fixed text: this is the
-  complete answer, so waiting must not be mentioned afterwards. Both together stay within 500
-  bytes. The history, the transcript and the records hold the answer without that text.
+  previous part's `.appended` acknowledgement or 2 seconds. When the caller speaks (late words of
+  the request itself don't count) or a new delegation arrives, the parts not yet sent are dropped
+  and summarized in one quiet note (at most 1,500 bytes, at most three parts). The first part
+  starts with a fixed text: this is the complete answer, so waiting must not be mentioned
+  afterwards. Both together stay within 500 bytes. The history, the transcript and the records
+  hold the answer without that text.
 - **An answer that nobody heard.** GPT-Live drops an answer when the caller speaks just as it
   arrives. The first part therefore counts as spoken only when words of GPT-Live follow it. When
   the caller speaks first (late words of the request itself don't count) or no word comes within

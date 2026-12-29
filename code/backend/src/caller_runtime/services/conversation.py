@@ -826,7 +826,7 @@ class ConversationExecutor:
                     self._lines_unspoken = max(0, self._lines_unspoken - 1)
                 self._assistant_words_at = heard
                 self._first_speaker = self._first_speaker or "assistant"
-            elif input_audio_accepted and self._after_request(generation, event["end_ms"]):
+            elif input_audio_accepted and self.after_request(generation, event["end_ms"]):
                 self._caller_words_at = heard
                 self._first_speaker = self._first_speaker or "caller"
             for wait in self._waits.values():
@@ -853,7 +853,7 @@ class ConversationExecutor:
         self._lines_unspoken += 1
         self._line_at = now
 
-    def _after_request(self, generation: int, end_ms: float) -> bool:
+    def after_request(self, generation: int, end_ms: float) -> bool:
         """The transcript lags: late words of the newest request itself interrupt nothing."""
         if self._newest_request is None:
             return True
