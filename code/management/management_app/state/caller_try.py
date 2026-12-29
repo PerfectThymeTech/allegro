@@ -14,6 +14,7 @@ from reflex.istate.data import SessionData
 from management_app.models.evaluation import EvaluationRefused
 from management_app.models.evaluation_runs import Message
 from management_app.services.caller_tries import Conversation
+from management_app.services.formatted_text import to_tree
 from management_app.state import callers
 from management_app.state.callers import SECONDS, CallersState
 
@@ -21,6 +22,7 @@ from management_app.state.callers import SECONDS, CallersState
 START_SECONDS = 75
 SAVE_FIRST = "Save the caller first."
 ONE_CHANNEL = "This caller uses voice and text. Choose one of them and save first."
+STILL_READING = "The last conversation is still being read. Try again in a moment."
 CALLING = "The caller and Allegro are speaking with each other."
 # How a conversation ended: in one word, and as a sentence.
 RESULTS = {
@@ -59,14 +61,18 @@ def why(error: Exception, known: dict[str, str], otherwise: str) -> str:
     return known.get(code, otherwise)
 
 
-def shown_messages(messages: list[Message]) -> list[dict[str, str]]:
-    """What the page shows of the messages of a conversation, from old to new."""
+def shown_messages(messages: list[Message], *, spoken: bool = False) -> list[dict[str, Any]]:
+    """What the page shows of the messages of a conversation, from old to new.
+
+    Only what an agent wrote is formatted, as in Test Lab.
+    """
     return [
         {
             "position": str(message.position),
             "speaker": message.speaker,
             "name": "Caller" if message.speaker == "caller" else message.agent_name or "Allegro",
             "text": message.text,
+            "tree": None if spoken or message.speaker == "caller" else to_tree(message.text),
             "at": message.at.isoformat(),
         }
         for message in messages
@@ -93,7 +99,7 @@ def _shown(talk: Conversation, *, editor: bool) -> dict[str, Any]:
         "revision": f"R{talk.revision_number}",
         "by": talk.started_by_name if editor else "",
         "started": talk.started_at.isoformat(),
-        "messages": shown_messages(talk.messages),
+        "messages": shown_messages(talk.messages, spoken=talk.spoken),
     }
 
 
@@ -116,8 +122,11 @@ class CallerTryState(CallersState):
     @rx.var
     def panel(self) -> dict[str, str]:
         """What the panel says about the chosen caller, without the messages."""
+        refused = self._refused
         if not self.selected or self._about != self.selected:
-            return {"state": "loading"}
+            return {"state": "loading", "refused": refused if refused == STILL_READING else ""}
+        if refused in {SAVE_FIRST, ONE_CHANNEL} and refused != self._not_ready():
+            refused = ""
         talk = self._talk
         if self._doing == "start":
             state = "starting"
@@ -132,12 +141,12 @@ class CallerTryState(CallersState):
             "state": state,
             "announce": "polite" if followed else "off",
             "sound": f"/v1/console/caller-calls/{talk['number']}/audio" if calling else "",
-            "refused": self._refused,
+            "refused": refused,
             "unread": self._unread,
         }
 
     @rx.var
-    def messages(self) -> list[dict[str, str]]:
+    def messages(self) -> list[dict[str, Any]]:
         return list(self._talk.get("messages", ())) if self._about == self.selected else []
 
     @rx.var
@@ -165,16 +174,22 @@ class CallerTryState(CallersState):
     @rx.var
     def off(self) -> str:
         """Why no conversation can start. One that runs can always be ended."""
-        if not self.draft or self.action == "end":
+        return "" if self.action == "end" else self._not_ready()
+
+    def _not_ready(self) -> str:
+        if not self.draft:
             return ""
         if self.draft["channel"] == "both":
             return ONE_CHANNEL
         return SAVE_FIRST if self.dirty or not self.version else ""
 
     @rx.event(background=True)
-    async def open_panel(self) -> None:
+    async def open_panel(self, caller: str) -> None:
         async with self:
-            self._about, self._talk = self.selected, {}
+            if caller != self.selected:
+                # Another caller took its place. Its own event follows.
+                return
+            self._about, self._talk = caller, {}
             # A caller that isn't stored yet has no conversation.
             self._known = not self.version
             self._unread, self._refused, self._doing, self._followed = "", "", "", 0
@@ -195,7 +210,13 @@ class CallerTryState(CallersState):
         """Start or end, whichever the button said when it was pressed."""
         async with self:
             caller, version, number = self.selected, self.version, self._talk.get("number", 0)
-            if self._about != caller or self._doing or (action == "start" and self.off):
+            if self._about != caller:
+                self._refused = STILL_READING
+                return
+            if self._doing:
+                return
+            if action == "start" and self.off:
+                self._refused = self.off
                 return
             self._doing, self._refused = action, ""
             session = self.router.session
