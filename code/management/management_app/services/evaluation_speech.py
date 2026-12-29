@@ -3,7 +3,7 @@
 The queue of the runs calls `work` when no run waits, and each call speaks one case. So a run waits
 for one case at most. A job that ends without a version deletes its clips, but only after a check
 that no version uses them, because the answer of a save can get lost. During a deployment the
-instance before can still save the version, so clips from before a restart are left to `Clips.clean`.
+instance before can still save the version, so clips from before a restart wait for `Clips.clean`.
 """
 
 import asyncio
