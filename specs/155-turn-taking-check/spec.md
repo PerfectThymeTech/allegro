@@ -19,7 +19,7 @@
     "internalOnly": {"value": "no", "fact": "Editors create the judge on the Judges page and read its result in the dialog of a conversation"},
     "intentChanged": {"value": "yes", "fact": "The judges of today only read what was said; this one checks when it was said"},
     "interaction": {"value": "yes", "fact": "New judge offers a third kind of check with three limits and one switch, and a result shows the slowest answer of the call"},
-    "interface": {"value": "no", "fact": "The management app decides the rules itself, so the runtime gets no new request"},
+    "interface": {"value": "yes", "fact": "The stored form of a judge, which two versions of the app can read side by side, gets a new type; the runtime gets no new request"},
     "data": {"value": "yes", "fact": "Judges get a new type, and results get the slowest answer; whether a call keeps more times is question Q1"},
     "access": {"value": "no", "fact": "Editors change judges and testers read them, as today"},
     "security": {"value": "no", "fact": "No new connection, permission or secret; the check only reads what a run has stored"},
@@ -141,7 +141,7 @@ An editor adds the check, chooses limits that fit the agent and decides whether 
 ## Assumptions
 
 - The runs of #513 and the voice callers of #363 stay as they are: who calls, when a caller interrupts, and how a call ends.
-- The set of judges that **Add starter judges** creates stays as it is. Editors add this check themselves.
+- The set of judges that **Add starter set** creates stays as it is. Editors add this check themselves.
 - **Try it** on the Judges page offers only test conversations of people, which are out of scope here. For this judge the page says that it checks the calls of a run.
 - The times are measured where the calling side plays and hears the call, so they include the network, as for a real caller.
 
