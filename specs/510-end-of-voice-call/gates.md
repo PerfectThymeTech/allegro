@@ -9,9 +9,9 @@ tasks: done
 analyze: passed
 analyze_passes: 1
 accepted_risks: 0
-approval: pending
-approved_by:
-implement: pending
+approval: approved
+approved_by: marvinbuss
+implement: in-progress
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -51,3 +51,4 @@ as a person's answer or approval.
 - 2026-12-29 — agent decision Q5 (storage is slow before the greeting is stored): as today, the call has not begun, keeps nothing and holds its places until the start is refused after at most a minute — otherwise a refused start would leave a conversation behind
 - 2026-12-29 — analyze pass 1 at 6b10c4b: every requirement, scenario and success criterion has a task and a test, the citations match the code, and no principle is violated. No finding needs a decision. The conditions of the advance approval hold: one piece of work in services/voice_conversation.py and the code that stores its parts, their tests and the documentation, without a new setting, route or stored field
 - 2026-12-29 — analyze passed after 1 pass(es) at 6b10c4b
+- 2026-12-29 — approved for implementation in advance for the design at 6b10c4b, including Q4 and Q5, in https://github.com/PerfectThymeTech/allegro/pull/530#issuecomment-8171293277. Decided by Copilot in the maintainer's local Allegro Project under the standing instruction https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685, posted from the account of marvinbuss; not a personal decision of his. Merging is not covered
