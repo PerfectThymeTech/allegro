@@ -27,8 +27,9 @@ as it is.
   `process.wait(timeout=5)`, which also waits until the process is no longer
   listed and raises `TimeoutExpired` at the limit. Elsewhere it expects a zombie,
   as today. A process that is already gone passes on both.
-- **Worker test**: `test_owned_command_reaps_workers_before_disposal` calls that
-  function in place of its two lines. Nothing else in it changes.
+- **Both tests** (FR-004): `test_owned_command_reaps_workers_before_disposal` and
+  `test_outer_timeout_reaps_nested_editor_group_before_disposal` call that
+  function in place of the same two lines. Nothing else in them changes.
 - **Regression test** (SC-001): it runs the Windows branch on every system with a
   stand-in for the process, once with a wait that succeeds and once with one that
   reaches the limit.

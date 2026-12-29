@@ -1,12 +1,12 @@
 ---
 feature: 344-windows-worker-check
 issue: 344
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 0
 plan: done
 tasks: done
-analyze: passed
+analyze: in-progress
 analyze_passes: 1
 accepted_risks: 0
 approval: pending
@@ -48,3 +48,5 @@ as a person's answer or approval.
 - 2026-12-29 — tasks created: T001 failing test, T002 fix, T003 manual Windows run
 - 2026-12-29 — analyze passed after 1 pass(es); waiting for approval
 - 2026-12-29 — approval requested as Q1 for the design at 3159a395
+- 2026-12-29 — answer to Q1 received: approved by @marvinbuss with one addition, the same check in the nested editor test (https://github.com/PerfectThymeTech/allegro/pull/541#issuecomment-8179607314); the addition goes into spec, plan, T001 and T002 before the approval is recorded, so clarify and the later gates are rescanned
+- 2026-12-29 — clarify passed after a fresh scan of the changed spec: the addition is settled by the maintainer's answer and nothing else is open; plan and tasks carry it as FR-004

@@ -42,6 +42,14 @@ and fails when a worker survives.
 **Restores**: FR-002 of [`specs/271-windows-timeout-cleanup`](../271-windows-timeout-cleanup/spec.md),
 as its SC-002 measures it.
 
+## Clarifications
+
+### Session 2026-12-29
+
+- Q: Should the test of nested editor workers, which has the same weak spot, use
+  the same check? → A: Yes, as part of the approval
+  ([@marvinbuss](https://github.com/PerfectThymeTech/allegro/pull/541#issuecomment-8179607314)).
+
 ## User Scenarios & Testing
 
 ### User Story 1 - Trust the Windows result (Priority: P1)
@@ -69,6 +77,7 @@ survives.
 - **FR-002**: A worker that is still there after that MUST fail the check.
 - **FR-003**: The check on Linux, the cleanup and its own time limits MUST stay
   as they are. No case may be repeated or skipped.
+- **FR-004**: The test of nested editor workers MUST use the same check.
 
 ## Success Criteria
 
@@ -85,6 +94,5 @@ survives.
   proven one. If a worker is still there after five seconds in the Windows run,
   the cleanup itself is wrong. Its fix then needs a changed design and a new
   approval.
-- Out of scope: other tests, including the similar check of nested editor
-  workers, and the 55-minute limit that stopped the Windows runs of 26 and
-  28 December.
+- Out of scope: other tests, and the 55-minute limit that stopped the Windows
+  runs of 26 and 28 December.
