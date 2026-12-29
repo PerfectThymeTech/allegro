@@ -1,8 +1,8 @@
 ---
 feature: 373-speech-tone-judge
 issue: 373
-awaiting: agent
-clarify: pending
+awaiting: human
+clarify: in-progress
 clarify_rounds: 0
 plan: pending
 tasks: pending
@@ -43,3 +43,4 @@ as a person's answer or approval.
 ## History
 
 - 2026-12-29 — agent decision (visual): keep the Judges page and add one row with a microphone icon, the line "Listens to calls · 1 to 5" and the Advisory mark; one sentence replaces the gate switch — it follows the picture of the issue and the existing components
+- 2026-12-29 — clarify round 1: 2 question(s) posted
