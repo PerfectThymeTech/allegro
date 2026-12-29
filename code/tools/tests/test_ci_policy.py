@@ -13,6 +13,7 @@ import yaml
 ROOT = Path(__file__).resolve().parents[3]
 WORKFLOWS = ROOT / ".github/workflows"
 # These don't read specs/, so a pull request that changes only specs/ may skip them.
+# A push to main skips them if the merge queue has just tested the same commit.
 SKIPPABLE = ("browser", "runtime", "images", "terraform", "e2e")
 SKIP = "${{ !cancelled() && needs.changes.outputs.code != 'false' }}"
 
@@ -92,32 +93,35 @@ def test_checks_that_read_specs_run_in_a_job_that_is_never_skipped():
 
 
 SKIPPED = dict.fromkeys(SKIPPABLE, "skipped")
-OTHER_EVENTS = ("merge_group", "push", "workflow_dispatch")
+DECIDED_EVENTS = ("pull_request", "push")
+OTHER_EVENTS = ("merge_group", "workflow_dispatch")
 
 
 @pytest.mark.parametrize(
     ("event", "code", "results", "passes"),
     [
-        ("pull_request", "true", {}, True),
-        ("pull_request", "false", SKIPPED, True),
-        ("pull_request", "false", {}, True),
+        *((event, "true", {}, True) for event in DECIDED_EVENTS),
+        *((event, "false", SKIPPED, True) for event in DECIDED_EVENTS),
+        *((event, "false", {}, True) for event in DECIDED_EVENTS),
         *((event, None, {"changes": "skipped"}, True) for event in OTHER_EVENTS),
         # Skipped for any other reason
-        ("pull_request", "true", SKIPPED, False),
-        ("pull_request", None, SKIPPED, False),
+        *((event, "true", SKIPPED, False) for event in DECIDED_EVENTS),
+        *((event, None, SKIPPED, False) for event in DECIDED_EVENTS),
         *(("pull_request", "true", {name: "skipped"}, False) for name in SKIPPABLE),
         *((event, None, {"changes": "skipped", **SKIPPED}, False) for event in OTHER_EVENTS),
         *((event, "false", SKIPPED, False) for event in OTHER_EVENTS),
         # The decision itself is missing
         *(
-            ("pull_request", code, {**SKIPPED, "changes": result}, False)
+            (event, code, {**SKIPPED, "changes": result}, False)
+            for event in DECIDED_EVENTS
             for code in ("false", None)
             for result in ("failure", "cancelled", "skipped", None)
         ),
         ("pull_request", None, {"changes": "failure"}, False),
         # Never skipped, failed, cancelled or missing, also when only specs/ changed
         *(
-            ("pull_request", "false", {**SKIPPED, name: result}, False)
+            (event, "false", {**SKIPPED, name: result}, False)
+            for event in DECIDED_EVENTS
             for name in ("native", "candidate-history")
             for result in ("skipped", "failure", "cancelled", None)
         ),
@@ -133,7 +137,7 @@ OTHER_EVENTS = ("merge_group", "push", "workflow_dispatch")
         ),
     ],
 )
-def test_project_checks_accepts_only_jobs_skipped_for_specs(tmp_path, event, code, results, passes):
+def test_project_checks_accepts_only_allowed_skips(tmp_path, event, code, results, passes):
     """Run the real step. A result of None means that the job is missing."""
     bash = shutil.which("bash")
     if not bash or not shutil.which("jq"):

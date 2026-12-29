@@ -1,42 +1,6 @@
-.DS_Store
-Thumbs.db
-*.tmp
-*.swp
-.idea/
-.vscode/
-.local/
-.env
-.env.*
-!.env.example
-*.pem
-*.key
-*.log
-**/__pycache__/
-**/*.py[cod]
-**/.venv/
-**/venv/
-**/*.egg-info/
-**/dist/
-**/build/
-**/.pytest_cache/
-**/.mypy_cache/
-**/.ruff_cache/
-**/.coverage*
-**/htmlcov/
-**/test-results/
-**/playwright-report/
-**/node_modules/
-**/.web/
-**/.states/
-**/.terraform/
-*.tfstate*
-*.tfplan
-*.tfvars
-!*.tfvars.example
-*.secret.yaml
-secrets/
-.kube/
-kubeconfig*
+# Python bytecode (helper scripts, tests)
+__pycache__/
+*.pyc
 
 # Spec Kit catalog download caches (machine-local)
 .specify/extensions/.cache/
@@ -45,3 +9,60 @@ kubeconfig*
 
 # Agentic extension runtime files (session start copy, budget hook log)
 **/extensions/agentic/.runtime/
+
+# Editor and OS files
+.DS_Store
+Thumbs.db
+
+# Secrets and local settings (push protection is only the second check)
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.pfx
+
+# Terraform state, plans and variable values. Not *.tfvars.json: some projects
+# commit such files for settings without secrets.
+.terraform/
+*.tfstate
+*.tfstate.*
+tfplan
+*.tfplan
+*.tfvars
+
+# Kubernetes credentials
+.kube/
+kubeconfig*
+
+# Dependencies, build results, test and coverage reports
+node_modules/
+.venv/
+dist/
+build/
+.pytest_cache/
+test-results/
+playwright-report/
+.coverage
+.coverage.*
+coverage.xml
+coverage/
+htmlcov/
+
+# Allegro
+*.tmp
+*.swp
+*.log
+.idea/
+.vscode/
+.local/
+.web/
+.states/
+venv/
+*.egg-info/
+.mypy_cache/
+.ruff_cache/
+*.py[cod]
+!*.tfvars.example
+*.secret.yaml
+secrets/

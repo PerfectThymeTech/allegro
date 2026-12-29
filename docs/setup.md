@@ -57,7 +57,8 @@ reference: open a section when a step or a notification sends you there.
      and the copyright notice in `LICENSE`. You may add your own notice.
 6. **Tailor the constitution.** Run `/speckit-constitution` in a pull request
    with the `constitution` label. Keep the principles and fill in *Technology
-   Constraints*.
+   Constraints*. For web pages and AI features, there are
+   [two more principles to copy](#optional-principles).
 7. **Connect your build once the first feature picks a stack.** Put its build
    and test commands in the `Project checks` job
    (`.github/workflows/ci.yml`), the tools agents need in
@@ -418,8 +419,12 @@ line to add. Add it only if it's really one of your checks.
 In a pull request, `Project checks` is skipped if only files under `specs/`
 differ from the base, or from the newest commit with a green CI run that
 included it, among the pull request's last 100 commits. A skipped job counts as
-passed. In every other case it runs. The merge queue, pushes to `main` and
-manually started runs always run it.
+passed. In every other case it runs. The merge queue and manually started runs
+always run it.
+
+A push to `main` skips it, too, if the merge queue has just tested exactly this
+commit: its CI run there passed and included `Project checks`. After a direct
+push, without a queue, or if that can't be checked, it runs.
 
 To skip your own expensive jobs too, make each one in `.github/workflows/ci.yml`
 depend on `changes` and add the skip condition. For a job with no dependencies:
@@ -445,7 +450,7 @@ success for prerequisites that must pass. For example:
   that counts as passed.
 - If `Project checks` only collects the results of other jobs, never skip it:
   a failed job that still ran would then block nothing. Let it always run, and
-  accept a skipped project job only when just specs changed. Require `changes`
+  accept a skipped project job only when `changes` said so. Require `changes`
   to succeed on pull requests, but accept its expected skip on other events:
 
   ```yaml
@@ -464,12 +469,12 @@ success for prerequisites that must pass. For example:
               .changes.result as $selector
               | ($selector == "success" or ($selector == "skipped" and $event != "pull_request"))
                 and (del(.changes) | all(.[].result;
-                  . == "success" or (. == "skipped" and $event == "pull_request" and $code == "false")))
+                  . == "success" or (. == "skipped" and $code == "false")))
             ' <<< "$JOBS"
   ```
 
-- If your build or tests read `specs/`, remove the `changes` job, its entries
-  in `needs`, and the skip logic, keeping your original conditions.
+- If a job reads `specs/`, let it skip only after the merge queue:
+  `if: ${{ !cancelled() && (github.event_name != 'push' || needs.changes.outputs.code != 'false') }}`
 - A push still cancels the running CI. If a commit's CI didn't finish, the
   next push runs everything, even if it changes only `specs/`.
 - Without a merge queue, bring the branch up to date with `main` before you
@@ -479,8 +484,8 @@ success for prerequisites that must pass. For example:
 > read `specs/` (secret scan, tooling and contract tests, documentation).
 > These all run in the native checks, which are never skipped, and so is the
 > candidate history. Only the browser tests, runtime tests, images, Terraform
-> and the end-to-end journey are skipped, and `Project checks` accepts a
-> skipped job for no other reason
+> and the end-to-end journey are skipped, in such a pull request and after the
+> merge queue, and `Project checks` accepts a skipped job for no other reason
 > ([Windows validation](testing.md#windows-validation)).
 
 ### Cloud agent model and effort
@@ -538,14 +543,17 @@ it, only through a pull request. To change the policy, edit the file and run
 
 - A workflow that produces a required check needs a `merge_group` trigger, or
   the queue waits for it until it times out.
+- The queue waits up to 60 minutes for the required checks
+  (`check_response_timeout_minutes`). A check without a result by then counts as
+  failed. The time limits of the jobs in `ci.yml` usually end a check that hangs
+  much earlier.
 - Private repositories need GitHub Pro or Team for rulesets, and GitHub
   Enterprise Cloud for a merge queue. The script applies what GitHub accepts
   and prints the rest. Without a ruleset, the checks still show red or green,
   but nothing blocks the merge.
 
-> **Allegro:** the merge queue waits up to 60 minutes for the checks (the
-> template uses 30), because Allegro's native checks allow 55 minutes on
-> Windows and 45 on Ubuntu.
+> **Allegro:** keep these 60 minutes, because Allegro's application jobs take
+> up to 45 minutes.
 
 #### Copilot review only at checkpoints
 
@@ -662,6 +670,36 @@ session.
 
 > **Allegro:** `copilot-setup-steps.yml` also prepares the uv environments,
 > Node.js and Terraform. That time counts toward the 59 minutes.
+
+## Optional principles
+
+Copy a text into your constitution, as the last of the *Core Principles* and with
+the next free number, in a pull request with the `constitution` label. Reviewers
+then check it like every other principle. Without it, nothing checks for these
+topics.
+
+**If people use your product through web pages:**
+
+```markdown
+### <number>. Accessible Web Pages
+
+Every web page MUST meet WCAG 2.2 Level AA. New and changed user journeys are
+checked for this before a release.
+```
+
+**If a language model answers or acts in your product:**
+
+```markdown
+### <number>. Evaluated AI Behavior
+
+A change to the product's model, prompts, instructions, tools or routing MUST
+pass an evaluation before a release: versioned example conversations with pass
+criteria, run against the change, with recorded results. A regression blocks the
+release.
+
+Until the project has such an evaluation, do a manual check before the release
+instead, and record its scenarios and results in the pull request.
+```
 
 ## Public repositories
 

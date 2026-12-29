@@ -156,6 +156,16 @@ changelog. Harness pull requests (`sdd:exempt`) add a line under
   [`copilot-instructions.md`](.github/copilot-instructions.md) under *This
   project's working rules*. Merge `main` into open pull requests
   ([upgrade notes](docs/versioning.md#240-to-250)).
+- Upgraded from 2.5.0 to
+  [agentic-engineering 2.6.0](https://github.com/PerfectThymeTech/agentic-engineering/releases/tag/v2.6.0)
+  ([#232](https://github.com/PerfectThymeTech/allegro/issues/232)).
+  Reviews stay with problems that happen in normal use. `main` no longer
+  repeats the browser tests, runtime tests, images, Terraform and the
+  end-to-end journey that the merge queue has just run, and `Project checks`
+  accepts these skipped jobs there.
+  `tooling/repo/pull_requests.py status` shows what each open pull request is
+  still missing. Merge `main` into open pull requests
+  ([upgrade notes](docs/versioning.md#250-to-260)).
 
 ### Changed (Allegro differences from the template)
 
@@ -164,12 +174,11 @@ changelog. Harness pull requests (`sdd:exempt`) add a line under
 - `.github/workflows/ci.yml` keeps Allegro's application jobs next to
   `Harness checks` and `Dependency review`. `Project checks` passes only when
   every application job passed, and the workflow also runs on `merge_group`.
-  In a pull request where only `specs/` changed, the template's `changes` job
-  skips the browser tests, runtime tests, images, Terraform and the end-to-end
-  journey ([#515](https://github.com/PerfectThymeTech/allegro/issues/515)). The
-  native checks and the candidate history always run, because they read `specs/`.
-- The merge queue waits up to 60 minutes for checks (template: 30), because
-  the application jobs take up to 45 minutes.
+  In a pull request where only `specs/` changed, and on `main` after the merge
+  queue has tested the same commit, the template's `changes` job skips the
+  browser tests, runtime tests, images, Terraform and the end-to-end journey
+  ([#515](https://github.com/PerfectThymeTech/allegro/issues/515)). The native
+  checks and the candidate history always run, because they read `specs/`.
 - The catalog `bug` extension stays installed (Spec Kit sync updates it); the
   local `caller-github` extension is removed, because `speckit.agentic.pr`
   opens and updates the pull request.

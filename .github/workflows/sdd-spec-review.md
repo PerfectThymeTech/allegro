@@ -345,16 +345,14 @@ with conflict markers there are only a merge conflict that was resolved.
 These limits of a follow-up review take precedence over everything else here and
 in the reviewer instructions:
 
-- Check only whether the findings of the earlier spec-conformance reviews are
-  fixed, the changes in `since.patch`, and what these changes break elsewhere.
-  Everything else is only context.
-- A finding names the earlier finding whose described problem isn't fully fixed,
-  also at other places of the pull request's own change, or the change that
-  causes the problem. A maintainer's refusal with a reason
-  still stands, but a reply that only calls a finding fixed proves nothing, such
-  as `triage: fixed`, also after `triage: reject`: check the code. Any other
-  problem that was already there at the last review is no finding, also when an
-  earlier review missed it.
+- Check only the findings of the earlier spec-conformance reviews, the changes in
+  `since.patch`, and what these changes break elsewhere. Everything else is only
+  context. *Later reviews* in `REVIEW.md` says when an earlier finding is settled.
+- A finding names the earlier finding that isn't settled, also at other places of
+  the pull request's own change, or the change that causes the problem. A reply
+  that only calls a finding fixed proves nothing, such as `triage: fixed`: check
+  the code. Any other problem that was already there at the last review is no
+  finding, also when an earlier review missed it.
 - List anything else you notice under `### Notes` after the findings, however
   serious it is: one sentence each, with file and line. Notes get no inline
   comment and don't count in the verdict or the label. The person who merges
@@ -401,12 +399,11 @@ in the reviewer instructions:
    review threads. In the review's text, name the file and line of such a
    finding, but never link its new comment: leave out `temporary_id` and
    `#aw_...` links, because gh-aw can't resolve them. If an open thread already
-   covers a finding, link that thread in the finding instead. If a maintainer already answered a finding with
-   `triage: reject` in its thread, open or resolved, and the code it concerns
-   hasn't changed since, the decision stands: don't report the finding again or
-   count it in the verdict. The same goes for every decision that is settled
-   under *Who decided* in `REVIEW.md`. `triage: fixed` is no such decision: check
-   the code, and report the finding again if the defect is still there. Then call
+   covers a finding, link that thread in the finding instead.
+   Don't report again, or count in the verdict, what a maintainer answered with
+   `triage: reject` in an open or resolved thread, unless a later change causes
+   it anew, or what is settled under *Who decided* in `REVIEW.md`.
+   `triage: fixed` is no such decision: check the code. Then call
    `submit_pull_request_review` with `COMMENT`, also when a finding is
    BLOCKING: the verdict line in the body and the label below say whether changes are needed. (GitHub refuses `REQUEST_CHANGES`
    from this workflow when the repository limits code reviews.) The inline
