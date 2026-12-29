@@ -79,6 +79,8 @@ class Lab:
     def open(self, user):
         self.context.clear_cookies()
         self.context.add_cookies(self.host["sessions"][user])
+        # A player of the page before could still ask for sound.
+        self.page.goto("about:blank")
         self.asked.clear()
         self.page.goto(self.host["ui"] + "/test", wait_until="networkidle")
         expect(self.page.get_by_role("button", name="Start voice")).to_be_enabled(timeout=5000)
