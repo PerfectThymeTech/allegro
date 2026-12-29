@@ -257,6 +257,8 @@ class EvaluationSpeech:
         self._tried: tuple[int, int] | None = None
         # The last job that this instance began. Only its clips can be deleted at once.
         self._own: int | None = None
+        # Whether the storage can have a job to work on. Only then is it asked for one.
+        self._due = True
         self._waits()
 
     def _waits(self) -> None:
@@ -273,7 +275,9 @@ class EvaluationSpeech:
     async def last(self, actor: Actor, dataset_id: str) -> SpeechJob | None:
         """The newest job of the dataset, for its progress and its result."""
         self._runs.require_reader(actor)
-        return await self._runs.store.last_job(dataset_id)
+        job = await self._runs.store.last_job(dataset_id)
+        self._due = self._due or (job is not None and not job.settled)
+        return job
 
     async def start(
         self, actor: Actor, dataset: tuple[str, int], choice: SpeechChoice, *, total: int
@@ -307,8 +311,12 @@ class EvaluationSpeech:
                 started_by_name=actor.name,
             )
 
-        async with self._runs.changes:
-            job = await self._runs.store.start_job(build, item_id)
+        try:
+            async with self._runs.changes:
+                job = await self._runs.store.start_job(build, item_id)
+        finally:
+            # Also after an error, because the job can be stored all the same.
+            self._due = True
         self._runs.wake()
         # The end of the job writes a missing record.
         with suppress(EvaluationRefused):
@@ -318,14 +326,17 @@ class EvaluationSpeech:
     async def cancel(self, actor: Actor, number: int) -> SpeechJob:
         """End the job without a version, unless it has saved one already."""
         self._runs.require_editor(actor)
-        async with self._runs.changes:
-            job = await self._ended(
-                number,
-                "cancelled",
-                cancelled_at=self._runs.clock(),
-                cancelled_by=actor.key,
-                cancelled_by_name=actor.name,
-            )
+        try:
+            async with self._runs.changes:
+                job = await self._ended(
+                    number,
+                    "cancelled",
+                    cancelled_at=self._runs.clock(),
+                    cancelled_by=actor.key,
+                    cancelled_by_name=actor.name,
+                )
+        finally:
+            self._due = True
         # The background task tries again.
         with suppress(EvaluationRefused):
             job = await self._settled(job)
@@ -334,7 +345,7 @@ class EvaluationSpeech:
 
     async def recover(self) -> None:
         """End the jobs that were active when the app stopped."""
-        for number in await self._runs.store.unsettled_jobs():
+        for number in await self._unsettled():
             with self._runs.logged("evaluation.speech", EvaluationDamaged):
                 async with self._runs.changes:
                     if (await self._job(number)).state == "active":
@@ -342,7 +353,9 @@ class EvaluationSpeech:
 
     async def work(self) -> bool:
         """Speak the next case or save them all; False when there is nothing to do now."""
-        for number in await self._runs.store.unsettled_jobs():
+        if not self._due:
+            return False
+        for number in await self._unsettled():
             with self._runs.logged("evaluation.speech", EvaluationDamaged):
                 job = await self._job(number)
                 if job.ended_at is not None:
@@ -352,6 +365,15 @@ class EvaluationSpeech:
                     return False
                 return await self._step(job)
         return False
+
+    async def _unsettled(self) -> list[int]:
+        # Cleared first, so that a start or cancel during the query isn't lost.
+        self._due, found = False, None
+        try:
+            found = await self._runs.store.unsettled_jobs()
+        finally:
+            self._due = self._due or found != []
+        return found
 
     async def _step(self, job: SpeechJob) -> bool:
         moment = self._runs.clock()

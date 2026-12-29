@@ -72,7 +72,7 @@ class Speaking(Queue):
         return self.status
 
     async def speak(self, request, *, conversation_id):
-        assert conversation_id == "speech-1"
+        assert conversation_id.startswith("speech-")
         self.asked.append(request)
         await asyncio.sleep(2)
         failure = self.answers.pop(0) if self.answers else self.always
@@ -429,6 +429,28 @@ def test_a_waiting_run_goes_before_the_next_case(always):
             assert await speaking.ended(2) == ("finished", None)
             assert len(speaking.asked) <= asked + 1, "at most the case after the run"
             assert speaking.job["state"] == "active"
+
+    play(scenario)
+
+
+def test_without_a_job_the_storage_is_asked_once_and_runs_still_work(monkeypatch):
+    async def scenario():
+        speaking = Speaking()
+        speaking.status = {}
+        look = AsyncMock(side_effect=speaking.store.unsettled_jobs)
+        monkeypatch.setattr(speaking.store, "unsettled_jobs", look)
+        async with speaking.working():
+            await asyncio.sleep(60)
+            await speaking.started()
+            assert await speaking.ended() == ("finished", None)
+            assert (look.await_count, speaking.asked) == (1, [])
+            # Another instance starts a job, and this one learns of it from the page.
+            speaking.status = {"audio": {"deployment": "made-up"}}
+            await speaking.instance().start(EDITOR, (DATASET_ID, 1), CHOICE, total=1)
+            await asyncio.sleep(60)
+            assert not speaking.asked
+            await speaking.speech.last(TESTER, DATASET_ID)
+            await speaking.until(lambda: speaking.asked)
 
     play(scenario)
 

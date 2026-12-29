@@ -178,6 +178,11 @@ version. So a job can have ended as `interrupted` although the newest version ha
 | Jobs waiting or running | 6 in all, 1 for each dataset |
 | Whole job, from its first case | 18 hours |
 
+Without the speech model no job can start, but a job from before still ends. An active one ends as `interrupted` when
+the console restarts. A waiting one, or an active one without a restart, ends as `unavailable` after 10 minutes of
+tries. Its clips go as after any other end. A console without an open job asks the storage for one only once, at its
+start.
+
 The console logs `evaluation.speech` with the end of a job, and `evaluation.speech_words` each time the model said
 other words than the text. `difference` says how: `more_words`, `fewer_words`, `number` (another number, or
 digits for a number that the text has in words) or `other_words`. Many entries with `number` mean that the
