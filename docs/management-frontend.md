@@ -74,7 +74,8 @@ In the legacy shell:
   again and returns to the same page. Open drafts live in the server-side state of this tab,
   which is bound to the signed-in user, so they come back for that user only. When the session
   has ended, the tab's state is dropped and the login page says unpublished changes were
-  discarded.
+  discarded. If the warning would cover the keyboard focus, the page scrolls just enough to show
+  the focused control.
 - Leaving the Test page during a running test stops it like an explicit stop; the next page
   shows a notice.
 - Below 768 px the sidebar collapses behind a **Menu** button. Every interactive element has a
@@ -1285,7 +1286,7 @@ To add a token, put it in `GLOBAL_TOKENS` when both themes share it, or in both 
 of `THEME_TOKENS`. Register each text or graphic pair it forms in `TEXT_PAIRS` or `GRAPHIC_PAIRS`,
 and use it through `theme.var()`.
 
-Every text pair in `TEXT_PAIRS` meets WCAG 2.1 AA for normal text (4.5:1) and every graphic pair in
+Every text pair in `TEXT_PAIRS` meets WCAG 2.2 AA for normal text (4.5:1) and every graphic pair in
 `GRAPHIC_PAIRS` the 3:1 non-text minimum, in both themes. Translucent tokens are blended over the
 surface they sit on before measuring. Text on a graph node is measured on the node's fill
 (`NODE_FILLS`), including a default agent's translucent fill over its default community's.
@@ -1441,8 +1442,8 @@ graph state:
 | Default community or pre-defined agent | `--grp-def` | dashed `--node-line` | lock | Default |
 | Custom community or agent | `--node-bg` | solid `--node-line` | pencil | Custom |
 | Entry agent | as its kind | as its kind | flag in `--agent-ink` | Entry |
-| Community nothing routes to | `--warn-soft` | as its kind | warning in `--warn-ink` | Unreachable |
-| Community without an enabled entry | `--danger-soft` | as its kind | error in `--danger-ink` | Invalid |
+| Community nothing routes to | as its kind | as its kind | badge with ⚠ in `--warn-ink` | Unreachable |
+| Community without an enabled entry | as its kind | as its kind | badge with ⚠ in `--danger-ink` | Invalid |
 | Disabled community or agent | as its kind | as its kind, fully opaque | as its kind | note "Disabled" |
 
 Links between communities are 2 px `--edge` lines. Fixed links use `--edge-soft` with a dashed
@@ -1477,7 +1478,8 @@ of the same custom community.
 
 Node positions and collapsed communities are kept in this browser's local storage under
 `caller-graph-view:<origin>:<user>`, at most 400 entries with the oldest removed first. They are
-never sent to the server and are not part of a revision. The outline under the graph lists every
+never sent to the server and are not part of a revision. A moved node keeps its place after the next
+selection. The outline under the graph lists every
 node in graph order and is the keyboard and screen-reader way to select one.
 
 ### Agent Studio canvas (v2)
@@ -1526,6 +1528,14 @@ a text field, elsewhere on the page, or together with Ctrl, Alt or Cmd:
 | `-` | Zoom out by 10 percentage points |
 | `0` | Go to 100 percent |
 | `F` | Fit everything to the screen |
+
+Nothing on the canvas needs dragging (WCAG 2.5.7). The inspector of an agent or a community has four
+**Move** buttons: left, up, down and right. Each one moves the card by 24 px, one distance of the
+grid, and saves its place like a drag. An agent stays inside the full size of its community, also of a
+collapsed one, and a text beside the buttons says after every press whether the card moved or is at
+the edge. The focus stays on the button. A choice in the outline moves its item into view at the same
+zoom, also when the inspector then makes the canvas narrower; an agent of a collapsed community shows
+its community. The tabs of the inspector add the same links as drawing a line.
 
 Until the editor zooms or moves the canvas, everything fits again whenever the canvas changes its
 size, for example when the outline opens. After that the zoom and the position stay.

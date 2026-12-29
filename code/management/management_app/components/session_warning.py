@@ -14,6 +14,7 @@ from typing import cast
 import reflex as rx
 from reflex_base.utils.imports import ImportDict, ImportVar
 
+from management_app.components.control_toast import PROTECT_FOCUS_CODE
 from management_app.components.frame import _frame_code
 from management_app.theme import var
 
@@ -24,6 +25,10 @@ function CallerSessionWarning({warningSeconds = 300, route}) {
     const [now, setNow] = useState(() => Date.now());
     const [busy, setBusy] = useState(false);
     const [failed, setFailed] = useState("");
+    const [warning, setWarning] = useState(null);
+    useLayoutEffect(() => {
+        if (warning) return allegroProtectFocus(warning);
+    }, [warning]);
     useEffect(() => {
         const timer = setInterval(() => setNow(Date.now()), 1000);
         return () => clearInterval(timer);
@@ -57,7 +62,8 @@ function CallerSessionWarning({warningSeconds = 300, route}) {
     };
     const minutes = Math.max(0, Math.ceil((expires - now) / 60000));
     return createElement("div", {
-        role: "alertdialog", "aria-modal": false, "aria-labelledby": "caller-session-title",
+        ref: setWarning, role: "alertdialog", "aria-modal": false,
+        "aria-labelledby": "caller-session-title",
         "data-testid": "session-warning", className: "caller-session-warning"
     },
         createElement("p", {id: "caller-session-title"},
@@ -88,12 +94,18 @@ class SessionWarning(rx.Component):
         return {
             "react": [
                 ImportVar(tag=symbol)
-                for symbol in ("createElement", "Fragment", "useEffect", "useState")
+                for symbol in (
+                    "createElement",
+                    "Fragment",
+                    "useEffect",
+                    "useLayoutEffect",
+                    "useState",
+                )
             ]
         }
 
     def add_custom_code(self) -> list[str]:
-        return [_frame_code(), WARNING_CODE]
+        return [_frame_code(), PROTECT_FOCUS_CODE, WARNING_CODE]
 
 
 def session_warning(route: str) -> rx.Component:
