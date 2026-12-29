@@ -351,7 +351,8 @@ in the reviewer instructions:
 - A finding names the earlier finding that isn't settled, also at other places of
   the pull request's own change, or the change that causes the problem. A reply
   that only calls a finding fixed proves nothing, such as `triage: fixed`: check
-  the code. Any other problem that was already there at the last review is no
+  the code. Only what the reply leaves as it is on purpose is settled (*Later
+  reviews*). Any other problem that was already there at the last review is no
   finding, also when an earlier review missed it.
 - List anything else you notice under `### Notes` after the findings, however
   serious it is: one sentence each, with file and line. Notes get no inline
@@ -403,7 +404,8 @@ in the reviewer instructions:
    Don't report again, or count in the verdict, what a maintainer answered with
    `triage: reject` in an open or resolved thread, unless a later change causes
    it anew, or what is settled under *Who decided* in `REVIEW.md`.
-   `triage: fixed` is no such decision: check the code. Then call
+   `triage: fixed` is no such decision, except for what the reply leaves as
+   it is on purpose (*Later reviews*): check the code. Then call
    `submit_pull_request_review` with `COMMENT`, also when a finding is
    BLOCKING: the verdict line in the body and the label below say whether changes are needed. (GitHub refuses `REQUEST_CHANGES`
    from this workflow when the repository limits code reviews.) The inline
