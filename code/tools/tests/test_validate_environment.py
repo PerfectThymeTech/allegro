@@ -178,10 +178,10 @@ def test_the_release_gate_names_each_value_that_it_misses(base, changes, expecte
     assert problems(base) == {(GATE, "invalid_format")}
 
 
-def test_evaluation_is_on_in_int_and_recordings_have_only_their_storage(base):
+def test_evaluation_and_recordings_are_on_in_int(base):
     app = read(base)["app_environment"]
     assert app["evaluation"] == {"storage_account": "callerintevaluation", "enabled": True}
-    assert app["recordings"] == {"account_name": "callerintrecordings", "enabled": False}
+    assert app["recordings"] == {"account_name": "callerintrecordings", "enabled": True}
     mutate(base, "environment.location", "eastus2")
     assert ("environment.location", "invalid_format") in problems(base)
 
@@ -850,7 +850,7 @@ AUDIO = {
     "model": "gpt-audio-1.5",
     "version": "2026-02-23",
     "sku": "GlobalStandard",
-    "capacity": 1,
+    "capacity": 10,
 }
 
 
@@ -859,6 +859,7 @@ AUDIO = {
     [
         (AUDIO, set()),
         (None, set()),
+        (KeyError, set()),
         ("gpt-audio-1.5", {("", "invalid_format")}),
         ({**AUDIO, "voice": "alloy"}, {(".voice", "unknown_key")}),
         ({k: v for k, v in AUDIO.items() if k != "sku"}, {(".sku", "missing")}),
@@ -868,7 +869,7 @@ AUDIO = {
     ],
 )
 def test_the_speech_model_is_optional_but_complete_with_a_name_of_its_own(base, audio, expected):
-    assert "audio" not in read(base)["app_environment"]["model"]
+    assert read(base)["app_environment"]["model"]["audio"] == AUDIO
     mutate(base, "app_environment.model.audio", audio)
     assert problems(base) == {
         ("app_environment.model.audio" + field, problem) for field, problem in expected
