@@ -12,7 +12,7 @@ accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
 implement: done
-converge: converged
+converge: in-progress
 converge_passes: 1
 converge_gap_passes: 0
 updated: 2026-12-29
@@ -67,3 +67,8 @@ as a person's answer or approval.
 - 2026-12-29 — scope compared for the review points of comment 8173976283 (https://github.com/PerfectThymeTech/allegro/pull/533#issuecomment-8173976283): the issue, the approval in comment 8172732000, the approved design and the full diff agree. The six points stay inside the approved scope, no gate reopened. Main with constitution 8.2.0 is merged; it lets a review agent do the deferred reviews for one person in int and changes nothing here
 - 2026-12-29 — one step of AgentSound, which is 20 ms of sound, measured in this session as the median of 7 runs of 2,000 steps: 0.125 ms while the agent speaks, and 0.121 ms before and 0.023 ms after the change while it is silent. That is about 0.6 percent of the time of a step. Silent means under the peak of 256 that the project already uses for audible sound; such a step is kept as zeros of the same length
 - 2026-12-29 — review points done at commit:5b89b9977fe0be1e295af5c806e11af9ccd0fa50: a refusal for good (401, 403, 404, 413) ends at once, a fixed sentence goes beside the sound, one table proves that no sound is kept without the judge, in a try, after a broken and after a cancelled call, and the runbooks recommend capacity 10 and switch the release gate off together with evaluation. ci.py check and the changed test files pass
+- 2026-12-29 — scope compared for comment 8175657218 (https://github.com/PerfectThymeTech/allegro/pull/533#issuecomment-8175657218): the issue, the approval in comment 8172732000, the approved design and the full diff agree, with 531 and 532 merged first from their branches and then from main, where their content is the same. No new setting, container, role or Azure resource, one judge type, one operation, three tasks. No gate reopened
+- 2026-12-29 — one client for the speech model: the class FoundrySpeech of 531 speaks and listens, and the file adapters/foundry_listen.py that plan and tasks name is deleted, as T001 allows. Both operations share the sign-in and the limited reading of the body. Listening still checks identity, permit, size and a free place before it reads, and keeps its own time and answer limits. The behavior and the tests of 531 are unchanged
+- 2026-12-29 — response time of 532 checked: a run with this judge keeps its numbers, both with a score and when the model stays busy until the sound is gone. The pass rate stays empty when this judge is the only one, because it never decides
+- 2026-12-29 — found in the comparison and closed before the pass: no test ran both real sides of the listening request, so one end-to-end test does now. And since 530 the last parts of a call can be stored long after its end, while the ten minutes of its sound started only then, against FR-009. The time now starts at the end of the call, and a new row of a test table failed before the fix
+- 2026-12-29 — checks on commit:bd4782a4dfc2aa09cfa7cc9ed25a24ca6225ee99, whose code is the same as that of commit:87a40f1c34fd88c5f8297485ec0aede4e9688a45: ci.py check passes, and so do 768 tests of the management files, 238 of the backend files and all 23 end-to-end tests
