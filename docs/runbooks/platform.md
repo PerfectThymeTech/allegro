@@ -55,9 +55,9 @@ Every text model use (the working agents, greetings, goodbyes, condensing and th
 ## Speech model
 
 `app_environment.model.audio` adds a model that speaks and listens. It has the same fields as `text` and `live`.
-Without it there is no deployment and no setting. No environment has selected it yet.
+Without it there is no deployment and no setting. Only `int` has it, since 2026-12-29, with made-up data.
 [Generated speech for datasets](../management-frontend.md#generate-speech-and-variants) and the
-[judge for speech and tone](../architecture.md#how-the-agent-sounds-in-a-call) use it. For `int` it is:
+[judge for speech and tone](../architecture.md#how-the-agent-sounds-in-a-call) use it. In `int` it is:
 
 ```json
 "audio": { "deployment": "gpt-audio-1.5", "model": "gpt-audio-1.5", "version": "2026-02-23", "sku": "GlobalStandard", "capacity": 10 }

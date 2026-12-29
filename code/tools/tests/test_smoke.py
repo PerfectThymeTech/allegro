@@ -7,7 +7,7 @@ import shutil
 import socket
 import subprocess
 import sys
-from contextlib import contextmanager, nullcontext, suppress
+from contextlib import contextmanager, nullcontext
 from io import StringIO
 from pathlib import Path
 from threading import Event
@@ -16,6 +16,7 @@ from types import SimpleNamespace
 from unittest.mock import Mock
 
 import httpx
+import process_checks
 import psutil
 import pytest
 
@@ -127,6 +128,28 @@ def test_process_tree_is_cleaned(tmp_path: Path) -> None:
         SMOKE.stop([process])
 
 
+@pytest.mark.parametrize("survives", [False, True])
+def test_worker_check_on_windows_waits_and_reports_a_survivor(monkeypatch, survives):
+    monkeypatch.setattr(process_checks, "os", SimpleNamespace(name="nt"), raising=False)
+    worker = Mock(spec=psutil.Process)
+    worker.status.return_value = psutil.STATUS_RUNNING
+    if survives:
+        worker.wait.side_effect = psutil.TimeoutExpired(5)
+    with pytest.raises(psutil.TimeoutExpired) if survives else nullcontext():
+        process_checks.assert_stopped(worker)
+    worker.wait.assert_called_once_with(timeout=5)
+
+
+def test_windows_check_accepts_already_gone_worker(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(process_checks, "os", SimpleNamespace(name="nt"))
+    worker = Mock(spec=psutil.Process)
+    worker.wait.side_effect = psutil.NoSuchProcess(123)
+
+    process_checks.assert_stopped(worker)
+
+    worker.wait.assert_called_once_with(timeout=5)
+
+
 @pytest.mark.parametrize("outcome", ["success", "failure", "interrupt", "timeout"])
 def test_owned_command_reaps_workers_before_disposal(checkout, outcome):
     tools = SMOKE.build_tools()
@@ -166,8 +189,7 @@ def test_owned_command_reaps_workers_before_disposal(checkout, outcome):
         except psutil.TimeoutExpired, subprocess.TimeoutExpired:
             assert outcome == "timeout"
         assert work.is_dir() and not process.is_running()
-        with suppress(psutil.NoSuchProcess):
-            assert child.status() == psutil.STATUS_ZOMBIE
+        process_checks.assert_stopped(child)
         assert unrelated.getsockopt(socket.SOL_SOCKET, socket.SO_ACCEPTCONN)
         with socket.socket() as probe:
             probe.bind(("127.0.0.1", port))
@@ -287,8 +309,7 @@ def test_outer_timeout_reaps_nested_editor_group_before_disposal(checkout):
                 child = psutil.Process(int(marker.read_text()))
                 process.wait(timeout=0.1)
         assert work.exists()
-        with suppress(psutil.NoSuchProcess):
-            assert child.status() == psutil.STATUS_ZOMBIE
+        process_checks.assert_stopped(child)
     assert not work.exists() and not list((SMOKE.ROOT / "code/.local").iterdir())
 
 
