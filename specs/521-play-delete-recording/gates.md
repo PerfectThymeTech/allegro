@@ -11,7 +11,7 @@ analyze_passes: 3
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: in-progress
+implement: done
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -75,3 +75,5 @@ as a person's answer or approval.
 - 2026-12-29 — scope before T003 unchanged: only the runtime right, its Terraform test and its two documents remain
 - 2026-12-29 — T003 first failure: with the test changed first, one Terraform assertion failed because the runtime role still had write; 27 others passed
 - 2026-12-29 — T003 done: the runtime role has only add/action; verify_terraform check passes with 199 native tests; not tried on real storage, the runbook checks it before capture is enabled
+- 2026-12-29 — scope after T003 unchanged: the full diff holds only the approved playing, deleting, texts, right of the runtime, tests and documents
+- 2026-12-29 — implementation complete
