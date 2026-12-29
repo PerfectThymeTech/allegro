@@ -154,7 +154,7 @@ def test_a_second_request_at_once_is_refused(listen):
                 return client.post(PATH, content=content, headers=headers)
 
             first = asyncio.create_task(post())
-            while not listen.model.requests:
+            while not listen.model.requests:  # noqa: ASYNC110 - the condition is a list
                 await asyncio.sleep(0.01)
             refused(await post(), 503, "capacity_unavailable")
             listen.model.wait.set()

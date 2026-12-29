@@ -1,4 +1,4 @@
-"""Lets the speech model listen to one call at a time, and only while a conversation slot is free."""
+"""Lets the speech model listen to one call at a time, and only while a live call could begin."""
 
 import asyncio
 from collections.abc import AsyncIterator, Callable
