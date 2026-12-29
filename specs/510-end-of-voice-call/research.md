@@ -1,0 +1,35 @@
+# Research: The end of a voice call shows the right result and every word
+
+All observations come from the tests' stand-ins on `152d674`; the
+[specification](spec.md) lists them. No real voice call was made for this fix.
+
+## Decision: end first, store afterwards
+
+The first ending is set in one step without a wait. Whatever comes later finds
+the call over.
+
+Rejected:
+
+- **Set the result first, but let the call wait for the storage.** This corrects
+  the result, but both sides and all places stay open until the storage answers.
+  Answer Q2 decided against it.
+- **Ignore errors while the last parts are stored.** Every way to end the call
+  would need its own exception, and **End call** would still replace the result.
+- **A limit for storing the last parts.** Parts could be missing without a note
+  on the page. Answer Q2 decided against it.
+- **Store the result first and the parts later.** Nothing is stored after the end
+  of a call today, so a page never shows an ended call that still grows. Changing
+  this would need more than this fix.
+
+## Limits that stay
+
+- If the app restarts before everything is stored, the call shows as interrupted
+  and the waiting parts are lost.
+- Another instance of the app can't know that a call is over while nothing about
+  it is stored. **End call** there gives "cancelled". A stored field would close
+  this gap, and answer Q2 decided against one.
+- If the live version can't be read at the end of a call, its first answer counts.
+- At the edge of a part that is cut off, the words can be a few off, as for an
+  interruption in #363.
+- Pull request #517 lets runs call with voice callers. It isn't merged yet, so
+  its way to store parts isn't part of this change.
