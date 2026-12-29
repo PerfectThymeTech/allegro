@@ -23,10 +23,16 @@ from management_app.models.recording import RECORDING, RUN, Action, Checkpoint, 
 from management_app.services.recording_playback import BIN_SAMPLES, RATE, Playback
 
 STEP_MS = BIN_SAMPLES * 1000 // RATE
+# So long after the end of a run, one of its recordings may still be on its way to the storage.
+STORING = timedelta(seconds=60)
 
 
 class InvalidRunRequest(ValueError):
     """An authorized but malformed request must not join the owner's operation."""
+
+
+class RunGoesOn(Exception):
+    """A deletion now would miss the recordings that are still to come."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -52,6 +58,8 @@ class Recordings:
     ) -> None:
         self.store, self.audit, self.environment, self.clock = store, audit, environment, clock
         self.metrics: ManagementMetrics | None = None
+        # Whether the run with these recordings goes on or ended after that time.
+        self.goes_on: Callable[[str, datetime], Awaitable[bool]] | None = None
         self.playback = Playback(self._stream_saturation)
 
     async def read_window(self, media: Media, number: int) -> bytes:
@@ -129,6 +137,8 @@ class Recordings:
                 return None
             if valid_request and not await valid_request():
                 raise InvalidRunRequest
+            if self.goes_on and await self.goes_on(target, self.clock() - STORING):
+                raise RunGoesOn
             audit = await self.timed(
                 "audit", self.audit.reserve(action, target, actor.key, owner_run=True)
             )

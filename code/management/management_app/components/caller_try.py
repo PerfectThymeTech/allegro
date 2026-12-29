@@ -10,7 +10,7 @@ from management_app.components.controls import button, chip
 from management_app.components.display import card, facts
 from management_app.components.evaluation_page import reader
 from management_app.components.formatted_text_js import MessageText
-from management_app.components.lab_recordings import call_recording
+from management_app.components.lab_recordings import call_recording, delete_recordings
 from management_app.components.states import inline_notice
 from management_app.components.time_display import time_display
 from management_app.state.caller_try import CallerTryState
@@ -214,6 +214,10 @@ def caller_try() -> rx.Component:
                                 ),
                             ),
                             _transcript(),
+                            rx.cond(
+                                panel["deletable"],
+                                delete_recordings(panel["deletable"].to(str)),
+                            ),
                         ),
                     ),
                     rx.cond(

@@ -47,6 +47,7 @@ from management_app.models.evaluation_runs import (
     CallerEnding,
     CallerItem,
     CallerRef,
+    CallerTry,
     CallerTurn,
     Counts,
     DatasetRef,
@@ -61,6 +62,7 @@ from management_app.models.evaluation_runs import (
     RunItem,
     RunPurpose,
     Stretch,
+    TryItem,
 )
 from management_app.models.judging import unjudged_call
 from management_app.models.test_session import NamedRevision, RecordingRequest
@@ -92,6 +94,8 @@ LOG = logging.getLogger("management.evaluation")
 # A rough constant between the target for a greeting and the time limit for the work of a turn.
 TURN_SECONDS: Final = 10
 IDLE_SECONDS: Final = 5
+# Recordings are deleted after this time, counted from their start.
+RECORDINGS_KEPT: Final = timedelta(days=30)
 # How often one run can hold a conversation with each caller.
 CONVERSATIONS: Final = 10
 
@@ -168,6 +172,16 @@ def _outdated(run: Run, live: LiveRevision | None) -> bool:
 
 def details(run: Run) -> RunDetails:
     return RunDetails(**{name: getattr(run, name) for name in RunDetails.model_fields})
+
+
+def deletable(run: Run | CallerTry, actor: Actor) -> str | None:
+    """The ID of its recordings, for the person who may delete them now."""
+    if run.ended_at is None or run.started_by != actor.key:
+        return None
+    if _now() - run.started_at >= RECORDINGS_KEPT:
+        return None
+    stored = any(isinstance(item, CallerItem | TryItem) and item.recording for item in run.items)
+    return run.recordings if stored else None
 
 
 def _now() -> datetime:

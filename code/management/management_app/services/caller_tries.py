@@ -33,7 +33,7 @@ from management_app.services.caller_conversation import (
     store_patiently,
 )
 from management_app.services.evaluation import Actor
-from management_app.services.evaluation_runs import EvaluationRuns
+from management_app.services.evaluation_runs import EvaluationRuns, deletable
 from management_app.services.evaluation_talk import Ended, Talk, Talks, Waits
 from management_app.services.judging import ModelPlaces, until_stored
 from management_app.services.voice_conversation import Listeners, Sound
@@ -63,6 +63,8 @@ class Conversation:
     recording: str | None = None
     # Whoever started this call chose to record it.
     recorded: bool = False
+    # What the reader may delete now: the ID that the recordings of this call share.
+    deletable: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -156,14 +158,14 @@ class CallerTries:
         """The running conversation of a caller, or else the newest one that began."""
         self._require_reader(actor)
         run = await self._store.last_try(caller_id)
-        return None if run is None else await self._shown(run)
+        return None if run is None else await self._shown(run, actor)
 
     async def conversation(self, actor: Actor, number: int) -> Conversation:
         self._require_reader(actor)
         found = await self._store.caller_try(number)
         if found is None:
             raise EvaluationRefused("not_found")
-        return await self._shown(found[0])
+        return await self._shown(found[0], actor)
 
     @contextmanager
     def listen(self, actor: Actor, number: str) -> Iterator[Sound]:
@@ -210,7 +212,7 @@ class CallerTries:
         task.add_done_callback(self._tasks.discard)
         return task
 
-    async def _shown(self, run: CallerTry) -> Conversation:
+    async def _shown(self, run: CallerTry, actor: Actor) -> Conversation:
         held = self._held.get(run.number) if run.ended_at is None else None
         return Conversation(
             number=run.number,
@@ -229,6 +231,7 @@ class CallerTries:
             answering=held.agents.names.get(held.talk.agent or "") if held else None,
             recording=run.item.recording,
             recorded=run.recordings is not None,
+            deletable=deletable(run, actor),
         )
 
     async def _start(self, actor: Actor, caller_id: str, version: int, record: bool) -> int:

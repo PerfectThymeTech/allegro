@@ -416,6 +416,11 @@ class QualityState(RunView, rx.State):
         return bool(self.recorded_calls) and not hidden
 
     @rx.var
+    def deletable(self) -> str:
+        """The ID that the listed recordings share, for the person who may delete them."""
+        return (self._seen.deletable or "") if self._seen and self.has_calls else ""
+
+    @rx.var
     def offers_recording(self) -> bool:
         seen = self._confirmation
         return self._recordable and seen is not None and bool(seen.parts.voices)

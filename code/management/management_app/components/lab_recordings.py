@@ -18,6 +18,7 @@ from management_app.theme import var
 _PLAYER_CODE = r"""
 const CALLER_RECORDING_LIMIT = 10000;
 const CALLER_RECORDING_CUT = "This recording is incomplete.";
+const CALLER_RECORDINGS_DELETED = "caller-recordings-deleted";
 // The levels of 10 ms say whether there is a recording and how long it is, without its sound.
 async function callerAskRecording(id) {
     try {
@@ -326,9 +327,21 @@ function CallerCallRecording({recording, started, ended, left}) {
                 timer = setTimeout(() => check.current(), Math.max(0, began + until - Date.now()));
             }
         };
+        // The person deleted it on this page.
+        const deleted = event => {
+            if (event.detail !== recording.slice(2, 34)) return;
+            asked++;
+            clearTimeout(timer);
+            setAnswer({phase: "missing"});
+        };
+        window.addEventListener(CALLER_RECORDINGS_DELETED, deleted);
         setAnswer({phase: ended && !recording ? "none" : ""});
         if (ended && recording) void check.current();
-        return () => { gone = true; clearTimeout(timer); };
+        return () => {
+            gone = true;
+            clearTimeout(timer);
+            window.removeEventListener(CALLER_RECORDINGS_DELETED, deleted);
+        };
     }, [recording, ended]);
     // What had the focus may be gone now.
     useEffect(() => {
@@ -347,6 +360,64 @@ function CallerCallRecording({recording, started, ended, left}) {
             callerFormatTime(new Date(started), "datetime", choice),
             () => void check.current(true)),
         phase === "failed" && callerRecordingAction("Try again", () => void check.current()));
+}
+"""
+
+# The server deletes in parts that take up to 30 seconds. After 202, some recordings are left.
+_DELETE_CODE = r"""
+const CALLER_DELETE_LIMIT = 35000, CALLER_DELETE_PATIENCE = 120000;
+const CALLER_DELETE_TEXT = {
+    asking: "Deleting…",
+    204: "The recordings were deleted.",
+    202: "Not all recordings are deleted yet.",
+    409: "The recordings are still being stored. Try again in a minute.",
+    404: "There are no recordings left that you can delete.",
+    failed: "The recordings couldn't be deleted."
+};
+async function callerDeleteRecordings(run) {
+    try {
+        // A fresh token, and proof that somebody is still signed in.
+        const session = await callerLoadSession();
+        if (!session) return "failed";
+        const answer = await fetch("/v1/recordings/runs/" + run, {
+            method: "DELETE", credentials: "same-origin", cache: "no-store",
+            headers: {"x-csrf-token": session.csrf},
+            signal: AbortSignal.timeout(CALLER_DELETE_LIMIT)
+        });
+        return [202, 204, 404, 409].includes(answer.status) ? answer.status : "failed";
+    } catch { return "failed"; }
+}
+function CallerDeleteRecordings({run}) {
+    const [state, setState] = useState(""), question = useRef(null), gone = useRef(false);
+    useEffect(() => { gone.current = false; return () => { gone.current = true; }; }, []);
+    const remove = async () => {
+        question.current.close();
+        setState("asking");
+        const began = Date.now();
+        let answer = await callerDeleteRecordings(run);
+        for (let pause = 1000; answer === 202; pause = Math.min(2 * pause, 32000)) {
+            if (gone.current || Date.now() + pause - began > CALLER_DELETE_PATIENCE) break;
+            await new Promise(done => setTimeout(done, pause));
+            if (gone.current) return;
+            answer = await callerDeleteRecordings(run);
+        }
+        if (gone.current) return;
+        setState(answer);
+        if (answer === 204)
+            window.dispatchEvent(new CustomEvent(CALLER_RECORDINGS_DELETED, {detail: run}));
+    };
+    const off = ["asking", 204, 404].includes(state), again = [202, "failed"].includes(state);
+    return createElement("div", {className: "caller-recording"},
+        // It stays the same button, so that it keeps the focus.
+        callerRecordingAction(again ? "Try again" : "Delete recordings",
+            () => { if (!off) question.current.showModal(); }, {"aria-disabled": off}),
+        createElement("p", {"aria-live": "polite"}, CALLER_DELETE_TEXT[state] || null),
+        createElement("dialog", {ref: question, "aria-labelledby": "delete-" + run},
+            createElement("h4", {id: "delete-" + run}, "Delete the recordings?"),
+            createElement("p", null, "You can't undo this. Transcripts and scores stay."),
+            createElement("div", null,
+                callerRecordingAction("Cancel", () => question.current.close()),
+                callerRecordingAction("Delete recordings", remove))));
 }
 """
 
@@ -388,9 +459,45 @@ class _CallRecording(rx.Component):
         return [PREFERENCE_CODE, TIME_CODE, _PLAYER_CODE, _CALL_CODE]
 
 
+class _DeleteRecordings(rx.Component):
+    # Like the recordings of Test Lab, it uses the frame's session.
+    _memoization_mode = MemoizationMode(disposition=MemoizationDisposition.NEVER)
+    tag = "CallerDeleteRecordings"
+    run: rx.Var[str]
+
+    def add_imports(self) -> ImportDict:
+        names = ("createElement", "useEffect", "useRef", "useState")
+        return {"react": [ImportVar(tag=name) for name in names]}
+
+    def add_custom_code(self) -> list[str]:
+        return [_PLAYER_CODE, _DELETE_CODE]
+
+
 _PLAYER_STYLE = {
     "& .caller-recording": {"display": "grid", "gap": var("v-8"), "justify_items": "start"},
     "& .caller-recording audio": {"width": "100%"},
+}
+_SENTENCE_STYLE = {
+    "& .caller-recording p": {"margin": "0", "overflow_wrap": "anywhere"},
+    "& .caller-recording p:empty": {"display": "none"},
+}
+_QUESTION_STYLE = {
+    "& .caller-recording dialog": {
+        "background": var("surface"),
+        "color": var("fg"),
+        "border": f"1px solid {var('control-line')}",
+        "border_radius": var("r-10"),
+        "margin": "auto",
+        "padding": var("sp-14"),
+        "max_width": "min(90vw, 28rem)",
+    },
+    "& .caller-recording h4": {"margin": "0", "font_size": var("fs-14")},
+    "& .caller-recording dialog p": {"margin_block": var("v-14")},
+    "& .caller-recording dialog div": {
+        "display": "flex",
+        "flex_wrap": "wrap",
+        "gap": var("sp-8"),
+    },
 }
 
 
@@ -402,11 +509,18 @@ def call_recording(
         rx.Component,
         rx.el.div(
             _CallRecording.create(recording=recording, started=started, ended=ended, left=left),
-            style={
-                **_PLAYER_STYLE,
-                "& .caller-recording p": {"margin": "0", "overflow_wrap": "anywhere"},
-                "& .caller-recording p:empty": {"display": "none"},
-            },
+            style={**_PLAYER_STYLE, **_SENTENCE_STYLE},
+        ),
+    )
+
+
+def delete_recordings(run: rx.Var[str]) -> rx.Component:
+    """The button for the person who started the run with these recordings, and its question."""
+    return cast(
+        rx.Component,
+        rx.el.div(
+            _DeleteRecordings.create(run=run, key=run),
+            style={**_PLAYER_STYLE, **_SENTENCE_STYLE, **_QUESTION_STYLE},
         ),
     )
 
@@ -434,22 +548,7 @@ def lab_recordings(opened: rx.Var[bool]) -> rx.Component:
                 "& .caller-recordings h3": {"margin": "0", "font_size": var("fs-14")},
                 "& .caller-recordings p": {"margin": "0", "overflow_wrap": "anywhere"},
                 **_PLAYER_STYLE,
-                "& .caller-recording dialog": {
-                    "background": var("surface"),
-                    "color": var("fg"),
-                    "border": f"1px solid {var('control-line')}",
-                    "border_radius": var("r-10"),
-                    "margin": "auto",
-                    "padding": var("sp-14"),
-                    "max_width": "min(90vw, 28rem)",
-                },
-                "& .caller-recording h4": {"margin": "0", "font_size": var("fs-14")},
-                "& .caller-recording dialog p": {"margin_block": var("v-14")},
-                "& .caller-recording dialog div": {
-                    "display": "flex",
-                    "flex_wrap": "wrap",
-                    "gap": var("sp-8"),
-                },
+                **_QUESTION_STYLE,
             },
         ),
     )

@@ -9,6 +9,7 @@ from management_app.components.charts import sparkline
 from management_app.components.controls import button
 from management_app.components.display import MeterSegment, card, card_grid, facts, meter
 from management_app.components.icons import IconName, icon_tile
+from management_app.components.lab_recordings import delete_recordings
 from management_app.components.run_view import (
     LIST,
     cancel_question,
@@ -245,7 +246,17 @@ def _recorded() -> rx.Component:
         rx.cond(
             QualityState.has_calls,
             rx.el.section(
-                card(recorded_list(QualityState), title="Recorded calls"),
+                card(
+                    rx.el.div(
+                        recorded_list(QualityState),
+                        rx.cond(
+                            QualityState.deletable,
+                            delete_recordings(cast(Any, QualityState.deletable)),
+                        ),
+                        style=STACK,
+                    ),
+                    title="Recorded calls",
+                ),
                 aria_label="Recorded calls",
                 min_width="0",
             ),

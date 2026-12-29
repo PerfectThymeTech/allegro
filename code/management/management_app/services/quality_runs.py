@@ -21,6 +21,7 @@ from management_app.services.evaluation_runs import (
     EvaluationRuns,
     PlannedCaller,
     case_seconds,
+    deletable,
     details,
     estimated,
 )
@@ -88,6 +89,8 @@ class QualityOverview:
     comparison: Comparison | None = None
     # None without a finished result, or when it can't be read.
     trend: Trend | None = None
+    # What the reader may delete now: the ID that the recordings of `latest` share.
+    deletable: str | None = None
 
     @property
     def open_run(self) -> bool:
@@ -139,6 +142,7 @@ class QualityRuns:
             trend=trend,
             draft=own[0] if own else None,
             live=live,
+            deletable=deletable(result.stored, actor) if result.stored else None,
         )
 
     async def _comparison(

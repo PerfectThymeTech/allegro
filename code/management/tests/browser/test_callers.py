@@ -512,6 +512,111 @@ def test_an_editor_records_a_call_and_plays_it_with_the_keyboard(
         context.close()
 
 
+def erasures(page: Page, *answers: int) -> list[dict]:
+    """Answer each request to delete; the last answer stays. Returns what the page sent."""
+    left, sent = list(answers), []
+
+    def answer(route):
+        request = route.request
+        sent.append({"method": request.method, "token": request.headers.get("x-csrf-token")})
+        status = left.pop(0) if len(left) > 1 else left[0]
+        route.fulfill(status=status, **({"json": {}} if status > 299 else {}))
+
+    page.unroute("**/v1/recordings/runs/" + "a" * 32)
+    page.route("**/v1/recordings/runs/" + "a" * 32, answer)
+    return sent
+
+
+def test_the_starter_deletes_the_recordings_and_hears_what_happened(browser: Browser, callers_host):
+    context, page, panel, answers = recorded_call(browser, callers_host)
+    page.clock.install()
+    offered = panel.get_by_role("button", name="Delete recordings", exact=True)
+    again = panel.get_by_role("button", name="Try again", exact=True)
+    question = page.get_by_role("dialog", name="Delete the recordings?")
+    says = panel.locator(".caller-recording > p[aria-live]").last
+    part = panel.get_by_role("group", name="Recording", exact=True)
+
+    def confirm(button: Locator) -> None:
+        reach(page, button).press("Enter")
+        expect(question).to_contain_text("You can't undo this.")
+        yes = question.get_by_role("button", name="Delete recordings", exact=True)
+        reach(page, yes).press("Enter")
+        expect(question).to_have_count(0)
+
+    try:
+        choice = panel.get_by_role("checkbox", name="Record the calls", exact=True)
+        choice.click()
+        expect(choice).to_be_checked()
+        panel.get_by_role("button", name="Try one call", exact=True).click()
+        end = panel.get_by_role("button", name="End call", exact=True)
+        expect(end).to_be_visible()
+        expect(offered).to_have_count(0)
+        end.click()
+        peaks(answers)
+        expect(part.locator("audio")).to_be_visible()
+
+        # Nothing is sent until the question is answered, and the focus comes back.
+        sent = erasures(page, 503)
+        for close in ("Escape", "Enter"):
+            reach(page, offered).press("Enter")
+            expect(question).to_be_visible()
+            check_accessible(page)
+            cancel = question.get_by_role("button", name="Cancel", exact=True)
+            expect(cancel).to_be_focused()
+            page.keyboard.press(close)
+            expect(question).to_have_count(0)
+            expect(offered).to_be_focused()
+        assert sent == []
+
+        failed = "The recordings couldn't be deleted."
+        partly = "Not all recordings are deleted yet."
+        storing = "The recordings are still being stored. Try again in a minute."
+        nothing = "There are no recordings left that you can delete."
+        for statuses, sentence, button in (
+            ((503,), failed, again),
+            ((403,), failed, again),
+            ((409,), storing, offered),
+            ((404,), nothing, offered),
+            ((202,), partly, again),
+            ((202, 202, 204), "The recordings were deleted.", offered),
+        ):
+            page.reload()
+            expect(part.locator("audio")).to_be_visible()
+            expect(says).to_be_empty()
+            sent = erasures(page, *statuses)
+            if statuses == (202,):
+                # Something is left, so it isn't deleted yet and the page asks again by itself.
+                with page.expect_response(lambda _, seen=sent: len(seen) > 1):
+                    confirm(offered)
+                expect(says).to_have_text("Deleting…")
+                expect(offered).to_have_attribute("aria-disabled", "true")
+                page.keyboard.press("Enter")
+                expect(question).to_have_count(0)
+                # It gives up after two minutes.
+                for _ in range(180):
+                    if says.inner_text() != "Deleting…":
+                        break
+                    page.clock.run_for(1000)
+            else:
+                confirm(offered)
+            expect(says).to_have_text(sentence)
+            expect(button).to_be_focused()
+            done = sentence == nothing or statuses[-1] == 204
+            expect(button).to_have_attribute("aria-disabled", str(done).lower())
+            check_accessible(page)
+            token = sent[0]["token"]
+            assert token and {one["method"] for one in sent} == {"DELETE"}
+            assert len(sent) >= len(statuses)
+            if statuses != (202, 202, 204):
+                expect(part.locator("audio")).to_be_visible()
+        assert len(sent) == 3
+        # Its player goes as well.
+        expect(part.locator("audio")).to_have_count(0)
+        expect(part.locator("p")).to_have_text("The recording can no longer be played.")
+    finally:
+        context.close()
+
+
 def test_exactly_one_sentence_says_what_happened_to_a_recording(browser: Browser, callers_host):
     context, page, panel, answers = recorded_call(browser, callers_host)
     part = panel.get_by_role("group", name="Recording", exact=True)

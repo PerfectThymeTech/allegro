@@ -1006,7 +1006,7 @@ them. Every attempt, including each range and denial, is audited. Replies are pr
 | `GET /{id}/audio?track=both&startMs=0` | Inline `200 audio/wav`: 44-byte RIFF header then mono PCM16LE at 24 kHz. Defaults shown; `caller`, `assistant` or saturating sum `both`. `X-Recording-State` and `X-Recording-Incomplete` describe even a playable prefix. No playable samples: `204`. |
 | `GET /{id}/peaks?track=caller&fromMs=0&toMs=1000` | Require `caller` or `assistant` and integer `0 ≤ fromMs < toMs` spanning at most 600,000 ms. `200` JSON: `track`, total `durationMs` rounded up, `state`, `stepMs` (20), `firstBin` (floor of `fromMs/20`) and `peaks` (absolute maxima 0–32768). Include intersecting bins of the half-open interval, clipping at stored end; empty beyond it. |
 | `DELETE /{id}` | Stop and finalize first. Conditional deletion includes failed and incomplete recordings, peaks and metadata. Empty `204` on erasure; subsequent access returns `404`. |
-| `DELETE /runs/{runId}` | No body. #156 and #167 must block starts, expire permits and drain writers first. Never reuse the run ID. Verify all owners before deletion. Repeat the same request after empty `202` to advance one durable audited operation (up to 256 members and 30 seconds per request). Only verified erasure returns empty `204`. No conversation deletion. |
+| `DELETE /runs/{runId}` | No body. The console checks the end of the call or run first: while it goes on, and until 60 seconds after its end, its owner gets `409` and nothing is deleted. Anybody else gets `404`. Never reuse the run ID. Verify all owners before deletion. Repeat the same request after empty `202` to advance one durable audited operation (up to 256 members and 30 seconds per request). Only verified erasure returns empty `204`. No conversation deletion. |
 
 Select the nonnegative integer `startMs` suffix **before** applying one `Range: bytes=`
 (closed, open-ended or suffix). Byte zero is always the new header. For example, with 48,000
@@ -1021,7 +1021,8 @@ anything. A missing container or ambiguous storage response is an outage (`503`)
 not proof of erasure. Malformed recording
 and run IDs, including extra or encoded slashes, get the same private `404`; the audit
 omits the invalid ID. Invalid, repeated or unknown parameters return `400`;
-conflicting versions or undrained runs `409`; overload `429`; storage or audit outage `503`.
+conflicting versions, undrained runs, and a call or run that goes on or ended less than
+60 seconds ago `409`; overload `429`; storage or audit outage `503`.
 If playback is full, management returns `429` only after confirming the refusal audit.
 An unconfirmed audit returns `503` before playback starts and never replaces audio already sent.
 Do not infer that a timed-out mutation had no effect. See the

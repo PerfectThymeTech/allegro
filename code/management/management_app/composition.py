@@ -1122,6 +1122,8 @@ async def compose_management(
                 )
             if resolved.recordings is not None:
                 resolved.recordings.metrics = metrics
+                if resolved.evaluation_runs is not None:
+                    resolved.recordings.goes_on = resolved.evaluation_runs.goes_on
                 startup.expiry = Expiry(resolved.recordings, telemetry)
             if resolved.recordings is not None and request.tests is not None:
                 api.state.recording_access = RecordingAccess(

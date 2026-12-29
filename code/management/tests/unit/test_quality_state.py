@@ -492,7 +492,10 @@ def test_the_list_names_every_recorded_call_and_nothing_else_opens(opened):
         opened.answers["draft"] = seen(DRAFT, latest)
         state = opened.state
         await opened.open()
-        assert state.has_calls
+        assert state.has_calls and state.deletable == ""
+        opened.answers["draft"] = replace(seen(DRAFT, latest), deletable="a" * 32)
+        await opened.open()
+        assert state.deletable == "a" * 32
         rows = [(row["position"], row["caller"], row["judge"]) for row in state.recorded_calls]
         assert rows == [
             ("0", "Caller 1", "Gave up"),
@@ -513,6 +516,6 @@ def test_the_list_names_every_recorded_call_and_nothing_else_opens(opened):
             assert opener == (f"run-{listed}-{position}" if found else None)
         opened.answers["draft"] = seen(DRAFT, latest, going_on=latest.run)
         await opened.open()
-        assert not state.has_calls
+        assert not state.has_calls and state.deletable == ""
 
     asyncio.run(scenario())

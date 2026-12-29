@@ -748,7 +748,9 @@ class MadeUpTries:
             raise EvaluationRefused("forbidden")
         for caller_id, talk in self.talks.items():
             if talk.number == number:
-                ended = replace(talk, result="cancelled", ended_at=datetime.now(UTC))
+                run = "a" * 32 if talk.recorded else None
+                now = datetime.now(UTC)
+                ended = replace(talk, result="cancelled", ended_at=now, deletable=run)
                 self.talks[caller_id] = ended
 
     async def last(self, _actor, caller_id):
@@ -937,6 +939,8 @@ class MadeUpQuality(MadeUpRuns):
 
     def __init__(self) -> None:
         super().__init__()
+        # How long ago the calls ended.
+        self.ago = timedelta()
         self.judges[JUDGE_IDS[2], 1] = parse("judge", TURN_TAKING_JUDGE)
 
     def begin(self, actor, conversations, total):
@@ -1020,6 +1024,9 @@ class MadeUpQuality(MadeUpRuns):
             limited=[],
             comparison=comparison,
             trend=Trend([67, 33], [1240, 1840]),
+            deletable=next((run.recordings for run in self.runs if run.ended_at), None)
+            if actor.editor
+            else None,
         )
 
     async def recordable(self, _actor):
@@ -1053,6 +1060,8 @@ class MadeUpQuality(MadeUpRuns):
 
     async def conversation(self, actor, number, position):
         found = await super().conversation(actor, number, position)
+        said = [line.model_copy(update={"at": line.at - self.ago}) for line in found.messages]
+        found = replace(found, messages=said)
         if position != 0:
             recording = self.runs[number - 1].items[position].recording
             about = {"spoken": True, "recording": recording}
@@ -1077,6 +1086,8 @@ async def fixture_quality(step: str):
         runs.go_on("finished")
     elif step == "end":
         runs.go_on("finished", 200, state="finished", ended_at=now, judged_at=now)
+    elif step == "past":
+        runs.ago = timedelta(minutes=2)
     elif step == "change":
         runs.changed = True
     elif step in {"fail", "work"}:

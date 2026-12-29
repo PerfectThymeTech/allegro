@@ -5,7 +5,14 @@ import re
 import pytest
 from playwright.sync_api import Browser, Locator, Page, expect
 
-from tests.browser.test_callers import USER, callers_host, peaks, prepare, stored_recordings
+from tests.browser.test_callers import (
+    USER,
+    callers_host,
+    erasures,
+    peaks,
+    prepare,
+    stored_recordings,
+)
 from tests.browser.test_display import _check_visual_contrast
 from tests.browser.test_judges import check_accessible, reach
 
@@ -33,7 +40,8 @@ def test_an_editor_runs_everything_with_the_keyboard_and_a_tester_reads_the_resu
     look = {"color_scheme": theme, "viewport": {"width": width, "height": 900}}
     prepare(callers_host, "quality/new")
     context, page = open_quality(browser, callers_host, **look)
-    peaks(stored_recordings(page))
+    answers = stored_recordings(page)
+    peaks(answers)
 
     def button(name: str) -> Locator:
         return part(page, "Result").get_by_role("button", name=name, exact=True)
@@ -142,6 +150,24 @@ def test_an_editor_runs_everything_with_the_keyboard_and_a_tester_reads_the_resu
         expect(recorded).to_have_count(2)
         play(recorded.last.get_by_role("button"))
 
+        calls = part(page, "Recorded calls")
+        offered = calls.get_by_role("button", name="Delete recordings", exact=True)
+        erasures(page, 204)
+        reach(page, offered).press("Enter")
+        question = page.get_by_role("dialog", name="Delete the recordings?")
+        check_accessible(page)
+        sure = question.get_by_role("button", name="Delete recordings", exact=True)
+        reach(page, sure).press("Enter")
+        expect(calls).to_contain_text("The recordings were deleted.")
+        expect(offered).to_be_focused()
+        check(page)
+        answers.update(status=404, json={"code": "not_found"})
+        prepare(callers_host, "quality/past")
+        reach(page, recorded.last.get_by_role("button")).press("Enter")
+        gone = transcript.get_by_role("group", name="Recording", exact=True)
+        expect(gone).to_have_text("The recording can no longer be played.")
+        page.keyboard.press("Escape")
+
         # Without a run of the live version there is nothing to compare with yet.
         how = "To see what is new, choose Live R13 and run all once."
         expect(failed).to_contain_text(how)
@@ -175,6 +201,8 @@ def test_an_editor_runs_everything_with_the_keyboard_and_a_tester_reads_the_resu
         expect(part(tester, "Result")).to_contain_text("R13 fails the gate")
         expect(part(tester, "Result").get_by_role("button")).to_have_count(0)
         expect(part(tester, "Failed conversations").get_by_role("button")).to_have_count(2)
+        expect(part(tester, "Recorded calls").get_by_role("listitem")).to_have_count(2)
+        expect(tester.get_by_role("button", name="Delete recordings")).to_have_count(0)
         reading.close()
 
         prepare(callers_host, "quality/change")

@@ -14,7 +14,7 @@ from functools import partial
 from typing import Any, Final, Literal
 
 from azure.cosmos.exceptions import CosmosBatchOperationError, CosmosHttpResponseError
-from pydantic import Field, TypeAdapter
+from pydantic import AwareDatetime, Field, TypeAdapter
 
 from management_app.adapters.audit_repository import AuditContainer
 from management_app.adapters.configuration_repository import (
@@ -120,6 +120,8 @@ LAST_TRY: Final = (
     "AND c.items[0].simulatedCaller.id = @caller "
     "AND (IS_NULL(c.endedAt) OR c.items[0].messages > 0) ORDER BY c.number DESC"
 )
+# Runs and tries alike. Only those whose starter chose to record have the ID.
+RECORDED_END: Final = "SELECT VALUE c.endedAt FROM c WHERE c.recordings = @recordings"
 UNSETTLED_TRIES: Final = (
     "SELECT VALUE c.number FROM c WHERE c.recordType = 'evaluation-try-v1' "
     "AND c.settled = false ORDER BY c.number"
@@ -151,6 +153,7 @@ class _Counter(ConfigurationModel):
 
 
 _NUMBER: TypeAdapter[int] = TypeAdapter(int)
+_END: TypeAdapter[datetime | None] = TypeAdapter(AwareDatetime | None)
 
 
 def _document(stored: ConfigurationModel, bucket: str, **fields: str) -> Document:
@@ -508,6 +511,19 @@ class EvaluationRunStore:
     async def unjudged(self) -> list[int]:
         """The numbers of the runs with judges that miss results, oldest first."""
         return await self._numbers(UNJUDGED)
+
+    async def goes_on(self, recordings: str, since: datetime) -> bool:
+        """Whether the run or try with these recordings goes on or ended after `since`.
+
+        One that isn't there any more doesn't.
+        """
+
+        async def read() -> bool:
+            rows = self._query(RECORDED_END, recordings=recordings)
+            ends = [_END.validate_python(row) async for row in rows]
+            return any(ended is None or ended > since for ended in ends)
+
+        return await self._guarded(read)
 
     async def _numbers(self, query: str, **parameters: str | int) -> list[int]:
         async def read() -> list[int]:

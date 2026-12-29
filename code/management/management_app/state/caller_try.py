@@ -111,6 +111,7 @@ def _shown(talk: Conversation, *, editor: bool) -> dict[str, Any]:
         "started": talk.started_at.isoformat(),
         "recorded": "yes" if talk.recorded else "",
         "recording": talk.recording or "",
+        "deletable": talk.deletable or "",
         "left": storing(talk.ended_at),
         "messages": shown_messages(talk.messages, spoken=talk.spoken),
     }

@@ -631,6 +631,10 @@ conversation, with its limits, model calls and storage. A caller with the channe
   says that the call wasn't recorded, that the recording is being stored, that it can no longer be
   played, or that it can't be reached right now, then with **Try again**. An incomplete recording can be
   played and says so. Editors and testers can play it.
+- **Delete recordings** is there only for the person who started the call, from its end until the
+  recordings expire. After a question, the page says that they were deleted, that some are left, that they
+  are still being stored, that there are none left, or that it failed. Only the first minute after the end
+  is too early. The transcript stays, and the player then says that the recording can no longer be played.
 - What each side says appears once it has finished, in the order in which the sides started to speak.
   If the call ends in the middle of a sentence, the transcript keeps what was heard until then. After
   **End call**, a new live version or an error it doesn't keep that sentence.
@@ -743,7 +747,8 @@ module](architecture.md#evaluation-module) runs, scores and decides.
   failed. A call opens its transcript with the player of Test Lab above it, from this list and from the
   failed conversations. A call without a recording says so in one sentence, as in
   [Try one call](#try-one-call). A cancelled run keeps the recordings of the calls that it held. Whoever
-  sees the result can play them, so those of a run on a draft are only for its owner.
+  sees the result can play them, so those of a run on a draft are only for its owner. Below the list, the
+  person who started the run can [delete the recordings](#try-one-call) of all its calls. The results stay.
 - Each failure of a draft has a label that [compares it with the live
   version](architecture.md#what-got-worse-in-a-draft), in this order:
 
