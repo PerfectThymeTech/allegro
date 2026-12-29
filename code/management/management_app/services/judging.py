@@ -448,31 +448,40 @@ class Judging:
             return Finding(outcome="error", cause="refused")
         if cause := misfit(judge, caller=talk.caller, spoken=talk.spoken):
             return Finding(outcome="not_applicable", cause=cause)
+        listen = partial(
+            self._client.listen,
+            judge.rubric,
+            len(talk.turns),
+            actor_id=item.caller,
+            conversation_id=item.conversation_id,
+        )
         pauses, unusable = pause_seconds(), 0
         while unusable < 2:
             async with self._listening:
-                with self.runs.sounds.used(key) as sound:
-                    if sound is None:
-                        return Finding(outcome="error", cause="sound_gone")
-                    if isinstance(sound, str):
-                        return Finding(outcome="not_applicable", cause=sound)
-                    try:
-                        return await self._client.listen(
-                            judge.rubric,
-                            len(talk.turns),
-                            sound,
-                            actor_id=item.caller,
-                            conversation_id=item.conversation_id,
-                        )
-                    except JudgeFailed as failure:
-                        code = failure.code
-            if code in WAITING:
+                found = await self._listened(key, listen)
+            if isinstance(found, Finding):
+                return found
+            if found in WAITING:
                 await asyncio.sleep(next(pauses))
-            elif code == "unusable_answer":
+            elif found == "unusable_answer":
                 unusable += 1
             else:
-                return Finding.model_validate({"outcome": "error", "cause": code})
+                return Finding.model_validate({"outcome": "error", "cause": found})
         return Finding(outcome="error", cause="no_usable_answer")
+
+    async def _listened(
+        self, key: Key, listen: Callable[[bytearray], Awaitable[Finding]]
+    ) -> Finding | str:
+        """One try, or why it failed. Only this holds the sound, so no pause keeps it."""
+        with self.runs.sounds.used(key) as sound:
+            if sound is None:
+                return Finding(outcome="error", cause="sound_gone")
+            if isinstance(sound, str):
+                return Finding(outcome="not_applicable", cause=sound)
+            try:
+                return await listen(sound)
+            except JudgeFailed as failure:
+                return failure.code
 
     async def _ask(
         self, item: RunItem | CallerItem, request: dict[str, Any], *, trying: bool = False

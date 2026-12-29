@@ -4,6 +4,7 @@ import asyncio
 import json
 import logging
 import struct
+import weakref
 from contextlib import asynccontextmanager
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
@@ -197,6 +198,31 @@ def test_without_a_speech_model_the_judge_is_not_part_of_the_run(status, part):
         # The page says before the start that this call can't decide anything.
         _, (planned,), _ = await calls.service.callers()
         assert planned.unjudged and len(planned.entry.judges) == part
+
+    play(scenario)
+
+
+def test_an_expired_sound_is_gone_while_its_judge_waits_to_ask_again():
+    class Sound(bytearray):
+        """A bytearray that can be watched."""
+
+    async def scenario():
+        calls = Listened()
+        calls.replies = [BUSY]
+        await calls.add_judge(1, SPEECH_JUDGE)
+        await calls.begun(voices=1)
+        waiting = calls.service.sounds._waiting
+        async with calls.working():
+            await calls.until(lambda: waiting)
+            waiting[1, 0].sound = Sound(waiting[1, 0].sound)
+            sound = weakref.ref(waiting[1, 0].sound)
+            await calls.until(lambda: not waiting)
+            # Its judge hasn't noticed yet, because it waits for its next try.
+            assert len(calls.heard) > 5 and await calls.store.results(1, 0) == []
+            assert sound() is None
+            await calls.until(lambda: calls.run().get("judgedAt"))
+        (result,) = await calls.store.results(1, 0)
+        assert (result.outcome, result.cause) == ("error", "sound_gone")
 
     play(scenario)
 
