@@ -25,7 +25,7 @@ can't happen says why. The six places say what is true.
     "internalOnly": {"value": "no", "fact": "Editors and testers see the corrections."},
     "intentChanged": {"value": "yes", "fact": "Issue 527 asks for more than approved specs say: a failure of an advisory judge is listed (169 FR-016), and conversations with a draft take agent names from the live version (133 FR-005, 143 FR-008)."},
     "interaction": {"value": "yes", "fact": "Try one call works right after the first save and says why when it can't start; more conversations can be opened on Quality."},
-    "interface": {"value": "no", "fact": "No route, setting or stored format is planned to change. Whether the exported file changes is open (FR-011)."},
+    "interface": {"value": "no", "fact": "No route, setting or stored format is planned to change. The exported file stays as it is (FR-011)."},
     "data": {"value": "no", "fact": "Nothing stored changes; numbers are counted from the same results."},
     "access": {"value": "no", "fact": "Roles and ownership checks stay the same."},
     "security": {"value": "yes", "fact": "Answers written by a model are shown formatted in two more places. They are untrusted, so the rules of 006 FR-011 must hold there too."},
@@ -49,6 +49,27 @@ corrections follow the issue.
 
 Visual decision: No new element. Transcripts use the look of Test Lab. A conversation that only an advisory judge failed is a row like the other failures, below them, marked "advisory" as in the list of judges.
 Diagram decision: not required
+
+## Clarifications
+
+### Session 2026-12-29
+
+- Q: When only some conversations of a run have a verdict, should the pass rate and "N
+  of M passed" leave out those without one? → A: Yes, on every page that shows this
+  result. One function counts, and all pages use it. The verdict, the thresholds and the
+  release gate stay as they are. (Q1, [@marvinbuss](https://github.com/PerfectThymeTech/allegro/pull/529#issuecomment-8169521958))
+- Q: Should "Latest run" on Simulated callers also list conversations that only an
+  advisory judge failed? → A: Yes, below the others and marked "advisory".
+  (Q2, [@marvinbuss](https://github.com/PerfectThymeTech/allegro/pull/529#issuecomment-8169521958))
+- Q: Should an exported conversation with a draft name its agents as the page will? →
+  A: No, the export keeps "Unknown agent". (Q3, [@marvinbuss](https://github.com/PerfectThymeTech/allegro/pull/529#issuecomment-8169521958))
+- Q: What do the other pages show when no conversation has a verdict? → A: The list of
+  simulated callers says "no verdict", the last result of a dataset "No verdict", and
+  the pass rate on Quality is "–". This follows from Q1. (agent decision Q4)
+
+Q1 replaces agent decision Q6 of
+[`specs/167-simulated-caller-runs`](../167-simulated-caller-runs/spec.md), which counted
+every conversation that ended.
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -96,6 +117,11 @@ fails a conversation, then read Quality.
    conversations, **When** the list shows, **Then** those that count for the gate come
    first.
 4. **Given** no judge failed a conversation, **Then** the page says so, as today.
+5. **Given** a run of four conversations of which two passed, one failed and one has no
+   verdict, **When** any page shows its result, **Then** it says "2 of 3 passed", and
+   Quality and "Latest run" also say "1 without a verdict".
+6. **Given** an advisory judge failed a conversation of a run of simulated callers,
+   **When** someone reads "Latest run", **Then** it is listed there in the same way.
 
 ### User Story 3 - Releases and Conversations name what is there (Priority: P2)
 
@@ -120,12 +146,15 @@ draft on Conversations.
 
 - The editor switches callers quickly: the panel is about the caller that is selected
   last, and a late answer for another one is dropped, as today.
+- Selecting another stored caller has the same fault today as a new one: the panel stays
+  on "Loading…". FR-001 covers it.
 - A conversation has an error for a judge that can block a release, and an advisory
   judge failed it: it still counts as an error and is also listed as advisory.
 - An advisory judge was unsure: this counts as not passed, as for other judges.
 - A failure of an advisory judge on a draft: it says "advisory" and isn't compared with
   the live version.
-- More than three failures: "Show all" counts both kinds.
+- More than three failures: "Show all" on Quality, and the sentence about the others in
+  "Latest run", count both kinds.
 - A colleague's draft: the step "Quality" says "Only the author can check this draft.",
   as "Validation" does.
 - An environment without the evaluation setting: the step keeps "Not available yet.",
@@ -147,23 +176,26 @@ draft on Conversations.
   "Last conversation" and in the dialog of a conversation from a run. FR-011 of
   [`specs/006-modality-aware-agents`](../006-modality-aware-agents/spec.md) on untrusted
   output MUST hold there.
-- **FR-005 No pass rate**: When no conversation has a verdict, Quality MUST show no pass
-  rate and no "0 of N passed", and MUST keep "N without a verdict".
+- **FR-005 No pass rate**: When no conversation has a verdict, pages MUST NOT show a pass
+  rate in percent or "0 of N passed". Quality shows "–" as the pass rate, as it does
+  without a result to count, and keeps "N without a verdict". The list of simulated
+  callers says "no verdict", and the last result of a dataset "No verdict".
 - **FR-006 Mixed runs**: When only some conversations have a verdict, the pass rate and
-  "N of M passed" MUST [NEEDS CLARIFICATION: do they leave out the conversations without
-  a verdict, and on which pages?]
+  "N of M passed" MUST leave out those without one. An error still counts as not passed. This
+  holds wherever the result shows: Quality, Simulated callers, the last result of a
+  dataset and **Ready to publish?**. One count MUST serve all of them.
 - **FR-007 Advisory failures**: On Quality a conversation that only advisory judges failed
   MUST be listed after the others, with judge and reason, marked "advisory", and MUST
   open its transcript. It MUST NOT change the verdict or any count of passed or failed
   conversations. "No judge failed a conversation" MUST show only when that is true.
 - **FR-008 Latest run**: The card **Latest run** on Simulated callers MUST
-  [NEEDS CLARIFICATION: does it list failures of advisory judges too?]
+  list conversations that only advisory judges failed in the same way as FR-007.
 - **FR-009 Quality step**: For an own draft the step "Quality" MUST point to **Ready to
   publish?** wherever that card shows the result.
 - **FR-010 Agents of a draft**: The list and details of Conversations MUST name the agents
   of a conversation with a draft from the live version, or else "Agent of a draft".
 - **FR-011 Export**: In an exported file, the agents of a conversation with a draft MUST
-  [NEEDS CLARIFICATION: stay "Unknown agent", or get the same names as on the page?]
+  stay "Unknown agent", and its communities "Unknown community".
 - **FR-012 Documentation**: The maintained documentation MUST describe the new behavior.
 
 ## Success Criteria *(mandatory)*

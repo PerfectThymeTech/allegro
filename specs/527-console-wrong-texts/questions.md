@@ -2,20 +2,17 @@
 feature: 527-console-wrong-texts
 gate: clarify
 round: 1
-status: open
+status: answered
 presentation_id: P527-1
 ---
 
 # Open questions: clarify round 1
 
-These three decisions need a person. The issue decides the rest. Answer in one comment on
-the [pull request](https://github.com/PerfectThymeTech/allegro/pull/529) that starts with
-`@copilot`, for example:
+All three are answered. They needed a person; the issue decides the rest. The answers came in a comment on
+the [pull request](https://github.com/PerfectThymeTech/allegro/pull/529):
+`P527-1 Q1: A, Q2: A, Q3: B`.
 
-`@copilot P527-1 Q1: A, Q2: A, Q3: B`
-
-You can also answer only some of them. `Q2: yes` accepts the recommendation. To put a
-question off, write `defer Q3: <reason>`. Presentation ID: **P527-1**.
+Presentation ID: **P527-1**.
 
 ### Presentation
 
@@ -33,7 +30,7 @@ question off, write `defer Q3: <reason>`. Presentation ID: **P527-1**.
 }
 ```
 
-## Ready
+## Questions
 
 ## Q1: Runs with some conversations without a verdict
 
@@ -54,6 +51,9 @@ Depends on: none. Covers: [FR-006 of 527-console-wrong-texts](../527-console-wro
 Scope: Runs in which some conversations have no judge that can block a release. Premises: Today a conversation without a verdict counts as not passed. Agent decision Q6 of #167 counts all conversations that ended; no person decided it. Conversations with an error keep counting as not passed.
 Decision label: `mixed-run-counting`. Presented at `commit:4800704f50a8213e5b37a6cbbc81e2a33b40105f`.
 
+**Answer:** A, on every page that shows this result. One function counts, and all pages use it. The verdict, the thresholds and the release gate stay as they are.
+[@marvinbuss, 2026-12-29](https://github.com/PerfectThymeTech/allegro/pull/529#issuecomment-8169521958)
+
 ## Q2: Advisory failures in Latest run
 
 **Question:** Should "Latest run" on Simulated callers also list conversations that only an advisory judge failed?
@@ -71,6 +71,9 @@ Why it matters: The verdict and the counts of passed and failed conversations st
 Depends on: none. Covers: [FR-008 of 527-console-wrong-texts](../527-console-wrong-texts/spec.md#FR-008).
 Scope: The card Latest run on Simulated callers. Premises: Issue 527 asks for this list on Quality and doesn't mention Latest run. Latest run shows up to three failures and the number of the others.
 Decision label: `advisory-latest-run`. Presented at `commit:4800704f50a8213e5b37a6cbbc81e2a33b40105f`.
+
+**Answer:** A, below the others and marked "advisory".
+[@marvinbuss, 2026-12-29](https://github.com/PerfectThymeTech/allegro/pull/529#issuecomment-8169521958)
 
 ## Q3: Agent names in an export
 
@@ -90,10 +93,13 @@ Depends on: none. Covers: [FR-011 of 527-console-wrong-texts](../527-console-wro
 Scope: Exported files of conversations with a draft. Premises: Issue 349 decided that such a conversation is exported with "Unknown agent" and "Unknown community". Issue 527 asks for the names on the page only. The names on the page come from the version that is live when it is read.
 Decision label: `draft-export-names`. Presented at `commit:4800704f50a8213e5b37a6cbbc81e2a33b40105f`.
 
+**Answer:** B, the export keeps "Unknown agent".
+[@marvinbuss, 2026-12-29](https://github.com/PerfectThymeTech/allegro/pull/529#issuecomment-8169521958)
+
 ## Blocked
 
 None.
 
 ## Settled
 
-None.
+Q1, Q2 and Q3, by the answers above.

@@ -1,9 +1,9 @@
 ---
 feature: 527-console-wrong-texts
 issue: 527
-awaiting: human
-clarify: in-progress
-clarify_rounds: 0
+awaiting: agent
+clarify: passed
+clarify_rounds: 1
 plan: pending
 tasks: pending
 analyze: pending
@@ -44,3 +44,8 @@ as a person's answer or approval.
 
 - 2026-12-29 — agent decision (visual): transcripts look like Test Lab and advisory failures are rows below the others, marked advisory — issue 527 names both and no new element is needed
 - 2026-12-29 — clarify round 1: 3 question(s) posted (P527-1)
+- 2026-12-29 — resumed: clarify round 1 answers (P527-1, comment 8169521958). Scope compared: issue #527, linked #167, #349 and the spec are unchanged, no code diff; no escalation
+- 2026-12-29 — clarify round 1: 3 answered, 0 deferred
+- 2026-12-29 — agent decision Q4: without any verdict the list of callers says "no verdict", the last result of a dataset "No verdict", and the pass rate on Quality is "–" — follows from the answer to Q1 and SC-003
+- 2026-12-29 — faults 1 and 2 measured in a browser with throwaway code, since removed: on_mount runs once per page visit although the key changes, so the panel never opens for another caller (5 of 5) and the number of callers is never read again (3 of 3)
+- 2026-12-29 — clarify passed after 1 round(s); fresh scan found no remaining questions
