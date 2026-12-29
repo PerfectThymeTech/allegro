@@ -29,6 +29,10 @@ Rejected:
   it is stored. **End call** there gives "cancelled". A stored field would close
   this gap, and answer Q2 decided against one.
 - If the live version can't be read at the end of a call, its first answer counts.
+- A start whose greeting can't be stored within a minute ends then and gives its
+  places back. The person sees the refusal only when the storage answers again,
+  because its outcome is stored first. This was so before and also counts for
+  written conversations.
 - At the edge of a part that is cut off, the words can be a few off, as for an
   interruption in #363.
 - Pull request #517 lets runs call with voice callers. It isn't merged yet, so
