@@ -12,7 +12,7 @@ accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
 implement: done
-converge: pending
+converge: in-progress
 converge_passes: 0
 converge_gap_passes: 0
 updated: 2026-12-29
@@ -61,3 +61,4 @@ as a person's answer or approval.
 - 2026-12-29 — T002 done: 225 tests of its seven test files pass and ci.py check passes; the runtime service of T001 is named services/speech_judging.py because services/listening.py is an unrelated existing file; no design change
 - 2026-12-29 — scope compared before T003: issue, approved spec, plan and tasks, and the full diff agree; no new impact, no gate reopened; main has nothing newer
 - 2026-12-29 — T003 done: the 55 state tests and 12 browser tests of its two files pass, the new one at 320 px in both themes and at 1280 px in the dark theme; ci.py check passes; no design change
+- 2026-12-29 — scope compared after the last task: the issue, the approval in comment 8172732000, the approved design and the full diff with main and 529 merged agree. No new setting, container, role or Azure resource, one judge type, one operation, three tasks. No gate reopened
