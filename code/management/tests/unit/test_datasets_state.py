@@ -23,6 +23,7 @@ from management_app.services.quality_result import DatasetResult
 from management_app.state import datasets as module
 from management_app.state.datasets import DatasetsState
 from tests.evaluation_double import DATASET, PRIVATE, AuditDouble, BlobsDouble, ControlDouble
+from tests.integration.test_evaluation_speech import CHOICE, DATASET_ID, Speaking
 from tests.integration.test_live_composition import (  # noqa: F401  (fixture)
     reflex_environment,
 )
@@ -1148,5 +1149,41 @@ def test_a_dataset_shows_its_last_result_and_opens_without_it(page, monkeypatch,
         if isinstance(found, DatasetResult):
             state = await page.open(EDITOR)
             assert state.details["lastResult"] == f"{shown}, version 1"
+
+    asyncio.run(scenario())
+
+
+@pytest.mark.parametrize("role", [EDITOR, TESTER])
+def test_only_an_editor_starts_or_cancels_speech_by_calling_the_events(page, role):
+    async def scenario():
+        speaking = Speaking()
+        await speaking.add(channels=("text",))
+        page.app.evaluation, page.app.evaluation_speech = speaking.evaluation, speaking.speech
+        state = await page.open(role, linked=DATASET_ID)
+        state.open_speech("speech")
+        assert state.dialog == ("speech" if role == EDITOR else "")
+        state.dialog, state._base, state.form = "speech", state._content, {"accent": ""}
+        state._dataset_id, state._starts_from = DATASET_ID, 1
+        state.speech_chosen = {"voices": ["Coral"], "speeds": ["normal"], "noises": ["No noise"]}
+        await page.run(state.start_speech())
+        assert (("runs", "speech-1") in speaking.records.documents) == (role == EDITOR)
+
+        if role == TESTER:
+            await speaking.speech.start(COLLEAGUE, (DATASET_ID, 1), CHOICE, total=1)
+            await page.run(state.load_speech())
+            assert state.speech_job["open"]
+        await page.run(state.cancel_speech())
+        assert (speaking.job["state"] == "cancelled") == (role == EDITOR)
+
+    asyncio.run(scenario())
+
+
+def test_without_storage_for_audio_speech_is_off_for_that_reason(page):
+    async def scenario():
+        await page.store("Made-up cards")
+        state = await page.open(EDITOR)
+        assert "can't store audio" in state.speech_model
+        state.open_speech("speech")
+        assert state.dialog == ""
 
     asyncio.run(scenario())

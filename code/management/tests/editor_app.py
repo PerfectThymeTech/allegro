@@ -124,6 +124,7 @@ from tests.evaluation_double import (
     ControlDouble,
 )
 from tests.gallery import gallery
+from tests.integration.test_evaluation_speech import Speaking
 from tests.notifications_double import Log, NotificationsDouble
 
 get_config().app_module_import = "tests.editor_app"
@@ -1392,7 +1393,7 @@ async def fixture_datasets(empty: bool = False, covered: bool = False):
 
     If `covered`, there are three instead, and the scenario has a case from every source.
     """
-    api.state.evaluation = made_up_evaluation()
+    api.state.evaluation, api.state.evaluation_speech = made_up_evaluation(), None
     if empty:
         return {"datasets": 0}
     editor = Actor("fixture-editor", "Fixture editor", editor=True, tester=False)
@@ -1416,6 +1417,38 @@ async def fixture_colleague():
     content = found.content | {"cases": [*found.content["cases"], case]}
     await evaluation.save(colleague, "dataset", DATASET_ID, content, found.item.version)
     return {"version": found.item.version + 1}
+
+
+class MadeUpSpeaking(Speaking):
+    """The real job with a made-up model, moved forward by the test."""
+
+    async def speak(self, request, *, conversation_id):
+        return bytes(4800)
+
+
+@api.get("/_test/datasets/speech/{step}")
+async def fixture_speech(step: str, turns: int = 1):
+    """Three text cases in one dataset: "new", "off" without the model, "next" case, or "all"."""
+    if step in {"new", "off"}:
+        speaking = MadeUpSpeaking()
+        speaking.status = {"audio": {}} if step == "new" else {}
+        editor = Actor("fixture-editor", "Fixture editor", editor=True, tester=False)
+        cases = [
+            DATASET["cases"][0]
+            | {"name": f"Case {number}", "turns": [f"Made up {number}. " * 330] * turns}
+            for number in range(1, 4)
+        ]
+        content = DATASET | {"cases": cases}
+        await speaking.evaluation.save(editor, "dataset", DATASET_ID, content, 0)
+        api.state.evaluation, api.state.evaluation_speech = speaking.evaluation, speaking.speech
+    elif step == "next":
+        await api.state.evaluation_speech.work()
+    elif step == "all":
+        while await api.state.evaluation_speech.work():
+            pass
+    else:
+        raise HTTPException(400, "unknown_fixture_speech")
+    return {"step": step}
 
 
 class FixtureWorkload:

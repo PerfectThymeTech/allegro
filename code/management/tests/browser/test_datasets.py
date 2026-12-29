@@ -38,6 +38,9 @@ def shared_host(editor_host_factory):
                     fixture, params=options
                 ).raise_for_status(),
                 "colleague_saves": lambda: api.get(fixture + "/colleague").raise_for_status(),
+                "speech": lambda step, **options: api.get(
+                    f"{fixture}/speech/{step}", params=options
+                ).raise_for_status(),
                 "single": lambda step: api.get(
                     host["management"] + "/_test/single/" + step
                 ).raise_for_status(),
@@ -544,5 +547,136 @@ def test_an_editor_adds_and_plays_clips_by_keyboard(browser: Browser, datasets_h
         expect(players["Spoken one"]).to_have_js_property("paused", True)
         check_fit(page)
         check_axe(page)
+    finally:
+        context.close()
+
+
+def open_speech_page(context, datasets_host, role):
+    answer_identity_provider(context, datasets_host, f"{USER}:{role}")
+    page = context.new_page()
+    page.goto(datasets_host["ui"] + "/datasets")
+    page.get_by_role("link", name="Sign in", exact=True).click()
+    expect(details(page).get_by_role("heading", name=DATASET["name"])).to_be_visible()
+    return page
+
+
+GENERATE, VARIANTS = "Generate speech", "Make synthetic variants"
+
+
+def test_an_editor_generates_speech_and_variants_by_keyboard(browser: Browser, datasets_host):
+    datasets_host["speech"]("new")
+    context = narrow_context(browser, datasets_host, "dark")
+    try:
+        page = open_speech_page(context, datasets_host, "editor")
+        names = details(page).locator("summary strong")
+        progress = details(page).get_by_role("status", name="Generating speech", exact=True)
+        cancel = page.get_by_role("button", name="Cancel generating speech", exact=True)
+        cases = details(page).get_by_role("heading", name="Cases", exact=True)
+
+        def press(control):
+            tab_to(page, control)
+            page.keyboard.press("Space")
+
+        def opened(name):
+            press(page.get_by_role("button", name=name, exact=True))
+            dialog = page.get_by_role("dialog", name=name, exact=True)
+            expect(dialog).to_be_visible()
+            return dialog, dialog.get_by_role("button", name="Start", exact=True)
+
+        dialog, start = opened(VARIANTS)
+        expect(dialog.get_by_role("status")).to_have_text(
+            "This dataset has no spoken cases to vary."
+        )
+        expect(start).to_be_disabled()
+        page.keyboard.press("Escape")
+        expect(page.get_by_role("button", name=VARIANTS, exact=True)).to_be_focused()
+
+        dialog, start = opened(GENERATE)
+        expect(dialog.get_by_role("group")).to_have_count(1)
+        press(dialog.get_by_role("checkbox", name="Alloy", exact=True))
+        expect(dialog.get_by_role("status")).to_have_text("Choose at least one voice.")
+        expect(start).to_be_disabled()
+        press(dialog.get_by_role("checkbox", name="Coral", exact=True))
+        tab_to(page, dialog.get_by_role("textbox", name="Accent", exact=True))
+        page.keyboard.type("Scottish")
+        expect(dialog.get_by_role("status")).to_have_text(
+            "This makes 3 new cases, about 13 spoken minutes."
+        )
+        check_fit(page, dialog)
+        check_axe(page, "[role=dialog]")
+        press(start)
+        expect(progress).to_contain_text("0 of 3")
+        expect(cases).to_be_focused()
+        expect(page.get_by_role("button", name=GENERATE, exact=True)).to_have_count(0)
+
+        # The job goes on without the page.
+        datasets_host["speech"]("next")
+        page.reload()
+        expect(progress).to_contain_text("1 of 3")
+        _check_visual_contrast(details(page))
+        check_fit(page)
+        check_axe(page)
+        press(cancel)
+        expect(details(page)).to_contain_text("No case was added, and no clip was kept.")
+        expect(cases).to_be_focused()
+        expect(names).to_have_count(3)
+
+        dialog, start = opened(GENERATE)
+        press(start)
+        expect(progress).to_contain_text("0 of 3")
+        datasets_host["speech"]("all")
+        expect(page.get_by_text("3 new cases added in one new version.")).to_be_visible()
+        expect(names).to_have_text(
+            [f"Case {n}{end}" for end in ("", " · Alloy") for n in range(1, 4)]
+        )
+
+        dialog, start = opened(VARIANTS)
+        press(dialog.get_by_role("button", name="One variant more", exact=True))
+        expect(dialog.get_by_role("status")).to_contain_text("allow at most 1 per case")
+        expect(start).to_be_disabled()
+        press(dialog.get_by_role("checkbox", name="Street", exact=True))
+        expect(dialog.get_by_role("status")).to_contain_text("This makes 6 new cases")
+        check_fit(page, dialog)
+        check_axe(page, "[role=dialog]")
+        press(start)
+        expect(progress).to_contain_text("0 of 6")
+        datasets_host["speech"]("all")
+        expect(names).to_have_count(12)
+        expect(names.nth(6)).to_have_text("Case 1 · Alloy · Alloy, normal, no noise")
+    finally:
+        context.close()
+
+
+def test_speech_that_cannot_start_says_why(browser: Browser, datasets_host):
+    """Too long for a clip, no model, and a tester who sees only the progress of someone else."""
+    context = narrow_context(browser, datasets_host, "light")
+    try:
+        datasets_host["speech"]("new", turns=5)
+        page = open_speech_page(context, datasets_host, "editor")
+        generate = page.get_by_role("button", name=GENERATE, exact=True)
+        generate.click()
+        dialog = page.get_by_role("dialog", name=GENERATE, exact=True)
+        expect(dialog.get_by_role("status")).to_contain_text("longer than 10 minutes")
+        expect(dialog.get_by_role("button", name="Start", exact=True)).to_be_disabled()
+
+        datasets_host["speech"]("off")
+        page.reload()
+        expect(generate).to_be_disabled()
+        expect(page.get_by_role("button", name=VARIANTS, exact=True)).to_be_disabled()
+        expect(details(page)).to_contain_text("this environment has no model for speech")
+
+        datasets_host["speech"]("new")
+        page.reload()
+        generate.click()
+        dialog.get_by_role("button", name="Start", exact=True).click()
+        expect(details(page)).to_contain_text("0 of 3")
+        tester = browser.new_context(ignore_https_errors=True, locale="en-US")
+        try:
+            page = open_speech_page(tester, datasets_host, "tester")
+            expect(details(page)).to_contain_text("0 of 3")
+            for name in (GENERATE, VARIANTS, "Cancel generating speech"):
+                expect(page.get_by_role("button", name=name, exact=True)).to_have_count(0)
+        finally:
+            tester.close()
     finally:
         context.close()

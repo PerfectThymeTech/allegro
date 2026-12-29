@@ -223,6 +223,23 @@ sequenceDiagram
     E-->>S: New version, or a conflict that starts the check again
 ```
 
+#### Generate speech and variants
+
+`components/datasets_speech.py` shows the buttons, the dialogs and the progress, and
+`state/datasets_speech.py` holds the choices. The job and its rules are in
+`services/evaluation_speech.py`; the [architecture](architecture.md#evaluation-module) has the diagram.
+
+- **Generate speech** gives each case without audio a spoken version. **Make synthetic variants** varies
+  the cases with audio by voice, speed, accent and noise.
+- The dialog shows the number of new cases and spoken minutes, or why **Start** is off. A start sends
+  this number along, so another number of cases is never made.
+- While a job is open, the page shows its progress instead of the buttons, also after a reload and to
+  testers. Only editors can cancel.
+- At the end the page shows the new version, or why no case was added. It never quotes a case.
+- Without a [speech model](runbooks/platform.md#speech-model) both buttons are off, and the page says so.
+
+#### Audio of a case
+
 A case can hold a made-up audio clip. `components/datasets_audio.py` shows the file field and the
 player, and `state/datasets_audio.py` keeps the clip of the open form. The file goes straight to
 `POST /v1/evaluation/clips`, not through the page's connection, and the page then gets only the
