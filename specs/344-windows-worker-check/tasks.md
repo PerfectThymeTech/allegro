@@ -11,7 +11,7 @@ ledger, not here. In the first lines, `FR-002` is the one of spec 271.
 
 **Independent test**: The regression test of T001.
 
-- [ ] T001 [US1] Reproduce `FR-002` with `code/tools/tests/test_smoke.py::test_worker_check_on_windows_waits_and_reports_a_survivor`; expected failure: the check compares the state `running` with a zombie at once instead of waiting; fix task T002
+- [X] T001 [US1] Reproduce `FR-002` with `code/tools/tests/test_smoke.py::test_worker_check_on_windows_waits_and_reports_a_survivor`; expected failure: the check compares the state `running` with a zombie at once instead of waiting; fix task T002
   Move the two lines of the check from `test_owned_command_reaps_workers_before_disposal` unchanged into `assert_stopped` in `code/tools/tests/process_checks.py`, and call it there. Call it in `test_outer_timeout_reaps_nested_editor_group_before_disposal` too, in place of the same two lines (FR-004). Add the regression test with its two cases: a worker that disappears within the limit, and one that survives it (SC-001).
   Check: `uv run --project code/tools --locked python -m pytest code/tools/tests/test_smoke.py -k "worker_check or reaps_workers or reaps_nested" -q` must fail in both cases of the new test with `AssertionError` in `assert_stopped`, and pass in the four cases of the worker test and in the nested test.
 - [ ] T002 [US1] Fix `FR-002` in `code/tools/tests/process_checks.py`; rerun `code/tools/tests/test_smoke.py::test_worker_check_on_windows_waits_and_reports_a_survivor`

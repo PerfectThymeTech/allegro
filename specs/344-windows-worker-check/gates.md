@@ -11,7 +11,7 @@ analyze_passes: 2
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: pending
+implement: in-progress
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -53,3 +53,4 @@ as a person's answer or approval.
 - 2026-12-29 — analyze passed after 2 pass(es): the second pass covers the addition and has no findings
 - 2026-12-29 — approved for implementation by @marvinbuss with Q1: A (https://github.com/PerfectThymeTech/allegro/pull/541#issuecomment-8179607314); the approval covers the design at 3159a395 and the addition, written down at 95d42cfe, and he asked for no new approval of it; he starts the Windows run of T003
 - 2026-12-29 — scope reassessed before T001: issue #344, FR-002 of spec 271 and the approved design are unchanged, and the diff holds only this feature's artifacts; no gate reopens
+- 2026-12-29 — reproduction {"requirement":"specs/271-windows-timeout-cleanup/spec.md#FR-002","test":"code/tools/tests/test_smoke.py::test_worker_check_on_windows_waits_and_reports_a_survivor","revision":"snapshot:281d8717a6bf388e8f7a91cac7116a1e2e66d00848ff1d9d2d7480b0eb0cc520","expected":"The check of a command's worker passes on Windows when the worker was stopped, even if Windows still lists it for a moment, and fails when the worker survives.","actual":"The check failed at once with AssertionError in both cases, because it compared the state running with a zombie and never waited for the worker.","result":"fail"}
