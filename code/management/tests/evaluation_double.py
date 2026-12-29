@@ -115,6 +115,21 @@ TOOL_USE_JUDGE: dict[str, Any] = {
     "gateThreshold": 95,
     "unsureToPeople": False,
 }
+TURN_TAKING_JUDGE: dict[str, Any] = {
+    "type": "turn_taking",
+    "name": "Turn-taking",
+    "scale": "pass_fail",
+    "reads": ["transcript"],
+    "appliesTo": "callers",
+    "channels": "voice",
+    "answerMs": 2000,
+    "stopMs": 500,
+    "overlapMs": 300,
+    "restartFails": True,
+    "gate": False,
+    "gateThreshold": 95,
+    "unsureToPeople": False,
+}
 
 
 PRIVATE = "synthetic-private-storage-details"

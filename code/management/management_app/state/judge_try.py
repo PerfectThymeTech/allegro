@@ -23,6 +23,7 @@ RESULTS = {
 CAUSES = {
     "channel": "This judge doesn't apply to the channel of this conversation.",
     "no_expected_agent": "The case expects no agent.",
+    "no_times": "This call is older than this check, so its times weren't kept.",
     "no_usable_answer": "The model gave no usable answer, also when it was asked again.",
     "unavailable": "The runtime didn't answer.",
     "trace_gone": "The handovers and tool calls of this conversation aren't stored any more.",

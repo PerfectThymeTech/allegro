@@ -58,6 +58,7 @@ from management_app.models.evaluation_runs import (
     RunInfo,
     RunItem,
     RunPurpose,
+    Stretch,
 )
 from management_app.models.judging import unjudged_call
 from management_app.models.test_session import NamedRevision
@@ -95,7 +96,7 @@ AskCaller = Callable[[Talk, dict[str, Any], Callable[[], Awaitable[None]]], Awai
 
 
 class KeepSaid(Protocol):
-    """Stores what one side said; only a call has `times`."""
+    """Stores what one side said; only a call has `stretches`."""
 
     def __call__(
         self,
@@ -103,7 +104,7 @@ class KeepSaid(Protocol):
         speaker: Literal["caller", "agent"],
         agent: str | None,
         text: str,
-        times: tuple[datetime, datetime] | None = None,
+        stretches: list[Stretch] | None = None,
     ) -> Awaitable[None]: ...
 
 
@@ -983,9 +984,9 @@ class EvaluationTask:
             speaker: Literal["caller", "agent"],
             agent: str | None,
             text: str,
-            times: tuple[datetime, datetime],
+            stretches: list[Stretch],
         ) -> None:
-            said.put_nowait((turn, speaker, agent, text, times))
+            said.put_nowait((turn, speaker, agent, text, stretches))
 
         async def check() -> None:
             with suppress(EvaluationRefused):
@@ -1078,9 +1079,10 @@ class EvaluationTask:
             speaker: Literal["caller", "agent"],
             agent: str | None,
             text: str,
-            times: tuple[datetime, datetime] | None = None,
+            stretches: list[Stretch] | None = None,
         ) -> None:
-            started_at, stopped_at = times or (None, None)
+            started_at = stretches[0].started_at if stretches else None
+            stopped_at = stretches[-1].stopped_at if stretches else None
             message = Message(
                 run=number,
                 item=item.position,
@@ -1092,10 +1094,11 @@ class EvaluationTask:
                 at=started_at or self._runs.clock(),
                 started_at=started_at,
                 stopped_at=stopped_at,
+                stretches=stretches,
             )
 
             async def store() -> bool:
-                if times is not None:
+                if stretches is not None:
                     await self._require_running(number, item)
                 if not kept:
                     await self._change_item(number, item, talk)
@@ -1103,7 +1106,7 @@ class EvaluationTask:
 
             try:
                 # A call goes on beside its storage, and its end doesn't depend on it.
-                await (store_patiently(talk, store) if times is None else self._stored(store))
+                await (store_patiently(talk, store) if stretches is None else self._stored(store))
             except EvaluationRefused:
                 raise Ended("failed", "not_stored") from None
             kept.append(message)

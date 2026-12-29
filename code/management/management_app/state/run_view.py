@@ -160,7 +160,8 @@ def _score(score: Score) -> dict[str, str]:
     result = score.result
     shown = {"name": score.name, "gate": "Blocks a release" if score.gate else "Advisory"}
     if result is None:
-        return shown | {"outcome": "No result", "tone": "", "reason": ""}
+        return shown | {"outcome": "No result", "tone": "", "reason": "", "slowest": ""}
+    wait = score.longest_wait
     outcome = OUTCOMES.get(result.outcome, f"{result.score} of 5")
     tone = "ok" if passes(result) else "danger"
     if result.reason:
@@ -171,6 +172,7 @@ def _score(score: Score) -> dict[str, str]:
         "outcome": outcome,
         "tone": "" if result.outcome == "not_applicable" else tone,
         "reason": reason,
+        "slowest": f"Slowest answer: {wait / 1000:.1f} s" if wait is not None else "",
     }
 
 

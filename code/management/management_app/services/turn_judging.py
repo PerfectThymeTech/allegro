@@ -18,6 +18,7 @@ from management_app.models.evaluation import (
     Judge,
     ModelJudgeSummary,
     ToolUseJudge,
+    TurnTakingJudge,
     judge_order,
     judge_summary,
     parse,
@@ -137,7 +138,7 @@ class LastTurn:
 
     def request(self, judge: Judge) -> dict[str, Any] | Finding:
         """What the runtime gets to see for this judge, or why it can't be asked."""
-        if isinstance(judge, HandoverJudge) or judge.needs_case:
+        if isinstance(judge, HandoverJudge | TurnTakingJudge) or judge.needs_case:
             return Finding(outcome="error", cause="refused")
         last = len(self.texts) - 1
         if last > MAX_TURNS:

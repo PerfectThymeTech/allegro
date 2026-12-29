@@ -7,10 +7,10 @@ from management_app.models.evaluation import (
     Dataset,
     EvaluationDamaged,
     EvaluationRefused,
-    HandoverJudge,
     Judge,
     ModelJudge,
-    ToolUseJudge,
+    RuleJudge,
+    TurnTakingJudge,
 )
 from management_app.models.evaluation_runs import (
     CallerEnding,
@@ -28,6 +28,7 @@ from management_app.models.evaluation_runs import (
 from management_app.models.judging import Result
 from management_app.services.evaluation_runs import EvaluationRuns, details
 from management_app.services.run_summary import RunSummary, summarize
+from management_app.services.turn_taking import longest_wait
 
 
 @dataclass(frozen=True, slots=True)
@@ -51,6 +52,8 @@ class Score:
     name: str
     gate: bool
     result: Result | None = field(repr=False)
+    # The slowest answer of the call in milliseconds, for a judge that checks its times.
+    longest_wait: int | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -93,7 +96,7 @@ async def latest_of(
             for item in run.items
             if isinstance(item, RunItem)
         }
-    except EvaluationDamaged, IndexError:
+    except EvaluationDamaged, LookupError:
         summary, cases = None, {}
     return Latest(details(run), run.callers or [], summary, cases, run.figures)
 
@@ -106,11 +109,8 @@ async def conversation_of(runs: EvaluationRuns, run: Run, position: int) -> Call
     refs = run.judges_of(item)
     versions = await _judges(runs, refs)
     results = {result.judge.id: result for result in await runs.store.results(run.number, position)}
-    scores = [
-        Score(judge.name, judge.gate, results.get(ref.id))
-        for ref in refs
-        for judge in [versions[ref.id, ref.version]]
-    ]
+    judges = [(versions[ref.id, ref.version], results.get(ref.id)) for ref in refs]
+    scores = [Score(judge.name, judge.gate, result) for judge, result in judges]
     if isinstance(item, RunItem):
         dataset = await _dataset(runs, DatasetRef(id=item.dataset_id, version=item.dataset_version))
         case = dataset.cases[item.case]
@@ -129,6 +129,11 @@ async def conversation_of(runs: EvaluationRuns, run: Run, position: int) -> Call
     callers = run.callers or []
     messages = await runs.store.messages(run.number, position)
     spoken = item.channel == "voice"
+    slowest = longest_wait(messages)
+    scores = [
+        replace(score, longest_wait=slowest) if isinstance(judge, TurnTakingJudge) else score
+        for score, (judge, _) in zip(scores, judges, strict=True)
+    ]
     return CallerConversation(
         caller=next(entry.name for entry in callers if entry.id == item.simulated_caller.id),
         ending=item.ending,
@@ -176,7 +181,7 @@ async def _judges(runs: EvaluationRuns, refs: list[JudgeRef]) -> dict[tuple[str,
     for key in dict.fromkeys((ref.id, ref.version) for ref in refs):
         version = await runs.datasets.version(*key)
         content = version and version.content
-        if not isinstance(content, ModelJudge | HandoverJudge | ToolUseJudge):
+        if not isinstance(content, ModelJudge | RuleJudge):
             raise EvaluationDamaged
         found[key] = content
     return found
