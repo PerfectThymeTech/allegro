@@ -11,8 +11,8 @@ analyze_passes: 3
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: in-progress
-converge: pending
+implement: done
+converge: in-progress
 converge_passes: 0
 converge_gap_passes: 0
 updated: 2026-12-29
@@ -66,3 +66,5 @@ as a person's answer or approval.
 - 2026-12-29 — T001 done: ci.py check passes every hook and then stops at the 9 planned failures, because it also runs this test file. T002 makes them pass.
 - 2026-12-29 — scope reassessed for T002: compared issue 525, the maintainer comments, the design approved at 1c925d5 and the full diff with the staged changes. Only the four planned files outside the feature directory differ from main, plan_changes and .github are untouched. Scope unchanged.
 - 2026-12-29 — regression {"requirement":"specs/525-deployment-plan-summary/spec.md#functional-requirements","test":"code/tools/tests/test_terraform_delivery.py::test_the_plan_summary_shows_what_changes","revision":"snapshot:2d59e07dc2a431b97eae17969d2cc5ba89815c39ff212d02731fd64d9c40e09c","expected":"The approver of a deployment sees the number and the addresses of the added, changed, replaced and destroyed objects and the names of the changed settings, without any value.","actual":"The approver of a deployment sees the number and the addresses of the added, changed, replaced and destroyed objects and the names of the changed settings, without any value. All 81 tests of the file pass, 71 of them existing and unchanged, and ci.py check passes. A local plan with the real Terraform 1.17.2 gave the same numbers as its own last line and showed no value.","result":"pass"}
+- 2026-12-29 — scope reassessed before converge pass 1: compared issue 525, the maintainer comments, the design approved at 1c925d5 and the full diff to main at 6309169. Only the four planned files outside the feature directory differ, plan_changes and .github are untouched. Scope unchanged. ci.py quick passed at b9e31c4 with 1916 backend tests and the management suite.
+- 2026-12-29 — implementation complete
