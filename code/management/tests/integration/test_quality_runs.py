@@ -105,6 +105,8 @@ def test_a_run_keeps_its_copy_while_the_draft_and_live_change(lab):
     async def scenario():
         board, read = Board(lab), []
         await board.filled()
+        board.voices = Voices([("gave_up", "")])
+        await board.add_caller(digit=6, channel="voice")
         await board.started()
         [identifier] = lab.stored()
         assert lab.audit.records[-1].revision_id == identifier
@@ -128,6 +130,11 @@ def test_a_run_keeps_its_copy_while_the_draft_and_live_change(lab):
         assert {tuple(sent.revision.values()) for sent in board.runtime.requests} == {
             (identifier, fingerprint)
         }
+        # Both sides of the call, which came after the draft and the live version had changed.
+        permits = [json.loads(session.start["permit"]) for session in board.voices.sessions]
+        assert [permit["revision"] for permit in permits] == [
+            {"id": identifier, "fingerprint": fingerprint}
+        ] * 2
         assert read == [[identifier]] * len(board.runtime.requests)
         # The judges still know the agents and tools of the copy, and nothing read a revision.
         agents = [body["agents"] for body, _ in board.asked if body["kind"] == "tool_use"]
