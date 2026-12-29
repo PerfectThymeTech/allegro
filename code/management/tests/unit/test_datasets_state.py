@@ -1187,3 +1187,26 @@ def test_without_storage_for_audio_speech_is_off_for_that_reason(page):
         assert state.dialog == ""
 
     asyncio.run(scenario())
+
+
+@pytest.mark.parametrize(
+    ("cases", "possible"),
+    [
+        ([], set()),
+        ([{}], {"speech"}),
+        ([{"clip": {}}], {"variants"}),
+        ([{"clip": {}, "variant": True}], set()),
+    ],
+)
+def test_speech_without_a_fitting_case_is_off_for_that_reason(page, cases, possible):
+    async def scenario():
+        await page.store("Made-up cards")
+        state = await page.open(EDITOR)
+        state.speech_model, state._content = "ready", {"cases": cases}
+        assert {kind for kind, reason in state.speech_missing.items() if not reason} == possible
+        for kind in ("speech", "variants"):
+            state.dialog = ""
+            state.open_speech(kind)
+            assert state.dialog == (kind if kind in possible else "")
+
+    asyncio.run(scenario())

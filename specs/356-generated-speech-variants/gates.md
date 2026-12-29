@@ -11,7 +11,7 @@ analyze_passes: 3
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: in-progress
+implement: done
 converge: in-progress
 converge_passes: 1
 converge_gap_passes: 1
@@ -81,3 +81,4 @@ as a person's answer or approval.
 - 2026-12-29 — Scope before converge: issue 356, the approved design at 7856254 and the full diff against main at 2cbe4a93 compared. Spec, plan and task wording unchanged since the approval, all obligations stay.
 - 2026-12-29 — implementation complete
 - 2026-12-29 — converge pass 1: initial, full, at 2cbe4a93 on base c844ae84; all 67 keys compared (15 requirements, 14 acceptance scenarios, 5 success criteria, 4 tasks, 6 plan decisions, 15 constitution principles, 8 test groups). One gap, F1, partial, MEDIUM, source T004: the spec wants the matching button off, with its reason, when the dataset has no text case or no spoken case that is not a variant; the page left the button on and only the dialog gave the reason. Checks were not run for this pass, because the repair changes code. next: repair, T004 reopened
+- 2026-12-29 — F1 repaired: the matching button is off and the page shows the reason; the event refuses it too. The new unit test failed in all 4 cases without the fix and passes with it. In the browser test the disabled button and its reason replace the dialog that only gave the reason.

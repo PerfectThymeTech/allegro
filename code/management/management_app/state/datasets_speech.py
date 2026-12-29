@@ -29,6 +29,10 @@ NO_MODEL = "Speech can't be generated here, because this environment has no mode
 NO_STORAGE = "Speech can't be generated here, because this environment can't store audio."
 SPEECH_DIALOGS = {"speech": "generate-speech", "variants": "make-variants"}
 OPTIONS: dict[str, tuple[str, ...]] = {"voices": VOICES, "speeds": SPEEDS, "noises": NOISES}
+NO_CASES = {
+    "speech": "This dataset has no cases without audio.",
+    "variants": "This dataset has no spoken cases to vary.",
+}
 UNREAD = "The progress of the generated speech can't be read right now."
 KEPT = "No case was added, and no clip was kept."
 REASONS: dict[SpeechReason, str] = {
@@ -69,8 +73,7 @@ def _sentence(job: SpeechJob) -> str:
 def _offer_text(kind: str, offer: Offer) -> str:
     """How many cases a start makes, or why it can't start."""
     if offer.problem == "no_cases":
-        kinds = "spoken cases to vary" if kind == "variants" else "cases without audio"
-        return f"This dataset has no {kinds}."
+        return NO_CASES[kind]
     if offer.problem == "too_many_variants":
         if not offer.possible:
             return "These choices leave no new variant for every case. Choose something else, too."
@@ -172,9 +175,21 @@ class DatasetsSpeech(rx.State, mixin=True):
             await self._show_latest(dataset_id)
             yield type(self).load_coverage  # type: ignore[attr-defined]
 
+    @rx.var(cache=False)
+    def speech_missing(self) -> dict[str, str]:
+        """For each dialog, why this dataset has nothing for it; empty if it has."""
+        cases = self._content.get("cases", [])
+        fitting = {
+            "speech": any("clip" not in case for case in cases),
+            "variants": any("clip" in case and "variant" not in case for case in cases),
+        }
+        return {kind: "" if fitting[kind] else reason for kind, reason in NO_CASES.items()}
+
     @rx.event
     def open_speech(self, kind: str) -> None:
         if kind not in SPEECH_DIALOGS or not self._changeable() or self.speech_model != "ready":
+            return
+        if self.speech_missing[kind]:
             return
         self._open(kind, self.selected, self.details["version"], SPEECH_DIALOGS[kind])
         self.speech_chosen = {

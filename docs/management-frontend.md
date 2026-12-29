@@ -236,7 +236,8 @@ sequenceDiagram
 - While a job is open, the page shows its progress instead of the buttons, also after a reload and to
   testers. Only editors can cancel.
 - At the end the page shows the new version, or why no case was added. It never quotes a case.
-- Without a [speech model](runbooks/platform.md#speech-model) both buttons are off, and the page says so.
+- Without a [speech model](runbooks/platform.md#speech-model) both buttons are off, and the page says so. A
+  button is also off, with its reason, when the dataset has no case that fits it.
 
 #### Audio of a case
 

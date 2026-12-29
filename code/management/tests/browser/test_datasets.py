@@ -583,13 +583,12 @@ def test_an_editor_generates_speech_and_variants_by_keyboard(browser: Browser, d
             expect(dialog).to_be_visible()
             return dialog, dialog.get_by_role("button", name="Start", exact=True)
 
-        dialog, start = opened(VARIANTS)
-        expect(dialog.get_by_role("status")).to_have_text(
-            "This dataset has no spoken cases to vary."
-        )
-        expect(start).to_be_disabled()
+        expect(page.get_by_role("button", name=VARIANTS, exact=True)).to_be_disabled()
+        expect(details(page)).to_contain_text("This dataset has no spoken cases to vary.")
+
+        opened(GENERATE)
         page.keyboard.press("Escape")
-        expect(page.get_by_role("button", name=VARIANTS, exact=True)).to_be_focused()
+        expect(page.get_by_role("button", name=GENERATE, exact=True)).to_be_focused()
 
         dialog, start = opened(GENERATE)
         expect(dialog.get_by_role("group")).to_have_count(1)

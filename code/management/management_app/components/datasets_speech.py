@@ -32,8 +32,9 @@ def _job() -> tuple[Any, Any]:
 
 
 def speech_buttons() -> rx.Component:
-    """Start one of the two; without the model they are off, and `speech_state` says why."""
+    """Start one of the two. `speech_state` says why one is off: no model, or no fitting case."""
     job, here = _job()
+    missing = cast(Any, DatasetsState.speech_missing)
     return cast(
         rx.Component,
         rx.cond(
@@ -45,7 +46,8 @@ def speech_buttons() -> rx.Component:
                         _LABELS[kind],
                         on_click=cast(Any, DatasetsState.open_speech)(kind),
                         size="sm",
-                        disabled=DatasetsState.speech_model != "ready",
+                        disabled=(DatasetsState.speech_model != "ready")
+                        | (missing[kind].to(str) != ""),
                         element_id=opener,
                     )
                     for kind, opener in SPEECH_DIALOGS.items()
@@ -59,6 +61,8 @@ def speech_state() -> rx.Component:
     """The progress for everyone, why nothing was added, or why the buttons are off."""
     job, here = _job()
     model = cast(Any, DatasetsState.speech_model)
+    missing = cast(Any, DatasetsState.speech_missing)
+    offered = ~cast(Any, DatasetsState.read_only) & ~(here & job["open"].to(bool))
     return cast(
         rx.Component,
         rx.fragment(
@@ -95,6 +99,15 @@ def speech_state() -> rx.Component:
             rx.cond(
                 ~cast(Any, DatasetsState.read_only) & (model != "") & (model != "ready"),
                 rx.el.p(model, margin="0", font_size=var("fs-13"), color=var("fg-muted")),
+            ),
+            *(
+                rx.cond(
+                    offered & (model == "ready") & (missing[kind].to(str) != ""),
+                    rx.el.p(
+                        missing[kind], margin="0", font_size=var("fs-13"), color=var("fg-muted")
+                    ),
+                )
+                for kind in SPEECH_DIALOGS
             ),
             rx.cond(
                 here & job["follows"].to(bool),
