@@ -42,6 +42,8 @@ module, script or workflow changes.
 
 Three Terraform roots deliver an environment. Each root keeps one file per service and one module call per
 service file. Thirteen reusable modules hold the resources; each has a README and automated tests.
+All objects get the tags in `environment.tags`, with one exception: the `app_environment` root leaves out
+`SecurityControl`. The tenant removes that tag from its objects, and only the state account needs it.
 
 ```mermaid
 sequenceDiagram
