@@ -362,7 +362,7 @@ def tile_group(
     )
 
 
-def facts(*items: tuple[Text, Text | rx.Component]) -> rx.Component:
+def facts(*items: tuple[Text | rx.Component, Text | rx.Component]) -> rx.Component:
     """Keep term/value pairs in reading order, including controls supplied by the owner."""
     pairs: list[rx.Component] = []
     for term, value in items:

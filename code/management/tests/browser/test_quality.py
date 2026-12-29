@@ -78,6 +78,17 @@ def test_an_editor_runs_everything_with_the_keyboard_and_a_tester_reads_the_resu
         expect(says).to_contain_text("Draft R14 fails the gate", timeout=15_000)
         expect(result).to_contain_text("33%")
         expect(result).to_contain_text("1 of 1")
+        for line in (
+            "Pass rate of the last runs: first 67%, last 33%, lowest 33%, highest 67%",
+            "Response time of the last runs: first 1.2 s, last 1.8 s, lowest 1.2 s, highest 1.8 s",
+        ):
+            expect(result.get_by_role("img", name=line, exact=True)).to_be_visible()
+        reach(page, button("Response time"))
+        how = page.get_by_role("tooltip")
+        expect(how).to_contain_text("95 % of the voice turns are faster")
+        expect(button("Response time")).to_have_accessible_description(re.compile("95 %"))
+        check_accessible(page)
+        page.keyboard.press("Escape")
         expect(part(page, "Simulated callers")).to_contain_text("1 of 3 passed")
         check(page)
 
@@ -117,6 +128,9 @@ def test_an_editor_runs_everything_with_the_keyboard_and_a_tester_reads_the_resu
         expect(says).to_contain_text("Draft R14 fails the gate")
         expect(result).to_contain_text("Pass rate of Live R13")
         expect(result).to_contain_text("100%")
+        expect(result).to_contain_text("67 points lower, worse than Live R13")
+        expect(result).to_contain_text("0.6 s higher, worse than Live R13")
+        expect(result).to_contain_text("Response time of Live R13")
         expect(failed).to_contain_text("New in your draft")
         expect(failed).not_to_contain_text(how)
         check(page)
@@ -131,7 +145,8 @@ def test_an_editor_runs_everything_with_the_keyboard_and_a_tester_reads_the_resu
 
         reading, tester = open_quality(browser, callers_host, roles="tester", **look)
         expect(part(tester, "Result")).to_contain_text("R13 fails the gate")
-        expect(part(tester, "Result").get_by_role("button")).to_have_count(0)
+        # Only the explanation, and nothing that starts or cancels a run.
+        expect(part(tester, "Result").get_by_role("button")).to_have_text(["Response time"])
         expect(part(tester, "Failed conversations").get_by_role("button")).to_have_count(2)
         reading.close()
 

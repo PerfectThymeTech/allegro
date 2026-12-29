@@ -31,25 +31,25 @@ class Latency(TypedDict):
     marker: float
 
 
-def _tenths(ms: int) -> int:
+def tenths(ms: int) -> int:
     """Halves away from zero; only for display."""
     return (ms + 50) // 100
 
 
-def _seconds(ms: int) -> str:
-    return f"{_tenths(ms) / 10:.1f} s"
+def seconds(ms: int) -> str:
+    return f"{tenths(ms) / 10:.1f} s"
 
 
 def _change(now: int, before: Mapping[str, Any] | None) -> dict[str, str]:
     if before is None or before["turns"] < MIN_VOICE_TURNS:
         return {"amount": "No earlier data"}
     change = now - before["p95Ms"]
-    if not _tenths(abs(change)):
+    if not tenths(abs(change)):
         return {"amount": "No change"}
     slower = change > 0
     return {
         "direction": "up" if slower else "down",
-        "amount": _seconds(abs(change)),
+        "amount": seconds(abs(change)),
         "judgement": "worse" if slower else "better",
     }
 
@@ -86,11 +86,11 @@ def card(current: Mapping[str, Any], earlier: Mapping[str, Any]) -> Latency | No
             row = Percentile(text=text, percent=0, above=False)
         else:
             above = ms > TARGET_MS
-            text = f"{name} {_seconds(ms)}" + (" · above target" if above else "")
+            text = f"{name} {seconds(ms)}" + (" · above target" if above else "")
             row = Percentile(text=text, percent=100 * ms / scale, above=above)
         shown["percentiles"].append(row)
     shown["marker"] = 100 * TARGET_MS / scale
-    shown["value"] = _seconds(waits["p95Ms"])
+    shown["value"] = seconds(waits["p95Ms"])
     shown.update(_change(waits["p95Ms"], earlier["latency"]["audible"]))  # type: ignore[typeddict-item]
     return shown
 
@@ -100,4 +100,4 @@ def conversation(latency: Mapping[str, Any] | None) -> tuple[str, bool]:
     waits = latency["audible"] if latency else None
     if waits is None:
         return "—", False
-    return _seconds(waits["p95Ms"]), waits["p95Ms"] > TARGET_MS
+    return seconds(waits["p95Ms"]), waits["p95Ms"] > TARGET_MS

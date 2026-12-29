@@ -5,6 +5,7 @@ from typing import Any, cast
 import reflex as rx
 
 from management_app.components.caller_try import NOTE, STACK
+from management_app.components.charts import sparkline
 from management_app.components.controls import button
 from management_app.components.display import MeterSegment, card, card_grid, facts, meter
 from management_app.components.icons import IconName, icon_tile
@@ -22,7 +23,7 @@ from management_app.components.run_view import (
 )
 from management_app.components.states import inline_notice
 from management_app.components.time_display import time_display
-from management_app.state.quality import FAILED_LIST, RUN_BUTTON, QualityState
+from management_app.state.quality import FAILED_LIST, RESPONSE_TIME, RUN_BUTTON, QualityState
 from management_app.theme import var
 
 _ROW = {
@@ -33,10 +34,79 @@ _ROW = {
 }
 
 
+def _measured(shown: Any, name: str) -> rx.Component:
+    """A number of the run with the difference to the live version and the line of the last runs."""
+    change, line = shown[f"{name}_change"].to(dict[str, str]), shown[f"{name}_line"]
+    inks = ("better", var("ok-ink")), ("worse", var("danger-ink"))
+    return cast(
+        rx.Component,
+        rx.el.div(
+            rx.el.div(
+                rx.el.span(shown[name].to(str)),
+                rx.cond(
+                    shown[f"{name}_change"],
+                    rx.el.span(
+                        rx.el.span(change["arrow"], aria_hidden="true"),
+                        change["text"],
+                        color=rx.match(change["judgement"], *inks, var("fg-muted")),
+                    ),
+                ),
+                display="flex",
+                flex_wrap="wrap",
+                gap=f"0 {var('sp-8')}",
+            ),
+            rx.cond(
+                line,
+                rx.el.div(
+                    sparkline(
+                        line.to(dict[str, str])["line"],
+                        tone="agent",
+                        summary=line.to(dict[str, str])["line_text"],
+                    ),
+                    max_width="160px",
+                    padding_block=var("v-8"),
+                ),
+            ),
+        ),
+    )
+
+
+def _explained() -> rx.Component:
+    """The name of the response time, which says on pointer and focus how it is calculated."""
+    how = "quality-response-time-how"
+    return cast(
+        rx.Component,
+        rx.fragment(
+            rx.tooltip(
+                rx.el.button(
+                    "Response time",
+                    type="button",
+                    # Stays when the tooltip closes, for example because the page scrolls.
+                    aria_describedby=how,
+                    padding="0",
+                    border="0",
+                    background="none",
+                    color="inherit",
+                    font="inherit",
+                    text_align="start",
+                    text_decoration="underline dotted",
+                    text_underline_offset="3px",
+                    min_height="24px",
+                    cursor="help",
+                ),
+                content=RESPONSE_TIME,
+                class_name="allegro-tooltip",
+            ),
+            rx.el.span(RESPONSE_TIME, id=how, hidden=True),
+        ),
+    )
+
+
 def _numbers(shown: Any) -> rx.Component:
-    live = shown["live"].to(str)
+    live, called = shown["live"].to(str), shown["response"]
+    rate = "Pass rate", _measured(shown, "rate")
+    response = _explained(), _measured(shown, "response")
     own = [
-        ("Pass rate", shown["rate"].to(str)),
         ("Judges below threshold", shown["below"].to(str)),
         ("Last run", time_display(shown["ended"].to(str), mode="stamp")),
     ]
@@ -44,12 +114,21 @@ def _numbers(shown: Any) -> rx.Component:
         (f"Pass rate of {live}", shown["live_rate"].to(str)),
         (f"Last run of {live}", time_display(shown["live_ended"].to(str), mode="stamp")),
     ]
+    live_response = f"Response time of {live}", shown["live_response"].to(str)
     return cast(
         rx.Component,
         rx.cond(
             shown["rate"],
             rx.fragment(
-                rx.cond(shown["live"], facts(*own, *beside), facts(*own)),
+                rx.cond(
+                    shown["live"],
+                    rx.cond(
+                        called,
+                        facts(rate, response, *own, beside[0], live_response, beside[1]),
+                        facts(rate, *own, *beside),
+                    ),
+                    rx.cond(called, facts(rate, response, *own), facts(rate, *own)),
+                ),
                 rx.cond(shown["beside"], rx.el.p(shown["beside"].to(str), margin="0")),
             ),
         ),
