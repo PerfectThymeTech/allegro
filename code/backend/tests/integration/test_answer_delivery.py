@@ -7,15 +7,25 @@ and 0.2 s without a word means that nobody is speaking.
 
 import asyncio
 import time
+from datetime import timedelta
 
 import pytest
 
+from caller_runtime.domain.conversation import SPEECH_WORK_SECONDS
 from caller_runtime.services.conversation import CLARIFY_LINE, WORK_FAILED_LINE
+from caller_runtime.services.session_end import FALLBACK_CANCELLED_GOODBYE
 from caller_runtime.services.speech_parts import ANSWER_NOTE
 from tests.contract.test_voice_endpoint import endpoint as endpoint
 from tests.contract.test_voice_endpoint import release_model, wait_for
 from tests.integration.test_conversation import reviewed_runtime_options as reviewed_runtime_options
-from tests.integration.test_voice_session_end import caller_says, forwarded, speak, start
+from tests.integration.test_voice_session_end import (
+    GOODBYE,
+    caller_says,
+    forwarded,
+    said,
+    speak,
+    start,
+)
 from tests.integration.test_voice_wait_feedback import (
     ANSWER,
     answers,
@@ -108,6 +118,66 @@ def test_an_answer_that_a_newer_request_replaces_is_not_sent_again(endpoint, res
         assert len(answers(provider, REQUEST)) == len(answers(provider, "delegation-newer")) == 1
         assert deliveries(endpoint) == [("failure", "newer_request")]
         wait_for(lambda: results() == [LOST, GIVEN])
+        assert hang_up(browser)["code"] == "stopped"
+
+
+def test_a_lost_answer_is_not_sent_again_when_the_call_is_ending(
+    endpoint, admission_case, results, monkeypatch
+):
+    from caller_runtime.services import conversation
+
+    clock = admission_case[3]
+    # Only the end of the call can end this wait for the first word.
+    monkeypatch.setattr(conversation, "REMARK_START_SECONDS", 30.0)
+    endpoint.controls.update(goodbye=GOODBYE, clarity=True, stream_block=True)
+    signed_in_until = clock.utc_now() + timedelta(seconds=40)
+    with endpoint.connect() as socket:
+        browser, provider = start(
+            endpoint, socket, permit={"authExpiresAt": signed_in_until.isoformat()}
+        )
+        asked(endpoint, browser, provider, REQUEST)
+        release_model(endpoint)
+        wait_for(lambda: answers(provider, REQUEST))
+        # 25 s before the sign-in expires the service ends the call.
+        lead = signed_in_until - timedelta(seconds=25)
+        clock.advance((lead - clock.utc_now()).total_seconds() + 0.5)
+        wait_for(lambda: deliveries(endpoint) == [("failure", "closing")])
+        wait_for(lambda: results() == [LOST])
+        wait_for(lambda: said(provider, GOODBYE) or said(provider, FALLBACK_CANCELLED_GOODBYE))
+        speak(endpoint, "Goodbye!")
+        assert browser.until_ended()[-1]["code"] == "ended_by_server"
+    assert len(answers(provider, REQUEST)) == 1
+    assert deliveries(endpoint) == [("failure", "closing")]
+
+
+def test_a_lost_answer_is_not_sent_again_after_the_time_limit(endpoint, admission_case, results):
+    clock = admission_case[3]
+    endpoint.controls.update(clarity=True, stream_block=True)
+    with endpoint.connect() as socket:
+        browser, provider = start(endpoint, socket)
+        asked(endpoint, browser, provider, REQUEST)
+        release_model(endpoint)
+        wait_for(lambda: answers(provider, REQUEST))
+        clock.advance(SPEECH_WORK_SECONDS)
+        wait_for(lambda: deliveries(endpoint) == [("failure", "budget")])
+        wait_for(lambda: results() == [LOST])
+        assert len(answers(provider, REQUEST)) == 1
+        assert hang_up(browser)["code"] == "stopped"
+
+
+def test_later_parts_of_a_lost_answer_are_not_sent(endpoint, results):
+    reply = "This sentence is one part of a long answer to the caller. " * 20
+    endpoint.controls.update(clarity=True, stream_block=True, reply=reply)
+    with endpoint.connect() as socket:
+        browser, provider = start(endpoint, socket)
+        asked(endpoint, browser, provider, REQUEST)
+        release_model(endpoint)
+        wait_for(lambda: ("failure", "no_words") in deliveries(endpoint))
+        wait_for(lambda: len(results()) == 1)
+        first, again = commentary(provider, REQUEST)
+        assert first == again
+        assert reply.startswith(first.removeprefix(ANSWER_NOTE)) and len(first) < len(reply)
+        assert results() == [f"[Not delivered] {reply}"]
         assert hang_up(browser)["code"] == "stopped"
 
 
