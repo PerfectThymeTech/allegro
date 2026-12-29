@@ -57,7 +57,14 @@ from management_app.health import create_health_api
 from management_app.management_app import create_app, editor_asgi
 from management_app.models.capabilities import ApprovedCapabilities
 from management_app.models.evaluation import EvaluationRefused, parse
-from management_app.models.evaluation_runs import Counts, Message, Run, RunCaller, RunDraft
+from management_app.models.evaluation_runs import (
+    Counts,
+    Message,
+    Run,
+    RunCaller,
+    RunDraft,
+    RunFigures,
+)
 from management_app.models.judging import Finding, Result
 from management_app.observability import Telemetry
 from management_app.page_registry import RELEASE, V2, Badge
@@ -88,7 +95,7 @@ from management_app.services.notifications import Notifications
 from management_app.services.overview_kpis import OverviewKpis
 from management_app.services.overview_traffic import OverviewTraffic
 from management_app.services.quality_comparison import Comparison, LiveRun
-from management_app.services.quality_runs import Parts, QualityOverview
+from management_app.services.quality_runs import Parts, QualityOverview, Trend
 from management_app.services.run_summary import summarize
 from management_app.services.run_target import Target
 from management_app.services.session_caller import SessionCaller
@@ -978,10 +985,11 @@ class MadeUpQuality(MadeUpRuns):
             parts=self.parts(seen.callers),
             going_on=seen.going_on,
             busy="quality" if seen.going_on else None,
-            latest=seen.latest,
+            latest=seen.latest and replace(seen.latest, figures=self.measured(33, 1840)),
             outdated=self.changed,
             limited=[],
             comparison=comparison,
+            trend=Trend([67, 33], [1240, 1840]),
         )
 
     async def start(self, actor, target, total):
@@ -993,7 +1001,12 @@ class MadeUpQuality(MadeUpRuns):
         other.passing = True
         other.begin(actor, 3, total)
         other.go_on("finished", 3, state="finished", ended_at=now, judged_at=now)
-        self.live_run = (await MadeUpRuns.overview(other, actor)).latest
+        found = (await MadeUpRuns.overview(other, actor)).latest
+        self.live_run = replace(found, figures=self.measured(100, 1240))
+
+    @staticmethod
+    def measured(rate, time):
+        return RunFigures(pass_rate=rate, response_ms=time, voice_turns=20)
 
     async def conversation(self, actor, number, position):
         found = await super().conversation(actor, number, position)

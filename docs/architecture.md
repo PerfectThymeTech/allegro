@@ -478,6 +478,33 @@ flowchart LR
   with, and the rest of the page works. The judges' reasons in it are dropped.
 - Single runs, and runs that were cancelled or stopped, are never compared.
 
+### Response time and the last runs
+
+A finished Quality run keeps three numbers in `figures`: its pass rate, its response time and how many
+voice turns count. They are calculated once, in the write that marks the run as scored, so the page
+reads no conversations of older runs.
+
+```mermaid
+flowchart LR
+    P[(Stored parts<br/>of each call)] -->|services/turn_waits.py| W[Wait of each voice turn]
+    W -->|services/run_figures.py| F[(figures of the run)]
+    S[Pass rate of<br/>services/run_summary.py] --> F
+    F -->|this run and the live run| N[Numbers and difference]
+    F -->|last eight runs| L[Small lines]
+```
+
+- The wait of a turn goes from the end of the caller's last part to the start of the agent's first part.
+  It counts also if the caller then cuts in. The greeting, a turn without an answer and an answer
+  that starts before the caller has stopped don't count, and neither do calls that end as errors.
+- A call stores times only for parts with understood words. If the agent's first sound has none, the
+  turn counts with the next stored part, or not at all.
+- The response time is the shortest wait that at least 95 % of the turns don't exceed. It needs 20 turns.
+- The lines read only the stored numbers, with one query for each number. A line contains only runs that
+  the person may read. If the queries fail or take too long, only the lines are missing.
+- The difference compares the values as the page shows them, in whole percent and tenths of a second.
+- Runs that were scored before this, or whose stored calls are damaged, have no numbers and are never
+  calculated later.
+
 ### Quality result before publishing
 
 What the [Quality page](management-frontend.md#quality) says about a draft or a version is also shown

@@ -7,11 +7,9 @@ decide what is shown and stay on the server.
 from collections.abc import Mapping
 from typing import Any, Final, TypedDict
 
-from management_app.targets import VOICE_ANSWER_TARGET_SECONDS
+from management_app.targets import MIN_VOICE_TURNS, VOICE_ANSWER_TARGET_SECONDS
 
 TARGET_MS: Final = 1000 * VOICE_ANSWER_TARGET_SECONDS
-# With fewer turns, a percentile is little more than the slowest single answer.
-MIN_TURNS: Final = 20
 MIN_TURNS_P99: Final = 100
 
 
@@ -33,25 +31,25 @@ class Latency(TypedDict):
     marker: float
 
 
-def _tenths(ms: int) -> int:
+def tenths(ms: int) -> int:
     """Halves away from zero; only for display."""
     return (ms + 50) // 100
 
 
-def _seconds(ms: int) -> str:
-    return f"{_tenths(ms) / 10:.1f} s"
+def seconds(ms: int) -> str:
+    return f"{tenths(ms) / 10:.1f} s"
 
 
 def _change(now: int, before: Mapping[str, Any] | None) -> dict[str, str]:
-    if before is None or before["turns"] < MIN_TURNS:
+    if before is None or before["turns"] < MIN_VOICE_TURNS:
         return {"amount": "No earlier data"}
     change = now - before["p95Ms"]
-    if not _tenths(abs(change)):
+    if not tenths(abs(change)):
         return {"amount": "No change"}
     slower = change > 0
     return {
         "direction": "up" if slower else "down",
-        "amount": _seconds(abs(change)),
+        "amount": seconds(abs(change)),
         "judgement": "worse" if slower else "better",
     }
 
@@ -73,8 +71,8 @@ def card(current: Mapping[str, Any], earlier: Mapping[str, Any]) -> Latency | No
     if waits is None and not current["byChannel"].get("voice"):
         shown["explanation"] = "No voice calls in this period"
         return shown
-    if waits is None or waits["turns"] < MIN_TURNS:
-        shown["explanation"] = f"Needs at least {MIN_TURNS} voice turns"
+    if waits is None or waits["turns"] < MIN_VOICE_TURNS:
+        shown["explanation"] = f"Needs at least {MIN_VOICE_TURNS} voice turns"
         return shown
     values: dict[str, int | None] = {
         "p50": waits["p50Ms"],
@@ -88,11 +86,11 @@ def card(current: Mapping[str, Any], earlier: Mapping[str, Any]) -> Latency | No
             row = Percentile(text=text, percent=0, above=False)
         else:
             above = ms > TARGET_MS
-            text = f"{name} {_seconds(ms)}" + (" · above target" if above else "")
+            text = f"{name} {seconds(ms)}" + (" · above target" if above else "")
             row = Percentile(text=text, percent=100 * ms / scale, above=above)
         shown["percentiles"].append(row)
     shown["marker"] = 100 * TARGET_MS / scale
-    shown["value"] = _seconds(waits["p95Ms"])
+    shown["value"] = seconds(waits["p95Ms"])
     shown.update(_change(waits["p95Ms"], earlier["latency"]["audible"]))  # type: ignore[typeddict-item]
     return shown
 
@@ -102,4 +100,4 @@ def conversation(latency: Mapping[str, Any] | None) -> tuple[str, bool]:
     waits = latency["audible"] if latency else None
     if waits is None:
         return "—", False
-    return _seconds(waits["p95Ms"]), waits["p95Ms"] > TARGET_MS
+    return seconds(waits["p95Ms"]), waits["p95Ms"] > TARGET_MS

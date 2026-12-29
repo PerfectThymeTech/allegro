@@ -24,7 +24,7 @@ from management_app.services.evaluation_runs import (
     details,
     estimated,
 )
-from management_app.services.quality_comparison import Comparison, compared
+from management_app.services.quality_comparison import READ_SECONDS, Comparison, compared
 from management_app.services.quality_result import QualityResult, TestedDraft, result_of
 from management_app.services.run_reading import CallerConversation, Latest, conversation_of
 from management_app.services.run_target import RunTargets, Target
@@ -59,6 +59,15 @@ class Parts:
 
 
 @dataclass(frozen=True, slots=True)
+class Trend:
+    """What the last finished runs stored, oldest first. The two can come from other runs."""
+
+    pass_rates: list[int]
+    # In milliseconds.
+    response_times: list[int]
+
+
+@dataclass(frozen=True, slots=True)
 class QualityOverview:
     # What the page shows and would run: `draft` or `live`.
     target: Target
@@ -77,6 +86,8 @@ class QualityOverview:
     limited: list[str]
     # How the failures of the draft compare with the live version, if there is a result to list.
     comparison: Comparison | None = None
+    # None without a finished result, or when it can't be read.
+    trend: Trend | None = None
 
     @property
     def open_run(self) -> bool:
@@ -111,8 +122,10 @@ class QualityRuns:
         tested = TestedDraft(actor.key, draft.created, target.fingerprint) if draft else target.id
         result = await result_of(self._runs, tested, known.latest if known else None)
         shown = going_on is not None and going_on.quality and self._runs.readable(actor, going_on)
-        parts, comparison = await asyncio.gather(
-            self._parts(), self._comparison(target, live, result, known)
+        parts, comparison, trend = await asyncio.gather(
+            self._parts(),
+            self._comparison(target, live, result, known),
+            self._trend(actor.key if draft else "", result.latest, known),
         )
         return QualityOverview(
             target=target,
@@ -123,6 +136,7 @@ class QualityRuns:
             outdated=result.outdated,
             limited=limited_tools(draft.graph, draft.live[0]) if draft else [],
             comparison=comparison,
+            trend=trend,
             draft=own[0] if own else None,
             live=live,
         )
@@ -143,6 +157,22 @@ class QualityRuns:
             and kept.latest.run.revision_id == live.id
         )
         return await compared(self._runs, result.latest, live.id, kept if same else None)
+
+    async def _trend(
+        self, reader: str, latest: Latest | None, known: QualityOverview | None
+    ) -> Trend | None:
+        """The lines up to the shown run. A slow or broken storage never holds up the page."""
+        if latest is None or latest.run.state != "finished":
+            return None
+        if latest.summary is None or not latest.summary.scored:
+            return None
+        if known and known.trend and known.latest is latest:
+            return known.trend
+        try:
+            async with asyncio.timeout(READ_SECONDS):
+                return Trend(*await self._runs.store.trend(latest.run.number, reader))
+        except Exception:
+            return None
 
     async def start(self, actor: Actor, target: Target, total: int) -> RunDetails:
         """Queue all of it, unless the target or the total isn't the one that the editor saw."""
