@@ -139,6 +139,8 @@ flowchart LR
     P --> E[Judge endpoint of the runtime]
     E -->|Correct handover, Tool use| H[Rule reads the stored handovers<br/>and tool calls, or the turn's timing]
     E -->|other judges| M[Text model, without tools]
+    J -->|Turn-taking| C[Console compares the times<br/>of the call with the limits]
+    C --> R
     H --> R[Result]
     M --> R
     N --> R
@@ -159,7 +161,12 @@ flowchart LR
   **Error**. The other conversations of the run are scored.
 - The largest run (200 conversations, 50 judges) causes 10,000 model calls, or 20,000 if every first
   answer is unusable. The largest run with the starter set causes 600, or 1,200. Requests that a
-  restart or a broken connection cuts off come on top. The two rules cause none.
+  restart or a broken connection cuts off come on top. The two rules and Turn-taking cause none.
+- **Turn-taking** checks the voice calls of simulated callers in `services/turn_taking.py`, without the
+  runtime and without a model. It reads the optional `stretches` of a stored part: when each side was
+  heard, and how many words came before. They hold no words and no sound. A call without them is **Not
+  applicable**. The slowest answer is worked out from the same times when a page shows the result.
+  An older image can't read a judge of this type, a part with `stretches` or such a result.
 - **Judge this turn** in Test Lab uses the same service, permit and limits as **Try it**. It asks at
   most ten judges, in the order of the Judges page: those that can block a release, fit the channel
   and need no expected outcome of a case. They get the conversation up to the turn and the timing

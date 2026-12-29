@@ -95,6 +95,18 @@ The runtime gets nothing. Use made-up data only.
 3. After the apply, create a dataset, a judge and a simulated caller, run them and open **Quality**.
    New access can take some minutes. If a page reports an error at first, wait and try again.
 
+## Choose limits for Turn-taking
+
+1. Add a **Turn-taking** judge and choose it for a simulated caller with voice. Leave **Can block a
+   release** off. With the goal of 2.0 seconds, almost every call failed in the first measurements.
+2. Make a run with calls, then open some conversations. **Slowest answer** next to the result helps to
+   choose a limit that fits.
+3. Set the limit, make another run, and only then switch the gate on.
+
+**Not applicable** with "This call is older than this check, so its times weren't kept." means that the
+call was made before the console measured the times. Such calls don't count. Before you go back to an older image, archive judges of this
+type: it can't read them, nor the calls and results stored with them.
+
 ## What expires
 
 | Container | Content | Kept |

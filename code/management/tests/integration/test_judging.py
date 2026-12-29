@@ -22,6 +22,7 @@ from management_app.models.evaluation_runs import LISTED_RUNS, JudgeRef, Message
 from management_app.models.judging import Result
 from management_app.services.evaluation import EvaluationService
 from management_app.services.judging import Judging, JudgingTask
+from management_app.services.run_reading import conversation_of
 from tests.evaluation_double import (
     CALLER,
     DATASET,
@@ -789,6 +790,31 @@ def test_turn_taking_is_decided_from_the_times_without_asking(channel, measured,
         ref = JudgeRef(id=JUDGE_ID, version=1)
         found = await bench.judging.score(run, run.items[0], talk, ref)
         assert (found.outcome, found.cause) == result and bench.asked == []
+
+    play(scenario)
+
+
+@pytest.mark.parametrize(("limit", "outcome"), [(2000, "fail"), (9000, "pass")])
+def test_a_call_shows_its_slowest_answer_only_for_the_check_of_turn_taking(limit, outcome):
+    async def scenario():
+        bench = Bench()
+        timing = await bench.add_judge(1, TURN_TAKING_JUDGE | {"answerMs": limit})
+        await bench.add_caller(channel="voice", judges=[timing, await bench.add_judge(2)])
+        await bench.service.start(EDITOR, calls=True)
+        for position, speaker in enumerate(("caller", "agent")):
+            start = NOW + timedelta(seconds=10 * position)
+            times = {"started_at": start, "stopped_at": start + timedelta(seconds=1)}
+            said = {"turn": 1, "speaker": speaker, "text": "Hello.", "at": start, **times}
+            stretches = [times | {"words": 0}]
+            await bench.store.add_message(
+                Message(run=1, position=position, stretches=stretches, **said)
+            )
+        run, _ = await bench.store.run(1)
+        talk = await bench.judging.conversation(run, run.items[0])
+        found = await bench.judging.score(run, run.items[0], talk, run.judges_of(run.items[0])[0])
+        shown = await conversation_of(bench.service, run, 0)
+        assert found.outcome == outcome
+        assert [score.longest_wait for score in shown.scores] == [9000, None]
 
     play(scenario)
 

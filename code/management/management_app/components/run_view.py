@@ -183,6 +183,7 @@ def _score(row: Any) -> rx.Component:
                 gap=f"{var('v-8')} {var('sp-8')}",
             ),
             rx.el.div(row["reason"].to(str), overflow_wrap="anywhere"),
+            rx.cond(row["slowest"].to(str) != "", rx.el.div(row["slowest"].to(str), style=NOTE)),
         ),
     )
 

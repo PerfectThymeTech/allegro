@@ -873,7 +873,10 @@ class MadeUpRuns:
         ]
         scores = [
             Score(
-                self.judges[result.judge.id, 1].name, self.judges[result.judge.id, 1].gate, result
+                self.judges[result.judge.id, 1].name,
+                self.judges[result.judge.id, 1].gate,
+                result,
+                5400 if run.items[position].channel == "voice" else None,
             )
             for result in self.results(run)
             if result.item == position

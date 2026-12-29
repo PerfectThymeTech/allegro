@@ -26,7 +26,7 @@ on `main`. Until T003, every call is "Not applicable", so each push works by its
 
 ## Phase 4: The result and the documents (US1)
 
-- [ ] T004 [US1] After merging #529: show the slowest answer in the dialog through `management_app/services/run_reading.py`, `state/run_view.py` and `components/run_view.py`, and describe the check in `docs/architecture.md` with its judging diagram, `docs/management-frontend.md` and the runbook `docs/runbooks/evaluation.md`. (FR-011, FR-017, FR-018)
+- [X] T004 [US1] After merging #529: show the slowest answer in the dialog through `management_app/services/run_reading.py`, `state/run_view.py` and `components/run_view.py`, and describe the check in `docs/architecture.md` with its judging diagram, `docs/management-frontend.md` and the runbook `docs/runbooks/evaluation.md`. (FR-011, FR-017, FR-018)
   - Tests first in `tests/integration/test_judging.py`: the slowest answer of a call that passed and one that failed, and none for other judges. In `tests/browser/test_quality.py`: the line in the dialog.
   - Check: these two files and `ci.py check` pass.
 

@@ -469,6 +469,13 @@ A **Tool use** judge passes when only assigned tools that read data were called 
 With **Failed calls count as a fail** off, failed calls don't matter. The switch is on for new and
 existing judges.
 
+A **Turn-taking** judge checks the voice calls of a run against three limits in seconds: time until the
+answer starts (2.0), time until the agent stops after an interruption (0.5) and talking at the same time
+(0.3). With **Starting the whole sentence again fails** on, a call also fails when the agent goes on with
+the first four words of the interrupted sentence. It applies only to simulated callers and voice, and
+can't be tried on the page. A fail names the first turn that broke a limit and the measured time. The
+dialog of a conversation shows the slowest answer of the call next to the result, also after a pass.
+
 **New judge** asks for a type and a name and opens an advisory judge. While there are no judges,
 **Add starter set** adds Task success, Correct handover, Tool use, Grounded answer, and Privacy and
 policy, one after the other. If it stops halfway, the added ones stay, and the page names the rest

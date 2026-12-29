@@ -1,7 +1,7 @@
 ---
 feature: 155-turn-taking-check
 issue: 155
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 1
 plan: done
@@ -55,3 +55,6 @@ as a person's answer or approval.
 - 2026-12-29 — T001 done: judge type, optional stretches of a message, cause for a call without times, and the rules without a model. The tests were written first and failed. The five test files of the task: 186 passed. ci.py check passed (1595 tests, 12 skipped). No later task is affected and main has nothing new
 - 2026-12-29 — scope check before T002: issue, answers of round 1, approved spec, plan and tasks and the diff agree; same scope, no reset
 - 2026-12-29 — T002 done: tests failed first, then test_judges_state, test_judges and the switch tests of test_controls gave 76 passed; ci.py check passed with 1595 passed and 12 skipped. Seen at 320 and 1440 px in light and dark. The shared switch keeps On and Off on one line, because the long name broke it at 320 px
+- 2026-12-29 — scope compared before T004 with issue 155, the approved design and the diff, after merging main with 529: unchanged, no reset. T004 came before T003 because it only waits for 529
+- 2026-12-29 — T004 done: slowest answer in the dialog of a conversation, architecture, console guide and runbook. The code came before the test this time; with the value switched off both cases of the new test fail, with it they pass. test_judging 44 passed, browser test_quality 3 passed, ci.py check passed with 1595 passed and 12 skipped. Nobody has looked at a picture of the new line yet
+- 2026-12-29 — paused after T004: T003 waits until 530 is merged to main, and the session time budget is nearly used up. Left: T003, a look at the dialog, converge and ci.py quick

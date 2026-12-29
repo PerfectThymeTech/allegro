@@ -89,6 +89,7 @@ def test_an_editor_runs_everything_with_the_keyboard_and_a_tester_reads_the_resu
         transcript = page.get_by_role("dialog", name="Booked hotel")
         expect(transcript).to_contain_text("I need another day.")
         expect(transcript).to_contain_text("Nobody named the new date.")
+        expect(transcript).not_to_contain_text("Slowest answer")
         page.keyboard.press("Escape")
         expect(opener).to_be_focused()
 
@@ -97,6 +98,7 @@ def test_an_editor_runs_everything_with_the_keyboard_and_a_tester_reads_the_resu
         expect(rows.get_by_text("Voice", exact=True)).to_have_count(1)
         reach(page, caller).press("Enter")
         expect(transcript.get_by_role("list", name="Messages").locator("time")).to_have_count(2)
+        expect(transcript.get_by_text("Slowest answer: 5.4 s").first).to_be_visible()
         expect(transcript.get_by_role("link", name="Open caller")).to_have_attribute(
             "href", f"/callers?caller=caller-{2:032x}"
         )
