@@ -11,8 +11,8 @@ analyze_passes: 2
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: in-progress
-converge: pending
+implement: done
+converge: in-progress
 converge_passes: 0
 converge_gap_passes: 0
 updated: 2026-12-29
@@ -61,3 +61,4 @@ as a person's answer or approval.
 - 2026-12-29 — scope compared before and after T003 on the final diff: issue 551, the approval comment, the approved design at f4dc74f, the runtime, its tests, seven pages in docs and the ledger; unchanged
 - 2026-12-29 — regression {"requirement":"specs/007-shared-conversation-history/contracts/voice-live.md#delegation-handling","test":"code/backend/tests/integration/test_conversation.py::test_a_voice_request_reaches_routing_unless_it_has_no_words","revision":"snapshot:5376d93a7bcaa0dfeee491a4e88cba808231a633e14841114c84336dba0cc832","expected":"In a voice call, every request with words reaches the active agent with the shared history and without an extra model call before it. Only a request without words is answered with the request to repeat it, and then no agent runs.","actual":"In a voice call, every request with words reaches the active agent with the shared history and without an extra model call before it. Only a request without words is answered with the request to repeat it, and then no agent runs.","result":"pass"}
 - 2026-12-29 — T003 checked: the search in docs finds only the dated acceptance record of the platform hardening, which stays as it is, and the quick check passed (1679 passed, 12 skipped)
+- 2026-12-29 — implementation complete
