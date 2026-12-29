@@ -33,11 +33,11 @@ def call(*parts):
     return [part(position, *said) for position, said in enumerate(parts)]
 
 
-def interrupted(again, *, text="Hello there. Your order will arrive"):
+def interrupted(again, *heard, text="Hello there. Your order will arrive"):
     """The caller interrupts in turn 2, and the agent stops in time and then says `again`."""
     return (GREETING, ASKS, (1, "agent", text, (5, 8.2))) + (
         (2, "caller", "Wait.", (8, 9)),
-        (2, "agent", again, (10, 12)),
+        (2, "agent", again, *(heard or [(10, 12)])),
     )
 
 
@@ -117,6 +117,8 @@ def test_a_call_passes_or_names_its_first_broken_limit(parts, turn, reason, slow
     [
         (interrupted(ORDER.removeprefix("Hello there. ")), True),
         (interrupted("your ORDER, will arrive tomorrow."), True),
+        # A short pause after the first word is no other start.
+        (interrupted("Your order will arrive.", (10, 10.4), (10.8, 12, 1)), True),
         (interrupted("on Friday."), False),
         (interrupted("It comes on Friday."), False),
         (interrupted("Your order is on its way."), False),
