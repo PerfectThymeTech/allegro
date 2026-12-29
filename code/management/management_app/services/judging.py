@@ -28,11 +28,20 @@ from management_app.models.evaluation import (
     ModelJudge,
     ToolUseJudge,
 )
-from management_app.models.evaluation_runs import CallerItem, JudgeRef, Run, RunItem, as_spoken
+from management_app.models.evaluation_runs import (
+    CallerItem,
+    JudgeRef,
+    Run,
+    RunFigures,
+    RunItem,
+    as_spoken,
+)
 from management_app.models.judging import CaseRef, Finding, Result, misfit
 from management_app.services.evaluation import Actor
-from management_app.services.evaluation_runs import IDLE_SECONDS, EvaluationRuns
+from management_app.services.evaluation_runs import IDLE_SECONDS, EvaluationRuns, is_call
 from management_app.services.evaluation_talk import pause_seconds
+from management_app.services.run_figures import figures
+from management_app.services.run_reading import latest_of
 
 # People keep the runtime's capacity.
 PLACES: Final = 2
@@ -489,8 +498,13 @@ class JudgingTask:
         if run.ended_at is None:
             return bool(missing)
 
+        kept = await self._figures(run)
+
         def judged(current: Run) -> Run:
-            return current.changed(judged_at=self._runs.clock())
+            # Two instances overlap during a deployment. The first one decides.
+            if current.judged_at is not None:
+                return current
+            return current.changed(judged_at=self._runs.clock(), figures=kept)
 
         async def store() -> Run:
             async with self._runs.changes:
@@ -508,6 +522,22 @@ class JudgingTask:
             judges=len({judge.id for item in run.items for judge in run.judges_of(item)}),
         )
         return True
+
+    async def _figures(self, run: Run) -> RunFigures | None:
+        """The numbers of a finished Quality run that has all its results. Damage leaves none."""
+        if not run.quality or run.state != "finished":
+            return None
+        store, scored = self._runs.store, run.changed(judged_at=self._runs.clock())
+        try:
+            latest = await until_stored(partial(latest_of, self._runs, scored, None))
+            calls = [
+                await until_stored(partial(store.messages, run.number, item.position))
+                for item in run.items
+                if is_call(item) and item.state == "finished"
+            ]
+        except EvaluationDamaged:
+            return None
+        return figures(latest.summary.share, calls) if latest.summary else None
 
     async def _worker(self, run: Run, waiting: Iterator[RunItem | CallerItem]) -> None:
         for item in waiting:

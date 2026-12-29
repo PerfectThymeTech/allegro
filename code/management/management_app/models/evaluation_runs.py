@@ -22,6 +22,7 @@ from pydantic import (
 from pydantic.alias_generators import to_camel
 
 from management_app.models.capabilities import ConfigurationModel, Identifier
+from management_app.targets import MIN_VOICE_TURNS
 
 RunState = Literal["waiting", "active", "finished", "cancelled", "stopped"]
 RunReason = Literal["revision_changed", "no_item_started", "copy_expired"]
@@ -172,6 +173,22 @@ class RunDetails(RunInfo):
     items: list[RunItem | CallerItem] = Field(min_length=1, max_length=RUN_ITEMS)
 
 
+class RunFigures(Stored):
+    """What later runs are compared with, so that nobody reads the conversations again."""
+
+    # As the page shows it; None if no conversation counts.
+    pass_rate: int | None = Field(ge=0, le=100)
+    # 95 % of the voice turns are faster; None with too few of them.
+    response_ms: Count | None
+    voice_turns: Count
+
+    @model_validator(mode="after")
+    def check_turns(self) -> Self:
+        if (self.response_ms is not None) != (self.voice_turns >= MIN_VOICE_TURNS):
+            raise ValueError("invalid_run_figures")
+        return self
+
+
 class Run(RunDetails):
     id: str
     record_type: Literal["evaluation-run-v1"] = "evaluation-run-v1"
@@ -199,6 +216,7 @@ class Run(RunDetails):
     draft: RunDraft | None = Field(default=None, exclude_if=lambda value: value is None)
     # Every result exists.
     judged_at: AwareDatetime | None = Field(default=None, exclude_if=lambda value: value is None)
+    figures: RunFigures | None = Field(default=None, exclude_if=lambda value: value is None)
 
     @field_validator("purpose", mode="before")
     @classmethod
@@ -229,6 +247,10 @@ class Run(RunDetails):
             (self.judges is None and self.callers is None) or self.ended_at is None
         ):
             raise ValueError("invalid_run_judging")
+        if self.figures is not None and (
+            not self.quality or self.state != "finished" or self.judged_at is None
+        ):
+            raise ValueError("invalid_run_figures")
         if not self.datasets and self.callers is None:
             raise ValueError("invalid_run_parts")
         if (self.draft is not None) != bool(COPY_ID.fullmatch(self.revision_id)) or (

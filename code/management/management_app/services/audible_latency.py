@@ -7,11 +7,9 @@ decide what is shown and stay on the server.
 from collections.abc import Mapping
 from typing import Any, Final, TypedDict
 
-from management_app.targets import VOICE_ANSWER_TARGET_SECONDS
+from management_app.targets import MIN_VOICE_TURNS, VOICE_ANSWER_TARGET_SECONDS
 
 TARGET_MS: Final = 1000 * VOICE_ANSWER_TARGET_SECONDS
-# With fewer turns, a percentile is little more than the slowest single answer.
-MIN_TURNS: Final = 20
 MIN_TURNS_P99: Final = 100
 
 
@@ -43,7 +41,7 @@ def _seconds(ms: int) -> str:
 
 
 def _change(now: int, before: Mapping[str, Any] | None) -> dict[str, str]:
-    if before is None or before["turns"] < MIN_TURNS:
+    if before is None or before["turns"] < MIN_VOICE_TURNS:
         return {"amount": "No earlier data"}
     change = now - before["p95Ms"]
     if not _tenths(abs(change)):
@@ -73,8 +71,8 @@ def card(current: Mapping[str, Any], earlier: Mapping[str, Any]) -> Latency | No
     if waits is None and not current["byChannel"].get("voice"):
         shown["explanation"] = "No voice calls in this period"
         return shown
-    if waits is None or waits["turns"] < MIN_TURNS:
-        shown["explanation"] = f"Needs at least {MIN_TURNS} voice turns"
+    if waits is None or waits["turns"] < MIN_VOICE_TURNS:
+        shown["explanation"] = f"Needs at least {MIN_VOICE_TURNS} voice turns"
         return shown
     values: dict[str, int | None] = {
         "p50": waits["p50Ms"],

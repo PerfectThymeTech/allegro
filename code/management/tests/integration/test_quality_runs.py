@@ -801,14 +801,14 @@ def test_failures_of_a_draft_are_compared_with_the_newest_finished_live_run(lab,
             await board.ended(3)
         assert await look() == mine
         kept = json.dumps(board.records.documents["runs", "run-2"])
-        del board.run(2)["judgedAt"]
+        del board.run(2)["judgedAt"], board.run(2)["figures"]
         assert await look() == mine
         board.records.documents["runs", "run-2"] = json.loads(kept)
         # The draft's own scores still come in.
-        judged = board.run(1).pop("judgedAt")
+        judged = {name: board.run(1).pop(name) for name in ("judgedAt", "figures")}
         second = board.records.documents.pop(("run-1", f"run-1-item-1-{JUDGE_ID}"))
         assert (await look()).summary.verdict == "scoring"
-        board.run(1)["judgedAt"] = judged
+        board.run(1).update(judged)
         board.records.documents["run-1", f"run-1-item-1-{JUDGE_ID}"] = second
         results, clock = board.store.results, asyncio.get_running_loop().time
 
