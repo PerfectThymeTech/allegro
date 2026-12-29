@@ -6,8 +6,8 @@ clarify: passed
 clarify_rounds: 1
 plan: done
 tasks: done
-analyze: pending
-analyze_passes: 0
+analyze: passed
+analyze_passes: 3
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -52,3 +52,14 @@ as a person's answer or approval.
 - 2026-12-29 — clarify passed after 1 round(s); fresh scan found no remaining questions
 - 2026-12-29 — plan created or updated
 - 2026-12-29 — tasks created or updated
+- 2026-12-29 — analyze pass 1: 7 findings (I1, U1, U2, U3, C1, C2 MEDIUM; U4 LOW), none CRITICAL or HIGH; all settled as agent decisions Q9 to Q12
+- 2026-12-29 — agent decision Q9 (I1, U1, MEDIUM): a variant is recognized by mark, content and the differences in its name; the accent counts and is shortened to 40 characters in names — names hold 128 characters and can repeat
+- 2026-12-29 — agent decision Q10 (U2, U3 MEDIUM, U4 LOW): one more try per case, 10 minutes for an unreachable model, every wait lets test runs go on, a clip finished after a cancel is deleted at once, and the 18-hour limit has its own reason — each limit needs a number and an outcome
+- 2026-12-29 — agent decision Q11 (C1, MEDIUM): T001 also covers the route name in the metrics and the route inventory test — otherwise that push fails
+- 2026-12-29 — agent decision Q12 (C2, MEDIUM): T004 compares the environment files, and the plan lists the threats with the risks — principle X needs both for a disabled increment
+- 2026-12-29 — analyze pass 2: 3 findings (F4, F5 LOW: stale wording on Q8; U5 LOW: accents with the same start); no size limit exceeded; settled as agent decision Q13
+- 2026-12-29 — agent decision Q13 (F4, F5, U5, LOW): Q9 alone says how a variant is recognized, and accents that share their first 40 characters count as the same — the name holds no more, and no variant is made twice
+- 2026-12-29 — planned deferral, granted only with the approval: the independent security and privacy review moves to https://github.com/PerfectThymeTech/allegro/issues/273, owner marvinbuss, due before the speech model is switched on. For int with one person and made-up data an independent review agent does it (issue 514, option A). Planned proof that nothing is active: tests without the model and the comparison of the environment files in T004
+- 2026-12-29 — clarify rescan after the changes for Q9 and Q13: no remaining questions
+- 2026-12-29 — analyze pass 3: no findings; 20 of 20 requirements covered, 4 tasks, no size limit exceeded
+- 2026-12-29 — analyze passed after 3 pass(es); waiting for approval

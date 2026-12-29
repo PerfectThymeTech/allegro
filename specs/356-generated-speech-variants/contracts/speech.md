@@ -23,8 +23,8 @@ matched the text.
 | --- | --- | --- | --- |
 | `unusable_answer` | 502 | Other words were spoken, the model refused, or there was no sound | Tries once more, then the job fails |
 | `capacity_unavailable` | 503 | A request already runs, or no conversation slot is free | Waits and asks again, without counting it as a try |
-| `upstream_unavailable` | 503 | No answer in 180 seconds, or the model can't be reached | Asks again for a limited time, then the job fails |
-| `invalid_request`, `unauthorized`, `invalid_permit`, `too_long` | 400, 401, 403, 413 | As for judging | The job fails |
+| `upstream_unavailable` | 503 | No answer in 180 seconds, or the model can't be reached | Asks again for 10 minutes, then the job fails |
+| `invalid_request`, `unauthorized`, `invalid_permit`, `too_long` | 400, 401, 403, 413 | As for judging | The job fails as `refused` |
 
 **Limits**: one request at a time in the runtime. Logs and metrics hold code, duration and size only.
 

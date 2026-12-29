@@ -38,7 +38,7 @@ active  → cancelled or failed          no version, clips deleted
 ```
 
 Reasons of `failed`: `unusable_answer`, `refused`, `unavailable`, `too_long`, `too_large`, `archived`, `conflict`,
-`interrupted`.
+`time_limit` (18 hours), `interrupted`. `refused` means that the runtime didn't accept the request itself.
 
 Integrity: The job changes only on condition of its ETag and under the lock of the runs. The new version is written by one existing batch, so all cases are in it or none. Clips are deleted only after a check that no version uses them. A dataset has at most one open job, checked under the same lock.
 

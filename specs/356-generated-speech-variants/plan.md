@@ -54,7 +54,7 @@ Checked before and after design; no violation.
 - **VII**: logs hold codes, numbers and durations, never text, names or audio.
 - **IX**: tests come first in each task, for what can break.
 - **X**: the disabled-increment exception is under *Deferred review*.
-- **XI**: a person answered Q1 to Q5. Q6 to Q8 are logged agent decisions. Implementation waits for approval.
+- **XI**: a person answered Q1 to Q5. Q6 to Q13 are logged agent decisions. Implementation waits for approval.
 - **XIII**: only this directory, `code/` and `docs/` change.
 - **XVI**: no framework: one more kind of record in the queue that exists.
 - **XVII**: existing components, native controls and words for every state.
@@ -75,18 +75,19 @@ the open facts about the model in [research.md](research.md).
 ### The job in the console
 
 - **Start**: checks role, model, clip storage, latest version, the announced number, the 200 cases and the accent. The same function calculates the number for the dialog and the start.
-- **Work**: the existing task looks after the runs first. If none has work, it makes one case of the oldest job: ask for the parts of the text, join them, add noise, store the clip, and record its ID.
+- **Work**: the existing task looks after the runs first. If none has work, it makes one case of the oldest job: ask for the parts of the text, join them, add noise, store the clip, and record its ID. If the job was canceled meanwhile, the clip is deleted at once.
+- **Tries**: other words are asked for once more per case, not per part. Without capacity, or while people upload clips, the case waits and doesn't count as tried. If the model can't be reached, the case is tried again with growing pauses for 10 minutes, then the job fails. Every such wait ends the pass, so runs go on.
 - **Long cases**: one request has whole turns up to about 3,000 characters, and the parts are joined.
 - **Save**: read the latest version, add the cases and use the existing save as the person who started. On a conflict read again, up to five times. The existing lock of the runs covers the save, so a cancel comes either before it or finds the job finished.
 - **End without a version**: first ask whether a version uses the clips, because an answer of the save can get lost. If so, the job counts as finished. If not, delete the clips. If that can't be checked, delete nothing and try again.
 - **Restart**: an active job fails, and waiting ones go on. A clip that was stored right before a crash and isn't in the job yet goes with the hourly clean-up.
-- **Limits**: a job ends after 18 hours, because a clip can be saved only in its first 20 hours.
+- **Limits**: a job fails after 18 hours, because a clip can be saved only in its first 20 hours.
 
 ### Variants
 
-- The combinations of voice, speed and noise are put in an order that spreads evenly, and each case takes its next ones. Combinations that the dataset already has for the case are left out.
+- The combinations of voice, speed and noise are put in an order that spreads evenly, and each case takes its next ones. Combinations that the dataset already has for the case are left out. They are recognized by the mark, the same scenario, turns and expectations, and the differences at the end of the name. Cases with the same content share their combinations. If an editor changes the differences in a name, that variant isn't recognized anymore. Accents that start with the same 40 characters count as the same.
 - Every variant is spoken from the transcript. The noise is mixed in the console with the sounds and levels of #492.
-- A name is the original's name and the differences, for example `Billing dispute · Coral, slow, Street`. The differences always stay whole; the original's part is shortened.
+- A name is the original's name and the differences, for example `Billing dispute · Coral, slow, Street`. An accent comes last, with at most 40 characters. The differences always stay whole; the original's part is shortened to fit 128.
 - The spoken minutes come from the number of characters and the speed, rounded up.
 
 ### The page
@@ -118,6 +119,9 @@ Diagram index: The diagram stays under "Evaluation Module" in `docs/architecture
 
 | Risk | Answer |
 | --- | --- |
+| Someone else calls the operation and causes cost | Only the console's identity with a one-time permit for this text. Only editors start, one request runs at a time, and a job has at most 200 cases with two tries each |
+| A text or an accent tries to give the model instructions | Both are data, the model has no tools, and other words than the text are refused |
+| Content reaches logs or stays behind | Logs hold codes and numbers only, clips of a job that didn't finish are deleted, and tests check both |
 | The model writes numbers in its transcript differently than the case does | The case fails and says so. Checked with the first real cases, before anyone uses it |
 | A long job delays test runs | Runs go first; a run waits for at most one case |
 | A job leaves clips that nobody uses | Deleted at the end, and by the hourly clean-up if that fails |
@@ -126,8 +130,9 @@ Diagram index: The diagram stays under "Evaluation Module" in `docs/architecture
 ## Deferred review
 
 **Disabled increment** (constitution, Principle X). No environment has the speech model, so nothing can be generated
-after merging, and the tests prove that a start is refused. The independent security and privacy review of the new
-operation and the job is therefore asked to wait for [#273](https://github.com/PerfectThymeTech/allegro/issues/273),
+after merging. Two things prove that before the merge: the tests refuse a start without the model, and T004 compares
+the environment files, which name none. Reverting the pull request undoes it. The independent security and privacy
+review of the new operation and the job is therefore asked to wait for [#273](https://github.com/PerfectThymeTech/allegro/issues/273),
 owner @marvinbuss. It's due before the speech model is switched on in any environment. For `int` with one person and
 made-up data, an independent review agent does it before the feature gets there
 ([#514](https://github.com/PerfectThymeTech/allegro/issues/514), option A). The approval of this plan decides that.

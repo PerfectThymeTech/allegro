@@ -49,7 +49,8 @@ Acceptance scenarios: generate speech; make variants with the count shown first;
 - Q: Which cost does the dialog show? (FR-003) → A: The number of new cases and of spoken minutes, no money. One job makes at most 200 cases. ([@marvinbuss](https://github.com/PerfectThymeTech/allegro/pull/531#issuecomment-8171579827), P356-1)
 - Q: Which speeds are there? (Q6, FR-002) → A: Slow, normal and fast. The model takes a description and no exact rate. (agent decision Q6)
 - Q: What happens with a case whose speech would be longer than a clip may be? (Q7, FR-003) → A: The dialog names how many such cases there are and **Start** stays off, so nobody waits for a job that must fail. (agent decision Q7)
-- Q: Does "never twice" also count variants of earlier jobs? (Q8, FR-002) → A: Yes. A variant that the dataset already has, recognized by its name and mark, isn't made again. (agent decision Q8)
+- Q: Does "never twice" also count variants of earlier jobs? (Q8, FR-002) → A: Yes. A variant that the dataset already has isn't made again. Q9 says how it's recognized. (agent decision Q8)
+- Q: How is a variant recognized, and does the accent count? (Q9, FR-002, FR-015) → A: By its mark, the same content and the differences at the end of its name, because names can repeat and originals can be renamed. Another accent is another variant. A name shows at most the first 40 characters of the accent, because a name has at most 128. (agent decision Q9)
 
 Visual decision: the two actions sit below the list of cases next to **Add case**, as in the issue's mockup. The dialog reads top to bottom: voices, speeds, background noise, accent, variants per case, then the number of new cases and spoken minutes right above **Start**, which stands out first. While a job runs, a progress bar with "12 of 40" and **Cancel** takes the place of the two actions.
 
@@ -119,12 +120,13 @@ As an editor or tester, I understand why I can't start.
 
 - The new cases would exceed the 200 cases of a dataset: the dialog says so and the start is refused. If the dataset has grown in the meantime, or the new version would be too large, the job fails.
 - Someone saves the dataset during a job: the new cases are added to that newer version.
-- The dataset already has some variants of a case from an earlier job: those combinations count as made and are left out. The dialog says how many are still possible.
+- The dataset already has some variants of a case from an earlier job: those combinations count as made and are left out. The dialog says how many are still possible. Cases with the same content share their combinations, because their variants would be the same.
 - The dataset has no text case, or no spoken case that isn't a variant: the matching button is off and says why.
 - The dataset is archived during a job: the job fails.
 - The speech model is unreachable or refuses a text: the job fails with a reason that doesn't quote the text.
 - The speech of a case would be longer than the 10 minutes of #318: **Start** is off and the dialog says why. If a clip gets longer than estimated, the case counts as failed.
 - Someone cancels while the new version is being saved: either the version is complete or there is none.
+- Someone cancels while a case is being spoken: its clip is deleted as soon as it's there.
 - Deleting a clip fails: the existing clean-up deletes it within 24 hours.
 - A name gets too long: the original part is shortened. A name for speech from a text case already exists: a number is added.
 
@@ -133,7 +135,7 @@ As an editor or tester, I understand why I can't start.
 ### Functional Requirements
 
 - **FR-001 Generate speech**: Editors MUST be able to choose one or more voices and have one spoken version made for each text case of a dataset. The voices MUST take turns over the cases. The new case MUST have one clip that speaks all turns in order.
-- **FR-002 Variants**: Editors MUST be able to make variants of the spoken cases of a dataset by choosing voices, speeds (slow, normal, fast), background noise and a number of variants per case. Each variant of a case MUST have a different combination, spread evenly over the choices. A combination that the dataset already has for a case MUST NOT be made again. More variants than the combinations left MUST NOT be startable. Variants MUST NOT be made of variants.
+- **FR-002 Variants**: Editors MUST be able to make variants of the spoken cases of a dataset by choosing voices, speeds (slow, normal, fast), background noise and a number of variants per case. Each variant of a case MUST have a different combination of voice, speed, noise and accent, spread evenly over the choices. A combination that the dataset already has for a case MUST NOT be made again. More variants than the combinations left MUST NOT be startable. Variants MUST NOT be made of variants.
 - **FR-003 Count first**: Before a start, the dialog MUST show how many new cases and about how many spoken minutes it makes, without money. A finished job MUST add exactly that number of cases. One job MUST make at most 200 cases, and the dataset MUST NOT get more than its 200.
 - **FR-004 What stays**: A new case MUST keep the scenario, the transcript and the expected outcome and agent of its original. Its name MUST say how it differs. A variant MUST be stored as one, and dataset versions without that information MUST stay readable.
 - **FR-005 Right words**: The spoken words MUST match the text of the case, apart from case and punctuation. If they differ, the system MUST try once more and then count the case as failed.
@@ -146,7 +148,7 @@ As an editor or tester, I understand why I can't start.
 - **FR-012 Roles**: Only editors MUST be able to start and cancel. The server MUST check this. Testers can see the progress.
 - **FR-013 Private content**: Case text, transcripts, case names and audio MUST NOT appear in logs or audit records.
 - **FR-014 Documents**: The documents MUST describe the feature, its limits, its data flow and its clean-up, with the Evaluation Module diagram updated.
-- **FR-015 Accent**: Both dialogs MUST offer one optional accent, with the length and check of a simulated caller's accent. It applies to all new cases of the start and shows in their names. The model MUST get it as data beside the text, never as an instruction.
+- **FR-015 Accent**: Both dialogs MUST offer one optional accent, with the length and check of a simulated caller's accent. It applies to all new cases of the start and shows in their names, shortened to 40 characters. The model MUST get it as data beside the text, never as an instruction.
 
 ### Key Entities
 
