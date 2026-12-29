@@ -12,6 +12,7 @@ from management_app.components.evaluation_page import archive_menu, refused
 from management_app.components.icons import icon
 from management_app.components.states import inline_notice
 from management_app.models.evaluation import PERSONA_SUGGESTIONS
+from management_app.services.caller_background import NAMES
 from management_app.state.callers import (
     CHANNELS,
     CURRENT_BUTTON,
@@ -36,6 +37,7 @@ GROUP = {
 COLUMNS = {
     "display": "grid",
     "grid_template_columns": "repeat(auto-fit, minmax(min(100%, 220px), 1fr))",
+    "align_items": "start",
     "gap": f"{var('v-14')} {var('sp-14')}",
 }
 MUTED = {"margin": "0", "font_size": var("fs-12"), "color": var("fg-muted")}
@@ -46,6 +48,7 @@ PERSONA = {
     "mood": "Mood",
     "interruptions": "Interruptions",
 }
+HINTS = {"background": f"Only these add a sound to a voice call: {'; '.join(NAMES)}."}
 NOTICE = (
     "A model wrote this text from your test. Check that no real names, numbers or addresses "
     "stay in it. Nothing is stored until you choose Save."
@@ -126,6 +129,11 @@ def _trait(key: str, label: str) -> rx.Component:
     """A text field that suggests common answers and also accepts any other."""
     control, problem = f"caller-{key}", _problem(key)
     text = cast(Any, CallersState.draft)["persona"].to(dict)[key].to(str)
+    hint = (
+        [rx.el.span(HINTS[key], id=f"{control}-hint", class_name="allegro-hint")]
+        if key in HINTS
+        else []
+    )
     return cast(
         rx.Component,
         rx.el.div(
@@ -140,13 +148,16 @@ def _trait(key: str, label: str) -> rx.Component:
                 on_change=cast(Any, CallersState.describe)(key, CallersState.reset_id),
                 auto_complete="off",
                 aria_invalid=problem != "",
-                aria_describedby=f"{control}-problem",
+                aria_describedby=f"{control}-hint {control}-problem"
+                if hint
+                else f"{control}-problem",
                 class_name=INPUT,
             ),
             rx.el.datalist(
                 *(rx.el.option(value=answer) for answer in PERSONA_SUGGESTIONS[key]),
                 id=f"{control}-options",
             ),
+            *hint,
             rx.el.span(problem, id=f"{control}-problem", class_name="allegro-error"),
             class_name="allegro-field",
         ),

@@ -261,6 +261,7 @@ flowchart LR
     V -->|says the chosen words| R
     V -->|what the caller heard, as data| M[Text model, without tools<br/>chooses the next words]
     C -->|each part with start and stop,<br/>then one ending| D[(evaluation-records<br/>words and times, no sound)]
+    N[Background sound<br/>train, street or office] -->|repeats for the whole call| C
     C -->|both sides mixed, nothing stored| L[Listen in<br/>up to five editors or testers]
     D -->|last conversation| S
 ```
@@ -279,6 +280,19 @@ flowchart LR
 - The caller interrupts by its setting: never, once at the first number in digits (or else in the
   third answer), or in every second answer. For any other text the text model decides. An
   interruption shows in the times: the caller's part starts before Allegro's part stops.
+- A caller with the background "Train, light noise", "Street" or "Busy office" calls with that noise,
+  also while it is silent. Allegro and listeners hear it; during the caller's last words Allegro
+  hears only the noise. With "Quiet" or any other text the sound is passed on unchanged.
+- The noise is 20 dB (train) or 10 dB (street, office) below normal speech, on average over its 8
+  seconds. Normal speech counts as 26 dB below the loudest value; that is an assumption, because the
+  caller's voice wasn't measured. Both are set in `services/caller_background.py`.
+- `code/tools/scripts/create_background_sounds.py` makes the three sounds from filtered noise, so they
+  need no license and hold no words. They are in `management_app/background_sounds/`.
+- Times, turns, interruptions and silence come from the caller's voice before the noise is mixed in.
+  They can only differ if Allegro itself takes noise for speech and stops or answers.
+- Noise doesn't keep a call alive. The runtime counts only written words of the caller as activity, so
+  it ends a call in which both sides are silent as before. If the voice model writes words that nobody
+  said, the call ends at the caller's limits of minutes and turns.
 - Nothing is recorded, also where storage for recordings is active, and the recording service gets no
   request. Only the transcript with its times is kept.
 - The runtime starts its goodbye 25 seconds before its own limit of 10 minutes. So a caller with a

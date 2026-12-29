@@ -11,7 +11,7 @@ from websockets.exceptions import InvalidStatus
 from websockets.http11 import Response
 
 from management_app.observability import Telemetry
-from tests.evaluation_double import PRIVATE
+from tests.evaluation_double import CALLER, PRIVATE
 from tests.integration.test_caller_tries import Tries
 from tests.integration.test_evaluation_runs import (
     CALLER_ID,
@@ -56,7 +56,7 @@ def test_a_call_is_kept_with_its_times_and_requests_no_recording(caplog):
             return session
 
         calls.voices.connect = connected
-        await calls.add_voice()
+        await calls.add_voice(persona=CALLER["persona"] | {"background": "Street"})
         telemetry = Telemetry("management", "local")
         # The call goes on in the span of the request that started it.
         with telemetry.span("http.request"):
@@ -96,7 +96,8 @@ def test_a_call_is_kept_with_its_times_and_requests_no_recording(caplog):
         assert "evaluation.caller_try" in noted and "simulatedCaller" in noted
         assert format(span.context.trace_id, "032x") in caplog.text
         said = (PRIVATE, WRITTEN, "Ordered", "Thanks", "synthetic-workload-token")
-        for private in (*said, *written(LOUD)):
+        heard = (start for pcm in calls.voices.allegro.received for start in written(pcm))
+        for private in (*said, *written(LOUD), *heard):
             assert private not in noted
 
     play(scenario)
