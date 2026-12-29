@@ -660,6 +660,15 @@ async def fixture_judges(mode: str):
 CALLER_ID = f"caller-{1:032x}"
 
 
+# An answer with everything that a page must format, or show as text and never load.
+FORMATTED = """Your **December invoice number** is in:
+
+- the letter
+- the [portal](https://example.com/portal), not the [old one](http://example.com/old)
+
+<b>Not bold</b> ![Sample](https://example.com/sample.png)"""
+
+
 class MadeUpTries:
     """One conversation per caller, which goes on only when a test asks for the next message."""
 
@@ -735,6 +744,8 @@ async def fixture_tries(step: str):
     if step in {"agent", "caller"}:
         texts = {"agent": "Which day would you like? " * 12, "caller": "I need another room."}
         tries.say(step, texts[step])
+    elif step == "formatted":
+        tries.say("agent", FORMATTED)
     elif step in {"busy", "free"}:
         tries.busy = step == "busy"
     elif step in {"here", "elsewhere"}:
@@ -838,7 +849,7 @@ class MadeUpRuns:
 
     async def conversation(self, _actor, number, position):
         run = self.runs[number - 1]
-        texts = ("Welcome to the made-up hotel line.", "I need another day.")
+        texts = (FORMATTED, "I need another day.")
         messages = [
             Message(
                 run=number,
