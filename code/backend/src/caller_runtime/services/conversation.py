@@ -942,6 +942,8 @@ class ConversationExecutor:
             self.flush_speech()
         words = [e for e in self._request_speech if (e.at_ms or 0.0) <= item.offset_ms]
         if item.untranscribed and words:
+            # Words can arrive out of order: the last one is the last in the history's order.
+            words.sort(key=lambda e: e.at_ms or 0.0)
             self.history.mark_partial(words[-1])
         self._request_speech = [
             e for e in self._request_speech if (e.at_ms or 0.0) > item.offset_ms
@@ -1933,6 +1935,9 @@ class ConversationExecutor:
             self._event("test.history", "failure", reason="limit", fields=size)
             raise PermissionError("conversation_context_limit") from None
         self.history = history
+        # Condensed words are no longer held; the others are the same objects as before.
+        held = {id(entry) for entry in history.entries}
+        self._request_speech = [e for e in self._request_speech if id(e) in held]
         self._event("test.history", "success", reason="condensed", fields=size)
         await emit({"type": "history.condensed", "generation": slot.generation})
 
