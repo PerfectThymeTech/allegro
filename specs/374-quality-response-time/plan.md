@@ -49,6 +49,9 @@ its turns in milliseconds. It knows nothing about runs, so the check for turn-ta
 - The wait runs from when the caller's last part stopped until the agent's first part started.
 - A turn counts only if both exist and the agent starts after the caller has stopped. A caller who cuts in
   later has still waited.
+- A call stores only parts with understood words. Sound without words has no stored times, so a turn whose
+  first answer had none counts with the next part, or not at all. The issue decided on the stored times, so
+  this stays as it is, for the draft and the live version alike, and the documentation says it.
 
 ### Numbers of a run
 
@@ -61,7 +64,8 @@ its turns in milliseconds. It knows nothing about runs, so the check for turn-ta
 
 `JudgingTask` does this once, for finished Quality runs, just before it stores that a run is scored. Both are
 one write. The page treats a run as scored only after this write, so it never sees a scored new run without
-its numbers.
+its numbers. If two instances score the same run during a deployment, the first write stays: a run that is
+already scored isn't changed again.
 
 ### Lines
 

@@ -26,7 +26,7 @@
     "privacy": {"value": "no", "fact": "Only numbers about a whole run are added; they contain no words and expire with the run"},
     "breaking": {"value": "no", "fact": "Older runs stay readable and are only left out of the lines"},
     "destructive": {"value": "no", "fact": "Nothing stored is changed or deleted"},
-    "irreversible": {"value": "no", "fact": "Reverting the change restores today's page"}
+    "irreversible": {"value": "no", "fact": "Nothing stored is lost. An older version can't read runs that already have the numbers, so its Quality page and the Quality step of a release wait for a run without them or for the newer version"}
   }
 }
 ```
@@ -44,6 +44,7 @@ Diagram decision: not required
 - Q: Which finished runs should the small line join when the page shows your draft? → A: Runs on all published versions and on your own drafts, up to the run that the page shows. For the live version, only runs on published versions. The line reads only the stored numbers. (Q1, covers FR-005 and FR-006; [@marvinbuss](https://github.com/PerfectThymeTech/allegro/pull/532#issuecomment-8172640362))
 - Q: Which voice turns count when the caller and the agent interrupt each other or a call breaks off? → A: Every turn where the agent is heard after the caller has stopped, also if the caller then cuts in. A turn without an answer, or where the agent starts before the caller has stopped, doesn't count. Calls that end as errors don't count at all. The same rule holds for the draft and the live version, and the explanation on the page says it in one sentence. (Q2, covers FR-002, FR-003 and FR-008; [@marvinbuss](https://github.com/PerfectThymeTech/allegro/pull/532#issuecomment-8172640362))
 - Q: What does the page say for a run with calls that was finished before this feature, and for a live run without calls? → A: "Not measured" and "No calls", without a comparison. (Covers FR-001 and FR-007; agent decision)
+- Q: What about a voice turn whose first answer was sound without understood words? → A: A call stores times only for understood parts, and the issue takes the times from there. Such a turn counts with the next stored part, or not at all. (Q3, covers FR-002; agent decision Q3)
 
 ## User Scenarios & Testing *(mandatory)*
 
