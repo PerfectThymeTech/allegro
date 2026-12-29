@@ -111,3 +111,4 @@ as a person's answer or approval.
 - 2026-12-29 — converge pass 5 is not finished: the comparison of the requirements, plan and code before the merge found no gap; the CI result for the merged commit is still missing
 - 2026-12-29 — the merge changed the test file of the reproduction, so the recorded failing and passing runs no longer match it and the gate check reports the failed reproduction as missing; the next session repeats both runs with the merged test file and records them before pass 5
 - 2026-12-29 — paused in converge pass 5, waiting for the CI result: session time budget
+- 2026-12-29 — resumed: converge pass 5 after the comment of the maintainer with the last review point; the fix for late words of the request is already in commit d31cd39c, and the sentence for the monitoring runbook came with commit 6dda92c4 of the maintainer
