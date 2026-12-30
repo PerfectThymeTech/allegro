@@ -2,7 +2,7 @@
 feature: 602-time-to-answer
 gate: clarify
 round: 1
-status: open
+status: answered
 presentation_id: P602-1
 ---
 
@@ -153,7 +153,15 @@ None.
 
 ## Settled
 
-None.
+All seven answers are A, by @marvinbuss in [the comment of 2026-12-30](https://github.com/PerfectThymeTech/allegro/pull/612#issuecomment-8216363416) for the presentation P602-1 at `fa45061`. The [spec](spec.md#clarifications) has each of them.
+
+- Q1: A. Covers: FR-009.
+- Q2: A. Covers: FR-006.
+- Q3: A. Covers: FR-017.
+- Q4: A. Covers: FR-007.
+- Q5: A. Covers: FR-016.
+- Q6: A. Covers: FR-011.
+- Q7: A. Covers: FR-007.
 
 ## Presentation record
 

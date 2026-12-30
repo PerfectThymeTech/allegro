@@ -39,11 +39,30 @@ on that it blocks a release.
 
 Acceptance scenarios: a quick remark with a late answer, both times of a run by handover, difference between runs, a limit that is kept, missed or can't be judged, advice and block, runs from before this change
 
-Visual decision: below the present numbers of a run, one block **Time to the answer** with one row for answers with a handover and one for those without. Each row reads from left to right: half of the answers, 90 % of the answers, the difference, the limits and whether they are kept. At 320 px each row becomes a list. The sentence that says whether the run keeps its limits comes first, with the slowest conversation as a link. Editors open the form for the limits from this block. A conversation shows **First sound** and **Answer** next to each other.
+Visual decision: below the present numbers of a run, one block **Time to the answer**. Its main information is one sentence that says whether the run keeps its limits, with the slowest conversation as a link if it doesn't. Below it, in quieter type, one row for answers with a handover and one for those without: half of the answers, 90 % of the answers, the difference, the limits. The counts come last. At 320 px each row becomes a list. Editors open the form for the limits from this block. A conversation shows **First sound** and **Answer** next to each other.
 Diagram decision: required
 
 The diagram belongs in the maintained documentation. It shows one turn on a time line: the
 caller stops, a remark is heard (first sound), the answer starts (time to the answer).
+
+## Clarifications
+
+### Session 2026-12-30
+
+All answers of round 1 are from @marvinbuss in [this comment](https://github.com/PerfectThymeTech/allegro/pull/612#issuecomment-8216363416).
+
+- Q: Which run should the times of a run be compared with? → A: A draft with the newest finished run of the live version, the live version with its previous finished run. (Q1, FR-009)
+- Q: How many answers does a group need at least? → A: 10. (Q2, FR-006)
+- Q: May a draft be released if the block is on and a limit can't be judged? → A: Yes, if the other limits and judges pass. The page says what wasn't checked. If nothing else could decide, there is no verdict. (Q3, FR-017)
+- Q: How do turns count in which the caller got no answer or spoke again before it? → A: They are left out of the times, and their number is shown. (Q4, FR-007)
+- Q: One switch for all four limits, or several? → A: One. (Q5, FR-016)
+- Q: Do the suggested limits apply before an editor has saved any? → A: Yes, as advice from the first run after this change. (Q6, FR-011)
+- Q: Does a time count when the end of the caller's words is only estimated? → A: Yes, and the page says how many are estimated. (Q7, FR-007)
+- The same comment asks for a calm page: one sentence about the limits is the main information of a run, and the values, differences and counts come below it. (Visual decision, FR-014)
+- The same comment asks to use the times that the runtime already measures and to measure nothing a second time. (FR-002)
+- Q: Does a run count turns without an answer and turns whose time is missing separately? → A: No, as one number with its possible reasons, because a failed answer can't be told apart from a lost measurement. (FR-007) (agent decision Q8)
+- Q: What does the line of the Turn-taking judge say, now that a conversation has a real time to the answer? → A: "Slowest first sound" instead of "Slowest answer", because that is what it measures. Its value and its limit stay. (FR-003) (agent decision Q9)
+- Q: Can kept limits alone release a draft whose run has no result of a judge that blocks? → A: No. A missed limit can fail a run, but a run passes only with such a judge, as today. (FR-016) (agent decision Q10)
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -107,13 +126,15 @@ An editor sees how the times differ from the run before.
 ### Edge Cases
 
 - Several remarks before the answer: none of them ends the time to the answer.
-- The caller speaks again before the answer starts, or the call ends without an answer: there is no time for this turn, and it never counts as a fast one.
+- The caller speaks again before the answer starts, or the call ends without an answer: there is no time for this turn, and the run counts it as one without a time.
+- The last words of a caller who hangs up aren't a turn, because Allegro doesn't answer them.
 - Allegro starts the answer before the caller has stopped: the time to the answer is zero, never negative.
 - An agent tries to hand over and is refused: the turn counts as one without a handover.
 - Two or more handovers in one turn: the turn counts once, with a handover.
-- The time of a turn is missing although the run was made after this change: the conversation says "Not measured" for that turn, and the values of the run leave it out and say how many are missing.
+- The time of a turn is missing although the run was made after this change: the values of the conversation and the run leave it out, and it counts as a turn without a time. If no turn of a conversation has a time, the conversation says "Not measured".
 - A call ends as an error, or a run is cancelled or stopped: as today, its times don't count for a run.
 - The runtime can only estimate when the caller stopped: the time counts, and the run says how many of its times are estimated.
+- The version that is compared has no other finished run: the page shows no difference and says why.
 - An editor changes the limits while a run is going on: the run keeps the limits with which it started.
 - Two editors change the limits at the same time: the second one is told and overwrites nothing unseen.
 - The limits can't be read: the page says so and shows the times. No run starts without knowing its limits.
@@ -125,28 +146,28 @@ An editor sees how the times differ from the run before.
 **The time**
 
 - **FR-001 Time to the answer**: The time runs from the end of the caller's words to the first spoken word of the real answer. Greetings, remarks during a wait, progress updates and lines that say something failed aren't the answer.
-- **FR-002 Same start**: The time to the first sound keeps its present meaning. Both times of a turn start at the same moment, so the answer is never shown as earlier than the first sound.
-- **FR-003 Conversation**: Each spoken conversation shows its slowest first sound and its slowest answer, and in which turn the slowest answer was.
+- **FR-002 Same start**: The time to the first sound ends with the first thing the caller hears, a remark or the answer. Both times of a turn come from the same measurement in the runtime and start at the same moment, so the answer is never shown as earlier than the first sound.
+- **FR-003 Conversation**: Each spoken conversation shows its slowest first sound and its slowest answer, and in which turn the slowest answer was. The line of the Turn-taking judge says "Slowest first sound", because it measures up to there.
 - **FR-004 Groups**: An answer belongs to "with a handover" if at least one handover took place in that turn. Every other answer belongs to "without", also when no other agent worked on it.
 - **FR-005 Values of a run**: For each group a finished run shows the time that half of the answers keep, the time that 90 % keep, and the number of answers.
-- **FR-006 Too few answers**: A group with fewer answers than the minimum says "Too few answers" and how many there were, instead of a value. [NEEDS CLARIFICATION: the minimum number of answers for a value (Q2)]
-- **FR-007 Turns without an answer**: A run says how many turns ended without an answer, so that silence can't make a run look fast.
+- **FR-006 Too few answers**: A group with fewer than 10 answers says "Too few answers" and how many there were, instead of a value. Its limits can't be judged.
+- **FR-007 What the values rest on**: A run says how many turns have no time, with the possible reasons (no answer, the caller spoke again, a failure or a missing measurement), so that silence can't make a run look fast. It also says how many of its times are estimated. Estimated times count.
 - **FR-008 Calculated once**: The values are calculated once, when a run has ended and is scored, and are kept with it. Earlier runs are never recalculated and say "Not measured".
 
 **The comparison**
 
-- **FR-009 Difference**: Next to each value, words say how much slower or faster it is than in the run before, and which run that is. [NEEDS CLARIFICATION: which run is the run before (Q1)]
+- **FR-009 Difference**: Next to each value, words say how much slower or faster it is than in the run before, and which run that is. For a draft it is the newest finished run of the live version, for the live version its previous finished run.
 - **FR-010 Who sees what**: The comparison never uses or mentions a run on somebody else's draft.
 
 **The limits**
 
-- **FR-011 Four limits**: There is one limit for half of the answers and one for 90 % of them, each with a handover and without. The suggestions are 4 s and 6 s with a handover, and 2.5 s and 4 s without.
+- **FR-011 Four limits**: There is one limit for half of the answers and one for 90 % of them, each with a handover and without. The suggestions are 4 s and 6 s with a handover, and 2.5 s and 4 s without. Until an editor saves limits, the suggestions apply as advice, and the page says that they are the suggested ones.
 - **FR-012 Allowed values**: A limit is from 0.5 to 60 seconds in steps of 0.1. The limit for 90 % can't be below the one for half in the same group.
 - **FR-013 Who sets them**: Editors set the limits and the block. Testers read them. The server checks this. Every change leaves an audit record of who changed what and when.
-- **FR-014 Verdict**: A run says in words whether it keeps its limits. If not, it names each missed limit, the measured value, and the slowest conversation of that group with a link to it.
+- **FR-014 Verdict**: One sentence says whether a run keeps its limits, as the main information of the block. If not, it names each missed limit, the measured value, and the slowest conversation of that group with a link to it.
 - **FR-015 Fixed with the run**: A run keeps the limits and the block with which it started. A later change affects only later runs.
-- **FR-016 Advice and block**: The block is off until an editor switches it on, and one switch covers all four limits. While it is off, a missed limit never changes the result of a run or a release. While it is on, a run that misses a limit fails the gate, wherever its result is used.
-- **FR-017 Limit that can't be judged**: A limit whose group has no value is neither kept nor missed, and the run says so. [NEEDS CLARIFICATION: what this means for a release while the block is on (Q3)]
+- **FR-016 Advice and block**: The block is off until an editor switches it on, and one switch covers all four limits. While it is off, a missed limit never changes the result of a run or a release. While it is on, a run that misses a limit fails the gate, wherever its result is used. Kept limits alone never make a run pass: that still needs the result of a judge that blocks.
+- **FR-017 Limit that can't be judged**: A limit whose group has no value is neither kept nor missed, and the run says what wasn't checked. It doesn't stop a release if the other limits and the judges pass. If nothing else could decide, the run has no verdict.
 
 **For everything**
 
@@ -157,8 +178,8 @@ An editor sees how the times differ from the run before.
 
 ### Key Entities
 
-- **Answer time**: Belongs to one turn of a spoken conversation. It has the time to the answer or none, and whether a handover took place.
-- **Answer times of a run**: For each group the number of answers and the two values, plus the turns without an answer and the slowest conversation.
+- **Answer time**: Belongs to one turn of a spoken conversation. It has the time to the first sound, the time to the answer, whether a handover took place, and whether the times are estimated.
+- **Answer times of a run**: For each group the number of answers and the two values, and the slowest conversation. For the run the number of turns without a time and of estimated times.
 - **Limits**: Four times and the block. They have a version, and a run keeps the ones with which it started.
 
 ## Success Criteria *(mandatory)*
@@ -174,11 +195,9 @@ An editor sees how the times differ from the run before.
 
 ## Assumptions
 
-These choices follow the present behavior of Quality. They can be changed in the clarify round.
+These choices follow the present behavior of Quality.
 
-- Until answered, the text above uses the recommendation of Q4 (turns without an answer are shown and don't count as too slow) and of Q5 (one set of limits with one switch).
-- Until answered, the suggested limits apply as advice from the first run after this change (Q6), and estimated times count (Q7).
-- The existing **Response time** of a run and the Turn-taking judge with its own limit stay as they are.
+- The existing **Response time** of a run stays as it is: it is the time to the first sound of a run, and its minimum stays at 20 voice turns. The Turn-taking judge keeps its value and its own limit.
 - The value that a share of the answers keeps is a measured time and never an average of two.
 - Times have one decimal, as elsewhere on the page. A limit is compared with the exact time, and the words never contradict the shown value.
 - The time to the answer covers simulated calls in runs of the Quality page. Runs of a single simulated caller show it in the conversation and have no limits.
