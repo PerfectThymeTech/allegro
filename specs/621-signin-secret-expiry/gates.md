@@ -6,8 +6,8 @@ clarify: passed
 clarify_rounds: 1
 plan: done
 tasks: done
-analyze: pending
-analyze_passes: 0
+analyze: in-progress
+analyze_passes: 1
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -50,3 +50,5 @@ as a person's answer or approval.
 - 2026-12-30 — clarify passed after 1 round(s); fresh scan found no remaining questions
 - 2026-12-30 — plan created or updated
 - 2026-12-30 — tasks created or updated; two tasks, because the evidence rules for a repair require a reproducer that names a separate fix task
+- 2026-12-30 — agent decision Q3 (F1, LOW): also test a secret without an end date next to one with a date (quickstart, used by T001) — the plan promises this result and no case tested it
+- 2026-12-30 — quickstart updated for Q3; analyze pass 1 found 1 finding, F1, fixed

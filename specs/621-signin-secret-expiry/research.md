@@ -39,6 +39,6 @@ The change was tried in a copy outside this branch. No code changed on the branc
 
 ## Observed
 
-- With today's code, the 8 cases of the new test that must fail don't: the check passes. The 4 others pass.
-- With the change, all 220 tests of the file pass, and so do the 358 tests of the rollout report, the Terraform
+- With today's code, the 9 cases of the new test that must fail don't: the check passes. The 4 others pass.
+- With the change, all 221 tests of the file pass, and so do the 358 tests of the rollout report, the Terraform
   delivery and the settings contract.

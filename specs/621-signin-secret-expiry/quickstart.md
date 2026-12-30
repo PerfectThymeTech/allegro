@@ -12,7 +12,7 @@ uv run --project code/tools --locked python code/tools/scripts/ci.py check
 | --- | --- |
 | 10 days left fails, 30 days pass | FR-001, SC-001 |
 | Exactly 14 days left and an ended secret fail, 15 days pass | FR-001 |
-| No secret, no date, a malformed date and an unreadable registration fail | FR-002 |
+| No secret, no date, a malformed date and an unreadable registration fail, and so does a secret without a date next to one with 30 days | FR-002 |
 | 10 and 30 days together pass, and so do 30 days with an ended one; 3 and 10 days together fail | FR-003 |
 | A failure names the sign-in secret and, when known, the latest end, and no part of the secret | FR-004 |
 | The other tests of the file pass | FR-005, SC-003 |
