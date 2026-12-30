@@ -289,9 +289,10 @@ the comparison of the published records contract with its approved source. A new
 `specs/` belongs in `native` too. The merge queue skips the same five jobs if a green CI run of the
 same PR has tested exactly the same files outside `specs/`; if `main` moved since that run, everything
 runs. A push to `main` skips them if the merge queue has just passed for exactly this commit; a direct
-push runs them. Dispatches always run everything. `Harness checks`, `Dependency review` and
-`SDD gates` remain independently required. No tests, platform-specific feature acceptance
-or release evidence requirements change. Ubuntu success is not Windows evidence.
+push runs them. `Harness checks` is skipped in the same cases. Dispatches always run everything.
+`Harness checks`, `Dependency review` and `SDD gates` remain independently required. No tests,
+platform-specific feature acceptance or release evidence requirements change. Ubuntu success is not
+Windows evidence.
 
 [Windows validation](../.github/workflows/windows-validation.yml) runs at 02:17 UTC nightly
 on the default branch (`main`). For a particular change, use **Actions → Windows validation

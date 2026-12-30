@@ -1803,7 +1803,8 @@ def test_workflow_has_unprivileged_native_jobs() -> None:
     jobs = workflow["jobs"]
     assert jobs["harness"]["name"] == "Harness checks"
     assert jobs["dependency-review"]["name"] == "Dependency review"
-    for name in ("harness", "dependency-review", "native"):
+    # The template's own tests check the condition of `harness`.
+    for name in ("dependency-review", "native"):
         assert "if" not in jobs[name] and "needs" not in jobs[name]
     assert "benchmark-mermaid" not in jobs
     for job in jobs.values():

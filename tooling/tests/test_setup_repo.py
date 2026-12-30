@@ -84,6 +84,32 @@ source "$0"
 '''
 
 
+MOCK_ENABLE = r'''
+gh() {
+    case "$*" in
+        'secret list --repo example/project '*) printf '%s\n' COPILOT_GITHUB_TOKEN GH_AW_AGENT_TOKEN ;;
+        'api repos/example/project --jq '*) echo 'User public' ;;
+        'repo view example/project --json defaultBranchRef '*) echo main ;;
+        'api repos/example/project/contents/.github/workflows/'*'.lock.yml?ref=main --silent') ;;
+        'variable set AGENTIC_WORKFLOWS --repo example/project --body on') echo 'turned on' ;;
+        *) printf 'Unexpected gh call: %s\n' "$*" >&2; return 1 ;;
+    esac
+}
+source "$0"
+'''
+
+
+class EnableAgenticWorkflowsTest(unittest.TestCase):
+    def test_turns_on_in_a_public_repository_without_an_option(self):
+        """#502: it asked for the old Copilot Automations, which GitHub doesn't list in a public repository."""
+        for options, code in (([], 0), (["--skip-automations"], 0), (["--delete-automations"], 2)):
+            with self.subTest(options=options):
+                result = subprocess.run(
+                    ["bash", "-c", MOCK_ENABLE, str(SCRIPT.with_name("enable-agentic-workflows.sh")), *options, "example/project"],
+                    capture_output=True, text=True)
+                self.assertEqual((result.returncode, "turned on" in result.stdout), (code, code == 0), result.stderr)
+
+
 class SetupRepoTest(unittest.TestCase):
     def run_setup(self, **env):
         result = subprocess.run(

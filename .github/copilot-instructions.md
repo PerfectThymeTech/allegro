@@ -196,7 +196,7 @@ a repair.
   `.specify/extensions/agentic/templates/questions-template.md`. Verify
   original human decisions and reconcile before applying replies and after
   full scans. Present all ready choices together, then blocked items and
-  sourced context. Match the displayed presentation ID before accepting one
+  sourced context. Let `decisions.py` match the presentation ID before accepting one
   named reply across groups, surface stale or ambiguous replies, keep omissions
   open and ask for implementation approval separately.
 - **Live** (a person is chatting with you now, or you have a tool that asks

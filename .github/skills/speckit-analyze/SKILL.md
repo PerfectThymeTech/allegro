@@ -75,7 +75,7 @@ take precedence:
    prompt go to step 6 only if `analyze=passed` and `approval=pending`;
    otherwise supersede it and rescan. For decisions reload the original scan and
    presentation, verify sources and run `decisions.py` before applying any
-   reply. Require the displayed presentation ID and surface `reply_issues`;
+   reply. It decides whether a reply without a presentation ID counts. Surface `reply_issues`;
    never guess a missing or stale ID. If the scan is missing or stale, rescan (step 2); never transfer
    old option letters. Save partial answers and links per the shared policy.
    Keep omissions open; set `status: answered` only when all are resolved.

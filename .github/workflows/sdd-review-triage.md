@@ -538,9 +538,9 @@ jobs:
                   elif job["conclusion"] in ("success", "failure", "timed_out", "cancelled", "skipped",
                                              "neutral", "action_required", "stale", "startup_failure"):
                       row["result"] = job["conclusion"]
-                      # CI skips the project checks when an earlier green commit covers them (docs/setup.md).
+                      # CI skips both checks when an earlier green commit covers them (docs/setup.md).
                       # Another skipped job, or one in a cancelled or failed run, proves nothing.
-                      if job["conclusion"] == "skipped" and (row["name"] != "Project checks"
+                      if job["conclusion"] == "skipped" and (row["name"] == "SDD gates"
                                                              or run.get("conclusion") != "success"):
                           row["result"] = "unavailable"
               return rows
@@ -1449,9 +1449,9 @@ How this workflow carries out your decisions:
 - `threads.json` includes `evidence.branch`, `evidence.head` and `evidence.checks` from before
   the lock triggered SDD gates: the newest runs for exactly that head. A
   `success` is a passing check of the pull request, also when it tested the
-  merge with the base branch. So is a `skipped` `Project checks`: only
-  `specs/` changed since the last green commit. Neither covers a later patch. A
-  pending, unavailable or stale result isn't a passing check. Follow the
+  merge with the base branch. So is a `skipped` `Harness checks` or
+  `Project checks` of a green run: only `specs/` changed since the last green
+  commit. Neither covers a later patch. A pending, unavailable or stale result isn't a passing check. Follow the
   profile's verification rules. The finish job adds the named links and
   outcomes to the round summary; report your local checks
   separately and cite relevant evidence in the thread.

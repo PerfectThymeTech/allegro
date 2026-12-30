@@ -149,8 +149,8 @@ Decide once, at the start, and reuse the answer for every gate in this session:
    partial answers, versioned decisions and any independent scan even
    after a round was answered or superseded. Have the owning loop verify
    original sources and reconcile before applying replies or reposting.
-   Match the reply's presentation ID to the frozen list and surface stale or
-   ambiguous replies; never infer an ID from the latest list.
+   Leave matching the reply's presentation ID, also a missing one, to
+   `decisions.py`, and surface stale or ambiguous replies.
    Never advance on stale evidence, missing coverage or silence. Keep the
    sole implementation approval outside decision reuse.
 

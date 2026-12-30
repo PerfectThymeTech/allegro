@@ -582,6 +582,29 @@ class AssessmentTest(unittest.TestCase):
         request["results"][name].update(request["applicable"][name])
         self.assertFalse(convergence.assess(request, convergence.awaited_check(ruleset, instructions))["eligible"])
 
+    def test_only_the_awaited_pending_check_needs_no_run(self):
+        """#498: naming the run took a second push, which cancelled exactly that run."""
+        ruleset = (ROOT / convergence.RULESET).read_text(encoding="utf-8")
+        awaited = convergence.awaited_check(ruleset, working_rules("Project checks"))
+        none, named = {"run": None, "attempt": None}, {"run": 123, "attempt": 1}
+        for why, name, expected, result, outcome in (
+                ("no run yet", "Project checks", none, none, "eligible"),
+                ("the run is known", "Project checks", named, named, "eligible"),
+                ("they disagree", "Project checks", none, named, "collect_evidence"),
+                ("green", "Project checks", none, {**none, "outcome": "success"}, None),
+                ("failed", "Project checks", none, {**none, "outcome": "failure"}, None),
+                ("only half a run", "Project checks", none, {**none, "run": 123}, None),
+                ("another environment", "Project checks", {**none, "environment": "queue"},
+                 {**none, "environment": "queue"}, None),
+                ("another check", "Harness checks", none, none, None)):
+            with self.subTest(why):
+                request = pending_assessment(name, **result)
+                request["applicable"][name] = {**request["applicable"][name], **expected}
+                if outcome:
+                    self.assertEqual(convergence.assess(request, awaited)["next"], outcome)
+                else:
+                    self.assertRaises(ValueError, convergence.assess, request, awaited)
+
     def test_the_template_shows_a_declaration_that_counts(self):
         ruleset = required_checks()
         rules = (ROOT / convergence.WORKING_RULES).read_text(encoding="utf-8")
