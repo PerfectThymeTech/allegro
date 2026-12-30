@@ -1,101 +1,42 @@
 ---
 feature: 619-listening-sounds
-gate: clarify
-round: 1
-status: answered
-presentation_id: C619-1
+gate: analyze
+round: 2
+status: open
 ---
 
-# Open questions: clarify round 1
+# Implementation approval
 
-Presentation ID: **C619-1**
+## Q3: Implementation approval
 
-Q1 is answered, and nothing is open.
+**Question:** Do you approve the spec, plan and tasks at `8ec08039`, so that Copilot may write the tests and the fix? Approving also confirms two agent decisions: nothing visible is added (visual decision), and two test cases in T001 were corrected so that each fails today for the right reason (Q2).
 
-## Q1: Sound across the end of a turn
+**Recommended:** A, approve. The analysis found nothing open. In a trial, the fix gave the expected result in every planned case, and all 53 existing cases of the two test files passed.
 
-**Question:** If Allegro's "Mm-hmm" or "Okay" starts just before the caller stops and ends just after, does the wait for the answer go on?
+Review the [spec](https://github.com/PerfectThymeTech/allegro/blob/8ec080390eaacfcd324daff306c5c45ba49d1823/specs/619-listening-sounds/spec.md), [plan](https://github.com/PerfectThymeTech/allegro/blob/8ec080390eaacfcd324daff306c5c45ba49d1823/specs/619-listening-sounds/plan.md) and [tasks](https://github.com/PerfectThymeTech/allegro/blob/8ec080390eaacfcd324daff306c5c45ba49d1823/specs/619-listening-sounds/tasks.md) at `8ec08039`.
 
-Why it matters: The caller asks "Where is my order?", Allegro says "Mm-hmm" over the last word, and the real answer comes 5 seconds later. Today the judge passes this call with a slowest answer of 0 seconds, and Quality leaves the turn out. With A, both measure 5 seconds, and the judge fails the call.
+Why it matters: after the approval, Copilot commits the failing tests first, then the fix
+with its documentation. The rule stays where it is, in `turn_taking.py`, and works for
+both sides; `turn_waits.py` uses it too. The trial changed 33 lines in these two files.
+Three things to know first:
 
-**Recommended:** Option A: It is the rule of #588 without an exception, and it doesn't hide a slow answer. The price is that a lone "Okay." that begins over the caller's last word no longer counts as an answer.
+- **The time to the answer from #612 can differ in the case of Q1.** If the voice service
+  answers by itself, the runtime takes the "Mm-hmm" as the answer and reports 0 seconds
+  where the response time says 5. If the agents answer, both say about 5 seconds, but the
+  runtime can add an extra time of 0 seconds. The
+  [plan](https://github.com/PerfectThymeTech/allegro/blob/8ec080390eaacfcd324daff306c5c45ba49d1823/specs/619-listening-sounds/plan.md#the-time-to-the-answer-from-the-runtime-612) has all cases. The cause
+  is the third row of the issue, which stays out of scope.
+- **Some calls get stricter results**, as you decided in Q1: a call with such a sound and a
+  late answer passes today and fails afterwards.
+- **Stored results stay**, but the slowest answer is worked out when somebody opens a
+  conversation. So an older call that passed can now show 5.0 seconds next to its pass.
+
+The trial was discarded and isn't on this branch. Approval doesn't authorize a merge.
 
 | Option | Description |
 | --- | --- |
-| A | Yes. The sound is no answer, and the wait runs from the caller's last word to Allegro's next words. If only "Okay" comes, the turn has no answer. |
-| B | No. The sound is the answer, as today. Real words that come much later aren't measured. |
-| Short | Provide a different short answer (5 words) |
+| A | Approve: comment `@copilot Q3: A` on the pull request. |
+| B | Request changes: comment `@copilot Q3: B` and describe them, or name the agent decision to overturn. |
 
-Depends on: none. Covers: FR-003 and the first edge case in the [spec](spec.md).
-Not affected: a sound that ends before the caller stops is never an answer, and one that begins after the caller has stopped is an answer as today.
-
-**Answer:** A, by @marvinbuss on 2026-12-30
-([comment](https://github.com/PerfectThymeTech/allegro/pull/627#issuecomment-8218816242)):
-"An honest measurement matters more than a good number." The spec has it in FR-003, the
-first edge case, scenarios 4 and 5 of User Story 1, and SC-002.
-
-## Record for the agent
-
-The published choice with its answer.
-
-```json
-{
- "presentation": {
-  "gate": "clarify",
-  "revision": "commit:ec1a1e26a8c1ce2f1f8f91f396fb5811ca9681a3",
-  "presentation_id": "C619-1",
-  "ready_ids": [
-   "Q1"
-  ],
-  "prior_ids": []
- },
- "choices": [
-  {
-   "feature": "619-listening-sounds",
-   "id": "Q1",
-   "question": "If Allegro's \"Mm-hmm\" or \"Okay\" starts just before the caller stops and ends just after, does the wait for the answer go on?",
-   "decision": "wait-after-crossing-sound",
-   "scope": "A listening sound of Allegro that begins while the caller speaks and ends after the caller stopped; judge, slowest answer and response time.",
-   "premises": [
-    "The issue asks for the rule of #588 for both speakers.",
-    "That rule looks only at when a sound begins, not when it ends."
-   ],
-   "consequences": "Decides whether a slow answer after such a sound is measured, and whether a lone Okay is an answer.",
-   "prerequisites": [],
-   "options": {
-    "A": "Yes. The sound is no answer, and the wait runs from the caller's last word to Allegro's next words. If only \"Okay\" comes, the turn has no answer.",
-    "B": "No. The sound is the answer, as today. Real words that come much later aren't measured.",
-    "Short": "Provide a different short answer (5 words)"
-   },
-   "recommendation": "A",
-   "rationale": "A is the rule of #588 without an exception and doesn't hide a slow answer.",
-   "requirements": [
-    "specs/619-listening-sounds/spec.md#requirements"
-   ],
-   "findings": [],
-   "evidence": [
-    {
-     "feature": "619-listening-sounds",
-     "authority": "human",
-     "author": "@marvinbuss",
-     "answer": "Yes. The sound is no answer, and the wait runs from the caller's last word to Allegro's next words. If only \"Okay\" comes, the turn has no answer.",
-     "source": "https://github.com/PerfectThymeTech/allegro/pull/627#issuecomment-8218816242",
-     "revision": "commit:ec1a1e26a8c1ce2f1f8f91f396fb5811ca9681a3",
-     "scope": "A listening sound of Allegro that begins while the caller speaks and ends after the caller stopped; judge, slowest answer and response time.",
-     "premises": [
-      "The issue asks for the rule of #588 for both speakers.",
-      "That rule looks only at when a sound begins, not when it ends."
-     ],
-     "rationale": "Explicit reply to Q1 in clarify"
-    }
-   ],
-   "presented": {
-    "gate": "clarify",
-    "revision": "commit:ec1a1e26a8c1ce2f1f8f91f396fb5811ca9681a3",
-    "presentation_id": "C619-1",
-    "status": "settled"
-   }
-  }
- ]
-}
-```
+The first round, C619-1 with Q1, is answered: see
+[its question and answer](https://github.com/PerfectThymeTech/allegro/blob/8ec080390eaacfcd324daff306c5c45ba49d1823/specs/619-listening-sounds/questions.md).

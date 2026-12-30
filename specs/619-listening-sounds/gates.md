@@ -1,13 +1,13 @@
 ---
 feature: 619-listening-sounds
 issue: 619
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 1
 plan: done
 tasks: done
-analyze: in-progress
-analyze_passes: 1
+analyze: passed
+analyze_passes: 2
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -53,3 +53,5 @@ as a person's answer or approval.
 - 2026-12-30 — tasks done: two tasks, the failing rows first and then the rule with its documents
 - 2026-12-30 — analyze pass 1: every requirement and success criterion has a task, and the constitution holds; two findings in T001, found by running its rows in a discarded copy: F1 (MEDIUM), two sounds at once was listed as unchanged although it fails today when the second sound is Allegro's; F2 (LOW), the row with a short pause passes today with ordinary times
 - 2026-12-30 — agent decision Q2 (F1 and F2, MEDIUM): correct both rows in T001 — a row must fail today for the reason it names, and the trial shows which times do that
+- 2026-12-30 — analyze pass 2: full rescan of the spec, plan, tasks, code and constitution found nothing open; every row of T001 ran in a discarded copy, today and with the design; 2 tasks in one phase, within the size limit
+- 2026-12-30 — analyze passed after 2 pass(es); waiting for approval, asked as Q3
