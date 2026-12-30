@@ -1,5 +1,6 @@
 """The "Jump to" dialog of the v2 console in a real browser against an owned test host."""
 
+import json
 import re
 from collections.abc import Callable
 
@@ -10,20 +11,43 @@ from management_app.page_registry import V2
 from management_app.state.command_palette import READ_SECONDS
 from tests.browser.test_frame import DISPLAY, signed_in
 from tests.browser.test_settings_page import client
-from tests.browser.test_theme import contrast, expect_theme, stack
-from tests.conftest import configuration_graph_document
+from tests.browser.test_theme import contrast, expect_theme, stack, wait_until
+from tests.conftest import EXPECT_TIMEOUT_MS, configuration_graph_document
 
 pytestmark = pytest.mark.browser
 
 USERS = ("palette-one", "palette-two")
 NAME = "Search or jump to"
 TYPED = "zq7-private"
-RECORD_RETRY = """() => {
-    window.__retryShown = false;
+# After how many milliseconds the dialog first showed Retry or "No results"; null before that.
+RECORD_END = """() => {
+    const start = performance.now();
+    window.__loadingEnded = null;
     new MutationObserver(() => {
-        window.__retryShown ||= Boolean(document.querySelector(".caller-palette-retry"));
-    }).observe(document.body, {childList: true, subtree: true});
+        const text = document.querySelector(".caller-palette-empty")?.textContent ?? "";
+        if (document.querySelector(".caller-palette-retry") || text.startsWith("No results")) {
+            window.__loadingEnded ??= performance.now() - start;
+        }
+    }).observe(document.body, {childList: true, characterData: true, subtree: true});
 }"""
+# Runs in the page like every other script that the server sends, in the order of the messages.
+MARKER = "42/_event," + json.dumps(
+    [
+        "event",
+        {
+            "events": [
+                {
+                    "name": "_call_script",
+                    "router_data": {},
+                    "payload": {
+                        "javascript_code": "window.__markerReached = true",
+                        "callback": None,
+                    },
+                }
+            ]
+        },
+    ]
+)
 SAY_MAC = """
     Object.defineProperty(Navigator.prototype, "platform", {get: () => "MacIntel"});
     window.addEventListener("keydown", event => { window.__keyTaken = event.defaultPrevented; });
@@ -114,12 +138,10 @@ def relay(
     return servers, pages
 
 
-def wait_until(page: Page, reached: Callable[[], bool]) -> None:
-    for _attempt in range(100):
-        if reached():
-            return
-        page.wait_for_timeout(100)
-    raise AssertionError("condition_not_reached")
+def expect_earlier_messages_handled(page: Page, socket: WebSocketRoute) -> None:
+    """The page handles the messages of a connection one after the other, so the marker is last."""
+    socket.send(MARKER)
+    page.wait_for_function("window.__markerReached === true", timeout=EXPECT_TIMEOUT_MS)
 
 
 def test_a_tester_sees_only_permitted_pages(browser: Browser, palette_host):
@@ -262,16 +284,17 @@ def test_a_failed_read_keeps_the_pages_and_offers_retry(browser: Browser, palett
                 expect(page.get_by_role("heading", name="Releases", exact=True)).to_be_visible()
 
                 # The earlier failure stays hidden while the next load runs.
-                slow = {**path, "fail": True, "delay": 1.5}
+                delay = 3
+                slow = {**path, "fail": True, "delay": delay}
                 api.get("/_test/fault", params=slow).raise_for_status()
-                page.evaluate(RECORD_RETRY)
+                expect(dialog).to_have_count(0)
+                page.evaluate(RECORD_END)
                 open_dialog(page)
                 page.keyboard.type("bill")
                 expect(dialog.get_by_text("Loading results").first).to_be_visible()
-                page.wait_for_timeout(500)
-                assert not page.evaluate("window.__retryShown")
                 expect(dialog.get_by_text("No results for “bill”")).to_be_visible()
                 expect(retry).to_be_visible()
+                assert page.evaluate("window.__loadingEnded") >= delay * 1000
             finally:
                 api.get("/_test/fault", params=path).raise_for_status()
         page.keyboard.press("Tab")
@@ -305,7 +328,7 @@ def test_an_answer_to_an_earlier_opening_stays_hidden(browser: Browser, palette_
         return True
 
     try:
-        servers, _pages = relay(page, to_server=ask, to_page=answer)
+        servers, pages = relay(page, to_server=ask, to_page=answer)
         with client(palette_host, USERS[0]) as api:
             slow = {**path, "fail": True, "delay": 2}
             api.get("/_test/fault", params=slow).raise_for_status()
@@ -314,22 +337,21 @@ def test_an_answer_to_an_earlier_opening_stays_hidden(browser: Browser, palette_
                 page.keyboard.press("Escape")
                 expect(dialog).to_have_count(0)
                 holding = True
-                page.evaluate(RECORD_RETRY)
+                page.evaluate(RECORD_END)
                 open_dialog(page)
                 page.keyboard.type("bill")
                 wait_until(page, lambda: bool(held and failures))
             finally:
                 api.get("/_test/fault", params=path).raise_for_status()
         # The first load has failed, and the server doesn't know about the second one yet.
-        page.wait_for_timeout(500)
+        expect_earlier_messages_handled(page, pages[-1])
         expect(dialog.get_by_text("Loading results").first).to_be_visible()
-        assert not page.evaluate("window.__retryShown")
 
         holding = False
         for message in held:
             servers[-1].send(message)
         expect(dialog.get_by_role("option", name="Billing Desk")).to_be_visible()
-        assert not page.evaluate("window.__retryShown")
+        assert page.evaluate("window.__loadingEnded") is None
     finally:
         context.close()
 
@@ -364,7 +386,7 @@ def test_the_clean_up_of_one_jump_keeps_the_next(
             wait_until(page, lambda count=count: len(held) == count)
         expect(page).to_have_url(address)
         pages[-1].send(held[0])
-        page.wait_for_timeout(500)
+        expect_earlier_messages_handled(page, pages[-1])
         expect(page).to_have_url(address)
         pages[-1].send(held[1])
         expect(page).to_have_url(re.compile(r"/(studio|channels)/?$"))
@@ -457,7 +479,9 @@ def test_the_shortcut_keeps_typed_text_and_yields_to_another_dialog(browser: Bro
     try:
         expect(page.get_by_test_id("session-warning")).to_be_visible()
         page.keyboard.press("Control+k")
-        page.wait_for_timeout(300)
+        # An open dialog would keep the focus.
+        page.keyboard.press("Tab")
+        expect(page.get_by_role("link", name="Skip to content")).to_be_focused()
         expect(jump_dialog(page)).to_have_count(0)
     finally:
         context.close()
@@ -564,10 +588,14 @@ def test_a_mac_uses_the_command_key(browser: Browser, palette_host):
         expect(help_panel(page)).to_have_count(0)
 
         # On a Mac, Ctrl K deletes the rest of a line of text, so the app leaves it alone.
+        expect(help_button(page)).to_be_focused()
         page.keyboard.press("Control+k")
-        page.wait_for_timeout(300)
-        expect(jump_dialog(page)).to_have_count(0)
         assert page.evaluate("window.__keyTaken") is False
+        page.keyboard.press("Enter")
+        expect(help_panel(page)).to_be_visible()
+        expect(jump_dialog(page)).to_have_count(0)
+        page.keyboard.press("Escape")
+        expect(help_panel(page)).to_have_count(0)
 
         page.keyboard.press("Meta+k")
         field = jump_dialog(page).get_by_role("combobox")

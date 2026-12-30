@@ -3,12 +3,13 @@
 import re
 
 import pytest
-from playwright.sync_api import Browser, Locator, Page, expect
+from playwright.sync_api import Browser, Locator, Page, Route, expect
 
 from management_app.services.configuration_validation import GRAPH_FIELDS as PUBLISHED_FIELDS
 from tests.browser.test_overview import HEALTHY, expect_states, health, refresh
 from tests.browser.test_settings_page import client, open_page
-from tests.browser.test_theme import contrast
+from tests.browser.test_theme import contrast, wait_until
+from tests.conftest import EXPECT_TIMEOUT_MS
 
 pytestmark = pytest.mark.browser
 
@@ -150,10 +151,13 @@ def test_voice_cards_filter_by_language_and_mark_changes(channels: Page) -> None
 # Keeps every player the page creates, so that a test can tell which ones sound.
 RECORD_PLAYERS = """
 window.players = [];
+window.sounded = [];
 const Original = window.Audio;
 window.Audio = function (url) {
   const player = new Original(url);
-  window.players.push({player, voice: url.split('/').at(-2)});
+  const voice = url.split('/').at(-2);
+  window.players.push({player, voice});
+  player.addEventListener('playing', () => window.sounded.push(voice));
   return player;
 };
 """
@@ -234,15 +238,26 @@ def test_samples_are_compared_by_keyboard(channels: Page, service, theme: str) -
     edit_is_kept()
 
     # The first clip still loads when the second one starts, and must stay silent.
-    fault(service, "marin", delay="1")
-    tab_to(page, sample(page, "Play", "Marin"), "Shift+Tab")
+    # Brise hasn't played yet, so the browser has to ask for its audio.
+    held: list[Route] = []
+    clip = "**/v2/voices/brise/sample"
+    page.route(clip, lambda route: held.append(route))
+    tab_to(page, sample(page, "Play", "Brise"))
     page.keyboard.press("Enter")
-    tab_to(page, sample(page, "Play", "Quartz"))
+    wait_until(page, lambda: bool(held), attempts=EXPECT_TIMEOUT_MS // 100)
+    tab_to(page, sample(page, "Play", "Quartz"), "Shift+Tab")
     page.keyboard.press("Enter")
-    page.wait_for_timeout(1300)
-    fault(service, "marin")
+    held[0].continue_()
+    page.unroute(clip)
+    # The player of Brise has dropped its clip for good, or it sounds.
+    page.wait_for_function(
+        """() => sounded.includes("brise") || players.some(({player, voice}) =>
+            voice === "brise" && player.networkState === HTMLMediaElement.NETWORK_EMPTY)""",
+        timeout=EXPECT_TIMEOUT_MS,
+    )
+    assert "brise" not in page.evaluate("sounded")
     sounding(page, "quartz")
-    expect(sample(page, "Play", "Marin")).to_be_visible()
+    expect(sample(page, "Play", "Brise")).to_be_visible()
 
     german = group(page, "Filter voices by language").get_by_role("button", name="German")
     tab_to(page, german, "Shift+Tab")
@@ -828,8 +843,13 @@ def test_every_section_is_readable_and_fits_in_both_themes(channels: Page, theme
     card = page.locator(".allegro-voice", has=brise)
     page.locator("label", has=brise).click()
     expect(brise).to_be_checked()
-    page.wait_for_timeout(300)
     mark = changes(group(page, "Voice"))
+    expect(mark).to_be_visible()
+    page.wait_for_function(
+        """() => document.getAnimations().every(animation => animation.playState !== "running"
+            || animation.effect.getComputedTiming().endTime === Infinity)""",
+        timeout=EXPECT_TIMEOUT_MS,
+    )
     assert contrast(*mark.evaluate(PAINTED, "color")) >= 4.5
     assert contrast(*card.evaluate(PAINTED, "borderTopColor")) >= 3
     for width in (1180, 360):

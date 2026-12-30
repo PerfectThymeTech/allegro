@@ -88,8 +88,9 @@ request comment:
 @copilot P42 Q1: B, Q2: yes, Q3: 15 minutes
 ```
 
-`P42` is the ID of the list that you're answering; copy it from there. If the
-list changed in the meantime, the agent asks again instead of guessing.
+`P42` is the ID of the list that you're answering; copy it from there. You can
+leave it out for the first list of a pull request. If the list changed in the
+meantime, the agent asks again instead of guessing.
 
 | Reply | Meaning |
 | --- | --- |
@@ -183,7 +184,7 @@ notifies you again, so look at the checks
 
 ## 8. Review by separate agents, then automated triage
 
-Marking the pull request ready starts two reviews and the final checks:
+Marking the pull request ready starts two reviews and the final check:
 
 - **Spec-conformance review** compares the pull request with its spec and
   posts a table of requirements, code, and tests.
@@ -191,8 +192,10 @@ Marking the pull request ready starts two reviews and the final checks:
   the final content of a feature pull request, until
   [two reviews](setup.md#copilot-review-only-at-checkpoints) have completed.
 - **`SDD gates`** passes when every gate has passed, every task is done,
-  every review thread is resolved, and that review is there. `Harness checks`,
-  `Project checks`, and `Dependency review` run too.
+  every review thread is resolved, and that review is there.
+
+`Harness checks`, `Project checks`, and `Dependency review` don't run again: they
+ran for the last commit while the pull request was a draft, and that result counts.
 
 ### The next review after fixes
 

@@ -147,7 +147,7 @@ def test_protected_lifecycle_roles_are_not_foreign_directories(visibility, role)
         ("a-source", "b-entry"),
         ("a-source", "b-peer"),
         ("a-source", "a-disabled"),
-        ("routing", "b-peer"),
+        ("routing", "a-disabled"),
         ("welcome", "a-entry"),
         ("goodbye", "routing"),
         ("a-source", "guessed-id"),
@@ -181,6 +181,8 @@ def test_valid_local_and_routing_mediated_destinations_are_resolved(visibility) 
         ("a-source", "a-peer"),
         ("a-source", "routing"),
         ("routing", "b-entry"),
+        # Without a link: Routing reaches every enabled agent of a routable community.
+        ("routing", "b-peer"),
         ("a-source", "goodbye"),
     ):
         projection = visibility.resolve_handover(source, target)
@@ -239,8 +241,27 @@ def test_disabled_community_and_entry_cannot_be_materialized(community_configura
     assert [item["communityId"] for item in visibility.view_for("routing")["communities"]] == [
         "alpha"
     ]
-    with pytest.raises(PermissionError):
-        visibility.resolve_handover("routing", "b-entry")
+    for target in ("b-entry", "b-peer"):
+        with pytest.raises(PermissionError):
+            visibility.resolve_handover("routing", target)
+
+
+@pytest.mark.parametrize("unusable", ["entry", "routable"])
+def test_routing_reaches_no_agent_of_a_community_that_it_does_not_offer(
+    community_configuration, unusable
+) -> None:
+    from caller_runtime.domain.visibility import CommunityVisibility
+
+    if unusable == "entry":
+        entry = next(a for a in community_configuration["agents"] if a["agentId"] == "b-entry")
+        entry["enabled"] = False
+    else:
+        community_configuration["communities"][1]["routable"] = False
+    visibility = CommunityVisibility(community_configuration)
+    assert visibility.resolve_handover("routing", "a-peer")["agentId"] == "a-peer"
+    for target in ("b-entry", "b-peer"):
+        with pytest.raises(PermissionError, match="^handover_not_allowed$"):
+            visibility.resolve_handover("routing", target)
 
 
 def test_routing_offers_only_routable_enabled_communities_with_an_enabled_entry(

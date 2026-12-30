@@ -296,7 +296,10 @@ def _positive(value):
     return type(value) is int and value > 0
 
 
-def _check_identity(record):
+def _check_identity(record, awaited=False):
+    # The merge waits for this check, so its run needn't exist yet: naming it would take a second push that cancels it.
+    if awaited and record["environment"] == "merge" and record["run"] is None and record["attempt"] is None:
+        return
     if record["environment"] in ("local", "restored"):
         if record["run"] is not None or record["attempt"] is not None:
             raise ValueError("unexpected remote check identity")
@@ -307,20 +310,21 @@ def _check_identity(record):
         raise ValueError("invalid check environment")
 
 
-def _check_outcomes(request, selection):
+def _check_outcomes(request, selection, awaited):
     """Compare observations with the independently supplied current check inventory."""
     inputs = request["selection"]
     expected, results = request["applicable"], request["results"]
     _record(expected, set(inputs["checks"]), "applicable checks")
     _record(results, set(), "results", optional=expected)
-    for identity in expected.values():
+    pending = isinstance(results.get(awaited), dict) and results[awaited].get("outcome") == "pending"
+    for name, identity in expected.items():
         _record(identity, CHECK_ID, "check identity")
-        _check_identity(identity)
+        _check_identity(identity, pending and name == awaited)
 
     outcomes = dict.fromkeys(selection["checks"], "missing")
     for name, result in results.items():
         _record(result, CHECK_ID | {"ordinal", "snapshot", "scope", "outcome", "reference"}, "result")
-        _check_identity(result)
+        _check_identity(result, pending and name == awaited)
         _snapshot(result["snapshot"])
         _text(result["reference"], "evidence reference")
         if not _positive(result["ordinal"]) or result["scope"] not in ("focused", "full"):
@@ -358,7 +362,7 @@ def awaited_check(ruleset, instructions):
                     for check in rule["parameters"]["required_status_checks"] if check["context"] == name]
     except (ValueError, KeyError, TypeError):
         return None
-    # Pending evidence identifies the run and attempt, not the GitHub App.
+    # Pending evidence names the check, not the GitHub App.
     return name if matching and not any("integration_id" in check for check in matching) else None
 
 
@@ -385,7 +389,7 @@ def assess(request, awaited=None):
         raise ValueError("unknown checked key")
     missing = [key for key in selection["selected"] if key not in checked]
     omitted = [key for key in inputs["inventory"] if key not in checked]
-    outcomes = _check_outcomes(request, selection)
+    outcomes = _check_outcomes(request, selection, awaited)
     failed = [name for name, outcome in outcomes.items() if outcome == "failure"]
     unproven = [name for name, outcome in outcomes.items() if outcome != "success" and not (
         outcome == "pending" and name == awaited and request["applicable"][name]["environment"] == "merge")]

@@ -99,6 +99,109 @@ def test_untrusted_graph_changes_cannot_expand_pinned_reviewed_permissions(polic
         policy.authorize(request, pinned=pinned, current=current, authority=authority)
 
 
+def remove(graph, key, identifier, value):
+    graph[key] = [item for item in graph[key] if item[identifier] != value]
+
+
+# Each change of the published revision that used to need a stored block, too.
+PUBLISHED_CHANGES = {
+    "tool off": lambda graph: graph["tools"][0].update(enabled=False),
+    "tool removed": lambda graph: graph["tools"].clear(),
+    "connection off": lambda graph: graph["mcpConnections"][0].update(enabled=False),
+    "connection removed": lambda graph: graph["mcpConnections"].clear(),
+    "assignment removed": lambda graph: graph["agents"][3]["capabilityAssignments"].clear(),
+    "action removed": lambda graph: graph["agents"][3]["capabilityAssignments"][0].update(
+        permittedActionNames=["another-action"]
+    ),
+    "agent off": lambda graph: graph["agents"][3].update(enabled=False),
+    "agent removed": lambda graph: remove(graph, "agents", "agentId", "agent-alpha"),
+    "community off": lambda graph: graph["communities"][0].update(enabled=False),
+    "community removed": lambda graph: remove(
+        graph, "communities", "communityId", "community-alpha"
+    ),
+}
+
+
+@pytest.mark.parametrize("started", ["on the published revision", "while the tool was allowed"])
+@pytest.mark.parametrize("change", PUBLISHED_CHANGES)
+def test_the_published_revision_alone_refuses_without_a_stored_block(policy_case, change, started):
+    policy, request, revision, authority = policy_case
+    assert not authority.disabled_tool_ids + authority.disabled_connection_ids
+    assert not authority.revoked_assignments
+    policy.authorize(request, pinned=revision, current=revision, authority=authority)
+    current = copy.deepcopy(revision)
+    PUBLISHED_CHANGES[change](current)
+    pinned = current if started == "on the published revision" else revision
+    with pytest.raises(PermissionError, match="capability_not_allowed"):
+        policy.authorize(request, pinned=pinned, current=current, authority=authority)
+
+
+def test_changed_constraints_apply_at_once_and_an_earlier_conversation_must_fit_both(policy_case):
+    from management_app.models.capabilities import ApprovedCapabilities
+    from management_app.services.capability_policy import CapabilityInputRejected, CapabilityPolicy
+
+    _, request, old, authority = policy_case
+    old["tools"][0]["inputSchema"] = {
+        "type": "object",
+        "properties": {"count": {"type": "integer"}},
+        "additionalProperties": False,
+    }
+
+    def constrained(graph, **limits):
+        graph["agents"][3]["capabilityAssignments"][0]["allowedInputConstraints"] = {
+            "properties": {"count": limits}
+        }
+        return graph
+
+    new = constrained(copy.deepcopy(old), minimum=5, maximum=20)
+    constrained(old, minimum=0, maximum=10)
+    policy = CapabilityPolicy(
+        reviewed=ApprovedCapabilities.from_reviewed(old),
+        destinations={"fixture-public-endpoint": "https://public.example.invalid/rpc"},
+    )
+
+    def allowed(pinned, count):
+        call = request.model_copy(update={"inputs": {"count": count}})
+        try:
+            policy.authorize(call, pinned=pinned, current=new, authority=authority)
+        except CapabilityInputRejected:
+            return False
+        return True
+
+    assert [allowed(new, count) for count in (1, 7, 15)] == [False, True, True]
+    assert [allowed(old, count) for count in (1, 7, 15)] == [False, True, False]
+
+
+@pytest.mark.parametrize("change", ["connection", "destination"])
+def test_an_earlier_conversation_never_follows_a_tool_to_another_target(policy_case, change):
+    from types import SimpleNamespace
+
+    from management_app.services.capability_policy import CapabilityPolicy
+
+    _, request, revision, authority = policy_case
+    # A catalog that permits both targets, so that only the comparison of the revisions decides.
+    policy = CapabilityPolicy(
+        reviewed=SimpleNamespace(
+            permits_tool=lambda tool: True,
+            permits_connection=lambda connection: True,
+            actions=lambda tool_id: {"lookup"},
+        ),
+        destinations={
+            "fixture-public-endpoint": "https://public.example.invalid/rpc",
+            "fixture-other-endpoint": "https://other.example.invalid/rpc",
+        },
+    )
+    current = copy.deepcopy(revision)
+    if change == "connection":
+        current["mcpConnections"][0]["connectionId"] = "connection-two"
+        current["tools"][0]["mcpConnectionId"] = "connection-two"
+    else:
+        current["mcpConnections"][0]["approvedEndpointRef"] = "fixture-other-endpoint"
+    policy.authorize(request, pinned=current, current=current, authority=authority)
+    with pytest.raises(PermissionError, match="capability_not_allowed"):
+        policy.authorize(request, pinned=revision, current=current, authority=authority)
+
+
 @pytest.mark.parametrize(
     "destination",
     [

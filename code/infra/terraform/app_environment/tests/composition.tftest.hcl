@@ -807,6 +807,50 @@ run "the_current_key_cannot_also_be_a_previous_key" {
   expect_failures = [var.app_environment]
 }
 
+run "the_budget_is_off_without_an_amount" {
+  command = plan
+
+  assert {
+    condition     = module.monitoring.model_budget == null
+    error_message = "An environment file without an amount must plan no budget."
+  }
+}
+
+run "the_budget_watches_the_account_with_the_models" {
+  command = plan
+
+  variables {
+    app_environment = merge(var.app_environment, {
+      monitoring = merge(var.app_environment.monitoring, { monthly_model_budget = 50 })
+    })
+  }
+
+  override_resource {
+    target          = azurerm_resource_group.apps
+    override_during = plan
+    values = {
+      id = "/subscriptions/00000000-0000-4000-8000-000000000002/resourceGroups/rg-caller-int-apps"
+    }
+  }
+
+  override_resource {
+    target          = module.model_access.azurerm_cognitive_account.this
+    override_during = plan
+    values = {
+      id = "/subscriptions/00000000-0000-4000-8000-000000000002/resourceGroups/rg-caller-int-apps/providers/Microsoft.CognitiveServices/accounts/aif-caller-int"
+    }
+  }
+
+  assert {
+    condition = (
+      module.monitoring.model_budget.amount == 50 &&
+      module.monitoring.model_budget.resource_group_id == azurerm_resource_group.apps.id &&
+      module.monitoring.model_budget.account_id == module.model_access.account_id
+    )
+    error_message = "The budget must belong to the resource group and count the account of the model access."
+  }
+}
+
 run "drafts_are_off_without_a_value" {
   command = plan
   assert {

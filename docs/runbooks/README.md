@@ -10,9 +10,9 @@ or claim production acceptance. Start with [release gates](../acceptance/release
 | Text and voice endpoints, errors, limits and slots | [Conversation endpoints](../conversation-endpoints.md) |
 | Stored text conversations, retention, purge and recovery | [Text history](text-history.md) |
 | Manager graph/roles/conflicts and publication recovery | [Configuration](configuration.md) |
-| Ordinary revision refresh, pinning and immediate revocations | [Runtime configuration updates](configuration-updates.md) |
+| Ordinary revision refresh, pinning and immediate revocations | [Runtime configuration updates](configuration-updates.md), [Security blocks](capabilities.md#security-blocks) |
 | Same-community visibility and filtered fresh-session transfers | [Communities](communities.md) |
-| Reviewed public read-only tools/MCP and current authority | [Capabilities](capabilities.md) |
+| Reviewed public read-only tools/MCP, current authority, and reading, setting and lifting security blocks | [Capabilities](capabilities.md), with the diagram [What decides about a tool call](capabilities.md#what-decides-about-a-tool-call) |
 | Limits, admission, voice-session behavior, instance loss and rollback | [Scaling](scaling.md) |
 | Both-service metrics, fixed labels and environment alerts | [Monitoring](monitoring.md) |
 | Protected remote state, first creation and recovery | [Terraform state](terraform-state.md) |

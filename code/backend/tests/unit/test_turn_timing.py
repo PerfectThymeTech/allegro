@@ -108,6 +108,7 @@ def test_text_turn_adds_up_and_nests_tools_in_their_agent(clock):
                 "start_seconds": 0.201,
                 "agents_seconds": 1.099,
                 "answer_seconds": 0.4,
+                "handover": False,
             },
         )
     ]
@@ -579,3 +580,142 @@ def test_a_completed_text_turn_is_counted_and_a_failed_one_is_not(clock):
         getattr(timing, outcome)("text-1")
         timing.finish()
     assert counted == [(1200, False)]
+
+
+def test_an_early_answer_counts_from_its_first_word_and_shows_the_pause(clock):
+    """Feature 587 (FR-012, SC-004): the first sentence is spoken while the agent writes."""
+    timing, logged = collector(clock)
+    words(timing, clock, 0, 800, arrives=0.9)
+    delegate(timing, clock, 1.0, offset_ms=1000)
+    timing.other_line()  # A remark that is still unspoken gives way to the answer.
+    timing.handover("one", "routing", "billing", "applied")
+    clock.at(2.0)
+    timing.handed_over("one", early=True)
+    audio(timing, clock, 2.5)
+    audio(timing, clock, 3.0)
+    assert not logged and not timing.take()  # The agent still writes.
+    clock.at(3.1)
+    timing.handed_over("one", early=True)  # A long first sentence has several parts.
+    audio(timing, clock, 3.4)
+    clock.at(3.5)
+    timing.written("one")
+    answer(timing, clock, 3.6)
+    assert not logged and not timing.take()
+    audio(timing, clock, 4.15)
+    ((outcome, reason, values),) = logged
+    assert (outcome, reason) == ("success", "completed")
+    assert values == {
+        "turn_seconds": 1.7,
+        "delegated": True,
+        "estimated": False,
+        "start_seconds": 0.2,
+        "agents_seconds": 1.0,
+        "answer_seconds": 0.5,
+        "handover": True,
+        "early": True,
+        "written_seconds": 2.7,
+        "pause_seconds": 0.75,
+    }
+    (event,) = timing.take()
+    assert event["totalMs"] == 1700
+    answer(timing, clock, 4.2)
+    audio(timing, clock, 5.0)
+    timing.finish()
+    assert len(logged) == 1 and not timing.take()
+
+
+def test_a_complete_answer_shows_when_it_was_written(clock):
+    timing, logged = collector(clock)
+    delegate(timing, clock, 1.0, offset_ms=1000)
+    timing.handover("one", "routing", "billing", "refused_graph")
+    clock.at(2.0)
+    timing.written("one")
+    answer(timing, clock, 2.1)
+    audio(timing, clock, 2.5)
+    ((_, reason, values),) = logged
+    assert reason == "completed" and values["turn_seconds"] == 1.5
+    assert values["written_seconds"] == 1.0 and "pause_seconds" not in values
+    assert (values["handover"], values["early"]) == (False, False)
+
+
+def test_a_sentence_before_a_tool_or_a_handover_is_not_the_answer(clock):
+    timing, logged = collector(clock)
+    delegate(timing, clock, 1.0, offset_ms=1000)
+    clock.at(1.5)
+    timing.handed_over("one", early=True)
+    audio(timing, clock, 2.0)
+    clock.at(2.5)
+    timing.taken_back("one")
+    timing.other_line()
+    audio(timing, clock, 3.0)  # A remark during the new wait.
+    clock.at(4.0)
+    timing.written("one")
+    answer(timing, clock, 4.0)
+    audio(timing, clock, 4.5)
+    ((_, reason, values),) = logged
+    assert reason == "completed" and values["turn_seconds"] == 3.5
+    assert values["early"] is False and values["written_seconds"] == 3.0
+    assert values["agents_seconds"] == 3.0
+
+
+@pytest.mark.parametrize("end", ["interruption", "delegation", "failure", "end of the call"])
+@pytest.mark.parametrize("state", ["writes", "written", "written and heard"])
+def test_an_early_answer_counts_only_when_it_was_written_and_heard(clock, end, state):
+    timing, logged = collector(clock)
+    delegate(timing, clock, 1.0, offset_ms=1000)
+    clock.at(1.5)
+    timing.handed_over("one", early=True)
+    if state != "written":
+        audio(timing, clock, 2.0)
+    if state != "writes":
+        clock.at(2.5)
+        timing.written("one")
+    if end == "interruption":
+        words(timing, clock, 2700, 2900, arrives=3.0)
+    elif end == "delegation":
+        delegate(timing, clock, 3.0, offset_ms=3000, task="two")
+    else:
+        clock.at(3.0)
+        if end == "failure":
+            timing.handed_over("one", fallback=True)
+            timing.failed("one")
+        else:
+            timing.finish()
+    ((_, reason, values),) = logged
+    ended = "interrupted" if end in {"interruption", "delegation"} else "failed"
+    done = state == "written and heard"
+    assert reason == ("completed" if done else ended)
+    assert values["turn_seconds"] == (1.0 if done else 2.0) and values["early"] is True
+    assert ("written_seconds" in values) == (state != "writes") and "pause_seconds" not in values
+    events = timing.take()
+    assert [event["totalMs"] for event in events] == (
+        [1000] if done else [None] if ended == "interrupted" else []
+    )
+    # What the old request still does isn't an answer to anything.
+    timing.taken_back("one")
+    timing.written("one")
+    if end == "delegation":
+        answer(timing, clock, 4.0, task="two")
+        audio(timing, clock, 4.5)
+        assert [entry[1] for entry in logged] == [reason, "completed"]
+    else:
+        timing.finish()
+        assert len(logged) == 1
+
+
+def test_an_early_answer_after_other_speech_without_a_pause_is_an_estimate(clock):
+    timing, logged = collector(clock)
+    delegate(timing, clock, 1.0, offset_ms=1000)
+    audio(timing, clock, 1.95)
+    clock.at(2.0)
+    timing.handed_over("one", early=True)
+    audio(timing, clock, 2.05)
+    clock.at(2.1)
+    timing.written("one")
+    answer(timing, clock, 2.1)
+    audio(timing, clock, 2.15)  # The first sentence goes on.
+    assert not logged
+    audio(timing, clock, 2.65)
+    ((_, reason, values),) = logged
+    assert reason == "completed" and values["estimated"] is True
+    assert values["turn_seconds"] == 1.05 and values["pause_seconds"] == 0.5

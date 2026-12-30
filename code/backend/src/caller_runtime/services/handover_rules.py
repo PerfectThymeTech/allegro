@@ -2,13 +2,14 @@
 
 `destinations` lists, for one agent, exactly the handovers its role and the published graph allow,
 sorted by destination name and named `handover_<n>`: Routing reaches the entry agent of every
-enabled, routable community and Goodbye; an ordinary agent reaches its colleagues along
+enabled, routable community and Goodbye, and then, as optional ones, the other enabled agents of
+these communities, also without a link (feature 587); an ordinary agent reaches its colleagues along
 relationships, the entry agents of connected communities, Routing for a routable community that is
 neither its own nor connected, and Goodbye; Welcome and Goodbye reach no one. The list grants
 nothing on its own: `ConversationPolicy.handover` rechecks every choice against the same rules.
 """
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any, Literal
 
 from caller_runtime.domain.configuration import RevisionSnapshot
@@ -16,6 +17,8 @@ from caller_runtime.domain.configuration import RevisionSnapshot
 HandoverPath = Literal["peer", "direct", "routing", "lifecycle"]
 DESCRIPTION_CHARS = 1000
 GOODBYE_DESCRIPTION = "Published-policy goodbye"
+# Added to an entry agent's description when Routing is offered other agents of its community.
+FALLBACK = " Choose this agent when no other agent of this community fits better."
 
 
 @dataclass(frozen=True, slots=True)
@@ -30,6 +33,10 @@ class Destination:
     community_id: str | None
     description: str
     community_choices: tuple[str, ...] = ()
+    # Left out when the model request has no room for it (feature 587).
+    optional: bool = False
+    # Set for the agents that Routing chooses from.
+    community_name: str = ""
 
 
 def _key(name: str, identifier: str) -> tuple[str, str]:
@@ -113,6 +120,20 @@ def destinations(snapshot: RevisionSnapshot, agent_id: str) -> list[Destination]
             found.append(("routing", by_role["routing"], None, reach, choices))
         found.append(("lifecycle", goodbye, None, GOODBYE_DESCRIPTION, ()))
     found.sort(key=lambda row: _key(row[1]["name"], row[1]["agentId"]))
+    first = len(found)
+    if source["role"] == "routing":
+        further = [
+            agent
+            for agent in graph["agents"]
+            if agent["role"] == "ordinary"
+            and agent["enabled"] is True
+            and agent["communityId"] in routable
+            and agent["agentId"] != routable[agent["communityId"]][1]["agentId"]
+        ]
+        further.sort(key=lambda agent: _key(agent["name"], agent["agentId"]))
+        for agent in further:
+            description = agent.get("description") or agent["name"]
+            found.append(("routing", agent, agent["communityId"], description, ()))
     return [
         Destination(
             name=f"handover_{index}",
@@ -123,13 +144,35 @@ def destinations(snapshot: RevisionSnapshot, agent_id: str) -> list[Destination]
             community_id=community_id,
             description=description[:DESCRIPTION_CHARS],
             community_choices=choices,
+            optional=index >= first,
+            community_name=(
+                communities[community_id]["name"]
+                if source["role"] == "routing" and community_id is not None
+                else ""
+            ),
         )
         for index, (path, agent, community_id, description, choices) in enumerate(found)
     ]
 
 
+def with_fallback(offered: list[Destination]) -> list[Destination]:
+    """Next to further agents, name the community of each agent, and say which entry agents are the
+    choice when no other offered agent of theirs fits better."""
+    shared = {destination.community_id for destination in offered if destination.optional}
+
+    def described(destination: Destination) -> Destination:
+        if not shared or not destination.community_name:
+            return destination
+        last = destination.community_id in shared and not destination.optional
+        end = FALLBACK if last else ""
+        text = f"{destination.community_name}: {destination.description}"
+        return replace(destination, description=text[: DESCRIPTION_CHARS - len(end)] + end)
+
+    return [described(destination) for destination in offered]
+
+
 def enabled(destination: Destination, pending: str | None) -> bool:
-    """Routing during a transfer may only hand over to the pending destination's entry agent."""
+    """Routing during a transfer may only hand over to an agent of the pending destination."""
     return pending is None or (
         destination.path == "routing" and destination.community_id == pending
     )

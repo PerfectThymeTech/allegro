@@ -345,6 +345,7 @@ class ProtectedReflexBoundary:
         if not additional_paths <= {
             "/v1/runtime/capabilities/execute",
             "/v1/security/revocations",
+            "/v1/security/revocations/lift",
             "/v1/console/tickets",
             "/v1/recordings",
             "/v1/evaluation/clips",

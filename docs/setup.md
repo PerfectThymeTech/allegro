@@ -36,8 +36,6 @@ reference: open a section when a step or a notification sends you there.
    tooling/repo/enable-agentic-workflows.sh owner/new-repo
    ```
 
-   Add `--skip-automations` if the script can't list Copilot Automations, for
-   example in a public repository.
 5. **Clean up what belongs to the template**, in your first pull request
    (label `sdd:exempt`):
    - Remove its feature history. Your issue numbers start again at 1, so
@@ -91,7 +89,8 @@ every project; the others depend on your needs.
    Actions secret `SPECKIT_SYNC_TOKEN` (a GitHub App token, or a fine-grained
    token with *Contents* and *Pull requests* write access) to run them.
 6. **Optional: daily dashboard.** `gh variable set SDD_DASHBOARD --body on`.
-   Check the [cost](#models-per-agent) first.
+   It also lists scheduled workflows whose last run failed or was
+   cancelled. Check the [cost](#models-per-agent) first.
 7. **On your phone.** In GitHub Mobile, turn on notifications for Copilot
    sessions, and save the issue filter `is:open label:sdd:needs-input`.
 8. **Optional: code review limits.** Settings → Moderation options → *Code
@@ -166,9 +165,7 @@ tooling/repo/enable-agentic-workflows.sh owner/repo
 tooling/repo/enable-agentic-workflows.sh --off owner/repo
 ```
 
-Turning them on also disables the older Copilot Automations with the same
-jobs, so that the two never run side by side. The script checks that the
-secrets exist, not that they work.
+The script checks that the secrets exist, not that they work.
 
 ## Read-only setup and upgrade preflight
 
@@ -416,21 +413,22 @@ line to add. Add it only if it's really one of your checks.
 
 ### Skip your expensive jobs when only specs changed
 
-In a pull request, `Project checks` is skipped if only files under `specs/`
-differ from the base, or from the newest commit with a green CI run that
-included it, among the pull request's last 100 commits. A skipped job counts as
-passed. In every other case it runs. Manually started runs always run it.
+In a pull request, `Harness checks` and `Project checks` are skipped if only
+files under `specs/` differ from the base, or from the newest commit with a green
+CI run that included `Project checks`, among the pull request's last 100 commits.
+A skipped job counts as passed. In every other case they run. Manually started
+runs always run them.
 
-The merge queue skips it if a green CI run of the same pull request has tested
+The merge queue skips both if a green CI run of the same pull request has tested
 exactly the same files (without `specs/`). That is the case if `main` hasn't moved
 since that run and nothing is ahead in the queue. The log of *Changed files* links
 that run. As its last step, `Project checks` stores the proof for three days: a small
 artifact, `tested-<hash of the files>`. Pull requests from forks, and anything that
 can't be checked, run everything.
 
-A push to `main` skips it, too, if the merge queue has just tested exactly this
+A push to `main` skips them, too, if the merge queue has just tested exactly this
 commit: its CI run there passed, with `Project checks` green or skipped as above. After a direct
-push, without a queue, or if that can't be checked, it runs.
+push, without a queue, or if that can't be checked, they run.
 
 To skip your own expensive jobs too, make each one in `.github/workflows/ci.yml`
 depend on `changes` and add the skip condition. For a job with no dependencies:
@@ -507,10 +505,11 @@ success for prerequisites that must pass. For example:
 > **Allegro:** *Foundation CI* keeps the `changes` job although some checks
 > read `specs/` (secret scan, tooling and contract tests, documentation).
 > These all run in the native checks, which are never skipped, and so is the
-> candidate history. Only the browser tests, runtime tests, images, Terraform
-> and the end-to-end journey are skipped: in such a pull request, in the merge
-> queue if the pull request's CI has tested the same code, and on `main` after
-> the queue. `Project checks` accepts a skipped job for no other reason
+> candidate history. Only `Harness checks`, the browser tests, runtime tests,
+> images, Terraform and the end-to-end journey are skipped: in such a pull
+> request, in the merge queue if the pull request's CI has tested the same
+> code, and on `main` after the queue. `Project checks` accepts a skipped job
+> for no other reason
 > ([Windows validation](testing.md#windows-validation)).
 
 ### Cloud agent model and effort
@@ -548,8 +547,8 @@ The checks come with the files:
 - **`SDD gates`** checks the feature's ledger and review threads.
 - **`Harness checks`** tests and lints the harness, and checks action pins and
   lock files.
-- **`Project checks`** runs your build and tests, unless
-  [only specs changed](#skip-your-expensive-jobs-when-only-specs-changed).
+- **`Project checks`** runs your build and tests. Both are skipped if
+  [only specs changed or the same files were already tested](#skip-your-expensive-jobs-when-only-specs-changed).
 - **`Dependency review`** fails when a pull request adds or updates a
   dependency with a known high or critical vulnerability. Update or replace
   the dependency. If the advisory doesn't apply, add its ID to `allow-ghsas`
@@ -771,11 +770,10 @@ Settings → Moderation options → *Interaction limits*.
    Keep `COPILOT_GITHUB_TOKEN`, which belongs to your account.
 5. Run `gh aw compile` in a checkout whose `origin` is the new address, and
    commit the lock files.
-6. Delete the old Copilot Automations, if you have any, while the repository
-   is private: `enable-agentic-workflows.sh --delete-automations owner/repo`
-   does that and turns the workflows on.
-7. Change the visibility, run `setup-repo.sh owner/repo` again, and check the
+6. Change the visibility, run `setup-repo.sh owner/repo` again, and check the
    [manual steps](#manual-steps).
+7. Turn the automation on again:
+   `tooling/repo/enable-agentic-workflows.sh owner/repo`.
 
 ## Upgrade Spec Kit
 

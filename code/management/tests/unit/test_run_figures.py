@@ -7,6 +7,8 @@ import pytest
 from management_app.models.evaluation_runs import Message
 from management_app.services.run_figures import figures
 from management_app.services.turn_waits import turn_waits
+from tests.unit.test_turn_taking import ASKS, EXPLAINS, GREETING
+from tests.unit.test_turn_taking import call as heard
 
 NOW = datetime(2026, 1, 1, tzinfo=UTC)
 
@@ -56,6 +58,51 @@ def call(*said):
 )
 def test_a_turn_counts_if_the_agent_is_heard_after_the_caller_has_stopped(said, waits):
     assert turn_waits(call(*said)) == waits
+
+
+# The caller says a listening sound over the answer.
+OVER_ANSWER = (
+    ASKS,
+    (1, "agent", "Your order will arrive on Friday.", (4.5, 12)),
+    (2, "caller", "Mm-hmm.", (7, 7.4)),
+    (2, "agent", "Anything else?", (14.8, 16)),
+)
+
+
+@pytest.mark.parametrize(
+    ("said", "waits"),
+    [
+        (OVER_ANSWER, [500]),
+        # The agent only listens while the caller speaks,
+        ((EXPLAINS, (1, "agent", "Mm-hmm.", (3, 3.4)), (1, "agent", "I see.", (7, 8))), [1000]),
+        # also across the end of the turn,
+        ((ASKS, (1, "agent", "Mm-hmm.", (3.8, 4.2)), (1, "agent", "Friday.", (9, 10))), [5000]),
+        # or in the same part as the answer.
+        ((ASKS, (1, "agent", "Mm-hmm. Friday.", (3.3, 3.7), (4.5, 6, 1))), [500]),
+        # After the end of an answer, the same sound is a turn,
+        (
+            (
+                ASKS,
+                (1, "agent", "On Friday.", (4.5, 6)),
+                (2, "caller", "Okay.", (7, 7.4)),
+                (2, "agent", "Anything else?", (8.4, 9)),
+            ),
+            [500, 1000],
+        ),
+        # and after the end of the caller it is an answer.
+        ((ASKS, (1, "agent", "Mm-hmm.", (4.5, 4.9)), (1, "agent", "Friday.", (9, 10))), [500]),
+        # Without another word, the turn has no answer and no wait.
+        ((ASKS, (1, "agent", "Okay.", (3.8, 4.2)), (2, "caller", "Hello?", (9, 10))), []),
+    ],
+)
+def test_listening_sounds_are_neither_answers_nor_turns(said, waits):
+    assert turn_waits(heard(GREETING, *said)) == waits
+
+
+def test_a_call_without_stretches_counts_every_part():
+    said = heard(GREETING, *OVER_ANSWER)
+    old = [message.model_copy(update={"stretches": None}) for message in said]
+    assert turn_waits(old) == [500, 7400]
 
 
 @pytest.mark.parametrize(

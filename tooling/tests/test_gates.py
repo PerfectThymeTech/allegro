@@ -8,6 +8,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import textwrap
 import time
 import unittest
 from contextlib import chdir, redirect_stderr, redirect_stdout
@@ -2295,6 +2296,46 @@ class ModelDocsTest(unittest.TestCase):
                                      job)
 
 
+class DashboardScheduleTest(unittest.TestCase):
+    def test_lists_only_current_schedules_whose_last_run_failed(self):
+        """#499: allegro's nightly check failed for 12 nights, and nobody heard of it."""
+        for tool in ("bash", "jq"):
+            if not shutil.which(tool):
+                self.assertNotEqual(os.environ.get("GITHUB_ACTIONS"), "true", f"{tool} is required in CI")
+                self.skipTest(f"{tool} is not installed")
+        source = (ROOT / ".github/workflows/sdd-dashboard.md").read_text(encoding="utf-8")
+        step = source.split("  - name: Find scheduled workflows whose last run failed\n", 1)[1].split("\nsafe-outputs:", 1)[0]
+        script = textwrap.dedent(step.split("    run: |\n", 1)[1])
+        good, failed, cancelled = "success", "failure", "cancelled"
+        cases = {"red.yml": [failed, cancelled, failed, good, failed], "cut.yaml": [cancelled], "green.yml": [good, failed],
+                 "full.yml": [failed] * 100, "new.yml": [], "off.yml": [failed], "removed.yml": [failed], "unreadable.yml": None}
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+            root = Path(tmp)
+            (root / ".github/workflows").mkdir(parents=True)
+            for name, runs in cases.items():
+                cron = "    # - cron: '0 3 * * *'\n" if name == "removed.yml" else "    - cron: '0 3 * * *'\n"
+                (root / ".github/workflows" / name).write_text("on:\n  schedule:\n" + cron, encoding="utf-8")
+                if runs is None:
+                    continue
+                (root / name).write_text(json.dumps({"state": "disabled_manually" if name == "off.yml" else "active"}))
+                (root / f"{name}-runs").write_text(json.dumps({"workflow_runs": [
+                    {"name": name.split(".")[0], "html_url": f"https://run/{day}", "conclusion": conclusion,
+                     "created_at": f"2026-12-{max(29 - day, 1):02}T03:00:00Z"} for day, conclusion in enumerate(runs)]}))
+            (root / "gh").write_text('#!/bin/bash\npath="${2%%\\?*}"\npath="${path#repos/octo/repo/actions/workflows/}"\n'
+                                     f'cat "{root.as_posix()}/${{path//\\//-}}"\n', encoding="utf-8", newline="\n")
+            (root / "gh").chmod(0o755)
+            script = script.replace("/tmp/gh-aw", f"{root.as_posix()}/out")
+            result = subprocess.run(["bash", "-c", script], cwd=root, capture_output=True, text=True, timeout=60, env={
+                **os.environ, "PATH": f"{root}{os.pathsep}{os.environ['PATH']}", "GITHUB_REPOSITORY": "octo/repo",
+                "DEFAULT_BRANCH": "main"})
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(sorted((root / "out/scheduled.txt").read_text(encoding="utf-8").splitlines()), [
+                "- [cut](https://run/0): cancelled, no good run since 2026-12-29",
+                "- [full](https://run/0): failed, no good run since at least 2026-12-01",
+                "- [red](https://run/0): failed, no good run since 2026-12-27",
+                "- `unreadable.yml`: its runs couldn't be read"])
+
+
 class SpecReviewThreadTest(unittest.TestCase):
     """A spec review that requests changes always leaves a review thread for SDD gates and triage (#175)."""
 
@@ -2574,13 +2615,13 @@ class TriageWorkflowTest(unittest.TestCase):
             {"name": "Project checks", "result": "success", "url": f"{url}/71/job/11", "attempt": 2},
             {"name": "SDD gates", "result": "failure", "url": f"{url}/72/job/12", "attempt": 2}]})
         self.assertEqual(self.snapshot([self.escalated("A")], evidence=evidence)["evidence"], evidence)
-        # CI skips the project checks when only specs/ changed since the last green commit; a cancelled run skips them too.
-        jobs["71/attempts/2"][1]["conclusion"] = "skipped"
+        # CI skips both checks when only specs/ changed since the last green commit; a cancelled run skips them too.
+        for job in (harness, jobs["71/attempts/2"][1], jobs["72/attempts/2"][0]):
+            job["conclusion"] = "skipped"
         for conclusion, result in (("success", "skipped"), ("cancelled", "unavailable")):
-            runs["ci.yml"][1]["conclusion"] = conclusion
-            self.assertEqual(self.evidence(runs, jobs)["checks"][1]["result"], result)
-        harness["conclusion"] = "skipped"
-        self.assertEqual(self.evidence({"ci.yml": [run]}, jobs)["checks"][0]["result"], "unavailable")
+            for listing in runs.values():
+                listing[-1]["conclusion"] = conclusion
+            self.assertEqual([c["result"] for c in self.evidence(runs, jobs)["checks"]], [result, result, "unavailable"])
         jobs["71/attempts/2"].append(dict(harness, id=13))
         self.assertEqual(self.evidence(runs, jobs)["checks"][0]["result"], "unavailable")
 

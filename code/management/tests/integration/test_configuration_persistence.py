@@ -439,13 +439,14 @@ def test_invalid_graph_never_partially_publishes(repository, configuration_graph
     asyncio.run(scenario())
 
 
-def test_exact_pinned_revocation_and_disabled_tool_share_publication_batch(
+def test_a_publication_replaces_the_permission_record_in_its_batch_without_blocks(
     repository, capability_graph
 ) -> None:
     store, container = repository
 
     async def scenario():
         before = await store.initialize(capability_graph, actor_id="bootstrap")
+        unchanged = await store.read_authority()
         capability_graph["agents"][3]["capabilityAssignments"] = []
         capability_graph["tools"][0]["enabled"] = False
         published = await store.publish(
@@ -453,18 +454,16 @@ def test_exact_pinned_revocation_and_disabled_tool_share_publication_batch(
         )
         assert published is not None
         authority = await store.read_authority()
-        assert "tool-public" in authority["disabledToolIds"]
-        assert {
-            "agentId": "agent-alpha",
-            "toolId": "tool-public",
-            "actionName": "lookup",
-        } in authority["revokedAssignments"]
-        assert authority["policyVersion"] == 2
+        assert authority["_etag"] != unchanged["_etag"]
+        for blocks in ("disabledToolIds", "disabledConnectionIds", "revokedAssignments"):
+            assert authority[blocks] == []
+        assert authority["policyVersion"] == 1 and authority["updatedBy"] == "manager-one"
         if container is not None:
             operations = container.batches[-1]
             assert [operation[0] for operation in operations] == ["create", "replace", "replace"]
             assert operations[1][1][0] == "active" and operations[2][1][0] == "security-authority"
-            assert "if_match_etag" in operations[1][2] and "if_match_etag" in operations[2][2]
+            assert "if_match_etag" in operations[1][2]
+            assert operations[2][2] == {"if_match_etag": unchanged["_etag"]}
 
     asyncio.run(scenario())
 
