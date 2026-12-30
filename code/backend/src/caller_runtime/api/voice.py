@@ -1108,7 +1108,7 @@ def create_router(
 
             async def greet_once(loop: asyncio.AbstractEventLoop, deadline: float) -> None:
                 try:
-                    async with asyncio.timeout_at(deadline):
+                    async with asyncio.timeout_at(deadline) as limit:
                         now = utc_now()
                         budget = WorkBudget(
                             now,
@@ -1119,7 +1119,7 @@ def create_router(
                                 slot.idle_expires_at,
                             ),
                         )
-                        text = await session.greeting_text("speech", budget)
+                        text = await session.greeting_text("speech", budget, limit=limit)
                         segments = session.speech_segments
                         if segments is None or not greeting.pending:
                             return

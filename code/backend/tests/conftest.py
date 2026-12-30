@@ -227,7 +227,7 @@ def runtime_revision_v2(request, revision_document_v2):
         for connection in policy["mcpConnections"]:
             connection.pop("credentialRef")
         if settings is not None:
-            policy |= {"schemaVersion": "2.5.0", "conversationSettings": dict(settings)}
+            policy |= {"schemaVersion": "2.6.0", "conversationSettings": dict(settings)}
         body = json.dumps(
             policy, sort_keys=True, separators=(",", ":"), ensure_ascii=False, allow_nan=False
         ).encode("utf-8")

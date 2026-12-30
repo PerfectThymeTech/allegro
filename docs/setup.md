@@ -567,7 +567,7 @@ it, only through a pull request. To change the policy, edit the file and run
 
 - A workflow that produces a required check needs a `merge_group` trigger, or
   the queue waits for it until it times out.
-- The queue waits up to 60 minutes for the required checks
+- The queue waits up to 180 minutes for the required checks
   (`check_response_timeout_minutes`). A check without a result by then counts as
   failed. The time limits of the jobs in `ci.yml` usually end a check that hangs
   much earlier.
@@ -576,8 +576,10 @@ it, only through a pull request. To change the policy, edit the file and run
   and prints the rest. Without a ruleset, the checks still show red or green,
   but nothing blocks the merge.
 
-> **Allegro:** keep these 60 minutes, because Allegro's application jobs take
-> up to 45 minutes.
+> **Allegro:** keep these 180 minutes when you update the harness, whose own value
+> is 60. Waiting for a runner counts too, and on a busy day the queue removed pull
+> requests although no test had failed
+> ([#632](https://github.com/PerfectThymeTech/allegro/issues/632)).
 
 #### Copilot review only at checkpoints
 

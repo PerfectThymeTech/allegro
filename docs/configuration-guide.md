@@ -410,6 +410,16 @@ neither; without them the runtime uses `gpt-live-1`:
 Only one of them, an empty one, an unknown model or an invalid name stops the start with
 `settings_invalid`. The runtime never guesses the model from the name.
 
+One optional setting adds a second, faster text model. It uses the endpoint, the sign-in and the reasoning effort of
+the present text model:
+
+| Setting | Value |
+|---------|-------|
+| `CALLER_TEXT_FAST_DEPLOYMENT` | Name of the fast text deployment, different from the text, voice and speech model's deployment |
+
+Without it there is no second model and every request uses the present one. An empty or invalid name, one of another
+deployment, or `gpt-live-1` stops the start with `settings_invalid`.
+
 The existing runtime authority must already be initialized explicitly and independently
 reviewed. Missing/corrupt authority fails before acquiring credentials. New admission reads
 the latest authenticated management publication; old sessions keep their exact pin and both
@@ -480,7 +490,7 @@ nonempty and at most 128 characters; agent-name uniqueness is case-sensitive.
 | Complete graph | `schemaVersion=2.0.0`, `agents`, `communities`, `relationships`, `communityConnections`, `layout`, `tools`, `mcpConnections`; all references resolve within this graph |
 | Published revision | Graph plus server-owned `id`, `organizationId=default`, increasing `revisionNumber`, UTC `createdAt`, verified opaque `createdBy`, canonical SHA-256 `graphHash`; immutable after publication |
 | Active pointer | `id=active`, `organizationId`, `revisionId`, `revisionNumber`, UTC `publishedAt`, server `_etag`; conditional publication base, not an editable graph field |
-| Agent | `agentId`, unique `name`, `prompt`, `enabled`, `role`, nullable `communityId`, `capabilityAssignments`, optional `description` (schema 2.3.0, at most 1 KiB of UTF-8); nonempty prompt when enabled |
+| Agent | `agentId`, unique `name`, `prompt`, `enabled`, `role`, nullable `communityId`, `capabilityAssignments`, optional `description` (schema 2.3.0, at most 1 KiB of UTF-8), optional `model` (schema 2.5.0, only `fast`); nonempty prompt when enabled |
 | Community | `communityId`, `name`, `routingDescription` (not blank when saved or published, feature 008), `enabled`, `entryAgentId`; entry is an ordinary member, and an enabled community requires an enabled entry |
 | Relationship | `relationshipId`, `sourceAgentId`, `targetAgentId`, `allowedContextFields`; distinct ordinary endpoints in one community, unique ordered pair, only `request_summary` and `transfer_reason` context names. Since feature 007 the context names are kept as stored but filter nothing: every agent sees the whole conversation |
 | Community connection | `connectionId`, `sourceCommunityId`, `targetCommunityId`, `allowedContextFields`; distinct existing communities and a unique ordered pair, never an implied reverse path. A connection is a direct handover to the target's entry agent; its context names are kept but ignored |
@@ -878,7 +888,7 @@ line per community it may delegate for, taken from the routing descriptions (see
   only a text that a release shipped changes, and only while it is unchanged. In an own voice
   text, write the start language yourself: if it still says "Start in English.", the speaking
   model gets two different instructions.
-- **Expected language and voices for single languages (schema 2.5.0, feature 606).** Choose both
+- **Expected language and voices for single languages (schema 2.6.0, feature 606).** Choose both
   on Channels, Voice, in the card "Languages".
   `conversationSettings.expectedLanguage` is the English name of the language that calls start in;
   without it, that is English. `conversationSettings.languageVoices` has one voice for each language
@@ -888,7 +898,7 @@ line per community it may delegate for, taken from the routing descriptions (see
   the voice, calls use the one that is used otherwise. Channels then names the missing voice, its
   language and the voice used instead, until you choose another one. If the catalog no longer has the
   expected language, Channels says that too, and calls still greet in it. A revision is written as
-  `2.5.0` only with one of the two fields, and users with only the tester role receive neither.
+  `2.6.0` only with one of the two fields, and users with only the tester role receive neither.
 - **Numbers.** The shipped voice texts ask for order, invoice and phone numbers digit by digit in
   small groups ("eight, one, five" for 815), and for amounts and dates as people say them. The
   agents write these numbers in digits, exactly as given.
@@ -1010,6 +1020,35 @@ speaks to the user only to resolve something unclear.
 - **Version.** A revision is written as `2.3.0` only when it carries a description or
   `announceAgentChanges`; otherwise it keeps the version it would have had. Users with only the
   tester role receive neither field.
+
+### Text model of an agent (schema 2.5.0)
+
+An environment can have a second, faster text model beside the strong one (feature 605). Each agent
+then uses one of the two:
+
+| In Agent Studio | Stored | The agent answers with |
+|---|---|---|
+| "Thorough" | no field | the strong model |
+| "Fast" | `"model": "fast"` | the fast model; the strong one if the environment has no second |
+
+- **Model** is below the name and community of an agent. The sentence below it suggests "Fast" for
+  Welcome and Routing, and "Thorough" for every other agent. The suggestion changes nothing until an
+  editor chooses it and publishes.
+- The choice is hidden without a second model, and also while the runtime can't be reached. A stored
+  choice stays as it is.
+- The comparison of two versions shows "Model" with "Thorough" and "Fast".
+- The choice counts for every step for which the agent is responsible, in voice and in text. The
+  greeting follows the choice of Welcome, the goodbye that of Goodbye.
+- The check before a voice call, shortening a long conversation, the judges and the words of
+  simulated callers always use the strong model.
+- If a request to the fast model fails, it ends as with the strong one. The strong one doesn't step
+  in.
+- Every other value is refused, also `null`.
+- A revision is written as `2.5.0` only when an agent has the field, or as `2.6.0` if it also has a
+  language or voice for calls. Users with only the tester role don't receive it. A changed choice
+  applies to conversations started after publication.
+- Before you go back to an earlier release, follow the
+  [rollback order](runbooks/configuration.md#schema-250-rollback-order).
 
 **Pre-defined agents.** Their settings panel offers **Restore default**, which sets the draft
 prompt to the current shipped Welcome, Routing or Goodbye default; the prompt stays editable.

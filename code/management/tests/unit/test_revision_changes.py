@@ -152,6 +152,17 @@ def test_every_kind_of_edit_is_one_change(capability_graph, path, value, expecte
     assert compare(after, copy.deepcopy(after)) == []
 
 
+def test_the_text_model_reads_as_in_agent_studio_in_both_directions(capability_graph):
+    fast = edited(capability_graph, ("agents", 3, "model"), "fast")
+    for before, after, words in (
+        (capability_graph, fast, ["Thorough", "Fast"]),
+        (fast, capability_graph, ["Fast", "Thorough"]),
+    ):
+        [item] = compare(before, after)
+        assert (item["kind"], item["title"]) == ("Agent", "agent-alpha · Model")
+        assert [line["text"] for line in item["lines"]] == words
+
+
 def test_every_configurable_section_is_compared(capability_graph):
     """A new section of the graph must be added to the comparison or excluded here on purpose."""
     from management_app.services.revision_changes import SECTIONS

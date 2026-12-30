@@ -1729,7 +1729,8 @@ api.include_router(
         else None,
     )
 )
-# The runtime status double: "up", "voice-down" or "down"; a switch expires the cache by default.
+# The runtime status double: "up", "fast" (with a fast text model), "voice-down" or "down"; a switch
+# expires the cache by default.
 status_double = {"mode": "up", "offset": 0.0}
 STATUS_VOICES = [
     {"id": "marin", "name": "Marin", "language": "English", "accent": None, "presentation": None},
@@ -1768,8 +1769,10 @@ async def fixture_status():
     if status_double["mode"] == "down":
         raise PermissionError("runtime_status_unavailable")
     voice_down = status_double["mode"] == "voice-down"
-    checked = f"2026-11-11T10:0{0 if status_double['mode'] == 'up' else 2}:00Z"
+    checked = f"2026-11-11T10:0{0 if status_double['mode'] in {'up', 'fast'} else 2}:00Z"
+    fast = {"fastText": {"deployment": "gpt-fixture-fast"}}
     return {
+        **(fast if status_double["mode"] == "fast" else {}),
         "text": {
             "endpointHost": "caller-fixture-foundry.openai.azure.com",
             "deployment": "gpt-fixture-text",
@@ -1814,7 +1817,7 @@ api.include_router(
 
 @api.get("/_test/status/{mode}")
 async def fixture_status_mode(mode: str, expire: bool = True):
-    if mode not in {"up", "voice-down", "voices-gone", "down"}:
+    if mode not in {"up", "fast", "voice-down", "voices-gone", "down"}:
         raise HTTPException(400, "unknown_fixture_status")
     status_double["mode"] = mode
     if expire:

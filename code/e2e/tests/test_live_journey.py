@@ -340,6 +340,7 @@ class Journey:
         evaluation: dict[str, Any] | None = None,
         evaluation_storage: str = "enabled",
         v2: bool = False,
+        fast: bool = False,
     ) -> None:
         self.model_requests: list[dict[str, Any]] = []
         self.choices: list[dict[str, Any]] = []
@@ -361,6 +362,8 @@ class Journey:
             management["CALLER_EVALUATION_STORAGE"] = evaluation_storage
         if v2:
             management.update(V2_SHELL)
+        if fast:
+            runtime["CALLER_TEXT_FAST_DEPLOYMENT"] = "text-fast-e2e"
         management_settings = load(monkeypatch, management, ManagementSettings)
         monkeypatch.setenv(
             "CALLER_REVIEWED_FINGERPRINT",
@@ -417,7 +420,7 @@ class Journey:
         )
         self.transport.target = httpx.ASGITransport(app=self.runtime)
 
-    def publish(self, prompt: str) -> None:
+    def publish(self, prompt: str, *, fast_routing: bool = False) -> None:
         """An editor publishes: the welcome agent gets a new prompt (through the repository)."""
 
         async def publish() -> None:
@@ -427,6 +430,8 @@ class Journey:
             graph = graph_document(document)
             welcome = next(agent for agent in graph["agents"] if agent["role"] == "welcome")
             welcome["prompt"] = prompt
+            if fast_routing:
+                next(a for a in graph["agents"] if a["role"] == "routing")["model"] = "fast"
             graph["agents"].append(
                 {
                     "agentId": "agent-alpha",
@@ -480,11 +485,14 @@ def connected(client: TestClient, url: str, **options: Any) -> Iterator[Any]:
         raise AssertionError(f"connection closed with {closed.code} {closed.reason}") from closed
 
 
+@pytest.mark.parametrize("fast", [False, True])
 def test_a_tester_gets_a_model_reply_through_both_apps_and_one_correlation_id(
-    monkeypatch: pytest.MonkeyPatch,
+    monkeypatch: pytest.MonkeyPatch, fast: bool
 ) -> None:
-    world = Journey(monkeypatch)
-    world.publish(PUBLISHED_PROMPT)
+    from management_app.adapters.runtime_status_client import checked
+
+    world = Journey(monkeypatch, fast=fast)
+    world.publish(PUBLISHED_PROMPT, fast_routing=fast)
     # The management lifespan is not started: the runtime's pull below proves it serves.
     world.management.api.state.ready = True
     hosts = Hosts(world.runtime, world.management.api)
@@ -498,6 +506,16 @@ def test_a_tester_gets_a_model_reply_through_both_apps_and_one_correlation_id(
         configuration = client.get("/v2/configuration", headers=headers)
         assert configuration.status_code == 200
         assert any(agent["role"] == "welcome" for agent in configuration.json()["agents"])
+
+        # The console learns from the runtime whether there is a fast text model (feature 605).
+        token = workload_token(RUNTIME_REGISTRATION, "Caller.Management", oid=MANAGEMENT_PRINCIPAL)
+        status = client.get(
+            "/v1/status",
+            headers={"Host": RUNTIME_HOST, "Authorization": "Bearer " + token},
+        )
+        assert checked(status.json()).get("fastText") == (
+            {"deployment": "text-fast-e2e"} if fast else None
+        )
 
         ticket = client.post(
             "/v1/console/tickets",
@@ -558,6 +576,9 @@ def test_a_tester_gets_a_model_reply_through_both_apps_and_one_correlation_id(
     # which answers the request (feature 007, FR-030).
     assert PUBLISHED_PROMPT in json.dumps(greeting_requests[0]["instructions"])
     assert PUBLISHED_PROMPT not in json.dumps(work_requests[0]["instructions"])
+    # Only Routing was published with the fast model.
+    assert greeting_requests[0]["model"] == "text-e2e"
+    assert work_requests[0]["model"] == ("text-fast-e2e" if fast else "text-e2e")
     stored = world.runtime_stores["text-conversations"].records
     assert len(stored) == 1
     conversation = next(iter(stored.values()))

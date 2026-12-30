@@ -1,0 +1,65 @@
+# Stops old test runs of the merge queue. When the queue is rebuilt, GitHub
+# starts new runs but lets the runs of the old groups go on, and they hold the
+# shared runners (docs/process.md, stage 9).
+# GitHub always takes a `workflow_run` workflow from the default branch, so a
+# pull request can't change what is stopped. Keep it that way: no checkout and
+# no code of the pull request.
+name: Queue cleanup
+
+on:
+  workflow_run:
+    workflows: [Foundation CI]
+    types: [requested]
+    branches: ["gh-readonly-queue/main/**"]
+
+permissions: {}
+
+jobs:
+  cleanup:
+    name: Stop old queue runs
+    if: github.event.workflow_run.event == 'merge_group'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: write # cancel runs
+    steps:
+      # A run is old only if it is a waiting or running queue run of the same
+      # workflow and pull request, with another commit and a lower number. A
+      # missing or unknown value means that it goes on.
+      - name: Stop older runs of the same pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BRANCH: ${{ github.event.workflow_run.head_branch }}
+          SHA: ${{ github.event.workflow_run.head_sha }}
+          NUMBER: ${{ github.event.workflow_run.run_number }}
+          WORKFLOW: ${{ github.event.workflow_run.workflow_id }}
+        run: |
+          if [[ ! "${BRANCH}" =~ ^gh-readonly-queue/main/pr-([0-9]+)-[0-9a-f]{40}$ ]]; then
+            echo "::error::The new run has an unexpected branch, so nothing is stopped."
+            exit 1
+          fi
+          pr="${BASH_REMATCH[1]}"
+          if ! runs="$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/ci.yml/runs?event=merge_group&per_page=100")"; then
+            echo "::error::The runs of the queue can't be read, so nothing is stopped."
+            exit 1
+          fi
+          old="$(jq -r --arg pr "${pr}" --arg sha "${SHA}" \
+            --argjson number "${NUMBER}" --argjson workflow "${WORKFLOW}" '
+            .workflow_runs[]
+            | select(.workflow_id == $workflow and .event == "merge_group")
+            | select(.status | IN("queued", "in_progress", "waiting", "pending", "requested"))
+            | select(.head_branch // "" | test("^gh-readonly-queue/main/pr-\($pr)-[0-9a-f]{40}$"))
+            | select((.head_sha // $sha) != $sha and (.run_number // $number) < $number)
+            | .id' <<<"${runs}")"
+          failed=0
+          for run in ${old}; do
+            if gh api --method POST "repos/${GITHUB_REPOSITORY}/actions/runs/${run}/cancel" >/dev/null; then
+              echo "Asked the old run ${run} of #${pr} to stop."
+            elif [[ "$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${run}" --jq .status)" == "completed" ]]; then
+              echo "The old run ${run} of #${pr} had already ended."
+            else
+              echo "::error::The old run ${run} of #${pr} can't be stopped."
+              failed=1
+            fi
+          done
+          exit "${failed}"

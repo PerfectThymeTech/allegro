@@ -796,13 +796,13 @@ stream reserves before the first byte and completes after delivery or disconnect
 
 A voice session has two kinds of model. The **speaking model** (GPT-Live) talks with the caller;
 the **working agents** (the configured Welcome, Routing, Goodbye and community agents, run by the
-backend on the text model) do the reasoning, tool calls and handovers. Text conversations use the
+backend on a text model) do the reasoning, tool calls and handovers. Text conversations use the
 working agents only. A call has one GPT-Live session from start to end: agents hand over to each
 other behind it, and the session, its generation and its audio path stay as they are.
 
 ```mermaid
 flowchart LR
-    subgraph Settings["Published configuration (schema 2.5.0)"]
+    subgraph Settings["Published configuration (schema 2.6.0)"]
         VI["Voice conversation instructions"]
         AI["Own words for the introduction as an AI"]
         VR["Voice platform rules"]
@@ -813,6 +813,7 @@ flowchart LR
         VA["Agent voice addition"]
         TA["Agent text addition"]
         RD["Routing descriptions"]
+        AM["Agent model: Thorough or Fast"]
     end
     VI --> Live["Speaking model (GPT-Live), one session per call"]
     AI --> Live
@@ -832,8 +833,25 @@ flowchart LR
     History[("Shared history: one per conversation")] <--> VoiceAgent
     History <--> TextAgent
     Live -. "transcripts" .-> History
+    AM --> VoiceAgent
+    AM --> TextAgent
+    VoiceAgent --> Strong["Strong text model"]
+    VoiceAgent --> Fast["Fast text model, optional"]
+    TextAgent --> Strong
+    TextAgent --> Fast
 ```
 
+- Each working agent answers with the text model that its editor chose: the strong one, or the fast
+  one of an environment that has a second (`CALLER_TEXT_FAST_DEPLOYMENT`). Without a second model,
+  every agent uses the strong one. What else uses the strong model is in the
+  [configuration guide](configuration-guide.md#text-model-of-an-agent-schema-250).
+- The requests to both text models share the open connections of their conversation
+  (`adapters/foundry_text.py`). No other conversation uses them, and each request still signs in for
+  itself. In a voice call, the check of the strong model before the call opens the first one, and in
+  text the greeting does. A free connection isn't used again after 45 seconds. After an answer, the runtime
+  reads its end in the background for at most one second, and the next request waits up to 50 ms
+  (`CONNECTION_WAIT_SECONDS`) for that end before it opens another connection. A request that is cut
+  closes its connection, nothing is sent twice, and the end of the conversation closes the rest.
 - The speaking model gets only the voice conversation instructions and the delegation scope: one
   line per community it may delegate for, either in its start instructions or as delegation
   updates. It never receives an agent's prompt, layers, additions or the shared history.

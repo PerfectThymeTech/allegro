@@ -275,7 +275,7 @@ def test_conversation_settings_out_of_bounds_are_refused(cache, runtime_revision
         cache.install(schema_two_one(runtime_revision_v2(), **settings), etag='"bounds"')
 
 
-@pytest.mark.parametrize("version", ["1.0.0", "2.6.0", "3.0.0"])
+@pytest.mark.parametrize("version", ["1.0.0", "2.7.0", "3.0.0"])
 def test_other_schema_versions_are_still_refused(cache, runtime_revision_v2, version):
     document = runtime_revision_v2()
     document["schemaVersion"] = version
@@ -287,9 +287,9 @@ def test_schema_2_5_0_carries_a_voice_for_each_language(cache, runtime_revision_
     # `gone` left the catalog after it was published: the version still loads (feature 606).
     chosen = {"expectedLanguage": "German", "languageVoices": {"German": "nuri", "French": "gone"}}
     document = schema_two_one(runtime_revision_v2(), **chosen)
-    document["schemaVersion"] = "2.5.0"
+    document["schemaVersion"] = "2.6.0"
     snapshot = cache.install(rehashed(document), etag='"languages"')
-    assert snapshot.schema_version == "2.5.0"
+    assert snapshot.schema_version == "2.6.0"
     assert snapshot.conversation_settings() == chosen
     entry = snapshot.for_runtime()["communities"][0]["entryAgentId"]
     assert snapshot.view_for(entry)
@@ -378,7 +378,7 @@ def test_a_full_voice_text_still_loads_with_the_line_about_reports(cache, runtim
         cache.install(rehashed(document), etag='"too-long"')
 
 
-@pytest.mark.parametrize("version", ["2.0.0", "2.1.0", "2.2.0", "2.3.0", "2.4.0", "2.5.0"])
+@pytest.mark.parametrize("version", ["2.0.0", "2.1.0", "2.2.0", "2.3.0", "2.4.0", "2.5.0", "2.6.0"])
 def test_the_current_schema_loads_and_older_revisions_still_load(
     cache, runtime_revision_v2, version
 ):

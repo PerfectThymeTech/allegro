@@ -289,6 +289,7 @@ def check_model(data: dict[str, Any], report: Report, file: str) -> None:
             "live_alternate",
             "live_in_use",
             "audio",
+            "text_fast",
         ):
             report.error(file, f"{prefix}.{key}", "unknown_key")
     name = get(data, f"{prefix}.account_name", report, file)
@@ -296,8 +297,7 @@ def check_model(data: dict[str, Any], report: Report, file: str) -> None:
         report.error(file, f"{prefix}.account_name", "invalid_format")
     voices = [name for name in ("live", "live_alternate") if model.get(name) is not None]
     purposes = ["text", *(voices or ["live"])]
-    if model.get("audio") is not None:
-        purposes.append("audio")
+    purposes += [name for name in ("audio", "text_fast") if model.get(name) is not None]
     deployments: dict[str, str] = {}
     for purpose in purposes:
         base = f"{prefix}.{purpose}"

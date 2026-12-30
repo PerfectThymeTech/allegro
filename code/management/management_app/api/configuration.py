@@ -25,6 +25,7 @@ from management_app.api.problems import problem_response, record_denial
 from management_app.models.configuration import (
     AGENT_ADDITIONS,
     AGENT_HANDOVER_FIELDS,
+    AGENT_MODEL_FIELDS,
     HANDOVER_SETTINGS,
     INTRODUCTION_SETTINGS,
     MODALITY_SETTINGS,
@@ -172,7 +173,7 @@ def revision_response(
             ):
                 settings.pop(key, None)
         for agent in revision.get("agents", []):
-            for key in AGENT_ADDITIONS + AGENT_HANDOVER_FIELDS:
+            for key in AGENT_ADDITIONS + AGENT_HANDOVER_FIELDS + AGENT_MODEL_FIELDS:
                 agent.pop(key, None)
     # Advisory only: an unreachable community never blocks publication.
     revision["warnings"] = [

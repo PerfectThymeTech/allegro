@@ -165,6 +165,61 @@ Without it there is no deployment and no setting. Only `int` has it, since 2026-
 and removes the setting. **Changing its deployment name** replaces it, and a replacement stays blocked: take it out,
 deploy, then add it with the new name and deploy again.
 
+## Fast text model
+
+`app_environment.model.text_fast` adds a second, faster text model beside `text`, with the same fields. Without it there
+is no deployment and no setting, and every agent uses `text`. No environment has it yet. An agent uses it only if its
+editor chooses ["Fast"](../configuration-guide.md#text-model-of-an-agent-schema-250) and publishes. An example:
+
+```json
+"text_fast": { "deployment": "gpt-6-luna", "model": "gpt-6-luna", "version": "2026-09-22", "sku": "DataZoneStandard", "capacity": 50 }
+```
+
+- **Candidates**: `gpt-6-luna` (`2026-09-22`) and `gpt-6.1-terra` (`2026-10-26`). Both can use tools, which Welcome and
+  Routing need. Check the region, the version and its retirement date in
+  [Microsoft's list](https://learn.microsoft.com/en-us/azure/foundry/foundry-models/concepts/models-sold-directly-by-azure-region-availability)
+  on the day you add one.
+- **Quota**: the model needs quota of its own under its deployment type. Every greeting and handover of an agent with
+  "Fast" counts against it. A request that it refuses isn't sent to the strong model instead.
+- **Cost**: billed by use, not by capacity. Requests that move to it no longer cost anything on the strong model.
+- **Where data is processed**: DataZoneStandard stays inside the EU data zone, GlobalStandard doesn't.
+
+### Switching the fast text model on
+
+1. Before any environment: the platform review of the deployment (cost, quota and the allowed deletion) is recorded in
+   [#273](https://github.com/PerfectThymeTech/allegro/issues/273), by a reviewer whom principle X of the
+   [constitution](../../.specify/memory/constitution.md) allows.
+2. Update the console and the runtime to images that contain #605, the console first. An older console refuses a
+   status with the new entry and shows the runtime as unreachable.
+3. Add the value to `code/infra/environments/<env>/<env>.tfvars.json`, merge it and rerun the infrastructure
+   deployment. The plan adds one deployment in the existing account, after the others, and gives the runtime
+   `CALLER_TEXT_FAST_DEPLOYMENT`. There is no new account, network or role.
+4. The check after the deployment finds the deployment and the setting. `GET /v1/status` of the runtime then names it
+   as `fastText`, and Agent Studio shows the choice.
+5. In a draft, choose "Fast" for Routing and Welcome, and check a greeting and a handover in the Test Lab, in voice and
+   in text. Then publish.
+6. **Before a release**, hold the same 20 simulated calls twice, with Routing on "Thorough" and on "Fast". With "Fast",
+   the median time of a handover must be lower, and no more requests may reach the wrong agent. Link the scenarios and
+   the results from the release record, as Principle XVIII of the constitution requires. A worse result stops the
+   release.
+
+**Going back**: choose "Thorough" and publish, or restore the earlier version. New conversations use the strong model at
+once. This needs no deployment. An image from before #605 refuses a version with "Fast", so publish one without it before
+you go back to such an image.
+
+### Taking the fast text model out
+
+1. In Agent Studio, choose "Thorough" for every agent that has "Fast", and publish. New conversations then use only the
+   strong model. Wait until the running ones have ended: a request to a model that is deleted fails, so a caller could
+   lose an answer.
+2. Remove the value, merge and deploy. The plan deletes only this deployment, which holds no data, and removes the
+   setting. The [delivery](terraform-delivery.md) accepts that only once the file no longer names the model. The model is
+   deleted **before** the runtime gets its new setting. So start no new calls until the deployment has ended: an agent
+   that still has "Fast" would ask a model that is gone.
+
+An agent that still has "Fast" uses the strong model afterwards. **Changing the deployment name** replaces the
+deployment, and a replacement stays blocked: take it out, deploy, then add it with the new name and deploy again.
+
 ## Notifications of the console
 
 One value, `app_environment.data_store.notifications_enabled`, adds the `notifications` container,

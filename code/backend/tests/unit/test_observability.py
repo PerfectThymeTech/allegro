@@ -394,6 +394,65 @@ def test_test_usage_latency_and_delegation_measurements_are_closed_and_content_f
         telemetry.close()
 
 
+def test_model_requests_have_closed_fields_and_raise_no_alert(caplog):
+    delivered = []
+    telemetry = Telemetry("caller-runtime", "local", alert_sink=delivered.append)
+    allowed = {
+        "role": ["welcome", "routing", "goodbye", "ordinary"],
+        "model": ["strong", "fast", "strong_for_fast"],
+        "first": [True, False],
+        "connection_reused": [True, False],
+        "request_seconds": [0, 0.25, 600.0],
+        "input_tokens": [0, 2150],
+        "cached_tokens": [0, 1536],
+    }
+    refused = {
+        "role": ["synthetic-private-agent", True],
+        "model": ["synthetic-private-deployment", None],
+        "first": ["true", 1],
+        "connection_reused": ["false", 0],
+        "request_seconds": [-1, float("nan"), 601, True, "1"],
+        "input_tokens": [-1, 1.5, True, "8", 2**31 + 1],
+        "cached_tokens": [-1, 1.5, False, "8", 2**31 + 1],
+        "agent": ["synthetic-private-agent"],
+    }
+    outcomes = {
+        "ready": "success",
+        "interrupted": "success",
+        "unavailable": "failure",
+        "deadline": "failure",
+    }
+
+    def request(reason, outcome, **fields):
+        telemetry.event("test.model.request", outcome, mode="speech", reason=reason, fields=fields)
+
+    try:
+        for name, values in allowed.items():
+            for value in values:
+                request("ready", "success", **{name: value})
+                shown = str(value).lower() if type(value) is bool else str(value)
+                assert telemetry.events[-1][name] == shown
+        count = len(telemetry.events)
+        for name, values in refused.items():
+            for value in values:
+                with pytest.raises(ValueError, match="unsafe_test_field"):
+                    request("ready", "success", **{name: value})
+        for reason, outcome in outcomes.items():
+            with pytest.raises(ValueError, match="unsafe_test_metadata"):
+                request(reason, "failure" if outcome == "success" else "success")
+        with pytest.raises(ValueError, match="unsafe_test_metadata"):
+            request("completed", "success")
+        assert len(telemetry.events) == count and "synthetic-private" not in caplog.text
+        for _ in range(4):
+            for reason, outcome in outcomes.items():
+                request(reason, outcome, role="routing", model="fast")
+        telemetry.poll_alerts()
+        assert not delivered
+        assert {event["event"] for event in telemetry.events} == {"test.model.request"}
+    finally:
+        telemetry.close()
+
+
 def test_exception_content_is_not_recorded_and_capture_is_bounded() -> None:
     telemetry = Telemetry("caller-runtime", "local")
     with pytest.raises(RuntimeError):

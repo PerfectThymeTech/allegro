@@ -18,6 +18,7 @@ from management_app.models.configuration import (
     HANDOVER_SCHEMA_VERSION,
     INTRODUCTION_SCHEMA_VERSION,
     MODALITY_SCHEMA_VERSION,
+    MODEL_SCHEMA_VERSION,
     NOTE_LIMIT,
     SCHEMA_VERSION,
     VOICE_SCHEMA_VERSION,
@@ -27,6 +28,7 @@ from management_app.models.configuration import (
     uses_handover_fields,
     uses_introduction,
     uses_modality_fields,
+    uses_model_fields,
     uses_voice_fields,
 )
 from management_app.models.permissions import AUTHORITY_LIMIT, PermissionAuthority
@@ -141,6 +143,8 @@ def publication(
     # still read the rest.
     if uses_voice_fields(graph):
         version = VOICE_SCHEMA_VERSION
+    elif uses_model_fields(graph):
+        version = MODEL_SCHEMA_VERSION
     elif uses_introduction(graph):
         version = INTRODUCTION_SCHEMA_VERSION
     elif uses_handover_fields(graph):

@@ -38,6 +38,7 @@ LABELS: Final = {
     "aiIntroduction": "Introduction as an AI",
 }
 DEFAULTS: Final = {"communities": {"routable": True}}
+MODELS: Final = {"fast": "Fast"}
 CONTEXT_LINES: Final = 3
 ABSENT: Final = object()
 
@@ -212,6 +213,9 @@ def _object_lines(item: Document, identifier: str, names: Document) -> list[str]
 
 
 def _lines(key: str, value: Any, names: Document) -> list[str]:
+    if key == "model" and (value is ABSENT or value in MODELS):
+        # The text model of an agent. An unset one is the strong model.
+        return [MODELS.get(value, "Thorough")]
     if value is ABSENT:
         return ["Default"]
     if value is None or value == []:

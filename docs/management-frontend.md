@@ -1867,6 +1867,12 @@ open layer (`PromptStackState`) aren't stored. The total, the warning and the pr
 `compose`, so they count what publishing checks. The preview text reaches the browser only while the
 dialog is open.
 
+**Model.** `model_control` in `pages/agents.py` is the second field of `agent_fields`, for the
+legacy page and the Instructions tab. `read_models` of the configuration editor reads `/v1/status` in
+the background once the page has loaded, and the control appears only if the answer has `fastText`. A
+failed read hides it without an error and doesn't touch the draft. "Thorough" removes the field from
+the draft, so choosing "Fast" and back is no change.
+
 **Standard system.** `components/studio_standard.py` is the bar between the canvas and the warnings.
 It reads `/v1/status` in the background after the page has loaded. If that fails, the bar says
 "model unknown" and the page shows no error. Its links open `/channels?section=voice` or

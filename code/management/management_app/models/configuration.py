@@ -9,7 +9,7 @@ numbered; the active pointer is a separate document.
 from datetime import UTC, datetime
 from typing import Annotated, Any, Final, Literal
 
-from pydantic import AfterValidator, Field, StringConstraints, field_validator
+from pydantic import AfterValidator, Field, StringConstraints, WithJsonSchema, field_validator
 
 from management_app.models.capabilities import (
     CapabilityAssignment,
@@ -62,6 +62,20 @@ IntroductionWords = Annotated[
 ]
 
 
+def _chosen(value: str | None) -> str | None:
+    if value is None:
+        raise ValueError("invalid_agent_model")
+    return value
+
+
+# Schema 2.5.0: only an absent field, never a null one, stands for the strong text model.
+FastModel = Annotated[
+    Literal["fast"] | None,
+    AfterValidator(_chosen),
+    WithJsonSchema({"const": "fast", "type": "string"}),
+]
+
+
 class Agent(ConfigurationModel):
     agent_id: Identifier = Field(alias="agentId")
     name: Name
@@ -74,6 +88,8 @@ class Agent(ConfigurationModel):
     text_addition: OptionalText = Field(default=None, alias="textAddition", exclude_if=_absent)
     # Schema 2.3.0: what the agent handles, offered to the agents that may hand over to it.
     description: OptionalText = Field(default=None, exclude_if=_absent)
+    # Schema 2.5.0: the agent uses the fast text model of the environment, if there is one.
+    model: FastModel = Field(default=None, exclude_if=_absent)
 
     @field_validator("prompt")
     @classmethod
@@ -174,7 +190,7 @@ class ConversationSettings(ConfigurationModel):
     ai_introduction: IntroductionWords | None = Field(
         default=None, alias="aiIntroduction", exclude_if=_absent
     )
-    # Schema 2.5.0: the language that calls start in, and the voices for single languages.
+    # Schema 2.6.0: the language that calls start in, and the voices for single languages.
     expected_language: Language | None = Field(
         default=None, alias="expectedLanguage", exclude_if=_absent
     )
@@ -188,7 +204,8 @@ SCHEMA_VERSION: Final = "2.1.0"
 MODALITY_SCHEMA_VERSION: Final = "2.2.0"
 HANDOVER_SCHEMA_VERSION: Final = "2.3.0"
 INTRODUCTION_SCHEMA_VERSION: Final = "2.4.0"
-VOICE_SCHEMA_VERSION: Final = "2.5.0"
+MODEL_SCHEMA_VERSION: Final = "2.5.0"
+VOICE_SCHEMA_VERSION: Final = "2.6.0"
 # The 2.2.0 fields: their presence alone makes a published revision 2.2.0.
 MODALITY_SETTINGS: Final = (
     "voiceInstructions",
@@ -205,7 +222,9 @@ AGENT_HANDOVER_FIELDS: Final = ("description",)
 # The 2.4.0 field (feature 604): editor-only, and its presence alone makes a revision 2.4.0.
 INTRODUCTION_SETTINGS: Final = ("aiIntroduction",)
 DESCRIPTION_LIMIT: Final = 1024
-# The 2.5.0 fields (feature 606): editor-only, and their presence alone makes a revision 2.5.0.
+# The 2.5.0 field (feature 605): editor-only, and its presence alone makes a revision 2.5.0.
+AGENT_MODEL_FIELDS: Final = ("model",)
+# The 2.6.0 fields (feature 606): editor-only, and their presence alone makes a revision 2.6.0.
 VOICE_SETTINGS: Final = ("expectedLanguage", "languageVoices")
 
 
@@ -223,6 +242,10 @@ def uses_handover_fields(graph: dict[str, Any]) -> bool:
     )
 
 
+def uses_model_fields(graph: dict[str, Any]) -> bool:
+    return any(key in agent for agent in graph.get("agents", []) for key in AGENT_MODEL_FIELDS)
+
+
 def uses_introduction(graph: dict[str, Any]) -> bool:
     settings = graph.get("conversationSettings") or {}
     return any(key in settings for key in INTRODUCTION_SETTINGS)
@@ -233,7 +256,7 @@ def uses_voice_fields(graph: dict[str, Any]) -> bool:
 
 
 class ConfigurationGraph(ConfigurationModel):
-    schema_version: Literal["2.0.0", "2.1.0", "2.2.0", "2.3.0", "2.4.0", "2.5.0"] = Field(
+    schema_version: Literal["2.0.0", "2.1.0", "2.2.0", "2.3.0", "2.4.0", "2.5.0", "2.6.0"] = Field(
         alias="schemaVersion"
     )
     agents: list[Agent] = Field(max_length=200)

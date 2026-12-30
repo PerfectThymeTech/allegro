@@ -140,9 +140,24 @@ To go back:
 
 Versions without own words need no step: their content, version and hash are unchanged.
 
-## Schema 2.5.0 Rollout and Rollback Order
+## Schema 2.5.0 Rollback Order
 
-Management writes schema `2.5.0` only when a revision carries `expectedLanguage` or
+Management writes schema `2.5.0` only when an agent has the model "Fast" (feature 605). An earlier
+runtime and an earlier console both refuse such a revision. An image from before feature 605 is also
+from before feature 606, so follow the next section too, its steps 1 and 2 first. To go back:
+
+1. With the current management, set every agent to "Thorough" and publish. If the environment has no
+   fast model, Agent Studio doesn't show the choice: restore a revision without it instead. Confirm
+   `schemaVersion` is no longer `2.5.0` and that the runtime loads the revision.
+2. If the environment has a fast model, [take it out](platform.md#taking-the-fast-text-model-out) and
+   confirm that `GET /v1/status` of the runtime no longer has `fastText`. An earlier console can't
+   read the status while a runtime still names a fast model.
+3. Roll the runtime back.
+4. Roll management back.
+
+## Schema 2.6.0 Rollout and Rollback Order
+
+Management writes schema `2.6.0` only when a revision carries `expectedLanguage` or
 `languageVoices` (feature 606). A runtime from before feature 606 refuses such a revision: running
 sessions go on, but **every new call and text conversation is refused** with
 `configuration_unavailable`, because a start needs the live revision. Deploy the runtime first, then
@@ -152,7 +167,7 @@ To roll back:
 
 1. With the current management, publish the content again without both settings: on Channels, set
    "Expected language" to English and every voice for a single language to "Same as otherwise".
-   Confirm `schemaVersion` is no longer `2.5.0` and that the runtime loads the revision.
+   Confirm `schemaVersion` is no longer `2.6.0` and that the runtime loads the revision.
 2. Set "Expected language" of every simulated caller to "As in the workflow" and save. Publish or
    discard drafts that have one of the settings.
 3. Roll management back. It can't open earlier revisions and earlier versions of simulated callers

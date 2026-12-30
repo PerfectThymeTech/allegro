@@ -293,6 +293,7 @@ are closed sets.
 | `test.latency` | success | `ready` | `path`; measurement `handover_seconds` | From the handoff to the destination's first output |
 | `test.latency` | success | `ready` | measurement `transcription_wait_seconds` | The transcription wait of a voice delegation |
 | `test.routing.offer` | success | `limited` | measurement `agents_left_out` (`1` to `200`) | Routing got a model request without this many of the agents it may hand over to, because the request would have become too large. Emitted again only when the number changes. The event names no agent. If it comes often, link the entry agent to the agents of its community: an agent that is left out is then reached through the entry agent |
+| `test.model.request` | success / failure | `ready`, `interrupted` / `unavailable`, `deadline` | `role`, `model` (`strong`, `fast`, `strong_for_fast`), `first` (`true`/`false`), `connection_reused` (`true`/`false`), `request_seconds`, `input_tokens`, `cached_tokens` | Each request of an agent to its text model ended, also for the greeting and the goodbye. `strong_for_fast`: the agent is set to "Fast", but the environment has no second model. `first`: the first request of this agent in the conversation. `interrupted`: the caller went on or the conversation ended. The two token fields are missing without an answer. A request that was never sent has no entry. The entry triggers no alert |
 
 Roles are `welcome`, `routing`, `goodbye` and `ordinary`; `path` is `peer` (within a community),
 `direct` (a community connection to the entry agent), `routing` (to or from Routing) or
@@ -364,6 +365,58 @@ ContainerAppConsoleLogs_CL
 ```
 
 If `untranscribed_share` is above 0.1, raise `CALLER_TRANSCRIPTION_WAIT_SECONDS` within 0–2 s, but only if some waits end between 0 and the configured value (the transcript caught up while waiting). On int none did, so a longer wait only delayed the work and int uses 0 s ([R15](../../specs/007-shared-conversation-history/research.md#p4-results-int-t086)).
+
+**The two text models (feature 605).** Which model answered, how long it took and how much of the
+instructions it reused:
+
+```kusto
+ContainerAppConsoleLogs_CL
+| where Log_s has "test.model.request"
+| extend entry = parse_json(Log_s)
+| where tostring(entry["event"]) == "test.model.request" and tostring(entry["reason_code"]) == "ready"
+| summarize n = count(), p50 = percentile(todouble(entry["request_seconds"]), 50),
+    p90 = percentile(todouble(entry["request_seconds"]), 90),
+    read = sum(tolong(entry["input_tokens"])), reused = sum(tolong(entry["cached_tokens"]))
+    by model = tostring(entry["model"]), role = tostring(entry["role"]),
+    first = tostring(entry["first"]), mode = tostring(entry["kind"])
+| extend reused_share = todouble(reused) / read
+```
+
+- `request_seconds` runs from the moment the request is ready to the end of the answer, or to the
+  moment when the runtime stopped waiting. It also contains a wait for a connection, opening a new
+  one, and the write of the admission: the runtime records each request in its shared state before
+  it sends it.
+- Compare `first` = `true` with `first` = `false`: a later request repeats what the agent's
+  earlier one contained, so its `reused_share` should be higher. The request for the first answer
+  also asks the agent to say that it is an AI. That stands at the end of the instructions, so the
+  next request can reuse only what comes before it.
+- `cached_tokens` = `0` can mean that the request was shorter than 1,024 tokens (the service reuses
+  nothing below that), that the service no longer had the beginning, or that it reports no number.
+
+**Is the wait for an open connection worth it?** A request that directly follows another one waits
+up to 50 ms for its connection (`CONNECTION_WAIT_SECONDS` in `adapters/foundry_text.py`). Only the
+first handover of a conversation shows whether that helps:
+
+```kusto
+ContainerAppConsoleLogs_CL
+| where Log_s has "test.model.request"
+| extend entry = parse_json(Log_s)
+| where tostring(entry["event"]) == "test.model.request" and tostring(entry["first"]) == "true"
+    and tostring(entry["role"]) in ("routing", "ordinary")
+| summarize conversations = dcount(tostring(entry["correlation_id"])),
+    opened = countif(tostring(entry["connection_reused"]) == "false")
+    by mode = tostring(entry["kind"])
+```
+
+- If `opened` is close to 0, the wait can stay. If it is about one for each conversation, the wait
+  is in vain and can go.
+- Don't judge by later handovers. After a wait in vain a second connection is open, so they show
+  `true` although they lost the 50 ms as well. For the same reason, `true` alone proves nothing.
+- `false` is normal for the greeting of a text conversation, after an interruption and after more
+  than 45 seconds without a request.
+- `connection_reused` = `true` together with `reason_code` = `unavailable` can mean that the service
+  closed a quiet connection just as the request was sent. If that happens often, shorten
+  `IDLE_CONNECTION_SECONDS` in the same file.
 
 ### Handover failures
 

@@ -1,9 +1,9 @@
 """Reads `GET /v1/status` from the runtime with the management workload credential.
 
-The body names hosts, the text deployment, the speech deployment if there is one, the region, the
-voice model, the voice catalog and the conversation limits; it is checked for shape and size before
-it reaches the browser. Any failure raises, so the caller reports the runtime as unreachable rather
-than showing partial data.
+The body names hosts, the text deployment, the fast text and the speech deployment if there is one,
+the region, the voice model, the voice catalog and the conversation limits; it is checked for shape
+and size before it reaches the browser. Any failure raises, so the caller reports the runtime as
+unreachable rather than showing partial data.
 """
 
 import json
@@ -18,6 +18,8 @@ STATUS_PATH = "/v1/status"
 MAX_STATUS_BYTES = 64 * 1024
 STATUS_SECONDS = 5
 BODY_KEYS = frozenset({"text", "voice", "supportedVoices", "defaults", "limits"})
+# The runtime adds each only when it has such a model.
+OPTIONAL_KEYS = frozenset({"audio", "fastText"})
 TEXT_KEYS = frozenset(
     {"endpointHost", "deployment", "reachable", "checkedAt", "lastCallOutcome", "lastCallAt"}
 )
@@ -29,7 +31,7 @@ RECORDING_KEYS = frozenset({"testRecordingAvailable", "simulatedRecordingAvailab
 VOICE_ENTRY_KEYS = frozenset({"id", "name", "language", "accent", "presentation"})
 
 
-def _speech_model(value: Any) -> bool:
+def _optional_model(value: Any) -> bool:
     return (
         isinstance(value, dict)
         and set(value) == {"deployment"}
@@ -42,8 +44,8 @@ def checked(body: Any) -> dict[str, Any]:
     """The runtime body if it has exactly the contract's shape; otherwise `ValueError`."""
     if (
         not isinstance(body, dict)
-        or set(body) - {"audio"} != BODY_KEYS
-        or ("audio" in body and not _speech_model(body["audio"]))
+        or set(body) - OPTIONAL_KEYS != BODY_KEYS
+        or any(not _optional_model(body[key]) for key in OPTIONAL_KEYS & set(body))
         or not isinstance(body["text"], dict)
         or set(body["text"]) != TEXT_KEYS
         or not isinstance(body["voice"], dict)
@@ -112,3 +114,6 @@ class RuntimeStatusClient:
 
     async def has_speech_model(self) -> bool:
         return "audio" in await self.fetch()
+
+    async def has_fast_text_model(self) -> bool:
+        return "fastText" in await self.fetch()

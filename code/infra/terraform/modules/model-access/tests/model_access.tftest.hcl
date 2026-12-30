@@ -236,6 +236,174 @@ run "the_speech_model_needs_a_name_of_its_own" {
   expect_failures = [var.audio]
 }
 
+run "creates_no_fast_text_model_without_the_value" {
+  command = plan
+
+  assert {
+    condition     = length(azurerm_cognitive_deployment.text_fast) == 0 && output.text_fast_deployment == null
+    error_message = "Without the value there must be no further deployment."
+  }
+}
+
+run "adds_the_fast_text_model_pinned" {
+  command = plan
+
+  variables {
+    text_fast = {
+      deployment = "gpt-6-luna"
+      model      = "gpt-6-luna"
+      version    = "2026-09-22"
+      sku        = "DataZoneStandard"
+      capacity   = 50
+    }
+  }
+
+  assert {
+    condition = (
+      azurerm_cognitive_deployment.text_fast[0].name == "gpt-6-luna" &&
+      azurerm_cognitive_deployment.text_fast[0].model[0].name == "gpt-6-luna" &&
+      azurerm_cognitive_deployment.text_fast[0].model[0].version == "2026-09-22" &&
+      azurerm_cognitive_deployment.text_fast[0].model[0].format == "OpenAI" &&
+      azurerm_cognitive_deployment.text_fast[0].sku[0].name == "DataZoneStandard" &&
+      azurerm_cognitive_deployment.text_fast[0].sku[0].capacity == 50 &&
+      azurerm_cognitive_deployment.text_fast[0].version_upgrade_option == "NoAutoUpgrade" &&
+      output.text_fast_deployment == "gpt-6-luna"
+    )
+    error_message = "The fast text deployment follows the variable file, and its version never changes on its own."
+  }
+
+  assert {
+    condition     = azurerm_cognitive_deployment.text.name == "gpt-6.2-sol" && output.text_deployment == "gpt-6.2-sol"
+    error_message = "The present text deployment must stay as it is."
+  }
+}
+
+run "the_fast_text_model_refuses_the_name_of_the_text_model" {
+  command = plan
+
+  variables {
+    text_fast = {
+      deployment = "gpt-6.2-sol"
+      model      = "gpt-6-luna"
+      version    = "2026-09-22"
+      sku        = "DataZoneStandard"
+      capacity   = 50
+    }
+  }
+
+  expect_failures = [var.text_fast]
+}
+
+run "the_fast_text_model_refuses_the_reserved_name" {
+  command = plan
+
+  variables {
+    text_fast = {
+      deployment = "gpt-live-1"
+      model      = "gpt-6-luna"
+      version    = "2026-09-22"
+      sku        = "DataZoneStandard"
+      capacity   = 50
+    }
+  }
+
+  expect_failures = [var.text_fast]
+}
+
+run "the_fast_text_model_refuses_an_empty_model" {
+  command = plan
+
+  variables {
+    text_fast = {
+      deployment = "gpt-6-luna"
+      model      = ""
+      version    = "2026-09-22"
+      sku        = "DataZoneStandard"
+      capacity   = 50
+    }
+  }
+
+  expect_failures = [var.text_fast]
+}
+
+run "the_fast_text_model_refuses_an_empty_version" {
+  command = plan
+
+  variables {
+    text_fast = {
+      deployment = "gpt-6-luna"
+      model      = "gpt-6-luna"
+      version    = ""
+      sku        = "DataZoneStandard"
+      capacity   = 50
+    }
+  }
+
+  expect_failures = [var.text_fast]
+}
+
+run "the_fast_text_model_refuses_another_deployment_type" {
+  command = plan
+
+  variables {
+    text_fast = {
+      deployment = "gpt-6-luna"
+      model      = "gpt-6-luna"
+      version    = "2026-09-22"
+      sku        = "Premium"
+      capacity   = 50
+    }
+  }
+
+  expect_failures = [var.text_fast]
+}
+
+run "the_fast_text_model_refuses_a_capacity_below_one" {
+  command = plan
+
+  variables {
+    text_fast = {
+      deployment = "gpt-6-luna"
+      model      = "gpt-6-luna"
+      version    = "2026-09-22"
+      sku        = "DataZoneStandard"
+      capacity   = 0
+    }
+  }
+
+  expect_failures = [var.text_fast]
+}
+
+run "the_fast_text_model_refuses_the_name_of_a_voice_or_speech_model" {
+  command = plan
+
+  variables {
+    live = {
+      deployment = "voice"
+      model      = "gpt-live-1.1"
+      version    = "2026-11-19"
+      sku        = "GlobalStandard"
+      capacity   = 10
+    }
+    audio = {
+      deployment = "speech"
+      model      = "gpt-audio-1.5"
+      version    = "2026-02-23"
+      sku        = "GlobalStandard"
+      capacity   = 1
+    }
+    text_fast = {
+      deployment = "speech"
+      model      = "gpt-6-luna"
+      version    = "2026-09-22"
+      sku        = "DataZoneStandard"
+      capacity   = 50
+    }
+  }
+
+  expect_failures = [var.text_fast]
+}
+
 run "one_voice_deployment_without_the_new_values" {
   command = plan
 

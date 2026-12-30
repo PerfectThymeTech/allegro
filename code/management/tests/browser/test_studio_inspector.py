@@ -8,10 +8,12 @@ from playwright.sync_api import Browser, Locator, Page, expect
 from management_app.services.default_prompts import WELCOME_PROMPT, compose
 from tests.browser.test_configuration_editor import (
     api_client,
+    check_model_choice,
     keyboard_reach,
     node,
     publish,
     publish_graph,
+    set_status,
 )
 from tests.browser.test_display import _check_visual_contrast
 from tests.browser.test_frame import DISPLAY, signed_in
@@ -120,6 +122,31 @@ def test_header_and_tabs_offer_every_control_of_todays_agent_form(studio: Page):
     expect(rows.get_by_role("button")).to_have_count(0)
     node(studio, "a-agent-goodbye").click()
     expect(handovers).to_have_text("Goodbye hands over to no one.")
+
+
+def test_the_model_choice_follows_name_and_community(studio: Page, inspector_host):
+    set_status(inspector_host, "fast")
+    try:
+        studio.reload()
+        expect(studio.get_by_test_id("studio-canvas")).to_be_visible()
+        node(studio, "a-agent-alpha").click()
+        instructions = open_tab(studio, "Instructions")
+        expect(instructions.get_by_role("combobox", name="Model", exact=True)).to_be_visible()
+        fields = instructions.locator("input, select, textarea")
+        names = fields.evaluate_all("fields => fields.map(field => field.labels[0].textContent)")
+        assert names == ["Name", "Community", "Model", "Handover description"]
+        node(studio, "a-agent-routing").click()
+        open_tab(studio, "Instructions")
+        choice = check_model_choice(studio, "Fast")
+        check_axe(studio)
+        studio.set_viewport_size({"width": 320, "height": 800})
+        expect(choice).to_be_visible()
+        assert studio.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
+        keyboard_reach(studio, choice)
+        studio.keyboard.press("t")
+        expect(choice).to_have_value("thorough")
+    finally:
+        set_status(inspector_host, "up")
 
 
 def test_only_routing_says_that_it_reaches_every_agent_of_its_communities(studio: Page):

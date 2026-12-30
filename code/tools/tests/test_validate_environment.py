@@ -426,6 +426,7 @@ def voice_upgrade_plans(tmp_path_factory):
     start = text.index("# The two places for a voice deployment")
     text = text[:start] + VOICE_BEFORE + text[text.index("locals {", start) :]
     text = text.replace(", azurerm_cognitive_deployment.live_alternate]", "]")
+    text = text.replace("azurerm_cognitive_deployment.live_alternate, ", "")
     assert "deployment.live_alternate" not in text and "moved {" not in text
     module.write_text(text, encoding="utf-8")
     # The runtime got neither of the two settings.
@@ -1019,6 +1020,45 @@ def test_the_speech_model_is_optional_but_complete_with_a_name_of_its_own(base, 
     mutate(base, "app_environment.model.audio", audio)
     assert problems(base) == {
         ("app_environment.model.audio" + field, problem) for field, problem in expected
+    }
+
+
+TEXT_FAST = {
+    "deployment": "gpt-6-luna",
+    "model": "gpt-6-luna",
+    "version": "2026-09-22",
+    "sku": "DataZoneStandard",
+    "capacity": 50,
+}
+
+
+@pytest.mark.parametrize(
+    ("fast", "expected"),
+    [
+        (None, set()),
+        (TEXT_FAST, set()),
+        ("gpt-6-luna", {("", "invalid_format")}),
+        ({**TEXT_FAST, "effort": "low"}, {(".effort", "unknown_key")}),
+        *(
+            ({k: v for k, v in TEXT_FAST.items() if k != field}, {("." + field, "missing")})
+            for field in TEXT_FAST
+        ),
+        ({**TEXT_FAST, "model": " "}, {(".model", "missing")}),
+        ({**TEXT_FAST, "version": " "}, {(".version", "missing")}),
+        ({**TEXT_FAST, "sku": "Premium"}, {(".sku", "invalid_format")}),
+        ({**TEXT_FAST, "capacity": 0}, {(".capacity", "invalid_format")}),
+        ({**TEXT_FAST, "deployment": "a name"}, {(".deployment", "invalid_format")}),
+        *(
+            ({**TEXT_FAST, "deployment": taken}, {(".deployment", "must_differ")})
+            for taken in ("gpt-6.2-sol", "gpt-audio-1.5", "gpt-live-1")
+        ),
+    ],
+)
+def test_the_fast_text_model_is_optional_but_complete_with_a_name_of_its_own(base, fast, expected):
+    assert "text_fast" not in read(base)["app_environment"]["model"]
+    mutate(base, "app_environment.model.text_fast", fast)
+    assert problems(base) == {
+        ("app_environment.model.text_fast" + field, problem) for field, problem in expected
     }
 
 

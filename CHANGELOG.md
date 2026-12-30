@@ -258,3 +258,7 @@ changelog. Harness pull requests (`sdd:exempt`) add a line under
   (`- "uses": ...`) and fails on `uses` keys it can't parse, such as flow
   mappings (`- {uses: ...}`), instead of passing them unchecked. The
   template took this fix in 1.2.0, so Allegro now uses the template's copy.
+- When the merge queue is rebuilt, `queue-cleanup.yml` stops the older test runs
+  of the same pull request, which held the shared runners. The queue also waits
+  up to 180 minutes for the required checks instead of 60 (template: 60)
+  ([#632](https://github.com/PerfectThymeTech/allegro/issues/632)).

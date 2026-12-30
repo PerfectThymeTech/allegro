@@ -333,7 +333,7 @@ GERMAN = {"voice": "quartz", "expectedLanguage": "German", "languageVoices": {"G
 
 def publish(endpoint, document, **settings) -> None:
     document = schema_two_one(document, **settings)
-    document["schemaVersion"] = "2.5.0"
+    document["schemaVersion"] = "2.6.0"
     rehashed(document)
     endpoint.runtime._configuration._transport = httpx.MockTransport(
         lambda _request: httpx.Response(200, json=document, headers={"etag": '"published"'})
