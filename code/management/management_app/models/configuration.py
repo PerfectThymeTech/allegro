@@ -148,13 +148,20 @@ class GraphLayout(ConfigurationModel):
     agents_by_community: dict[Identifier, list[GraphPosition]] = Field(alias="agentsByCommunity")
 
 
+VoiceId = Annotated[str, StringConstraints(pattern=r"^[a-z][a-z0-9_-]{0,63}$")]
+Language = Annotated[str, StringConstraints(pattern=r"^[A-Z][a-z]{1,31}$")]
+# The generated schema leaves out that no other keys are allowed.
+LanguageVoices = Annotated[
+    dict[Language, VoiceId],
+    Field(min_length=1, max_length=20, json_schema_extra={"additionalProperties": False}),
+]
+
+
 class ConversationSettings(ConfigurationModel):
     """Per-conversation values; an absent field means the runtime's environment default, or for
     the 2.2.0 text fields and `quietHandover` the shipped default."""
 
-    voice: Annotated[str, StringConstraints(pattern=r"^[a-z][a-z0-9_-]{0,63}$")] | None = Field(
-        default=None, exclude_if=_absent
-    )
+    voice: VoiceId | None = Field(default=None, exclude_if=_absent)
     max_output_tokens: int | None = Field(
         default=None, alias="maxOutputTokens", ge=1, le=4096, exclude_if=_absent
     )
@@ -183,6 +190,13 @@ class ConversationSettings(ConfigurationModel):
     ai_introduction: IntroductionWords | None = Field(
         default=None, alias="aiIntroduction", exclude_if=_absent
     )
+    # Schema 2.6.0: the language that calls start in, and the voices for single languages.
+    expected_language: Language | None = Field(
+        default=None, alias="expectedLanguage", exclude_if=_absent
+    )
+    language_voices: LanguageVoices | None = Field(
+        default=None, alias="languageVoices", exclude_if=_absent
+    )
 
 
 EMPTY_LAYOUT: Final[dict[str, Any]] = {"communities": [], "agentsByCommunity": {}}
@@ -191,6 +205,7 @@ MODALITY_SCHEMA_VERSION: Final = "2.2.0"
 HANDOVER_SCHEMA_VERSION: Final = "2.3.0"
 INTRODUCTION_SCHEMA_VERSION: Final = "2.4.0"
 MODEL_SCHEMA_VERSION: Final = "2.5.0"
+VOICE_SCHEMA_VERSION: Final = "2.6.0"
 # The 2.2.0 fields: their presence alone makes a published revision 2.2.0.
 MODALITY_SETTINGS: Final = (
     "voiceInstructions",
@@ -209,6 +224,8 @@ INTRODUCTION_SETTINGS: Final = ("aiIntroduction",)
 DESCRIPTION_LIMIT: Final = 1024
 # The 2.5.0 field (feature 605): editor-only, and its presence alone makes a revision 2.5.0.
 AGENT_MODEL_FIELDS: Final = ("model",)
+# The 2.6.0 fields (feature 606): editor-only, and their presence alone makes a revision 2.6.0.
+VOICE_SETTINGS: Final = ("expectedLanguage", "languageVoices")
 
 
 def uses_modality_fields(graph: dict[str, Any]) -> bool:
@@ -234,8 +251,12 @@ def uses_introduction(graph: dict[str, Any]) -> bool:
     return any(key in settings for key in INTRODUCTION_SETTINGS)
 
 
+def uses_voice_fields(graph: dict[str, Any]) -> bool:
+    return any(key in (graph.get("conversationSettings") or {}) for key in VOICE_SETTINGS)
+
+
 class ConfigurationGraph(ConfigurationModel):
-    schema_version: Literal["2.0.0", "2.1.0", "2.2.0", "2.3.0", "2.4.0", "2.5.0"] = Field(
+    schema_version: Literal["2.0.0", "2.1.0", "2.2.0", "2.3.0", "2.4.0", "2.5.0", "2.6.0"] = Field(
         alias="schemaVersion"
     )
     agents: list[Agent] = Field(max_length=200)

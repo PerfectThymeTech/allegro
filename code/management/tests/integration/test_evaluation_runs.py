@@ -704,6 +704,7 @@ class Runtime:
             conversation=body.get("conversationId"),
             text=body.get("text"),
             revision=permit.get("revision"),
+            language=permit.get("language"),
             at=asyncio.get_running_loop().time(),
         )
         assert sent.caller not in self.busy, "the runtime allows one conversation per person"

@@ -672,6 +672,53 @@ def test_earlier_revisions_project_the_defaults_and_move_to_2_2_0_only_with_a_ne
     asyncio.run(scenario())
 
 
+@pytest.mark.parametrize(
+    ("settings", "version"),
+    [
+        ({"voice": "marin"}, "2.1.0"),
+        ({"announceAgentChanges": True}, "2.3.0"),
+        ({"announceAgentChanges": True, "expectedLanguage": "German"}, "2.6.0"),
+        ({"languageVoices": {"German": "nuri"}}, "2.6.0"),
+        ({"aiIntroduction": "your virtual concierge assistant"}, "2.4.0"),
+        (
+            {"aiIntroduction": "your virtual concierge assistant", "expectedLanguage": "German"},
+            "2.6.0",
+        ),
+    ],
+)
+@pytest.mark.parametrize("fast", [False, True])
+def test_2_6_0_is_written_only_with_a_voice_or_language_of_calls(
+    validator, configuration_graph, settings, version, fast
+) -> None:
+    from management_app.adapters.configuration_repository import (
+        CosmosConfigurationRepository,
+        graph_document,
+        verified_revision,
+    )
+    from management_app.services.configuration_publication import runtime_projection
+
+    voices = [{"id": "marin", "language": "English"}, {"id": "nuri", "language": "German"}]
+    validator.remember_status({"supportedVoices": voices, "limits": {"maxOutputTokens": 1024}})
+
+    async def scenario():
+        store = CosmosConfigurationRepository(container=ContainerDouble(), validator=validator)
+        first, etag = await store.initialize(configuration_graph, actor_id="bootstrap")
+        graph = graph_document(first) | {"conversationSettings": settings}
+        if fast:
+            graph["agents"][0]["model"] = "fast"
+        published = await store.publish(graph, if_match=etag, actor_id="manager")
+        assert published is not None
+        stored = verified_revision(published[0])
+        # The model of an agent (feature 605) needs 2.5.0, and both together the later one.
+        written = max(version, "2.5.0") if fast else version
+        assert (stored["schemaVersion"], stored["conversationSettings"]) == (written, settings)
+        sent = runtime_projection(stored)
+        assert sent["schemaVersion"] == written
+        assert sent["conversationSettings"].items() >= settings.items()
+
+    asyncio.run(scenario())
+
+
 def test_non_routable_community_round_trips(repository, configuration_graph) -> None:
     store, _container = repository
     graph = copy.deepcopy(configuration_graph)

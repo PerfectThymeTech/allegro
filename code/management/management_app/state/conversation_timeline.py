@@ -138,14 +138,19 @@ def _path(record: Mapping[str, Any]) -> list[str]:
     return path if path[-1] == record["currentAgentId"] else [*path, record["currentAgentId"]]
 
 
-def timeline(record: Mapping[str, Any], names: Names) -> Timeline:
+def timeline(
+    record: Mapping[str, Any], names: Names, voices: Mapping[str, str] | None = None
+) -> Timeline:
     start = record["startedAt"]
     channel = channel_label(record)
+    started = [channel, f"R{record['revision']['number']}"]
+    if voice := record.get("voice"):
+        started.append((voices or {}).get(voice, voice))
     rows = [(kind, row) for kind in _EVENTS for row in record.get(kind) or []]
     # Sorting keeps the order above, then the recorded order, for equal times.
     rows.sort(key=lambda item: item[1] if isinstance(item[1], int) else item[1]["offsetMs"])
     entries = [
-        Entry("", "Started", f"{channel} · R{record['revision']['number']}", instant=start),
+        Entry("", "Started", " · ".join(started), instant=start),
         *(_event(kind, row, names) for kind, row in rows),
     ]
     if any((record.get(count) or 0) > len(record.get(k) or []) for k, count in _EVENTS.items()):
@@ -155,10 +160,10 @@ def timeline(record: Mapping[str, Any], names: Names) -> Timeline:
         entries.append(Entry("", outcome))
     else:
         duration = _in_words(record["lengthSeconds"])
-        started, ended = (datetime.fromisoformat(at) for at in (start, record["endedAt"]))
+        begun, ended = (datetime.fromisoformat(at) for at in (start, record["endedAt"]))
         last = rows[-1][1] if rows else 0
         offset = max(
-            (ended - started).total_seconds() * 1000,
+            (ended - begun).total_seconds() * 1000,
             last if isinstance(last, int) else last["offsetMs"],
         )
         outcome = OUTCOMES.get(record["outcome"], "Other")

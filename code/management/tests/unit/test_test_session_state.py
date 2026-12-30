@@ -41,8 +41,10 @@ def lab(monkeypatch):
     monkeypatch.setattr("management_app.security.TESTER_ONLY_TESTS", True)
     services = replace(state.lab_services, fetch_status=status)
 
-    def view(*roles, run="", picked="", count=20, **changes):
-        choice = {"picked": picked, "count": count}
+    def view(*roles, run="", picked="", count=20, language="", running="", **changes):
+        choice = {"picked": picked, "count": count, "language": language}
+        if running:
+            choice |= {"run_language": running, "spoken": True}
         return asyncio.run(
             replace(services, **changes).view(*connect(state, *roles), run, **choice)
         )
@@ -225,6 +227,115 @@ def test_the_own_voice_removes_a_choice_for_an_editor_only(lab_page, lab):
     state.pick("unknown")
     assert state.picked == ""
     assert asyncio.run(lab.repository.read_active()) == before
+
+
+def spoken(state):
+    return state.voice_name, state.facts["voice"]
+
+
+def test_the_published_voice_follows_the_language_of_the_next_test(lab_page, lab):
+    german = {"voice": "marin", "languageVoices": {"German": "nuri"}}
+
+    def shown(state, *roles, read_active=None):
+        return lab_page(
+            *roles,
+            language=state.language if state else "",
+            read_active=read_active or published(lab, **german),
+        )
+
+    state = shown(None, EDITOR, TESTER)
+    assert state.languages == ["English", "German"]
+    assert (state.language_value, state.language_disabled) == (PUBLISHED, "")
+    assert spoken(state) == ("Marin", "Marin")
+    for language, name in (("German", "Nuri"), ("English", "Marin")):
+        assert state.pick_language(language) is not None
+        assert state.language_value == state.language_choice == language
+        assert spoken(shown(state, EDITOR, TESTER)) == (name, name)
+    # Without a choice, the version's own language decides.
+    state.pick_language(PUBLISHED)
+    expected = published(lab, **german, expectedLanguage="German")
+    assert spoken(shown(state, EDITOR, TESTER, read_active=expected)) == ("Nuri", "Nuri")
+    # An own pick wins.
+    state.pick_language("German")
+    state = shown(state, EDITOR, TESTER)
+    state.pick("marin")
+    assert spoken(state) == ("Marin", "Marin") and state.facts["test_only"]
+    state.pick(PUBLISHED)
+    # Who only tests learns nothing about the settings.
+    assert spoken(shown(state, TESTER)) == ("Published voice", "Published voice")
+    assert state.language_value == "German" and state.own_voice == ""
+
+
+def test_the_language_stays_with_a_running_voice_test(lab_page):
+    state = lab_page(EDITOR, TESTER)
+    state.pick_language("German")
+    session(state, "ready")
+    # The test that runs began without the language, so the page shows that one.
+    assert state.language_value == PUBLISHED and "next test" in state.language_disabled
+    state.parent_state.metadata = {"language": "German"}
+    assert state.language_value == "German"
+    assert "next test" in state.language_note
+    # While a session starts or stops, the voice next to it already says why.
+    for status in ("starting", "stopping"):
+        session(state, status)
+        assert state.language_disabled != "" and state.language_note == ""
+    session(state, "ready")
+    assert state.pick_language("English") is None and state.language == "German"
+    session(state, "ready", mode="text")
+    assert state.language_disabled == ""
+    state.pick_language("English")
+    assert state.language == "English"
+    state.pick_language("French")
+    assert state.language == "English"
+
+
+def test_a_language_that_left_the_list_is_dropped_with_a_message(lab_page):
+    async def shorter():
+        return copy.deepcopy(STATUS) | {"supportedVoices": VOICES[:1]}
+
+    state = lab_page(EDITOR, TESTER)
+    state.pick_language("German")
+    lab_page(EDITOR, TESTER, fetch_status=unreadable)
+    assert (state.language_choice, state.language) == ("", "German")
+    assert state.language_disabled != ""
+    lab_page(EDITOR, TESTER, fetch_status=shorter)
+    assert (state.language, state.language_disabled) == ("", "")
+    assert "no longer available" in state.language_note
+    state.pick_language("English")
+    assert state.language_note == ""
+    state.enter()
+    assert state.language == ""
+
+
+def test_a_dropped_language_gives_way_to_the_one_of_the_version(lab_page, lab):
+    french = VOICES[0] | {"id": "brise", "name": "Brise", "language": "French"}
+    settings = {
+        "voice": "marin",
+        "expectedLanguage": "French",
+        "languageVoices": {"German": "nuri", "French": "brise"},
+    }
+
+    async def without_german():
+        return copy.deepcopy(STATUS) | {"supportedVoices": [VOICES[0], french]}
+
+    async def complete():
+        return copy.deepcopy(STATUS) | {"supportedVoices": [*VOICES, french]}
+
+    def shown(catalog, **changes):
+        read = published(lab, **settings)
+        return lab_page(
+            EDITOR, TESTER, language="German", read_active=read, fetch_status=catalog, **changes
+        )
+
+    shown(complete).pick_language("German")
+    assert spoken(shown(complete)) == ("Nuri", "Nuri")
+    # The next test starts in French, so the page names its voice and not the general one.
+    state = shown(without_german)
+    assert state.language_gone and state.language == ""
+    assert spoken(state) == ("Brise", "Brise")
+    # A test that runs keeps its own language, whatever the next one starts in.
+    state = shown(complete, running="English")
+    assert spoken(state) == ("Marin", "Nuri")
 
 
 def test_a_choice_during_a_voice_session_waits_for_the_confirmation(lab_page):

@@ -23,7 +23,7 @@ from management_app.components.lab_revision import revision_notes, revision_pick
 from management_app.components.lab_session import session_facts
 from management_app.components.lab_trace import turn_trace
 from management_app.components.lab_turns import TURN_ROW_STYLE, turn_samples
-from management_app.components.lab_voice import restart_dialog, voice_picker
+from management_app.components.lab_voice import language_picker, restart_dialog, voice_picker
 from management_app.components.live_audio import LiveAudio, recording_controls
 from management_app.components.save_case import save_case_dialog, save_case_result
 from management_app.components.session_caller import session_caller
@@ -78,6 +78,7 @@ def _write_args(transcript: rx.Var[list[list[str]]]) -> tuple[rx.Var[list[list[s
 class LabAudio(LiveAudio):
     tag = "CallerLabAudio"
     voice: rx.Var[str]
+    language: rx.Var[str]
     revision: rx.Var[str]
     restarts: rx.Var[int]
     names: rx.Var[AgentNames]
@@ -461,6 +462,7 @@ def _conversation() -> rx.Component:
             on_begin=lambda mode: [Console.begin(mode), Session.load()],
             on_control=lambda encoded: [Console.update_control(encoded), Session.follow()],
             voice=Session.choice,
+            language=Session.language_choice,
             revision=Session.tested,
             restarts=Session.restarts,
             names=Session.names,
@@ -545,6 +547,7 @@ def lab_content() -> rx.Component:
                     actions=[
                         held_actions(
                             revision_picker(),
+                            language_picker(),
                             voice_picker(),
                             _save_case_action(),
                             session_caller(),

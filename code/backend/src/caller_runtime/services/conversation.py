@@ -63,6 +63,7 @@ from caller_runtime.domain.shared_history import (
     bounded,
 )
 from caller_runtime.domain.voice_commands import LIVE_MODEL, LiveModel
+from caller_runtime.domain.voices import DEFAULT_LANGUAGE
 from caller_runtime.observability import Telemetry
 from caller_runtime.services import condensing, wait_feedback
 from caller_runtime.services.admission import AdmissionError
@@ -296,6 +297,7 @@ class ConversationExecutor:
         delegation_updates: bool = VOICE_DELEGATION_UPDATES,
         max_input_tokens: int = MAX_INPUT_TOKENS,
         live_model: LiveModel = LIVE_MODEL,
+        language: str = DEFAULT_LANGUAGE,
     ) -> None:
         self.policy, self.text_adapter, self.utc_now = policy, text_adapter, utc_now
         self.capability_client = capability_client
@@ -303,6 +305,8 @@ class ConversationExecutor:
         self.reasoning_effort = reasoning_effort
         self.transcription_wait_seconds = transcription_wait_seconds
         self.delegation_updates, self.live_model = delegation_updates, live_model
+        # The language a voice conversation starts in (feature 606); text always starts in English.
+        self.language = language
         self.max_input_tokens = max_input_tokens
         # How many agents the last offer to Routing left out, for its event (feature 587).
         self._agents_left_out = 0
@@ -471,12 +475,14 @@ class ConversationExecutor:
         greeting = await self.text_adapter.greeting(
             slot,
             work,
-            instructions=agent_instructions(welcome, mode, self.policy.snapshot.for_runtime()),
-            prompt=greeting_input(mode, self._own_words()),
+            instructions=agent_instructions(
+                welcome, mode, self.policy.snapshot.for_runtime(), self.language
+            ),
+            prompt=greeting_input(mode, self._own_words(), self.language),
             fast=uses_fast_model(welcome),
             observer=self._model_request(welcome, limit),
         )
-        return complete_greeting(greeting, self._own_words())
+        return complete_greeting(greeting, self._own_words(), expected=self.language)
 
     async def open_text(
         self, emit: Callable[[dict[str, Any]], Awaitable[None]], *, started: float
@@ -1111,7 +1117,9 @@ class ConversationExecutor:
         return await self.text_adapter.goodbye(
             self.policy.slot,
             work,
-            instructions=agent_instructions(goodbye, "speech", self.policy.snapshot.for_runtime()),
+            instructions=agent_instructions(
+                goodbye, "speech", self.policy.snapshot.for_runtime(), self.language
+            ),
             inputs=cast(Any, inputs),
             fast=uses_fast_model(goodbye),
             observer=self._model_request(goodbye, limit),
@@ -1718,7 +1726,9 @@ class ConversationExecutor:
                 first = (
                     None
                     if self._introduced()
-                    else FirstAnswer(self._own_words(), lambda: self.introduced)
+                    else FirstAnswer(
+                        self._own_words(), lambda: self.introduced, expected=self.language
+                    )
                     if slot.mode == "speech"
                     else FirstAnswer(self._own_words())
                 )
@@ -1760,6 +1770,7 @@ class ConversationExecutor:
                         inputs=inputs,
                         asked=asked,
                     ),
+                    language=self.language,
                 )
                 agent = registry[slot.active_agent_id]
                 agent.tool_use_behavior = "stop_on_first_tool"

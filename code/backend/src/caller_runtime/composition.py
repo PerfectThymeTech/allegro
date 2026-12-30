@@ -64,6 +64,7 @@ from caller_runtime.domain.conversation import (
 )
 from caller_runtime.domain.ports import ContainerPort, CredentialPort, RecordContainerPort
 from caller_runtime.domain.voice_commands import LIVE_MODEL, LiveModel, for_model
+from caller_runtime.domain.voices import DEFAULT_LANGUAGE, call_voice
 from caller_runtime.observability import Telemetry, slot_failure
 from caller_runtime.recovery import Released
 from caller_runtime.services import modality_defaults
@@ -106,6 +107,7 @@ def live_instructions(
     *,
     delegation_updates: bool = False,
     live_model: LiveModel = LIVE_MODEL,
+    language: str = DEFAULT_LANGUAGE,
 ) -> str:
     """GPT-Live instructions: the voice conversation instructions, the delegation suffix and the
     fixed line about being an AI (feature 604), plus the static delegation block when delegation
@@ -114,13 +116,14 @@ def live_instructions(
     The speaking model never gets an agent prompt, layer or addition. A slice 1 projection has no
     `voiceInstructions`, so the shipped text stands in (FR-014, FR-037). The total stays within
     the 16 KiB the start event allows. A text that a release shipped gets the words for the voice
-    model; a text of an author is sent as it is.
+    model and starts in the language of the call (feature 606); a text of an author is sent
+    as it is.
     """
     settings = snapshot.conversation_settings()
     voice = str(settings.get("voiceInstructions", modality_defaults.VOICE_INSTRUCTIONS))
     digest = hashlib.sha256(voice.encode("utf-8")).hexdigest()
     if digest in modality_defaults.SHIPPED_VOICE_HASHES:
-        voice = for_model(voice, live_model)
+        voice = modality_defaults.starting_in(for_model(voice, live_model), language)
     instructions = f"{voice}{LIVE_DELEGATION_SUFFIX}\n{voice_rule(settings.get('aiIntroduction'))}"
     if delegation_updates:
         return instructions
@@ -744,11 +747,21 @@ class ConversationRuntime:
                     transport=self._capability_transport,
                     settlement_observer=observations,
                 )
+                language, voice = call_voice(
+                    chosen,
+                    named=permit.language,
+                    picked=permit.voice,
+                    otherwise=self.options.voice,
+                )
+                if slot.mode != "speech":
+                    # The expected language is for calls only.
+                    language = DEFAULT_LANGUAGE
                 policy = ConversationPolicy(
                     slot=slot,
                     snapshot=snapshot,
                     admission=admission,
                     source=RecordSource.of(permit),
+                    voice=voice if slot.mode == "speech" else None,
                 )
                 controller = ConversationExecutor(
                     policy=policy,
@@ -764,12 +777,12 @@ class ConversationRuntime:
                     delegation_updates=self.options.voice_delegation_updates,
                     max_input_tokens=self.options.max_input_tokens,
                     live_model=self.options.live_model,
+                    language=language,
                 )
                 self._sessions[slot.session_id] = controller
                 if slot.mode == "speech" and caller is None:
                     await controller.prepare()
                 if slot.mode == "speech":
-                    voice = permit.voice or str(chosen.get("voice", self.options.voice))
                     live = GptLiveAdapter(
                         endpoint=self.options.live_endpoint,
                         approved_hosts=self.options.approved_hosts,
@@ -791,6 +804,7 @@ class ConversationRuntime:
                             snapshot,
                             delegation_updates=self.options.voice_delegation_updates,
                             live_model=self.options.live_model,
+                            language=language,
                         )
                         if caller is None
                         else voice_instructions(caller, self.options.live_model),

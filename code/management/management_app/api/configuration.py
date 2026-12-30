@@ -29,6 +29,7 @@ from management_app.models.configuration import (
     HANDOVER_SETTINGS,
     INTRODUCTION_SETTINGS,
     MODALITY_SETTINGS,
+    VOICE_SETTINGS,
 )
 from management_app.observability import sanitize_correlation_id
 from management_app.services.audit import AuditRecord
@@ -64,7 +65,13 @@ class IdentityPort(Protocol):
 
 
 class ValidationPort(Protocol):
-    def validate(self, payload: Document, *, publishing: bool = False) -> list[Issue]: ...
+    def validate(
+        self,
+        payload: Document,
+        *,
+        previous_revision: Document | None = None,
+        publishing: bool = False,
+    ) -> list[Issue]: ...
 
     def confirmation_issues(self, payload: Document, previous: Document | None) -> list[Issue]: ...
 
@@ -158,11 +165,12 @@ def revision_response(
     revision = verified_revision(snapshot)
     if not editor:
         revision.pop("publication", None)
-        # Tester-only users never receive the modality texts (FR-036) or the 2.3.0, 2.4.0
-        # and 2.5.0 fields.
+        # Tester-only users never receive the modality texts (FR-036) or the later fields.
         settings = revision.get("conversationSettings")
         if isinstance(settings, dict):
-            for key in MODALITY_SETTINGS + HANDOVER_SETTINGS + INTRODUCTION_SETTINGS:
+            for key in (
+                MODALITY_SETTINGS + HANDOVER_SETTINGS + INTRODUCTION_SETTINGS + VOICE_SETTINGS
+            ):
                 settings.pop(key, None)
         for agent in revision.get("agents", []):
             for key in AGENT_ADDITIONS + AGENT_HANDOVER_FIELDS + AGENT_MODEL_FIELDS:
@@ -209,7 +217,10 @@ def create_router(
                 if request.query_params:
                     raise HTTPException(422, "unsupported_configuration_parameters")
                 current = await repository.read_active()
-                if current is None or validator.validate(graph_document(current[0])):
+                # What is published stays readable when the catalog no longer has its voices.
+                if current is None or validator.validate(
+                    graph_document(current[0]), previous_revision=current[0]
+                ):
                     raise ValueError("configuration_unavailable")
                 return revision_response(current, correlation, editor=editor)
         except HTTPException as error:
@@ -236,15 +247,23 @@ def create_router(
                 if_match = publication_condition(request)
                 payload = await read_graph(request)
                 issues = validator.validate(payload, publishing=True)
+                voices = any(issue["rule_id"] == "conversation_voice" for issue in issues)
+                confirmed = request.headers.get(CONFIRMATION_HEADER) == "confirmed"
+                previous = None
+                if voices or not (issues or confirmed):
+                    current = await repository.read_active()
+                    previous = current[0] if current is not None else None
+                if voices:
+                    # Voices that are already published stay valid without the catalog.
+                    issues = validator.validate(
+                        payload, previous_revision=previous, publishing=True
+                    )
                 if issues:
                     raise ConfigurationRejected(issues)
                 # Platform rules and voice instructions change only with the Settings page's
                 # explicit confirmation (FR-030, FR-037).
-                if request.headers.get(CONFIRMATION_HEADER) != "confirmed":
-                    current = await repository.read_active()
-                    unconfirmed = validator.confirmation_issues(
-                        payload, current[0] if current is not None else None
-                    )
+                if not confirmed:
+                    unconfirmed = validator.confirmation_issues(payload, previous)
                     if unconfirmed:
                         raise ConfigurationRejected(unconfirmed)
                 name = getattr(identity, "display_name", lambda _request: "")(request)

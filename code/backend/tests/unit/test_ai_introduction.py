@@ -295,6 +295,35 @@ def test_a_first_answer_keeps_its_language_with_own_words_in_the_other_one(text,
     assert first.feed(text) + first.finish() == f"{words} \u2013 {text}"
 
 
+@pytest.mark.parametrize(
+    ("text", "own", "expected", "greeting", "answer"),
+    [
+        # Too short to tell its language: the language of the call decides.
+        ("Einen Moment, bitte.", None, "German", f"Einen Moment, bitte, {DE}.", "I" + DE[1:]),
+        ("Einen Moment, bitte.", "your chatbot", "German", None, "I" + DE[1:]),
+        ("Einen Moment, bitte.", "Ihr KI-Helfer", "German", None, "Ich bin Ihr KI-Helfer"),
+        # Clear words decide by themselves, whatever the call expected.
+        ("Your order ships tomorrow.", None, "German", None, EN),
+        ("Ihre Bestellung kommt heute.", None, "English", None, "I" + DE[1:]),
+        # Nothing chosen, and languages without prepared words, stay as they were.
+        ("Einen Moment, bitte.", None, "English", None, EN),
+        ("Einen Moment, bitte.", "Ihr KI-Helfer", "English", None, "Ihr KI-Helfer"),
+        ("Un instant.", None, "French", None, EN),
+    ],
+)
+def test_the_language_of_the_call_decides_for_an_unclear_text(
+    text, own, expected, greeting, answer
+):
+    first = intro.FirstAnswer(own, expected=expected)
+    assert first.feed(text) + first.finish() == f"{answer} \u2013 {text}"
+    said = intro.complete_greeting(text, own, expected=expected)
+    if greeting is not None:
+        assert said == greeting
+    assert said.count(answer[1:]) == 1
+    # Said once: a completed greeting stays as it is.
+    assert intro.complete_greeting(said, own, expected=expected) == said
+
+
 def test_the_requests_name_the_words_in_use():
     for request in (intro.greeting_request, intro.answer_request, intro.voice_rule):
         assert "your digital assistant" in request() and "Ihr digitaler Assistent" in request()

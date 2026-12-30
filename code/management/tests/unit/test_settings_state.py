@@ -174,6 +174,7 @@ def changes(stored: dict, defaults: dict = DEFAULTS, **edits: object) -> set[str
     """The settings marked as changed after editing what the page loaded from `stored`."""
     from management_app.state.settings import changed_fields, stored_quiet, text_overrides
 
+    languages = {key: stored.get(key) for key in ("expectedLanguage", "languageVoices")}
     fields = ("voice", "maxOutputTokens", "idleTimeoutSeconds")
     values = {field: str(stored.get(field, defaults[field])) for field in fields}
     texts = text_overrides(stored)
@@ -182,11 +183,12 @@ def changes(stored: dict, defaults: dict = DEFAULTS, **edits: object) -> set[str
         texts | {key: edits[key] for key in texts if key in edits},
         edits.get("quietHandover", stored_quiet(stored)),
         bool(edits.get("announceAgentChanges", stored.get("announceAgentChanges"))),
+        {key: edits.get(key, value) for key, value in languages.items()},
         edits.get("aiIntroduction", stored.get("aiIntroduction", "")),
         stored,
         defaults,
     )
-    assert len(marks) == 11
+    assert len(marks) == 13
     return {field for field, changed in marks.items() if changed}
 
 
@@ -209,6 +211,11 @@ def test_a_setting_is_changed_until_it_is_back_to_its_live_value() -> None:
         "quietHandover",
         "announceAgentChanges",
     }
+    german = {"expectedLanguage": "German", "languageVoices": {"German": "nuri"}}
+    assert changes(german) == set()
+    assert changes({}, **german) == {"expectedLanguage", "languageVoices"}
+    assert changes(german, languageVoices=None) == {"languageVoices"}
+    assert changes({"expectedLanguage": "English"}, expectedLanguage=None) == set()
     assert changes({}, aiIntroduction=" your digital assistant ") == set()
     own = {"aiIntroduction": "your chatbot"}
     assert changes(own) == changes(own, aiIntroduction="your chatbot ") == set()
@@ -510,5 +517,178 @@ def test_read_only_channels_show_only_stored_service_values_without_losing_draft
         assert state.changed["maxOutputTokens"] == bool(stored)
         assert state.changed_sections["text"] == bool(stored)
         assert state.texts["voiceGlobalPrompt"] == "Unpublished prompt"
+
+    asyncio.run(scenario())
+
+
+def test_the_fitting_voice_of_a_language_is_its_own_while_the_catalog_has_it() -> None:
+    from management_app.services.voice_choice import fitting_voice, own_voice
+
+    settings = {"voice": "quartz", "languageVoices": {"German": "nuri", "French": "retired"}}
+    assert own_voice(settings["languageVoices"], "German", VOICES) == VOICES[2]
+    assert own_voice(settings["languageVoices"], "French", VOICES) is None
+    for language, voice in {"German": "nuri", "French": "quartz", "English": "quartz"}.items():
+        assert fitting_voice(settings, language, VOICES, "marin") == voice
+    assert fitting_voice({}, "German", VOICES, "marin") == "marin"
+
+
+def test_a_voice_for_a_language_is_saved_removed_and_restored(monkeypatch) -> None:
+    """Every publication replaces both settings and keeps those that this page doesn't show."""
+    stored = {"voice": "quartz", "laterSetting": 1}
+    mock_settings_load(monkeypatch, stored)
+    sent = []
+
+    class Services:
+        async def request(self, *_args, graph, **_options):
+            sent.append(graph.get("conversationSettings"))
+            return httpx.Response(200, json=graph, headers={"ETag": str(len(sent) + 1)})
+
+    monkeypatch.setattr(SettingsState, "_services", lambda _state: Services())
+    state = SettingsState(_reflex_internal_init=True)
+
+    async def publish(settings: dict) -> None:
+        assert state.dirty and state.changed_sections["voice"]
+        await drain(SettingsState.publish.fn(state))
+        assert sent[-1] == settings, state.message
+        assert not state.dirty and not any(state.changed.values())
+
+    async def scenario() -> None:
+        await drain(SettingsState.enter_channels.fn(state))
+        assert state.expected_language == "English"
+        assert [(row["language"], row["choice"]) for row in state.language_rows] == [
+            ("English", ""),
+            ("German", ""),
+        ]
+        assert [voice["id"] for voice in state.language_rows[1]["voices"]] == ["nuri"]
+        assert not state.dirty and not any(state.changed.values())
+
+        SettingsState.set_language_voice.fn(state, "German", "nuri")
+        assert state.changed["languageVoices"] and not state.changed["expectedLanguage"]
+        assert state.language_rows[1]["choice"] == "nuri"
+        await publish(stored | {"languageVoices": {"German": "nuri"}})
+
+        SettingsState.set_expected_language.fn(state, "German")
+        await publish(stored | {"expectedLanguage": "German", "languageVoices": {"German": "nuri"}})
+        assert state.expected_language == "German"
+
+        # An edit survives another visit, and going back to the live value removes its mark.
+        SettingsState.set_language_voice.fn(state, "German", "")
+        await drain(SettingsState.enter_channels.fn(state))
+        assert state.language_rows[1]["choice"] == "" and state.changed["languageVoices"]
+        SettingsState.set_language_voice.fn(state, "German", "nuri")
+        assert not state.changed["languageVoices"]
+
+        SettingsState.set_language_voice.fn(state, "German", "")
+        SettingsState.set_expected_language.fn(state, "English")
+        await publish(stored)
+
+    asyncio.run(scenario())
+
+
+def test_choices_stay_and_are_named_while_the_catalog_cannot_be_read(monkeypatch) -> None:
+    stored = {"expectedLanguage": "German", "languageVoices": {"German": "nuri", "French": "old"}}
+    status = mock_settings_load(monkeypatch, stored)
+    runtime, status["status"] = status["status"], None
+    state = SettingsState(_reflex_internal_init=True)
+
+    def rows() -> list[tuple]:
+        return [
+            (row["language"], row["choice"], [voice["label"] for voice in row["voices"]])
+            for row in state.language_rows
+        ]
+
+    async def scenario() -> None:
+        await drain(SettingsState.enter_channels.fn(state))
+        assert state.read_only
+        assert rows() == [("German", "nuri", ["nuri"]), ("French", "old", ["old"])]
+        assert "German" in state.languages and not any(state.changed.values())
+        status["status"] = runtime
+        await drain(SettingsState.enter_channels.fn(state))
+        assert rows() == [
+            ("English", "", ["Marin", "Quartz \u00b7 Australian, Feminine"]),
+            ("German", "nuri", ["Nuri \u00b7 Feminine"]),
+            ("French", "old", ["old"]),
+        ]
+        assert not any(state.changed.values())
+
+    asyncio.run(scenario())
+
+
+def test_channels_names_a_missing_voice_until_another_choice(monkeypatch) -> None:
+    """A gone voice, one whose language is gone too, and an expected language that is gone."""
+    stored = {
+        "expectedLanguage": "French",
+        "languageVoices": {"English": "vesper", "German": "nuri", "French": "brise"},
+    }
+    status = mock_settings_load(monkeypatch, stored)
+    runtime, status["status"] = status["status"], None
+    state = SettingsState(_reflex_internal_init=True)
+
+    def notices() -> dict[str, str]:
+        return {row["language"]: row["notice"] for row in state.language_rows if row["notice"]}
+
+    def gone(voice: str, language: str, instead: str) -> str:
+        return (
+            f"The voice {voice} for {language} is no longer offered. "
+            f"Calls that start in {language} use {instead} instead."
+        )
+
+    async def scenario() -> None:
+        # A catalog that can't be read doesn't say that a voice is gone.
+        await drain(SettingsState.enter_channels.fn(state))
+        assert notices() == {} and state.language_notice == ""
+        status["status"] = runtime
+        await drain(SettingsState.enter_channels.fn(state))
+        assert notices() == {
+            "English": gone("vesper", "English", "Marin"),
+            "French": gone("brise", "French", "Marin"),
+        }
+        assert state.language_notice == (
+            "The voice catalog no longer has French. "
+            "Calls still greet in French, with the voice Marin."
+        )
+        assert not state.dirty and not any(state.changed.values())
+
+        SettingsState.set_voice.fn(state, "quartz")
+        assert notices()["English"] == gone("vesper", "English", "Quartz")
+        SettingsState.set_language_voice.fn(state, "English", "marin")
+        SettingsState.set_language_voice.fn(state, "French", "")
+        assert notices() == {}
+        # The row stays until the change is published, so that the keyboard keeps its place.
+        assert [row["language"] for row in state.language_rows] == ["English", "German", "French"]
+        for language in ("German", "English"):
+            SettingsState.set_expected_language.fn(state, language)
+            assert state.language_notice == ""
+
+    asyncio.run(scenario())
+
+
+def test_the_default_language_has_no_notice_when_the_catalog_lacks_it(monkeypatch) -> None:
+    status = mock_settings_load(monkeypatch, {})
+    status["status"] = status["status"] | {"supportedVoices": VOICES[2:]}
+    state = SettingsState(_reflex_internal_init=True)
+    asyncio.run(drain(SettingsState.enter_channels.fn(state)))
+    assert state.shown_language == "English" and state.language_notice == ""
+
+
+def test_a_refused_voice_for_a_language_is_shown_at_its_setting(monkeypatch) -> None:
+    mock_settings_load(monkeypatch, {})
+
+    class Services:
+        async def request(self, *_args, **_options):
+            path = "conversationSettings.languageVoices.German"
+            return httpx.Response(422, json={"errors": [{"path": path, "code": "invalid"}]})
+
+    monkeypatch.setattr(SettingsState, "_services", lambda _state: Services())
+    state = SettingsState(_reflex_internal_init=True)
+
+    async def scenario() -> None:
+        await drain(SettingsState.enter_channels.fn(state))
+        SettingsState.set_language_voice.fn(state, "German", "nuri")
+        SettingsState.set_section.fn(state, "text")
+        await drain(SettingsState.publish.fn(state))
+        assert state.field_errors == {"languageVoices": "The voice for German is not allowed."}
+        assert state.section == "voice"
+        assert state.language_voices == {"German": "nuri"} and state.dirty
 
     asyncio.run(scenario())

@@ -1,6 +1,26 @@
 import pytest
 
-from caller_runtime.services.greeting import VOICE_GREETING_SECONDS, GreetingState
+from caller_runtime.domain.ai_introduction import DEFAULT_WORDS
+from caller_runtime.services.greeting import (
+    VOICE_GREETING_INPUT,
+    VOICE_GREETING_SECONDS,
+    GreetingState,
+    greeting_input,
+)
+
+
+def test_the_greeting_request_names_the_language_of_the_call():
+    english, german = greeting_input("speech"), greeting_input("speech", language="German")
+    assert english.startswith(VOICE_GREETING_INPUT)
+    assert "you will say: in German unless" in german
+    assert german.replace("in German", "in English", 1) == english
+
+
+def test_a_german_call_asks_for_a_german_greeting_with_the_german_words():
+    request = greeting_input("speech", language="German")
+    assert "you will say: in German unless" in request
+    assert f'in German "{DEFAULT_WORDS["de"]}"' in request
+    assert request.count("Say it exactly once") == 1
 
 
 def test_first_output_after_the_text_was_sent_greets_once_with_its_seconds():

@@ -26,7 +26,7 @@ from management_app.adapters.draft_repository import (
     DraftView,
 )
 from management_app.adapters.test_copies import COPY, COPY_SECONDS, DraftCopies
-from management_app.models.configuration import ConfigurationGraph
+from management_app.models.configuration import VOICE_SETTINGS, ConfigurationGraph
 from management_app.models.test_session import NamedRevision, RevisionChoice
 from management_app.services.audit import AuditRecord
 from management_app.services.configuration_publication import (
@@ -78,6 +78,17 @@ def checked_graph(
         # The page has no copy of that revision to look the names up in.
         raise ConfigurationRejected(named(issues, graph))
     return ConfigurationGraph.model_validate(graph).model_dump(mode="json", by_alias=True)
+
+
+def tested_graph(revision: Document, live: Document, validator: ConfigurationValidator) -> Document:
+    """The same for a test on it: its languages and voices are published already.
+
+    The runtime replaces those that the catalog no longer has, as in a call.
+    """
+    own, current = (item.get("conversationSettings") or {} for item in (revision, live))
+    settings = {key: value for key, value in current.items() if key not in VOICE_SETTINGS}
+    settings |= {key: own[key] for key in VOICE_SETTINGS if key in own}
+    return checked_graph(revision, live | {"conversationSettings": settings}, validator)
 
 
 def _grants(graph: Document) -> dict[tuple[str, str, str], tuple[str, str | None, set[str]]]:
@@ -203,7 +214,7 @@ class RevisionChoices:
                 active = await self._store.read_active()
             if active is None:
                 return UNAVAILABLE
-            checked_graph(revision, active[0], self._store.validator)
+            tested_graph(revision, active[0], self._store.validator)
         except ConfigurationRejected:
             return REJECTED
         except Exception:

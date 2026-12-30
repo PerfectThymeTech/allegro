@@ -18,6 +18,7 @@ from pydantic import AfterValidator, BaseModel, ConfigDict, Field, model_validat
 Identifier = Annotated[str, Field(pattern=r"^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$")]
 Digest = Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")]
 Mode = Literal["text", "speech"]
+Language = Annotated[str, Field(pattern=r"^[A-Z][a-z]{1,31}$")]
 VoiceId = Annotated[str, Field(pattern=r"^[a-z][a-z0-9_-]{0,63}$")]
 
 
@@ -69,6 +70,7 @@ class TicketRequest(TestMetadata):
     request_id: Identifier = Field(alias="requestId")
     record: bool = False
     voice: VoiceId | None = None
+    language: Language | None = None
     revision: RevisionChoice | None = None
 
     @model_validator(mode="after")
@@ -77,6 +79,8 @@ class TicketRequest(TestMetadata):
             raise ValueError("invalid_recording_choice")
         if "voice" in self.model_fields_set and (self.mode != "speech" or self.voice is None):
             raise ValueError("invalid_voice_choice")
+        if "language" in self.model_fields_set and (self.mode != "speech" or self.language is None):
+            raise ValueError("invalid_language_choice")
         if "revision" in self.model_fields_set and self.revision is None:
             raise ValueError("invalid_revision_choice")
         return self
@@ -137,6 +141,8 @@ class StartPermit(TestMetadata):
     )
     # Only a voice test carries it; without it: the voice of the published revision.
     voice: VoiceId | None = Field(default=None, exclude_if=lambda value: value is None)
+    # Whoever starts a voice call may name its language; without it: `expectedLanguage`.
+    language: Language | None = Field(default=None, exclude_if=lambda value: value is None)
     # Only the caller's side of a spoken simulated call carries it: the hash of its description.
     caller_sha256: Digest | None = Field(
         default=None, alias="callerSha256", exclude_if=lambda value: value is None
@@ -168,6 +174,8 @@ class StartPermit(TestMetadata):
             raise ValueError("invalid_permit_caller")
         if "voice" in self.model_fields_set and (self.mode != "speech" or self.voice is None):
             raise ValueError("invalid_permit_voice")
+        if "language" in self.model_fields_set and (self.mode != "speech" or self.language is None):
+            raise ValueError("invalid_permit_language")
         if "revision" in self.model_fields_set and self.revision is None:
             raise ValueError("invalid_permit_revision")
         if (
@@ -299,6 +307,8 @@ class ConsoleSnapshot(TestMetadata):
     conversation_id: Identifier | None = Field(default=None, alias="conversationId")
     # Only a voice picked for this test; the published voice is not told to every tester.
     voice: VoiceId | None = None
+    # Only a language picked for this test.
+    language: Language | None = None
     agent_id: Identifier | None = Field(default=None, alias="agentId")
     community_id: Identifier | None = Field(default=None, alias="communityId")
     generation: int = Field(default=1, ge=1, le=2**32 - 1)

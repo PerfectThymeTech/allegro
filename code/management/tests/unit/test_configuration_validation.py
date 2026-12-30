@@ -663,10 +663,13 @@ def rules(errors: list[dict]) -> set[str]:
     return {error["rule_id"] for error in errors}
 
 
-def with_limits(validator, voices=("marin", "quartz"), max_output_tokens=1024):
+CATALOG = {"marin": "English", "quartz": "English", "nuri": "German"}
+
+
+def with_limits(validator, voices=CATALOG, max_output_tokens=1024):
     from management_app.services.configuration_validation import ConversationLimits
 
-    limits = ConversationLimits(frozenset(voices), max_output_tokens)
+    limits = ConversationLimits(voices, max_output_tokens)
     validator.conversation_limits = lambda: limits
     return validator
 
@@ -780,11 +783,79 @@ def test_conversation_limits_come_from_the_status_body():
 
     limits = ConversationLimits.from_status(
         {
-            "supportedVoices": [{"id": "marin"}, {"id": "quartz"}],
+            "supportedVoices": [
+                {"id": "marin", "language": "English"},
+                {"id": "nuri", "language": "German"},
+            ],
             "limits": {"maxOutputTokens": 900},
         }
     )
-    assert limits == ConversationLimits(frozenset({"marin", "quartz"}), 900)
+    assert limits == ConversationLimits({"marin": "English", "nuri": "German"}, 900)
+
+
+LANGUAGE_VOICES = "conversationSettings.languageVoices"
+EXPECTED_LANGUAGE = "conversationSettings.expectedLanguage"
+GONE = {"expectedLanguage": "Welsh", "languageVoices": {"German": "gone", "Welsh": "gone"}}
+
+
+@pytest.mark.parametrize(
+    ("before", "settings", "refused"),
+    [
+        ({}, {"expectedLanguage": "German", "languageVoices": {"German": "nuri"}}, []),
+        ({}, {"expectedLanguage": "English"}, []),
+        ({}, {"languageVoices": {"German": "gone"}}, [f"{LANGUAGE_VOICES}.German"]),
+        ({}, {"languageVoices": {"German": "marin"}}, [f"{LANGUAGE_VOICES}.German"]),
+        (GONE, {"languageVoices": {"German": "marin"}}, [f"{LANGUAGE_VOICES}.German"]),
+        ({}, {"expectedLanguage": "Welsh"}, [EXPECTED_LANGUAGE]),
+        (GONE, GONE, []),
+        (GONE, {"languageVoices": {"Welsh": "gone"}}, []),
+    ],
+)
+def test_a_new_voice_or_language_must_be_in_the_catalog(
+    validator, configuration_graph, before, settings, refused
+):
+    previous = {**configuration_graph, "conversationSettings": before}
+    configuration_graph["conversationSettings"] = settings
+    errors = with_limits(validator).validate(configuration_graph, previous_revision=previous)
+    assert [(error["path"], error["rule_id"]) for error in errors] == [
+        (path, "conversation_voice") for path in refused
+    ]
+
+
+def test_without_the_runtime_catalog_only_unchanged_voices_of_languages_are_accepted(
+    validator, configuration_graph
+):
+    chosen = {"expectedLanguage": "German", "languageVoices": {"German": "nuri"}}
+    previous = {**configuration_graph, "conversationSettings": chosen}
+    configuration_graph["conversationSettings"] = chosen
+    assert validator.validate(configuration_graph, previous_revision=previous) == []
+    errors = validator.validate(configuration_graph)
+    assert {error["path"] for error in errors} == {f"{LANGUAGE_VOICES}.German", EXPECTED_LANGUAGE}
+
+
+@pytest.mark.parametrize(
+    "settings",
+    [
+        {"expectedLanguage": "de-DE"},
+        {"languageVoices": {}},
+        {"languageVoices": {"german": "nuri"}},
+        {"languageVoices": {"German": "Not A Voice"}},
+        {"languageVoices": {"L" + "a" * number: "nuri" for number in range(1, 22)}},
+    ],
+)
+def test_a_voice_or_language_with_another_form_is_refused(validator, configuration_graph, settings):
+    from jsonschema import Draft202012Validator
+
+    from management_app.models.configuration import ConversationSettings
+
+    configuration_graph["conversationSettings"] = settings
+    errors = with_limits(validator).validate(configuration_graph)
+    assert_safe(errors)
+    assert rules(errors) == {"schema"}
+    # Who checks only the published schema refuses the same.
+    schema = Draft202012Validator(ConversationSettings.model_json_schema(by_alias=True))
+    assert not schema.is_valid(settings)
+    assert schema.is_valid({"expectedLanguage": "German", "languageVoices": {"German": "nuri"}})
 
 
 def test_schema_two_zero_document_reads_with_routable_true(validator, configuration_graph):

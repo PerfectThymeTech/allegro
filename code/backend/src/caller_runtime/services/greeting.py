@@ -9,6 +9,7 @@ import math
 from typing import Final, Literal
 
 from caller_runtime.domain.ai_introduction import greeting_request
+from caller_runtime.domain.voices import DEFAULT_LANGUAGE
 
 VOICE_GREETING_INPUT: Final = (
     "The caller has just connected. Write the greeting you will say: in English unless your "
@@ -28,9 +29,14 @@ GREETING_TARGET_SECONDS: Final = 5.0
 GreetingStatus = Literal["pending", "greeted", "skipped", "missed"]
 
 
-def greeting_input(mode: Literal["text", "speech"], own_words: str | None = None) -> str:
-    """The request for a greeting, with the half sentence that says it is an AI (feature 604)."""
-    base = VOICE_GREETING_INPUT if mode == "speech" else TEXT_GREETING_INPUT
+def greeting_input(
+    mode: Literal["text", "speech"], own_words: str | None = None, language: str = DEFAULT_LANGUAGE
+) -> str:
+    """The request for a greeting, with the half sentence that says it is an AI (feature 604).
+    A call asks for its expected language (feature 606)."""
+    base = TEXT_GREETING_INPUT
+    if mode == "speech":
+        base = VOICE_GREETING_INPUT.replace("in English", f"in {language}", 1)
     return f"{base} {greeting_request(own_words)}"
 
 

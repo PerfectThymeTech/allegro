@@ -75,6 +75,12 @@ sequenceDiagram
   Test Lab may carry `voice`, a voice of the catalog, which this one session uses instead of the
   voice of the published revision. An unknown voice, `null` or the field in a text permit makes the
   permit invalid. `settings` stays reserved and doesn't accept a voice.
+- **Language of the call.** A voice permit may carry `language`, the English name of a language such
+  as `German`, which this one call starts in instead of the expected language of the published
+  revision (`expectedLanguage`, otherwise English). It chooses the voice for that language and the
+  language of the greeting; `voice` still wins. The runtime checks only the form of the name
+  (`^[A-Z][a-z]{1,31}$`). Another form, `null` or the field in a text permit makes the permit
+  invalid.
 - **Tested revision.** A permit of Test Lab, or a text permit of an evaluation run on a draft, may carry
   `revision: {"id", "fingerprint"}`, the content that this one session uses instead of the live
   revision. The runtime reads it from management with its own identity
@@ -1056,6 +1062,14 @@ evaluation. It takes `quality_run` (text only) or `simulated_caller` from the si
 without `origin` means `console_test`. Only `simulated_caller` and `quality_run` may include opaque
 `runId` and `itemId`; the management console doesn't send them. There is no owner field.
 
+A voice record also stores `voice`: the catalog id of the voice that answered, after the rule for
+the language, a pick in Test Lab or a fallback. It's set at the start and never changes. The
+runtime sends it, in the detail and in the list, only with `Prefer: call-voice` (since 1.3.0),
+because older clients refuse unknown fields. `Prefer: turn-latency, call-voice` gets both. Text
+conversations, records from before 1.3.0, `live` and the totals have no `voice`. A runtime from
+before 1.3.0 can't read a record with a voice; follow the
+[rollback steps](runbooks/conversation-records.md#roll-back-or-restore).
+
 `handovers` give agent ids, community, path (`peer`, `direct`, `routing`, `lifecycle`),
 result (`applied` or refusal code) and offset. `toolCalls` give tool id, action name, start
 offset, duration in milliseconds and outcome (`ok`, `error`, `timeout`, `denied`), not payloads.
@@ -1262,6 +1276,19 @@ and `idleTimeoutSeconds`. The runtime applies them when a session is admitted an
 that session's life, so a later publication changes only new sessions. An absent value means the
 environment default; `maxOutputTokens` is capped at `CALLER_MAX_OUTPUT_TOKENS`. A revision with a
 voice outside the catalog or a value outside the limits is refused when the runtime installs it.
+
+Schema 2.6.0 adds two optional values for voice calls: `expectedLanguage`, the name of a language in
+the voice catalog such as `German`, and `languageVoices`, one voice for single languages such as
+`{"German": "nuri"}`. A call chooses its voice once, when it starts:
+
+1. the voice that was picked for this call,
+2. the voice in `languageVoices` for the language of the call, while the catalog has it,
+3. `voice`, otherwise the environment default.
+
+The language of a call is `expectedLanguage`, or English without it. If the caller speaks another
+language, the voice stays and speaks that language. The runtime checks only the form of both values:
+a voice or a language that left the catalog doesn't keep a version from loading, and the call then
+uses the voice that is used otherwise.
 
 ## Observability
 

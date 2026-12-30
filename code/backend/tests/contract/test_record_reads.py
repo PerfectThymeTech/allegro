@@ -241,6 +241,36 @@ def test_latency_is_returned_only_when_asked_for(endpoint, contract, prefer):
     assert waits["p50Ms"] == pytest.approx(900, rel=0.1)
 
 
+def test_the_voice_is_returned_only_when_asked_for(endpoint, contract):
+    client, store, _ = endpoint
+    spoken = start(store, "spoken").model_copy(update={"voice": "nuri"})
+    asyncio.run(seed(store, spoken))
+    reads = [("", RANGE), ("/{id}", {}), ("/live", {}), ("/aggregates", RANGE | {"bucket": "day"})]
+
+    def read(prefer):
+        headers = AUTH | ({"Prefer": prefer} if prefer else {})
+        answers = []
+        for suffix, params in reads:
+            path = BASE + suffix.format(id="spoken")
+            response = client.get(path, params=params, headers=headers)
+            assert response.status_code == 200
+            response_validator(contract, suffix).validate(response.json())
+            answers.append(response.json())
+        return answers
+
+    plain = read(None)
+    assert "voice" not in plain[1] and read("respond-async") == plain
+    page, detail, live, totals = read("Call-Voice")
+    assert detail == plain[1] | {"voice": "nuri"}
+    # An older record has no voice, and neither the live list nor the totals have one.
+    older = next(row for row in plain[0]["items"] if row["id"] == "c1")
+    assert {row["id"]: row for row in page["items"]} == {"spoken": detail, "c1": older}
+    assert [live, totals] == plain[2:]
+    timed = read("turn-latency")
+    _, both, _, _ = read("turn-latency, call-voice")
+    assert "voice" not in timed[1] and both == timed[1] | {"voice": "nuri"}
+
+
 @pytest.mark.parametrize("path,params", [(BASE, RANGE), (BASE + "/c1", {})])
 def test_store_failure_does_not_leak_or_return_partial_data(endpoint, path, params):
     client, _, factory = endpoint

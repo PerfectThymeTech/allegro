@@ -87,6 +87,7 @@ class ConsoleControl:
             "revision_number",
             "expires_at",
             "voice",
+            "language",
             "conversation_id",
         )
         for name in pinned:

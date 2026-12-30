@@ -55,6 +55,7 @@ class ConversationPolicy:
         snapshot: RevisionSnapshot,
         admission: TestAdmissionService,
         source: RecordSource = CONSOLE_TEST,
+        voice: str | None = None,
     ) -> None:
         if (
             slot.revision_id != snapshot.revision_id
@@ -63,7 +64,7 @@ class ConversationPolicy:
         ):
             raise ValueError("conversation_revision_mismatch")
         self.slot, self.snapshot, self.admission = slot, snapshot, admission
-        self.source = source
+        self.source, self.voice = source, voice
         graph = snapshot.for_runtime()
         self.visibility = CommunityVisibility(graph)
         self._agents: dict[str, dict[str, Any]] = {
@@ -90,6 +91,7 @@ class ConversationPolicy:
                 idle=self.slot.idle_seconds,
                 correlation_id=self.correlation_id,
                 order=self.slot.text_order,
+                voice=self.voice,
             )
         return self.observer
 

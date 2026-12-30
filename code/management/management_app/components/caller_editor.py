@@ -49,6 +49,7 @@ PERSONA = {
     "interruptions": "Interruptions",
 }
 HINTS = {"background": f"Only these add a sound to a voice call: {'; '.join(NAMES)}."}
+BY_WORKFLOW = "As in the workflow"
 NOTICE = (
     "A model wrote this text from your test. Check that no real names, numbers or addresses "
     "stay in it. Nothing is stored until you choose Save."
@@ -81,6 +82,10 @@ def _reading() -> rx.Component:
             ),
             facts(
                 *((label, persona[key].to(str)) for key, label in PERSONA.items()),
+                (
+                    "Expected language",
+                    rx.cond(persona.contains("language"), persona["language"], BY_WORKFLOW).to(str),
+                ),
                 ("Longest call", f"{limits['minutes'].to(int)} min"),
                 ("Most turns", f"{limits['turns'].to(int)}"),
             ),
@@ -160,6 +165,40 @@ def _trait(key: str, label: str) -> rx.Component:
             *hint,
             rx.el.span(problem, id=f"{control}-problem", class_name="allegro-error"),
             class_name="allegro-field",
+        ),
+    )
+
+
+def _language() -> rx.Component:
+    persona = cast(Any, CallersState.draft)["persona"].to(dict)
+    return cast(
+        rx.Component,
+        rx.el.div(
+            rx.el.div(
+                rx.el.label("Expected language", html_for="caller-language"),
+                class_name="allegro-label-row",
+            ),
+            rx.el.select(
+                rx.el.option(BY_WORKFLOW, value=""),
+                rx.foreach(CallersState.languages, lambda name: rx.el.option(name, value=name)),
+                id="caller-language",
+                value=rx.cond(persona.contains("language"), persona["language"], "").to(str),
+                on_change=cast(Any, CallersState.pick_language),
+                aria_describedby="caller-language-hint caller-language-problem",
+                class_name="allegro-control allegro-select",
+                width="100%",
+            ),
+            rx.el.span(
+                "Only for voice calls: the call starts in this language and with its voice. ",
+                CallersState.languages_note,
+                id="caller-language-hint",
+                class_name="allegro-hint",
+            ),
+            rx.el.span(
+                _problem("language"), id="caller-language-problem", class_name="allegro-error"
+            ),
+            class_name="allegro-field",
+            on_mount=CallersState.read_languages,
         ),
     )
 
@@ -340,7 +379,9 @@ def _editing() -> rx.Component:
                 error=_problem("instructions"),
                 byte_limit=4096,
             ),
-            rx.el.div(*(_trait(key, label) for key, label in PERSONA.items()), style=COLUMNS),
+            rx.el.div(
+                *(_trait(key, label) for key, label in PERSONA.items()), _language(), style=COLUMNS
+            ),
             rx.el.div(
                 _limit("minutes", "Longest call in minutes", 10, "minute"),
                 _limit("turns", "Most turns", 50, "turn"),

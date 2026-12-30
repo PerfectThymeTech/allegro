@@ -167,6 +167,18 @@ async def test_greeting_and_goodbye_follow_the_choice_of_their_own_agent(talk, m
     await talk.end()
 
 
+async def test_a_german_call_greets_and_ends_with_the_model_of_each_agent(talk):
+    await talk.start("speech", "welcome")
+    talk.controller.language = "German"
+    talk.controls |= {"greeting": "Guten Tag", "goodbye": "Auf Wiederhören"}
+    await talk.controller.greeting_text("speech", talk.work())
+    await talk.controller.goodbye_text("idle", talk.work(), cancelled_request=False)
+    asked = talk.controls["greeting_requests"] + talk.controls["goodbye_requests"]
+    assert models(asked) == [FAST, STRONG]
+    assert all("Start in German." in request["instructions"] for request in asked)
+    await talk.end()
+
+
 @MODES
 async def test_a_published_change_reaches_only_new_conversations(talk, mode):
     from caller_runtime.services.conversation_agents import build_agents

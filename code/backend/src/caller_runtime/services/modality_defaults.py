@@ -8,6 +8,7 @@ copies are byte-equal.
 
 from typing import Final
 
+START_SENTENCE: Final = "Start in English."
 LANGUAGE_RULE: Final = (
     "Start in English. Change only for a whole sentence in another language, a request for it or, "
     "at the start, two or more clear words. Names, numbers, accents and single words never count."
@@ -110,6 +111,14 @@ say so once and offer the best next step.
     + HANDOVER_RULES
 )
 
+# The same for the voice rules of the agents, which a published version stores as well.
+SHIPPED_VOICE_RULES_HASHES: Final = (
+    "58088fbd9e79daebb7f8d72adc4de20caecfdaed9479cce6b4dd4af230ae47d1",  # pragma: allowlist secret
+    "814069ec89966e76a92e79c69b84194753773c0309450c292a7c8bdd3540f8aa",  # pragma: allowlist secret
+    "930da61a285168860f20cf2db59c9ac3407041951dd90d1f3913b7e638c3b5c5",  # pragma: allowlist secret
+    "66f6c5d2fd64042832cef369975864d207d0e5b24738ad3c1426087c54fe4aca",  # pragma: allowlist secret
+)
+
 TEXT_PLATFORM_RULES: Final = (
     """Text conversation context:
 - Your reply is shown in a chat window that renders Markdown.
@@ -125,3 +134,9 @@ introductions.
     + "\n\n"
     + HANDOVER_RULES
 )
+
+
+def starting_in(shipped: str, language: str) -> str:
+    """A shipped voice text that starts in the language of the call (feature 606). Only for a text
+    that a release shipped: the text of an author is sent as it is."""
+    return shipped.replace(START_SENTENCE, f"Start in {language}.", 1)

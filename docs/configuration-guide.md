@@ -830,6 +830,8 @@ counter and **Restore default**; a text that is not stored shows the shipped def
 | `voiceGlobalPrompt` | Voice | 0 to 8 KiB | Every working agent in voice conversations |
 | `textPlatformRules` | Text | 0 to 8 KiB | Every working agent in text conversations |
 | `textGlobalPrompt` | Text | 0 to 8 KiB | Every working agent in text conversations |
+| `expectedLanguage` | Voice (list "Expected language") | a language of the voice catalog | The start of a voice conversation: its voice and, in shipped texts, the language of the greeting |
+| `languageVoices` | Voice ("Voices for single languages") | one voice per language | The start of a voice conversation in that language |
 | `quietHandover` | Voice (switch "Quiet update on delegation") | on or off | The quiet update the speaking model gets on each delegation |
 | Agent `voiceAddition`, `textAddition` | Agent settings panel | 0 to 4 KiB each | That agent, in that modality only |
 
@@ -879,6 +881,24 @@ line per community it may delegate for, taken from the routing descriptions (see
   only for a whole sentence in another language, when the user asks for it or, at the start of the
   conversation, for two or more clear words. A name, a number, an accent or a single word never
   changes it.
+
+  When a voice call is expected in another language, such as German (feature 606), the runtime
+  asks for the greeting in that language, and the shipped voice texts say "Start in German." for
+  this call. Text conversations still start in English. As with the words for the voice model,
+  only a text that a release shipped changes, and only while it is unchanged. In an own voice
+  text, write the start language yourself: if it still says "Start in English.", the speaking
+  model gets two different instructions.
+- **Expected language and voices for single languages (schema 2.6.0, feature 606).** Choose both
+  on Channels, Voice, in the card "Languages".
+  `conversationSettings.expectedLanguage` is the English name of the language that calls start in;
+  without it, that is English. `conversationSettings.languageVoices` has one voice for each language
+  that needs its own, such as `{"German": "nuri"}`. `voice` stays the voice that is used otherwise.
+  Publishing refuses a new language without a voice in the catalog, and a new voice that the catalog
+  doesn't list for its language. What is already published stays valid: if the catalog no longer has
+  the voice, calls use the one that is used otherwise. Channels then names the missing voice, its
+  language and the voice used instead, until you choose another one. If the catalog no longer has the
+  expected language, Channels says that too, and calls still greet in it. A revision is written as
+  `2.6.0` only with one of the two fields, and users with only the tester role receive neither.
 - **Numbers.** The shipped voice texts ask for order, invoice and phone numbers digit by digit in
   small groups ("eight, one, five" for 815), and for amounts and dates as people say them. The
   agents write these numbers in digits, exactly as given.
@@ -930,7 +950,11 @@ the language of the greeting.
   don't count if they belong to another word, as in "your chatbot password"; "your chatbot for
   orders" counts. Passing somebody on to another AI doesn't count either, as in "I can connect you
   to an AI for billing" or "Ich verbinde Sie mit unserem digitalen Assistenten".
-- **Language.** A greeting is in English unless your Welcome prompt asks for another language.
+- **Language.** A greeting is in the expected language of the call, or in English if none is
+  chosen, unless your Welcome prompt asks for another language. If the text is too short to show
+  its language, a call that is expected in German gets the German words. In a call in a language
+  other than English and German, Allegro is asked to say the same in that language; only if it
+  leaves that out does the application add your own words, or otherwise the English default words.
 - **Honest answers.** When somebody asks whether they talk to a person or a machine, Allegro says
   in one sentence that it is an AI and goes on with the request. A fixed line in the instructions
   of the voice and of every agent asks for it, whatever your own texts say.
@@ -1020,8 +1044,9 @@ then uses one of the two:
 - If a request to the fast model fails, it ends as with the strong one. The strong one doesn't step
   in.
 - Every other value is refused, also `null`.
-- A revision is written as `2.5.0` only when an agent has the field. Users with only the tester role
-  don't receive it. A changed choice applies to conversations started after publication.
+- A revision is written as `2.5.0` only when an agent has the field, or as `2.6.0` if it also has a
+  language or voice for calls. Users with only the tester role don't receive it. A changed choice
+  applies to conversations started after publication.
 - Before you go back to an earlier release, follow the
   [rollback order](runbooks/configuration.md#schema-250-rollback-order).
 
@@ -1351,6 +1376,13 @@ or tester alone when `TESTER_ONLY_TESTS` permits it.
   while you hear the voice, and **Muted** while your microphone is off. When you start to
   speak while the voice does, it gets quieter at once. It then stops, or it gets louder again
   after a short sound such as "mm-hm".
+- **Expected language:** **Expected language** in the header lists the languages of the
+  voices. A voice session that you start with a language uses it like a call that is
+  expected in this language: with [its own voice](#voice-and-text-behavior-schema-220) if it has one, and with a
+  greeting in this language. **Published language** uses the setting of the revision that
+  you test. The choice applies like that of the voice only to your own voice sessions, and
+  a voice that you pick yourself counts before the voice of the language. During a voice
+  session it can't be changed: end the session first.
 - **Voice choice:** **Voice** in the header lists the voices of the catalog. A choice
   applies only to your own voice sessions, until you change it or leave or reload
   the page. It is never saved, and callers keep the published voice. Editors see
@@ -1364,8 +1396,10 @@ or tester alone when `TESTER_ONLY_TESTS` permits it.
   lists earlier published revisions, newest first, 20 at a time. **Show more** adds the
   next 20. Testers see the number and the date; editors also see the title. Your choice
   applies to your own text and voice tests until you change it or leave or reload the
-  page. Callers keep the live revision. An earlier revision must pass today's checks. If it
-  doesn't, or can't be read, no test starts and the page says so; the live revision never
+  page. Callers keep the live revision. An earlier revision must pass today's checks. Only its
+  expected language and its voices for single languages may be gone from the catalog; the test
+  then falls back as a call does. If it doesn't pass, or can't be read, no test starts and the
+  page says so; the live revision never
   takes its place. A text test that is refused after its start ends; use **New session**
   to try again. While the list can't be read, the button is disabled and says why. Your
   choice stays, and **Retry** reads the list again. A test uses only tools that both the

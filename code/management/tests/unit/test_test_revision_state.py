@@ -11,10 +11,11 @@ from management_app.reflex_security import ReflexEventGuard
 from management_app.services.configuration_publication import publication
 from management_app.services.test_revisions import limited_tools
 from management_app.state.test_revision import DRAFT
+from management_app.state.test_session import PUBLISHED
 from tests.conftest import capability_graph_document, configuration_graph_document
 from tests.integration.test_live_composition import reflex_environment  # noqa: F401
 from tests.unit.test_overview_state import EDITOR, TESTER
-from tests.unit.test_test_session_state import lab, lab_page, session  # noqa: F401
+from tests.unit.test_test_session_state import STATUS, lab, lab_page, session  # noqa: F401
 
 COPY_ID = "test-copy-" + "0" * 32
 
@@ -297,6 +298,7 @@ def drafting(lab_page, store, monkeypatch):  # noqa: F811
             copies=copies,
             run=run,
             picked=state.tested if state else "",
+            language=state.language if state else "",
         )
         return page["state"]
 
@@ -371,3 +373,31 @@ def test_a_running_draft_test_says_when_the_draft_has_changed(drafting, store):
     # The copy is deleted with its session, and the page still knows what it was made from.
     drafting.copies.copied = None
     assert drafting(run=COPY_ID).facts["changed"]
+
+
+def test_a_draft_and_an_earlier_revision_bring_their_own_voices_for_a_language(drafting, store):
+    store.validator.remember_status(STATUS | {"limits": {"maxOutputTokens": 4096}})
+    earlier = store.publish(
+        graph=configuration_graph_document()
+        | {"conversationSettings": {"languageVoices": {"German": "nuri"}}}
+    )
+    store.publish()
+    drafting.draft().graph |= {
+        "conversationSettings": {"languageVoices": {"German": "nuri"}, "expectedLanguage": "German"}
+    }
+    state = drafting()
+    state.pick_language("German")
+    names = []
+    for choice in ("", DRAFT, earlier):
+        state._choose(choice)
+        names.append((drafting().voice_name, state.facts["voice"]))
+    assert names == [("Marin", "Marin"), ("Nuri", "Nuri"), ("Nuri", "Nuri")]
+    state.pick_language(PUBLISHED)
+    state._choose(DRAFT)
+    assert drafting().voice_name == "Nuri"
+    state._choose(earlier)
+    assert drafting().voice_name == "Marin"
+    # The voice left the catalog: a test on the earlier revision stays possible, as in the ticket.
+    remaining = STATUS | {"supportedVoices": STATUS["supportedVoices"][:1]}
+    store.validator.remember_status(remaining | {"limits": {"maxOutputTokens": 4096}})
+    assert drafting().voice_name == "Marin" and state.revision_problem == ""

@@ -229,6 +229,7 @@ class ConversationsServices:
     read_active: Callable[[], Awaitable[tuple[Document, str] | None]] = field(repr=False)
     list_revisions: Callable[..., Awaitable[list[Document]]] = field(repr=False)
     telemetry: Telemetry = field(repr=False)
+    fetch_status: Callable[[], Awaitable[Document]] | None = field(default=None, repr=False)
     _names: OrderedDict[str, Names] = field(default_factory=OrderedDict, init=False, repr=False)
     _reads: dict[str, asyncio.Task[Names]] = field(default_factory=dict, init=False, repr=False)
     _turns: dict[str, Turn] = field(default_factory=dict, init=False, repr=False)
@@ -357,6 +358,17 @@ class ConversationsServices:
 
         return await self._measured(query, turn, read, lambda number: None)
 
+    async def _voices_of(self, record: Document) -> dict[str, str]:
+        """The names of the voices, or nothing if they can't be read: then the id is shown."""
+        if "voice" not in record or self.fetch_status is None:
+            return {}
+        try:
+            async with asyncio.timeout(READ_SECONDS):
+                status = await self.fetch_status()
+            return {voice["id"]: voice["name"] for voice in status["supportedVoices"]}
+        except Exception:
+            return {}
+
     async def detail(self, sid: str, token: str, key: str) -> Detail:
         self.authorize(sid, token)
         started = time.monotonic()
@@ -366,8 +378,10 @@ class ConversationsServices:
                 raise RuntimeError("records_unavailable")
             record = await self.records.detail(key)
             revision = record["revision"]["id"]
-            names = await self._names_of([revision])
-            result = Detail(key, "shown", timeline(record, names[revision]))
+            names, voices = await asyncio.gather(
+                self._names_of([revision]), self._voices_of(record)
+            )
+            result = Detail(key, "shown", timeline(record, names[revision], voices))
         except Exception as error:
             # The state says that the read failed, unless the record is gone.
             if isinstance(error, RecordReadError) and str(error) == "record_not_found":

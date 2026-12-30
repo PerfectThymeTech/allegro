@@ -18,6 +18,7 @@ from typing import Annotated, Final, Literal, Self
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, model_validator
 
+from caller_runtime.domain.configuration import Language
 from caller_runtime.domain.voices import voice_ids
 
 Identifier = Annotated[str, Field(pattern=r"^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$")]
@@ -127,6 +128,8 @@ class StartPermit(Metadata):
     )
     # Only a voice test carries it; without it: the voice of the published revision.
     voice: str | None = Field(default=None, exclude_if=lambda value: value is None)
+    # Whoever starts a voice call may name its language; without it: `expectedLanguage`.
+    language: Language | None = Field(default=None, exclude_if=lambda value: value is None)
     # Only the caller's side of a spoken simulated call carries it: the hash of its description.
     caller_sha256: Digest | None = Field(
         default=None, alias="callerSha256", exclude_if=lambda value: value is None
@@ -163,6 +166,8 @@ class StartPermit(Metadata):
             self.mode != "speech" or self.voice not in voice_ids()
         ):
             raise ValueError("invalid_permit_voice")
+        if "language" in self.model_fields_set and (self.mode != "speech" or self.language is None):
+            raise ValueError("invalid_permit_language")
         if "revision" in self.model_fields_set and self.revision is None:
             raise ValueError("invalid_permit_revision")
         if (

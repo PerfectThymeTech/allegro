@@ -29,7 +29,7 @@ def layered(document, **settings):
     return rehashed(document)
 
 
-def agents_for(snapshot, mode):
+def agents_for(snapshot, mode, **options):
     from unittest.mock import Mock
 
     from agents.models.interface import Model
@@ -42,6 +42,7 @@ def agents_for(snapshot, mode):
         mode=mode,
         capabilities=lambda _agent: [],
         policy_tools=lambda _agent: [],
+        **options,
     )
 
 
@@ -79,6 +80,61 @@ def test_a_projection_without_layers_falls_back_to_the_shipped_rules(runtime_rev
             assert agents_for(snapshot, mode)[agent["agentId"]].instructions == (
                 f"{rules}\n{AGENT_RULE}\n\n{agent['prompt']}"
             )
+
+
+def test_only_voice_agents_start_in_the_language_of_the_call(runtime_revision_v2):
+    from caller_runtime.domain.configuration import RevisionSnapshot
+
+    snapshot = RevisionSnapshot.validate(runtime_revision_v2(), etag='"language"')
+    for mode, start in (("speech", "Start in German."), ("text", "Start in English.")):
+        today = agents_for(snapshot, mode)
+        for identifier, agent in agents_for(snapshot, mode, language="German").items():
+            assert agent.instructions == today[identifier].instructions.replace(
+                "Start in English.", start
+            )
+
+
+def test_the_longest_texts_with_shipped_rules_answer_in_a_longer_language(runtime_revision_v2):
+    from caller_runtime.domain.configuration import RevisionSnapshot, instructions_fit
+    from tests.contract.test_modality_defaults import EARLIER_VOICE_RULES
+
+    document = layered(
+        runtime_revision_v2(),
+        voicePlatformRules=max(EARLIER_VOICE_RULES, key=len),
+        voiceGlobalPrompt="g" * 8192,
+        announceAgentChanges=True,
+    )
+    agent = document["agents"][0]
+    agent["prompt"], agent["voiceAddition"] = "p" * 16384, "a" * 4096
+    snapshot = RevisionSnapshot.validate(rehashed(document), etag='"longest"')
+    composed = agents_for(snapshot, "speech", language="Portuguese")[agent["agentId"]].instructions
+    assert "Start in Portuguese." in composed and instructions_fit(composed)
+
+
+def test_the_length_of_the_language_does_not_count_towards_the_limit(
+    runtime_revision_v2, monkeypatch
+):
+    from caller_runtime.domain import configuration
+
+    monkeypatch.setattr(configuration, "COMPOSED_LIMIT", 12 * 1024)
+    rules = configuration.modality_defaults.VOICE_PLATFORM_RULES
+    document = layered(runtime_revision_v2(), voicePlatformRules=rules)
+    agent = document["agents"][0]
+    validate = configuration.RevisionSnapshot.validate
+
+    def composed(language):
+        snapshot = validate(rehashed(document), etag='"language"')
+        return agents_for(snapshot, "speech", language=language)[agent["agentId"]].instructions
+
+    # The text for a call in English is exactly at the limit.
+    published = configuration.without_agent_rule(composed("English"))
+    agent["prompt"] += "p" * (12 * 1024 - len(published.encode()))
+    for language in ("English", "German", "Portuguese"):
+        assert f"Start in {language}." in composed(language)
+        assert configuration.instructions_fit(composed(language))
+    agent["prompt"] += "p" * (len("English") + 1)
+    with pytest.raises(ValueError, match="invalid_configuration_snapshot"):
+        validate(rehashed(document), etag='"over"')
 
 
 def test_composed_instructions_are_bounded_on_load(runtime_revision_v2):

@@ -42,3 +42,43 @@ def test_entries_are_immutable():
 
     with pytest.raises(FrozenInstanceError):
         CATALOG[0].id = "changed"  # type: ignore[misc]
+
+
+GERMAN = {"expectedLanguage": "German", "languageVoices": {"German": "nuri"}}
+
+
+@pytest.mark.parametrize(
+    ("settings", "picked", "expected"),
+    [
+        ({}, None, ("English", "alloy")),
+        ({"voice": "quartz"}, None, ("English", "quartz")),
+        (GERMAN | {"voice": "quartz"}, None, ("German", "nuri")),
+        ({"voice": "quartz", "languageVoices": {"German": "nuri"}}, None, ("English", "quartz")),
+        ({"languageVoices": {"English": "willow"}}, None, ("English", "willow")),
+        (GERMAN | {"voice": "quartz"}, "ripple", ("German", "ripple")),
+        (
+            {"voice": "quartz", "expectedLanguage": "German", "languageVoices": {"German": "gone"}},
+            None,
+            ("German", "quartz"),
+        ),
+        (
+            {"expectedLanguage": "Klingon", "languageVoices": {"Klingon": "gone"}},
+            None,
+            ("Klingon", "alloy"),
+        ),
+    ],
+    ids=[
+        "no choice",
+        "one voice",
+        "German with a German voice",
+        "English with a German voice",
+        "English with its own voice",
+        "a picked voice",
+        "a voice that left the catalog",
+        "a language that left the catalog",
+    ],
+)
+def test_a_call_starts_with_the_voice_of_its_language(settings, picked, expected):
+    from caller_runtime.domain.voices import call_voice
+
+    assert call_voice(settings, picked=picked, otherwise="alloy") == expected

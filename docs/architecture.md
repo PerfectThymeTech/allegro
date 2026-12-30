@@ -802,7 +802,7 @@ other behind it, and the session, its generation and its audio path stay as they
 
 ```mermaid
 flowchart LR
-    subgraph Settings["Published configuration (schema 2.5.0)"]
+    subgraph Settings["Published configuration (schema 2.6.0)"]
         VI["Voice conversation instructions"]
         AI["Own words for the introduction as an AI"]
         VR["Voice platform rules"]

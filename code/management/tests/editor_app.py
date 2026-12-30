@@ -1429,6 +1429,7 @@ if registry.v2:
         read_active=repository.read_active,
         list_revisions=repository.list_revisions,
         telemetry=test_telemetry,
+        fetch_status=lambda: fixture_status(),
     )
     api.state.conversation_insights = SimpleNamespace(read=conversation_insights)
     api.state.conversation_export = ConversationExport(
@@ -1768,7 +1769,7 @@ async def fixture_status():
     if status_double["mode"] == "down":
         raise PermissionError("runtime_status_unavailable")
     voice_down = status_double["mode"] == "voice-down"
-    checked = "2026-11-11T10:02:00Z" if voice_down else "2026-11-11T10:00:00Z"
+    checked = f"2026-11-11T10:0{0 if status_double['mode'] in {'up', 'fast'} else 2}:00Z"
     fast = {"fastText": {"deployment": "gpt-fixture-fast"}}
     return {
         **(fast if status_double["mode"] == "fast" else {}),
@@ -1789,7 +1790,11 @@ async def fixture_status():
             "lastCallOutcome": "failure" if voice_down else None,
             "lastCallAt": "2026-11-11T10:01:42Z" if voice_down else None,
         },
-        "supportedVoices": STATUS_VOICES,
+        "supportedVoices": [
+            voice
+            for voice in STATUS_VOICES
+            if status_double["mode"] != "voices-gone" or voice["id"] not in {"vesper", "nuri"}
+        ],
         "defaults": {"voice": "marin", "maxOutputTokens": 1024, "idleTimeoutSeconds": 120},
         "limits": {"maxOutputTokens": 1024, "idleTimeoutSeconds": {"min": 30, "max": 120}},
     }
@@ -1812,7 +1817,7 @@ api.include_router(
 
 @api.get("/_test/status/{mode}")
 async def fixture_status_mode(mode: str, expire: bool = True):
-    if mode not in {"up", "fast", "voice-down", "down"}:
+    if mode not in {"up", "fast", "voice-down", "voices-gone", "down"}:
         raise HTTPException(400, "unknown_fixture_status")
     status_double["mode"] = mode
     if expire:

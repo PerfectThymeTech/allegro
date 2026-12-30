@@ -26,7 +26,7 @@ from caller_runtime.domain.ai_introduction import (
     without_answer_request,
 )
 from caller_runtime.domain.visibility import CommunityVisibility
-from caller_runtime.domain.voices import voice_ids
+from caller_runtime.domain.voices import DEFAULT_LANGUAGE, voice_ids
 from caller_runtime.services import modality_defaults
 
 GRAPH_FIELDS = frozenset(
@@ -181,8 +181,18 @@ class _Connection(_Strict):
     reviewedCapabilityCatalog: list[_ReviewedCapability]
 
 
+VoiceId = Annotated[str, Field(pattern=r"^[a-z][a-z0-9_-]{0,63}$")]
+# Schema 2.6.0 (feature 606): the name of a language in the voice catalog, such as "German".
+Language = Annotated[str, Field(pattern=r"^[A-Z][a-z]{1,31}$")]
+
+
 class _ConversationSettings(_Strict):
-    voice: Annotated[str, Field(pattern=r"^[a-z][a-z0-9_-]{0,63}$")] | None = None
+    voice: VoiceId | None = None
+    expectedLanguage: Language | None = None
+    # Only the form is checked: a voice that left the catalog must not keep a version from loading.
+    languageVoices: dict[Language, VoiceId] | None = Field(
+        default=None, min_length=1, max_length=20
+    )
     maxOutputTokens: int | None = Field(default=None, ge=1, le=MAX_OUTPUT_TOKENS)
     idleTimeoutSeconds: int | None = Field(default=None, ge=IDLE_SECONDS[0], le=IDLE_SECONDS[1])
     voiceInstructions: Instructions = None
@@ -205,7 +215,7 @@ class _ConversationSettings(_Strict):
 class _Revision(_Strict):
     id: Identifier
     organizationId: Literal["default"]
-    schemaVersion: Literal["2.0.0", "2.1.0", "2.2.0", "2.3.0", "2.4.0", "2.5.0"]
+    schemaVersion: Literal["2.0.0", "2.1.0", "2.2.0", "2.3.0", "2.4.0", "2.5.0", "2.6.0"]
     revisionNumber: int = Field(ge=1)
     createdAt: datetime
     createdBy: Identifier
@@ -227,14 +237,18 @@ def encoded(value: object) -> bytes:
 
 
 def compose_instructions(
-    graph: dict[str, Any], agent: dict[str, Any], mode: Literal["speech", "text"]
+    graph: dict[str, Any],
+    agent: dict[str, Any],
+    mode: Literal["speech", "text"],
+    language: str = DEFAULT_LANGUAGE,
 ) -> str:
     """A working agent's instructions for one modality, blank-line separated and without empty
     parts: platform rules, global prompt, prompt, addition (FR-026). A projection from slice 1
     management carries no layers, so the runtime's shipped platform rules stand in. With
     `announceAgentChanges` the announce rule follows the platform rules (feature 007), and in voice
     a line that there are no progress reports, when one of the texts asks for them (feature 582).
-    The fixed line about being an AI ends the platform rules, also empty ones (feature 604)."""
+    Shipped voice rules start in the language of the call (feature 606). The fixed line about being
+    an AI ends the platform rules, also empty ones (feature 604)."""
     settings = graph.get("conversationSettings") or {}
     prefix = "voice" if mode == "speech" else "text"
     rules = settings.get(prefix + "PlatformRules")
@@ -244,6 +258,10 @@ def compose_instructions(
             if mode == "speech"
             else modality_defaults.TEXT_PLATFORM_RULES
         )
+    if mode == "speech" and language != DEFAULT_LANGUAGE:
+        digest = hashlib.sha256(rules.encode("utf-8")).hexdigest()
+        if digest in modality_defaults.SHIPPED_VOICE_RULES_HASHES:
+            rules = modality_defaults.starting_in(rules, language)
     if settings.get("announceAgentChanges") is True:
         rules = rules + "\n" + modality_defaults.ANNOUNCE_RULE
     parts = [
@@ -261,9 +279,10 @@ def compose_instructions(
 def instructions_fit(instructions: str) -> bool:
     """Whether composed instructions are within the limit. The line about progress reports, the
     fixed line and the request about being an AI come on top, so a published version at the limit
-    still works."""
+    still works. The name of the language that a call starts in doesn't count either."""
     added = "\n" + modality_defaults.NO_PROGRESS_RULE
     published = without_agent_rule(without_answer_request(instructions)).replace(added, "", 1)
+    published = re.sub(r"Start in [A-Z][a-z]+\.", "Start in .", published, count=1)
     return len(published.encode()) <= COMPOSED_LIMIT
 
 

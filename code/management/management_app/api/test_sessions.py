@@ -233,7 +233,7 @@ def create_router(
                 mode = control.mode
                 if control.revision is not None and choices is None:
                     raise HTTPException(503, "test_unavailable")
-                if control.voice is not None:
+                if control.voice is not None or control.language is not None:
                     if fetch_voices is None:
                         raise HTTPException(503, "test_unavailable")
                     try:
@@ -242,7 +242,10 @@ def create_router(
                     except TimeoutError:
                         # Only the catalog was too slow; 504 is for the limit of the request.
                         raise HTTPException(503, "test_unavailable") from None
-                    if control.voice not in {voice["id"] for voice in catalog}:
+                    if control.voice not in {None, *(voice["id"] for voice in catalog)} or (
+                        control.language is not None
+                        and control.language not in {voice["language"] for voice in catalog}
+                    ):
                         raise HTTPException(422, "invalid_test_request")
                 waiting = turns.setdefault(
                     (session.principal.tenant_id, session.principal.actor_id, control.request_id),
@@ -266,6 +269,7 @@ def create_router(
                         or previous.claims.mode != mode
                         or (previous.claims.recording is not None) != control.record
                         or previous.claims.voice != control.voice
+                        or previous.claims.language != control.language
                         or previous.revision != control.revision
                         or previous.consumed
                     ):
@@ -290,6 +294,8 @@ def create_router(
                 )
                 if control.voice is not None:
                     extension["voice"] = control.voice
+                if control.language is not None:
+                    extension["language"] = control.language
                 if control.revision is not None and choices is not None:
                     verdict = await choices.check(
                         control.revision,

@@ -67,6 +67,8 @@ class Tab:
         self.reading = asyncio.Event()
         self.published = PUBLISHED
         self.numbers = [("r13", 13), ("r12", 12)]
+        self.status = {"supportedVoices": [{"id": "nuri", "name": "Nuri"}]}
+        self.status_reads = 0
         self.serve(self.records)
         self.tabs = []
         self.open("ada")
@@ -93,6 +95,7 @@ class Tab:
             read_active=self.read_active,
             list_revisions=self.list_revisions,
             telemetry=self.telemetry,
+            fetch_status=self.fetch_status,
         )
 
     def sign_in(self, *roles):
@@ -107,6 +110,12 @@ class Tab:
         self.reading.set()
         await asyncio.sleep(0)
         return self.revisions.get(revision_id)
+
+    async def fetch_status(self):
+        self.status_reads += 1
+        if self.status is None:
+            raise PermissionError("runtime_status_unavailable")
+        return self.status
 
     async def read_active(self):
         if self.published is None:
@@ -904,6 +913,22 @@ def test_a_detail_holds_only_what_the_panel_shows(tab, caplog, role):
     (event,) = tab.telemetry.events
     assert event.pop("seconds") >= 0 and event == {"outcome": "success"}
     assert f"{1:032x}" not in caplog.text and f"{1:032x}" not in repr(detail)
+
+
+def test_a_detail_names_the_voice_and_opens_without_the_catalog(tab):
+    def started(**values):
+        tab.records.items = [record(1, **values)]
+        detail = asyncio.run(tab.services.detail(*tab.session, f"{1:032x}"))
+        assert detail.state == "shown"
+        return detail.timeline.entries[0].detail
+
+    assert started() == "Voice · R13" and tab.status_reads == 0
+    assert started(voice="nuri") == "Voice · R13 · Nuri" and tab.status_reads == 1
+    tab.status = None
+    assert started(voice="nuri") == "Voice · R13 · nuri"
+    tab.services = dataclasses.replace(tab.services, fetch_status=None)
+    assert started(voice="nuri") == "Voice · R13 · nuri"
+    assert [event["outcome"] for event in tab.telemetry.events] == ["success"] * 4
 
 
 @pytest.mark.parametrize(

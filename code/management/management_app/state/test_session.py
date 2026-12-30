@@ -1,4 +1,4 @@
-"""Test Lab state: the revision and voice choices and the facts of the running test.
+"""Test Lab state: the revision, language and voice choices and the facts of the running test.
 
 The browser receives only what its role may see: `LabServices` leaves out the published voice for
 a tester without the editor role, instead of the page hiding it. The choices live in this
@@ -22,8 +22,9 @@ from management_app.reflex_security import DraftEventGuard, ReflexEventGuard
 from management_app.services.configuration_publication import ConfigurationRejected
 from management_app.services.configuration_validation import ConfigurationValidator
 from management_app.services.issue_wording import sentences
-from management_app.services.test_revisions import checked_graph, limited_tools
+from management_app.services.test_revisions import limited_tools, tested_graph
 from management_app.services.turn_judging import AgentTools
+from management_app.services.voice_choice import DEFAULT_LANGUAGE, fitting_voice
 from management_app.state.settings import voice_cards
 from management_app.state.test_console import TestConsoleState, require_tester
 from management_app.state.test_revision import (
@@ -158,8 +159,27 @@ def assigned_tools(document: dict[str, Any]) -> tuple[AgentTools, ...]:
     )
 
 
+def published_voice(
+    document: dict[str, Any], status: dict[str, Any] | None, language: str = ""
+) -> str:
+    """The voice that a call to this revision starts with, in `language` or its own one."""
+    settings = document.get("conversationSettings") or {}
+    if status is None:
+        # The runtime decides with the catalog, so every choice counts while it can't be read.
+        own = (settings.get("languageVoices") or {}).values()
+        catalog, default = [{"id": voice} for voice in own], ""
+    else:
+        catalog, default = status["supportedVoices"], status["defaults"].get("voice") or ""
+    language = language or settings.get("expectedLanguage") or DEFAULT_LANGUAGE
+    return fitting_voice(settings, language, catalog, default)
+
+
 def revision_facts(
-    document: dict[str, Any], status: dict[str, Any] | None, *, editor: bool
+    document: dict[str, Any],
+    status: dict[str, Any] | None,
+    *,
+    editor: bool,
+    language: str = "",
 ) -> Facts:
     identity = document["id"], revision_label(document["id"], document["revisionNumber"])
     if not editor:
@@ -167,7 +187,7 @@ def revision_facts(
     settings = document.get("conversationSettings") or {}
     defaults = status["defaults"] if status is not None else {}
     names = {voice["id"]: voice["name"] for voice in (status or {}).get("supportedVoices", [])}
-    voice = settings.get("voice") or defaults.get("voice") or ""
+    voice = published_voice(document, status, language)
     idle = settings.get("idleTimeoutSeconds") or defaults.get("idleTimeoutSeconds")
     entry: dict[str, Any] = next(
         (agent for agent in document["agents"] if agent["role"] == "welcome"), {}
@@ -290,7 +310,7 @@ class LabServices:
                 raise LookupError("revision_not_readable")
             revision = verified_revision(revision)
             limited = limited_tools(revision, active)
-            await asyncio.to_thread(checked_graph, revision, active, self.validator)
+            await asyncio.to_thread(tested_graph, revision, active, self.validator)
         except ConfigurationRejected as error:
             return revision, Tested(rejected=True, issues=sentences(error.issues, revision))
         except Exception:
@@ -305,7 +325,14 @@ class LabServices:
         *,
         picked: str = "",
         count: int = PAGE_SIZE,
+        language: str = "",
+        run_language: str = "",
+        spoken: bool = False,
     ) -> LabView:
+        """The page's facts: `language` is for the next test, `run_language` for `revision_id`.
+
+        `spoken` says that a voice test runs, whose voice the page then names.
+        """
         editor = self.editor(sid, token)
         copied = COPY.fullmatch(revision_id) is not None
         live, run, status, chosen = await asyncio.gather(
@@ -327,21 +354,37 @@ class LabServices:
             active, tested = await self._tested(chosen, live) if picked else (live, Tested())
         # Read the role again: it can change while the reads are under way.
         if editor and not self.editor(sid, token):
-            return await self.view(sid, token, revision_id, picked=picked, count=count)
+            return await self.view(
+                sid,
+                token,
+                revision_id,
+                picked=picked,
+                count=count,
+                language=language,
+                run_language=run_language,
+                spoken=spoken,
+            )
+        # Without its language in the catalog, the next test starts in the version's own one.
+        offered = {voice["language"] for voice in (status or {}).get("supportedVoices", [])}
+        if language not in offered:
+            language = ""
         own_voice, voices = "", None
         if status is not None:
             catalog = status["supportedVoices"]
             if editor and active is not None:
-                stored = (active.get("conversationSettings") or {}).get("voice")
-                own_voice = stored or status["defaults"].get("voice") or ""
+                own_voice = published_voice(active, status, run_language if spoken else language)
                 if own_voice not in {voice["id"] for voice in catalog}:
                     own_voice = ""
             voices = voice_groups(voice_cards(catalog, own_voice, ()))
         return LabView(
             editor,
             live is not None,
-            revision_facts(active, status, editor=editor) if active is not None else Facts(),
-            revision_facts(run, status, editor=editor) if run is not None else None,
+            revision_facts(active, status, editor=editor, language=language)
+            if active is not None
+            else Facts(),
+            revision_facts(run, status, editor=editor, language=run_language)
+            if run is not None
+            else None,
             voices,
             own_voice,
             revision_rows(live, earlier[:count], editor=editor)
@@ -364,6 +407,9 @@ class TestSessionState(TestConsoleState):
     voice_problem: str = "Reading the voices…"
     # The list no longer has the picked voice, so the choice was dropped.
     voice_gone: bool = False
+    # The expected language picked for voice tests, or nothing for that of the revision.
+    language: str = ""
+    language_gone: bool = False
     restart_open: bool = False
     # Counts confirmed restarts; the page's script stops the session once for each.
     restarts: int = 0
@@ -426,7 +472,7 @@ class TestSessionState(TestConsoleState):
 
     def _shown(self) -> str:
         # A session that began while the list couldn't be read keeps the published voice.
-        if self.mode == "speech" and self.status in {"starting", "ready"}:
+        if self._spoken():
             return self.metadata.get("voice") or ""
         return self.choice
 
@@ -452,6 +498,50 @@ class TestSessionState(TestConsoleState):
     def voice_note(self) -> str:
         gone = "The chosen voice is no longer available. Tests use the published voice."
         return self.voice_disabled or (gone if self.voice_gone else "")
+
+    @rx.var
+    def languages(self) -> list[str]:
+        return [group["language"] for group in self.voices]
+
+    @rx.var
+    def language_choice(self) -> str:
+        """The picked language as the next voice test uses it, like `choice` for the voice."""
+        return self.language if self.language in self.languages else ""
+
+    def _spoken(self) -> bool:
+        return self.mode == "speech" and self.status in {"starting", "ready"}
+
+    def _language(self) -> str:
+        """The picked language of the running voice test, or of the next one."""
+        return (self.metadata.get("language") or "") if self._spoken() else self.language_choice
+
+    @rx.var
+    def language_value(self) -> str:
+        return self._language() or PUBLISHED
+
+    @rx.var
+    def language_name(self) -> str:
+        return self._language() or "Published language"
+
+    @rx.var
+    def language_disabled(self) -> str:
+        """Why the language can't be changed now, or nothing."""
+        if self.status in {"permission", "starting", "stopping", "cleanup_pending"} or (
+            self._spoken()
+        ):
+            return "End the session to choose a language for the next test."
+        if not self.voices:
+            return "Languages can't be read. Tests use the published language."
+        return ""
+
+    @rx.var
+    def language_note(self) -> str:
+        # The voice next to it already says why while a session starts or stops. A second note for
+        # that moment would move the composer under a double click on Send.
+        if self.status in {"permission", "starting", "stopping", "cleanup_pending"}:
+            return ""
+        gone = "The chosen language is no longer available. Tests use the published language."
+        return self.language_disabled or (gone if self.language_gone else "")
 
     def _running(self) -> str:
         """The revision of a running session, which a newer publication or choice can't change."""
@@ -566,6 +656,8 @@ class TestSessionState(TestConsoleState):
         self.own_voice = view.own_voice
         if self.picked and self.voices and self._find(self.picked) is None:
             self.picked, self.voice_gone = "", True
+        if self.language and self.voices and self.language not in self.languages:
+            self.language, self.language_gone = "", True
         if not view.published:
             self.voice_problem = "No published revision could be read."
         elif not self.voices:
@@ -574,8 +666,8 @@ class TestSessionState(TestConsoleState):
             self.voice_problem = ""
 
     def _clear(self) -> None:
-        self.restart_open = self.voice_gone = False
-        self._pending = self.picked = ""
+        self.restart_open = self.voice_gone = self.language_gone = False
+        self._pending = self.picked = self.language = ""
         self._choose("")
         self.revisions, self.more_revisions, self._live = [], False, ""
         self.draft_gone = self._draft_tag = self._run_source = ""
@@ -594,8 +686,8 @@ class TestSessionState(TestConsoleState):
 
     @rx.event
     def enter(self) -> EventSpec:
-        self.picked = self._pending = self._run_session = self._run_voice = ""
-        self.restart_open = self.voice_gone = False
+        self.picked = self._pending = self._run_session = self._run_voice = self.language = ""
+        self.restart_open = self.voice_gone = self.language_gone = False
         self._run, self._run_source = None, ""
         self._count = PAGE_SIZE
         self._choose("")
@@ -610,9 +702,19 @@ class TestSessionState(TestConsoleState):
             session = self.router.session
             revision = self.metadata.get("revisionId") or ""
             picked, count = self.tested, self._count
+            # A failed read hides the picked language, but this one may bring the list back.
+            language, spoken = self.language, self._spoken()
+            run_language = self.metadata.get("language") or ""
         try:
             view = await self._lab().view(
-                session.session_id, session.client_token, revision, picked=picked, count=count
+                session.session_id,
+                session.client_token,
+                revision,
+                picked=picked,
+                count=count,
+                language=language,
+                run_language=run_language,
+                spoken=spoken,
             )
         except Exception:
             view = None
@@ -672,6 +774,20 @@ class TestSessionState(TestConsoleState):
         if self.status == "ready":
             self._run_voice = voice
         return None
+
+    @rx.event
+    def pick_language(self, value: str) -> EventSpec | None:
+        try:
+            self._role()
+        except Exception:
+            self._clear()
+            return None
+        language = "" if value == PUBLISHED else value
+        if self.language_disabled or (language and language not in self.languages):
+            return None
+        self.language, self.language_gone = language, False
+        # The voice of the revision depends on the language.
+        return cast(EventSpec, TestSessionState.load())
 
     @rx.event
     def pick_revision(self, value: str) -> EventSpec | None:

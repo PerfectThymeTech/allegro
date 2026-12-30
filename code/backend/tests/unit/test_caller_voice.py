@@ -6,6 +6,7 @@ import pytest
 
 from caller_runtime.domain import caller_voice
 from caller_runtime.domain.judging import JudgeRefused
+from caller_runtime.domain.voices import call_voice
 
 CALLER = {
     "instructions": "You moved and want to change your address.",
@@ -89,6 +90,9 @@ def test_the_voice_only_reads_and_hands_over_no_work():
 def test_the_caller_never_has_the_voice_of_the_live_version():
     assert caller_voice.other_voice("marin") == "quartz"
     assert caller_voice.other_voice("quartz") == "marin"
+    german = {"languageVoices": {"German": "nuri"}}
+    _, voice = call_voice(german, named="German", picked=None, otherwise="marin")
+    assert voice == "nuri" and caller_voice.other_voice(voice) != voice
 
 
 def test_only_the_fixed_part_of_the_callers_voice_fits_the_model(monkeypatch):

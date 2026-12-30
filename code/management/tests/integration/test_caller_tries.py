@@ -14,6 +14,7 @@ from management_app.services.caller_tries import CallerTries
 from management_app.services.evaluation_talk import recording_possible
 from tests.evaluation_double import PRIVATE
 from tests.integration.test_evaluation_runs import (
+    CALLER,
     CALLER_ID,
     DATASET_ID,
     EDITOR,
@@ -156,6 +157,18 @@ def test_the_caller_knows_its_instructions_and_the_conversation_only():
         assert first["instructions"] == last["instructions"] == WRITTEN
         assert last["transcript"][-1] == {"speaker": "agent", "text": hostile}
         assert [entry["speaker"] for entry in last["transcript"]] == ["agent", "caller", "agent"]
+
+    play(scenario)
+
+
+def test_a_written_conversation_never_names_the_language_of_the_caller():
+    async def scenario():
+        tries = Tries()
+        await tries.add_caller(turns=1, persona=CALLER["persona"] | {"language": "German"})
+        async with tries.working():
+            await tries.start()
+            assert (await tries.over()).result == "turn_limit"
+        assert {sent.language for sent in tries.runtime.requests} == {None}
 
     play(scenario)
 

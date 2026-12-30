@@ -796,6 +796,23 @@ def test_own_words_are_said_in_the_first_answer(endpoint, words):
     assert (OWN_WORDS in instructions) is (words == OWN_WORDS) and "friendly" not in instructions
 
 
+@pytest.mark.parametrize(
+    "runtime_revision_v2",
+    [{"expectedLanguage": "German", "languageVoices": {"German": "nuri"}}],
+    indirect=True,
+)
+def test_the_expected_language_of_calls_changes_nothing_in_text(endpoint):
+    from caller_runtime.services.greeting import greeting_input
+
+    # Too short to show its language, so the words are the ones of text conversations.
+    endpoint.controls["greeting"] = "Synthetic greeting."
+    said = "Synthetic greeting, I'm your digital assistant."
+    assert shown(open_conversation(endpoint, 1)) == said
+    asked = endpoint.controls["greeting_requests"][0]
+    assert asked["input"] == greeting_input("text")
+    assert "Start in English." in asked["instructions"]
+
+
 def test_slow_greeting_falls_back_to_the_fixed_greeting(endpoint, monkeypatch):
     from caller_runtime.services import conversation
 

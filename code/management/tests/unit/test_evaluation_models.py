@@ -75,6 +75,8 @@ CASE = DATASET["cases"][0]
         ("caller", CALLER, ("name",), "n" * 128, "n" * 129, "too_long"),
         ("caller", CALLER, ("name",), "n", "  ", "too_short"),
         ("caller", CALLER, ("persona", "mood"), "m" * 200, "m" * 201, "too_long"),
+        ("caller", CALLER, ("persona", "language"), "German", "de-DE", "invalid"),
+        ("caller", CALLER, ("persona", "language"), "German", None, "invalid"),
         ("caller", CALLER, ("instructions",), "é" * 2048, "é" * 2048 + "x", "too_long"),
         ("caller", CALLER, ("limits", "minutes"), 10, 11, "out_of_range"),
         ("caller", CALLER, ("limits", "turns"), 1, 0, "out_of_range"),
@@ -127,6 +129,12 @@ def test_only_a_judge_that_ignores_failed_calls_says_so():
     assert dump(parse("judge", TOOL_USE_JUDGE | {"failedCallsFail": True})) == TOOL_USE_JUDGE
     ignoring = TOOL_USE_JUDGE | {"failedCallsFail": False}
     assert dump(parse("judge", ignoring)) == ignoring
+
+
+def test_only_a_caller_with_a_language_says_so():
+    assert dump(parse("caller", CALLER)) == CALLER
+    german = changed(CALLER, ("persona", "language"), "German")
+    assert dump(parse("caller", german)) == german
 
 
 def test_only_a_call_says_its_channel_so_older_items_keep_their_form():
