@@ -1,9 +1,9 @@
 ---
 feature: 622-remove-dead-tools
 issue: 622
-awaiting: human
-clarify: in-progress
-clarify_rounds: 0
+awaiting: agent
+clarify: passed
+clarify_rounds: 1
 plan: pending
 tasks: pending
 analyze: pending
@@ -44,3 +44,6 @@ as a person's answer or approval.
 
 - 2026-12-30 — agent decision (visual): no visual and no diagram — text is only deleted and one list step becomes shorter
 - 2026-12-30 — clarify round 1: 4 question(s) posted
+- 2026-12-30 — scope reassessed on resume: issue, approved history, artifacts and diff agree; main moved by one commit that touches two guides we also change, without a conflict
+- 2026-12-30 — clarify round 1: 4 answered, 0 deferred, all as recommended, by marvinbuss in https://github.com/PerfectThymeTech/allegro/pull/636#issuecomment-8228192841
+- 2026-12-30 — clarify passed after 1 round(s); fresh scan found no remaining questions

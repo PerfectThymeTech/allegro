@@ -2,13 +2,17 @@
 feature: 622-remove-dead-tools
 gate: clarify
 round: 1
-status: open
+status: answered
 presentation_id: P622-1
 ---
 
 # Open questions: clarify round 1
 
 Presentation ID: **P622-1**
+
+**Answered** with Q1: A, Q2: A, Q3: A and Q4: A in a
+[comment on pull request #636](https://github.com/PerfectThymeTech/allegro/pull/636#issuecomment-8228192841),
+see the [clarifications](spec.md#clarifications). The list below stays as it was published.
 
 Nothing is deleted yet. Answer on the pull request with one comment that starts with `@copilot`.
 To accept all four recommendations:

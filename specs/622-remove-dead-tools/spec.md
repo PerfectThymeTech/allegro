@@ -41,6 +41,24 @@ Acceptance scenarios: a rollback without the copy section, a search for the old 
 
 **Diagram decision: not required**
 
+## Clarifications
+
+### Session 2026-12-30
+
+Answers to round 1 (`P622-1`) by @marvinbuss in
+[this comment](https://github.com/PerfectThymeTech/allegro/pull/636#issuecomment-8228192841):
+
+- Q: How should the docs check treat links in finished specs that point to a file or section we
+  delete? → A: In `specs/`, it no longer fails when a link to something outside `specs/` has lost its
+  target. Links between specs and all links in `docs/` stay strict, and a test covers this. If it
+  takes no more than a line or two, the check still prints such a link as a note. (Q1: A, FR-006)
+- Q: Should `verify_release.py` and the recording in `check_environment.py` go, too? → A: Yes, both,
+  with their tests. (Q2: A, FR-005)
+- Q: Should the text about the later test with real devices and the real model go, too? → A: Yes, all
+  of it. (Q3: A, FR-004)
+- Q: Should the rollback guide say to sign out of `ghcr.io` first? → A: Yes, one line
+  `docker logout ghcr.io` before the two pulls. (Q4: A, FR-003)
+
 ## What was checked
 
 | Place | Finding |
@@ -84,7 +102,8 @@ A contributor or an agent finds only tools that do something, and CI no longer t
 1. **Given** the finished change, **When** someone searches for the names, **Then** only `specs/`
    and old acceptance records contain them.
 2. **Given** the finished change, **When** CI runs, **Then** it is green, including the docs check,
-   and no file in another feature's directory has changed.
+   and no file in another feature's directory has changed. The log names the six links in specs 113
+   and 192 that lost their target.
 3. **Given** a tool that stays, **When** its tests run, **Then** everything it still does is tested as before.
 
 ### Edge Cases
@@ -92,6 +111,9 @@ A contributor or an agent finds only tools that do something, and CI no longer t
 - A test file for a removed tool also covers something that stays: that test moves.
 - A shared test file (`test_static_checks.py`) mixes tests of the copy with others: only those of
   the copy go. The rollback test from #617 stays.
+- The tests of a removed tool are the only ones that run a branch of a tool that stays: a test of
+  that branch is kept or added.
+- A new spec contains a mistyped link to a guide: the check doesn't fail, but prints it.
 - A guide links to a removed section: the link goes, or points to where the fact now stands.
 
 ## Requirements
@@ -101,21 +123,27 @@ A contributor or an agent finds only tools that do something, and CI no longer t
 - **FR-002**: The section *One-time copy of the int tags* MUST be deleted from
   `docs/runbooks/image-publishing.md`. One sentence MUST still say that the pinned tag was copied once.
 - **FR-003**: Step 2 of *Roll back* MUST contain two plain `docker pull` lines and need no other
-  section for them. It MUST keep comparing the digests and stopping on a failed pull.
-  [NEEDS CLARIFICATION: Q4, sign out first?]
+  section for them. One line `docker logout ghcr.io` MUST stand before them, with the reason: `int`
+  pulls without a sign-in. The step MUST keep comparing the digests and stopping on a failed pull.
 - **FR-004**: The guides in `docs/` MUST no longer describe or link the removed tools. Old acceptance
   records keep their text; only a link that would break becomes plain text.
-  [NEEDS CLARIFICATION: Q3, the text about device tests in `docs/development-setup.md`]
-- **FR-005**: Leftovers that only make sense with the removed tools.
-  [NEEDS CLARIFICATION: Q2, `verify_release.py` and the recording in `check_environment.py`]
+  In `docs/development-setup.md`, everything from *Device and Endurance Scope Validation* to the end
+  of *Concrete Azure Deployment Metadata Probe* MUST go.
+- **FR-005**: `verify_release.py` and its tests MUST be deleted. The recording that only
+  `rollout_report.py` reads MUST be removed from `check_environment.py`; what that tool checks,
+  prints and returns MUST stay the same.
 - **FR-006**: The docs check MUST pass without a change in another feature's directory.
-  [NEEDS CLARIFICATION: Q1, links in finished specs]
+  For a document in `specs/`, a link whose target is inside the repository but outside `specs/` MUST
+  NOT fail the check when the file or heading is gone; the check MUST print the document and the link
+  as a note instead. Every other broken link MUST still fail it: in `docs/`, the README and
+  `code/contracts/`, from one spec to another, and to a place outside the repository.
 - **FR-007**: Every behavior of a tool that stays MUST keep its test.
 - **FR-008**: `management_profile.py`, `ci.py` and the publishing of images MUST NOT change.
 
 ## Success Criteria
 
 - **SC-001**: A search for the names of the removed files finds only `specs/` and `docs/acceptance/`.
+  `release.yml` counts as the workflow's path, `.github/workflows/release.yml`.
 - **SC-002**: The repository has at least 5,000 fewer lines, not counting this feature's directory.
 - **SC-003**: CI is green for the finished change.
 - **SC-004**: A maintainer can do the rollback check of both images with the commands in *Roll back* alone.
