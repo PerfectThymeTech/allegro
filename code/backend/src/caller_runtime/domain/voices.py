@@ -66,11 +66,16 @@ def voice_ids() -> frozenset[str]:
 
 
 def call_voice(
-    settings: Mapping[str, Any], *, picked: str | None, otherwise: str
+    settings: Mapping[str, Any],
+    *,
+    named: str | None = None,
+    picked: str | None,
+    otherwise: str,
 ) -> tuple[str, str]:
-    """The language and the voice that a call starts with (feature 606). A picked voice wins, then
-    the voice of the language while the catalog has it, then the voice that is used otherwise."""
-    language: str = settings.get("expectedLanguage") or DEFAULT_LANGUAGE
+    """The language and the voice that a call starts with (feature 606). The language is the one
+    that the start names, then the expected one. A picked voice wins, then the voice of the language
+    while the catalog has it, then the voice that is used otherwise."""
+    language: str = named or settings.get("expectedLanguage") or DEFAULT_LANGUAGE
     fitting = (settings.get("languageVoices") or {}).get(language)
     if fitting not in voice_ids():
         fitting = None

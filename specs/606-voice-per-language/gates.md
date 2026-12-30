@@ -67,3 +67,5 @@ as a person's answer or approval.
 - 2026-12-30 — T001: 16 new cases failed first because the settings, their version and the rule were unknown, and pass now; 174 tests of the three files and the quick check passed. The case that refuses other versions now uses 2.5.0, because 2.4.0 is the version of this feature
 - 2026-12-30 — scope check before T002: the change so far is the runtime part of T001 as approved; issue and design are unchanged, nothing reopens
 - 2026-12-30 — T002: 35 cases and the German call failed first because every text still said English, and pass now; 120 tests of the four files and the quick check passed. The size check needed no code: the shipped rules have at most 2 KiB, so a longer name of a language cannot exceed the limit, and one test covers it
+- 2026-12-30 — scope check before T003: T001 and T002 are the approved runtime part; issue and design are unchanged, nothing reopens
+- 2026-12-30 — T003 done: 4 backend cases and 1 management case failed first because the start permit refused the unknown field. Now 107 backend and 55 management tests of the task and the quick check pass.

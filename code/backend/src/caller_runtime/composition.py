@@ -740,7 +740,10 @@ class ConversationRuntime:
                     source=RecordSource.of(permit),
                 )
                 language, voice = call_voice(
-                    chosen, picked=permit.voice, otherwise=self.options.voice
+                    chosen,
+                    named=permit.language,
+                    picked=permit.voice,
+                    otherwise=self.options.voice,
                 )
                 controller = ConversationExecutor(
                     policy=policy,

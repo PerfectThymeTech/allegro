@@ -97,6 +97,18 @@ def test_any_other_voice_is_refused(voice):
         verified(voice)
 
 
+def test_a_voice_permit_may_name_the_language_of_its_call():
+    assert verified(CONTRACT["LANGUAGE"]).language == "German"
+    legacy = verified({"mode": "speech"})
+    assert legacy.language is None and "language" not in legacy.model_dump(by_alias=True)
+
+
+@pytest.mark.parametrize("language", CONTRACT["REFUSED_LANGUAGES"])
+def test_any_other_language_is_refused(language):
+    with pytest.raises(PermissionError, match="invalid_test_permit"):
+        verified(language)
+
+
 @pytest.mark.parametrize("mode", ["text", "speech"])
 def test_a_permit_may_name_the_revision_of_its_test(mode):
     permit = verified(CONTRACT["REVISION"] | {"mode": mode})

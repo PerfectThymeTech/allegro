@@ -54,6 +54,14 @@ REFUSED_VOICES = [
     {"mode": "speech", "voice": "Quartz!"},
 ]
 
+# The language claim of a start permit: whoever starts a voice call may name its language.
+LANGUAGE = {"mode": "speech", "language": "German"}
+REFUSED_LANGUAGES = [
+    {"mode": "speech", "language": None},
+    {"mode": "speech", "language": "de-DE"},
+    {"mode": "text", "language": "German"},
+]
+
 # The revision claim of a start permit: the content of this one test, left out for the live one.
 REVISION = {"revision": {"id": "revision-7", "fingerprint": "c" * 64}}
 # A text conversation of a run on a draft names both.

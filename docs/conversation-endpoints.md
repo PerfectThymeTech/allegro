@@ -75,6 +75,12 @@ sequenceDiagram
   Test Lab may carry `voice`, a voice of the catalog, which this one session uses instead of the
   voice of the published revision. An unknown voice, `null` or the field in a text permit makes the
   permit invalid. `settings` stays reserved and doesn't accept a voice.
+- **Language of the call.** A voice permit may carry `language`, the English name of a language such
+  as `German`, which this one call starts in instead of the expected language of the published
+  revision (`expectedLanguage`, otherwise English). It chooses the voice for that language and the
+  language of the greeting; `voice` still wins. The runtime checks only the form of the name
+  (`^[A-Z][a-z]{1,31}$`). Another form, `null` or the field in a text permit makes the permit
+  invalid.
 - **Tested revision.** A permit of Test Lab, or a text permit of an evaluation run on a draft, may carry
   `revision: {"id", "fingerprint"}`, the content that this one session uses instead of the live
   revision. The runtime reads it from management with its own identity
