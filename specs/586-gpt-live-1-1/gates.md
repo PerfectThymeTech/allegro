@@ -76,3 +76,5 @@ as a person's answer or approval.
 - 2026-12-30 — T005 done: the tests of the scripts failed first and pass now, with the other Python tests of the quickstart and the quick check. The shipped text was also built in both probes in the environment of the runtime and has the words of the later models. A new test runs the sending of the update, because the linter found an undefined name there
 - 2026-12-30 — Final scope check against the merged diff: unchanged against issue 586 and the approved design. No environment file, shared asset or dependency changed. Pull request 579 was merged from main and its tests pass with this change
 - 2026-12-30 — implementation complete
+- 2026-12-30 — Converge comparison started, no pass counted: the diff of the runtime, Terraform, checks, delivery and documents was read against the spec and no gap was found so far. The checks are still open, because CI for the pushed head had not started and the local commands do not cover Terraform and the documents completely
+- 2026-12-30 — paused in converge after pass 0: session time budget
