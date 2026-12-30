@@ -11,6 +11,7 @@ module "model_access" {
   live_alternate       = var.app_environment.model.live_alternate
   live_in_use          = var.app_environment.model.live_in_use
   audio                = var.app_environment.model.audio
+  text_fast            = var.app_environment.model.text_fast
   runtime_principal_id = data.azurerm_user_assigned_identity.runtime.principal_id
 }
 

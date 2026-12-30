@@ -917,6 +917,60 @@ run "the_speech_model_accepts_no_unknown_field" {
   expect_failures = [var.app_environment]
 }
 
+run "the_fast_text_model_is_off_without_a_value" {
+  command = plan
+  assert {
+    condition = (
+      module.model_access.text_fast_deployment == null &&
+      !contains(keys(module.runtime_app.settings), "CALLER_TEXT_FAST_DEPLOYMENT")
+    )
+    error_message = "Without the value, there must be no deployment and no setting."
+  }
+}
+
+run "the_fast_text_model_reaches_only_the_runtime" {
+  command = plan
+  variables {
+    app_environment = merge(var.app_environment, {
+      model = merge(var.app_environment.model, {
+        text_fast = { deployment = "gpt-6-luna", model = "gpt-6-luna", version = "2026-09-22", sku = "DataZoneStandard", capacity = 50 }
+      })
+    })
+  }
+  assert {
+    condition = (
+      module.runtime_app.settings["CALLER_TEXT_FAST_DEPLOYMENT"] == "gpt-6-luna" &&
+      module.runtime_app.settings["CALLER_TEXT_DEPLOYMENT"] == var.app_environment.model.text.deployment &&
+      !contains(keys(module.management_app.settings), "CALLER_TEXT_FAST_DEPLOYMENT")
+    )
+    error_message = "The value must add one setting, and only to the runtime."
+  }
+}
+
+run "the_fast_text_model_accepts_no_unknown_field" {
+  command = plan
+  variables {
+    app_environment = merge(var.app_environment, {
+      model = merge(var.app_environment.model, {
+        text_fast = { deployment = "gpt-6-luna", model = "gpt-6-luna", version = "2026-09-22", sku = "DataZoneStandard", capacity = 50, effort = "low" }
+      })
+    })
+  }
+  expect_failures = [var.app_environment]
+}
+
+run "the_fast_text_model_needs_every_field" {
+  command = plan
+  variables {
+    app_environment = merge(var.app_environment, {
+      model = merge(var.app_environment.model, {
+        text_fast = { deployment = "gpt-6-luna", model = "gpt-6-luna", version = "2026-09-22", capacity = 50 }
+      })
+    })
+  }
+  expect_failures = [var.app_environment]
+}
+
 run "the_voice_model_adds_no_setting_without_a_choice" {
   command = plan
   assert {

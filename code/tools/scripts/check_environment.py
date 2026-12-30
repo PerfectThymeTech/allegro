@@ -356,6 +356,12 @@ def settings_complete(context: Context) -> Check:
             key: env[key].get("value") for key in {"CALLER_AUDIO_DEPLOYMENT"} & env.keys()
         } != speech:
             problems.append(f"{name}: speech model setting does not match")
+        fast = fast_deployment(context) if name == "runtime" else None
+        fast_setting = {"CALLER_TEXT_FAST_DEPLOYMENT": fast} if fast is not None else {}
+        if {
+            key: env[key].get("value") for key in {"CALLER_TEXT_FAST_DEPLOYMENT"} & env.keys()
+        } != fast_setting:
+            problems.append(f"{name}: fast text model setting does not match")
         voice = voice_settings(context) if name == "runtime" else {}
         voice_keys = {"CALLER_LIVE_DEPLOYMENT", "CALLER_LIVE_MODEL"}
         if {key: env[key].get("value") for key in voice_keys & env.keys()} != voice:
@@ -987,6 +993,11 @@ def audio_deployment(context: Context) -> str | None:
     return object_at(context.files, "app_environment", "model", "audio").get("deployment")
 
 
+def fast_deployment(context: Context) -> str | None:
+    """The name of the fast text model's deployment in the reviewed file, if it has one."""
+    return object_at(context.files, "app_environment", "model", "text_fast").get("deployment")
+
+
 def voice_deployments(context: Context) -> list[dict[str, Any]]:
     """The one or two voice deployments in the reviewed file."""
     model = object_at(context.files, "app_environment", "model")
@@ -1034,6 +1045,9 @@ def model_access(context: Context) -> Check:
     audio = audio_deployment(context)
     if audio is not None and audio not in present:
         return failed("model-access", "model", "no speech deployment with the name in the file")
+    fast = fast_deployment(context)
+    if fast is not None and fast not in present:
+        return failed("model-access", "model", "no fast text deployment with the name in the file")
     if not holds:
         return failed("model-access", "model", "the runtime identity holds no role on the account")
     return passed("model-access", "model", "deployments present and role held")

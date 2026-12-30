@@ -33,7 +33,7 @@ DRAFT_APPROVAL = "CALLER_DRAFT_APPROVAL"
 QUALITY_GATE = "CALLER_QUALITY_GATE"
 # Terraform sets it only for an environment that names a speech model.
 AUDIO_DEPLOYMENT = "CALLER_AUDIO_DEPLOYMENT"
-# Terraform doesn't set it yet: only an environment that names a second text model gets it.
+# Terraform sets it only for an environment that names a second, faster text model.
 TEXT_FAST_DEPLOYMENT = "CALLER_TEXT_FAST_DEPLOYMENT"
 # Terraform sets them only if the voice in use isn't `gpt-live-1`, deployed under that name.
 VOICE_MODEL = {"CALLER_LIVE_DEPLOYMENT", "CALLER_LIVE_MODEL"}
@@ -163,11 +163,12 @@ def test_runtime_names_match_in_the_contract_terraform_and_application() -> None
         "CALLER_RECORD_TEST_TTL_SECONDS",
     }
     expected |= records | RECORDING_STORE | {RECORDING_FLAG, AUDIO_DEPLOYMENT} | VOICE_MODEL
+    expected.add(TEXT_FAST_DEPLOYMENT)
     check = (ROOT / "code/tools/scripts/check_environment.py").read_text(encoding="utf-8")
     assert all(name in check for name in records)
     assert terraform_names("runtime_app") == expected
     runtime = application_names(ROOT / "code/backend/src/caller_runtime/settings.py")
-    assert runtime == expected | {TEXT_FAST_DEPLOYMENT}
+    assert runtime == expected
 
 
 def test_management_names_match_in_the_contract_terraform_and_application() -> None:

@@ -1955,6 +1955,35 @@ def test_the_speech_model_needs_its_deployment_and_its_runtime_setting(case):
     assert module.settings_complete(context).status == "fail"
 
 
+def test_the_fast_text_model_needs_its_deployment_and_its_runtime_setting(case):
+    module, world, _graph, build = case
+    context = build()
+    runtime, management = (
+        world[app_id]["properties"]["template"]["containers"][0]["env"]
+        for app_id in (RUNTIME_ID, MANAGEMENT_ID)
+    )
+    setting = {"name": "CALLER_TEXT_FAST_DEPLOYMENT", "value": "fast"}
+    fast = {"text_fast": {"deployment": "fast"}}
+    for model, in_runtime, in_management, status in (
+        ({}, [], [], "pass"),
+        ({}, [setting], [], "fail"),
+        (fast, [], [], "fail"),
+        (fast, [setting | {"value": "other"}], [], "fail"),
+        (fast, [setting], [], "pass"),
+        (fast, [setting], [setting], "fail"),
+    ):
+        context.files["app_environment"]["model"] = model
+        runtime.extend(in_runtime)
+        management.extend(in_management)
+        assert module.settings_complete(context).status == status, (model, in_runtime)
+        del runtime[len(runtime) - len(in_runtime) :]
+        del management[len(management) - len(in_management) :]
+    context.files["app_environment"]["model"] = fast
+    assert "no fast text deployment" in module.model_access(context).detail
+    world[f"{MODEL_ID}/deployments"]["value"].append({"name": "fast"})
+    assert module.model_access(context).status == "pass"
+
+
 def test_the_voice_model_in_use_needs_its_settings_and_every_deployment(case):
     module, world, _graph, build = case
     context = build()

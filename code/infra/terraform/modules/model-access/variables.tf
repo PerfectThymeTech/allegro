@@ -133,6 +133,35 @@ variable "audio" {
   }
 }
 
+variable "text_fast" {
+  description = "Optional second, faster text deployment that an agent can use. Null creates none."
+  type = object({
+    deployment = string
+    model      = string
+    version    = string
+    sku        = string
+    capacity   = number
+  })
+  default = null
+
+  validation {
+    condition = var.text_fast == null ? true : (
+      can(regex("^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$", var.text_fast.deployment)) &&
+      length(trimspace(var.text_fast.model)) > 0 && length(trimspace(var.text_fast.version)) > 0 &&
+      contains(["GlobalStandard", "DataZoneStandard", "Standard"], var.text_fast.sku) &&
+      var.text_fast.capacity >= 1 && floor(var.text_fast.capacity) == var.text_fast.capacity &&
+      !contains(
+        [
+          "gpt-live-1", var.text.deployment, try(var.live.deployment, null),
+          try(var.live_alternate.deployment, null), try(var.audio.deployment, null)
+        ],
+        var.text_fast.deployment
+      )
+    )
+    error_message = "app_environment.model.text_fast needs a deployment name other than gpt-live-1 that differs from every other one, a model, a version, a deployment type of GlobalStandard, DataZoneStandard or Standard, and a whole capacity of at least 1."
+  }
+}
+
 variable "runtime_principal_id" {
   description = "Object ID of the runtime's identity, which receives the least role that allows model calls."
   type        = string
