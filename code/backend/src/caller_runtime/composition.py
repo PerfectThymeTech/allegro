@@ -154,6 +154,9 @@ class RuntimeOptions(Metadata):
     management_audience: str
     text_endpoint: str
     text_deployment: str = Field(pattern=r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$")
+    text_fast_deployment: str | None = Field(
+        default=None, pattern=r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$"
+    )
     audio_deployment: str | None = Field(
         default=None, pattern=r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$"
     )
@@ -204,6 +207,16 @@ class RuntimeOptions(Metadata):
                 != {"streaming", "function_tools", "storage_disabled", "structured_output"}
                 or self.text_deployment == "gpt-live-1"
                 or self.live_deployment in {self.text_deployment, self.audio_deployment}
+                or (
+                    self.text_fast_deployment is not None
+                    and self.text_fast_deployment
+                    in {
+                        self.text_deployment,
+                        self.audio_deployment,
+                        self.live_deployment,
+                        LIVE_MODEL,
+                    }
+                )
                 or (self.live_model == LIVE_MODEL) is (self.live_model_version is None)
                 or not math.isfinite(self.max_clock_skew_seconds)
             ):
@@ -393,6 +406,7 @@ class ConversationRuntime:
                 bindings=StatusBindings(
                     text_host=urlsplit(self.options.text_endpoint).hostname or "",
                     text_deployment=self.options.text_deployment,
+                    text_fast_deployment=self.options.text_fast_deployment,
                     audio_deployment=self.options.audio_deployment,
                     live_host=urlsplit(self.options.live_endpoint).hostname or "",
                     live_region=self.options.live_region,
@@ -705,6 +719,7 @@ class ConversationRuntime:
                 text = FoundryTextAdapter(
                     endpoint=self.options.text_endpoint,
                     deployment=self.options.text_deployment,
+                    fast_deployment=self.options.text_fast_deployment,
                     approved_hosts=self.options.approved_hosts,
                     credential=credential,
                     admission=admission,

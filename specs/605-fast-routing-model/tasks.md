@@ -12,7 +12,7 @@ history (`gates.py log`), never into this file. There is no setup and nothing sh
 
 **Goal**: Editors choose "Thorough" or "Fast" for each agent, and its requests go to that model. **Independent test**: with a second deployment, set Routing to "Fast", publish, and compare the deployment of each request in voice and in text.
 
-- [ ] T001 [US1] Take the fast deployment from the setting `CALLER_TEXT_FAST_DEPLOYMENT` of [data-model.md](data-model.md#setting-of-the-runtime), and report it in the status as in [the contract](contracts/text-models.md#status) (FR-002, FR-004, FR-013)
+- [X] T001 [US1] Take the fast deployment from the setting `CALLER_TEXT_FAST_DEPLOYMENT` of [data-model.md](data-model.md#setting-of-the-runtime), and report it in the status as in [the contract](contracts/text-models.md#status) (FR-002, FR-004, FR-013)
   - Runtime, below `code/backend/src/caller_runtime/`: the setting in `settings.py`, handed over in `live.py` and `composition.py`; `fastText` in `api/status.py`; the optional fast deployment in `adapters/foundry_text.py`, which `ready` and `condense` never use. Without it, the adapter's `binding_hash` stays identical; a request to the fast deployment has a hash of its own.
   - Console: `code/management/management_app/adapters/runtime_status_client.py` accepts the optional entry in exactly this shape and has a method that says whether there is a fast model.
   - Documents: the entry in the status part of `docs/conversation-endpoints.md`, and the setting beside those of the voice deployment in `docs/configuration-guide.md`.

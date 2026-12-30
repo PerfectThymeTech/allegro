@@ -866,6 +866,13 @@ setting the entry is missing and the answer is the same as before; an empty or i
 [judge for speech and tone](#judge-how-the-agent-sounds) call it. See
 [the speech model](runbooks/platform.md#speech-model).
 
+## Fast text model in the status
+
+A runtime with `CALLER_TEXT_FAST_DEPLOYMENT` adds `"fastText": {"deployment": "<name>"}` to `GET /v1/status`, and
+Agent Studio reads it. The entry says that a second text model is configured, not that it answers. Without the
+setting the entry is missing and the answer is the same as before. A console from before this entry refuses such a
+status, so update the console before the runtime gets the setting.
+
 ## Conversation record reads
 
 The [OpenAPI 1.2.0 contract](../code/contracts/conversation-records.openapi.json) is for

@@ -36,6 +36,7 @@ class StatusBindings:
     voice: str
     test_recording_available: bool | None = None
     audio_deployment: str | None = None
+    text_fast_deployment: str | None = None
     live_deployment: str = LIVE_MODEL
 
 
@@ -92,6 +93,12 @@ async def status_body(probe: StatusProbe, bindings: StatusBindings) -> dict[str,
         **(
             {"audio": {"deployment": bindings.audio_deployment}}
             if bindings.audio_deployment is not None
+            else {}
+        ),
+        # The same holds for a second text model.
+        **(
+            {"fastText": {"deployment": bindings.text_fast_deployment}}
+            if bindings.text_fast_deployment is not None
             else {}
         ),
         "supportedVoices": [

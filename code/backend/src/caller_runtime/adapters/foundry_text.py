@@ -214,6 +214,7 @@ class FoundryTextAdapter:
         *,
         endpoint: str,
         deployment: str,
+        fast_deployment: str | None = None,
         approved_hosts: frozenset[str],
         credential: FoundryCredential,
         admission: TestAdmissionService,
@@ -244,6 +245,13 @@ class FoundryTextAdapter:
                 or any(ord(character) < 33 for character in endpoint)
                 or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,127}", deployment)
                 or deployment == "gpt-live-1"
+                or (
+                    fast_deployment is not None
+                    and (
+                        not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,127}", fast_deployment)
+                        or fast_deployment in {deployment, "gpt-live-1"}
+                    )
+                )
                 or credential is None
                 or admission is None
                 or type(max_input_tokens) is not int
@@ -258,6 +266,7 @@ class FoundryTextAdapter:
         except ValueError, TypeError:
             raise ValueError("invalid_foundry_text_binding") from None
         self.endpoint, self.deployment = endpoint.rstrip("/"), deployment
+        self.fast_deployment = fast_deployment
         self.credential, self.admission, self.utc_now = credential, admission, utc_now
         self.max_input_tokens, self.max_output_tokens = max_input_tokens, max_output_tokens
         self._transport, self._closed = transport, False
@@ -276,19 +285,26 @@ class FoundryTextAdapter:
         self._detached: set[AsyncOpenAI] = set()
         # Attempts left running after their budget, until they settle: id -> (intent, settled).
         self._open: dict[str, tuple[AttemptIntent, asyncio.Event]] = {}
-        self.binding_hash = hashlib.sha256(
+        self.binding_hash = self._binding_hash(deployment)
+        quiet_model_diagnostics()
+
+    def _binding_hash(self, deployment: str) -> str:
+        return hashlib.sha256(
             json.dumps(
                 {"endpoint": self.endpoint, "deployment": deployment, "mode": "responses"},
                 sort_keys=True,
                 separators=(",", ":"),
             ).encode("utf-8")
         ).hexdigest()
-        quiet_model_diagnostics()
 
-    def model_for(self, slot: TestSlot, work: WorkBudget) -> Model:
+    def _deployment(self, fast: bool) -> str:
+        """The deployment of one request; without a second model, "Fast" uses the strong one."""
+        return self.fast_deployment if fast and self.fast_deployment else self.deployment
+
+    def model_for(self, slot: TestSlot, work: WorkBudget, *, fast: bool = False) -> Model:
         if self._closed:
             raise PermissionError("model_unavailable")
-        return _FoundryModel(self, slot, work)
+        return _FoundryModel(self, slot, work, self._deployment(fast))
 
     @property
     def disposed(self) -> bool:
@@ -475,6 +491,7 @@ class FoundryTextAdapter:
         previous_response_id: str | None,
         conversation_id: str | None,
         prompt: ResponsePromptParam | None,
+        deployment: str,
     ) -> ModelResponse:
         if self._closed:
             raise PermissionError("model_unavailable")
@@ -491,7 +508,7 @@ class FoundryTextAdapter:
 
         async def request(client: AsyncOpenAI) -> ModelResponse:
             # Reasoning deployments accept function tools only on the Responses API.
-            delegate = OpenAIResponsesModel(model=self.deployment, openai_client=client)
+            delegate = OpenAIResponsesModel(model=deployment, openai_client=client)
             return await delegate.get_response(
                 system_instructions=instructions,
                 input=inputs,
@@ -502,7 +519,7 @@ class FoundryTextAdapter:
                 tracing=ModelTracing.DISABLED,
             )
 
-        result = await self._attempt(slot, work, request)
+        result = await self._attempt(slot, work, request, deployment=deployment)
         if self._telemetry is not None:
             self._telemetry.model_usage(
                 mode=slot.mode,
@@ -546,16 +563,23 @@ class FoundryTextAdapter:
         return True
 
     async def greeting(
-        self, slot: TestSlot, work: WorkBudget, *, instructions: str, prompt: str
+        self,
+        slot: TestSlot,
+        work: WorkBudget,
+        *,
+        instructions: str,
+        prompt: str,
+        fast: bool = False,
     ) -> str:
         """Ask for a short, tool-free greeting; cancelling the caller abandons the request."""
         if self._closed:
             raise PermissionError("model_unavailable")
         self._settings(instructions, prompt, ModelSettings(), [], [], None, None, None)
+        deployment = self._deployment(fast)
 
         async def request(client: AsyncOpenAI) -> Response:
             return await client.responses.create(
-                model=self.deployment,
+                model=deployment,
                 instructions=instructions,
                 input=prompt,
                 store=False,
@@ -564,7 +588,7 @@ class FoundryTextAdapter:
             )
 
         self._greeting_over = over = asyncio.Event()
-        response = await self._attempt(slot, work, request, settled=over)
+        response = await self._attempt(slot, work, request, settled=over, deployment=deployment)
         if self._telemetry is not None and response.usage is not None:
             self._telemetry.model_usage(
                 mode=slot.mode,
@@ -584,15 +608,17 @@ class FoundryTextAdapter:
         *,
         instructions: str,
         inputs: list[TResponseInputItem],
+        fast: bool = False,
     ) -> str:
         """Ask the Goodbye agent for a short, tool-free goodbye from the shared history (R9)."""
         if self._closed:
             raise PermissionError("model_unavailable")
         self._settings(instructions, inputs, ModelSettings(), [], [], None, None, None)
+        deployment = self._deployment(fast)
 
         async def request(client: AsyncOpenAI) -> Response:
             return await client.responses.create(
-                model=self.deployment,
+                model=deployment,
                 instructions=instructions,
                 input=inputs,
                 store=False,
@@ -600,7 +626,7 @@ class FoundryTextAdapter:
                 max_output_tokens=GREETING_OUTPUT_TOKENS,
             )
 
-        response = await self._attempt(slot, work, request)
+        response = await self._attempt(slot, work, request, deployment=deployment)
         if self._telemetry is not None and response.usage is not None:
             self._telemetry.model_usage(
                 mode=slot.mode,
@@ -656,6 +682,7 @@ class FoundryTextAdapter:
         call: Callable[[AsyncOpenAI], Awaitable[Reply]],
         *,
         settled: asyncio.Event | None = None,
+        deployment: str | None = None,
     ) -> Reply:
         client: AsyncOpenAI | None = None
         intent: AttemptIntent | None = None
@@ -686,7 +713,7 @@ class FoundryTextAdapter:
                     slot.session_id,
                     slot.owner_epoch,
                     kind="model",
-                    binding_hash=self.binding_hash,
+                    binding_hash=self._binding_hash(deployment or self.deployment),
                     generation=slot.generation,
                     work=work,
                 )
@@ -831,6 +858,7 @@ class FoundryTextAdapter:
         previous_response_id: str | None,
         conversation_id: str | None,
         prompt: ResponsePromptParam | None,
+        deployment: str,
     ) -> AsyncIterator[TResponseStreamEvent]:
         if self._closed:
             raise PermissionError("model_unavailable")
@@ -864,13 +892,13 @@ class FoundryTextAdapter:
                 if not token.token or token.expires_on <= work.work_deadline_utc.timestamp():
                     raise PermissionError("model_identity_unavailable")
                 client = self._client(token.token)
-                delegate = OpenAIResponsesModel(model=self.deployment, openai_client=client)
+                delegate = OpenAIResponsesModel(model=deployment, openai_client=client)
                 stage = "admission"
                 intent = await self.admission.begin_attempt(
                     slot.session_id,
                     slot.owner_epoch,
                     kind="model",
-                    binding_hash=self.binding_hash,
+                    binding_hash=self._binding_hash(deployment),
                     generation=slot.generation,
                     work=work,
                 )
@@ -1003,8 +1031,11 @@ class FoundryTextAdapter:
 
 
 class _FoundryModel(Model):
-    def __init__(self, adapter: FoundryTextAdapter, slot: TestSlot, work: WorkBudget) -> None:
+    def __init__(
+        self, adapter: FoundryTextAdapter, slot: TestSlot, work: WorkBudget, deployment: str
+    ) -> None:
         self._adapter, self._slot, self._work = adapter, slot, work
+        self._deployment = deployment
 
     async def get_response(
         self,
@@ -1031,6 +1062,7 @@ class _FoundryModel(Model):
             previous_response_id,
             conversation_id,
             prompt,
+            self._deployment,
         )
 
     def stream_response(
@@ -1058,4 +1090,5 @@ class _FoundryModel(Model):
             previous_response_id,
             conversation_id,
             prompt,
+            self._deployment,
         )

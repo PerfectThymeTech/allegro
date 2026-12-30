@@ -11,7 +11,7 @@ analyze_passes: 4
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: pending
+implement: in-progress
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -67,3 +67,4 @@ as a person's answer or approval.
 - 2026-12-30 — scope reassessed on resume: the issue, the design at 7fc46f45 and main are unchanged, and only specs were pushed so far
 - 2026-12-30 — Q8 answered with option A by marvinbuss in https://github.com/PerfectThymeTech/allegro/pull/638#issuecomment-8230117410 for the design at 7fc46f45, with the agent decisions of Q8; the platform review is deferred to issue 273, with marvinbuss as owner, and is due before any environment gets a second text model
 - 2026-12-30 — approved for implementation by @marvinbuss
+- 2026-12-30 — T001: scope compared with the issue, the approved design and the full diff, unchanged. The runtime takes the fast deployment from its setting and reports it, and the console accepts the entry. The named tests failed before the change and pass after it, and the quick check passes with 1960 tests

@@ -410,6 +410,16 @@ neither; without them the runtime uses `gpt-live-1`:
 Only one of them, an empty one, an unknown model or an invalid name stops the start with
 `settings_invalid`. The runtime never guesses the model from the name.
 
+One optional setting adds a second, faster text model. It uses the endpoint, the sign-in and the reasoning effort of
+the present text model:
+
+| Setting | Value |
+|---------|-------|
+| `CALLER_TEXT_FAST_DEPLOYMENT` | Name of the fast text deployment, different from the text, voice and speech model's deployment |
+
+Without it there is no second model and every request uses the present one. An empty or invalid name, one of another
+deployment, or `gpt-live-1` stops the start with `settings_invalid`.
+
 The existing runtime authority must already be initialized explicitly and independently
 reviewed. Missing/corrupt authority fails before acquiring credentials. New admission reads
 the latest authenticated management publication; old sessions keep their exact pin and both

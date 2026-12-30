@@ -97,6 +97,7 @@ class LiveSettings:
     recording_environment: str | None = None
     test_recording_enabled: bool = False
     audio_deployment: str | None = None
+    text_fast_deployment: str | None = None
     live_deployment: str = LIVE_MODEL
     live_model: LiveModel = LIVE_MODEL
 
@@ -238,6 +239,7 @@ class Settings(BaseSettings):
     management_audience: str | None = None
     text_endpoint: str | None = None
     text_deployment: str | None = None
+    text_fast_deployment: str | None = None
     audio_deployment: str | None = None
     live_endpoint: str | None = None
     live_region: str | None = None
@@ -318,6 +320,10 @@ class Settings(BaseSettings):
         live_deployment, live_model = _voice_model(
             self.live_deployment, self.live_model, (text_deployment, audio_deployment)
         )
+        text_fast_deployment = _deployment(self.text_fast_deployment)
+        used = (text_deployment, audio_deployment, live_deployment, LIVE_MODEL)
+        if text_fast_deployment in used and text_fast_deployment is not None:
+            raise StartupError("settings_invalid")
         return LiveSettings(
             azure_client_id=client,
             review_reference=reference,
@@ -353,6 +359,7 @@ class Settings(BaseSettings):
             recording_environment=environment,
             test_recording_enabled=enabled,
             audio_deployment=audio_deployment,
+            text_fast_deployment=text_fast_deployment,
             live_deployment=live_deployment,
             live_model=live_model,
         )
