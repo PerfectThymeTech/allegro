@@ -109,6 +109,9 @@ FINAL_STATES = frozenset({"completed", "failed", "cancellation_confirmed"})
 HISTORY_STATES = FINAL_STATES | {"waiting_for_input"}
 STILL_WORKING_REPEAT_SECONDS = 10.0
 PROGRESS_ROUNDS = 6
+# The console's status lines during one voice request (feature 582).
+STATUS_LINES = 6
+STATUS_LINE_CHARACTERS = 200
 PROGRESS_SCHEMA: dict[str, Any] = {
     "type": "object",
     "properties": {
@@ -181,11 +184,13 @@ class StepActions:
 
 @dataclass(slots=True)
 class ProgressState:
-    """The rate limit for the progress reports of one work item."""
+    """The rate limit for the progress reports and status lines of one work item."""
 
     last_state: str | None = None
     last_still_working_at: datetime | None = None
     rounds: int = 0
+    last_line: str | None = None
+    lines: int = 0
 
 
 def model_items(items: list[Any]) -> list[Any]:
@@ -1002,6 +1007,8 @@ class ConversationExecutor:
         *,
         tool_id: str,
         action_id: str,
+        agent_name: str,
+        emit: Callable[[dict[str, Any]], Awaitable[None]] | None,
     ) -> FunctionTool:
         schema = {
             "type": "object",
@@ -1029,6 +1036,8 @@ class ConversationExecutor:
             if self.capability_client is None:
                 raise PermissionError("capability_unavailable")
             call_id = getattr(context, "tool_call_id", None) or "call_" + uuid4().hex
+            if emit is not None and source.mode == "speech":
+                await self._status_line(item, f"{agent_name} is using {action_id}", emit)
             started = self.timing.clock()
             try:
                 result = await self.policy.capability(
@@ -1110,6 +1119,8 @@ class ConversationExecutor:
                     actions,
                     tool_id=grant["toolId"],
                     action_id=action,
+                    agent_name=configured["name"],
+                    emit=emit,
                 )
                 for grant in configured["capabilityAssignments"]
                 for action in grant["permittedActionNames"]
@@ -1251,6 +1262,25 @@ class ConversationExecutor:
             strict_json_schema=False,
         )
 
+    async def _status_line(
+        self, item: WorkItem, text: str, emit: Callable[[dict[str, Any]], Awaitable[None]]
+    ) -> None:
+        """Show the console of a voice test what is running; it isn't spoken, kept or logged."""
+        progress = self._progress.get(item.receipt.task_id)
+        text = text[:STATUS_LINE_CHARACTERS]
+        if progress is None or progress.lines >= STATUS_LINES or text == progress.last_line:
+            return
+        progress.last_line = text
+        progress.lines += 1
+        await emit(
+            {
+                "type": "progress",
+                "state": "still_working",
+                "text": text,
+                "generation": self.policy.slot.generation,
+            }
+        )
+
     def _progress_event(self, outcome: str, reason: str) -> None:
         if self._telemetry is not None:
             self._telemetry.event(
@@ -1356,6 +1386,7 @@ class ConversationExecutor:
         reply_bytes = 0
         first_text = False
         progress_round = False
+        working: str | None = None
         deadline = asyncio.get_running_loop().time() + item.receipt.work.remaining(self.utc_now())
         async with asyncio.timeout_at(deadline) as limit:
             while True:
@@ -1389,7 +1420,12 @@ class ConversationExecutor:
                     model=model,
                     mode=slot.mode,
                     capabilities=partial(
-                        self._tools, item=item, source=slot, actions=actions, capabilities=True
+                        self._tools,
+                        item=item,
+                        source=slot,
+                        actions=actions,
+                        capabilities=True,
+                        emit=emit,
                     ),
                     policy_tools=partial(
                         self._tools,
@@ -1408,6 +1444,9 @@ class ConversationExecutor:
                 inputs = [*base, *own]
                 if self._context_bytes(inputs) > HISTORY_LIMIT:
                     raise PermissionError("conversation_context_limit")
+                if slot.mode == "speech" and working != slot.active_agent_id:
+                    working = slot.active_agent_id
+                    await self._status_line(item, f"{agent.name} is working on it", emit)
                 run = Runner.run_streamed(
                     agent,
                     input=inputs,

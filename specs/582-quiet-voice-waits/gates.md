@@ -66,3 +66,6 @@ as a person's answer or approval.
 - 2026-12-30 — the 115 tests of the six changed integration files pass on the pushed T002 commit
 - 2026-12-30 — scope comparison before T003: the issue, the approved spec, plan and tasks and the diff match, nothing was added to the scope
 - 2026-12-30 — T003 implemented: 43 timetable tests, 44 changed integration and load tests and 17 probe tests pass, the new time-dependent test 10 of 10 times; the unchanged suites and the quick check are still open
+- 2026-12-30 — scope comparison before T004: the issue, the approved spec, plan and tasks and the diff match, nothing was added to the scope
+- 2026-12-30 — T004 implemented: 155 conversation unit tests and 10 selected voice contract tests pass; a longer run of three voice and handover files hit its time limit after 113 passes without a failure, so the rest of those files, the unchanged suites and the quick check are still open for T003 and T004
+- 2026-12-30 — paused after the T004 code: session time budget; next are the results of CI for the pushed head, the ticks of T002 to T004 and converge

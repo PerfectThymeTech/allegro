@@ -450,7 +450,12 @@ working agents get those (see [configuration guide](configuration-guide.md#setti
 - **Progress.** Agents in voice conversations don't have `report_progress`, so the caller hears
   no internal steps and a question only once, as the answer (feature 582). When a stored text of
   the agent still asks for reports, the runtime adds one line to its platform rules that there are
-  none. The fixed line "I could not finish that, please try again." is spoken once when the work
+  none. The runtime itself sends the `progress` message (`state` is always `still_working`) with
+  "<agent> is working on it" when an agent starts on a request, also after a handover, and
+  "<agent> is using <tool>" right before a tool call, where the tool is the name of the action.
+  These lines are only for the console: they aren't spoken, kept in the history or logged, and
+  don't move a remark. A request has at most 6, never the same one twice in a row.
+  The fixed line "I could not finish that, please try again." is spoken once when the work
   fails. It and "Please clarify your request." are sent like the first part of an answer, with the
   same fixed text, but aren't in the history.
 
@@ -524,10 +529,10 @@ While a delegated request is being worked on, the caller hears that the work goe
   still runs waits until that request has ended, within its own work budget and with the same
   remarks, and is then answered. If the budget runs out first, the caller hears the failure line
   and the call goes on. A greeting request that was not sent yet gives its place back at once.
-- **No waiting sound.** Between remarks the caller hears silence, for at most about 8 seconds. A sentence in
-  the voice instructions asking GPT-Live for a background sound was tried on int in feature 008
-  and removed: GPT-Live made no audible sound, and a more specific version stopped it from hearing
-  the caller. There is no audio file, setting or runtime cue for a sound either.
+- **No waiting sound.** Between remarks the caller hears silence, for at most about 8 seconds. A
+  sentence in the voice instructions asking GPT-Live for a background sound was tried on int in
+  feature 008 and removed: GPT-Live made no audible sound, and a more specific version stopped it
+  from hearing the caller. There is no audio file, setting or runtime cue for a sound either.
 
 ```mermaid
 sequenceDiagram

@@ -187,7 +187,7 @@ def next_event(socket, kind):
         if event["type"] == kind:
             return event
         # One Live session per test: an agent change sends only `agent.changed` (FR-013).
-        assert event["type"] in {"audio.credit", "transcript.delta", "agent.changed"}
+        assert event["type"] in {"audio.credit", "transcript.delta", "agent.changed", "progress"}
 
 
 def authority_slots(endpoint):
@@ -1264,6 +1264,40 @@ def test_a_progress_report_never_reaches_the_voice_model(endpoint):
             shown.append(socket.receive_json())
         assert report not in json.dumps(provider.sent)
         assert report not in json.dumps(shown)
+
+
+def test_a_voice_test_shows_the_working_agent_in_the_progress_message(endpoint):
+    with endpoint.connect() as socket:
+        socket.send_json(endpoint.message(1))
+        ready = socket.receive_json()
+        wait_for_failed_greeting(endpoint)
+        endpoint.controls["prepare"] = False
+        provider = endpoint.provider_sockets[0]
+        socket.send_bytes(struct.pack(">BII", 1, ready["generation"], 1) + b"\x05\0" * 480)
+        wait_for(lambda: [e for e in provider.sent if e["type"] == "session.input_audio.append"])
+        provider_event(
+            endpoint,
+            {
+                "type": "session.input_transcript.delta",
+                "delta": "Synthetic caller request",
+                "start_ms": 0,
+                "end_ms": 20,
+                "event_id": "event_input",
+            },
+        )
+        provider_event(
+            endpoint,
+            {
+                "type": "session.delegation.created",
+                "delegation": {"id": "delegation-line", "type": "delegation", "target": "client"},
+                "offset_ms": 40,
+            },
+        )
+        release_model(endpoint)
+        line = next_event(socket, "progress")
+        assert set(line) == {"type", "sequence", "generation", "sessionId", "state", "text"}
+        assert (line["state"], line["text"]) == ("still_working", "Routing is working on it")
+        assert "is working on it" not in json.dumps(provider.sent)
 
 
 @pytest.mark.parametrize("order", ["transcript_after", "transcript_past_offset"])
