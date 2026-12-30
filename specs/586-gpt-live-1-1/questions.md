@@ -2,22 +2,26 @@
 feature: 586-gpt-live-1-1
 gate: clarify
 round: 1
-status: open
+status: answered
 presentation_id: P586C1
 ---
 
-# Open questions: clarify round 1
+# Clarify round 1: answered
 
 Presentation ID: **P586C1**
 
-Three decisions are needed before the plan. Answer in one pull request comment, for example:
-
-`@copilot P586C1 Q1: A, Q2: yes, Q3: yes`
-
-`yes` accepts the recommendation. Questions that you leave out stay open. Your answers don't approve the implementation;
-I ask for that separately, after the plan and the tasks.
+All three questions were answered by @marvinbuss in [the reply of 2026-12-30](https://github.com/PerfectThymeTech/allegro/pull/594#issuecomment-8207382402).
+The reply names no presentation ID. Its full sentences were used, and P586C1 is the only list ever posted.
 
 ## Ready
+
+None.
+
+## Blocked
+
+None.
+
+## Settled
 
 ## Q1: Reply timing
 
@@ -50,6 +54,8 @@ if the first command fails too, the result says nothing; send me the lines. I ch
 | C | Not tried: Reply timing moves to its own issue, to be tried once gpt-live-1.1 is in int |
 | Short | At most 5 words |
 
+**Answer:** C. Not tried, because nothing is run by hand in the container of `int`. FR-013 to FR-017 leave this feature.
+
 Depends on: none. Covers: FR-013 to FR-017 in the [spec](spec.md#functional-requirements).
 
 ## Q2: Removing an old voice model
@@ -66,6 +72,8 @@ first switch. A deleted deployment can be created again, but there's no quick wa
 | A | Yes, if it is in use neither before nor after that deployment |
 | B | No, every deletion stays blocked and both deployments remain |
 | Short | At most 5 words |
+
+**Answer:** A, but only one that is in use neither before nor after the deployment.
 
 Depends on: none. Covers: FR-008 in the [spec](spec.md#functional-requirements).
 
@@ -85,15 +93,9 @@ documents say which words to change in it.
 | B | Only the current shipped text |
 | Short | At most 5 words |
 
+**Answer:** A: the current shipped text and those of earlier releases.
+
 Depends on: none. Covers: FR-010 and FR-011 in the [spec](spec.md#functional-requirements).
-
-## Blocked
-
-None.
-
-## Settled
-
-None.
 
 ## Superseded
 
@@ -119,7 +121,23 @@ None.
       "feature": "586-gpt-live-1-1",
       "prerequisites": [],
       "findings": [],
-      "evidence": [],
+      "evidence": [
+        {
+          "feature": "586-gpt-live-1-1",
+          "authority": "human",
+          "author": "@marvinbuss",
+          "answer": "Not tried: Reply timing moves to its own issue, to be tried once gpt-live-1.1 is in int",
+          "source": "https://github.com/PerfectThymeTech/allegro/pull/594#issuecomment-8207382402",
+          "revision": "commit:9f4ec96c946eb77ec18a51336168e5fb5116d27b",
+          "scope": "User Story 3 and FR-013 to FR-017",
+          "premises": [
+            "The Foundry page does not list the field and says that unknown fields are refused",
+            "This session has no Azure sign-in, so a person must run the probe",
+            "int has only gpt-live-1 today, so the result covers only that model"
+          ],
+          "rationale": "Full sentence for Q1 in the reply; it names no presentation ID, and P586C1 is the only list ever posted"
+        }
+      ],
       "id": "Q1",
       "question": "Does Foundry accept the field speech_eagerness, so that Reply timing stays in this feature?",
       "scope": "User Story 3 and FR-013 to FR-017",
@@ -145,7 +163,22 @@ None.
       "feature": "586-gpt-live-1-1",
       "prerequisites": [],
       "findings": [],
-      "evidence": [],
+      "evidence": [
+        {
+          "feature": "586-gpt-live-1-1",
+          "authority": "human",
+          "author": "@marvinbuss",
+          "answer": "Yes, if it is in use neither before nor after that deployment",
+          "source": "https://github.com/PerfectThymeTech/allegro/pull/594#issuecomment-8207382402",
+          "revision": "commit:9f4ec96c946eb77ec18a51336168e5fb5116d27b",
+          "scope": "FR-008 and the edge case of removing a voice model",
+          "premises": [
+            "Today the delivery blocks every deletion of a voice deployment",
+            "The optional speech model may already be deleted this way (#520)"
+          ],
+          "rationale": "Full sentence for Q2 in the reply; it names no presentation ID, and P586C1 is the only list ever posted"
+        }
+      ],
       "id": "Q2",
       "question": "May the protected delivery delete a voice deployment that is not in use?",
       "scope": "FR-008 and the edge case of removing a voice model",
@@ -169,7 +202,22 @@ None.
       "feature": "586-gpt-live-1-1",
       "prerequisites": [],
       "findings": [],
-      "evidence": [],
+      "evidence": [
+        {
+          "feature": "586-gpt-live-1-1",
+          "authority": "human",
+          "author": "@marvinbuss",
+          "answer": "The current shipped text and those of earlier releases",
+          "source": "https://github.com/PerfectThymeTech/allegro/pull/594#issuecomment-8207382402",
+          "revision": "commit:9f4ec96c946eb77ec18a51336168e5fb5116d27b",
+          "scope": "FR-010 and FR-011",
+          "premises": [
+            "Every published version contains a copy of the voice text, also when nobody changed it",
+            "#583 is about to change the shipped text"
+          ],
+          "rationale": "Full sentence for Q3 in the reply; it names no presentation ID, and P586C1 is the only list ever posted"
+        }
+      ],
       "id": "Q3",
       "question": "Which stored voice texts count as shipped, so that the runtime puts in the words for the model?",
       "scope": "FR-010 and FR-011",

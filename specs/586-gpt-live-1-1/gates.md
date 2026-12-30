@@ -1,9 +1,9 @@
 ---
 feature: 586-gpt-live-1-1
 issue: 586
-awaiting: human
-clarify: in-progress
-clarify_rounds: 0
+awaiting: agent
+clarify: passed
+clarify_rounds: 1
 plan: pending
 tasks: pending
 analyze: pending
@@ -43,3 +43,6 @@ as a person's answer or approval.
 ## History
 
 - 2026-12-30 — clarify round 1: 3 question(s) posted
+- 2026-12-30 — resumed: clarify round 1; scope compared with issue 586, comment 8207382402 and main at 6e9c177: the reply timing leaves with Q1, so interaction and data are now no; security is now yes because Q2 lets the delivery accept one more deletion, so the track is high-risk
+- 2026-12-30 — clarify round 1: 3 answered, 0 deferred (marvinbuss, https://github.com/PerfectThymeTech/allegro/pull/594#issuecomment-8207382402); the reply names no presentation ID, its full sentences were used and P586C1 is the only list ever posted
+- 2026-12-30 — clarify passed after 1 round; a fresh scan of the changed spec found no remaining questions; no agent decisions in clarify
