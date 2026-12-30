@@ -182,6 +182,15 @@ changelog. Harness pull requests (`sdd:exempt`) add a line under
   history always run. Agents can finish while `Project checks` is running,
   because the merge waits for it. Merge `main` into open pull requests
   ([upgrade notes](docs/versioning.md#261-to-270)).
+- Upgraded from 2.7.0 to
+  [agentic-engineering 2.8.0](https://github.com/PerfectThymeTech/agentic-engineering/releases/tag/v2.8.0)
+  ([#232](https://github.com/PerfectThymeTech/allegro/issues/232)).
+  Agents merge `main` only for a conflict, for something they need from it, or,
+  on resume, if the agents' rules changed there, so they restart CI less often.
+  Reviews check infrastructure changes for permissions, open networks, data loss
+  and monthly cost. The template's Azure workflows are included but stay off:
+  Allegro keeps its own deployment
+  ([upgrade notes](docs/versioning.md#270-to-280)).
 
 ### Changed (Allegro differences from the template)
 

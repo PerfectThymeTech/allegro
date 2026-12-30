@@ -1,0 +1,195 @@
+# Deploys to Azure if the repository variable AZURE is `on` (docs/azure.md). Otherwise,
+# GitHub lists one skipped run after each CI run and starts no machine.
+# - Pull request: one round in a preview place, with its result as a comment.
+# - main: deploys to int. A person can also start that by hand.
+# GitHub always takes this file from main. So a pull request can't change what happens
+# here, and only its Terraform and its image run, both inside containers.
+name: Azure
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+  workflow_dispatch:
+
+permissions: {}
+
+# A newer commit replaces the run of its pull request. For int, the running deployment ends
+# first. Runs that do nothing, also for an older commit, get their own group and replace nobody.
+concurrency:
+  group: >-
+    azure-${{ github.event_name == 'workflow_dispatch' && 'int'
+    || github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_repository.full_name == github.repository
+    && (github.event.workflow_run.event == 'pull_request'
+    && github.event.workflow_run.head_sha == github.event.workflow_run.pull_requests[0].head.sha && format('pr-{0}', github.event.workflow_run.head_branch)
+    || github.event.workflow_run.event == 'push' && github.event.workflow_run.head_sha == github.sha && 'int')
+    || github.run_id }}
+  cancel-in-progress: ${{ github.event.workflow_run.event == 'pull_request' }}
+
+env:
+  APP: infra/example # the folder with the Dockerfile of your app
+  COMMIT: ${{ github.event.workflow_run.head_sha || github.sha }}
+  GH_TOKEN: ${{ github.token }}
+
+jobs:
+  start:
+    name: Decide
+    if: >-
+      vars.AZURE == 'on' && github.ref_name == github.event.repository.default_branch && (github.event_name == 'workflow_dispatch'
+      || github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_repository.full_name == github.repository
+      && (github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.head_sha == github.event.workflow_run.pull_requests[0].head.sha
+      || github.event.workflow_run.event == 'push' && github.event.workflow_run.head_sha == github.sha))
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      pull-requests: read
+    outputs:
+      copy: ${{ steps.decide.outputs.copy }}
+      pr: ${{ steps.decide.outputs.pr }}
+      result: ${{ steps.decide.outputs.result }}
+    steps:
+      - name: Find the pull request and check the GitHub environments
+        id: decide
+        env:
+          BRANCH: ${{ github.event.workflow_run.head_branch }}
+          EVENT: ${{ github.event.workflow_run.event }}
+        run: |
+          repo="repos/${GITHUB_REPOSITORY}" copy=app environment=int
+          if [[ "${EVENT}" == pull_request ]]; then
+            copy=preview-1 environment=preview-1
+            pr="$(gh api --method GET "${repo}/pulls" -f state=open -f head="${GITHUB_REPOSITORY_OWNER}:${BRANCH}" |
+              jq -r 'map(select(.head.sha == env.COMMIT))[0].number // empty')"
+            [[ -n "${pr}" ]] || { echo "No open pull request has this commit as its newest."; exit; }
+            files="$(gh api --paginate "${repo}/pulls/${pr}/files?per_page=100" --jq '.[].filename | select(startswith("infra/") or startswith(env.APP + "/"))')"
+            [[ -n "${files}" ]] || { echo "This pull request changes neither the app nor infra/."; exit; }
+            echo "pr=${pr}" >>"${GITHUB_OUTPUT}"
+            grep -qE "^(infra/app|${APP})/" <<<"${files}" || { echo "result=not testable here" >>"${GITHUB_OUTPUT}"; exit; }
+          fi
+          # Without this rule, any branch could sign in to Azure as int.
+          names="$(gh api --paginate "${repo}/environments?per_page=100" --jq '.environments[].name | select(test("^(int|preview-[0-9]+)$"))')"
+          for name in ${names} "${environment}"; do
+            rule="$(gh api "${repo}/environments/${name}/deployment-branch-policies" --jq '[.branch_policies[] | .type + " " + .name] | join(", ")' || true)"
+            if [[ "${rule}" != "branch ${GITHUB_REF_NAME}" ]]; then
+              echo "::error::The GitHub environment ${name} must exist and accept only the branch ${GITHUB_REF_NAME} (docs/azure.md)."
+              exit 1
+            fi
+          done
+          echo "copy=${copy}" >>"${GITHUB_OUTPUT}"
+
+  image:
+    name: Image
+    needs: start
+    if: needs.start.outputs.copy != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      image: ${{ steps.upload.outputs.image }}
+      result: ${{ steps.build.outcome == 'failure' && 'failed' || '' }}
+    steps:
+      - name: Check out main
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check out the code to deploy
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ env.COMMIT }}
+          path: source
+          persist-credentials: false
+      - name: Build
+        id: build
+        run: SOURCE=source infra/deploy.sh build "${APP}" app
+      - name: Upload to GitHub's registry
+        id: upload
+        run: |
+          image="ghcr.io/${GITHUB_REPOSITORY,,}/app"
+          docker login ghcr.io --username "${GITHUB_ACTOR}" --password-stdin <<<"${GH_TOKEN}"
+          docker tag app "${image}:${COMMIT}"
+          docker push "${image}:${COMMIT}"
+          echo "image=$(docker inspect --format '{{index .RepoDigests 0}}' "${image}:${COMMIT}")" >>"${GITHUB_OUTPUT}"
+
+  deploy:
+    name: ${{ github.event.workflow_run.event == 'pull_request' && 'preview-1' || 'int' }}
+    needs: [start, image]
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    # Pull requests wait in line for the preview place. For int, see the top of this file.
+    concurrency:
+      group: azure-place-${{ needs.start.outputs.copy }}
+      queue: max
+    # Only the event decides, so a pull request can never sign in as int.
+    environment:
+      name: ${{ github.event.workflow_run.event == 'pull_request' && 'preview-1' || 'int' }}
+      deployment: ${{ github.event.workflow_run.event != 'pull_request' }}
+    permissions:
+      contents: read
+      id-token: write
+      packages: read
+      pull-requests: read
+    outputs:
+      closed: ${{ steps.app.outputs.closed }}
+      result: ${{ steps.cleanup.outputs.result || steps.app.outputs.result }}
+    env:
+      COPY: ${{ needs.start.outputs.copy }}
+      ARM_CLIENT_ID: ${{ vars.AZURE_CLIENT_ID }}
+      ARM_TENANT_ID: ${{ vars.AZURE_TENANT_ID }}
+      ARM_SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+    steps:
+      - name: Check out main
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check out the code to deploy
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ env.COMMIT }}
+          path: source
+          persist-credentials: false
+      - name: Deploy and check
+        id: app
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          IMAGE: ${{ needs.image.outputs.image }}
+          PR: ${{ needs.start.outputs.pr }}
+          SOURCE: source
+        run: |
+          state="$([[ -z "${PR}" ]] || gh api "repos/${GITHUB_REPOSITORY}/pulls/${PR}" --jq .state)"
+          if [[ "${state}" == closed ]]; then echo "closed=true" >>"${GITHUB_OUTPUT}"; exit; fi
+          infra/deploy.sh sign_in
+          if [[ "${COPY}" == app ]]; then infra/deploy.sh base; else infra/deploy.sh empty "${COPY}"; fi
+          infra/deploy.sh app "${COPY}" "${IMAGE}"
+      - name: Empty the preview place again
+        id: cleanup
+        if: always() && env.COPY != 'app' && steps.app.outputs.closed != 'true'
+        run: infra/deploy.sh empty "${COPY}"
+
+  report:
+    name: Report
+    needs: [start, image, deploy]
+    if: ${{ !cancelled() && needs.start.outputs.pr != '' && needs.deploy.outputs.closed != 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      pull-requests: write
+    steps:
+      - name: Write the result into the pull request
+        env:
+          PR: ${{ needs.start.outputs.pr }}
+          RESULT: ${{ needs.start.outputs.result || needs.image.outputs.result || needs.deploy.outputs.result }}
+        run: |
+          case "${RESULT}" in
+            passed) text="The change was deployed, and the check of the app passed. Nothing to do." ;;
+            failed) text="The image, the deployment or the check of the app failed. Read the log, repair the cause and push." ;;
+            "not testable here") text="Only the shared part or the settings in \`infra/\` changed. They reach \`int\` after the merge. Nothing to do." ;;
+            *) RESULT="not run" text="The reason is outside of this change, so there is nothing to repair here. A person looks at the log." ;;
+          esac
+          log="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
+          first="**Azure preview: " repo="repos/${GITHUB_REPOSITORY}/issues"
+          old="$(gh api --paginate "${repo}/${PR}/comments?per_page=100" | jq -rs --arg first "${first}" \
+            'add | map(select(.user.login == "github-actions[bot]" and (.body | startswith($first))))[-1].id // empty')"
+          if [[ -n "${old}" ]]; then to=(--method PATCH "${repo}/comments/${old}"); else to=("${repo}/${PR}/comments"); fi
+          printf '%s\n\n%s [Log](%s)\n' "${first}${RESULT}** for ${COMMIT:0:7}" "${text}" "${log}" | gh api "${to[@]}" -F body=@- --silent

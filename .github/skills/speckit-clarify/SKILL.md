@@ -101,12 +101,10 @@ the core text, these rules take precedence:
    Otherwise continue at step 2.
 
 2. **Run one round** (core steps 1-9). First check the time budget:
-   `gates.py budget`. When it exits non-zero, pause instead: commit and push
-   everything, merge the default branch (`git fetch origin <default>` and
-   `git merge --no-edit origin/<default>`), keep
+   `gates.py budget`. When it exits non-zero, pause instead: keep
    `clarify=in-progress awaiting=agent`, run
-   `gates.py log "paused before clarify round <n>: session time budget"`, push,
-   run `/speckit-agentic-pr`, and end the session. Under **How to
+   `gates.py log "paused before clarify round <n>: session time budget"`, commit
+   everything, push once, run `/speckit-agentic-pr`, and end the session. Under **How to
    continue**, say: comment `@copilot continue` on the pull request.
    Complete core steps 1–4 for **all** candidates. Verify original sources
    and run `decisions.py` after the full scan. Integrate applicable settled

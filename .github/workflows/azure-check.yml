@@ -1,0 +1,54 @@
+# Checks the Azure baseline in infra/ without a sign-in: nothing here reaches
+# Azure. It starts only when infra/ changes, not when this file does: an upgrade of
+# the template brings this file also to repositories without infra/. The conditions
+# below are for a repository that has another folder with this name. GitHub can't
+# require a check that doesn't always run; docs/azure.md shows how to add it to
+# `Project checks`.
+name: Azure baseline check
+
+on:
+  pull_request:
+    paths:
+      - "infra/**"
+  push:
+    branches:
+      - main
+    paths:
+      - "infra/**"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: azure-check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: Azure baseline
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Terraform
+        if: hashFiles('infra/check.sh') != ''
+        uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_version: 1.17.3 # the same as in infra/base/versions.tf
+          terraform_wrapper: false
+
+      - name: Check the Terraform and the example app
+        if: hashFiles('infra/check.sh') != ''
+        run: bash infra/check.sh
+
+      - name: Build and start the image of the example app
+        if: hashFiles('infra/check.sh') != ''
+        run: |
+          docker build --tag example infra/example
+          docker run --detach --name example --publish 127.0.0.1:8080:8080 example
+          curl --fail --silent --show-error --retry 10 --retry-delay 1 --retry-all-errors http://127.0.0.1:8080/healthz ||
+            { docker logs example; exit 1; }

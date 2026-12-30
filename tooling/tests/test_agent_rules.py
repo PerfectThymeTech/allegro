@@ -10,7 +10,9 @@ carries a second copy (docs/setup.md#one-source-for-the-agents-rules).
 
 import os
 import re
+import shlex
 import subprocess
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -25,7 +27,7 @@ PARTS = {"sdd-developer": "Implementing an SDD feature", "idea-assessor": "Asses
 PROFILE_BODY_LIMIT = 1_000
 # Rules that only the single source may state; a second copy elsewhere would drift.
 SOURCE_ONLY = ("gates.py budget --feature-dir", "push with `report_progress`", "Never add a gate of your own",
-               "`git merge --no-edit origin/main`", "Write only inside `.specify/assessments/")
+               "`git merge --no-edit origin/", "Write only inside `.specify/assessments/")
 
 
 def read(path: str) -> str:
@@ -93,6 +95,54 @@ class AgentRulesTest(unittest.TestCase):
                 self.assertLess(len(body), PROFILE_BODY_LIMIT, f"keep the rules in {RULES}")
                 self.assertIn(f"**{title}** part of *{SECTION}* in `{RULES}`", flat(body))
                 self.assertTrue(part(agent))
+
+    def test_the_merge_rule_works_as_written(self):
+        """#490: run the rule's own commands, also in a shallow clone and with another name for the default branch."""
+        version = re.search(r"(\d+)\.(\d+)", subprocess.check_output(["git", "--version"], text=True))
+        if tuple(map(int, version.groups())) < (2, 38) and os.environ.get("GITHUB_ACTIONS") != "true":
+            self.skipTest("an older Git can't check for a conflict, so the agent merges")
+        rule = re.search(r"^- Keep the branch mergeable\..*?(?=^- )", section(), re.M | re.S)[0]
+        commands = [c.replace("<default>", "trunk") for c in re.findall(r"`(git [^`]+)`", rule)]
+        self.assertEqual([c.split()[1] for c in commands], ["fetch", "fetch", "merge", "merge-tree", "diff"])
+        unshallow, fetch, merge, conflicts, rules = commands
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+            env = {**os.environ, "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@example.com", "GIT_COMMITTER_NAME": "t",
+                   "GIT_COMMITTER_EMAIL": "t@example.com", "GIT_CONFIG_GLOBAL": os.devnull}
+
+            def git(where, command, ok=True):
+                result = subprocess.run(shlex.split(command), cwd=Path(tmp, where), env=env, capture_output=True, text=True)
+                self.assertFalse(ok and result.returncode, result.stderr)
+                return result.returncode
+
+            def commit(files):
+                for name, text in files.items():
+                    path = Path(tmp, "origin", name)
+                    path.parent.mkdir(parents=True, exist_ok=True)
+                    path.write_text(text, encoding="utf-8")
+                git("origin", "git add .")
+                git("origin", "git commit -qm change")
+
+            git(".", "git init -q -b trunk origin")
+            commit({"app.py": "1", "REVIEW.md": "1"})
+            git("origin", "git branch start")
+            for case, (change, conflict, new_rules) in enumerate((
+                    ({"other.py": "2", ".github/workflows/ci.yml": "2", ".specify/assessments/1-a/intake.md": "2"}, 0, 0),
+                    ({"app.py": "3"}, 1, 0), ({"REVIEW.md": "2"}, 0, 1), ({".github/prompts/new.md": "2"}, 0, 1),
+                    ({".specify/memory/constitution.md": "2"}, 0, 1))):
+                for depth in ("", " --depth 1"):
+                    with self.subTest(change=change, depth=depth):
+                        git("origin", "git checkout -qB feature start")
+                        commit({"app.py": "2"})
+                        git("origin", "git checkout -qB trunk start")
+                        commit(change)
+                        clone = f"clone-{case}{len(depth)}"
+                        git(".", f"git clone -q{depth} --single-branch -b feature {Path(tmp, 'origin').as_uri()} {clone}")
+                        if depth:
+                            git(clone, unshallow)
+                        git(clone, fetch)
+                        self.assertEqual((git(clone, conflicts, ok=False), git(clone, rules, ok=False)), (conflict, new_rules))
+                        self.assertEqual(git(clone, "git diff --quiet HEAD"), 0, "the check changes no file")
+                        self.assertEqual(git(clone, merge, ok=False), conflict)
 
     def test_every_session_reads_the_key_rules(self):
         """The rules that keep a decision with a person or work from getting lost (docs/setup.md lists them)."""

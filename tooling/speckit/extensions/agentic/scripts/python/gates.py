@@ -177,7 +177,7 @@ MAX_CONVERGE_GAP_PASSES = 5
 SESSION_START_ENV = "SDD_SESSION_START"
 SESSION_LIMIT_ENV = "COPILOT_AGENT_TIMEOUT_MIN"
 DEFAULT_SESSION_MINUTES = 59
-# Enough to merge the default branch, push, and refresh the status block.
+# Enough to resolve a conflict with the default branch, push, and refresh the status block.
 DEFAULT_RESERVE_MINUTES = 12
 # Gitignored files in the checkout, next to the extension: the setup steps' copy of the session start and the
 # budget hook's breadcrumb log.
@@ -1454,9 +1454,9 @@ def hook_message(budget: dict, tool_name: str, last_stop: int | None) -> str:
             return ""
         return (f"⏱️ Session time budget: {left} of {total} minutes left, under the {reserve}-minute reserve "
                 "(checked automatically after each tool call). Don't start another task, round, or pass. Pause "
-                "cleanly now as the active Spec Kit command describes: commit and push the finished work "
-                "(`report_progress` in a cloud agent session), merge the default branch, log the pause with "
-                "`gates.py log \"paused ...: session time budget\"`, push, refresh the status block with "
+                "cleanly now as the active Spec Kit command describes: log the pause with "
+                "`gates.py log \"paused ...: session time budget\"`, commit everything, push once "
+                "(`report_progress` in a cloud agent session), refresh the status block with "
                 "`/speckit-agentic-pr`, and end the session with **How to continue**. Outside SDD work, commit and "
                 "push what you have now.")
     # The cloud agent may namespace its tools, for example `engine-tools-report_progress`.
@@ -1806,8 +1806,8 @@ def cmd_budget(args: argparse.Namespace) -> int:
         print(f"no session time limit ({SESSION_START_ENV} isn't set)")
     elif budget["stop"]:
         print(f"stop: {budget['minutes_left']} of {budget['minutes_total']} minutes left, under the "
-              f"{budget['reserve']}-minute reserve. Pause cleanly now: merge the default branch, log the pause, "
-              "push, and refresh the status block.")
+              f"{budget['reserve']}-minute reserve. Pause cleanly now: log the pause, push once, and refresh the "
+              "status block.")
     else:
         print(f"continue: {budget['minutes_left']} of {budget['minutes_total']} minutes left "
               f"(reserve {budget['reserve']})")
