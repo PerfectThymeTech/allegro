@@ -17,11 +17,11 @@ from caller_runtime.adapters.record_repository import LastCall, Model
 from caller_runtime.adapters.status_probe import StatusProbe
 from caller_runtime.api.connection import WorkloadIdentity, public_error, public_error_for
 from caller_runtime.domain.configuration import IDLE_SECONDS, MAX_OUTPUT_TOKENS
+from caller_runtime.domain.voice_commands import LIVE_MODEL
 from caller_runtime.domain.voices import CATALOG
 
 PATH = "/v1/status"
 HEADERS = {"Cache-Control": "no-store"}
-LIVE_MODEL = "gpt-live-1"
 AUTH_SECONDS = 5
 CALL_READ_SECONDS = 1
 
@@ -36,6 +36,7 @@ class StatusBindings:
     voice: str
     test_recording_available: bool | None = None
     audio_deployment: str | None = None
+    live_deployment: str = LIVE_MODEL
 
 
 async def _committed(probe: StatusProbe, model: Model) -> LastCall | None:
@@ -69,7 +70,7 @@ async def status_body(probe: StatusProbe, bindings: StatusBindings) -> dict[str,
         "voice": {
             "endpointHost": bindings.live_host,
             "region": bindings.live_region,
-            "model": LIVE_MODEL,
+            "model": bindings.live_deployment,
             # Older management revisions require the exact unbound voice schema.
             **(
                 {"testRecordingAvailable": bindings.test_recording_available}

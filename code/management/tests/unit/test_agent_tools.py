@@ -24,7 +24,7 @@ def assignment(graph):
     return graph["agents"][3]["capabilityAssignments"][0]
 
 
-def rows(graph, reviewed, blocks, destinations=frozenset({REF}), published=None):
+def rows(graph, reviewed, blocks, destinations=frozenset({REF})):
     from management_app.services import agent_tools
 
     return agent_tools.rows(
@@ -33,7 +33,6 @@ def rows(graph, reviewed, blocks, destinations=frozenset({REF}), published=None)
         reviewed=reviewed,
         destinations=destinations,
         blocks=blocks,
-        published=published or set(),
     )
 
 
@@ -209,9 +208,8 @@ def test_a_row_names_its_tool_connection_and_actions(capability_graph):
     graph = two_actions(capability_graph)
     reviewed = ApprovedCapabilities.from_reviewed(graph)
     assignment(graph)["permittedActionNames"] = ["gone", "search"]
-    [row] = rows(graph, reviewed, blocks(action=True), published={"tool-public"})
+    [row] = rows(graph, reviewed, blocks(action=True))
     assert (row["name"], row["connection"]) == ("Public lookup", "Reviewed connection")
-    assert row["published"] is True
     assert row["actions"] == [
         {"name": "lookup", "permitted": False, "blocked": False, "reviewed": True},
         {"name": "search", "permitted": True, "blocked": True, "reviewed": True},
@@ -222,7 +220,7 @@ def test_a_row_names_its_tool_connection_and_actions(capability_graph):
     assert rows(graph, reviewed, blocks())[0]["connection"] == "connection-one"
     graph["tools"] = []
     [row] = rows(graph, reviewed, blocks())
-    assert (row["name"], row["connection"], row["published"]) == ("tool-public", "", False)
+    assert (row["name"], row["connection"]) == ("tool-public", "")
 
 
 def test_a_tool_that_left_the_catalog_keeps_its_name_and_is_not_reviewed(capability_graph):
@@ -247,7 +245,6 @@ def test_other_and_unknown_agents_have_no_rows(capability_graph):
             reviewed=reviewed,
             destinations=frozenset({REF}),
             blocks=blocks(),
-            published=set(),
         )
 
 
@@ -283,17 +280,15 @@ def change(editor, event, *arguments):
 
 
 def test_the_rows_follow_the_selection(editor):
-    import asyncio
-
     editor._blocked = {"toolIds": [], "connectionIds": [], "assignments": []}
     editor.states_agent, editor._destinations = "agent-alpha", [REF]
     # The state wraps the draft in proxies, which the rows must see through.
-    [row] = asyncio.run(editor.agent_tool_rows)
+    [row] = editor.agent_tool_rows
     assert (row["state"], row["constraints"], row["open"]) == ("Reviewed", "{}", False)
 
     editor.selected_agent_id = editor.states_agent = ""
     editor._blocked = {}
-    assert asyncio.run(editor.agent_tool_rows) == []
+    assert editor.agent_tool_rows == []
 
 
 def test_removing_a_tool_that_left_the_catalog_only_changes_this_agent(editor, allowed):
@@ -314,30 +309,6 @@ def test_removing_a_tool_moves_the_focus_to_the_next_row(editor, allowed):
         assert editor.focus.endswith(f":agent-tool-{focus}")
     change(editor, "remove_tool", "tool-public")
     assert editor.focus.endswith(":agent-tools-add")
-
-
-def test_only_published_tools_warn_and_all_while_a_personal_draft_changes_the_agent(
-    editor, monkeypatch
-):
-    import asyncio
-    from types import SimpleNamespace
-
-    from management_app.state.agent_tools import AgentToolsState
-
-    markers = []
-
-    async def drafts(self, _state):
-        return SimpleNamespace(markers=markers)
-
-    monkeypatch.setattr(AgentToolsState, "get_state", drafts)
-    assert asyncio.run(editor._published()) == set()
-    editor._loaded = {
-        "Agent:agents:agent-alpha": {"capabilityAssignments": [{"toolId": "tool-old"}]}
-    }
-    editor._personal = True
-    assert asyncio.run(editor._published()) == {"tool-old"}
-    markers.append({"key": "Agent:agents:agent-alpha"})
-    assert asyncio.run(editor._published()) == {"tool-old", "tool-public"}
 
 
 def catalog(graph, **tools):

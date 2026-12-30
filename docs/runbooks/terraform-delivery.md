@@ -13,7 +13,8 @@ it has not planned, and no run uses a stored credential.
 
 Each workflow is a manual `workflow_dispatch` caller of the reusable
 [terraform-deploy.yml](../../.github/workflows/terraform-deploy.yml). Inputs: `environment`, `apply_changes`,
-`expect_no_changes`, and for `bootstrap` and `app_environment` also `destroy`.
+`expect_no_changes`, and for `bootstrap` and `app_environment` also `destroy`. `apply_changes` is off by
+default: without it, nothing is deployed and the run is still green.
 
 ## What a run does
 
@@ -39,13 +40,19 @@ flowchart TD
   without any value.
 - **Apply.** The apply job downloads the stored plan, checks the hash, the manifest and the inputs, and applies
   that exact plan. Nothing is re-planned. A deletion in a plan is blocked unless the plan was created with
-  `destroy`. There are four exceptions:
+  `destroy`. There are five exceptions:
   - the replacement of the text model deployment
     (`module.model_access.azurerm_cognitive_deployment.text`): a model change renames it, and Azure can only
     replace a deployment to rename it;
   - the deletion of the [speech model](platform.md#speech-model)
     (`module.model_access.azurerm_cognitive_deployment.audio[0]`), when `app_environment.model.audio` is taken out,
     also next to creates and updates. Replacing it stays blocked;
+  - the deletion of a [voice deployment](platform.md#voice-model) that isn't in use
+    (`module.model_access.azurerm_cognitive_deployment.live[0]` or `.live_alternate[0]`), also next to creates and
+    updates. The check reads `CALLER_LIVE_DEPLOYMENT` and `CALLER_LIVE_MODEL` of the runtime from the plan, before and
+    after; without both, `gpt-live-1` is in use. A deployment that is in use before or after stays blocked, and so
+    does every deletion if only one of the two is there, or one is doubled, empty or unknown. Replacing one stays
+    blocked too. A new address in the state, such as the move to `live[0]`, is no change;
   - the [evaluation services teardown](../environments.md#private-evaluation-services): a plan that deletes
     exactly the six evaluation addresses (`terraform_data.synthetic_evidence[0]`, both
     `azurerm_cognitive_account.synthetic` accounts, `azurerm_cognitive_deployment.synthetic[0]` and both
@@ -95,8 +102,10 @@ jobs of every root run in it, so the deployment identity (a user-assigned manage
 credential with the subject `repo:PerfectThymeTech@98260977/allegro@1430241032:environment:<env>`
 (see [Move to the PerfectThymeTech organization](#move-to-the-perfectthymetech-organization)). GitHub puts the
 owner ID (98260977) and the repository ID (1430241032) into the subject next to the names. `Set-DeploymentFederation.ps1` adds or
-removes it. The environment requires reviewers who are not the author of the
-run, so a reviewer approves both the plan job and, after reading the job summary and the plan, the apply job. The delivery script
+removes it. The rule asks for another person to approve the plan job and, after reading the job summary
+and the plan, the apply job, and while one person maintains the repository, that person starts the run and
+approves both as administrator (reviews by other people:
+[#297](https://github.com/PerfectThymeTech/allegro/issues/297)). The delivery script
 verifies that the environment exists and, for an apply, that review is
 required and self-review is prevented; it also requires the `main` branch to be protected. Workflows run only
 from `main`, only on manual dispatch, and use short-lived OIDC tokens (`id-token: write`, `contents: read`). No

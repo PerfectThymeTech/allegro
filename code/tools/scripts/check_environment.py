@@ -353,6 +353,10 @@ def settings_complete(context: Context) -> Check:
             key: env[key].get("value") for key in {"CALLER_AUDIO_DEPLOYMENT"} & env.keys()
         } != speech:
             problems.append(f"{name}: speech model setting does not match")
+        voice = voice_settings(context) if name == "runtime" else {}
+        voice_keys = {"CALLER_LIVE_DEPLOYMENT", "CALLER_LIVE_MODEL"}
+        if {key: env[key].get("value") for key in voice_keys & env.keys()} != voice:
+            problems.append(f"{name}: voice model settings do not match")
         gate = {"CALLER_QUALITY_GATE": "required"}
         required = name == "management" and quality_gate_required(context)
         if {key: env[key].get("value") for key in gate.keys() & env.keys()} != (
@@ -980,6 +984,23 @@ def audio_deployment(context: Context) -> str | None:
     return object_at(context.files, "app_environment", "model", "audio").get("deployment")
 
 
+def voice_deployments(context: Context) -> list[dict[str, Any]]:
+    """The one or two voice deployments in the reviewed file."""
+    model = object_at(context.files, "app_environment", "model")
+    return [place for name in ("live", "live_alternate") if (place := object_at(model, name))]
+
+
+def voice_settings(context: Context) -> dict[str, Any]:
+    """The runtime's settings for the voice in use. `gpt-live-1` needs none."""
+    model = object_at(context.files, "app_environment", "model")
+    in_use = model.get("live_in_use") or object_at(model, "live").get("deployment")
+    for place in voice_deployments(context):
+        names = (place.get("deployment"), place.get("model"))
+        if names[0] == in_use and names != ("gpt-live-1", "gpt-live-1"):
+            return dict(zip(("CALLER_LIVE_DEPLOYMENT", "CALLER_LIVE_MODEL"), names, strict=True))
+    return {}
+
+
 def quality_gate_required(context: Context) -> bool:
     """Whether the reviewed file lets only a draft that passed its quality run be published."""
     application = object_at(context.files, "app_environment", "application")
@@ -1004,8 +1025,11 @@ def model_access(context: Context) -> Check:
     )
     if len(deployments) < 2:
         return failed("model-access", "model", "fewer than two deployments")
+    present = [item.get("name") for item in deployments]
+    if any(place.get("deployment") not in present for place in voice_deployments(context)):
+        return failed("model-access", "model", "no voice deployment with a name in the file")
     audio = audio_deployment(context)
-    if audio is not None and audio not in [item.get("name") for item in deployments]:
+    if audio is not None and audio not in present:
         return failed("model-access", "model", "no speech deployment with the name in the file")
     if not holds:
         return failed("model-access", "model", "the runtime identity holds no role on the account")

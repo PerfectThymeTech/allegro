@@ -191,7 +191,7 @@ Store actual private decisions locally or in the approved review system, not in 
 | Review | Decision and Evidence Needed |
 |--------|------------------------------|
 | Identity | Confirm the tenant/application identity, approved authentication method, secret expiry where applicable and least-privilege access to both existing Foundry deployments. Do not grant roles or discover credentials as part of this review. |
-| Provider | Confirm actual GPT-Live deployment mapping to `gpt-live-1` version `2026-09-10`, the separate reasoning deployment and its required streaming/function-tool/storage/structured-output features. |
+| Provider | Confirm the mapping of the GPT-Live deployment in use to its reviewed model and version (`gpt-live-1` version `2026-09-10`, or the later model that the environment names), the separate reasoning deployment and its required streaming/function-tool/storage/structured-output features. |
 | Quota | Record at least five available Live session slots plus reviewed text RPM/TPM, accounting for other usage and unconfirmed closures. Published defaults are not free subscription capacity. |
 | Residency | Check actual deployment type and permitted processing locations. A Sweden Central resource using Global Standard does not establish Sweden-only or EU-only inference. |
 | Lifecycle | Verify the deployed version's current availability, preview/lifecycle terms and any applicable retirement dates before approving the binding. |
@@ -744,7 +744,7 @@ their temporary files before continuing. Do not stop unrelated browser sessions.
 ## Mode and Tracing
 
 Runtime settings use the `CALLER_` prefix and are immutable after startup. Local is the
-default; live startup is unavailable until its separately qualified adapters exist. SDK tracing
+default; `int` runs in live mode. SDK tracing
 defaults off using `OPENAI_AGENTS_DISABLE_TRACING=1`, the SDK's disabled switch and an empty
 processor list. Explicit `CALLER_AGENTS_SDK_TRACING_ENABLED=true` permits only the in-memory
 metadata processor, which does not inspect or export SDK names, metadata or span payloads.
@@ -759,7 +759,8 @@ qualification of provider tracing; a future supported facility requires separate
 
 Management resolves its own frozen `CALLER_MODE`, `CALLER_TRACE_DESTINATION` and
 `CALLER_TRACE_INCLUDE_CONTENT` settings. It has no agent SDK dependency or credential
-discovery path. Both services reject live startup rather than falling back to local adapters.
+discovery path. In live mode, both services refuse to start when a
+required setting is missing or invalid, and never fall back to local adapters.
 
 ## CI and Evidence Boundary
 
@@ -773,7 +774,8 @@ bootstrap and test success. The initial setup failure does not satisfy the delib
 assertion gate or native second-platform acceptance.
 
 Foundation CI runs native Ubuntu 24.04 checks in three parallel jobs. [Windows validation](testing.md#windows-validation)
-runs the same suite on Windows Server 2022 nightly and on demand. All of these jobs use
+runs only the preparation, the checks and the console tests without a browser on Windows Server
+2022, nightly and on demand. All of these jobs use
 read-only repository permissions and no publication, deployment, cloud identity or privileged
 PR checkout. Executable helpers remain under `code/`.
 

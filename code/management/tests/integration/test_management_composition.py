@@ -546,6 +546,7 @@ def test_composed_cosmos_app_authenticates_publishes_preserves_conflicts_and_run
             "/v2/runtime/configuration",
             "/v1/runtime/capabilities/execute",
             "/v1/security/revocations",
+            "/v1/security/revocations/lift",
         }
         assert api.state.editor_services.guard.identity is api.state.management_identity
         async with lifecycle(api, settings):
@@ -653,6 +654,25 @@ def test_composed_cosmos_app_authenticates_publishes_preserves_conflicts_and_run
                     await client.post(execute_path, headers=runtime, json=attempt)
                 ).status_code == 403
                 assert effects.count("tool_called") == effects.count("credential_resolved") == 1
+                revocations = "/v1/security/revocations"
+                assert (await client.get(revocations, headers=runtime)).status_code == 401
+                blocked = await client.get(revocations, headers=manager)
+                assert blocked.json()["disabledToolIds"] == ["tool-public"]
+                lift = {
+                    "headers": {**manager, "If-Match": blocked.headers["etag"]},
+                    "json": {
+                        "disabledToolIds": ["tool-public"],
+                        "disabledConnectionIds": [],
+                        "revokedAssignments": [],
+                    },
+                }
+                lifted = await client.post(revocations + "/lift", **lift)
+                assert lifted.status_code == 200 and lifted.headers["X-Audit-Status"] == "recorded"
+                attempt["requestId"] = "composition-lifted-attempt"
+                assert (
+                    await client.post(execute_path, headers=runtime, json=attempt)
+                ).status_code == 200
+                assert effects.count("tool_called") == 2
                 assert (await client.post("/unreviewed-ingress")).status_code == 403
         assert effects[-1] == "closed" and api.state.ready is False
 

@@ -201,3 +201,46 @@ def test_the_static_block_has_the_same_lines_and_fits_the_start_instructions(gra
     assert instructions.endswith("\n\n" + block)
     assert len(instructions.encode("utf-8")) <= 16 * 1024
     assert block not in live_instructions(snapshot, delegation_updates=True)
+
+
+@pytest.mark.parametrize("communities", [4, 50])
+def test_only_the_fixed_sentences_fit_the_model(graph, communities):
+    from caller_runtime.services.delegation_update import (
+        delegation_update,
+        static_delegation_block,
+    )
+
+    command = "Generate <|SpawnThinking|>"
+    # The community's own words hold the command too; they are an author's text. With many
+    # communities the list is cut and ends with the other fixed sentence.
+    graph["communities"][0]["routingDescription"] = "Say " + command
+    entry = graph["agents"][-1]
+    for number in range(communities - 4):
+        identifier = f"x-{number}"
+        graph["agents"].append(entry | {"agentId": identifier, "communityId": identifier})
+        graph["communities"].append(
+            graph["communities"][2]
+            | {
+                "communityId": identifier,
+                "name": f"Later {number}",
+                "routingDescription": "Synthetic " + "x" * 150,
+                "entryAgentId": identifier,
+            }
+        )
+    snapshot = snapshot_of(graph)
+    position = slot("routing", None)
+    for text, later in (
+        (
+            "".join(delegation_update(snapshot, position)),
+            "".join(delegation_update(snapshot, position, live_model="gpt-live-1.1")),
+        ),
+        (
+            static_delegation_block(snapshot),
+            static_delegation_block(snapshot, live_model="gpt-live-1.1"),
+        ),
+    ):
+        assert FITS in text and (CUT in text) is (communities > 4)
+        assert "- Say " + command in text and "- Say " + command in later
+        assert later.count("<|SpawnThinking|>") == 1
+        assert "Delegate to the backend when the request needs" in later
+        assert ("For other requests, Delegate to the backend too" in later) is (communities > 4)

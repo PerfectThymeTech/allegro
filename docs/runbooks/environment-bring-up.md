@@ -20,7 +20,7 @@ How to bring up, verify, change, recover and remove an environment such as `int`
 |------|--------|
 | Azure | A tenant, one subscription for the environment, an account allowed to create resource groups and role assignments, and a deployment identity (a user-assigned managed identity) with one federated credential: issuer `https://token.actions.githubusercontent.com`, subject `repo:PerfectThymeTech@98260977/allegro@1430241032:environment:<env>` (GitHub puts the owner and repository IDs into it), audience `api://AzureADTokenExchange`. The repository owner (Managed Identity Contributor on the identity) adds it with `pwsh code/infra/scripts/identity/Set-DeploymentFederation.ps1 -IdentityName <identity> -ResourceGroup <identity resource group> -Repository PerfectThymeTech/allegro -OwnerId 98260977 -RepositoryId 1430241032 -Environment <env> -Apply` (see [Renaming the repository](terraform-delivery.md#renaming-the-repository)) |
 | Directory rights | A directory administrator for the identity objects (app registrations, roles, role assignments, and consent for the Graph read permission `Application.Read.All`; Privileged Role Administrator or Global Administrator), and a group that will hold the editor and tester roles (`identity.user_group_id`) |
-| Model | Quota in the subscription for the text model, `gpt-live-1` and, if selected, the [speech model](platform.md#speech-model) under the deployment types in `app_environment.model`, in an allowed region. Terraform creates the Foundry account and the deployments |
+| Model | Quota in the subscription for the text model, the [voice model](platform.md#voice-model) (two during a switch) and, if selected, the [speech model](platform.md#speech-model) under the deployment types in `app_environment.model`, in an allowed region. Terraform creates the Foundry account and the deployments |
 | GitHub | One environment named `<env>`, limited to protected branches, with required reviewers and self-review prevented; secrets `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID` and `MANAGEMENT_SIGNIN_SECRET` in it; the variable `TF_PLAN_CONTAINER` (`tfplans`) |
 | Local | Terraform 1.17.2 (the pinned binary prepared by the tools), Python through `uv`, PowerShell 7, Azure CLI, Docker for the security scan |
 
@@ -39,10 +39,11 @@ security scan reports nothing at high or critical level. Nothing here needs an A
 
 ## 2. Publish the images
 
-Merge to `main` or push a `v*` tag; the `images` workflow builds, scans, publishes and prints digests. The
-first time, make both packages public in the repository's package settings and rerun the workflow so that the
-anonymous pull check passes. Copy the `sha-<40 hex>` tags into `app_environment.container_apps` in the
-environment's `<env>.tfvars.json`. See [Image publishing](image-publishing.md).
+Merge to `main`; the `images` workflow builds, scans, publishes and prints digests. A release tag such as
+`v1.2.3` builds nothing: it adds the version to the images that `main` published for the commit. The first
+time, make both packages public in the repository's package settings and publish a new `main` commit so that
+the anonymous pull check passes. The first run can't be run again, because its tags exist. Copy the
+`sha-<40 hex>` tags into `app_environment.container_apps` in the environment's `<env>.tfvars.json`. See [Image publishing](image-publishing.md).
 
 ## 3. State
 
@@ -144,8 +145,7 @@ in `app_environment.container_apps`.
 
 ## Rollback
 
-Set the previous `sha-<40 hex>` tag again and apply. Published tags are never deleted, so the earlier image is
-always available.
+See [Roll back](image-publishing.md#roll-back).
 
 ## Recovery
 

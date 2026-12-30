@@ -719,7 +719,7 @@ Today's console doesn't ask, so it works with either runtime.
 | `totalMs` | Text: from the request to `text.completed`. Voice: from caller stops to the first audio of the answer. `null` for an interrupted turn |
 | `phases` | `kind`, `id` (agent or tool), `startMs`, `durationMs` and, for a tool, `ok`. The `agent` entries are the agents in order |
 | `handovers` | `from`, `to` and `result`: `applied`, `refused_graph`, `refused_stale`, `refused_budget` or `refused_step_limit` |
-| `limits` | `usedMs` of `allowedMs` and `usedSteps` of `allowedSteps`. In a voice turn, the check that the request is clear is a step too |
+| `limits` | `usedMs` of `allowedMs` and `usedSteps` of `allowedSteps` |
 
 ### Text turn
 
@@ -1131,7 +1131,7 @@ the existing codes, or `503 status_unavailable`. The full body is in the
 [status contract](../specs/005-management-frontend-redesign/contracts/status.md).
 
 - `text` and `voice` name the model host (never a URL, key or token), the text deployment, the
-  voice region and the voice model (`gpt-live-1`), with `reachable`, `checkedAt` and the outcome
+  voice region and, in `voice.model`, the voice deployment in use (`gpt-live-1` without a setting), with `reachable`, `checkedAt` and the outcome
   and time of the last real model call. `lastCallOutcome` (`success` or `failure`) and
   `lastCallAt` (UTC) are a pair, both null if no call is known. A voice connection alone does
   not count as success: the runtime observes the session's terminal result or a failed start.

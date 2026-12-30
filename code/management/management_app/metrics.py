@@ -215,6 +215,7 @@ class ManagementMetrics:
             "/v2/configuration": "configuration",
             "/v1/runtime/capabilities/execute": "capability_execute",
             "/v1/security/revocations": "revocations",
+            "/v1/security/revocations/lift": "revocations",
             "/v1/console/recording-availability": "recording_availability",
             "/v2/runtime/configuration": "runtime_configuration",
             "/auth/session": "auth",

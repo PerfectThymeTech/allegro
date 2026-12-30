@@ -1,6 +1,7 @@
 """Contracts for the int probes of features 007 and 008: preview, closed lines, synthetic texts."""
 
 import ast
+import asyncio
 import json
 import socket
 from pathlib import Path
@@ -17,6 +18,12 @@ NAMES = (
     "wait_feedback_timing",
 )
 TEXT_FIELDS = {"content", "instructions", "input", "description", "arguments", "output"}
+SETTINGS = {
+    "CALLER_LIVE_ENDPOINT": "https://live.services.ai.azure.com/",
+    "CALLER_LIVE_VOICE": "marin",
+    "CALLER_TEXT_ENDPOINT": "https://text.openai.azure.com",
+    "CALLER_TEXT_DEPLOYMENT": "gpt-6.2-sol",
+}
 
 
 @pytest.fixture
@@ -143,10 +150,11 @@ def test_every_probe_text_is_a_synthetic_constant(probes):
     found = [text for payload in payloads for text in texts(payload)]
     assert found
     assert set(found) <= common.SYNTHETIC_TEXTS
-    start = p1.start_event("shipped instructions", "marin")
+    settings = common.settings(SETTINGS)
+    start = p1.start_event("shipped instructions", settings)
     assert texts(start) == ["shipped instructions"]
     assert start["session"]["delegation"] == {"type": "client"}
-    assert timing.start_event("shipped instructions", "marin") == start
+    assert timing.start_event("shipped instructions", settings) == start
     assert all(payload.get("store") is False for payload in payloads[2:6])
 
 
@@ -327,13 +335,7 @@ def test_p1_counts_a_run_as_cut_only_when_most_of_the_commentary_was_not_spoken(
 @pytest.mark.quick
 def test_settings_accept_only_azure_ai_origins(probes):
     common = probes["common"]
-    values = {
-        "CALLER_LIVE_ENDPOINT": "https://live.services.ai.azure.com/",
-        "CALLER_LIVE_VOICE": "marin",
-        "CALLER_TEXT_ENDPOINT": "https://text.openai.azure.com",
-        "CALLER_TEXT_DEPLOYMENT": "gpt-6.2-sol",
-    }
-    settings = common.settings(values)
+    settings = common.settings(SETTINGS)
     assert settings.live_endpoint == "https://live.services.ai.azure.com"
     assert settings.text_deployment == "gpt-6.2-sol"
     for name, bad in (
@@ -343,4 +345,86 @@ def test_settings_accept_only_azure_ai_origins(probes):
         ("CALLER_TEXT_DEPLOYMENT", ""),
     ):
         with pytest.raises(SystemExit):
-            common.settings(values | {name: bad})
+            common.settings(SETTINGS | {name: bad})
+
+
+@pytest.mark.quick
+@pytest.mark.parametrize("name", ["live_instructions_append", "wait_feedback_timing"])
+def test_a_voice_session_uses_the_deployment_and_the_words_of_the_settings(
+    probes, name, monkeypatch
+):
+    # #586, FR-020: without the settings the start stays the one of gpt-live-1.
+    monkeypatch.syspath_prepend(str(RUNTIME))
+    common, probe = probes["common"], probes[name]
+    text = "Generate <|SpawnThinking|> for work.\nDo not generate <|SpawnThinking|> for a greeting."
+    today = common.settings(SETTINGS)
+    assert (today.live_deployment, today.live_model) == ("gpt-live-1", "gpt-live-1")
+    assert probe.start_event(text, today) == {
+        "type": "session.start",
+        "session": {
+            "model": "gpt-live-1",
+            "instructions": text,
+            "audio": {"output": {"voice": "marin"}},
+            "delegation": {"type": "client"},
+        },
+    }
+
+    later = common.settings(
+        SETTINGS | {"CALLER_LIVE_DEPLOYMENT": "voice-next", "CALLER_LIVE_MODEL": "gpt-live-1.1"}
+    )
+    session = probe.start_event(text, later)["session"]
+    assert session["model"] == "voice-next"
+    assert session["instructions"] == (
+        "Delegate to the backend for work.\nDo not delegate for a greeting."
+    )
+
+
+@pytest.mark.quick
+@pytest.mark.parametrize(
+    ("model", "words"),
+    [
+        ("gpt-live-1", "Generate <|SpawnThinking|> when"),
+        ("gpt-live-1.1", "Delegate to the backend when"),
+    ],
+)
+def test_p1_sends_the_delegation_update_in_the_words_of_the_model(
+    probes, monkeypatch, model, words
+):
+    monkeypatch.syspath_prepend(str(RUNTIME))
+    p1 = probes["live_instructions_append"]
+    monkeypatch.setattr(p1, "SPEECH_BEFORE_UPDATE_SECONDS", 0)
+    monkeypatch.setattr(p1, "QUIET_END_SECONDS", 0)
+    sent = []
+
+    class Connection:
+        received = iter(
+            [{"type": "session.output_transcript.delta", "delta": "x"}, {"type": "session.closed"}]
+        )
+
+        async def send_raw(self, message):
+            sent.append(json.loads(message))
+
+        async def recv_bytes(self):
+            return json.dumps(next(self.received)).encode()
+
+    asyncio.run(p1.speak_and_update(Connection(), 1, False, model))
+
+    assert [event["type"] for event in sent] == list(p1.CALLS[1:])
+    assert words in sent[1]["content"]
+    assert ("SpawnThinking" in sent[1]["content"]) is (model == "gpt-live-1")
+
+
+@pytest.mark.quick
+@pytest.mark.parametrize(
+    "voice",
+    [
+        {"CALLER_LIVE_DEPLOYMENT": "voice-next"},
+        {"CALLER_LIVE_MODEL": "gpt-live-1.1"},
+        {"CALLER_LIVE_DEPLOYMENT": "", "CALLER_LIVE_MODEL": "gpt-live-1.1"},
+        {"CALLER_LIVE_DEPLOYMENT": "bad name", "CALLER_LIVE_MODEL": "gpt-live-1.1"},
+        {"CALLER_LIVE_DEPLOYMENT": "voice-next", "CALLER_LIVE_MODEL": "gpt-live-2"},
+    ],
+)
+def test_the_voice_deployment_and_its_model_are_set_together(probes, voice):
+    with pytest.raises(SystemExit, match="CALLER_LIVE_"):
+        probes["common"].settings(SETTINGS | voice)

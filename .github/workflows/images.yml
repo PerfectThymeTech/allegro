@@ -10,7 +10,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: images-${{ github.ref }}
+  group: images-${{ github.sha }}
   cancel-in-progress: false
 
 jobs:
@@ -51,11 +51,32 @@ jobs:
         run: |
           set -euo pipefail
           tags="sha-${GITHUB_SHA}"
+          version=""
           if [[ "${GITHUB_REF}" =~ ^refs/tags/(v[0-9]+\.[0-9]+\.[0-9]+)$ ]]; then
-            tags="${tags} ${BASH_REMATCH[1]}"
+            version="${BASH_REMATCH[1]}"
+            tags="${tags} ${version}"
           fi
           echo "tags=${tags}" >> "$GITHUB_OUTPUT"
+          echo "version=${version}" >> "$GITHUB_OUTPUT"
+      # A release doesn't build: it adds its version to the images that main published.
+      - name: Check the published images of the release
+        id: release
+        if: steps.tags.outputs.version != ''
+        shell: bash
+        run: uv run --project code/tools --locked python code/tools/scripts/verify_published_images.py --operation release-check --image "$IMAGE" --tag "$VERSION" --source "sha-${GITHUB_SHA}"
+        env:
+          VERSION: ${{ steps.tags.outputs.version }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Get the published image
+        if: steps.release.outputs.missing == 'true'
+        shell: bash
+        run: |
+          docker pull "$IMAGE@$DIGEST"
+          docker tag "$IMAGE@$DIGEST" "$IMAGE:sha-${GITHUB_SHA}"
+        env:
+          DIGEST: ${{ steps.release.outputs.digest }}
       - name: Fail when a tag already exists (tags are never overwritten)
+        if: steps.tags.outputs.version == ''
         shell: bash
         run: |
           for tag in ${{ steps.tags.outputs.tags }}; do
@@ -64,9 +85,11 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       - name: Build the image
+        if: steps.tags.outputs.version == ''
         shell: bash
         run: docker build --tag "$IMAGE:sha-${GITHUB_SHA}" "${{ matrix.context }}"
       - name: Scan the image for secrets and HIGH or CRITICAL vulnerabilities
+        if: steps.release.outputs.missing != 'false'
         shell: bash
         run: |
           docker run --rm \
@@ -80,12 +103,20 @@ jobs:
           REGISTRY_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: echo "$REGISTRY_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
       - name: Publish the immutable tags
+        if: steps.tags.outputs.version == ''
         shell: bash
         run: |
           for tag in ${{ steps.tags.outputs.tags }}; do
             docker tag "$IMAGE:sha-${GITHUB_SHA}" "$IMAGE:${tag}"
             docker push "$IMAGE:${tag}"
           done
+      - name: Add the version to the published image
+        if: steps.release.outputs.missing == 'true'
+        shell: bash
+        run: docker buildx imagetools create --prefer-index=false --tag "$IMAGE:$VERSION" "$IMAGE@$DIGEST"
+        env:
+          VERSION: ${{ steps.tags.outputs.version }}
+          DIGEST: ${{ steps.release.outputs.digest }}
       - name: Prove the image can be pulled without credentials
         shell: bash
         run: |
@@ -96,5 +127,5 @@ jobs:
         shell: bash
         run: |
           for tag in ${{ steps.tags.outputs.tags }}; do
-            uv run --project code/tools --locked python code/tools/scripts/verify_published_images.py --operation digest --image "$IMAGE" --tag "$tag"
+            uv run --project code/tools --locked python code/tools/scripts/verify_published_images.py --operation digest --image "$IMAGE" --tag "$tag" --source "sha-${GITHUB_SHA}"
           done

@@ -392,11 +392,23 @@ added twice. The file itself is never stored or logged.
 The non-default runtime entry is [composition.py](../code/backend/src/caller_runtime/composition.py)
 and `create_app(test_runtime=...)` in [main.py](../code/backend/src/caller_runtime/main.py).
 It requires reviewed exact management/Azure model hosts, distinct management audience,
-reasoning deployment, `gpt-live-1` model/version/region, available Live quota of at least five,
+reasoning deployment, voice deployment with its model (`gpt-live-1` in its pinned version, or a
+later model) and region, available Live quota of at least five,
 identity/private-store/lifecycle/retention review, model limits and explicit existing resource/
 credential factories. Reasoning review covers streaming, function tools, disabled storage
 and structured output. No default credential, resource discovery, container initialization or
 environment-toggle activation is provided.
+
+Two settings choose the voice deployment for calls, simulated callers and the status page. Set both or
+neither; without them the runtime uses `gpt-live-1`:
+
+| Setting | Value |
+|---------|-------|
+| `CALLER_LIVE_DEPLOYMENT` | Name of the voice deployment, different from the text and speech model's deployment |
+| `CALLER_LIVE_MODEL` | Its model: `gpt-live-1`, `gpt-live-1.1` or `gpt-live-1.2`. It decides the words of the instructions |
+
+Only one of them, an empty one, an unknown model or an invalid name stops the start with
+`settings_invalid`. The runtime never guesses the model from the name.
 
 The existing runtime authority must already be initialized explicitly and independently
 reviewed. Missing/corrupt authority fails before acquiring credentials. New admission reads
@@ -451,7 +463,7 @@ signed permits, twenty publications/new starts, retained pins and current-grant 
 with controlled external ports. Native CI and actual Foundry identity/deployment/features/
 quota/region/lifecycle/retention, supported physical devices and real-duration five-manager
 capacity remain separate evidence gates. No actual provider call, deployment or excluded
-phone/hosting integration is implied, and the management browser console is not yet implemented.
+phone/hosting integration is implied.
 
 ## Identity and Permissions
 
@@ -692,7 +704,7 @@ This tab, too, exists only in the v2 shell. It lists the tools of the selected a
 
 | State | Meaning |
 |---|---|
-| **Blocked** | Calls are refused because of an earlier change or a security decision. One blocked action is enough; the open row names it |
+| **Blocked** | Calls are refused because of a security decision. One blocked action is enough; the open row names it. Publishing never adds or lifts a block, but publications before this rule stored blocks that remain |
 | **Not reviewed** | The tool, its constraints or its destination don't pass the runtime's checks: for example, the tool no longer matches its review. Calls are refused |
 | **Off** | The tool or its connection is turned off |
 | **Reviewed** | None of these. Each call still checks its input against the constraints |
@@ -713,10 +725,14 @@ again. You can still edit the tools.
   in this tab and in the inspector when nothing is selected. In narrow windows, **Tools** in the
   studio bar opens it too.
 
-Publishing can block calls for good, and the page warns where you make such a change. If an agent's
-published tool was removed from the agent or given other actions or constraints, its published actions
-are blocked for this agent. A tool or connection that is off or was removed in the dialog is blocked
-for every agent.
+Publishing decides what works from the next call on, also in conversations that started earlier. A
+tool that is off, removed or no longer permitted is refused. Publish it again, and it works again. A
+conversation makes only calls that both the revision it started with and the published one allow.
+
+**Off** isn't a security measure: any editor can publish the tool again, and so can restoring an older
+version. If a tool must stay refused for security reasons, a manager
+[blocks it](runbooks/capabilities.md#security-blocks). No publication lifts a block; only a manager can.
+[What decides about a tool call](runbooks/capabilities.md#what-decides-about-a-tool-call) shows all checks.
 
 Pre-defined agents can't use tools.
 
@@ -844,6 +860,17 @@ the routing descriptions (see [Handovers](#handovers-schema-230)).
   `configuration_text_too_large` and the field's path.
 - **Empty platform rules** are allowed; the Test page then shows "Platform rules for voice are
   empty" (or text).
+- **Words for the voice model.** An own text for the voice conversation needs the words of the
+  model that speaks in this environment:
+
+  | Voice model | Hand work to the agents | Don't hand it over |
+  |-------------|-------------------------|--------------------|
+  | `gpt-live-1` | `Generate <\|SpawnThinking\|>` | `Do not generate <\|SpawnThinking\|>` |
+  | `gpt-live-1.1`, `gpt-live-1.2` | `Delegate to the backend` | `Do not delegate` |
+
+  The runtime puts in the right words only for a text that a release shipped, also an earlier
+  one, and only while it is unchanged. After one changed character it is an own text, which is
+  sent as it is: adapt it yourself when the environment changes its voice model.
 - **Quiet update on delegation** (stored key `quietHandover`) is on by default. Switched off, the
   speaking model gets no quiet note when it hands a request to the agents.
 - **Language.** The shipped texts, voice and text alike, start in English and change the language
@@ -1009,9 +1036,10 @@ prohibited. Errors contain field paths/codes/rule/policy IDs, not submitted secr
 
 Existing stores with capabilities require independently reviewed approvals before exposure.
 Missing/mismatched approval must fail closed, not auto-approve, delete or silently fall back.
-Revocations conservatively accumulate disabled/removed capabilities and removed/changed exact
-assignment actions; re-enabling a definition does not silently clear current-policy denial.
-Reauthorization belongs to later explicit permission administration.
+Publishing stores no blocks: each call is also checked against the published revision, which refuses
+disabled or removed capabilities and changed assignments. The permission record holds only blocks from
+the security interface and those that earlier releases stored when publishing. Publishing keeps them,
+so re-enabling a definition never clears a block.
 
 ## Publish, Conflict and Recovery
 
@@ -1239,7 +1267,9 @@ or tester alone when `TESTER_ONLY_TESTS` permits it.
   **Mute replies** silences playback without hiding transcripts. The status next to the
   mic says what is going on: **Listening**, **Hearing you** while you speak, **Checking**
   while the agents work on your request, with the seconds after 3 seconds, **Speaking**
-  while you hear the voice, and **Muted** while your microphone is off.
+  while you hear the voice, and **Muted** while your microphone is off. When you start to
+  speak while the voice does, it gets quieter at once. It then stops, or it gets louder again
+  after a short sound such as "mm-hm".
 - **Voice choice:** **Voice** in the header lists the voices of the catalog. A choice
   applies only to your own voice sessions, until you change it or leave or reload
   the page. It is never saved, and callers keep the published voice. Editors see

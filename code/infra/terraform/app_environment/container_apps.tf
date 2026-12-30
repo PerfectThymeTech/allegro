@@ -81,7 +81,12 @@ module "runtime_app" {
     CALLER_VOICE_DELEGATION_UPDATES   = local.runtime_tuning.voice_delegation_updates
     }, var.app_environment.model.audio != null ? {
     CALLER_AUDIO_DEPLOYMENT = module.model_access.audio_deployment
-  } : {})
+    } : {},
+    # Without these two, the runtime uses the model and the deployment gpt-live-1.
+    module.model_access.live_deployment == "gpt-live-1" && module.model_access.live_model == "gpt-live-1" ? {} : {
+      CALLER_LIVE_DEPLOYMENT = module.model_access.live_deployment
+      CALLER_LIVE_MODEL      = module.model_access.live_model
+  })
 
   depends_on = [
     module.secret_store, module.data_store, module.model_access,

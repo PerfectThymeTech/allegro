@@ -24,14 +24,18 @@ gives the containers (see [Application live mode](application-live-mode.md)).
 Every published image has the immutable tag `sha-<40 hex>` (the commit) and, for a release tag `v<major>.<minor>.<patch>`,
 the tag `v<semver>`. A tag is published once and never overwritten. Before building, the workflow checks that
 the tag is free with `verify_published_images.py --operation tag-free`; an existing tag stops the run.
-Operators must prevent overlapping publishers for the same tag: the check and push are not atomic, and `main`
-and release runs can overlap. Publishing an already-published commit as a release and coordinating overlapping
-runs are tracked in [#102](https://github.com/PerfectThymeTech/allegro/issues/102).
+A release adds its version to the image that `main` published, so both tags have the same digest.
+Never move a release tag to another commit: publish a new version instead.
+
+Runs for the same commit wait for each other, so two of them never write the same tag. A release that you push
+while `main` still publishes the commit waits for it. Only one run can wait: if a third run for the same commit
+starts, it replaces the waiting one, which GitHub shows as canceled. Run the canceled one again. A run that has
+started is never canceled, and runs for different commits don't affect each other.
 
 ## The workflow
 
 The [images workflow](../../.github/workflows/images.yml) runs on a push to `main`, on a `v*` tag and manually.
-For each image it:
+A tag `v<major>.<minor>.<patch>` is a [release](#release-a-version). In every other run, for each image it:
 
 1. checks that the tags are free;
 2. builds the image from the repository's Dockerfile;
@@ -42,6 +46,29 @@ For each image it:
 6. prints the digest of every tag in the job summary (`--operation digest`).
 
 All actions are pinned by commit. The workflow has no delete or prune step.
+
+## Release a version
+
+Push the tag `v<major>.<minor>.<patch>` on a commit of `main` whose images are published. The release builds
+nothing. For each image it:
+
+1. looks up both images with `--operation release-check` and stops before writing if one of them can't get the
+   version;
+2. pulls the published image by its digest and scans it with the same rules as above;
+3. adds the version to that digest;
+4. repeats the anonymous pull and the digest report for both tags, and fails if their digests differ.
+
+An image that already has the version with the right digest stays as it is, without a new scan. So a release
+can be run again at any time.
+
+| A release fails with | What to do |
+|----------------------|------------|
+| `published_image_commit_missing` | Publish the commit from `main` first, then run the release again |
+| `published_image_tag_exists` | The version belongs to another image. Leave it and release a new version |
+| `published_image_lookup_failed` | The registry gave no clear answer. Run the release again |
+| A finding of the scan | Fix it on `main` and release that commit as a new version |
+| Any other error, or only one image has the version | Run the release again: it adds only what is missing |
+| `published_image_digest_mismatch` | Don't deploy the version. Find out who changed a tag, then release a new version |
 
 ## First publication
 
@@ -473,6 +500,9 @@ for this check.
 
 ## Roll back
 
+Both apps always go back to the same commit, in one deployment. The console always sends `requestStatus`, and an
+older runtime answers it with `settings_not_supported`, so every voice test in Test Lab is refused.
+
 The int deployment maintainer owns the rollback. Use the configuration from the last known-good int deployment
 to identify the image for each app; do not assume that a tag exists in both namespaces.
 
@@ -495,8 +525,8 @@ version has calls, **Quality** also says there that the storage can't be reached
 or another version is live. Nothing is lost.
 
 Before you go back to images without the [recorded calls of simulated
-callers](https://github.com/PerfectThymeTech/allegro/issues/549), end or cancel recorded calls and runs. Then
-deploy the runtime first and the console second. The old console can't read calls and runs that were started
+callers](https://github.com/PerfectThymeTech/allegro/issues/549), end or cancel recorded calls and runs. The
+old console can't read calls and runs that were started
 with **Record the calls**, until the newer image is back. Never edit or delete these records. Often it is
 enough to switch recording off: the choice disappears, and existing recordings still play and expire.
 
@@ -505,10 +535,9 @@ judge](https://github.com/PerfectThymeTech/allegro/issues/373) can't read a stor
 someone has added one, [switch evaluation off](evaluation.md#switch-it-off) before you go back to such an
 image. If the [release gate](platform.md#release-gate-of-the-console) is on, switch it off in the same change,
 because the console doesn't start with the gate and without evaluation. Archiving the judge isn't enough,
-because its versions stay stored. The runtime image can go back at any time: the judge's results then become
-**Error**.
+because its versions stay stored.
 
-1. Select the complete image reference (repository and tag or digest) independently for each app:
+1. Select both images of that commit, each with its complete reference (repository and tag or digest):
    - **If the target is available under the new path**, select the app's organization repository from the address
      table above and the target tag or digest. Select that repository even if an earlier rollback left the app
      on the old path. This also works for the migrated int pin after the one-time copy has been verified.
