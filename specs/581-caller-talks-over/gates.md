@@ -11,7 +11,7 @@ analyze_passes: 2
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: pending
+implement: in-progress
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -61,3 +61,4 @@ as a person's answer or approval.
 - 2026-12-30 — clarify round 1 as presented is kept in https://github.com/PerfectThymeTech/allegro/blob/847d1b6647c6645102c0e3fec0ef40f6510269c6/specs/581-caller-talks-over/questions.md
 - 2026-12-30 — approved by marvinbuss for commit d1ed679e in https://github.com/PerfectThymeTech/allegro/pull/588#issuecomment-8207311354 ; all agent decisions confirmed. He reports from run 21 that the voice answered its own words instead of saying them, which FR-004 and T003 already cover
 - 2026-12-30 — scope compared at the start: issue 581, the approved design and the diff against main are unchanged; the report from run 21 confirms fault 2 and adds no requirement
+- 2026-12-30 — reproduction {"requirement":"specs/363-voice-callers/spec.md#FR-005","test":"code/management/tests/unit/test_voice_conversation.py::test_the_caller_listens_when_the_agent_goes_on_first","revision":"snapshot:2e9f9257e08f10221d45b068a269fe67e2eb545786f408b7da11c71723b76b2e","expected":"A simulated caller interrupts only on purpose and says only the words given to it, and a short listening sound while the agent speaks breaks no turn-taking rule and is no turn that waits for an answer.","actual":"In all three cases the caller said its old words over the second part of the agent, and in the case with a goodbye the call also ended.","result":"fail"}
