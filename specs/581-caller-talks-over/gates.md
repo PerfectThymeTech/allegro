@@ -11,7 +11,7 @@ analyze_passes: 2
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: in-progress
+implement: done
 converge: in-progress
 converge_passes: 1
 converge_gap_passes: 1
@@ -71,3 +71,5 @@ as a person's answer or approval.
 - 2026-12-30 — implementation complete
 - 2026-12-30 — Converge pass 1, full, on 5f02f15a: one gap, next step repair with T005. The journey of a simulated caller through both real apps times out on the current code, in both variants, because its stand-in for the voice model knows only the old way to give words (FR-004, HIGH). A first run of that suite had passed, but it had used installed copies of both apps from before the change, so it counts for nothing. No gap was found in the code of the drop, the exact reading, the listening sounds or in the documents. Project checks were still pending.
 - 2026-12-30 — T005 done: with both apps newly installed from this checkout, both variants of the journey failed before the change with a timeout and passed after it. A drop was also tried once through both real apps with a temporary copy of the journey: the dropped words were not in the transcript, the caller asked again and reached its goal. Scope compared with the issue, the approved design and the diff: unchanged, only a test stand-in follows the approved exact reading.
+- 2026-12-30 — regression {"requirement":"specs/363-voice-callers/spec.md#FR-005","test":"code/management/tests/unit/test_voice_conversation.py::test_the_caller_listens_when_the_agent_goes_on_first","revision":"commit:fb55e87124f6921dd5e456521cbf6b00eeb1e4bd","expected":"A simulated caller interrupts only on purpose and says only the words given to it, and a short listening sound while the agent speaks breaks no turn-taking rule and is no turn that waits for an answer.","actual":"A simulated caller interrupts only on purpose and says only the words given to it, and a short listening sound while the agent speaks breaks no turn-taking rule and is no turn that waits for an answer.","result":"pass"}
+- 2026-12-30 — implementation complete, with T005 from converge pass 1
