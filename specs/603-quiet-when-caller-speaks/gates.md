@@ -11,7 +11,7 @@ analyze_passes: 2
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: in-progress
+implement: done
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -66,3 +66,5 @@ as a person's answer or approval.
 - 2026-12-30 — T001 done: before the change the new tests failed as expected, with the volume still full after 0.2 s; afterwards the 289 tests that the task names and the quick check passed, and the new tests passed in 21 runs in a row, 6 of them while other browser tests ran
 - 2026-12-30 — scope comparison before T002: the issue, the approved design and the diff against main are unchanged in scope, and T001 added only what its task names
 - 2026-12-30 — T002 done: the two new mute cases failed before the change because the volume stayed at a fifth, and pass after it. The 127 named tests pass, the new test file passed 10 of 10 runs, 5 of them while another test file ran, and the quick check passes
+- 2026-12-30 — scope comparison after T002: the issue and the approved design are unchanged, and the full diff against main holds only what T001 and T002 name
+- 2026-12-30 — implementation complete
