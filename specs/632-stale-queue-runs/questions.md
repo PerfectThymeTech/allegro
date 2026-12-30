@@ -2,7 +2,7 @@
 feature: 632-stale-queue-runs
 gate: analyze
 round: 2
-status: open
+status: answered
 ---
 
 # Implementation approval

@@ -1,7 +1,7 @@
 ---
 feature: 632-stale-queue-runs
 issue: 632
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 1
 plan: done
@@ -9,8 +9,8 @@ tasks: done
 analyze: passed
 analyze_passes: 1
 accepted_risks: 0
-approval: pending
-approved_by:
+approval: approved
+approved_by: marvinbuss
 implement: pending
 converge: pending
 converge_passes: 0
@@ -53,3 +53,6 @@ as a person's answer or approval.
 - 2026-12-30 — independent design review before the analyze pass: four findings; workflow ID, empty fields and more test cases added to the design, the limit of 100 runs kept with a reason
 - 2026-12-30 — agent decision Q5 (LOW): read only the 100 newest queue runs — more than a whole busy day, and each new run looks again
 - 2026-12-30 — analyze passed after 1 pass(es); waiting for approval
+- 2026-12-30 — resumed with the approval; issue, its comments, linked rule, approved design and diff compared: nothing changed since the approval question
+- 2026-12-30 — Q6: approved for implementation by marvinbuss, also as owner of the pipeline and its security: https://github.com/PerfectThymeTech/allegro/pull/637#issuecomment-8229317784
+- 2026-12-30 — marvinbuss confirmed that no forced second request is needed, and asked converge to record Project checks as pending with its run instead of waiting for it
