@@ -72,6 +72,8 @@ SILENCE, SILENCE_SECONDS = bytes(1920), 0.04
 # The voice model sends sound for the whole call, silence included. Only sound that can be heard
 # goes on, with up to two seconds of the silence after it, so that a pause in the words stays exact.
 PAUSE_BYTES = 2 * 48000
+# How a call ends regularly. Everything else is a failure.
+COMPLETED = frozenset({"stopped", "time_limit"})
 # Closes of sessions whose handler was cancelled, held strongly until they finish.
 _CLOSES: set[asyncio.Future[bool]] = set()
 
@@ -349,20 +351,24 @@ def create_router(
             wire.discard()
             writer = asyncio.create_task(wire.write())
             tasks.add(writer)
-            await wire.emit(
-                {
-                    "type": "ended",
-                    "code": result,
-                    "cleanupStatus": "complete" if released else "pending",
-                }
-            )
-            async with asyncio.timeout(1):
-                await wire.flushed()
-            await socket.close(code=1000, reason=result)
+            # The call is over, and the app may already be gone: a failed goodbye changes nothing.
+            with suppress(Exception):
+                async with asyncio.timeout(1):
+                    await wire.emit(
+                        {
+                            "type": "ended",
+                            "code": result,
+                            "cleanupStatus": "complete" if released else "pending",
+                        }
+                    )
+                    await wire.flushed()
+            with suppress(Exception):
+                await socket.close(code=1000, reason=result)
         except WebSocketDisconnect:
             result, failure = "disconnected", "browser"
         except asyncio.CancelledError:
-            result, failure = "disconnected", "browser"
+            if result not in COMPLETED:
+                result, failure = "disconnected", "browser"
             raise
         except Exception as raised:
             error: Exception = raised
@@ -395,7 +401,7 @@ def create_router(
                     with suppress(Exception):
                         telemetry().event(
                             "evaluation.caller_voice",
-                            "success" if result in {"stopped", "time_limit"} else "failure",
+                            "success" if result in COMPLETED else "failure",
                             reason=result,
                             measurement="latency_ms",
                             value=round((time.monotonic() - began) * 1000),
