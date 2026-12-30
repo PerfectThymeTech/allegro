@@ -17,7 +17,7 @@ Answer on the pull request with one comment that starts with `@copilot`. To acce
 You can also name a letter, for example `@copilot P617C1 Q1: B`. The answer doesn't approve the implementation; that is a separate question after the plan.
 
 ```json
-{"presentation": {"gate": "clarify", "revision": "REVISION", "presentation_id": "P617C1", "ready_ids": ["Q1"], "prior_ids": []}}
+{"presentation": {"gate": "clarify", "revision": "commit:98e12f7e61c7dc225bdd1a03908f0ea0e4cf0e45", "presentation_id": "P617C1", "ready_ids": ["Q1"], "prior_ids": []}}
 ```
 
 ## Ready
