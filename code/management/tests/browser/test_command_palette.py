@@ -10,7 +10,7 @@ from management_app.page_registry import V2
 from management_app.state.command_palette import READ_SECONDS
 from tests.browser.test_frame import DISPLAY, signed_in
 from tests.browser.test_settings_page import client
-from tests.browser.test_theme import contrast, expect_theme, stack
+from tests.browser.test_theme import contrast, expect_theme, stack, wait_until
 from tests.conftest import configuration_graph_document
 
 pytestmark = pytest.mark.browser
@@ -112,14 +112,6 @@ def relay(
     page.route_web_socket(re.compile("/_event"), connect)
     page.reload(wait_until="networkidle")
     return servers, pages
-
-
-def wait_until(page: Page, reached: Callable[[], bool]) -> None:
-    for _attempt in range(100):
-        if reached():
-            return
-        page.wait_for_timeout(100)
-    raise AssertionError("condition_not_reached")
 
 
 def test_a_tester_sees_only_permitted_pages(browser: Browser, palette_host):

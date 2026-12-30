@@ -9,6 +9,7 @@ from management_app.services.configuration_validation import GRAPH_FIELDS as PUB
 from tests.browser.test_overview import HEALTHY, expect_states, health, refresh
 from tests.browser.test_settings_page import client, open_page
 from tests.browser.test_theme import contrast
+from tests.conftest import EXPECT_TIMEOUT_MS
 
 pytestmark = pytest.mark.browser
 
@@ -678,8 +679,13 @@ def test_every_section_is_readable_and_fits_in_both_themes(channels: Page, theme
     card = page.locator(".allegro-voice", has=brise)
     page.locator("label", has=brise).click()
     expect(brise).to_be_checked()
-    page.wait_for_timeout(300)
     mark = changes(group(page, "Voice"))
+    expect(mark).to_be_visible()
+    page.wait_for_function(
+        """() => document.getAnimations().every(animation => animation.playState !== "running"
+            || animation.effect.getComputedTiming().endTime === Infinity)""",
+        timeout=EXPECT_TIMEOUT_MS,
+    )
     assert contrast(*mark.evaluate(PAINTED, "color")) >= 4.5
     assert contrast(*card.evaluate(PAINTED, "borderTopColor")) >= 3
     for width in (1180, 360):

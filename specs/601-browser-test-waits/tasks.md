@@ -21,7 +21,7 @@ once with a temporary change that isn't committed, and sees the test fail (SC-00
 - [X] T001 [US1] Reproduce `FR-007` with `code/tools/tests/test_static_checks.py::test_browser_tests_explain_every_fixed_time`; expected failure: it lists the 21 fixed waits that have no sentence; fix task T007
   Step 1 of the plan. The message names the file and line of each place.
   Check: `uv run --directory code/tools --no-sync python -m pytest -q tests/test_static_checks.py -k fixed_time` fails and lists exactly the 21 places of the spec.
-- [ ] T002 [US1] Use one helper for the three loops and wait for the end of the animations in `test_command_palette.py`, `test_live_now.py`, `test_theme.py` and `test_channels_page.py`, steps 2 and 3 of the plan (FR-001, FR-003, FR-004)
+- [X] T002 [US1] Use one helper for the three loops and wait for the end of the animations in `test_command_palette.py`, `test_live_now.py`, `test_theme.py` and `test_channels_page.py`, steps 2 and 3 of the plan (FR-001, FR-003, FR-004)
   `wait_until` keeps its defaults, because other files import it. Each loop keeps its limit, and `expect_asked` still compares the exact number.
   Check: `<pytest>` passes for the four files, and the test of T001 lists 17 places.
 

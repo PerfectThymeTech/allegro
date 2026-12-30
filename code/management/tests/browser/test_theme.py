@@ -7,6 +7,7 @@ first paint. Tests that seed `theme` also seed `last_compiled_theme` (research.m
 
 import re
 import zlib
+from collections.abc import Callable
 from urllib.parse import urlsplit
 
 import pytest
@@ -21,6 +22,20 @@ USERS = ("theme-one", "theme-two")
 SWITCH = {"light": "Switch to dark theme", "dark": "Switch to light theme"}
 ICON = {"light": "lucide-moon", "dark": "lucide-sun"}
 OTHER = {"light": "dark", "dark": "light"}
+
+
+def wait_until(
+    page: Page, reached: Callable[[], bool], *, attempts: int = 100, pause: float = 100
+) -> None:
+    """Wait for something that only the test's own Python code can see."""
+    for _attempt in range(attempts):
+        if reached():
+            return
+        # Fixed time: Playwright can't wait for a value in Python, so each turn is a short pause.
+        page.wait_for_timeout(pause)
+    raise AssertionError("condition_not_reached")
+
+
 # The computed colour of a token, in the browser's `rgb()` or `rgba()` form.
 TOKEN = """name => {
     const probe = document.createElement("div");
@@ -370,10 +385,7 @@ def test_the_loading_view_paints_the_resolved_background(
     context.route(re.compile(r"/auth/session(\?|$)"), lambda held_route: held.append(held_route))
     page = context.new_page()
     page.goto(theme_host["ui"] + route, wait_until="commit")
-    for _ in range(200):
-        if held:
-            break
-        page.wait_for_timeout(25)
+    wait_until(page, lambda: bool(held), attempts=200, pause=25)
     page.wait_for_load_state("load")
     # The session answer is held, so the frame is still loading.
     assert held and page.get_by_role("button", name="Sign out").count() == 0

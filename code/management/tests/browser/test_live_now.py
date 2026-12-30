@@ -68,10 +68,7 @@ class Live:
         return sum(ASK in message for message in self.sent)
 
     def expect_asked(self, count: int) -> None:
-        for _ in range(50):
-            if self.asked() >= count:
-                break
-            self.page.wait_for_timeout(100)
+        wait_until(self.page, lambda: self.asked() >= count, attempts=50)
         assert self.asked() == count
 
     def hide(self, hidden: bool) -> None:
