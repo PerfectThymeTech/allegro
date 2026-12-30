@@ -12,7 +12,7 @@ delete exactly the old alarm and a budget that is switched off.
 
 Rationale: The applications, the action group and the delivery already do most of the work, so small changes at the places that own these things are enough. No application code, provider or service is added.
 
-Checks: The new tests fail before the change and pass after it: the pattern tests of both applications, the runs of `monitoring.tftest.hcl` and `composition.tftest.hcl`, and the delivery tests in `code/tools/tests/test_terraform_delivery.py`. `ci.py check`, `ci.py test`, the Terraform verification, Project checks and CodeQL pass.
+Checks: The new tests fail before the change and pass after it: the pattern tests of both applications, the runs of `monitoring.tftest.hcl` and `composition.tftest.hcl`, and the tests of the delivery and of the environment check in `code/tools/tests/`. `ci.py check`, `ci.py test`, the Terraform verification, Project checks and CodeQL pass.
 
 Evidence: {"track":"high-risk","reason":"intentChanged, interface, data, destructive","required":["spec","ledger","scope","expected outcome","acceptance scenarios","plan","rationale","checks","research","data model","quickstart","contract","compatibility","integrity","transition","impact","rollout","success and failure checks","recovery","tasks","current scope"]}
 
@@ -52,6 +52,8 @@ the `monitoring` module, planned only if the environment file has
 - The budget starts on the first of the month in which it is planned. `ignore_changes` on
   the period keeps later months from replacing it.
 
+The environment check (`validate_environment.py`) refuses an unknown name in `monitoring`, as it
+already does for the models. Terraform would drop it silently, and no warning would ever come.
 The setting and its effect are in the [contract](contracts/environment-setting.md).
 
 **4. The delivery (FR-002, Q3).** A constant `MONITORING_REMOVABLE` in
@@ -70,9 +72,10 @@ real `Telemetry`, reports three failures and takes the line from its log.
 
 **6. Documents (FR-007).** `docs/runbooks/monitoring.md` (diagram, table, how to switch the
 budget on and off, what it doesn't watch, and that the alarm names one of three reasons),
-`docs/runbooks/evaluation.md` (the agreed limit now points to the budget),
-`docs/runbooks/terraform-delivery.md` (the exception, last in the list) and the README of the
-module.
+`docs/runbooks/evaluation.md` (the agreed limit now points to the budget, and the storage of
+evaluation stays a check by hand), `docs/runbooks/platform.md` (the overview of the modules),
+`docs/runbooks/terraform-delivery.md` (the exception, last in the list) and the READMEs of the
+module and of `code/contracts`.
 
 The [research](research.md) has the sources and rejected alternatives.
 
@@ -90,7 +93,8 @@ Recovery: Revert the commit and deploy again; Terraform creates the old alarm an
 
 | Risk | Answer | What remains |
 | --- | --- | --- |
-| The setting is misspelled, and no budget comes | The runbook says to look for the budget in the job summary of the plan | Terraform drops an unknown name silently, as with every setting of this file |
+| The setting is misspelled, and no budget comes | The environment check refuses the name in CI, and the runbook says to look for the budget in the job summary | None known |
+| A later month changes the start and replaces the budget | `ignore_changes` on the period | No test can move the date. If it happened, the delivery would block the replacement |
 | The filter doesn't match how Azure books the models | The runbook says to compare the budget with the cost of the account | Can only be seen in Azure |
 | `int` isn't billed in euros | The runbook says that the number is in the currency of the bill | A person has to check it once |
 | The deployment may not write budgets | The apply fails with an error, and nothing else is lost | Contributor includes the right; the role of `int` isn't documented |
@@ -126,8 +130,10 @@ code/infra/terraform/modules/monitoring/       # query, budget, inputs, tests, R
 code/infra/terraform/app_environment/          # setting, wiring and tests
 code/tools/scripts/terraform_delivery.py       # the exception for two deletions
 code/tools/tests/test_terraform_delivery.py    # its tests
-code/contracts/alert_query.py                  # applies the query to a log line
+code/tools/scripts/validate_environment.py     # refuses unknown names in monitoring
+code/tools/tests/test_validate_environment.py  # its tests
+code/contracts/alert_query.py                  # applies the query to a log line, with its README entry
 code/backend/tests/contract/test_alert_query.py
 code/management/tests/contract/test_alert_query.py
-docs/runbooks/                                 # monitoring, evaluation, terraform-delivery
+docs/runbooks/                                 # monitoring, evaluation, platform, terraform-delivery
 ```

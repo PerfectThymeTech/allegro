@@ -7,7 +7,7 @@ clarify_rounds: 1
 plan: done
 tasks: done
 analyze: in-progress
-analyze_passes: 0
+analyze_passes: 1
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -49,3 +49,7 @@ as a person's answer or approval.
 - 2026-12-30 — plan created or updated
 - 2026-12-30 — tasks created or updated
 - 2026-12-30 — analyze started
+- 2026-12-30 — agent decision Q4 (U1, MEDIUM): the environment check refuses unknown names in monitoring — it already does so for the models, and a misspelled limit would otherwise stay unnoticed
+- 2026-12-30 — agent decision Q5 (C1, C2, U2, LOW): the tasks also name the storage of evaluation, the module overview and the README of the contracts — the documents then match the change
+- 2026-12-30 — agent decision Q6 (C3, LOW): the plan names how a later month is protected instead of adding a setting for the start — the delivery would block a replacement, so a mistake is loud
+- 2026-12-30 — analyze pass 1: 5 findings, all fixed by agent decisions; tasks updated

@@ -12,11 +12,11 @@ Run from the repository root in the prepared
 
    With the old query in `modules/monitoring/main.tf`, both fail.
 
-2. The modules and the delivery:
+2. The modules, the delivery and the environment check:
 
    ```bash
    uv run --project code/tools --locked python code/tools/scripts/verify_terraform.py check
-   uv run --project code/tools --locked python -m pytest -q code/tools/tests/test_terraform_delivery.py
+   uv run --project code/tools --locked python -m pytest -q code/tools/tests/test_terraform_delivery.py code/tools/tests/test_validate_environment.py
    ```
 
    Without the setting there is no budget, with 50 there is one.
