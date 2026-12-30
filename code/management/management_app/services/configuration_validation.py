@@ -18,6 +18,7 @@ from pydantic import ValidationError
 from management_app.models.capabilities import ApprovedCapabilities, ConfigurationModel
 from management_app.models.configuration import DESCRIPTION_LIMIT, ConfigurationGraph
 from management_app.services import default_prompts
+from management_app.services.ai_introduction import says_ai
 from management_app.services.secret_detection import Issue, SecretDetector, field_path
 
 SNAPSHOT_LIMIT = 512 * 1024
@@ -48,6 +49,8 @@ SETTING_RULES = {
 }
 # Feature 008 (FR-012): saving and publishing need a description for every community.
 DESCRIPTION_REQUIRED = "community_description_required"
+# Feature 604 (FR-008): an editor's own words have to say that it is an AI.
+INTRODUCTION_UNCLEAR = "introduction_unclear"
 
 
 def description_message(name: str) -> str:
@@ -216,6 +219,18 @@ class ConfigurationValidator:
                 and settings.max_output_tokens > limits.max_output_tokens
             ):
                 reject("conversationSettings.maxOutputTokens", rule="conversation_limit")
+
+            # A stored revision still loads: the runtime uses the default words for unclear ones.
+            if (
+                publishing
+                and settings.ai_introduction is not None
+                and not says_ai(settings.ai_introduction)
+            ):
+                reject(
+                    "conversationSettings.aiIntroduction",
+                    INTRODUCTION_UNCLEAR,
+                    INTRODUCTION_UNCLEAR,
+                )
 
         # Schema 2.2.0 texts: each field within its limit, and every composed agent instruction
         # within 36 KiB in both modes (FR-033). The path names the field or the agent.

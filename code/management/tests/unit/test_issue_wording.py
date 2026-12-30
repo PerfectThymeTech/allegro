@@ -29,6 +29,7 @@ PLACES = {
     "secret_reference": ("mcpConnections[0].credentialRef", "Reviewed connection"),
     "conversation_voice": ("conversationSettings.voice", "Voice"),
     "conversation_limit": ("conversationSettings.maxOutputTokens", "Reply length limit"),
+    "introduction_unclear": ("conversationSettings.aiIntroduction", None),
     "text_required": ("conversationSettings.voiceInstructions", "Voice instructions"),
     "platform_rules": ("conversationSettings.textPlatformRules", "Text platform rules"),
     "layout_reference": ("layout.agentsByCommunity[0][1].nodeId", None),
@@ -99,6 +100,17 @@ def test_a_sentence_names_the_item_and_nothing_internal(graph, rule):
     assert re.fullmatch(r"[A-Z].+\. [A-Z].+\.", text), "a problem and what to do"
     assert "{" not in text and "[" not in text and not re.search(r"\w\.\w", text)
     assert "_" not in text and "tool-public" not in text and "connection-one" not in text
+
+
+def test_unclear_words_for_being_an_ai_are_answered_with_words_that_count():
+    from management_app.services.ai_introduction import says_ai
+
+    issue = {"path": "conversationSettings.aiIntroduction", "rule_id": "introduction_unclear"}
+    (text,) = sentences([issue], {})
+    examples = re.findall(r'"([^"]+)"', text)
+    assert "din AI-assistent" in examples and len(examples) == 6
+    # "AI" counts only together with a word for assistant, and the sentence says so.
+    assert [words for words in examples if not says_ai(words)] == ["AI"]
 
 
 def test_an_assignment_names_its_tool(graph):

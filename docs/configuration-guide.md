@@ -883,6 +883,14 @@ the language of the greeting.
 - **Your own greeting.** If your Welcome prompt already says it, nothing is added. Otherwise the
   application adds the default words: "your digital assistant", or "Ihr digitaler Assistent" in a
   German greeting.
+- **Your own words.** `conversationSettings.aiIntroduction` (schema 2.4.0) replaces the default
+  words, for example "your virtual concierge assistant". It is one line of 1 to 120 characters for
+  all languages; in a conversation in another language, Allegro is asked to say the same in that
+  language. Without it, the default words apply. A new version applies to conversations that start
+  after it is published.
+- **Words that don't say it.** Publishing refuses own words such as "your friendly helper" with
+  `introduction_unclear` and names words that count. If such words reach a conversation anyway, it
+  uses the default words.
 - **Words that count.** Clear words for a machine: "AI", "bot", "chatbot", "robot", or a digital,
   virtual or automated assistant, also in German, French, Spanish, Italian, Dutch and Polish.
   "Assistant" alone doesn't count, because a person can be one, too.
@@ -894,6 +902,10 @@ the language of the greeting.
   Article 50, since August 2026), and the better a voice sounds, the less they notice it.
 - **Not legal advice.** This rule covers only the introduction. Check with your own advisers which
   other notices you need, for example about recordings.
+- **Version.** A revision is written as `2.4.0` only when it carries own words; otherwise it keeps
+  the version it would have had. Users with only the tester role don't receive them. For the order
+  of deployment and of going back, see the
+  [runbook](runbooks/configuration.md#schema-240-deployment-and-rollback-order).
 
 ### Handovers (schema 2.3.0)
 

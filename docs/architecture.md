@@ -768,8 +768,9 @@ other behind it, and the session, its generation and its audio path stay as they
 
 ```mermaid
 flowchart LR
-    subgraph Settings["Published configuration (schema 2.3.0)"]
+    subgraph Settings["Published configuration (schema 2.4.0)"]
         VI["Voice conversation instructions"]
+        AI["Own words for the introduction as an AI"]
         VR["Voice platform rules"]
         VG["Voice global prompt"]
         TR["Text platform rules"]
@@ -780,6 +781,9 @@ flowchart LR
         RD["Routing descriptions"]
     end
     VI --> Live["Speaking model (GPT-Live), one session per call"]
+    AI --> Live
+    AI -- "greeting or first answer" --> VoiceAgent
+    AI -- "greeting or first answer" --> TextAgent
     RD --> Scope["Delegation scope: what the backend can do"] --> Live
     VR --> VoiceAgent["Working agents in voice"]
     VG --> VoiceAgent

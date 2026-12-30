@@ -373,6 +373,11 @@ class ConversationExecutor:
             finally:
                 self._processing_task = None
 
+    def _own_words(self) -> str | None:
+        """The editor's words for saying that it is an AI, or None for the default words."""
+        words: str | None = self.policy.snapshot.conversation_settings().get("aiIntroduction")
+        return words
+
     async def greeting_text(self, mode: Mode, work: WorkBudget) -> str:
         """Ask the pinned Welcome agent for this modality's greeting; cancelling abandons it."""
         slot = self.policy.slot
@@ -387,9 +392,9 @@ class ConversationExecutor:
             slot,
             work,
             instructions=agent_instructions(welcome, mode, self.policy.snapshot.for_runtime()),
-            prompt=greeting_input(mode),
+            prompt=greeting_input(mode, self._own_words()),
         )
-        return complete_greeting(greeting)
+        return complete_greeting(greeting, self._own_words())
 
     async def open_text(
         self, emit: Callable[[dict[str, Any]], Awaitable[None]], *, started: float
@@ -419,7 +424,8 @@ class ConversationExecutor:
             async with asyncio.timeout_at(started + TEXT_GREETING_SECONDS):
                 greeting = await self.greeting_text("text", work)
         except Exception:
-            greeting, reason = complete_greeting(TEXT_FALLBACK_GREETING), "fallback"
+            greeting = complete_greeting(TEXT_FALLBACK_GREETING, self._own_words())
+            reason = "fallback"
         await self.policy.admission.check_output(
             slot.session_id, slot.owner_epoch, generation=slot.generation
         )
@@ -1540,9 +1546,11 @@ class ConversationExecutor:
                 )
                 agent = registry[slot.active_agent_id]
                 agent.tool_use_behavior = "stop_on_first_tool"
-                first = None if self._introduced() else FirstAnswer()
+                first = None if self._introduced() else FirstAnswer(self._own_words())
                 if first is not None:
-                    agent.instructions = f"{agent.instructions}\n\n{answer_request()}"
+                    agent.instructions = (
+                        f"{agent.instructions}\n\n{answer_request(self._own_words())}"
+                    )
                 base = [*self.history.render(), *self._rendered_item_entries()]
                 inputs = [*base, *own]
                 if self._context_bytes(inputs) > HISTORY_LIMIT:
@@ -1702,7 +1710,7 @@ class ConversationExecutor:
                             answer = (
                                 without_introduction(answer)
                                 if self.introduced
-                                else complete_answer(answer)
+                                else complete_answer(answer, self._own_words())
                             )
                         delivered, dropped = await self._speak(
                             item,

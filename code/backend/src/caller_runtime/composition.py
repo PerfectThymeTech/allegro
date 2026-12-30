@@ -108,10 +108,9 @@ def live_instructions(snapshot: RevisionSnapshot, *, delegation_updates: bool = 
     `voiceInstructions`, so the shipped text stands in (FR-014, FR-037). The total stays within
     the 16 KiB the start event allows.
     """
-    voice = snapshot.conversation_settings().get(
-        "voiceInstructions", modality_defaults.VOICE_INSTRUCTIONS
-    )
-    instructions = f"{voice}{LIVE_DELEGATION_SUFFIX}\n{voice_rule()}"
+    settings = snapshot.conversation_settings()
+    voice = settings.get("voiceInstructions", modality_defaults.VOICE_INSTRUCTIONS)
+    instructions = f"{voice}{LIVE_DELEGATION_SUFFIX}\n{voice_rule(settings.get('aiIntroduction'))}"
     if delegation_updates:
         return instructions
     room = 16 * 1024 - len(instructions.encode("utf-8")) - 2

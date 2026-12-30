@@ -749,6 +749,53 @@ def test_text_greeting_says_once_that_it_is_an_ai(endpoint, written, said):
     assert [entry["content"] for entry in record["entries"]] == [said]
 
 
+OWN_WORDS = "your virtual concierge assistant"
+own_words = pytest.mark.parametrize(
+    "runtime_revision_v2,words",
+    [
+        ({"aiIntroduction": OWN_WORDS}, OWN_WORDS),
+        # A version that management would refuse still says it, in the default words.
+        ({"aiIntroduction": "your friendly helper"}, "your digital assistant"),
+    ],
+    indirect=["runtime_revision_v2"],
+    ids=["own", "unclear"],
+)
+
+
+@own_words
+def test_own_words_are_said_in_the_greeting(endpoint, words):
+    endpoint.controls["greeting"] = "Welcome to Contoso. How can I help?"
+    events = parse_sse(open_conversation(endpoint, 1).text)
+    said = "".join(data["text"] for kind, data in events if kind == "text.delta")
+    assert said == f"Welcome to Contoso, I'm {words}. How can I help?"
+    asked = endpoint.controls["greeting_requests"][0]["input"]
+    assert (OWN_WORDS in str(asked)) is (words == OWN_WORDS) and "friendly" not in str(asked)
+
+
+@own_words
+def test_own_words_are_said_in_the_fixed_greeting(endpoint, monkeypatch, words):
+    from caller_runtime.services import conversation
+
+    monkeypatch.setattr(conversation, "TEXT_GREETING_SECONDS", 0.2)
+    endpoint.controls["greeting"], endpoint.controls["greeting_block"] = "Too late", True
+    said = f"Hello and welcome, I'm {words}! How can I help you today?"
+    assert shown(open_conversation(endpoint, 1)) == said
+
+    async def release():
+        endpoint.release.set()
+
+    endpoint.client.portal.call(release)
+
+
+@own_words
+def test_own_words_are_said_in_the_first_answer(endpoint, words):
+    # The language of this answer isn't clear, so own words stand without "I'm".
+    start = "Your virtual concierge assistant" if words == OWN_WORDS else f"I'm {words}"
+    assert shown(endpoint.post(1)) == f"{start} \u2013 {REPLY}"
+    instructions = endpoint.requests[-1]["instructions"]
+    assert (OWN_WORDS in instructions) is (words == OWN_WORDS) and "friendly" not in instructions
+
+
 def test_slow_greeting_falls_back_to_the_fixed_greeting(endpoint, monkeypatch):
     from caller_runtime.services import conversation
 

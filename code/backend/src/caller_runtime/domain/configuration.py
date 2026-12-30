@@ -20,6 +20,7 @@ from typing import Annotated, Any, Literal
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, JsonValue, field_validator
 
 from caller_runtime.domain.ai_introduction import (
+    valid_words,
     with_agent_rule,
     without_agent_rule,
     without_answer_request,
@@ -74,6 +75,16 @@ Layer = Annotated[str | None, AfterValidator(_bounded(8 * 1024))]
 Addition = Annotated[str | None, AfterValidator(_bounded(4 * 1024))]
 # Schema 2.3.0 (feature 007, FR-029): how an agent is described as a handover destination.
 Description = Annotated[str | None, AfterValidator(_bounded(1024))]
+
+
+def _one_line(value: str) -> str:
+    if not valid_words(value):
+        raise ValueError("invalid_introduction")
+    return value
+
+
+# Schema 2.4.0 (feature 604): an editor's own words for "your digital assistant".
+Introduction = Annotated[str, AfterValidator(_one_line)]
 COMPOSED_LIMIT = 36 * 1024
 MODES: tuple[Literal["speech", "text"], ...] = ("speech", "text")
 
@@ -169,6 +180,7 @@ class _ConversationSettings(_Strict):
     textGlobalPrompt: Layer = None
     quietHandover: bool | None = None
     announceAgentChanges: bool | None = None
+    aiIntroduction: Introduction | None = None
 
     @field_validator("voice")
     @classmethod
@@ -181,7 +193,7 @@ class _ConversationSettings(_Strict):
 class _Revision(_Strict):
     id: Identifier
     organizationId: Literal["default"]
-    schemaVersion: Literal["2.0.0", "2.1.0", "2.2.0", "2.3.0"]
+    schemaVersion: Literal["2.0.0", "2.1.0", "2.2.0", "2.3.0", "2.4.0"]
     revisionNumber: int = Field(ge=1)
     createdAt: datetime
     createdBy: Identifier
