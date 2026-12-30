@@ -444,20 +444,6 @@ and no agent or capability runs. Only directed published paths and current revie
 grants can authorize actions; provider/model claims and append acknowledgements cannot establish
 action success or audible playback.
 
-For offline qualification-scope validation only:
-
-```powershell
-uv run --directory code/tools --locked --no-sync python scripts/verify_multimodal.py --check-manifest scope.json
-```
-
-The scope document contains reviewed existing environment/identity/deployment/model/region/
-lifecycle/residency/retention/quota and cost/time references, never credentials or content.
-The CLI always reports pending and exits 2, including for a valid scope. Actual observation
-requires separately approved programmatic authorization and probe ports bound to the exact
-scope fingerprint; there is no CLI execute switch. Checks enforce prerequisite review before
-model/Live probes, one time boundary and only remaining cost scope. Missing or unknown proof
-stays pending; a fully observed harness result is not browser/device/endurance acceptance.
-
 Current local verification passes 845 backend and 246 tools cases, including real local TLS,
 signed permits, twenty publications/new starts, retained pins and current-grant revocation
 with controlled external ports. Native CI and actual Foundry identity/deployment/features/

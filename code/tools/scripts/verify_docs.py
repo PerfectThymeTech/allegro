@@ -3,7 +3,8 @@
 Checks that each document has one title, that every local link and heading fragment resolves, and
 that each Mermaid block actually renders in a prepared Chromium through the pinned Mermaid CLI.
 Prints progress and a final summary, with optional timings. A broken link, fragment or diagram
-exits non-zero. It reads `docs/`, `specs/`, `code/contracts/` and the root README.
+exits non-zero. It reads `docs/`, `specs/`, `code/contracts/` and the root README. Specs are
+history: a link from one to something outside `specs/` that is gone is only printed.
 """
 
 import argparse
@@ -485,16 +486,27 @@ def validate_documents(paths: list[Path], root: Path) -> list[Diagram]:
                     raise DocumentError("invalid_local_document_link", relative) from None
                 # A link can also open a folder, an image can't.
                 found = resolved.is_file() or (child.type == "link_open" and resolved.is_dir())
+                problem = None
                 if not resolved.is_relative_to(resolved_root) or not found:
-                    raise DocumentError("invalid_local_document_link", relative)
-                if target.fragment and resolved.suffix.lower() == ".md":
+                    problem = "invalid_local_document_link"
+                elif target.fragment and resolved.suffix.lower() == ".md":
                     if resolved not in fragments:
                         try:
                             fragments[resolved] = heading_fragments(resolved)
                         except OSError, UnicodeError:
                             raise DocumentError("document_unreadable", relative) from None
                     if unquote(target.fragment) not in fragments[resolved]:
-                        raise DocumentError("invalid_local_document_fragment", relative)
+                        problem = "invalid_local_document_fragment"
+                if problem:
+                    specs = resolved_root / "specs"
+                    if (
+                        relative.parts[0] != "specs"
+                        or resolved.is_relative_to(specs)
+                        or not resolved.is_relative_to(resolved_root)
+                    ):
+                        raise DocumentError(problem, relative)
+                    note = {"event": "spec_link_gone", "document": str(relative), "link": reference}
+                    print(json.dumps(note), flush=True)
     return diagrams
 
 
