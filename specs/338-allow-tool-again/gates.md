@@ -1,9 +1,9 @@
 ---
 feature: 338-allow-tool-again
 issue: 338
-awaiting: human
-clarify: in-progress
-clarify_rounds: 0
+awaiting: agent
+clarify: passed
+clarify_rounds: 1
 plan: pending
 tasks: pending
 analyze: pending
@@ -44,3 +44,9 @@ as a person's answer or approval.
 
 - 2026-12-30 — clarify round 1 posted with four questions about running conversations, reading the blocks, two page texts and the security review
 - 2026-12-30 — agent decision (visual): no new page element, only two sentences may go away - the display of blocks is out of scope
+- 2026-12-30 — clarify round 1: 4 answered, 0 deferred, see https://github.com/PerfectThymeTech/allegro/pull/610#issuecomment-8216364063
+- 2026-12-30 — scope compared before applying the answers: the issue, the spec and the diff agree. The answers change one acceptance criterion for changed tools (Q1), add a read of the blocks (Q2) and keep the scope otherwise
+- 2026-12-30 — agent decision Q5: the audit record of a lift is kept as long as that of setting a block - audit records have a reviewed retention and are never permanent
+- 2026-12-30 — agent decision Q6: the audit record of a lift does not name the lifted blocks - the same as for setting a block, and naming them needs new fields for both actions
+- 2026-12-30 — clarify rescan after round 1: one gap fixed (a scenario for the read of the blocks), nothing left to ask
+- 2026-12-30 — clarify passed after 1 round

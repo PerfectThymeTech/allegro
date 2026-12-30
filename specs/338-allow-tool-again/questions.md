@@ -2,11 +2,15 @@
 feature: 338-allow-tool-again
 gate: clarify
 round: 1
-status: open
+status: answered
 presentation_id: P338C1
 ---
 
-# Open questions: clarify round 1
+# Clarify round 1: answered
+
+Answered by [@marvinbuss](https://github.com/PerfectThymeTech/allegro/pull/610#issuecomment-8216364063) on 2026-12-30: Q1: A, Q2: A, Q3: A, Q4: C (an independent
+review agent, before the plan is approved). The answers are in the [spec](spec.md#clarifications).
+The list below is kept as it was published.
 
 Presentation ID: **P338C1**
 
