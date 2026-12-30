@@ -40,6 +40,7 @@ from tests.integration.test_voice_wait_feedback import (
     delegate,
     hang_up,
     remarks,
+    wait_events,
 )
 from tests.unit.test_admission import admission_case as admission_case
 from tests.unit.test_admission import authority_store as authority_store
@@ -471,48 +472,17 @@ def test_an_answer_is_sent_at_once_when_nothing_is_waiting(endpoint, monkeypatch
         assert hang_up(browser)["code"] == "stopped"
 
 
-def test_words_of_a_remark_do_not_count_for_the_report_after_it(endpoint, monkeypatch):
+def test_an_answer_waits_until_a_remark_before_it_was_spoken(endpoint, results, monkeypatch):
     from caller_runtime.services import wait_feedback
 
     monkeypatch.setattr(wait_feedback, "FIRST_REMARK_SECONDS", 0.3)
-    report = "Your invoice was found."
-    endpoint.controls.update(
-        stream_block=True,
-        wire_actions=[("report_progress", {"state": "completed", "message": report})],
-    )
+    endpoint.controls.update(stream_block=True)
     with endpoint.connect() as socket:
         browser, provider = start(endpoint, socket)
         asked(endpoint, browser, provider, REQUEST)
         wait_for(lambda: remarks(provider, REQUEST))
         release_model(endpoint)
-        wait_for(lambda: report in commentary(provider, REQUEST))
-        speak(endpoint, "Still on it.")
-        # Longer than the pause that ends the remark, shorter than the report has for its start.
-        time.sleep(0.4)
-        assert not answers(provider, REQUEST)
-        speak(endpoint, report)
-        wait_for(lambda: answers(provider, REQUEST))
-        speak(endpoint, ANSWER)
-        assert hang_up(browser)["code"] == "stopped"
-
-
-@pytest.mark.parametrize("state", ["still_working", "completed"])
-def test_an_answer_waits_for_a_remark_and_a_report_before_it(endpoint, results, monkeypatch, state):
-    from caller_runtime.services import wait_feedback
-
-    monkeypatch.setattr(wait_feedback, "FIRST_REMARK_SECONDS", 0.3)
-    report = "Your invoice was found."
-    endpoint.controls.update(
-        stream_block=True,
-        wire_actions=[("report_progress", {"state": state, "message": report})],
-    )
-    with endpoint.connect() as socket:
-        browser, provider = start(endpoint, socket)
-        asked(endpoint, browser, provider, REQUEST)
-        wait_for(lambda: remarks(provider, REQUEST))
-        release_model(endpoint)
-        wait_for(lambda: report in commentary(provider, REQUEST))
-        for words in ("Still on it.", report):
+        for words in ("Still", " on it."):
             time.sleep(0.15)
             speak(endpoint, words)
         spoken_until = time.monotonic()
@@ -520,8 +490,69 @@ def test_an_answer_waits_for_a_remark_and_a_report_before_it(endpoint, results, 
         wait_for(lambda: answers(provider, REQUEST))
         assert time.monotonic() - spoken_until >= wait_feedback.SPEAKING_SECONDS
         speak(endpoint, ANSWER)
-        assert commentary(provider, REQUEST)[1:] == [report, ANSWER_NOTE + ANSWER]
+        assert commentary(provider, REQUEST)[1:] == [ANSWER_NOTE + ANSWER]
         wait_for(lambda: results() == [GIVEN])
+        assert hang_up(browser)["code"] == "stopped"
+
+
+def test_an_answer_does_not_wait_for_a_planned_remark(endpoint, monkeypatch):
+    from caller_runtime.services import wait_feedback
+
+    monkeypatch.setattr(wait_feedback, "FIRST_REMARK_SECONDS", 1.5)
+    endpoint.controls.update(stream_block=True)
+    with endpoint.connect() as socket:
+        browser, provider = start(endpoint, socket)
+        asked(endpoint, browser, provider, REQUEST)
+        asked_at = time.monotonic()
+        release_model(endpoint)
+        wait_for(lambda: answers(provider, REQUEST))
+        assert time.monotonic() - asked_at < 1.5
+        speak(endpoint, ANSWER)
+        time.sleep(max(0.0, asked_at + 2.0 - time.monotonic()))
+        assert commentary(provider, REQUEST) == [ANSWER_NOTE + ANSWER]
+        assert hang_up(browser)["code"] == "stopped"
+
+
+def test_a_remark_held_back_until_the_answer_is_never_sent(endpoint, monkeypatch):
+    from caller_runtime.adapters.gpt_live import GptLiveSession
+    from caller_runtime.services import conversation, wait_feedback
+    from caller_runtime.services.wait_feedback import REMARK_CUES
+
+    monkeypatch.setattr(wait_feedback, "FIRST_REMARK_SECONDS", 0.3)
+    monkeypatch.setattr(conversation, "ANSWER_START_SECONDS", 4.0)
+    # An answer that waits for the remark would now outlast the test.
+    monkeypatch.setattr(conversation, "REMARK_START_SECONDS", 60.0)
+    monkeypatch.setattr(conversation, "REMARK_HOLD_SECONDS", 60.0)
+    held, go_on = threading.Event(), threading.Event()
+    write = GptLiveSession._send
+
+    async def holding(self, event, **options):
+        if event.get("content") in REMARK_CUES:
+            held.set()
+            await asyncio.to_thread(go_on.wait, 5)
+        return await write(self, event, **options)
+
+    monkeypatch.setattr(GptLiveSession, "_send", holding)
+    endpoint.controls.update(stream_block=True)
+    with endpoint.connect() as socket:
+        browser, provider = start(endpoint, socket)
+        asked(endpoint, browser, provider, REQUEST)
+        wait_for(held.is_set)
+        monkeypatch.setattr(wait_feedback, "FIRST_REMARK_SECONDS", 30.0)
+        [session] = endpoint.runtime._sessions.values()
+        delegate(endpoint, "delegation-newer")
+        wait_for(lambda: len(session._waits) == 2)
+        other = list(session._waits.values())[-1]
+        release_model(endpoint)
+        wait_for(lambda: answers(provider, REQUEST), timeout=0.8)
+        go_on.set()
+        time.sleep(0.2)
+        assert commentary(provider, REQUEST) == [ANSWER_NOTE + ANSWER]
+        # The wait of the other request doesn't count it either.
+        assert other.ready_at() == other.started + 30.0
+        [event] = wait_events(endpoint)
+        assert (event["reason_code"], event["remarks"]) == ("answer", "0")
+        speak(endpoint, ANSWER)
         assert hang_up(browser)["code"] == "stopped"
 
 
@@ -547,7 +578,7 @@ def test_only_words_after_the_caller_replace_the_first_remark(endpoint, monkeypa
     from caller_runtime.services import wait_feedback
 
     monkeypatch.setattr(wait_feedback, "FIRST_REMARK_SECONDS", 0.3)
-    monkeypatch.setattr(wait_feedback, "REMARK_EVERY_SECONDS", 3.0)
+    monkeypatch.setattr(wait_feedback, "AFTER_WORDS_SECONDS", 3.0)
     endpoint.controls.update(stream_block=True)
     with endpoint.connect() as socket:
         browser, provider = start(endpoint, socket)

@@ -67,6 +67,8 @@ class IdleQuestion:
 
     def __init__(self) -> None:
         self.asked = False
+        # The last question went to GPT-Live.
+        self.sent = False
         # The caller of the last question had asked for a moment.
         self.moment = False
         # Allegro's words since the caller last spoke, each piece with its start on the clock of
@@ -93,6 +95,14 @@ class IdleQuestion:
         self._words = [
             piece for piece in self._words if generation == self._generation and piece[0] >= end_ms
         ]
+
+    def request(self) -> None:
+        """A request came, maybe before its words: a question that isn't sent yet is withheld.
+
+        Only remarks fill the wait, and the next silence gets a question of its own.
+        """
+        if not self.sent:
+            self.asked = False
 
     def clear(self) -> None:
         """Forget the words at the end of the call."""
@@ -122,5 +132,5 @@ class IdleQuestion:
             self._waiting = True
             return "wait"
         self._waiting = False
-        self.asked = True
+        self.asked, self.sent = True, False
         return "ask"

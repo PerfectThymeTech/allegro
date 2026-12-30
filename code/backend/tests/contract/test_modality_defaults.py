@@ -26,6 +26,7 @@ def test_runtime_copies_are_byte_equal_to_the_management_defaults():
         "PROGRESS_RULES",
         "HANDOVER_RULES",
         "ANNOUNCE_RULE",
+        "NO_PROGRESS_RULE",
     ):
         assert getattr(modality_defaults, name).encode("utf-8") == management[name].encode(
             "utf-8"
@@ -42,17 +43,48 @@ def test_the_shipped_voice_prompt_asks_for_no_waiting_sound():
         assert "background sound" not in text.lower()
 
 
-def test_both_platform_rules_end_with_the_progress_and_handover_rules():
-    for rules in (modality_defaults.VOICE_PLATFORM_RULES, modality_defaults.TEXT_PLATFORM_RULES):
-        assert rules.endswith(
-            "\n\n" + modality_defaults.PROGRESS_RULES + "\n\n" + modality_defaults.HANDOVER_RULES
-        )
-        assert "report_progress" in rules and "Handover rules:" in rules
+def test_only_the_text_rules_ask_for_progress_reports():
+    voice, text = modality_defaults.VOICE_PLATFORM_RULES, modality_defaults.TEXT_PLATFORM_RULES
+    ending = "\n\n" + modality_defaults.HANDOVER_RULES
+    assert text.endswith("\n\n" + modality_defaults.PROGRESS_RULES + ending)
+    assert voice.endswith("offer the best next step." + ending)
+    assert "report_progress" in text and "progress" not in voice.lower()
 
 
+ASKS = "Call `report_progress` before each tool."
+
+
+@pytest.mark.parametrize("place", ["PlatformRules", "GlobalPrompt", "prompt", "Addition", None])
+@pytest.mark.parametrize("mode", ["speech", "text"])
+def test_a_stored_text_that_asks_for_reports_is_answered_in_voice_only(mode, place):
+    prefix = "voice" if mode == "speech" else "text"
+    settings = {prefix + "PlatformRules": "Stored rules", "announceAgentChanges": True}
+    agent = {"prompt": "Synthetic prompt"}
+    if place == "prompt":
+        agent["prompt"] = ASKS
+    elif place == "Addition":
+        agent[prefix + place] = ASKS
+    elif place is not None:
+        settings[prefix + place] = ASKS
+    composed = compose_instructions({"conversationSettings": settings}, agent, mode)
+    rules = settings[prefix + "PlatformRules"] + "\n" + modality_defaults.ANNOUNCE_RULE
+    if mode == "speech" and place is not None:
+        rules += "\n" + modality_defaults.NO_PROGRESS_RULE
+    assert composed.startswith(rules + "\n\n")
+    assert composed.count(modality_defaults.NO_PROGRESS_RULE) == rules.count(
+        modality_defaults.NO_PROGRESS_RULE
+    )
+
+
+# The voice rules as shipped before feature 582, which a published version can still store.
+SHIPPED_BEFORE = modality_defaults.VOICE_PLATFORM_RULES.replace(
+    modality_defaults.HANDOVER_RULES,
+    modality_defaults.PROGRESS_RULES + "\n\n" + modality_defaults.HANDOVER_RULES,
+)
 STORED = (
     {},
     {"announceAgentChanges": True},
+    {"voicePlatformRules": SHIPPED_BEFORE},
     {
         "voicePlatformRules": "Voice rules für alle",
         "voiceGlobalPrompt": " \n ",
@@ -65,6 +97,7 @@ AGENTS = (
     {"prompt": "Synthetic prompt"},
     {"prompt": "Grüße 👋\n", "voiceAddition": "Spoken é", "textAddition": "Written 你好"},
     {"prompt": " \n ", "voiceAddition": "", "textAddition": " "},
+    {"prompt": ASKS},
 )
 
 
