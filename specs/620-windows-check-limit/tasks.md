@@ -26,7 +26,7 @@ The commands are in [quickstart.md](quickstart.md).
 
 **Independent test**: the static tests of the triggers pass.
 
-- [ ] T003 [US3] Remove `ready_for_review` from `.github/workflows/ci.yml` (`FR-006`, `FR-007`)
+- [X] T003 [US3] Remove `ready_for_review` from `.github/workflows/ci.yml` (`FR-006`, `FR-007`)
   First change `test_workflow_has_unprivileged_native_jobs` and
   `test_candidate_history_is_required_even_for_drafts_and_dispatch` in
   `code/tools/tests/test_static_checks.py` to expect exactly `opened`, `synchronize`
