@@ -2,7 +2,7 @@
 feature: 604-say-ai-once
 gate: clarify
 round: 1
-status: open
+status: answered
 presentation_id: P604C1
 ---
 
@@ -20,6 +20,12 @@ You can answer all of them or only some. Omitted questions stay open.
 ```json
 {"presentation": {"gate": "clarify", "revision": "commit:5117979e52a8c567df7aab040b54e9ae54de2a72", "presentation_id": "P604C1", "ready_ids": ["Q1", "Q2", "Q3", "Q4", "Q5"], "prior_ids": []}}
 ```
+
+## Settled
+
+[@marvinbuss](https://github.com/PerfectThymeTech/allegro/pull/613#issuecomment-8216325708) answered `Q1: A, Q2: A, Q3: A, Q4: A, Q5: A`. The reply names no presentation ID. P604C1
+is the only list ever posted, and the reply came after it and answers every question by its
+number. The questions stay below as they were presented.
 
 ## Ready
 

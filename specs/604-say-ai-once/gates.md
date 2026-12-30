@@ -1,8 +1,8 @@
 ---
 feature: 604-say-ai-once
 issue: 604
-awaiting: human
-clarify: in-progress
+awaiting: agent
+clarify: passed
 clarify_rounds: 1
 plan: pending
 tasks: pending
@@ -44,3 +44,7 @@ as a person's answer or approval.
 
 - 2026-12-30 — agent decision (visual): one more text setting in Channels in the existing style, no mockup, because the page already has this kind of setting
 - 2026-12-30 — clarify round 1: 5 question(s) posted
+- 2026-12-30 — resumed: clarify round 1. Scope compared with issue 604, the answers and main after 590: same outcome and same impacts, no new obligation
+- 2026-12-30 — clarify round 1: 5 answered, 0 deferred (marvinbuss, comment 8216325708). The reply names no presentation ID, so the reconciliation tool cannot match it. P604C1 is the only list ever posted, the reply came after it and answers every question by its number
+- 2026-12-30 — agent decision Q6: Channels refuses own words that do not say it, and the runtime then uses the default words — otherwise such words would switch it off
+- 2026-12-30 — clarify passed after 1 round(s); fresh scan found no remaining questions

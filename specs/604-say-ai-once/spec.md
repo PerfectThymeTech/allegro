@@ -48,8 +48,18 @@ Visual decision: No mockup. Channels gets one more text setting that looks and w
 
 ## Clarifications
 
-Round 1 (P604C1) is open in [questions.md](questions.md). Until it is answered, the
-requirements marked with a question describe the recommended option, not a decision.
+### Session 2026-12-30
+
+- Q: Where can an editor choose the words, and what applies without own words? → A: One text in Channels for all languages. If it is empty, prepared words in English and German are used, and other languages get the same meaning. (Q1, covers FR-007; [@marvinbuss](https://github.com/PerfectThymeTech/allegro/pull/613#issuecomment-8216325708))
+- Q: Which words in a greeting count as already saying it? → A: Clear words for a machine: "AI", "bot", or a "digital", "virtual" or "automated" assistant, and the same in other languages. "Allegro" or "your assistant" alone doesn't count. (Q2, covers FR-002; [@marvinbuss](https://github.com/PerfectThymeTech/allegro/pull/613#issuecomment-8216325708))
+- Q: What should happen if a conversation starts without a greeting? → A: The first answer says it once, also in a text conversation that starts with a question. (Q3, covers FR-004; [@marvinbuss](https://github.com/PerfectThymeTech/allegro/pull/613#issuecomment-8216325708))
+- Q: When should a greeting be in a language other than English? → A: When the editor's own Welcome prompt asks for it. (Q4, covers FR-003; [@marvinbuss](https://github.com/PerfectThymeTech/allegro/pull/613#issuecomment-8216325708))
+- Q: Should the rule for an honest answer also apply to an editor's own texts? → A: Yes. A short fixed rule is always added for voice and text, and Channels says so. (Q5, covers FR-006; [@marvinbuss](https://github.com/PerfectThymeTech/allegro/pull/613#issuecomment-8216325708))
+- Q: How should it sound? → A: Short and natural. In voice it is half a sentence within the greeting, never a notice of its own. In a first answer it comes before the answer in the same breath. (covers FR-001, FR-004; [@marvinbuss](https://github.com/PerfectThymeTech/allegro/pull/613#issuecomment-8216325708))
+- Q: May the check of a greeting take extra time? → A: No. It must not cost another model request before the first word. (covers FR-012; [@marvinbuss](https://github.com/PerfectThymeTech/allegro/pull/613#issuecomment-8216325708))
+- Q: How does it fit with issues #594 and #608? → A: The rule and the words live in one small place of their own, and the default voice instructions don't change. ([@marvinbuss](https://github.com/PerfectThymeTech/allegro/pull/613#issuecomment-8216325708))
+- Q: Does the check in `int` block the merge? → A: No. It follows with a round of test calls after the merge. (covers SC-004; [@marvinbuss](https://github.com/PerfectThymeTech/allegro/pull/613#issuecomment-8216325708))
+- Q: What happens to own words that don't say it, such as "your friendly helper"? → A: Channels refuses them and names words that count. If they reach a conversation anyway, the default words are used. (covers FR-008; agent decision Q6)
 
 ## User Scenarios & Testing
 
@@ -117,6 +127,8 @@ restore the default.
    use them, and Channels shows that they were changed.
 3. **Given** own words, **When** the editor clears them or restores the default, **Then** the
    default words are used. Channels says that this can't be switched off.
+4. **Given** own words that don't say that Allegro is an AI, **When** the editor wants to
+   publish them, **Then** Channels refuses them and names words that count.
 
 ### Edge Cases
 
@@ -135,26 +147,31 @@ restore the default.
 ### Functional Requirements
 
 - **FR-001**: The start of every voice call and text conversation MUST say exactly once that
-  the person talks to an AI, in at most half a sentence. This includes the fixed text greeting.
+  the person talks to an AI, in at most half a sentence. It MUST be part of the greeting, not a
+  notice of its own. This includes the fixed text greeting.
 - **FR-002**: If a greeting already says it, nothing MUST be added. Clear words for a machine
   count: "AI", "bot", or a "digital", "virtual" or "automated" assistant, and the same in other
-  languages. A name or "assistant" alone doesn't. (Q2)
+  languages. A name or "assistant" alone doesn't.
 - **FR-003**: It MUST be said in the language of the greeting. The greeting is in English
-  unless the editor's own Welcome prompt asks for another language. (Q4)
+  unless the editor's own Welcome prompt asks for another language.
 - **FR-004**: If a conversation has no greeting, because the person was first, it came too late
-  or it failed, the first answer MUST say it once. (Q3)
+  or it failed, the first answer MUST say it once, directly before the answer itself.
 - **FR-005**: After that, nothing in the conversation MUST repeat it unless the person asks.
 - **FR-006**: When a person asks whether they talk to a person or a machine, the answer MUST be
   honest, take one sentence, and then go on with the request. An editor's own texts MUST NOT
-  be able to remove this rule. (Q5)
+  be able to remove this rule, and Channels MUST say that it is always added.
 - **FR-007**: An editor MUST be able to choose the words in Channels, in one text for all
   languages. Without own words, prepared words in English and German are used. In any other
-  language Allegro says the same in that language. (Q1)
+  language Allegro says the same in that language.
 - **FR-008**: An editor MUST NOT be able to switch it off. Empty words mean the default words.
+  Own words that don't say it by the rule of FR-002 MUST be refused with a message that names
+  words that count.
 - **FR-009**: Channels MUST show the words in use, whether they are the default or changed, and
   that they can't be switched off.
 - **FR-010**: Existing versions and an editor's stored texts MUST keep working unchanged.
 - **FR-011**: The configuration guide MUST explain the rule and why it can't be switched off.
+- **FR-012**: Making sure that it is said MUST NOT need another model request before the first
+  word of a conversation.
 
 ## Success Criteria
 
@@ -163,11 +180,11 @@ restore the default.
   doesn't mention it, and with one that does.
 - **SC-002**: Automated tests show it exactly once when a conversation has no greeting, and
   when the fixed text greeting is used.
-- **SC-003**: Automated tests show that own words are used, and that empty words lead to the
-  default.
+- **SC-003**: Automated tests show that own words are used, that empty words lead to the
+  default, and that own words which don't say it are refused.
 - **SC-004**: In `int`, 10 voice calls, some of them in German, say it exactly once at the
-  start, and each answers "Am I talking to a person?" honestly. The maintainer records the
-  result before the release.
+  start, and each answers "Am I talking to a person?" honestly. This is a round of test calls
+  after the merge. It doesn't block the merge.
 
 ## Assumptions
 
@@ -177,8 +194,8 @@ restore the default.
   configuration guide points out that this isn't legal advice.
 - The Welcome agent still writes the greeting. An "own greeting" is an editor's own Welcome
   prompt or an own text in Channels that shapes the greeting.
-- The check in `int` needs a deployment, so it follows the merge and precedes the release
-  (constitution, Principle XVIII).
+- The check in `int` needs a deployment, so it follows the merge (constitution, Principle
+  XVIII). The maintainer records its result.
 
 ## Non-goals
 
