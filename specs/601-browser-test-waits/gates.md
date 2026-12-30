@@ -1,7 +1,7 @@
 ---
 feature: 601-browser-test-waits
 issue: 601
-awaiting: agent
+awaiting: human
 clarify: in-progress
 clarify_rounds: 0
 plan: pending
@@ -41,3 +41,7 @@ as a person's answer or approval.
 <!-- One bullet per accepted finding: `- <ID> (<SEVERITY>) <summary> — accepted by @user on YYYY-MM-DD: <reason>` -->
 
 ## History
+
+- 2026-12-30 — agent decision (visual): no visual change and no diagram, because only tests change
+- 2026-12-30 — measured before any change: with all 4 CPUs busy, 24 of the 59 cases that contain a fixed wait passed in 390 seconds, then the run was cut off by its time limit
+- 2026-12-30 — clarify round 1: 3 question(s) posted
