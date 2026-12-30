@@ -263,9 +263,12 @@ def _composer() -> rx.Component:
                         "color": var("on-btn"),
                         "box_shadow": f"0 0 0 5px {var('voice-soft')}",
                     },
-                    "&&[aria-pressed=false]": {
+                    "&&[data-microphone=off]": {
                         "background": var("surface-2"),
                         "color": var("fg"),
+                    },
+                    "@media (forced-colors: active)": {
+                        "&&[data-microphone=on]": {"outline": "2px solid Highlight"},
                     },
                 },
             ),
