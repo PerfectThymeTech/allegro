@@ -5,13 +5,13 @@ awaiting: agent
 clarify: passed
 clarify_rounds: 1
 plan: done
-tasks: done
-analyze: passed
+tasks: pending
+analyze: pending
 analyze_passes: 3
 accepted_risks: 0
-approval: approved
-approved_by: marvinbuss
-implement: in-progress
+approval: pending
+approved_by:
+implement: pending
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -79,3 +79,5 @@ as a person's answer or approval.
 - 2026-12-30 — T005 done: the first sentence is spoken while the agent writes. All 2774 backend tests and the quick check passed locally. The new test file passed 10 repeat runs under load
 - 2026-12-30 — T006 done: the log names the handover, the early answer, the writing time and the pause. The new unit tests failed before the code and passed after it. All 2791 backend tests and the quick check passed locally, and the new integration test passed 10 repeat runs.
 - 2026-12-30 — paused after T006: session time budget. All six tasks are ticked. Next is the final check of the implement stage, then converge.
+- 2026-12-30 — resumed: fixes from the independent review, then converge. Compared the issue, the approved design and the full diff with main: only files of this feature differ. The requested points stay within the scope and its impacts, so the track is unchanged. No conflict with main and no reason to merge it
+- 2026-12-30 — design reset: marvinbuss decided the points of the independent review in https://github.com/PerfectThymeTech/allegro/pull/608#issuecomment-8220144192. They are steps 13 to 19 of the plan and tasks T007 to T012. The spec is unchanged

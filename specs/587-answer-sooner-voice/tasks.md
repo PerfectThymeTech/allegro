@@ -42,12 +42,40 @@ text.
   Tests first. In `unit/test_turn_timing.py` with a simulated clock: each new field of the [contract](contracts/turn-log-fields.md) with an early, a complete and a text answer; `turn_seconds` ends at the first spoken word of an early answer, and after a tool or a handover at the answer that follows; remarks, greetings and failure sentences never end it. An interruption, a failure and the end of the call, each in three states: while the agent writes, after it has finished but before a word was spoken, and after both. Only in the last one the turn is completed; in the others it has no answer, also if a tool follows the interruption. Each turn is reported once, and before the next one. In `unit/test_observability.py`: the new names and no others. In `integration/test_turn_timing.py`: a voice call with an early answer and one handover. Then change `services/conversation.py` and `observability.py`. Update turn timing in `docs/conversation-endpoints.md`, and the fields and the query in `docs/runbooks/monitoring.md`.
   Check: `<pytest> tests/unit tests/contract tests/integration` and `<check>` pass.
 
+## Phase 3: User Story 1 and User Story 2 - Points of the independent review
+
+**Goal**: The points that @marvinbuss decided after the review of T001 to T006 are fixed, steps
+13 to 19 of the plan.
+
+**Independent test**: The tests of each task fail before its change and pass after it.
+
+- [ ] T007 [US1] Don't end a first sentence at a full stop in front of a digit in `code/backend/src/caller_runtime/services/speech_parts.py`, step 13 of the plan (FR-003)
+  Tests first, in the table of `unit/test_speech_parts.py`: "Bestellung Nr. 4711" and "ca. 3 Tage" stay together, and "!" or "?" in front of a digit still ends the sentence.
+  Check: `<pytest> tests/unit/test_speech_parts.py` and `<check>` pass.
+- [ ] T008 [US1] Give the next step the heard sentence as an `assistant` item in `code/backend/src/caller_runtime/services/conversation.py`, step 14 of the plan (FR-002)
+  Tests first, in `integration/test_early_answer.py`: after a tool, a handover and a refused handover the sentence is in an `assistant` item only, and the `developer` message has the fixed text and nothing else. Update `docs/conversation-endpoints.md`.
+  Check: `<pytest> tests/integration/test_early_answer.py` and `<check>` pass.
+- [ ] T009 [US2] Name the community of each agent and leave out what isn't enabled in `code/backend/src/caller_runtime/services/handover_rules.py` and `services/conversation.py`, steps 15 and 16 of the plan (FR-008, FR-011)
+  Tests first. In `unit/test_handover_rules.py`: two agents with the same name and description in two communities differ, the text stays within 1,000 characters with a long description, and without further agents the texts are the ones of today. In `integration/test_handover_boundaries.py`: a transfer into one community goes on although the configuration has more than 128 destinations. Update the handover tables in `docs/conversation-endpoints.md` and `docs/configuration-guide.md`.
+  Check: `<pytest> tests/unit tests/integration/test_handover_paths.py tests/integration/test_handover_boundaries.py tests/load/test_handover_capacity.py` and `<check>` pass.
+- [ ] T010 [US1] Start no first sentence once an action was called in `code/backend/src/caller_runtime/services/conversation.py`, step 17 of the plan (FR-002, FR-006)
+  Tests first, in `integration/test_early_answer.py`: text that arrives after the tool or the handover was called starts no sentence, and the next step begins with nothing left of it.
+  Check: `<pytest> tests/integration/test_early_answer.py` and `<check>` pass.
+- [ ] T011 [US1] Let listening sounds not drop the rest in `code/backend/src/caller_runtime/services/listening_sounds.py`, step 18 of the plan (FR-006)
+  Tests first. In `contract/test_listening_vectors.py` of both applications, with the new `code/contracts/listening_vectors.py`: the list, both limits and the examples are the same. In `integration/test_early_answer.py`: "Okay" and "Mm-hmm" keep the rest, "Stop", "No", "Okay, stop" in two pieces, three sounds, a sound longer than 1 s and a new request drop it. Then change `services/conversation.py` and `api/voice.py`, and `docs/conversation-endpoints.md`.
+  Check: `<pytest> tests/unit tests/contract tests/integration/test_early_answer.py`, `uv run --directory code/management --no-sync python -m pytest -q tests/contract/test_listening_vectors.py` and `<check>` pass.
+- [ ] T012 [US1] Check that the rest of an answer is spoken in `code/backend/src/caller_runtime/services/conversation.py`, step 19 of the plan (FR-002, FR-006)
+  Tests first. In `unit/test_speech_parts.py`: when the rest has begun. In `integration/test_early_answer.py`: without a sound of the caller the rest is given once; after a sound and silence it is given once more; if it stays unheard, it is recorded as not delivered and logged; words of GPT-Live, "Stop", a newer request, the goodbye and the end of the call cause no second one; nothing is given more than twice, and no sentence that was heard is given again. Update `docs/conversation-endpoints.md`, and say at `pause_seconds` in `docs/runbooks/monitoring.md` that the pause can also be a natural one.
+  Check: `<pytest> tests/unit tests/contract tests/integration` and `<check>` pass.
+
 ## Dependencies and execution order
 
 T001 to T006, one after the other: they share `services/conversation.py` and the
 documentation. T001 comes before T002, so that no configuration can exceed the limit in
 between. After T003 the direct handovers are complete and work without the rest. T004 to T006
 don't need T001 to T003.
+
+T007 to T012 come after T006, one after the other.
 
 The Test Lab check and the 20 simulated calls in `int` come after the deployment, see the
 [quickstart](quickstart.md). They are no task of this list, and the Test Lab result belongs in

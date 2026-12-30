@@ -38,8 +38,8 @@
   space and the first character of the next sentence. If the first sentence has fewer than five
   words, it goes together with the second one, whatever their length ("Yes. It is."). It
   doesn't count as an end if the full stop follows only digits or a single letter
-  ("3. Januar", "z. B."), or if the next character is a lower-case letter. A line break alone is
-  no end.
+  ("3. Januar", "z. B."), or if the next character is a lower-case letter or, after a full stop, a
+  digit ("Nr. 4711"). A line break alone is no end.
 - **Rationale**: This follows Q1 and Q2 and needs no language setting. A wrong split only
   causes a pause: both pieces together are always the exact text of the agent.
 - **Alternatives considered**: A list of abbreviations for each language. It is never complete,

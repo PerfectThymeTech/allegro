@@ -86,6 +86,47 @@ folder are below `code/backend/src/caller_runtime/`.
     `turn.timing` of the Studio comes at the same moment and always before the next turn, as the
     Studio needs. `observability.py` allows the new names.
 
+### Points of the independent review
+
+@marvinbuss decided these in
+[this comment](https://github.com/PerfectThymeTech/allegro/pull/608#issuecomment-8220144192),
+after the review of T001 to T006. Where they differ from a step above, they count. The spec
+stays as it is: a listening sound isn't an interruption, and what nobody heard wasn't said.
+
+13. **Sentence end (point 7).** A full stop in front of a digit doesn't end a first sentence
+    ("Bestellung Nr. 4711", "ca. 3 Tage").
+14. **Heard sentence (points 2 and 5).** The next step gets the heard sentence as an `assistant`
+    item, and right after it a `developer` message with fixed text only: the caller has heard it,
+    don't repeat it, and if it turns out to be wrong, say so and correct it.
+15. **Community name (point 4).** At Routing, the descriptions of the first agents and the further
+    agents start with the name of their community. This applies when a step offers at least one
+    further agent. Without any, the request stays exactly today's (step 3). Name, description
+    and the sentence for the first agent stay within 1,000 characters together.
+16. **Destinations that aren't enabled (point 6).** `_handoffs` leaves out every one of them, not
+    only optional ones, before anything is counted against the 128 names.
+17. **No first sentence after an action (point 9).** `_execute` starts none once an action of the
+    step was called, and settles one that was started also where it goes on after a tool or a
+    handover.
+18. **Listening sounds (point 3).** One or two words from the console's list, within 1 s, don't
+    drop what is left of an answer. The runtime has its own copy of the list and the limits.
+    `code/contracts/listening_vectors.py` holds them with examples, and a contract test on each
+    side compares both. The transcript comes in pieces, so the pieces of one stretch of the caller
+    are judged together: "Okay, stop" drops the rest. A new request drops it as before.
+19. **The rest is checked (point 1).** After the rest of an early answer was sent, the runtime
+    watches whether GPT-Live begins it. This holds back nothing that is spoken.
+    - *Begun*: GPT-Live has said more words than the first sentence has, or the first words of the
+      rest. In doubt it counts as begun, so that nothing is said twice.
+    - *Lost*: the caller was heard after the rest was sent and before it began, and then neither
+      side says a word for 4 seconds. The rest is given once more through the second half of
+      `_deliver`. If it stays unheard, it is recorded as not delivered and `test.delivery` logs
+      the failure.
+    - *A real word such as "Stop"* drops the rest, as in step 18. It isn't given again, only
+      recorded and logged as not delivered if GPT-Live stays silent.
+    - *Without a sound of the caller* the answer counts as given, as before. The same applies
+      when the time for the request is nearly over. A newer request ends the watch, and the
+      conversation doesn't count as working during it, so the outcome of a call that ends then
+      stays the same.
+
 ### Both parts
 
 12. **Documents (constitution III).** Each part changes its own:
@@ -123,6 +164,14 @@ Recovery: Deploy the previous images of the runtime and the console. Nothing is 
   happens only if the agent wrote more than one sentence first.
 - **Interruption while the agent still writes**: the log has no time to the answer for this
   turn. It counts as interrupted, also if the caller heard the first sentence of an answer.
+- **Wrong first sentence**: the agent can say something that its tool then contradicts, for
+  example Friday instead of Monday. The caller has heard it. The next step is told to correct it,
+  but nothing guarantees that the model does.
+- **Listening sounds**: only the list counts. A sound that the transcript gives in pieces smaller
+  than a word can still drop the rest, and the log can still count such a turn as interrupted.
+- **Check of the rest**: it compares words. If GPT-Live says the first sentence in more words, or
+  reacts to the caller, a lost rest can count as spoken. Only the rest after an early first
+  sentence is checked, not the later parts of an answer that was given as a whole.
 - **Time limit**: if the time for a request is nearly over when the answer is complete, the rest
   is dropped, as later parts are today.
 - **Very many agents**: one that is left out and has no link stays out of reach, as today. The
@@ -157,7 +206,8 @@ code/backend/src/caller_runtime/
   services/{handover_rules,conversation,conversation_agents,speech_parts,turn_timing}.py
   domain/visibility.py  adapters/foundry_text.py  composition.py  observability.py
 code/backend/tests/{unit,integration,load}/   new: integration/test_early_answer.py
-code/contracts/handover_vectors.py
+  services/listening_sounds.py   new, for step 18
+code/contracts/{handover_vectors,listening_vectors}.py
 code/management/management_app/pages/studio_inspector/handovers.py
 code/management/tests/{unit/test_handover_rows.py,browser/test_studio_inspector.py}
 docs/
