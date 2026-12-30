@@ -91,7 +91,8 @@ def commit_design(directory):
 
 
 def assess_request(directory, ordinal=None):
-    """convergence.py's assess request for an eligible full pass over the fixture's committed code."""
+    """convergence.py's request for an eligible pass over the fixture's committed code, with every field that ledgers
+    from before #528 and #535 have."""
     directory = Path(directory).resolve()
     root = directory.parent.parent
 

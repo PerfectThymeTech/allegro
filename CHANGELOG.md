@@ -207,6 +207,13 @@ changelog. Harness pull requests (`sdd:exempt`) add a line under
   checks. `sdd:ready` and `assess:ready` start Copilot again after its pull
   request was closed
   ([upgrade notes](docs/versioning.md#290-to-291)).
+- Upgraded from 2.9.1 to
+  [agentic-engineering 2.10.0](https://github.com/PerfectThymeTech/agentic-engineering/releases/tag/v2.10.0)
+  ([#232](https://github.com/PerfectThymeTech/allegro/issues/232)).
+  The record that converge leaves in `gates.md` is about a tenth of its size.
+  Every converge pass compares the whole feature, and converge also asks which
+  test covers each approved answer and each behavior in the plan
+  ([upgrade notes](docs/versioning.md#291-to-2100)).
 
 ### Changed (Allegro differences from the template)
 
