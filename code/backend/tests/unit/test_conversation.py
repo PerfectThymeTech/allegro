@@ -3062,11 +3062,12 @@ def test_status_lines_keep_the_whole_name_of_the_tool(live_case, text_execution_
     asyncio.run(scenario())
 
 
-def test_the_model_request_accepts_the_line_about_reports_on_top_of_the_limit(
+def test_the_model_request_accepts_the_added_texts_on_top_of_the_limit(
     text_execution_case,
 ):
     from agents import ModelSettings
 
+    from caller_runtime.domain.ai_introduction import answer_request
     from caller_runtime.services.modality_defaults import NO_PROGRESS_RULE
 
     adapter = text_execution_case[-1]
@@ -3081,7 +3082,9 @@ def test_the_model_request_accepts_the_line_about_reports_on_top_of_the_limit(
         full = "x" * 36 * 1024
         check(full)
         check("rules\n" + NO_PROGRESS_RULE + full[5:])
-        for text in (full + "x", "rules\n" + NO_PROGRESS_RULE + full):
+        asked = "\n\n" + answer_request()
+        check(full + asked)
+        for text in (full + "x", "rules\n" + NO_PROGRESS_RULE + full, full + "x" + asked):
             with pytest.raises(PermissionError, match="model_context_limit"):
                 check(text)
 

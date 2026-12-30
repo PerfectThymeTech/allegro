@@ -56,7 +56,9 @@ RUNTIME_HOST = "runtime.e2e.example.net"
 MANAGEMENT_ORIGIN = f"https://{MANAGEMENT_HOST}"
 RUNTIME_ORIGIN = f"https://{RUNTIME_HOST}"
 MODEL_REPLY = "Hello from the model fixture."
-GREETING = "Welcome to the e2e fixture. How can I help?"
+WRITTEN_GREETING = "Welcome to the e2e fixture. How can I help?"
+# The model leaves out that it is an AI, so the application adds the default words.
+GREETING = "Welcome to the e2e fixture, I'm your digital assistant. How can I help?"
 HEARD = {"score": 4, "reason": "The voice is clear and warm."}
 PUBLISHED_PROMPT = "Published by the journey: greet the caller briefly."
 CALLER = struct.pack("<h", 12345) * 480
@@ -233,7 +235,7 @@ def model_transport(
             # The Welcome agent's greeting is one non-streamed request, and so is each choice of a
             # simulated caller, which has a structure of its own.
             chosen = body.get("text", {}).get("format", {}).get("name") == "caller_words"
-            text = json.dumps(choices.pop(0)) if chosen else GREETING
+            text = json.dumps(choices.pop(0)) if chosen else WRITTEN_GREETING
             greeting = {**message, "content": [{**message["content"][0], "text": text}]}
             return httpx2.Response(200, json={**reply, "output": [greeting]})
         return httpx2.Response(200, headers={"Content-Type": "text/event-stream"}, stream=Chunks())
@@ -1305,6 +1307,7 @@ def test_tester_voice_through_both_apps(monkeypatch, enabled, request_record):
         )
         for content in (
             PUBLISHED_PROMPT,
+            WRITTEN_GREETING,
             GREETING,
             ticket.json()["permit"],
             headers["Authorization"],

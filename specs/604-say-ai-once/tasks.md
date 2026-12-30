@@ -51,7 +51,7 @@ fixed before the next task is ticked.
   - `docs/configuration-guide.md`: a section with the rule, which words count, why it can't be switched off, and that it isn't legal advice (FR-011).
 
   Check: the affected backend tests and `uv run --project code/tools --locked python code/tools/scripts/ci.py e2e` pass.
-- [ ] T004 [US1] Say it in the first answer if there was no greeting in `code/backend/src/caller_runtime/services/conversation.py` and `code/backend/src/caller_runtime/api/voice.py` (FR-004, FR-005, SC-002)
+- [X] T004 [US1] Say it in the first answer if there was no greeting in `code/backend/src/caller_runtime/services/conversation.py` and `code/backend/src/caller_runtime/api/voice.py` (FR-004, FR-005, SC-002)
   Keep whether it was said as the [data model](data-model.md) describes, and pass the first answer through the function of T002. In the same commit:
   - `code/backend/tests/contract/test_text_endpoint.py`: a conversation that starts with a question says it once, before the answer; the second answer, another agent and an answer in another language don't repeat it, and their instructions don't ask for it. Text before a tool call or a handover says it, and the text after it doesn't. The stored history has the text that the person saw, without marks;
   - `code/backend/tests/contract/test_voice_endpoint.py`: the same after a skipped greeting, a late one and a failed one; an interrupted greeting counts as said; if the transcript of the voice says it, the answer doesn't; a wait remark and a question back don't count;

@@ -19,6 +19,7 @@ from typing import Annotated, Any, Literal
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, JsonValue, field_validator
 
+from caller_runtime.domain.ai_introduction import without_answer_request
 from caller_runtime.domain.visibility import CommunityVisibility
 from caller_runtime.domain.voices import voice_ids
 from caller_runtime.services import modality_defaults
@@ -228,10 +229,11 @@ def compose_instructions(
 
 
 def instructions_fit(instructions: str) -> bool:
-    """Whether composed instructions are within the limit. The line about progress reports comes
-    on top, so a published version at the limit still loads."""
+    """Whether composed instructions are within the limit. The line about progress reports and the
+    request to say that it is an AI come on top, so a published version at the limit still works."""
     added = "\n" + modality_defaults.NO_PROGRESS_RULE
-    return len(instructions.replace(added, "", 1).encode()) <= COMPOSED_LIMIT
+    published = without_answer_request(instructions).replace(added, "", 1)
+    return len(published.encode()) <= COMPOSED_LIMIT
 
 
 @dataclass(frozen=True, slots=True)

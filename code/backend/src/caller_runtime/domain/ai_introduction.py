@@ -158,14 +158,24 @@ def greeting_request(own: str | None = None) -> str:
     )
 
 
+_ANSWER_REQUEST: Final = (
+    "The application asks you now: begin your answer with half a sentence that says that you are "
+    "an AI, then go straight on with the answer"
+)
+
+
 def answer_request(own: str | None = None) -> str:
     """Added to an agent's instructions while a conversation without a greeting hasn't said it."""
     return (
-        "The application asks you now: begin your answer with half a sentence that says that you "
-        "are an AI, then go straight on with the answer"
+        _ANSWER_REQUEST
         + _wording(own)
         + f". Put this half sentence between {OPEN_MARK} and {CLOSE_MARK}."
     )
+
+
+def without_answer_request(instructions: str) -> str:
+    """An agent's instructions as published, for their size limit."""
+    return instructions.rpartition("\n\n" + _ANSWER_REQUEST)[0] or instructions
 
 
 def voice_rule(own: str | None = None) -> str:

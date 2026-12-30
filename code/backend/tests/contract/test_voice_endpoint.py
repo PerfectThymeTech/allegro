@@ -1649,22 +1649,35 @@ def test_a_request_during_the_greeting_waits_for_its_place(endpoint, monkeypatch
 
 @pytest.mark.parametrize(
     "start,says_it",
-    [("failed greeting", True), ("heard greeting", False), ("said by the voice", False)],
+    [
+        ("failed greeting", True),
+        ("late greeting", True),
+        ("skipped greeting", True),
+        ("question back", True),
+        ("interrupted greeting", False),
+        ("said by the voice", False),
+    ],
 )
 def test_the_first_answer_says_that_it_is_an_ai_unless_the_caller_heard_it(
-    endpoint, start, says_it
+    endpoint, monkeypatch, start, says_it
 ):
+    from caller_runtime.api import voice
     from caller_runtime.domain.ai_introduction import answer_request
+    from caller_runtime.services.conversation import CLARIFY_LINE
 
-    if start == "heard greeting":
+    if start == "interrupted greeting":
         endpoint.controls["greeting"] = "Welcome to Contoso."
+    elif start in {"late greeting", "skipped greeting"}:
+        hold_greeting(endpoint, "Welcome to Contoso.")
+    if start == "late greeting":
+        monkeypatch.setattr(voice, "VOICE_GREETING_SECONDS", 0.3)
     with endpoint.connect() as socket:
         socket.send_json(endpoint.message(1))
         ready = socket.receive_json()
         endpoint.controls["prepare"] = False
         provider = endpoint.provider_sockets[0]
         controller = endpoint.runtime._sessions[ready["sessionId"]]
-        if start == "heard greeting":
+        if start == "interrupted greeting":
             wait_for(lambda: general_commentary(provider))
             # The first sound is enough: a caller who interrupts now has heard the greeting.
             provider_event(
@@ -1677,8 +1690,12 @@ def test_the_first_answer_says_that_it_is_an_ai_unless_the_caller_heard_it(
             while socket.receive().get("bytes") is None:
                 pass
             assert controller.introduced
+        elif start == "skipped greeting":
+            wait_for(lambda: endpoint.controls.get("greeting_requests"))
         else:
             wait_for(lambda: greeting_events(endpoint))
+        if start == "late greeting":
+            finish_greeting(endpoint, ready)
         socket.send_bytes(struct.pack(">BII", 1, ready["generation"], 1) + b"\x05\0" * 480)
         wait_for(lambda: any(e["type"] == "session.input_audio.append" for e in provider.sent))
         if start == "said by the voice":
@@ -1694,6 +1711,21 @@ def test_the_first_answer_says_that_it_is_an_ai_unless_the_caller_heard_it(
                     },
                 )
             wait_for(lambda: controller.introduced)
+        elif start == "question back":
+            # A delegation without any words of the caller.
+            provider_event(
+                endpoint,
+                {
+                    "type": "session.delegation.created",
+                    "delegation": {"id": "delegation-0", "type": "delegation", "target": "client"},
+                    "offset_ms": 10,
+                },
+            )
+            wait_for(
+                lambda: any(
+                    event.get("content") == ANSWER_NOTE + CLARIFY_LINE for event in provider.sent
+                )
+            )
         provider_event(
             endpoint,
             {
@@ -1704,6 +1736,10 @@ def test_the_first_answer_says_that_it_is_an_ai_unless_the_caller_heard_it(
                 "event_id": "event_input",
             },
         )
+        if start == "skipped greeting":
+            wait_for(lambda: greeting_events(endpoint))
+            assert greeting_events(endpoint)[0]["reason_code"] == "skipped"
+            finish_greeting(endpoint, ready)
         provider_event(
             endpoint,
             {

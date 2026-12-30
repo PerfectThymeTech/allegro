@@ -817,12 +817,20 @@ def test_only_the_first_answer_says_that_it_is_an_ai(endpoint, second):
     assert asked == [True, False, False]
 
 
-def test_text_before_a_handover_says_it_and_the_answer_after_it_does_not(endpoint):
+@pytest.mark.parametrize(
+    "call",
+    [
+        ("handover_1", {}),
+        ("report_progress", {"state": "completed", "message": "The order was found."}),
+    ],
+)
+def test_text_before_a_call_says_it_and_the_answer_after_it_does_not(endpoint, call):
     endpoint.controls["text_with_call"] = True
-    endpoint.controls["wire_actions"] = [("handover_1", {})]
+    endpoint.controls["wire_actions"] = [call]
     text = shown(endpoint.post(1))
     assert text.count("digital assistant") == 1
     assert text.startswith("I'm your digital assistant") and text.endswith(REPLY)
+    assert len(endpoint.requests) == 2
 
 
 def test_a_conversation_id_without_text_is_invalid(endpoint):
