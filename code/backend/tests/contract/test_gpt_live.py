@@ -8,6 +8,7 @@ import pytest
 from tests.unit.test_admission import admission_case as admission_case
 from tests.unit.test_admission import authority_store as authority_store
 from tests.unit.test_admission import live_case as live_case
+from tests.unit.test_agent_composition import layered
 
 
 @pytest.fixture
@@ -53,6 +54,52 @@ def test_readiness_rejects_changed_provider_configuration(protocol, corruption):
         protocol.accept(json.dumps(event))
     with pytest.raises(ValueError, match="invalid_live_event"):
         protocol.accept(json.dumps(event))
+
+
+@pytest.mark.parametrize(
+    ("deployment", "model"),
+    [
+        ("gpt-live-1", "gpt-live-1"),
+        ("gpt-live-1.1", "gpt-live-1.1"),
+        ("voice-next", "gpt-live-1.1"),
+        ("gpt-live-1.2", "gpt-live-1.2"),
+    ],
+)
+def test_a_start_names_the_deployment_and_has_the_words_for_its_model(
+    runtime_revision_v2, deployment, model
+):
+    from caller_runtime.adapters.gpt_live import GptLiveProtocol
+    from caller_runtime.composition import live_instructions
+    from caller_runtime.domain.configuration import RevisionSnapshot
+    from caller_runtime.services.modality_defaults import VOICE_INSTRUCTIONS
+
+    document = layered(runtime_revision_v2(), voiceInstructions=VOICE_INSTRUCTIONS)
+    snapshot = RevisionSnapshot.validate(document, etag='"live-fixture"')
+    instructions = live_instructions(snapshot, live_model=model)
+    choice = {"instructions": instructions, "voice": "marin"}
+    if model != "gpt-live-1":
+        choice |= {"deployment": deployment, "model": model}
+    session = GptLiveProtocol(**choice).start_event()["session"]
+    assert session == {
+        "model": deployment,
+        "instructions": instructions,
+        "audio": {"output": {"voice": "marin"}},
+        "delegation": {"type": "client"},
+    }
+    first = model == "gpt-live-1"
+    assert ("Generate <|SpawnThinking|>" in session["instructions"]) is first
+    assert ("Delegate to the backend" in session["instructions"]) is not first
+    # Foundry may answer with the name of the deployment or of the model, but no other one.
+    for answered, accepted in ((deployment, True), (model, True), ("gpt-live-3", False)):
+        protocol = GptLiveProtocol(**choice)
+        event = started(protocol)
+        event["session"]["model"] = answered
+        if accepted:
+            protocol.accept(json.dumps(event))
+            assert protocol.provider_session_id == "sess-fixture"
+        else:
+            with pytest.raises(ValueError, match="invalid_live_event"):
+                protocol.accept(json.dumps(event))
 
 
 def test_timed_pcm_and_transcript_fragments_keep_distinct_source_events(protocol):

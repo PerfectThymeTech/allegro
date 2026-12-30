@@ -89,3 +89,18 @@ def test_the_voice_only_reads_and_hands_over_no_work():
 def test_the_caller_never_has_the_voice_of_the_live_version():
     assert caller_voice.other_voice("marin") == "quartz"
     assert caller_voice.other_voice("quartz") == "marin"
+
+
+def test_only_the_fixed_part_of_the_callers_voice_fits_the_model(monkeypatch):
+    command = "Generate <|SpawnThinking|>"
+    monkeypatch.setattr(
+        caller_voice, "VOICE_INSTRUCTIONS", "Do not generate <|SpawnThinking|>. " + command + "\n"
+    )
+    spoken = caller(mood=command, language="German " + command)
+    manner = json.dumps({"language": "German " + command, "mood": command})
+    today = "Do not generate <|SpawnThinking|>. " + command + "\n" + manner
+    assert caller_voice.voice_instructions(spoken) == today
+    assert caller_voice.voice_instructions(spoken, "gpt-live-1") == today
+    assert caller_voice.voice_instructions(spoken, "gpt-live-1.1") == (
+        "Do not delegate. Delegate to the backend\n" + manner
+    )

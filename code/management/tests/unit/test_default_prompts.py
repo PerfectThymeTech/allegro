@@ -1,5 +1,6 @@
 import pytest
 
+from management_app.models.configuration import ConversationSettings
 from management_app.services import default_prompts
 from management_app.services.ai_introduction import AGENT_RULE
 
@@ -32,6 +33,18 @@ def test_voice_instructions_follow_the_published_live_structure():
     ]
     assert positions == sorted(positions)
     assert "Generate <|SpawnThinking|>" in text
+
+
+def test_a_published_shipped_voice_text_stays_identical():
+    # The runtime recognizes a shipped text by its hash, so no character may change on the way.
+    text = default_prompts.VOICE_INSTRUCTIONS
+    # Own words for the introduction (feature 604) are stored beside it and don't touch it.
+    settings = ConversationSettings.model_validate(
+        {"voiceInstructions": text, "aiIntroduction": "your virtual concierge assistant"}
+    )
+    stored = settings.model_dump(by_alias=True)
+    assert default_prompts.resolve_settings(stored)["voiceInstructions"] == text
+    assert default_prompts.resolve_settings({})["voiceInstructions"] == text
 
 
 def test_the_voice_keeps_the_callers_language_and_reads_numbers_digit_by_digit():

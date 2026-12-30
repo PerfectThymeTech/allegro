@@ -55,6 +55,8 @@ TUNING = (
     "CALLER_TRANSCRIPTION_WAIT_SECONDS",
     "CALLER_REASONING_EFFORT",
     "CALLER_VOICE_DELEGATION_UPDATES",
+    "CALLER_LIVE_DEPLOYMENT",
+    "CALLER_LIVE_MODEL",
 )
 
 
@@ -161,6 +163,77 @@ def test_an_invalid_speech_deployment_stops_the_start(monkeypatch, value) -> Non
     settings = load(monkeypatch, complete() | {"CALLER_AUDIO_DEPLOYMENT": value})
     with pytest.raises(StartupError, match="^settings_invalid$"):
         settings.live()
+
+
+def voice_model(deployment: str | None, model: str | None) -> dict[str, str]:
+    given = {"CALLER_LIVE_DEPLOYMENT": deployment, "CALLER_LIVE_MODEL": model}
+    return {name: value for name, value in given.items() if value is not None}
+
+
+def test_without_a_voice_deployment_the_runtime_uses_gpt_live_1(monkeypatch) -> None:
+    from caller_runtime.live import runtime_options
+
+    live = load(monkeypatch, complete()).live()
+    assert (live.live_deployment, live.live_model) == ("gpt-live-1", "gpt-live-1")
+    assert runtime_options(live).live_model_version == "2026-09-10"
+
+
+@pytest.mark.parametrize(
+    ("deployment", "model"),
+    [
+        ("gpt-live-1", "gpt-live-1"),
+        ("gpt-live-1.1", "gpt-live-1.1"),
+        ("voice-next", "gpt-live-1.1"),
+        ("gpt-live-1.2", "gpt-live-1.2"),
+    ],
+)
+def test_the_settings_name_the_voice_deployment_and_its_model(
+    monkeypatch, deployment, model
+) -> None:
+    from caller_runtime.live import runtime_options
+
+    live = load(monkeypatch, complete() | voice_model(deployment, model)).live()
+    options = runtime_options(live)
+    assert (options.live_deployment, options.live_model) == (deployment, model)
+    # The pinned version belongs to `gpt-live-1` only.
+    assert options.live_model_version == ("2026-09-10" if model == "gpt-live-1" else None)
+
+
+@pytest.mark.parametrize(
+    ("deployment", "model"),
+    [
+        ("gpt-live-1.1", None),
+        (None, "gpt-live-1.1"),
+        ("", ""),
+        ("", "gpt-live-1.1"),
+        (" ", "gpt-live-1.1"),
+        ("gpt-live-1.1", ""),
+        ("gpt-live-1.1", "gpt-live-2"),
+        ("gpt-live-1.1", " gpt-live-1.1"),
+        ("https://model.openai.azure.com", "gpt-live-1.1"),
+        ("a" * 129, "gpt-live-1.1"),
+        ("gpt-text", "gpt-live-1.1"),
+        ("speech", "gpt-live-1.1"),
+    ],
+)
+def test_an_invalid_voice_deployment_stops_the_start(monkeypatch, deployment, model) -> None:
+    values = complete() | {"CALLER_AUDIO_DEPLOYMENT": "speech"} | voice_model(deployment, model)
+    with pytest.raises(StartupError, match="^settings_invalid$"):
+        load(monkeypatch, values).live()
+
+
+def test_the_options_refuse_a_voice_deployment_that_another_model_uses(monkeypatch) -> None:
+    from caller_runtime.live import runtime_options
+
+    options = runtime_options(load(monkeypatch, complete()).live())
+    for changes in (
+        {"live_deployment": options.text_deployment},
+        {"audio_deployment": options.live_deployment},
+        {"live_model_version": None},
+        {"live_model": "gpt-live-1.1"},
+    ):
+        with pytest.raises(ValueError, match="invalid_reviewed_test_runtime"):
+            type(options).model_validate(options.model_dump() | changes)
 
 
 def test_local_mode_needs_no_other_setting(monkeypatch: pytest.MonkeyPatch) -> None:

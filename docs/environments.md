@@ -90,7 +90,7 @@ flowchart LR
                 PEA["Foundry account endpoint"]
             end
         end
-        Model["Foundry account, text, gpt-live-1 and optional speech deployments"]
+        Model["Foundry account with text, one or two voice and optional speech deployments"]
         Entra["Entra ID"]
         State["State storage, identity-only"]
     end

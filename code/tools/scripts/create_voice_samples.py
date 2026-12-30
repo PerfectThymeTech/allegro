@@ -1,7 +1,8 @@
 """Creates the voice samples of the Channels page: one short clip for each voice of the catalog.
 
 Each voice says one fixed sentence in its language, through the Azure voice deployment Allegro
-already uses (`CALLER_LIVE_ENDPOINT`) and with an Azure identity, never a key. Besides the sentence
+already uses (`CALLER_LIVE_ENDPOINT`, and `CALLER_LIVE_DEPLOYMENT` with `CALLER_LIVE_MODEL`;
+without those two `gpt-live-1`) and with an Azure identity, never a key. Besides the sentence
 and `INSTRUCTION` the script sends only silence, like an open microphone. It cuts the silence around
 the sentence and saves the clip only if it is at most 8 seconds long; a voice that fails keeps its
 earlier clip. It prints fixed codes, never provider text.
@@ -32,7 +33,9 @@ from urllib.parse import urlsplit
 
 from azure.identity.aio import DefaultAzureCredential
 from caller_runtime.adapters.gpt_live import EVENT_LIMIT, GptLiveProtocol, LiveSocket, sdk_socket
+from caller_runtime.domain.voice_commands import LIVE_MODEL, LiveModel
 from caller_runtime.domain.voices import CATALOG, Voice, voice_ids
+from caller_runtime.settings import DEPLOYMENT, LIVE_MODELS
 
 FOLDER = Path("code/management/management_app/voice_samples")
 TOKEN_SCOPE = "https://ai.azure.com/.default"
@@ -100,6 +103,17 @@ def endpoint(value: str) -> str:
     except ValueError:
         pass
     raise SystemExit("CALLER_LIVE_ENDPOINT must be the https address of an Azure AI account")
+
+
+def voice_model() -> tuple[str, LiveModel]:
+    """The voice deployment and its model from the runtime's settings: both or neither."""
+    deployment, model = os.getenv("CALLER_LIVE_DEPLOYMENT"), os.getenv("CALLER_LIVE_MODEL")
+    if deployment is None and model is None:
+        return LIVE_MODEL, LIVE_MODEL
+    for known in LIVE_MODELS:
+        if deployment is not None and DEPLOYMENT.fullmatch(deployment) and model == known:
+            return deployment, known
+    raise SystemExit("Set CALLER_LIVE_DEPLOYMENT and CALLER_LIVE_MODEL together, or neither")
 
 
 class Recording:
@@ -173,9 +187,12 @@ async def close(socket: LiveSocket, protocol: GptLiveProtocol) -> None:
             await socket.close()
 
 
-async def record(voice: Voice, url: str, credential: Any) -> bytes:
+async def record(voice: Voice, url: str, live: tuple[str, LiveModel], credential: Any) -> bytes:
     """One session in which the voice says the sentence of its language."""
-    protocol = GptLiveProtocol(instructions=INSTRUCTION, voice=voice.id)
+    deployment, model = live
+    protocol = GptLiveProtocol(
+        instructions=INSTRUCTION, voice=voice.id, deployment=deployment, model=model
+    )
     token = await credential.get_token(TOKEN_SCOPE)
     socket = await sdk_socket(
         url,
@@ -228,7 +245,9 @@ def failure_code(error: Exception) -> str:
     return f"http_{status}" if isinstance(status, int) else type(error).__name__
 
 
-async def create(voices: Sequence[Voice], url: str, folder: Path) -> list[str]:
+async def create(
+    voices: Sequence[Voice], url: str, live: tuple[str, LiveModel], folder: Path
+) -> list[str]:
     """Create the clips one after the other and return the voices that failed."""
     failed = []
     credential = DefaultAzureCredential(exclude_interactive_browser_credential=True)
@@ -236,7 +255,7 @@ async def create(voices: Sequence[Voice], url: str, folder: Path) -> list[str]:
         for voice in voices:
             try:
                 async with asyncio.timeout(VOICE_SECONDS):
-                    pcm = await record(voice, url, credential)
+                    pcm = await record(voice, url, live, credential)
                 await asyncio.to_thread(save, folder / f"{voice.id}.wav", pcm)
             except Exception as error:
                 failed.append(voice.id)
@@ -264,9 +283,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     if missing:
         raise SystemExit("No sentence for: " + ", ".join(missing))
     url = endpoint(os.environ.get("CALLER_LIVE_ENDPOINT", "").strip())
+    live = voice_model()
     options.output.mkdir(exist_ok=True)
     voices = [voice for voice in CATALOG if not options.voice or voice.id in options.voice]
-    failed = asyncio.run(create(voices, url, options.output))
+    failed = asyncio.run(create(voices, url, live, options.output))
     if failed:
         print(f"Not created, earlier clips kept: {', '.join(failed)}", file=sys.stderr)
         return 1

@@ -402,7 +402,7 @@ connection. The Test page sends capture frames continuously and pings while mute
 
 The model that speaks with the caller (GPT-Live) gets the **voice conversation instructions**
 (`conversationSettings.voiceInstructions`, or the shipped default) plus a fixed delegation
-suffix. It never receives an agent's prompt, platform rules, global prompt or addition; the
+suffix and the fixed line about being an AI. It never receives an agent's prompt, platform rules, global prompt or addition; the
 working agents get those (see [configuration guide](configuration-guide.md#settings-page)).
 
 - **Greeting.** After `ready` the Welcome agent writes the greeting text (low reasoning effort,
@@ -1157,7 +1157,7 @@ the existing codes, or `503 status_unavailable`. The full body is in the
 [status contract](../specs/005-management-frontend-redesign/contracts/status.md).
 
 - `text` and `voice` name the model host (never a URL, key or token), the text deployment, the
-  voice region and the voice model (`gpt-live-1`), with `reachable`, `checkedAt` and the outcome
+  voice region and, in `voice.model`, the voice deployment in use (`gpt-live-1` without a setting), with `reachable`, `checkedAt` and the outcome
   and time of the last real model call. `lastCallOutcome` (`success` or `failure`) and
   `lastCallAt` (UTC) are a pair, both null if no call is known. A voice connection alone does
   not count as success: the runtime observes the session's terminal result or a failed start.

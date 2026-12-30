@@ -19,8 +19,13 @@ output "text_deployment" {
 }
 
 output "live_deployment" {
-  description = "Name of the realtime deployment."
-  value       = azurerm_cognitive_deployment.live.name
+  description = "Name of the realtime deployment in use."
+  value       = try(local.voice.deployment, null)
+}
+
+output "live_model" {
+  description = "Model of the realtime deployment in use. It decides the words of the runtime's instructions."
+  value       = try(local.voice.model, null)
 }
 
 output "audio_deployment" {

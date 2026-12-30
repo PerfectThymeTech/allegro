@@ -1,3 +1,5 @@
+import ast
+import hashlib
 import runpy
 from itertools import product
 from pathlib import Path
@@ -6,10 +8,16 @@ import pytest
 
 from caller_runtime.domain import ai_introduction
 from caller_runtime.domain.configuration import compose_instructions
+from caller_runtime.domain.voice_commands import for_model
 from caller_runtime.services import modality_defaults
 
 MANAGEMENT = Path(__file__).resolve().parents[3] / "management"
 MANAGEMENT_DEFAULTS = MANAGEMENT / "management_app" / "services" / "default_prompts.py"
+# The earlier shipped voice texts as they were, named after their day. Never correct them.
+EARLIER_VOICE_TEXTS = tuple(
+    path.read_text(encoding="utf-8").removesuffix("\n")
+    for path in sorted((Path(__file__).parents[1] / "fixtures/shipped_voice_texts").glob("*.txt"))
+)
 
 
 @pytest.fixture(autouse=True)
@@ -46,6 +54,32 @@ def test_runtime_copies_are_byte_equal_to_the_management_defaults():
         assert getattr(modality_defaults, name).encode("utf-8") == management[name].encode(
             "utf-8"
         ), name
+
+
+def test_exactly_the_shipped_voice_texts_count_as_shipped():
+    # A published version keeps its text, so a new one needs its hash here and the replaced one as
+    # a fixture.
+    texts = (*EARLIER_VOICE_TEXTS, modality_defaults.VOICE_INSTRUCTIONS)
+    assert len(texts) >= 4
+    assert modality_defaults.SHIPPED_VOICE_HASHES == tuple(
+        hashlib.sha256(text.encode("utf-8")).hexdigest() for text in texts
+    )
+
+
+def test_no_text_of_the_runtime_keeps_the_command_with_a_later_model():
+    source = Path(modality_defaults.__file__).resolve().parents[1]
+    texts = [
+        node.value
+        for path in source.rglob("*.py")
+        if path.name != "voice_commands.py"
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8")))
+        if isinstance(node, ast.Constant) and isinstance(node.value, str)
+        if "SpawnThinking" in node.value
+    ]
+    assert len(texts) >= 3
+    for text in texts:
+        for model in ("gpt-live-1.1", "gpt-live-1.2"):
+            assert "SpawnThinking" not in for_model(text, model), text
 
 
 def test_the_shipped_voice_prompt_asks_for_no_waiting_sound():

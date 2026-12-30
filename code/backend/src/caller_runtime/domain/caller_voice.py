@@ -15,6 +15,7 @@ from caller_runtime.adapters.strict_json import unique_object
 from caller_runtime.domain.caller_turn import MAX_MESSAGE, bounded_instructions
 from caller_runtime.domain.conversation import Identifier, Metadata
 from caller_runtime.domain.judging import JudgeRefused
+from caller_runtime.domain.voice_commands import LIVE_MODEL, LiveModel, for_model
 from caller_runtime.domain.voices import CATALOG
 
 MAX_HEARD_BYTES: Final = 48_000
@@ -110,9 +111,9 @@ def other_voice(voice: str) -> str:
     return next(entry.id for entry in CATALOG if entry.id != voice)
 
 
-def voice_instructions(caller: Caller) -> str:
+def voice_instructions(caller: Caller, live_model: LiveModel = LIVE_MODEL) -> str:
     manner = {"language": caller.language, "mood": caller.mood}
-    return VOICE_INSTRUCTIONS + json.dumps(manner, ensure_ascii=False)
+    return for_model(VOICE_INSTRUCTIONS, live_model) + json.dumps(manner, ensure_ascii=False)
 
 
 def readable(words: str) -> str:
