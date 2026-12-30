@@ -684,6 +684,19 @@ another person in [#298](https://github.com/PerfectThymeTech/allegro/issues/298)
 | A draft calls a real service that isn't allowed live | A tool must be allowed by the tested and the live revision, and not be blocked. |
 | A test leaves no trace | The audit record names the person, the copy or revision, the time and the result, and is written first. Without it nothing is stored or signed. |
 
+### Limits for the time to the answer
+
+Editors set the [limits for the time to the answer](management-frontend.md#time-to-the-answer), and
+testers can read them. They are one record without conversation content.
+
+| Risk | Control |
+| --- | --- |
+| Someone without the right changes the limits, for example to let a slow draft pass | The server checks the editor role for each save and the tester or editor role for each read. The page never decides this. |
+| A value makes the check meaningless | The server accepts only 0.5 to 60 seconds in steps of 0.1, and never less for 90 % of the answers than for half of them. Unknown fields are refused. |
+| Two editors overwrite each other | A save names the version that the editor saw. The store replaces only this version, also when another instance was faster. |
+| Nobody can tell who changed the limits | Each change writes an audit record with the version, the limits, the time and the person's ID, without a name. If that fails, the next change writes it first. |
+| A damaged record counts as limits | It is refused as unavailable and never replaced by the suggested limits. |
+
 ### Test cases saved from real use
 
 **Save to dataset** in Test Lab copies the caller's turns of a test session into a dataset. **Turn

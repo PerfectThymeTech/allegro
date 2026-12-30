@@ -444,20 +444,6 @@ and no agent or capability runs. Only directed published paths and current revie
 grants can authorize actions; provider/model claims and append acknowledgements cannot establish
 action success or audible playback.
 
-For offline qualification-scope validation only:
-
-```powershell
-uv run --directory code/tools --locked --no-sync python scripts/verify_multimodal.py --check-manifest scope.json
-```
-
-The scope document contains reviewed existing environment/identity/deployment/model/region/
-lifecycle/residency/retention/quota and cost/time references, never credentials or content.
-The CLI always reports pending and exits 2, including for a valid scope. Actual observation
-requires separately approved programmatic authorization and probe ports bound to the exact
-scope fingerprint; there is no CLI execute switch. Checks enforce prerequisite review before
-model/Live probes, one time boundary and only remaining cost scope. Missing or unknown proof
-stays pending; a fully observed harness result is not browser/device/endurance acceptance.
-
 Current local verification passes 845 backend and 246 tools cases, including real local TLS,
 signed permits, twenty publications/new starts, retained pins and current-grant revocation
 with controlled external ports. Native CI and actual Foundry identity/deployment/features/
@@ -673,7 +659,7 @@ open it.
 | Layer | Where you change it |
 |---|---|
 | Voice frontend (Voice only) | Channels. It speaks with the caller, passes each request to the agent and never sees the agent's texts |
-| Platform rules, with the rule added by **Announce agent changes** and, in voice, a line that there are no progress reports when a text asks for `report_progress` | Channels |
+| Platform rules, with the rule added by **Announce agent changes** and, in voice, a line that there are no progress reports when a text asks for `report_progress`. They always end with the fixed line about being an AI | Channels, except the fixed line |
 | Global prompt | Channels |
 | Agent prompt | Here. **Restore default** resets a pre-defined agent |
 | Voice or text addition | Here, with **Add** and **Remove** |
@@ -684,8 +670,8 @@ open it.
 - A text over its own limit says so. It stays in the draft, but publishing refuses it.
 - Shared layers show the version the Studio has loaded, not unsaved changes in Channels.
 - The total below the stack is the full text with your unsaved changes and the blank lines between
-  the layers. The voice frontend doesn't count. If voice or text is over 36 KiB, a warning names it,
-  also when the other mode is selected.
+  the layers. The voice frontend and the fixed line about being an AI don't count. If voice or
+  text is over 36 KiB, a warning names it, also when the other mode is selected.
 - **Preview full prompt** shows that text for the selected mode, read-only, with **Copy**.
 - **Try in Test Lab** opens the Test page. It needs the tester role and tests the published version.
 - **Handover description** isn't part of the instructions. Colleagues in the same community and
@@ -753,6 +739,8 @@ Open **Settings** (`/settings`); it needs the editor role. It groups the service
   prompt are described below.
 - **Handovers**: the **Announce agent changes** checkbox, described in
   [Handovers](#handovers-schema-230).
+- **Introduction**: your own words for the half sentence that says that Allegro is an AI, described
+  in [Introduction as an AI](#introduction-as-an-ai).
 - **Service (read-only)**: the Foundry service host, the text and voice model deployments and the
   voice region.
 
@@ -766,8 +754,8 @@ and offers **Reload** to publish them on top of it. When the runtime cannot be r
 catalog and limits are unknown, so the settings are read-only with an explanation.
 
 In the v2 console the same settings are on the **Channels** page (`/channels`), one section at a
-time: **Voice**, **Text**, **Handovers** and **Service**. **Telephony** is listed too, but is planned
-and not available yet. **Service** has no settings: it shows whether the conversation service and
+time: **Voice**, **Text**, **Handovers**, **Introduction** and **Service**. **Telephony** is listed
+too, but is planned and not available yet. **Service** has no settings: it shows whether the conversation service and
 both models answer. A menu marks the sections with unpublished changes, the voices are cards, the
 idle timeout is a slider, and **Publish settings** covers the changes of all sections. A refused
 value opens its section. During a conversation service outage, Channels shows stored values for the
@@ -840,7 +828,8 @@ counter and **Restore default**; a text that is not stored shows the shipped def
 A working agent's instructions are composed per modality in this order, separated by a blank
 line, with empty parts left out:
 
-1. the modality's platform rules,
+1. the modality's platform rules, always followed by the fixed line about being an AI (see
+   [Introduction as an AI](#introduction-as-an-ai)), also when the rules are empty,
 2. the modality's global prompt,
 3. the agent's prompt,
 4. the agent's addition for that modality.
@@ -848,10 +837,10 @@ line, with empty parts left out:
 Voice agents don't have the `report_progress` tool. When one of the four voice texts still asks for
 it, one line that there are no progress reports follows the platform rules.
 
-The composed text is at most 36 KiB in either modality. The speaking model never receives
-platform rules, global prompts, agent prompts or additions: it gets the voice conversation
-instructions and the delegation scope, one line per community it may delegate for, taken from
-the routing descriptions (see [Handovers](#handovers-schema-230)).
+The composed text is at most 36 KiB in either modality, without the fixed line. The speaking model
+never receives platform rules, global prompts, agent prompts or additions: it gets the voice
+conversation instructions, its own fixed line about being an AI and the delegation scope, one
+line per community it may delegate for, taken from the routing descriptions (see [Handovers](#handovers-schema-230)).
 
 - **Absent means default.** **Restore default** removes the stored value, and an empty agent
   addition is not stored. A revision is written as schema `2.2.0` only when it carries at least one
@@ -873,7 +862,9 @@ the routing descriptions (see [Handovers](#handovers-schema-230)).
 
   The runtime puts in the right words only for a text that a release shipped, also an earlier
   one, and only while it is unchanged. After one changed character it is an own text, which is
-  sent as it is: adapt it yourself when the environment changes its voice model.
+  sent as it is: adapt it yourself when the environment changes its voice model. The fixed line
+  about being an AI (see [Introduction as an AI](#introduction-as-an-ai)) follows after the text and
+  isn't part of it, so it never turns a shipped text into an own one.
 - **Quiet update on delegation** (stored key `quietHandover`) is on by default. Switched off, the
   speaking model gets no quiet note when it hands a request to the agents.
 - **Language.** The shipped texts, voice and text alike, start in English and change the language
@@ -887,7 +878,7 @@ the routing descriptions (see [Handovers](#handovers-schema-230)).
   only a text that a release shipped changes, and only while it is unchanged. In an own voice
   text, write the start language yourself: if it still says "Start in English.", the speaking
   model gets two different instructions.
-- **Expected language and voices for single languages (schema 2.4.0, feature 606).** Choose both
+- **Expected language and voices for single languages (schema 2.5.0, feature 606).** Choose both
   on Channels, Voice, in the card "Languages".
   `conversationSettings.expectedLanguage` is the English name of the language that calls start in;
   without it, that is English. `conversationSettings.languageVoices` has one voice for each language
@@ -897,7 +888,7 @@ the routing descriptions (see [Handovers](#handovers-schema-230)).
   the voice, calls use the one that is used otherwise. Channels then names the missing voice, its
   language and the voice used instead, until you choose another one. If the catalog no longer has the
   expected language, Channels says that too, and calls still greet in it. A revision is written as
-  `2.4.0` only with one of the two fields, and users with only the tester role receive neither.
+  `2.5.0` only with one of the two fields, and users with only the tester role receive neither.
 - **Numbers.** The shipped voice texts ask for order, invoice and phone numbers digit by digit in
   small groups ("eight, one, five" for 815), and for amounts and dates as people say them. The
   agents write these numbers in digits, exactly as given.
@@ -920,6 +911,47 @@ the routing descriptions (see [Handovers](#handovers-schema-230)).
 - Users with only the tester role never receive these texts.
 - New values apply to conversations started after publication; a running conversation keeps the
   revision it started with.
+
+### Introduction as an AI
+
+Every conversation says exactly once at the start that Allegro is an AI, for example "Hi, this is
+Allegro, your digital assistant. How can I help?". It is half a sentence within the greeting, in
+the language of the greeting.
+
+- **Your own greeting.** If your Welcome prompt already says it, nothing is added. Otherwise the
+  application adds the default words: "your digital assistant", or "Ihr digitaler Assistent" in a
+  German greeting.
+- **Your own words.** Enter them in **Channels**, **Introduction** (on the older page: **Settings**,
+  **Introduction**). The section shows the default words and whether yours apply. **Restore default**
+  goes back to the default words. The words are stored as `conversationSettings.aiIntroduction`
+  (schema 2.4.0), for example "your virtual concierge assistant". It is one line of 1 to 120 characters for
+  all languages; in a conversation in another language, Allegro is asked to say the same in that
+  language. Without it, the default words apply. A new version applies to conversations that start
+  after it is published.
+- **Own words in the other language.** If the application has to add the words, and yours are
+  English in a German greeting or the other way round, it adds the default words in the language of
+  the greeting.
+- **Words that don't say it.** Publishing refuses own words such as "your friendly helper" with
+  `introduction_unclear` and names words that count. If such words reach a conversation anyway, it
+  uses the default words.
+- **Words that count.** Clear words for a machine: "AI", "bot", "chatbot", "robot", or a digital,
+  virtual or automated assistant, also in German, French, Spanish, Italian, Dutch and Polish.
+  "Assistant" alone doesn't count, because a person can be one, too. "AI" and words with "bot"
+  don't count if they belong to another word, as in "your chatbot password"; "your chatbot for
+  orders" counts. Passing somebody on to another AI doesn't count either, as in "I can connect you
+  to an AI for billing" or "Ich verbinde Sie mit unserem digitalen Assistenten".
+- **Language.** A greeting is in English unless your Welcome prompt asks for another language.
+- **Honest answers.** When somebody asks whether they talk to a person or a machine, Allegro says
+  in one sentence that it is an AI and goes on with the request. A fixed line in the instructions
+  of the voice and of every agent asks for it, whatever your own texts say.
+- **It can't be switched off.** In the EU, people have to be told that they talk to an AI (AI Act,
+  Article 50, since August 2026), and the better a voice sounds, the less they notice it.
+- **Not legal advice.** This rule covers only the introduction. Check with your own advisers which
+  other notices you need, for example about recordings.
+- **Version.** A revision is written as `2.4.0` only when it carries own words; otherwise it keeps
+  the version it would have had. Users with only the tester role don't receive them. For the order
+  of deployment and of going back, see the
+  [runbook](runbooks/configuration.md#schema-240-deployment-and-rollback-order).
 
 ### Handovers (schema 2.3.0)
 

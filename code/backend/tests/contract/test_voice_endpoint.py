@@ -22,6 +22,7 @@ from starlette.websockets import WebSocketDisconnect
 
 from caller_runtime.services.speech_parts import ANSWER_NOTE
 from tests.contract.test_permit_vector import PERMITS
+from tests.contract.test_text_endpoint import INTRODUCTIONS, OWN_WORDS, own_words
 from tests.integration.test_conversation import reviewed_runtime_options as reviewed_runtime_options
 from tests.unit.test_admission import admission_case as admission_case
 from tests.unit.test_admission import authority_store as authority_store
@@ -980,7 +981,7 @@ def stop(socket, ready, sequence=1):
 
 @pytest.mark.parametrize("long", [False, True])
 def test_voice_session_greets_after_ready_through_general_commentary(endpoint, long):
-    from caller_runtime.services.greeting import VOICE_GREETING_INPUT
+    from caller_runtime.services.greeting import greeting_input
 
     greeting = (
         "This greeting sentence introduces the service in a friendly way. " * 20
@@ -988,6 +989,8 @@ def test_voice_session_greets_after_ready_through_general_commentary(endpoint, l
         else "Hello and welcome to the service. How can I help you today?"
     ).strip()
     endpoint.controls["greeting"] = greeting
+    # The first sentence says once that it is an AI (feature 604).
+    greeting = greeting.replace(".", ", I'm your digital assistant.", 1)
     with endpoint.connect() as socket:
         socket.send_json(endpoint.message(1))
         ready = socket.receive_json()
@@ -1007,7 +1010,7 @@ def test_voice_session_greets_after_ready_through_general_commentary(endpoint, l
         asked = [
             r
             for r in endpoint.controls["greeting_requests"]
-            if r.get("input") == VOICE_GREETING_INPUT
+            if r.get("input") == greeting_input("speech")
         ]
         assert len(asked) == 1 and not asked[0].get("tools")
         assert not greeting_events(endpoint)
@@ -1029,6 +1032,79 @@ def test_voice_session_greets_after_ready_through_general_commentary(endpoint, l
         assert greeting not in json.dumps(events)
         stop(socket, ready)
     assert len(greeting_events(endpoint)) == 1
+
+
+@pytest.mark.parametrize("written,said", INTRODUCTIONS.values(), ids=INTRODUCTIONS)
+def test_voice_greeting_says_once_that_it_is_an_ai(endpoint, written, said):
+    endpoint.controls["greeting"] = written
+    with endpoint.connect() as socket:
+        socket.send_json(endpoint.message(1))
+        ready = socket.receive_json()
+        provider = endpoint.provider_sockets[0]
+        wait_for(lambda: general_commentary(provider))
+        assert [part["content"] for part in general_commentary(provider)] == [said]
+        assert len(endpoint.controls["greeting_requests"]) == 1
+        stop(socket, ready)
+
+
+@own_words
+def test_own_words_are_said_in_the_voice_greeting(endpoint, words):
+    endpoint.controls["greeting"] = "Welcome to Contoso. How can I help?"
+    with endpoint.connect() as socket:
+        socket.send_json(endpoint.message(1))
+        ready = socket.receive_json()
+        provider = endpoint.provider_sockets[0]
+        wait_for(lambda: general_commentary(provider))
+        said = f"Welcome to Contoso, I'm {words}. How can I help?"
+        assert [part["content"] for part in general_commentary(provider)] == [said]
+        # The voice knows them, too, for a caller who speaks first.
+        line = provider.start["session"]["instructions"]
+        assert (OWN_WORDS in line) is (words == OWN_WORDS) and "friendly" not in line
+        stop(socket, ready)
+
+
+@own_words
+def test_own_words_are_said_in_the_first_answer_of_a_call(endpoint, words):
+    hold_greeting(endpoint, "Unused")
+    with endpoint.connect() as socket:
+        socket.send_json(endpoint.message(1))
+        ready = socket.receive_json()
+        endpoint.controls["prepare"] = False
+        provider = endpoint.provider_sockets[0]
+        wait_for(lambda: endpoint.controls.get("greeting_requests"))
+        socket.send_bytes(struct.pack(">BII", 1, ready["generation"], 1) + b"\x05\0" * 480)
+        wait_for(lambda: any(e["type"] == "session.input_audio.append" for e in provider.sent))
+        provider_event(
+            endpoint,
+            {
+                "type": "session.input_transcript.delta",
+                "delta": "Synthetic caller request",
+                "start_ms": 20,
+                "end_ms": 60,
+                "event_id": "event_input",
+            },
+        )
+        wait_for(lambda: greeting_events(endpoint))
+        finish_greeting(endpoint, ready)
+        provider_event(
+            endpoint,
+            {
+                "type": "session.delegation.created",
+                "delegation": {"id": "delegation-1", "type": "delegation", "target": "client"},
+                "offset_ms": 60,
+            },
+        )
+        # The language of this answer isn't clear, so own words stand without "I'm".
+        start = "Your virtual concierge assistant" if words == OWN_WORDS else f"I'm {words}"
+        answer = f"{start} \u2013 Synthetic shared streamed reply"
+        wait_for(
+            lambda: any(
+                event.get("content", "").endswith(answer)
+                for event in provider.sent
+                if event["type"] == "session.commentary.append"
+            )
+        )
+        stop(socket, ready)
 
 
 def test_a_greeting_without_text_by_the_deadline_is_cancelled_and_never_spoken(
@@ -1463,7 +1539,7 @@ def test_a_request_during_the_greeting_waits_for_its_place(endpoint, monkeypatch
     from caller_runtime.adapters.foundry_text import FoundryTextAdapter
     from caller_runtime.services import conversation, wait_feedback
 
-    answer = "Synthetic shared streamed reply"
+    answer = "I'm your digital assistant \u2013 Synthetic shared streamed reply"
     held = greeting in {"ends_in_time", "outlasts_the_budget"}
     hold_confirmation = greeting in {"not_confirmed", "stopped"}
     unsent, confirm = [], asyncio.Event()
@@ -1628,4 +1704,121 @@ def test_a_request_during_the_greeting_waits_for_its_place(endpoint, monkeypatch
         assert failures() == (["work_deadline_exceeded"] if "outlasts" in greeting else [])
         assert bool(general_commentary(provider)) is (greeting == "spoken")
         assert bool(endpoint.controls.get("greeting_requests")) is (not unsent)
+        stop(socket, ready)
+
+
+@pytest.mark.parametrize(
+    "start,says_it",
+    [
+        ("failed greeting", True),
+        ("late greeting", True),
+        ("skipped greeting", True),
+        ("question back", True),
+        ("interrupted greeting", False),
+        ("said by the voice", False),
+    ],
+)
+def test_the_first_answer_says_that_it_is_an_ai_unless_the_caller_heard_it(
+    endpoint, monkeypatch, start, says_it
+):
+    from caller_runtime.api import voice
+    from caller_runtime.domain.ai_introduction import answer_request
+    from caller_runtime.services.conversation import CLARIFY_LINE
+
+    if start == "interrupted greeting":
+        endpoint.controls["greeting"] = "Welcome to Contoso."
+    elif start in {"late greeting", "skipped greeting"}:
+        hold_greeting(endpoint, "Welcome to Contoso.")
+    if start == "late greeting":
+        monkeypatch.setattr(voice, "VOICE_GREETING_SECONDS", 0.3)
+    with endpoint.connect() as socket:
+        socket.send_json(endpoint.message(1))
+        ready = socket.receive_json()
+        endpoint.controls["prepare"] = False
+        provider = endpoint.provider_sockets[0]
+        controller = endpoint.runtime._sessions[ready["sessionId"]]
+        if start == "interrupted greeting":
+            wait_for(lambda: general_commentary(provider))
+            # The first sound is enough: a caller who interrupts now has heard the greeting.
+            provider_event(
+                endpoint,
+                {
+                    "type": "session.output_audio.delta",
+                    "delta": base64.b64encode(b"\0\x10" * 480).decode(),
+                },
+            )
+            while socket.receive().get("bytes") is None:
+                pass
+            assert controller.introduced
+        elif start == "skipped greeting":
+            wait_for(lambda: endpoint.controls.get("greeting_requests"))
+        else:
+            wait_for(lambda: greeting_events(endpoint))
+        if start == "late greeting":
+            finish_greeting(endpoint, ready)
+        socket.send_bytes(struct.pack(">BII", 1, ready["generation"], 1) + b"\x05\0" * 480)
+        wait_for(lambda: any(e["type"] == "session.input_audio.append" for e in provider.sent))
+        if start == "said by the voice":
+            for number, words in enumerate(("Hi, I'm your digital ", "assistant.")):
+                provider_event(
+                    endpoint,
+                    {
+                        "type": "session.output_transcript.delta",
+                        "delta": words,
+                        "start_ms": number * 10,
+                        "end_ms": number * 10 + 10,
+                        "event_id": f"event_output_{number}",
+                    },
+                )
+            wait_for(lambda: controller.introduced)
+        elif start == "question back":
+            # A delegation without any words of the caller.
+            provider_event(
+                endpoint,
+                {
+                    "type": "session.delegation.created",
+                    "delegation": {"id": "delegation-0", "type": "delegation", "target": "client"},
+                    "offset_ms": 10,
+                },
+            )
+            wait_for(
+                lambda: any(
+                    event.get("content") == ANSWER_NOTE + CLARIFY_LINE for event in provider.sent
+                )
+            )
+        provider_event(
+            endpoint,
+            {
+                "type": "session.input_transcript.delta",
+                "delta": "Synthetic caller request",
+                "start_ms": 20,
+                "end_ms": 60,
+                "event_id": "event_input",
+            },
+        )
+        if start == "skipped greeting":
+            wait_for(lambda: greeting_events(endpoint))
+            assert greeting_events(endpoint)[0]["reason_code"] == "skipped"
+            finish_greeting(endpoint, ready)
+        provider_event(
+            endpoint,
+            {
+                "type": "session.delegation.created",
+                "delegation": {"id": "delegation-1", "type": "delegation", "target": "client"},
+                "offset_ms": 60,
+            },
+        )
+
+        def answers():
+            return [
+                event["content"]
+                for event in provider.sent
+                if event["type"] == "session.commentary.append"
+                and event["delegation_id"] == "delegation-1"
+                and "Synthetic shared streamed reply" in event["content"]
+            ]
+
+        wait_for(answers)
+        assert ("your digital assistant" in answers()[0]) is says_it
+        assert (answer_request() in endpoint.requests[-1]["instructions"]) is says_it
         stop(socket, ready)

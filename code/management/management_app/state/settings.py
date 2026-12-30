@@ -19,7 +19,14 @@ from reflex_base.registry import RegistrationContext
 from management_app.api.configuration import CONFIRMATION_HEADER
 from management_app.api.voice_samples import clips
 from management_app.services import default_prompts
-from management_app.services.configuration_validation import GRAPH_FIELDS
+from management_app.services.ai_introduction import (
+    DEFAULT_WORDS,
+    WORDS_LIMIT,
+    says_ai,
+    valid_words,
+)
+from management_app.services.configuration_validation import GRAPH_FIELDS, INTRODUCTION_UNCLEAR
+from management_app.services.issue_wording import SENTENCES
 from management_app.services.voice_choice import DEFAULT_LANGUAGE, own_voice
 from management_app.state.editor_draft import (
     DRAFT_UNAVAILABLE,
@@ -240,6 +247,34 @@ def language_rows(
     return rows
 
 
+def stored_words(stored: Document) -> str:
+    """The stored `aiIntroduction`; empty when absent (the default words)."""
+    value = stored.get("aiIntroduction")
+    return value if isinstance(value, str) else ""
+
+
+def own_words(text: str) -> str | None:
+    """The editor's words for "your digital assistant"; `None` when the default words apply."""
+    words = text.strip()
+    return words if words and words not in DEFAULT_WORDS.values() else None
+
+
+def with_introduction(settings: Document, words: str | None) -> Document:
+    """Settings with own words for `aiIntroduction`, or without it for the default words (2.4.0)."""
+    rest = {key: value for key, value in settings.items() if key != "aiIntroduction"}
+    return rest if words is None else rest | {"aiIntroduction": words}
+
+
+def introduction_errors(words: str | None) -> dict[str, str]:
+    """Why own words cannot be stored: their form, or that they don't say that it is an AI."""
+    if words is None:
+        return {}
+    if not valid_words(words):
+        form = f"One line of 1 to {WORDS_LIMIT} characters, without \u27e6 or \u27e7."
+        return {"aiIntroduction": form}
+    return {} if says_ai(words) else {"aiIntroduction": SENTENCES[INTRODUCTION_UNCLEAR]}
+
+
 def needs_confirmation(overrides: dict[str, str | None], stored: Document) -> bool:
     """Platform rules or voice instructions differ from the active revision (FR-030, FR-037)."""
     return any(
@@ -262,6 +297,7 @@ SECTION_FIELDS: dict[str, tuple[str, ...]] = {
     ),
     "text": ("maxOutputTokens", "textPlatformRules", "textGlobalPrompt"),
     "handovers": ("announceAgentChanges",),
+    "introduction": ("aiIntroduction",),
     "service": (),
 }
 # The names the Channels page and the "Jump to" dialog show for them.
@@ -269,6 +305,7 @@ SECTION_LABELS = {
     "voice": "Voice",
     "text": "Text",
     "handovers": "Handovers",
+    "introduction": "Introduction",
     "service": "Service",
 }
 SETTING_LABELS = {
@@ -284,8 +321,25 @@ SETTING_LABELS = {
     "textPlatformRules": "Text platform rules",
     "textGlobalPrompt": "Text global prompt",
     "announceAgentChanges": "Announce agent changes",
+    "aiIntroduction": "Introduction as an AI",
 }
 ALL_LANGUAGES = "All"
+# What both pages say about the introduction as an AI (feature 604).
+INTRODUCTION_FIXED = (
+    "Every conversation says once at the start that Allegro is an AI. It can't be switched off."
+)
+INTRODUCTION_HONEST = (
+    "A rule for honest answers is always added: when somebody asks whether they talk to a person "
+    "or a machine, Allegro says that it is an AI."
+)
+INTRODUCTION_HELP = (
+    f"Your own words, in one line of at most {WORDS_LIMIT} characters. "
+    "Leave it empty to use the default words."
+)
+INTRODUCTION_DEFAULTS = (
+    f'Default words: "{DEFAULT_WORDS["en"]}" in English, "{DEFAULT_WORDS["de"]}" in German.'
+)
+INTRODUCTION_OWN = f"Own words, in place of the defaults. {INTRODUCTION_DEFAULTS}"
 
 
 def section_with_error(errors: dict[str, str]) -> str:
@@ -301,6 +355,7 @@ def changed_fields(
     quiet: bool | None,
     announce: bool,
     languages: Document,
+    introduction: str,
     stored: Document,
     defaults: Document,
 ) -> dict[str, bool]:
@@ -319,6 +374,7 @@ def changed_fields(
     marks["announceAgentChanges"] = announce != (stored.get("announceAgentChanges") is True)
     live_languages = language_settings(*stored_languages(stored))
     marks |= {field: languages[field] != live_languages[field] for field in LANGUAGE_SETTINGS}
+    marks["aiIntroduction"] = own_words(introduction) != own_words(stored_words(stored))
     return marks
 
 
@@ -357,6 +413,8 @@ class SettingsState(rx.State):
     # The language a call starts in, and the voices chosen for single languages (feature 606).
     expected_language: str = DEFAULT_LANGUAGE
     language_voices: dict[str, str] = {}
+    # Own words for the introduction as an AI (feature 604): empty while the default words apply.
+    introduction: str = ""
     _quiet: bool | None = None
     _overrides: dict[str, str | None] = {}
     _revision: Document = {}
@@ -464,6 +522,10 @@ class SettingsState(rx.State):
         return "unknown" if self.read_only and not value else value
 
     @rx.var
+    def introduction_default(self) -> bool:
+        return own_words(self.introduction) is None
+
+    @rx.var
     def changed(self) -> dict[str, bool]:
         """Which displayed settings differ from the live revision."""
         return changed_fields(
@@ -476,6 +538,7 @@ class SettingsState(rx.State):
             self._quiet,
             self.announce_changes,
             language_settings(*self._languages()),
+            self.introduction,
             self._revision.get("conversationSettings") or {},
             self._defaults,
         )
@@ -579,6 +642,7 @@ class SettingsState(rx.State):
                 self._quiet = stored_quiet(current)
                 self.announce_changes = current.get("announceAgentChanges") is True
                 self.expected_language, self.language_voices = stored_languages(current)
+                self.introduction = stored_words(current)
             self._show_texts()
             self.reset_id += 1
         except Exception:
@@ -655,6 +719,16 @@ class SettingsState(rx.State):
         self.message, self.dirty = "", True
 
     @rx.event
+    def set_introduction(self, value: str) -> None:
+        self.introduction, self.message, self.dirty = value, "", True
+
+    @rx.event
+    def restore_introduction(self) -> None:
+        """Back to the default words: the field is removed from the published settings."""
+        self.introduction, self.message, self.dirty = "", "", True
+        self.reset_id += 1
+
+    @rx.event
     def cancel_confirmation(self) -> None:
         self.confirm_open = False
 
@@ -679,7 +753,9 @@ class SettingsState(rx.State):
         }
         voices = {row["id"] for group in self.groups for row in group["voices"]}
         self._show_errors(
-            check(values, voices, self.max_tokens_limit) | text_errors(self._overrides)
+            check(values, voices, self.max_tokens_limit)
+            | text_errors(self._overrides)
+            | introduction_errors(own_words(self.introduction))
         )
         self.message, self.conflict = "", ""
         if self.field_errors:
@@ -695,8 +771,8 @@ class SettingsState(rx.State):
             for key, value in self._revision.items()
             if key in GRAPH_FIELDS and key != "conversationSettings"
         }
-        # The server writes 2.2.0 or 2.3.0 only when such a field remains; otherwise the stored
-        # version.
+        # The server writes 2.2.0 to 2.5.0 only when such a field remains; otherwise the
+        # stored version.
         graph["schemaVersion"] = self._revision.get("schemaVersion", "2.1.0")
         others = {
             key: value
@@ -711,6 +787,7 @@ class SettingsState(rx.State):
             ),
             self.announce_changes,
         )
+        settings = with_introduction(settings, own_words(self.introduction))
         if settings:
             graph["conversationSettings"] = settings
         if personal:
@@ -753,6 +830,7 @@ class SettingsState(rx.State):
                 self.expected_language, self.language_voices = stored_languages(
                     self._revision.get("conversationSettings") or {}
                 )
+                self.introduction = stored_words(self._revision.get("conversationSettings") or {})
                 self._show_texts()
                 self.reset_id += 1
                 self.message = (
@@ -786,7 +864,9 @@ class SettingsState(rx.State):
                     path, _, field = str(item.get("path", "")).rpartition(".")
                     if path.endswith(".languageVoices"):
                         refused["languageVoices"] = f"The voice for {field} is not allowed."
-                    if field in {*values, *self._overrides, *LANGUAGE_SETTINGS}:
+                    if item.get("code") == INTRODUCTION_UNCLEAR:
+                        refused["aiIntroduction"] = SENTENCES[INTRODUCTION_UNCLEAR]
+                    elif field in {*values, *self._overrides, *LANGUAGE_SETTINGS, "aiIntroduction"}:
                         refused[field] = (
                             "This text is too long."
                             if item.get("code") == "configuration_text_too_large"
@@ -815,6 +895,7 @@ class SettingsState(rx.State):
             self.announce_changes,
             self.expected_language,
             dict(self.language_voices),
+            self.introduction,
         )
 
     @rx.event

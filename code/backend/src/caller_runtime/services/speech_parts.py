@@ -83,17 +83,21 @@ def answer_parts(reply: str, note: str = ANSWER_NOTE) -> list[str]:
     return [part for part in (*first, *rest) if part.strip()]
 
 
-def first_sentence(text: str) -> str:
+def first_sentence(text: str, start: int = 0) -> str:
     """The text up to its first sentence end that counts, or nothing.
 
     One of fewer than five words goes together with the second one: alone, it would leave a pause
-    after a word or two. The rest of the text begins with the next sentence.
+    after a word or two. The rest of the text begins with the next sentence, never before `start`.
     """
     begun = False
     for match in _FIRST_END.finditer(text):
-        if match[2].islower() or (
-            match[1] == "."
-            and (match[2].isdigit() or _ORDINAL_OR_LETTER.search(text, 0, match.start()))
+        if (
+            match.start(2) < start
+            or match[2].islower()
+            or (
+                match[1] == "."
+                and (match[2].isdigit() or _ORDINAL_OR_LETTER.search(text, 0, match.start()))
+            )
         ):
             continue
         if begun or len(text[: match.start()].split()) >= FIRST_WORDS:

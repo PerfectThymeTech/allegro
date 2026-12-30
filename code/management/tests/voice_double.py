@@ -12,7 +12,7 @@ from statistics import fmean
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
-from websockets.exceptions import ConnectionClosedOK
+from websockets.exceptions import ConcurrencyError, ConnectionClosedOK
 
 from management_app.adapters.backend_connection import TurnPermits
 from management_app.adapters.caller_voice_client import CallerVoiceClient, samples_of
@@ -42,11 +42,20 @@ class Session:
         self.generation = 1
         self.controls, self.heard, self.played, self.closed_at = [], 0, 0, None
         self.received = []
-        self.ended = False
+        self.ended = self.reading = False
         self.id = "session-caller" if self.simulated else "session-allegro"
 
     async def recv(self):
-        found = await self.waiting.get()
+        # Like the library, which refuses a second reader until the first one has ended.
+        if self.reading:
+            raise ConcurrencyError("recv() is already running")
+        if self.ended and self.waiting.empty():
+            raise ConnectionClosedOK(None, None)
+        self.reading = True
+        try:
+            found = await self.waiting.get()
+        finally:
+            self.reading = False
         if isinstance(found, Exception):
             raise found
         return found
@@ -88,6 +97,10 @@ class Session:
             self.runtime.work(self.runtime.reply(message))
         elif message["type"] == "drop" and message["id"] != self.runtime.asked[-1]["id"]:
             self.put("error", code="invalid_control")
+        elif message["type"] == "stop" and not self.runtime.silent:
+            for timing in [] if self.simulated else self.runtime.last_times:
+                self.put("turn.timing", timing=timing)
+            self.put("ended", code="stopped")
         elif message["type"] == "drop":
             self.runtime.dropped.append(message["id"])
 
@@ -170,6 +183,8 @@ class Voices:
         self.interrupts = []
         # The turns whose words the app took back, and how long words arrive before their sound.
         self.dropped, self.breath = [], 0.0
+        # The times that come only when the call stops, and whether a stop has no effect.
+        self.last_times, self.silent = [], False
 
     @property
     def caller(self):
@@ -179,7 +194,7 @@ class Voices:
     def allegro(self):
         return [session for session in self.sessions if not session.simulated][-1]
 
-    def client(self, clock):
+    def client(self, clock, telemetry=None):
         signer = SimpleNamespace(sign=lambda claims: claims.model_dump_json(by_alias=True))
         token = SimpleNamespace(token="synthetic-workload-token", expires_on=1e12)
         return CallerVoiceClient(
@@ -188,6 +203,7 @@ class Voices:
             credential=SimpleNamespace(get_token=AsyncMock(return_value=token)),
             permits=TurnPermits(signer, clock),
             socket_factory=self.connect,
+            telemetry=telemetry,
         )
 
     async def connect(self, url, **_):

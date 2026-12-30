@@ -1,6 +1,7 @@
 """The dialog of a single run: who may open it, what it says, and that no late answer gets in."""
 
 import asyncio
+from dataclasses import replace
 from datetime import UTC, datetime
 
 import pytest
@@ -8,7 +9,7 @@ import reflex as rx
 from reflex.istate.data import RouterData
 
 from management_app.models.evaluation import EvaluationRefused
-from management_app.models.evaluation_runs import Counts, Run, RunDraft
+from management_app.models.evaluation_runs import AnswerTime, Counts, Run, RunDraft
 from management_app.page_registry import V2
 from management_app.services.evaluation_runs import details
 from management_app.services.run_reading import CallerConversation, Latest
@@ -16,6 +17,7 @@ from management_app.services.run_summary import ConversationSummary, RunSummary
 from management_app.services.run_target import Target
 from management_app.services.single_runs import SingleOverview
 from management_app.state import evaluation_page
+from management_app.state.answer_times import waits_of
 from management_app.state.case_form import CHANNELS
 from management_app.state.datasets import DatasetsState
 from management_app.state.run_view import FAILED_START, STOPS
@@ -311,5 +313,45 @@ def test_a_conversation_that_could_not_be_read_is_read_again(dialog):
         runs.conversation = read
         await dialog.poll()
         assert not state.unread and state.dialog["state"] == "shown"
+
+    asyncio.run(scenario())
+
+
+def waited(turn, answer_ms, first_sound_ms, **about):
+    about = {"handover": True, "estimated": False} | about
+    return AnswerTime(turn=turn, answer_ms=answer_ms, first_sound_ms=first_sound_ms, **about)
+
+
+@pytest.mark.parametrize(
+    ("answers", "first_sound", "answer"),
+    [
+        # A quick remark and a late answer: each time is the slowest of its kind.
+        ([waited(2, 8400, 900), waited(3, 3000, 3000)], "3.0 s", "8.4 s, in turn 2"),
+        ([waited(1, 2000, 2000, estimated=True)], "2.0 s", "2.0 s, in turn 1, estimated"),
+        ([waited(1, 2000, None)], "Not measured", "2.0 s, in turn 1"),
+        ([], "Not measured", "Not measured"),
+        (None, "Not measured", "Not measured"),
+    ],
+)
+def test_a_call_shows_the_first_sound_and_the_answer(answers, first_sound, answer):
+    shown = waits_of(answers)
+    assert (shown["first_sound"], shown["answer"]) == (first_sound, answer)
+
+
+@pytest.mark.parametrize("spoken", [True, False])
+def test_only_a_spoken_conversation_shows_both_times(dialog, spoken):
+    async def scenario():
+        runs = dialog.runs[0]
+
+        async def conversation(_actor, *_):
+            call = CallerConversation("Lost card", None, None, [], [], spoken=spoken)
+            return replace(call, answers=[waited(2, 8400, 900)]) if spoken else call
+
+        runs.conversation = conversation
+        runs.shown = seen(ended())
+        await dialog.open()
+        shown = dialog.state.dialog
+        found = shown.get("first_sound", ""), shown.get("answer", "")
+        assert found == (("0.9 s", "8.4 s, in turn 2") if spoken else ("", ""))
 
     asyncio.run(scenario())

@@ -9,20 +9,23 @@ from unittest.mock import AsyncMock
 
 import httpx
 import pytest
+from azure.cosmos.exceptions import CosmosHttpResponseError
 from fastapi import FastAPI
 
 from management_app.api import runtime_test_revision
+from management_app.models.answer_limits import SUGGESTED
 from management_app.models.capabilities import ApprovedCapabilities
 from management_app.models.evaluation import EvaluationRefused, parse
 from management_app.observability import Telemetry
 from management_app.services.caller_runs import CallerRuns
 from management_app.services.capability_gateway import CapabilityGateway, GatewayError
 from management_app.services.capability_policy import CapabilityPolicy
-from management_app.services.evaluation import Actor
+from management_app.services.evaluation import Actor, EvaluationService
 from management_app.services.quality_runs import QualityRuns
 from management_app.state.quality import QualityState, banner_of
 from tests.contract.test_drafts import command, draft_access, publish
 from tests.evaluation_double import DATASET, JUDGE, JUDGE_ID, TOOL_USE_JUDGE
+from tests.integration.test_answer_limits import LIMITS, RECORD
 from tests.integration.test_caller_tries import ENDS, recorded
 from tests.integration.test_evaluation_runs import (
     DATASET_ID,
@@ -571,6 +574,46 @@ def test_the_numbers_before_the_start_match_the_calls_of_the_run(lab):
     play(scenario)
 
 
+def test_a_run_with_calls_keeps_the_limits_of_its_start(lab, validator):
+    async def scenario():
+        board = Board(lab)
+        await board.add_caller(channel="voice")
+        limits = EvaluationService(board.datasets, validator.detector, clock=board.clock)
+        await board.started()
+        assert board.run()["limits"] == SUGGESTED.model_dump(mode="json", by_alias=True)
+        await limits.save_limits(EDITOR, LIMITS, 0)
+        assert board.run()["limits"]["version"] == 0
+        await board.mine.cancel(EDITOR, 1)
+        await board.started()
+        await limits.save_limits(EDITOR, LIMITS | {"blocks": False}, 1)
+        assert board.run(2)["limits"] == LIMITS | {"version": 1}
+
+    play(scenario)
+
+
+def test_a_run_with_calls_doesnt_start_without_its_limits(lab, monkeypatch):
+    async def scenario():
+        board = Board(lab)
+        await board.filled()
+        read = board.control.read_item
+
+        async def broken(**about):
+            if about["item"] == RECORD:
+                raise CosmosHttpResponseError(status_code=503, message=PRIVATE)
+            return await read(**about)
+
+        monkeypatch.setattr(board.control, "read_item", broken)
+        # A run without calls has no use for them.
+        await board.started()
+        assert "limits" not in board.run()
+        await board.mine.cancel(EDITOR, 1)
+        await board.add_caller(digit=6, channel="voice")
+        await refused(board.started(), "unavailable")
+        assert not [document for document in board.records.documents if "run-2" in document]
+
+    play(scenario)
+
+
 @pytest.mark.parametrize("count", [20, 21])
 def test_only_voice_callers_can_start_and_at_most_20_of_them(lab, count):
     async def scenario():
@@ -896,6 +939,73 @@ def test_the_lines_have_the_last_eight_runs_that_the_person_may_read(lab, monkey
             # What the page has already isn't read again.
             assert (await board.mine.overview(EDITOR, shown)).trend is shown.trend
         assert (await board.mine.overview(EDITOR, slow)).trend == shown.trend
+
+    play(scenario)
+
+
+def test_the_times_are_compared_with_a_run_of_a_published_version_only(lab, monkeypatch):
+    async def scenario():
+        board = Board(lab)
+        await board.with_cases()
+        lab.save(board.cookies[0], rename("My draft"))
+        on_live = QualityRuns(board.service, lab.choices, lab.digest(board.cookies[0]), "live")
+        async with board.working(), board.scoring():
+            await board.scored(1, PASS, FAIL)
+            await board.scored(2, PASS, PASS, service=on_live)
+
+        def add(number, like, most, **fields):
+            group = {"count": 12, "halfMs": 1000, "mostMs": most, "slowest": 0, "slowestMs": most}
+            answers = {"handover": group, "direct": {"count": 0}, "untimed": 0, "estimated": 0}
+            kept = {"passRate": 50, "responseMs": 900, "voiceTurns": 20, "answers": answers}
+            run = board.run(like) | {"id": f"run-{number}", "number": number, "figures": kept}
+            board.records.documents["runs", f"run-{number}"] = run | fields
+
+        async def compared(service, known=None):
+            shown = await service.overview(EDITOR, known)
+            found = shown.earlier
+            most = found.answers.handover.most_ms if found and found.answers else None
+            return shown, found and (found.run, most)
+
+        own, live = 1, 2
+        # No run has times yet. A draft's page has the live run anyway, without a further read.
+        assert (await compared(board.mine))[1] == (2, None)
+        assert (await compared(on_live))[1] is None
+        add(3, live, 3000)
+        assert (await compared(on_live))[1] == (2, None)
+        add(4, live, 4000)
+        add(5, live, 5000, state="cancelled")
+        add(6, live, 6000, purpose="single")
+        add(7, live, 7000, revisionId="made-up-other-version")
+        add(8, own, 8000, startedBy=COLLEAGUE.key)
+        # Not even one that looks like a run on the live version.
+        add(9, own, 9000, startedBy=COLLEAGUE.key, revisionId=board.run(live)["revisionId"])
+        add(10, own, 10000)
+        add(11, live, 11000)
+        shown, found = await compared(on_live)
+        assert (shown.latest.run.number, found) == (11, (4, 4000))
+        draft, found = await compared(board.mine)
+        assert (draft.latest.run.number, found) == (10, (11, 11000))
+
+        with monkeypatch.context() as patch:
+            patch.setattr(board.store, "earlier_revision_run", AsyncMock(side_effect=OSError))
+            broken, found = await compared(on_live)
+            assert found is None and broken.latest == shown.latest
+            # What the page has already isn't read again.
+            assert (await compared(on_live, shown))[1] == (4, 4000)
+        assert (await compared(on_live, broken))[1] == (4, 4000)
+
+        # A draft's page that is open sees when a newer run on the live version has finished.
+        add(12, live, 12000, state="cancelled")
+        add(13, own, 13000, startedBy=COLLEAGUE.key, revisionId=board.run(live)["revisionId"])
+        with monkeypatch.context() as patch:
+            patch.setattr(board.store, "results", AsyncMock(side_effect=OSError))
+            # The run that the page has already isn't read again.
+            assert (await compared(board.mine, draft))[1] == (11, 11000)
+            add(14, live, 14000)
+            assert (await compared(board.mine, draft))[1] is None
+            patch.setattr(board.store, "finished_revision_number", AsyncMock(side_effect=OSError))
+            assert (await compared(board.mine, draft))[1] == (11, 11000)
+        assert (await compared(board.mine, draft))[1] == (14, 14000)
 
     play(scenario)
 

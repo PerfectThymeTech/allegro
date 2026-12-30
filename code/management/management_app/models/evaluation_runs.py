@@ -22,9 +22,11 @@ from pydantic import (
 )
 from pydantic.alias_generators import to_camel
 
+from management_app.models.answer_limits import AnswerLimits
 from management_app.models.capabilities import ConfigurationModel, Identifier
 from management_app.models.recording import RecordingId, RunId
-from management_app.targets import MIN_VOICE_TURNS
+from management_app.models.test_session import Milliseconds
+from management_app.targets import MIN_ANSWERS, MIN_VOICE_TURNS
 
 RunState = Literal["waiting", "active", "finished", "cancelled", "stopped"]
 RunReason = Literal["revision_changed", "no_item_started", "copy_expired"]
@@ -41,6 +43,8 @@ RUN_ITEMS: Final = 200
 RUNNING_ITEMS: Final = 3
 # A run makes its calls one after another, so they decide how long it takes.
 RUN_CALLS: Final = 20
+# The times that a call keeps; a turn can have more than one answer.
+MAX_ANSWERS: Final = 100
 LISTED_RUNS: Final = 50
 ITEM_TIME: Final = timedelta(minutes=10)
 NO_START_TIME: Final = timedelta(minutes=60)
@@ -123,7 +127,50 @@ class RunItem(Stored):
     conversation_id: str | None = None
 
 
-class CallerItem(Stored):
+class AnswerTime(Stored):
+    """How long the caller waited for one answer, after their last word of a turn."""
+
+    turn: int = Field(ge=1, le=50)
+    answer_ms: Milliseconds
+    # Until the first sound, a remark or the answer; None if the runtime doesn't tell it.
+    first_sound_ms: Milliseconds | None = None
+    # At least one handover of the turn was applied.
+    handover: bool
+    # The runtime didn't know exactly when the caller stopped.
+    estimated: bool
+
+    @model_validator(mode="after")
+    def check_order(self) -> Self:
+        if self.first_sound_ms is not None and self.first_sound_ms > self.answer_ms:
+            raise ValueError("invalid_answer_time")
+        return self
+
+
+Answers = Annotated[list[AnswerTime], Field(max_length=MAX_ANSWERS)]
+
+
+class Timed(Stored):
+    """A conversation with the times to its answers, once it has ended and only for a call.
+
+    One from before these times has none, and keeps its form.
+    """
+
+    answers: Answers | None = Field(default=None, exclude_if=lambda value: value is None)
+    # The turns whose answer has no time, or that got none.
+    untimed: Annotated[int, Field(ge=0, le=50)] | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
+
+    @model_validator(mode="after")
+    def check_answers(self) -> Self:
+        timed = self.answers is not None
+        call = getattr(self, "channel", None) == "voice" and getattr(self, "ended_at", None)
+        if timed != (self.untimed is not None) or (timed and not call):
+            raise ValueError("invalid_answer_times")
+        return self
+
+
+class CallerItem(Timed):
     """One conversation of a simulated caller; `caller` is the technical caller, as for a case."""
 
     position: Count
@@ -176,6 +223,47 @@ class RunDetails(RunInfo):
     items: list[RunItem | CallerItem] = Field(min_length=1, max_length=RUN_ITEMS)
 
 
+class AnswerGroup(Stored):
+    """The times to the answers of a run, either with a handover or without one."""
+
+    count: Count
+    # Half and 90 % of the answers keep these times; None with too few answers.
+    half_ms: Milliseconds | None = Field(default=None, exclude_if=lambda value: value is None)
+    most_ms: Milliseconds | None = Field(default=None, exclude_if=lambda value: value is None)
+    # The position of the conversation with the slowest answer.
+    slowest: Count | None = Field(default=None, exclude_if=lambda value: value is None)
+    slowest_ms: Milliseconds | None = Field(default=None, exclude_if=lambda value: value is None)
+
+    @model_validator(mode="after")
+    def check_values(self) -> Self:
+        shares = [value for value in (self.half_ms, self.most_ms) if value is not None]
+        slowest = [value for value in (self.slowest, self.slowest_ms) if value is not None]
+        if (
+            len(shares) != (2 if self.count >= MIN_ANSWERS else 0)
+            or len(slowest) != (2 if self.count else 0)
+            or shares + slowest[1:] != sorted(shares + slowest[1:])
+        ):
+            raise ValueError("invalid_run_figures")
+        return self
+
+
+class RunAnswers(Stored):
+    """The times to the answers of all finished calls of a run."""
+
+    handover: AnswerGroup
+    direct: AnswerGroup
+    # Turns that Allegro heard, but whose answer has no time.
+    untimed: Count
+    # Answers for which the end of the caller's words was only estimated.
+    estimated: Count
+
+    @model_validator(mode="after")
+    def check_estimated(self) -> Self:
+        if self.estimated > self.handover.count + self.direct.count:
+            raise ValueError("invalid_run_figures")
+        return self
+
+
 class RunFigures(Stored):
     """What later runs are compared with, so that nobody reads the conversations again."""
 
@@ -184,6 +272,8 @@ class RunFigures(Stored):
     # 95 % of the voice turns are faster; None with too few of them.
     response_ms: Count | None
     voice_turns: Count
+    # Left out for a run from before the time to the answer, or without calls.
+    answers: RunAnswers | None = Field(default=None, exclude_if=lambda value: value is None)
 
     @model_validator(mode="after")
     def check_turns(self) -> Self:
@@ -222,6 +312,8 @@ class Run(RunDetails):
     figures: RunFigures | None = Field(default=None, exclude_if=lambda value: value is None)
     # The ID that its recordings share, only if whoever started this run chose to record its calls.
     recordings: RunId | None = Field(default=None, exclude_if=lambda value: value is None)
+    # The limits for the time to the answer at the start, only for a Quality run with calls.
+    limits: AnswerLimits | None = Field(default=None, exclude_if=lambda value: value is None)
 
     @field_validator("purpose", mode="before")
     @classmethod
@@ -274,11 +366,13 @@ class Run(RunDetails):
                 if (item.ending is not None) != (item.state == "finished"):
                     raise ValueError("invalid_ending")
                 check_recording(item.recording, self.recordings if item.channel else None)
-        if self.recordings is not None and not (
-            self.quality
-            and any(isinstance(item, CallerItem) and item.channel for item in self.items)
-        ):
+        calls = self.quality and any(
+            isinstance(item, CallerItem) and item.channel for item in self.items
+        )
+        if self.recordings is not None and not calls:
             raise ValueError("invalid_recordings")
+        if self.limits is not None and not calls:
+            raise ValueError("invalid_run_limits")
         return self
 
     def judges_of(self, item: RunItem | CallerItem) -> list[JudgeRef]:
@@ -313,7 +407,7 @@ def check_recording(recording: str | None, recordings: str | None) -> None:
         raise ValueError("invalid_recording")
 
 
-class TryItem(Stored):
+class TryItem(Timed):
     """The conversation of a simulated caller; `caller` is the technical caller, as in a run."""
 
     position: Literal[0] = 0

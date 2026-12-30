@@ -152,7 +152,10 @@ def test_five_text_conversations_stream_their_greeting_within_five_seconds(endpo
             "text.completed",
             "agent.changed",
         ]
-        assert events[1][1]["text"] == endpoint.controls["greeting"]
+        assert events[1][1]["text"] == (
+            "Hello and welcome to the service, I'm your digital assistant. "
+            "How can I help you today?"
+        )
         assert elapsed <= TARGET_SECONDS
     events = greeting_events(endpoint, "text")
     assert len(events) == SLOTS
@@ -210,7 +213,6 @@ def test_slow_or_failing_text_model_streams_the_fallback_within_five_seconds(
     endpoint, monkeypatch, failure
 ):
     from caller_runtime.services import conversation
-    from caller_runtime.services.greeting import TEXT_FALLBACK_GREETING
 
     if failure == "slow":
         monkeypatch.setattr(conversation, "TEXT_GREETING_SECONDS", 0.3)
@@ -221,7 +223,9 @@ def test_slow_or_failing_text_model_streams_the_fallback_within_five_seconds(
         results = list(pool.map(lambda number: open_text(endpoint, number), range(1, SLOTS + 1)))
     for response, elapsed in results:
         events = parse_sse(response.text)
-        assert events[1][1]["text"] == TEXT_FALLBACK_GREETING
+        assert events[1][1]["text"] == (
+            "Hello and welcome, I'm your digital assistant! How can I help you today?"
+        )
         assert elapsed <= TARGET_SECONDS
     assert len(endpoint.controls["greeting_requests"]) == SLOTS
     release_model(endpoint)

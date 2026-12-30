@@ -589,6 +589,14 @@ def test_a_required_result_is_the_reason_after_the_approval(card):
     assert card.card.reason == "An approval is needed first."
     card.start(quality={"state": "passed", "passed": 180, "total": 180, "required": True})
     assert card.card.reason == "" and card.card.quality["label"] == "Passed"
+    assert card.card.quality["text"] == ""
+
+
+def test_a_release_says_when_a_blocking_limit_was_not_checked(card):
+    card.start(quality={"state": "passed", "required": True, "limitsUnchecked": True})
+    assert card.card.quality["label"] == "Passed"
+    assert card.card.quality["text"] == "Limits for the time to the answer weren't checked."
+    assert card.card.reason == "" and card.card.warnings == []
 
 
 def test_a_failed_check_leaves_no_number_and_no_result(card):

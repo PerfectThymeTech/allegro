@@ -53,8 +53,6 @@ US2_REAL_COSMOS_PROFILE = {
         "explicitOptIn": "us2-real-cosmos",
         "requiredTasks": ["T099", "T112", "T117", "T118"],
         "environmentEvidence": "docs/acceptance/live-environment.md",
-        "runner": "code/tools/scripts/verify_release.py",
-        "runnerImplementedBy": "T112",
     },
     "target": {
         "nonProductionOnly": True,
@@ -679,11 +677,11 @@ def test_earlier_revisions_project_the_defaults_and_move_to_2_2_0_only_with_a_ne
     [
         ({"voice": "marin"}, "2.1.0"),
         ({"announceAgentChanges": True}, "2.3.0"),
-        ({"announceAgentChanges": True, "expectedLanguage": "German"}, "2.4.0"),
-        ({"languageVoices": {"German": "nuri"}}, "2.4.0"),
+        ({"announceAgentChanges": True, "expectedLanguage": "German"}, "2.5.0"),
+        ({"languageVoices": {"German": "nuri"}}, "2.5.0"),
     ],
 )
-def test_2_4_0_is_written_only_with_a_voice_or_language_of_calls(
+def test_2_5_0_is_written_only_with_a_voice_or_language_of_calls(
     validator, configuration_graph, settings, version
 ) -> None:
     from management_app.adapters.configuration_repository import (

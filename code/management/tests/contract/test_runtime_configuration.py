@@ -85,6 +85,27 @@ def test_projection_carries_the_description_and_the_announce_setting_as_2_3_0(
     assert all("description" not in agent for agent in projection["agents"][:3])
 
 
+def test_projection_carries_own_words_for_being_an_ai_as_2_4_0(
+    runtime_configuration_api, validator, configuration_graph
+):
+    from management_app.adapters.configuration_repository import publication
+
+    client, identity, repository, telemetry = runtime_configuration_api
+    graph = copy.deepcopy(configuration_graph)
+    versions = []
+    for settings in ({}, {"aiIntroduction": "your chatbot"}):
+        graph["conversationSettings"] = {"textGlobalPrompt": "Synthetic global"} | settings
+        repository.snapshot = publication(
+            validator, graph, actor="manager-fixture", previous=None, authority=None
+        )[0]
+        projection = client.get(PATH, headers={"X-Fixture-Identity": "runtime"}).json()
+        found = projection["conversationSettings"].get("aiIntroduction")
+        assert found == settings.get("aiIntroduction")
+        versions.append((projection["schemaVersion"], projection["policyHash"]))
+    assert [version for version, _ in versions] == ["2.2.0", "2.4.0"]
+    assert versions[0][1] != versions[1][1]
+
+
 def test_v2_runtime_projection_has_independent_hash_and_no_layout(runtime_configuration_api):
     from management_app.adapters.configuration_repository import graph_document
     from management_app.services.configuration_validation import encoded

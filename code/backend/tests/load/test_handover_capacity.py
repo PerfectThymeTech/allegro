@@ -31,6 +31,9 @@ from tests.unit.test_conversation import handoff_to
 from tests.unit.test_handover_rules import snapshot_of
 
 REPLY = "Synthetic shared streamed reply"
+# The first answer of a conversation without a greeting says once that it is an AI (feature 604).
+# This double never speaks an answer, so the caller hasn't heard it and the next one says it, too.
+FIRST_REPLY = f"I'm your digital assistant \u2013 {REPLY}"
 WORK_BUDGET_SECONDS = 30
 
 
@@ -38,9 +41,9 @@ def route(body):
     """The model double's choice for one request, by agent and by what came last."""
     instructions, items = body["instructions"], body["input"]
     last = items[-1] if items else {}
-    if instructions.endswith("Synthetic routing prompt"):
+    if "Synthetic routing prompt" in instructions:
         return handoff_to(body, "Synthetic beta routing"), {}
-    if instructions.endswith("Synthetic prompt for b-entry"):
+    if "Synthetic prompt for b-entry" in instructions:
         if last.get("output") == "applied":
             # An argument a colleague handover does not take: refused_graph.
             return handoff_to(body, "b-peer"), {"community_id": "alpha"}
@@ -115,7 +118,7 @@ def test_five_voice_sessions_hand_over_refuse_condense_and_release_their_slots(
         for index, provider in enumerate(providers):
             wait_for(
                 lambda p=provider, i=index: (
-                    ANSWER_NOTE + REPLY in answered(p, f"delegation-first-{i}")
+                    ANSWER_NOTE + FIRST_REPLY in answered(p, f"delegation-first-{i}")
                 ),
                 timeout=10,
             )
@@ -129,7 +132,7 @@ def test_five_voice_sessions_hand_over_refuse_condense_and_release_their_slots(
         for index, provider in enumerate(providers):
             wait_for(
                 lambda p=provider, i=index: (
-                    ANSWER_NOTE + REPLY in answered(p, f"delegation-second-{i}")
+                    ANSWER_NOTE + FIRST_REPLY in answered(p, f"delegation-second-{i}")
                 ),
                 timeout=10,
             )

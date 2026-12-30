@@ -25,6 +25,8 @@ from tests.unit.test_conversation import text_execution_case as text_execution_c
 PATH = "/v1/conversations/text"
 WORKLOAD = {"Authorization": "Bearer synthetic-management-workload"}
 REPLY = "Synthetic shared streamed reply"
+# The first answer of a conversation without a greeting says once that it is an AI (feature 604).
+FIRST_REPLY = f"I'm your digital assistant \u2013 {REPLY}"
 
 
 def text_runtime(
@@ -198,13 +200,14 @@ def test_turn_streams_conversation_then_deltas_then_completion(endpoint):
     assert kinds[0] == "conversation" and kinds[-1] == "text.completed"
     assert set(kinds) <= {"conversation", "agent.changed", "text.delta", "text.completed"}
     assert events[0][1]["conversationId"]
-    assert "".join(data["text"] for kind, data in events if kind == "text.delta") == REPLY
+    assert "".join(data["text"] for kind, data in events if kind == "text.delta") == FIRST_REPLY
     assert events[-1][1]["text"] == ""
+    from caller_runtime.domain.ai_introduction import AGENT_RULE, answer_request
     from caller_runtime.services.modality_defaults import TEXT_PLATFORM_RULES
 
     # Welcome never runs a request: it hands over to Routing first (FR-030).
-    expected = TEXT_PLATFORM_RULES + "\n\nSynthetic routing prompt"
-    assert endpoint.requests[0]["instructions"] == expected
+    expected = f"{TEXT_PLATFORM_RULES}\n{AGENT_RULE}\n\nSynthetic routing prompt"
+    assert endpoint.requests[0]["instructions"] == expected + "\n\n" + answer_request()
 
 
 def test_progress_events_stream_during_a_turn_that_still_ends_with_completion(endpoint):
@@ -300,7 +303,8 @@ def test_a_conversation_stored_before_version_2_starts_a_new_one_with_the_greeti
     assert events[0][0] == "conversation" and events[0][1]["conversationId"] != old
     identifier = events[0][1]["conversationId"]
     texts = [data["text"] for kind, data in events if kind == "text.delta"]
-    assert texts[0] == "Hello and welcome again." and "".join(texts[1:]) == REPLY
+    assert texts[0] == "Hello and welcome again, I'm your digital assistant."
+    assert "".join(texts[1:]) == REPLY
     assert "Synthetic old question" not in json.dumps(endpoint.requests[-1]["input"])
     assert kinds(endpoint.history.records[identifier]) == [
         "agent_answer",
@@ -653,11 +657,48 @@ def greeting_events(endpoint):
     ]
 
 
-def test_open_request_streams_the_welcome_greeting_and_stores_it_first(endpoint):
-    from caller_runtime.services.greeting import TEXT_GREETING_INPUT
+# What the Welcome agent wrote, and what a person gets: once that it is an AI, without marks.
+INTRODUCTIONS = {
+    "default texts": (
+        "Hi, this is Allegro, \u27e6your digital assistant\u27e7. How can I help?",
+        "Hi, this is Allegro, your digital assistant. How can I help?",
+    ),
+    "own English prompt, not said": (
+        "Welcome to Contoso. How can I help?",
+        "Welcome to Contoso, I'm your digital assistant. How can I help?",
+    ),
+    "own English prompt, said": (
+        "Welcome, I'm the Contoso chatbot. How can I help?",
+        "Welcome, I'm the Contoso chatbot. How can I help?",
+    ),
+    "own German prompt, not said": (
+        "Guten Tag und willkommen bei Contoso. Wie kann ich Ihnen helfen?",
+        "Guten Tag und willkommen bei Contoso, ich bin Ihr digitaler Assistent. "
+        "Wie kann ich Ihnen helfen?",
+    ),
+    "own German prompt, said": (
+        "Guten Tag, hier ist Ihr digitaler Assistent. Wie kann ich helfen?",
+        "Guten Tag, hier ist Ihr digitaler Assistent. Wie kann ich helfen?",
+    ),
+    "own Czech prompt, marked": (
+        "Dobr\u00fd den, \u27e6jsem v\u00e1\u0161 digit\u00e1ln\u00ed asistent\u27e7. "
+        "Jak mohu pomoci?",
+        "Dobr\u00fd den, jsem v\u00e1\u0161 digit\u00e1ln\u00ed asistent. Jak mohu pomoci?",
+    ),
+    "own Czech prompt, not said": (
+        "Dobr\u00fd den. Jak mohu pomoci?",
+        "Dobr\u00fd den, I'm your digital assistant. Jak mohu pomoci?",
+    ),
+}
 
-    greeting = "Hello and welcome to the service. How can I help you today?"
-    endpoint.controls["greeting"] = greeting
+
+def test_open_request_streams_the_welcome_greeting_and_stores_it_first(endpoint):
+    from caller_runtime.services.greeting import greeting_input
+
+    greeting = (
+        "Hello and welcome to the service, I'm your digital assistant. How can I help you today?"
+    )
+    endpoint.controls["greeting"] = greeting.replace(", I'm your digital assistant", "")
     response = open_conversation(endpoint, 1)
     assert response.status_code == 200
     events = parse_sse(response.text)
@@ -673,7 +714,7 @@ def test_open_request_streams_the_welcome_greeting_and_stores_it_first(endpoint)
     assert events[1][1]["text"] == greeting and events[1][1]["messageId"]
     assert events[2][1] == {"messageId": events[1][1]["messageId"], "text": ""}
     asked = endpoint.controls["greeting_requests"]
-    assert len(asked) == 1 and asked[0]["input"] == TEXT_GREETING_INPUT
+    assert len(asked) == 1 and asked[0]["input"] == greeting_input("text")
     assert not endpoint.requests
     record = endpoint.history.records[identifier]
     # The greeting is the first entry, an answer of the Welcome agent (FR-002).
@@ -698,6 +739,63 @@ def test_open_request_streams_the_welcome_greeting_and_stores_it_first(endpoint)
     ]
 
 
+@pytest.mark.parametrize("written,said", INTRODUCTIONS.values(), ids=INTRODUCTIONS)
+def test_text_greeting_says_once_that_it_is_an_ai(endpoint, written, said):
+    endpoint.controls["greeting"] = written
+    events = parse_sse(open_conversation(endpoint, 1).text)
+    assert "".join(data["text"] for kind, data in events if kind == "text.delta") == said
+    assert len(endpoint.controls["greeting_requests"]) == 1 and not endpoint.requests
+    record = endpoint.history.records[events[0][1]["conversationId"]]
+    assert [entry["content"] for entry in record["entries"]] == [said]
+
+
+OWN_WORDS = "your virtual concierge assistant"
+own_words = pytest.mark.parametrize(
+    "runtime_revision_v2,words",
+    [
+        ({"aiIntroduction": OWN_WORDS}, OWN_WORDS),
+        # A version that management would refuse still says it, in the default words.
+        ({"aiIntroduction": "your friendly helper"}, "your digital assistant"),
+    ],
+    indirect=["runtime_revision_v2"],
+    ids=["own", "unclear"],
+)
+
+
+@own_words
+def test_own_words_are_said_in_the_greeting(endpoint, words):
+    endpoint.controls["greeting"] = "Welcome to Contoso. How can I help?"
+    events = parse_sse(open_conversation(endpoint, 1).text)
+    said = "".join(data["text"] for kind, data in events if kind == "text.delta")
+    assert said == f"Welcome to Contoso, I'm {words}. How can I help?"
+    asked = endpoint.controls["greeting_requests"][0]["input"]
+    assert (OWN_WORDS in str(asked)) is (words == OWN_WORDS) and "friendly" not in str(asked)
+
+
+@own_words
+def test_own_words_are_said_in_the_fixed_greeting(endpoint, monkeypatch, words):
+    from caller_runtime.services import conversation
+
+    monkeypatch.setattr(conversation, "TEXT_GREETING_SECONDS", 0.2)
+    endpoint.controls["greeting"], endpoint.controls["greeting_block"] = "Too late", True
+    said = f"Hello and welcome, I'm {words}! How can I help you today?"
+    assert shown(open_conversation(endpoint, 1)) == said
+
+    async def release():
+        endpoint.release.set()
+
+    endpoint.client.portal.call(release)
+
+
+@own_words
+def test_own_words_are_said_in_the_first_answer(endpoint, words):
+    # The language of this answer isn't clear, so own words stand without "I'm".
+    start = "Your virtual concierge assistant" if words == OWN_WORDS else f"I'm {words}"
+    assert shown(endpoint.post(1)) == f"{start} \u2013 {REPLY}"
+    instructions = endpoint.requests[-1]["instructions"]
+    assert (OWN_WORDS in instructions) is (words == OWN_WORDS) and "friendly" not in instructions
+
+
 def test_slow_greeting_falls_back_to_the_fixed_greeting(endpoint, monkeypatch):
     from caller_runtime.services import conversation
 
@@ -711,12 +809,17 @@ def test_slow_greeting_falls_back_to_the_fixed_greeting(endpoint, monkeypatch):
         "text.completed",
         "agent.changed",
     ]
-    assert events[1][1]["text"] == "Hello and welcome! How can I help you today?"
+    assert (
+        events[1][1]["text"]
+        == "Hello and welcome, I'm your digital assistant! How can I help you today?"
+    )
     identifier = events[0][1]["conversationId"]
     assert [
         (entry["kind"], entry["content"])
         for entry in endpoint.history.records[identifier]["entries"]
-    ] == [("agent_answer", "Hello and welcome! How can I help you today?")]
+    ] == [
+        ("agent_answer", "Hello and welcome, I'm your digital assistant! How can I help you today?")
+    ]
     assert [(e["outcome"], e["reason_code"]) for e in greeting_events(endpoint)] == [
         ("success", "fallback")
     ]
@@ -735,8 +838,62 @@ def test_slow_greeting_falls_back_to_the_fixed_greeting(endpoint, monkeypatch):
 def test_text_without_a_conversation_starts_without_a_greeting(endpoint):
     endpoint.controls["greeting"] = "Unused greeting"
     events = parse_sse(endpoint.post(1).text)
-    assert "".join(data["text"] for kind, data in events if kind == "text.delta") == REPLY
+    assert "".join(data["text"] for kind, data in events if kind == "text.delta") == FIRST_REPLY
     assert not endpoint.controls.get("greeting_requests") and not greeting_events(endpoint)
+
+
+def shown(response):
+    return "".join(data["text"] for kind, data in parse_sse(response.text) if kind == "text.delta")
+
+
+@pytest.mark.parametrize("second", ["Dobr\u00fd den, faktura je zaplacena.", REPLY])
+def test_only_the_first_answer_says_that_it_is_an_ai(endpoint, second):
+    from caller_runtime.domain.ai_introduction import answer_request
+
+    endpoint.controls["reply"] = "I'm \u27e6your digital assistant\u27e7, and the invoice is paid."
+    first = endpoint.post(1)
+    said = "I'm your digital assistant, and the invoice is paid."
+    assert shown(first) == said
+    identifier = parse_sse(first.text)[0][1]["conversationId"]
+    assert endpoint.history.records[identifier]["entries"][-1]["content"] == said
+    # Another agent answers next, in another language.
+    endpoint.controls["wire_actions"] = [("handover_1", {})]
+    endpoint.controls["reply"] = second
+    assert shown(endpoint.post(2, conversationId=identifier, text="And now?")) == second
+    asked = [answer_request() in request["instructions"] for request in endpoint.requests]
+    assert asked == [True, False, False]
+
+
+@pytest.mark.parametrize(
+    "call",
+    [
+        ("handover_1", {}),
+        ("report_progress", {"state": "completed", "message": "The order was found."}),
+    ],
+)
+def test_text_before_a_call_says_it_and_the_answer_after_it_does_not(endpoint, call):
+    endpoint.controls["text_with_call"] = True
+    endpoint.controls["wire_actions"] = [call]
+    first = endpoint.post(1)
+    text = shown(first)
+    assert text.count("digital assistant") == 1
+    assert text.startswith("I'm your digital assistant") and text.endswith(REPLY)
+    assert len(endpoint.requests) == 2
+    # What the person read before the call is stored before it, by the agent that wrote it.
+    before = text.removesuffix(REPLY)
+    identifier = parse_sse(first.text)[0][1]["conversationId"]
+    entries = endpoint.history.records[identifier]["entries"]
+    answers = [(e["content"], e["agentId"]) for e in entries if e["kind"] == "agent_answer"]
+    writer = "b-entry" if call[0] == "handover_1" else "routing"
+    assert answers == [(before, "routing"), (REPLY, writer)]
+    assert kinds({"entries": entries})[:2] == ["user_text", "agent_answer"]
+    assert entries[2]["kind"] in {"handover", "tool_call"}
+    # The model gets its words once, in the same request and in the next one.
+    endpoint.post(2, conversationId=identifier, text="And now?")
+    written = before.partition(" \u2013 ")[2]
+    for request in endpoint.requests[1:]:
+        assert json.dumps(request["input"]).count(written) == 1
+    assert {"role": "assistant", "content": before} in endpoint.requests[-1]["input"]
 
 
 def test_a_conversation_id_without_text_is_invalid(endpoint):

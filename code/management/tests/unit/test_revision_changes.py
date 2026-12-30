@@ -175,6 +175,7 @@ def test_values_read_as_an_editor_sees_them(capability_graph):
         "idleTimeoutSeconds": 45,
         "quietHandover": True,
         "languageVoices": {"German": "nuri", "French": "brise"},
+        "aiIntroduction": "your chatbot",
     }
     texts = {
         item["title"]: [line["text"] for line in item["lines"]] for item in compare(before, after)
@@ -185,6 +186,7 @@ def test_values_read_as_an_editor_sees_them(capability_graph):
         "Idle timeout": ["Default", "45 s"],
         "Quiet handover": ["Default", "Yes"],
         "Voices for single languages": ["Default", "French: brise", "German: nuri"],
+        "Introduction as an AI": ["Default", "your chatbot"],
     }
 
 

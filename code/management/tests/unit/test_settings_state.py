@@ -1,6 +1,7 @@
 """Settings page shaping: voice labels and groups, range checks, and what gets published."""
 
 import asyncio
+from types import SimpleNamespace
 
 import httpx
 import pytest
@@ -183,10 +184,11 @@ def changes(stored: dict, defaults: dict = DEFAULTS, **edits: object) -> set[str
         edits.get("quietHandover", stored_quiet(stored)),
         bool(edits.get("announceAgentChanges", stored.get("announceAgentChanges"))),
         {key: edits.get(key, value) for key, value in languages.items()},
+        edits.get("aiIntroduction", stored.get("aiIntroduction", "")),
         stored,
         defaults,
     )
-    assert len(marks) == 12
+    assert len(marks) == 13
     return {field for field, changed in marks.items() if changed}
 
 
@@ -214,6 +216,10 @@ def test_a_setting_is_changed_until_it_is_back_to_its_live_value() -> None:
     assert changes({}, **german) == {"expectedLanguage", "languageVoices"}
     assert changes(german, languageVoices=None) == {"languageVoices"}
     assert changes({"expectedLanguage": "English"}, expectedLanguage=None) == set()
+    assert changes({}, aiIntroduction=" your digital assistant ") == set()
+    own = {"aiIntroduction": "your chatbot"}
+    assert changes(own) == changes(own, aiIntroduction="your chatbot ") == set()
+    assert changes(own, aiIntroduction="") == {"aiIntroduction"}
 
 
 def test_unknown_defaults_are_never_a_change() -> None:
@@ -303,6 +309,101 @@ def test_channels_opens_at_the_section_of_its_address_and_keeps_the_draft(monkey
         assert await enter("?section=") == []
         assert state.section == "voice"
         assert state.max_tokens == "512" and state.dirty
+
+    asyncio.run(scenario())
+
+
+def mock_publication(monkeypatch, state, configuration_graph, responses) -> list[dict]:
+    """Publishes from the loaded page; returns the graphs that were sent."""
+    sent: list[dict] = []
+
+    async def request(_session, _token, _method, *, graph, **_options):
+        sent.append(graph)
+        status, body = responses.pop(0) if responses else (200, graph | {"revisionNumber": 2})
+        return httpx.Response(status, json=body, headers={"ETag": "2"})
+
+    monkeypatch.setattr(SettingsState, "_services", lambda _state: SimpleNamespace(request=request))
+    state._revision = {
+        **configuration_graph,
+        "conversationSettings": state._revision["conversationSettings"],
+    }
+    return sent
+
+
+def test_own_words_are_published_and_the_default_words_are_not_stored(
+    monkeypatch, configuration_graph
+) -> None:
+    mock_settings_load(monkeypatch, {"aiIntroduction": "your chatbot"})
+    state = SettingsState(_reflex_internal_init=True)
+
+    async def scenario() -> None:
+        await drain(SettingsState.load.fn(state))
+        assert state.introduction == "your chatbot" and not state.introduction_default
+        sent = mock_publication(monkeypatch, state, configuration_graph, [])
+
+        async def stored(words: str) -> object:
+            SettingsState.set_introduction.fn(state, words)
+            assert state.dirty
+            await drain(SettingsState.publish.fn(state))
+            assert not state.field_errors and not state.changed["aiIntroduction"]
+            return (sent[-1].get("conversationSettings") or {}).get("aiIntroduction")
+
+        own = "your virtual concierge assistant"
+        assert await stored(f" {own} ") == own == state.introduction
+        for default in ("", "  ", "your digital assistant", "Ihr digitaler Assistent"):
+            assert await stored(default) is None
+            assert state.introduction == "" and state.introduction_default
+
+        await stored(own)
+        reset = state.reset_id
+        SettingsState.restore_introduction.fn(state)
+        assert state.introduction_default and state.reset_id == reset + 1
+        assert state.changed["aiIntroduction"] and state.changed_sections["introduction"]
+        await drain(SettingsState.publish.fn(state))
+        assert "aiIntroduction" not in (sent[-1].get("conversationSettings") or {})
+
+    asyncio.run(scenario())
+
+
+@pytest.mark.parametrize(
+    ("words", "message"),
+    [
+        ("your friendly helper", "Say clearly that it is an AI"),
+        ("your AI \u27e6assistant\u27e7", "One line of 1 to 120 characters"),
+        ("your AI assistant" + "!" * 104, "One line of 1 to 120 characters"),
+    ],
+)
+def test_unusable_own_words_are_refused_at_their_field(
+    monkeypatch, configuration_graph, words, message
+) -> None:
+    mock_settings_load(monkeypatch, {})
+    state = SettingsState(_reflex_internal_init=True)
+
+    async def scenario() -> None:
+        await drain(SettingsState.load.fn(state))
+        sent = mock_publication(monkeypatch, state, configuration_graph, [])
+        SettingsState.set_introduction.fn(state, words)
+        await drain(SettingsState.publish.fn(state))
+        assert state.field_errors["aiIntroduction"].startswith(message)
+        assert state.section == "introduction"
+        assert state.introduction == words and not sent
+
+    asyncio.run(scenario())
+
+
+def test_a_refusal_by_the_server_reaches_the_introduction(monkeypatch, configuration_graph) -> None:
+    mock_settings_load(monkeypatch, {})
+    state = SettingsState(_reflex_internal_init=True)
+    issue = {"path": "conversationSettings.aiIntroduction", "code": "introduction_unclear"}
+    refusal = {"code": "introduction_unclear", "errors": [issue]}
+
+    async def scenario() -> None:
+        await drain(SettingsState.load.fn(state))
+        mock_publication(monkeypatch, state, configuration_graph, [(422, refusal)])
+        SettingsState.set_introduction.fn(state, "your chatbot")
+        await drain(SettingsState.publish.fn(state))
+        assert state.field_errors["aiIntroduction"].startswith("Say clearly that it is an AI")
+        assert state.section == "introduction"
 
     asyncio.run(scenario())
 

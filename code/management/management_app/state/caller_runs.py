@@ -19,12 +19,12 @@ from management_app.state.run_view import (
     FAILED_START,
     SHOWN_FAILURES,
     STOPS,
-    VERDICTS,
     RunView,
     beside,
     change,
     many,
     progress,
+    verdict_of,
 )
 from management_app.state.run_view import failure_rows as _failures
 
@@ -67,7 +67,7 @@ def _shown(latest: Latest | None) -> dict[str, str]:
     }
     if summary is None or summary.verdict is None:
         return shown | {"state": "damaged"}
-    label, sentence = VERDICTS[summary.verdict]
+    label, sentence = verdict_of(summary, summary.verdict)
     passed, counted = summary.share
     others = len(summary.failures) - SHOWN_FAILURES
     return shown | {

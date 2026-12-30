@@ -159,6 +159,8 @@ def test_an_editor_finds_agents_sections_and_settings(tab, graph_v2) -> None:
         "Section",
         "Setting",
         "Section",
+        "Setting",
+        "Section",
     ]
 
 

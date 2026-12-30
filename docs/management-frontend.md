@@ -518,12 +518,13 @@ only two or three. The judge applies only to simulated callers and voice, and ca
 page. A fail names the first turn that broke a rule, and for a limit the measured time and the limit in
 one sentence, for example "The answer started after 5.4 seconds, over the limit of 2.0 seconds." If a
 turn broke several rules, it names the one that was broken first: a limit counts from the moment when it
-was passed. The dialog of a conversation shows the slowest answer of the call next to the result, also
-after a pass.
+was passed. The dialog of a conversation shows the **longest wait for a sound** next to the result, also
+after a pass. A remark such as "One moment" ends that wait, but not the [time to the
+answer](#time-to-the-answer).
 
 A **listening sound**, such as "Mm-hm" or "Okay", counts the same for the agent and the caller: it is
 no interruption, no talking at the same time, no answer and no turn that waits for an answer. That also
-applies to the slowest answer and to the response time of a run. It has one or two words of a fixed
+applies to the longest wait and to the response time of a run. It has one or two words of a fixed
 list for the languages of the voices, lasts at most one second and begins while the other side speaks, a
 pause of less than one second included. "Yes", "right" and "stop" aren't in the list. If a side
 pauses between two sounds and the transcript gives one of them no words, all words of that part decide
@@ -531,6 +532,9 @@ about it. After the end of an answer, "Okay" of the caller is a turn like any ot
 
 If the agent's sound begins just before the caller stops and ends just after, the wait for the answer goes
 on. An agent that says only "Okay" there has not answered.
+
+The [time to the answer](#time-to-the-answer) comes from the runtime, which doesn't look at the words. So it can
+count a listening sound of the agent as the answer.
 
 **New judge** asks for a type and a name and opens an advisory judge. While there are no judges,
 **Add starter set** adds Task success, Correct handover, Tool use, Grounded answer, and Privacy and
@@ -757,6 +761,8 @@ module](architecture.md#evaluation-module) runs, scores and decides.
   A short text below it explains the number. The page says
   **Too few voice turns** with fewer than 20 that count and **Not measured** for a run that was scored
   before the number existed. [How it is calculated](architecture.md#response-time-and-the-last-runs).
+- Below it, a run with calls shows the [time to the answer](#time-to-the-answer), which a quick remark
+  doesn't end.
 - The pass rate and the response time each have a small line of the last eight finished runs that
   have the number, once there are two. For a draft these are runs on published versions and on your own
   drafts, for the live version only runs on published versions.
@@ -793,6 +799,83 @@ module](architecture.md#evaluation-module) runs, scores and decides.
   goes on. Testers read the result of the live version and see no controls.
 - Without [drafts](configuration-guide.md#draft-storage) a live app offers only the live version. Without the
   [evaluation setting](configuration-guide.md#evaluation-storage) the page says that Quality isn't set up.
+
+#### Time to the answer
+
+A quick "One moment" ends the response time, although the caller still waits. So Quality also shows the
+time to the answer: from the end of the caller's words to the first spoken word of the real answer.
+
+```mermaid
+flowchart LR
+    A[The caller stops<br/>speaking] -->|First sound: 0.9 s| B["A remark:<br/>One moment"]
+    B -->|the caller still waits| C[First word of<br/>the real answer]
+    A -->|Answer: 8.4 s| C
+```
+
+In this turn the caller hears a remark after 0.9 seconds, so the first sound is 0.9 s. The answer
+starts 8.4 seconds after the caller stopped, so the time to the answer is 8.4 s. Without a remark both
+times are the same.
+
+- **A conversation:** the dialog of a call and a tried call that has ended show **First sound** and
+  **Answer**, each with the slowest time of the call. They can be from two turns, so the answer names its
+  turn.
+- **A run:** the block **Time to the answer** has one row for answers with a handover and one for those
+  without. **Half within** and **90 % within** say within which time that share of the answers came. A
+  group with fewer than 10 answers says **Too few answers**. Each group links to its slowest
+  conversation.
+- Turns without a time are counted below the rows, for example because the caller spoke again before
+  the answer. So are the times that the runtime could only estimate.
+- A call or a run from before the times were kept says **Not measured**, and so does a call in which no
+  answer has a time. A run without calls has no block.
+
+Below each value the page says how it differs from another run, for example "0.5 s slower" or "No change".
+It compares the times as the page shows them, and a note names the other run:
+
+| Shown run | Compared with |
+|---|---|
+| On the live version | The finished run before it on the same version |
+| On your draft | The latest finished run on the live version |
+
+If there is no such run, if it can't be read or if it has no times, the note says so. Runs on other people's
+drafts are never used.
+
+[Where the times come from](architecture.md#time-to-the-answer) and
+[what the runtime reports](conversation-endpoints.md#turn-timing).
+
+#### Limits for the time to the answer
+
+A limit is the longest time within which half or 90 % of the answers may come. Until an editor changes
+them, these suggestions apply:
+
+| Answers | Half within | 90 % within |
+|---|---|---|
+| With a handover | 4 s | 6 s |
+| Without a handover | 2.5 s | 4 s |
+
+The block **Time to the answer** starts with one sentence:
+
+| Sentence | Meaning |
+|---|---|
+| **Fast enough** | The run keeps its limits, or at least those that could be checked |
+| **Too slow** | It missed the named limits. The link to the slowest conversation follows |
+| **The limits weren't checked** | Both groups have fewer than 10 answers, or times of the run are missing |
+| **No limits applied to this run** | It started before the limits existed |
+
+A run keeps the limits with which it started, and the block names them. Later changes apply from the next
+run. A measured time that would look the same as its limit has two decimals.
+
+**Set limits** below the block opens the form, for editors only. Testers read the limits.
+
+- Each limit is from 0.5 to 60 seconds with at most one decimal. The limit for 90 % can't be lower than the
+  one for half of the answers. After a mistake nothing is saved, and the focus moves to the first field with
+  a problem.
+- If somebody else has changed the limits, the form says so, shows them and keeps what you entered.
+  **Save** then replaces theirs. It never replaces limits that the form hasn't shown.
+- **A missed limit blocks a release** is off at first, so a limit is only advice. When it's on, a run that
+  misses a limit [doesn't pass](#quality). A limit that couldn't be checked never blocks, and the release
+  then says that the limits weren't checked.
+- Until the first handover of a call, the time of an answer without a handover can be too short, because
+  the runtime can only estimate when the caller stopped speaking.
 
 ### Overview
 

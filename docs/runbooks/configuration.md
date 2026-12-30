@@ -124,9 +124,25 @@ Management writes schema `2.3.0` only when a revision carries an agent `descript
 Stored text conversations of history version 2 are not read by an earlier runtime; they expire
 with their `ttl`.
 
-## Schema 2.4.0 Rollout and Rollback Order
+## Schema 2.4.0 Deployment and Rollback Order
 
-Management writes schema `2.4.0` only when a revision carries `expectedLanguage` or
+Management writes schema `2.4.0` only when a revision carries an editor's own words for the
+introduction as an AI (`conversationSettings.aiIntroduction`, feature 604). A runtime from before
+feature 604 refuses such a revision and keeps serving the last one it loaded, so deploy the runtime
+before or together with management.
+
+To go back:
+
+1. With the current management, publish the content again without the own words. Confirm that
+   `schemaVersion` is no longer `2.4.0` and that the runtime loads the revision.
+2. Roll management back, so that nobody can publish own words again.
+3. Roll the runtime back.
+
+Versions without own words need no step: their content, version and hash are unchanged.
+
+## Schema 2.5.0 Rollout and Rollback Order
+
+Management writes schema `2.5.0` only when a revision carries `expectedLanguage` or
 `languageVoices` (feature 606). A runtime from before feature 606 refuses such a revision and keeps
 serving the last one it loaded. Deploy the runtime first, then management.
 
@@ -134,7 +150,7 @@ To roll back:
 
 1. With the current management, publish the content again without both settings: on Channels, set
    "Expected language" to English and every voice for a single language to "Same as otherwise".
-   Confirm `schemaVersion` is no longer `2.4.0` and that the runtime loads the revision.
+   Confirm `schemaVersion` is no longer `2.5.0` and that the runtime loads the revision.
 2. Roll management back.
 3. Roll the runtime back.
 

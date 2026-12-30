@@ -253,7 +253,8 @@ class ScopeTest(ScopeHistory):
                 self.assertIn("binding proof", result["reason"])
                 self.assertIn("requirement link", result["due"]["clarify"])
                 self.source["reference"] = f"{path.name}#missing"
-                self.assertIn("Unverified requirement source", self.classify(self.scope("internalOnly"))["problems"])
+                self.assertIn(f"Unverified requirement source: {path.name}#missing",
+                              self.classify(self.scope("internalOnly"))["problems"])
 
     def test_only_an_exact_requirement_of_an_approved_spec_proves_a_repair(self):
         listed = "# Counting\n\n- **FR-001**: Count each ID once.\n- **FR-002**: Preserve order.\n"
@@ -297,7 +298,7 @@ class ScopeTest(ScopeHistory):
         self.assertNotEqual(self.classify(self.scope("internalOnly"))["track"], "lightweight")
 
     def test_only_a_change_in_the_cited_part_invalidates_a_citation(self):
-        """#427: other pull requests change the rest of a cited document."""
+        """#427, #524: other pull requests change the rest of a cited document, also above the cited lines."""
         manual = ("# Guide\n\n## Voice\nStreams audio.\n```sh\n# Start it\nrun\n```\nOne stream.\n\n"
                   "### Limits\nTen minutes.\n\n## Text\nSends text.\n")
         spec = ("# Counting\n\n- **FR-001**: Count once.\n  Per batch.\n- **FR-002**: Keep order.\n\n"
@@ -314,7 +315,13 @@ class ScopeTest(ScopeHistory):
                 (manual, "voice", "## Voice", "## Voice?", False),  # The same anchor.
                 (manual, "voice", "## Text", "## Voice", False),
                 (manual, "L4", "One stream.", "Two streams.", True),
-                (manual, "L4", "# Guide\n", "# Guide\n\n", False),
+                (manual, "L4", "# Guide\n", "# Guide\n\n", True),
+                (manual, "L4", "Sends text.", "Streams audio.", True),  # Still at its old line.
+                (manual, "L4", "# Guide\n", "# Guide\nStreams audio.\n", False),  # Moved, and there twice.
+                (manual, "L4-L9", "# Guide\n", "# Guide\n\n", True),
+                (manual, "L4-L9", "run\n", "run\nstop\n", False),
+                (spec, "L3-L4", "# Counting\n", "# Counting\n\n", True),
+                (spec, "L3-L4", "# Counting\n", "# Counting\n```\n", False),  # Code is no requirement.
                 (manual, "L7", "run\n", "run\t\n", False),
                 (spec, "FR-001", "Keep order.", "Sort by name.", True),
                 (spec, "FR-001", "Per batch.", "Per day.", False),

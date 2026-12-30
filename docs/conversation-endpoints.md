@@ -146,8 +146,9 @@ with `invalid_request`. `text` must be non-blank and at most 4,096 bytes.
 
 **Open request (greeting).** A request without `text` and without `conversationId` starts a new
 conversation whose first reply is the Welcome agent's greeting. The greeting has 4 seconds; if it
-is not ready by then, the fixed fallback "Hello and welcome! How can I help you today?" is sent
-instead. The greeting is stored as the conversation's first assistant turn, so a follow-up with
+is not ready by then, the fixed fallback "Hello and welcome, I'm your digital assistant! How can I
+help you today?" is sent instead. The greeting [says once that it is an AI](#introduction-as-an-ai).
+It is stored as the conversation's first assistant turn, so a follow-up with
 the returned `conversationId` continues after it. A `conversationId` without `text` is
 `invalid_request`. A request with `text` and no `conversationId` still starts a conversation
 without a greeting, for backward compatibility. The management relay sends the open request
@@ -163,10 +164,12 @@ sequenceDiagram
     M->>R: POST open request (no text)
     R->>W: greeting request (4 s)
     W-->>R: greeting text, or timeout
+    R->>R: check that the greeting says it is an AI, or add the words
     R-->>M: conversation, text.delta (greeting or fallback), text.completed
     M-->>B: conversation.started (Console v2 only), text.delta, text.completed
     B->>M: text.submit
     M->>R: POST text + conversationId
+    R->>R: first answer without a greeting: check it or add the words
     R-->>M: progress*, text.delta*, text.completed
 ```
 
@@ -261,7 +264,7 @@ conversation, never as instructions:
 | User text | user message |
 | Caller speech | user message `[Caller, spoken] ...` (`[rest not transcribed]` when the transcription wait ended first) |
 | Voice assistant speech | assistant message `[Voice assistant, spoken] ...` |
-| Agent answer | assistant message |
+| Agent answer, in text also what it wrote before a tool call or handover | assistant message |
 | Voice delegation result | assistant message `[Result given to the voice assistant] ...`, or `[Not delivered] ...` for parts never passed on |
 | Tool call and result | function call and its output |
 | Handover | the handoff call and its output, `applied` or `refused: <reason>` |
@@ -417,14 +420,15 @@ connection. The Test page sends capture frames continuously and pings while mute
 
 The model that speaks with the caller (GPT-Live) gets the **voice conversation instructions**
 (`conversationSettings.voiceInstructions`, or the shipped default) plus a fixed delegation
-suffix. It never receives an agent's prompt, platform rules, global prompt or addition; the
+suffix and the fixed line about being an AI. It never receives an agent's prompt, platform rules, global prompt or addition; the
 working agents get those (see [configuration guide](configuration-guide.md#settings-page)).
 
 - **Greeting.** After `ready` the Welcome agent writes the greeting text (low reasoning effort,
   at most 256 output tokens, no tools). The runtime sends it as `session.commentary.append` with
   `delegation_id: null`, in parts of at most 500 bytes. If no text arrives within 5 seconds the
   runtime stops waiting for it and nothing is spoken late; `session.input` stays empty. If the
-  caller speaks or a delegation arrives first, the greeting is skipped. In both cases a request
+  caller speaks or a delegation arrives first, the greeting is skipped. The greeting says once
+  that it is an AI ([below](#introduction-as-an-ai)). In both cases a request
   that was already sent keeps the session's one place for model requests until it ends, and the
   caller's request [waits for it](#waits).
 - **Delegation scope.** The speaking model only decides whether to delegate. It is told what the
@@ -469,7 +473,8 @@ working agents get those (see [configuration guide](configuration-guide.md#setti
     step gets the sentence as an `assistant` item, followed by a `developer` message with fixed
     text: the caller has heard it, so don't repeat it, and correct it if it turns out to be wrong.
   - **An interruption.** When the caller speaks or a newer request arrives, the rest is dropped and
-    summarized in the quiet note, as for spoken parts. After "okay" or "mm-hmm" the rest still
+    summarized in the quiet note, as for spoken parts. The runtime looks for it once more right
+    before it writes the rest. After "okay" or "mm-hmm" the rest still
     comes; "stop", "no" and every other word drop it.
   - **A rest that nobody heard.** GPT-Live can drop the rest when the caller makes a sound just as
     it arrives. The runtime therefore watches its words, without holding anything up. If the
@@ -526,6 +531,7 @@ sequenceDiagram
     R-->>B: ready
     R->>W: greeting request (5 s)
     W-->>R: greeting text
+    R->>R: check that the greeting says it is an AI, or add the words
     R->>L: session.commentary.append (delegation_id null, greeting parts)
     L-->>B: greeting audio (via runtime)
     R-->>B: agent.changed (Welcome hands over to Routing)
@@ -538,6 +544,7 @@ sequenceDiagram
     R->>L: session.instructions.append (when the reachable communities changed)
     R->>A: entry agent step with the shared history
     A-->>R: first sentence
+    R->>R: first answer without a greeting: check that it says it is an AI, or add the words
     R->>L: session.commentary.append (first sentence)
     A-->>R: rest of the answer
     R->>L: session.commentary.append (rest, in parts)
@@ -547,6 +554,32 @@ sequenceDiagram
         R->>L: the first part once more, when nobody speaks
     end
 ```
+
+### Introduction as an AI
+
+Every conversation says once at the start that it is an AI, in voice and text (feature 604). The
+[configuration guide](configuration-guide.md#introduction-as-an-ai) has the rule for editors.
+
+- **In the greeting.** The request to the Welcome agent asks for half a sentence and for a mark
+  around it. The runtime then checks the text without another model request, removes the marks
+  and adds the default words if they are missing. The fixed text fallback has them, too.
+- **In the first answer, if there was no greeting.** This is a conversation that starts with a
+  question, or a call whose greeting was skipped, late or failed. The first agent gets the same
+  request, and the runtime adds missing words directly before the answer, in the same sentence.
+  It also does so when the first agent asks a question. Text before a tool call or handover counts
+  as the first answer. A wait remark and the runtime's fixed line for an unclear request don't.
+- **In the first sentence at once.** In a call, the first sentence of that answer can go out before
+  the rest is written. The runtime checks it before that, so it already has the half sentence and no
+  marks, and the rest continues right after it. If the voice assistant says it itself before the
+  sentence is on its way, the runtime holds the sentence back and gives the whole answer without
+  the marked half sentence.
+- **Never again.** Once a greeting was heard, even in part, or the voice assistant said it in clear
+  words, no agent is asked for it. An answer that the caller never heard doesn't count.
+- **Languages.** The runtime adds the words in English or German, matching the greeting. If it
+  can't tell the language, it adds the English words. An editor's own words in the other one of the
+  two languages give way to the default words.
+- **Same rule everywhere.** Simulated calls and Test Lab use these endpoints, so they get the same
+  greeting. Clients never see the marks, and no event changes.
 
 ### Waits
 
@@ -765,7 +798,10 @@ session's `authenticate` message. A client that doesn't ask gets no such event.
 
 **Deployment order.** Deploy the runtime before switching Console v2 on. Only Console v2 asks, and
 an older runtime refuses the setting with `settings_not_supported`, so a test wouldn't start.
-Today's console doesn't ask, so it works with either runtime.
+Today's console doesn't ask, so it works with either runtime. For `firstSoundMs` it is the other
+way round: deploy the console first, because an older one drops an event with this field. The
+console accepts events without it. Quality shows both times of a call, with a [time line of one
+turn](management-frontend.md#time-to-the-answer).
 
 | `timing` | Meaning |
 |----------|---------|
@@ -773,6 +809,7 @@ Today's console doesn't ask, so it works with either runtime.
 | `delegated` | Whether the agents worked on the turn |
 | `interrupted`, `estimated` | See [below](#interrupted-and-estimated-turns) |
 | `totalMs` | Text: from the request to `text.completed`. Voice: from caller stops to the first audio of the answer. `null` for an interrupted turn |
+| `firstSoundMs` | Voice only: from caller stops to the first sound that the caller hears, a remark or the answer. Never above `totalMs`, equal to it if nothing came before the answer, and `null` exactly when `totalMs` is `null` |
 | `phases` | `kind`, `id` (agent or tool), `startMs`, `durationMs` and, for a tool, `ok`. The `agent` entries are the agents in order |
 | `handovers` | `from`, `to` and `result`: `applied`, `refused_graph`, `refused_stale`, `refused_budget` or `refused_step_limit` |
 | `limits` | `usedMs` of `allowedMs` and `usedSteps` of `allowedSteps` |
@@ -815,7 +852,9 @@ sequenceDiagram
     R-->>C: turn.timing
 ```
 
-A filler phrase or a [wait remark](#waits) isn't the answer.
+A filler phrase or a [wait remark](#waits) isn't the answer. It ends `firstSoundMs`, but not
+`totalMs`. Only a sound that was sent to the caller counts, and only one that began after the
+caller stopped.
 
 ### Voice turn answered without the agents
 
@@ -1230,7 +1269,7 @@ that session's life, so a later publication changes only new sessions. An absent
 environment default; `maxOutputTokens` is capped at `CALLER_MAX_OUTPUT_TOKENS`. A revision with a
 voice outside the catalog or a value outside the limits is refused when the runtime installs it.
 
-Schema 2.4.0 adds two optional values for voice calls: `expectedLanguage`, the name of a language in
+Schema 2.5.0 adds two optional values for voice calls: `expectedLanguage`, the name of a language in
 the voice catalog such as `German`, and `languageVoices`, one voice for single languages such as
 `{"German": "nuri"}`. A call chooses its voice once, when it starts:
 

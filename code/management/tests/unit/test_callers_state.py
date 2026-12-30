@@ -14,6 +14,7 @@ import reflex as rx
 from reflex.istate.data import ReflexURL, RouterData, SessionData
 
 from management_app.adapters.evaluation_store import EvaluationStore
+from management_app.models.answer_limits import SUGGESTED
 from management_app.models.evaluation import EvaluationRefused
 from management_app.models.evaluation_runs import (
     CallerItem,
@@ -25,12 +26,13 @@ from management_app.models.evaluation_runs import (
     TryItem,
 )
 from management_app.page_registry import V2
+from management_app.services.answer_times import LimitResult
 from management_app.services.caller_runs import Overview
 from management_app.services.caller_tries import Conversation
 from management_app.services.evaluation import Actor, EvaluationService
 from management_app.services.evaluation_runs import PlannedCaller, deletable
 from management_app.services.formatted_text import to_tree
-from management_app.services.run_summary import ConversationSummary, RunSummary
+from management_app.services.run_summary import ConversationSummary, JudgeSummary, RunSummary
 from management_app.state import callers
 from management_app.state.caller_runs import (
     DENIED,
@@ -1071,3 +1073,16 @@ def test_a_stored_language_stays_without_the_catalog_and_the_form_says_so(librar
     page.write("summary", "Changed", 1, page.reset_id)
     run(page.save())
     assert library.stored(CARD_ID, 2 + 1)["persona"]["language"] == "German"
+
+
+def test_a_run_that_missed_a_limit_names_it(library):
+    late = LimitResult("direct", 50, 2500, 2600, 0)
+    judge = JudgeSummary("judge", 1, "Judge", True, 90, 1, 0, 1)
+    blocks = SUGGESTED.model_copy(update={"blocks": True})
+    summary = RunSummary("failed", True, [], [judge], {}, limits=[late], applied=blocks)
+    run = SimpleNamespace(number=3, revision_number=7, ended_at=None, reason=None)
+    cards = Panel(library.page(TESTER), CallerRunsState)
+    cards._seen = replace(overview(), latest=SimpleNamespace(run=run, summary=summary))
+    assert cards.latest_run["sentence"] == (
+        "The answers miss a limit that blocks a release: half without a handover."
+    )

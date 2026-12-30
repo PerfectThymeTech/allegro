@@ -8,7 +8,7 @@ import pytest
 from pydantic import ValidationError
 
 from management_app.models.evaluation import EvaluationRefused, dump, parse, summary
-from management_app.models.evaluation_runs import CallerItem, CallerTry, Message, Run
+from management_app.models.evaluation_runs import CallerItem, CallerTry, Message, Run, TryItem
 from tests.evaluation_double import (
     CALLER,
     DATASET,
@@ -144,6 +144,55 @@ def test_only_a_call_says_its_channel_so_older_items_keep_their_form():
     assert "channel" not in stored and CallerItem.model_validate(stored) == text
     call = CallerItem.model_validate(stored | {"channel": "voice"})
     assert call.model_dump(mode="json", by_alias=True) == stored | {"channel": "voice"}
+
+
+TIME = {
+    "turn": 1,
+    "answerMs": 8400,
+    "firstSoundMs": 1900,
+    "handover": True,
+    "estimated": False,
+}
+
+
+@pytest.mark.parametrize("kind", [CallerItem, TryItem])
+def test_an_ended_call_keeps_the_times_to_its_answers_and_an_older_one_its_form(kind):
+    caller = {"id": f"caller-{'c' * 32}", "version": 1}
+    older = {"position": 0, "simulatedCaller": caller, "channel": "voice", "caller": "eval-1"}
+    older |= {"state": "finished", "ending": "goal_reached", "endedAt": NOW, "startedAt": NOW}
+    stored = kind.model_validate(older).model_dump(by_alias=True)
+    assert not {"answers", "untimed"} & stored.keys()
+    assert kind.model_validate(stored).answers is None
+
+    for answers, untimed in [([TIME], 1), ([], 50), ([TIME] * 100, 0)]:
+        timed = older | {"answers": answers, "untimed": untimed}
+        assert kind.model_validate(timed).model_dump(by_alias=True)["answers"] == answers
+    unknown = {name: value for name, value in TIME.items() if name != "firstSoundMs"}
+    kind.model_validate(older | {"answers": [unknown], "untimed": 0})
+    for wrong in [
+        {"answers": [TIME]},
+        {"untimed": 1},
+        {"answers": [TIME] * 101, "untimed": 0},
+        {"answers": [TIME], "untimed": 51},
+        {"answers": [TIME], "untimed": 0, "channel": None},
+        {"answers": [TIME], "untimed": 0, "endedAt": None},
+        *(
+            {"answers": [TIME | changes], "untimed": 0}
+            for changes in [
+                {"turn": 0},
+                {"turn": 51},
+                {"answerMs": 3_600_001},
+                {"answerMs": -1},
+                {"answerMs": 1.5},
+                {"firstSoundMs": 8401},
+                {"firstSoundMs": -1},
+                {"handover": None},
+                {"words": "Planted"},
+            ]
+        ),
+    ]:
+        with pytest.raises(ValidationError):
+            kind.model_validate(older | wrong)
 
 
 def test_a_part_of_a_call_keeps_its_stretches_and_an_older_one_its_form():

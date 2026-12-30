@@ -2,10 +2,17 @@
 
 import asyncio
 from collections.abc import Iterable
+from contextlib import suppress
 from dataclasses import dataclass, field, replace
 from typing import Final, Literal
 
-from management_app.models.evaluation_runs import CallerItem, RunDetails, RunItem
+from management_app.models.evaluation_runs import (
+    CallerItem,
+    RunAnswers,
+    RunDetails,
+    RunFigures,
+    RunItem,
+)
 from management_app.models.judging import Result
 from management_app.services.evaluation_runs import EvaluationRuns
 from management_app.services.run_reading import Latest, latest_of
@@ -32,6 +39,39 @@ class Comparison:
     live: LiveRun | None = None
     # By the position of the failed conversation in the draft's run.
     labels: dict[int, Label] = field(default_factory=dict)
+
+
+@dataclass(frozen=True, slots=True)
+class EarlierTimes:
+    """The run that the times to the answer are compared with. An older one has no times."""
+
+    run: int
+    answers: RunAnswers | None
+
+
+def _times(run: int, figures: RunFigures | None) -> EarlierTimes:
+    return EarlierTimes(run, figures.answers if figures else None)
+
+
+def live_times(comparison: Comparison | None) -> EarlierTimes | None:
+    """The times of the live version, for a draft."""
+    if comparison is None or comparison.live is None:
+        return None
+    latest = comparison.live.latest
+    return _times(latest.run.number, latest.figures)
+
+
+async def earlier_times(runs: EvaluationRuns, shown: Latest) -> EarlierTimes | None:
+    """The times of the finished run before this one on the same published version.
+
+    A slow or broken storage never holds up the page.
+    """
+    try:
+        async with asyncio.timeout(READ_SECONDS):
+            run = await runs.store.earlier_revision_run(shown.run.revision_id, shown.run.number)
+    except Exception:
+        return None
+    return _times(run.number, run.figures) if run else None
 
 
 def _tested(item: RunItem | CallerItem) -> tuple[str | int, ...]:
@@ -69,15 +109,18 @@ async def compared(
 ) -> Comparison:
     """Compare a draft's result with the newest finished run of this live version.
 
-    A `known` run isn't read again. A slow or broken storage never holds up the page.
+    A `known` run isn't read again while it is the newest one, and stays if that can't be checked.
+    A slow or broken storage never holds up the page.
     """
     if draft.summary is None:
         return Comparison("missing")
-    try:
+    found = known
+    with suppress(Exception):
         async with asyncio.timeout(READ_SECONDS):
-            found = known or await _read(runs, live)
-    except Exception:
-        found = None
+            number = await runs.store.finished_revision_number(live)
+            if found is None or found.latest.run.number != number:
+                found = None
+                found = await _read(runs, number)
     if found is None or found.latest.summary is None:
         return Comparison("missing")
     if not found.latest.summary.scored:
@@ -86,10 +129,11 @@ async def compared(
     return Comparison("ready", found, labels)
 
 
-async def _read(runs: EvaluationRuns, live: str) -> LiveRun | None:
-    run = await runs.store.finished_revision_run(live)
-    if run is None:
+async def _read(runs: EvaluationRuns, number: int | None) -> LiveRun | None:
+    stored = None if number is None else await runs.store.run(number)
+    if stored is None:
         return None
+    run, _ = stored
     results = await runs.store.results(run.number)
     latest = await latest_of(runs, run, None, results)
     if latest.summary:

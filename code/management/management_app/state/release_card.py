@@ -52,6 +52,7 @@ QUALITY_REASONS = {
     "no_verdict": "The run has no verdict.",
     "damaged": "The result can't be read. Run all again.",
 }
+UNCHECKED = "Limits for the time to the answer weren't checked."
 # After one of these, the validator didn't look at the rest.
 STOPPED = {"schema", "document_depth"}
 LABELS = {field: label for field, _section, label in TEXT_FIELDS}
@@ -112,7 +113,9 @@ def _quality(body: Document) -> dict[str, str]:
         "share": f"{found['passed']} of {counted(found['total'], 'conversation')}"
         if "total" in found
         else "",
-        "text": STOPS.get(found.get("reason", ""), ""),
+        "text": UNCHECKED
+        if found.get("limitsUnchecked")
+        else STOPS.get(found.get("reason", ""), ""),
         "reason": text if found["required"] else "",
         "warning": "" if found["required"] else text,
     }

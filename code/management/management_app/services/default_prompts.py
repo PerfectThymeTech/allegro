@@ -9,6 +9,8 @@ a contract test there fails when the two drift apart.
 from collections.abc import Mapping
 from typing import Any, Final
 
+from management_app.services.ai_introduction import with_agent_rule, without_agent_rule
+
 LANGUAGE_RULE: Final = (
     "Start in English. Change only for a whole sentence in another language, a request for it or, "
     "at the start, two or more clear words. Names, numbers, accents and single words never count."
@@ -198,7 +200,8 @@ def layers(
 ) -> dict[str, str]:
     """The parts of a working agent's instructions in the order it receives them. With
     `announceAgentChanges` the announce rule follows the platform rules (feature 007), and in voice
-    a line that there are no progress reports, when one of the texts asks for them (feature 582)."""
+    a line that there are no progress reports, when one of the texts asks for them (feature 582).
+    The fixed line about being an AI ends the platform rules, also empty ones (feature 604)."""
     resolved = resolve_settings(settings)
     prefix = "voice" if mode == "speech" else "text"
     rules = resolved[prefix + "PlatformRules"]
@@ -213,9 +216,16 @@ def layers(
     texts = {name: part if isinstance(part, str) else "" for name, part in parts.items()}
     if mode == "speech" and any("report_progress" in text for text in texts.values()):
         texts["platformRules"] += "\n" + NO_PROGRESS_RULE
+    texts["platformRules"] = with_agent_rule(texts["platformRules"])
     return texts
 
 
 def compose(settings: Mapping[str, Any] | None, agent: Mapping[str, Any], mode: str) -> str:
     """A working agent's instructions: every layer that isn't blank, in order."""
     return "\n\n".join(part for part in layers(settings, agent, mode).values() if part.strip())
+
+
+def composed_size(instructions: str) -> int:
+    """The bytes of composed instructions that count towards `COMPOSED_LIMIT`: the fixed line about
+    being an AI comes on top, so a text at the limit stays valid."""
+    return len(without_agent_rule(instructions).encode("utf-8"))

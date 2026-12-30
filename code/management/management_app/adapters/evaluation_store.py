@@ -1,4 +1,4 @@
-"""Callers, datasets and judges as fixed versions in Azure Cosmos DB.
+"""Callers, datasets and judges as fixed versions in Azure Cosmos DB, and the limits for answers.
 
 A version is only ever created, in the one batch that also moves its item to it. Every fault
 becomes the fixed code `unavailable`, so no storage detail reaches a caller.
@@ -29,6 +29,7 @@ from management_app.adapters.configuration_repository import (
     Document,
 )
 from management_app.metrics import ManagementMetrics
+from management_app.models.answer_limits import AnswerLimits, LimitValues
 from management_app.models.capabilities import ConfigurationModel
 from management_app.models.evaluation import (
     ITEM_ID,
@@ -140,6 +141,25 @@ class Version(VersionInfo):
             raise EvaluationRefused("invalid", (("cases", "too_long"),))
 
 
+LIMITS_ID: Final = "answer-limits"
+
+
+class StoredLimits(_Stored, LimitValues):
+    """The one record with the limits for the time to the answer, and who changed it last."""
+
+    id: Literal["answer-limits"] = "answer-limits"
+    record_type: Literal["evaluation-limits-v1"] = "evaluation-limits-v1"
+    version: int = Field(ge=1)
+    changed_at: AwareDatetime
+    changed_by: UserId = Field(repr=False)
+    changed_by_name: UserName = Field(repr=False)
+
+    @property
+    def values(self) -> AnswerLimits:
+        """What the pages and the runs use of it."""
+        return AnswerLimits.model_validate(self.model_dump(include=set(AnswerLimits.model_fields)))
+
+
 _KIND: TypeAdapter[Kind] = TypeAdapter(Kind)
 
 
@@ -162,7 +182,7 @@ class ControlContainer(Protocol):
     ) -> Sequence[Document]: ...
 
 
-def _document(stored: Item | Version) -> Document:
+def _document(stored: Item | Version | StoredLimits) -> Document:
     return stored.model_dump(mode="json", by_alias=True) | {"organizationId": PARTITION}
 
 
@@ -301,6 +321,31 @@ class EvaluationStore:
         batch: list[BatchOperation] = [change]
         if version is not None:
             batch.append(("create", (_document(version),)))
+        return await self._write(batch)
+
+    async def limits(self) -> tuple[StoredLimits, str] | None:
+        """The saved limits with the ETag that their next change needs."""
+
+        async def read() -> tuple[StoredLimits, str] | None:
+            document = await self._read(LIMITS_ID)
+            if document is None:
+                return None
+            limits, etag = _parse(StoredLimits, document), document["_etag"]
+            if not isinstance(etag, str) or not etag:
+                raise ValueError("invalid_limits")
+            return limits, etag
+
+        return await self._guarded(read)
+
+    async def commit_limits(self, limits: StoredLimits, etag: str | None) -> bool:
+        """Create the limits, or replace those with this ETag; False when they have moved on."""
+        if etag is None:
+            return await self._write([("create", (_document(limits),))])
+        change = "replace", (LIMITS_ID, _document(limits)), {"if_match_etag": etag}
+        return await self._write([change])
+
+    async def _write(self, batch: Sequence[BatchOperation]) -> bool:
+        """Write all of it or, when something has moved on, nothing."""
 
         async def write() -> bool:
             try:
@@ -332,7 +377,26 @@ class EvaluationStore:
             "actorId": item.changed_by,
             "timestamp": moment.isoformat(),
         }
+        await self._record(body)
 
+    async def record_limits(self, limits: StoredLimits) -> None:
+        """Write the audit record of this change of the limits, unless it exists already."""
+        moment = limits.changed_at.astimezone(UTC)
+        values = LimitValues.model_validate(
+            limits.model_dump(include=set(LimitValues.model_fields))
+        ).model_dump(mode="json", by_alias=True)
+        body: Document = {
+            "id": f"{LIMITS_ID}-v{limits.version}",
+            "recordType": "evaluation-audit-v1",
+            "dayBucket": moment.date().isoformat(),
+            "action": "limits",
+            "version": limits.version,
+            "actorId": limits.changed_by,
+            "timestamp": moment.isoformat(),
+        }
+        await self._record(body | values)
+
+    async def _record(self, body: Document) -> None:
         async def write() -> None:
             try:
                 await self._audit.create_item(body=body, retry_write=0)
@@ -340,8 +404,8 @@ class EvaluationStore:
                 if error.status_code != 409:
                     raise
                 stored = await self._audit.read_item(
-                    item=identifier,
-                    partition_key=day_bucket,
+                    item=body["id"],
+                    partition_key=body["dayBucket"],
                     initial_headers={"x-ms-consistency-level": "Strong"},
                 )
                 clean = {key: value for key, value in stored.items() if key not in COSMOS_METADATA}

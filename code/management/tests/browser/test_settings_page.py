@@ -1,5 +1,6 @@
 """The Settings page in a real browser: voice catalog, ranges, its own draft, runtime down."""
 
+import re
 import ssl
 
 import httpx
@@ -18,6 +19,7 @@ USERS = (
     "settings-four",
     "settings-five",
     "settings-six",
+    "settings-seven",
 )
 
 
@@ -334,5 +336,41 @@ def test_announce_agent_changes_is_off_by_default_publishes_and_restores(
             f"Published revision {before + 2}"
         )
         assert "announceAgentChanges" not in settings()
+    finally:
+        context.close()
+
+
+def test_own_words_for_the_introduction_are_checked_published_and_restored(
+    browser: Browser, runtime_up
+):
+    def settings() -> dict:
+        with client(runtime_up) as api:
+            return api.get("/v2/configuration").json().get("conversationSettings") or {}
+
+    context, page = open_page(browser, runtime_up, "settings-seven")
+    status = page.get_by_test_id("settings-status")
+    publish = page.get_by_role("button", name="Publish settings", exact=True)
+    try:
+        expect(voice(page)).to_be_enabled()
+        words = page.get_by_label("Introduction as an AI", exact=True)
+        expect(words).to_have_value("")
+        expect(page.get_by_text("It can't be switched off.")).to_be_visible()
+        words.fill("your friendly helper")
+        publish.click()
+        error = page.get_by_test_id("settings-error-aiIntroduction")
+        expect(error).to_contain_text("Say clearly that it is an AI")
+        expect(words).to_have_accessible_description(re.compile("Say clearly that it is an AI"))
+        assert "aiIntroduction" not in settings()
+        words.fill("your chatbot")
+        publish.click()
+        expect(status).to_contain_text("Published revision")
+        assert settings()["aiIntroduction"] == "your chatbot"
+        page.reload(wait_until="networkidle")
+        expect(words).to_have_value("your chatbot")
+        page.get_by_role("button", name="Restore default introduction as an AI").click()
+        expect(words).to_have_value("")
+        publish.click()
+        expect(status).to_contain_text("Published revision")
+        assert "aiIntroduction" not in settings()
     finally:
         context.close()

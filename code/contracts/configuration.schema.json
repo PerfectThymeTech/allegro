@@ -389,6 +389,20 @@
           "default": null,
           "title": "Announceagentchanges"
         },
+        "aiIntroduction": {
+          "anyOf": [
+            {
+              "maxLength": 120,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Aiintroduction"
+        },
         "expectedLanguage": {
           "anyOf": [
             {
@@ -769,7 +783,8 @@
         "2.1.0",
         "2.2.0",
         "2.3.0",
-        "2.4.0"
+        "2.4.0",
+        "2.5.0"
       ],
       "title": "Schemaversion",
       "type": "string"

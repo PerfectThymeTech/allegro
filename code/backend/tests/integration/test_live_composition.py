@@ -19,7 +19,9 @@ from caller_runtime.composition import (
     RuntimeOptions,
     live_instructions,
 )
+from caller_runtime.domain.ai_introduction import voice_rule
 from caller_runtime.domain.configuration import RevisionSnapshot
+from caller_runtime.domain.voice_commands import for_model
 from caller_runtime.live import build_live_runtime, runtime_options
 from caller_runtime.main import create_app
 from caller_runtime.observability import Telemetry
@@ -293,16 +295,20 @@ def test_readiness_reports_not_ready_when_the_identity_is_unavailable(monkeypatc
         *[(text.replace("You are", "you are", 1), False) for text in EARLIER_VOICE_TEXTS],
     ],
 )
+@pytest.mark.parametrize("own", [None, "your virtual concierge assistant"])
 def test_only_a_shipped_voice_text_gets_the_words_for_the_model(
-    runtime_revision_v2, stored, adapted
+    runtime_revision_v2, stored, adapted, own
 ) -> None:
     document = runtime_revision_v2()
     if stored is not None:
-        document = layered(document, voiceInstructions=stored)
+        words = {} if own is None else {"aiIntroduction": own}
+        document = layered(document, voiceInstructions=stored, **words)
     snapshot = RevisionSnapshot.validate(document, etag='"shipped"')
     text = stored or VOICE_INSTRUCTIONS
-    # The model of today gets exactly what it gets today.
-    today = text + LIVE_DELEGATION_SUFFIX + "\n\n" + static_delegation_block(snapshot)
+    # The line about being an AI follows the text and is no part of what is recognized.
+    after = LIVE_DELEGATION_SUFFIX + "\n" + voice_rule(None if stored is None else own)
+    # The model of today gets exactly the stored text.
+    today = text + after + "\n\n" + static_delegation_block(snapshot)
     assert live_instructions(snapshot) == today
     assert live_instructions(snapshot, live_model="gpt-live-1") == today
     for model in ("gpt-live-1.1", "gpt-live-1.2"):
@@ -311,9 +317,10 @@ def test_only_a_shipped_voice_text_gets_the_words_for_the_model(
         assert "<|SpawnThinking|>" not in block and sent.endswith("\n\n" + block)
         if adapted:
             assert "<|SpawnThinking|>" not in sent
-            assert text.replace("Generate <|SpawnThinking|>", "Delegate to the backend") in sent
+            assert sent == for_model(text, model) + after + "\n\n" + block
+            assert "Delegate to the backend" in sent
         else:
-            assert sent.startswith(text + LIVE_DELEGATION_SUFFIX)
+            assert sent.startswith(text + after)
 
 
 GERMAN = {"voice": "quartz", "expectedLanguage": "German", "languageVoices": {"German": "nuri"}}
@@ -321,7 +328,7 @@ GERMAN = {"voice": "quartz", "expectedLanguage": "German", "languageVoices": {"G
 
 def publish(endpoint, document, **settings) -> None:
     document = schema_two_one(document, **settings)
-    document["schemaVersion"] = "2.4.0"
+    document["schemaVersion"] = "2.5.0"
     rehashed(document)
     endpoint.runtime._configuration._transport = httpx.MockTransport(
         lambda _request: httpx.Response(200, json=document, headers={"etag": '"published"'})
@@ -375,13 +382,13 @@ def test_the_voice_stays_when_the_caller_speaks_another_language(
 
 @pytest.mark.parametrize("language", ["English", "German"])
 def test_a_call_greets_in_its_language(endpoint, runtime_revision_v2, language) -> None:
-    from caller_runtime.services.greeting import VOICE_GREETING_INPUT
+    from caller_runtime.services.greeting import greeting_input
 
     publish(endpoint, runtime_revision_v2(2), **GERMAN | {"expectedLanguage": language})
     endpoint.controls["greeting"] = "Synthetic greeting."
     with endpoint.connect() as socket:
         _call, provider = start_call(endpoint, socket)
-        prompt = VOICE_GREETING_INPUT.replace("English", language)
+        prompt = greeting_input("speech", language=language)
 
         def asked():
             requests = endpoint.controls.get("greeting_requests", [])

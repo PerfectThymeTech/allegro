@@ -273,6 +273,7 @@ def test_names_follow_the_sorted_destination_names(graph):
 @pytest.mark.parametrize("announce", [True, False, None])
 def test_the_announce_rule_follows_the_platform_rules_only_when_enabled(graph, mode, announce):
     # FR-026: quiet by default; with announceAgentChanges the receiving agent says who helps.
+    from caller_runtime.domain.ai_introduction import AGENT_RULE
     from caller_runtime.domain.configuration import compose_instructions
     from caller_runtime.services.modality_defaults import (
         ANNOUNCE_RULE,
@@ -290,6 +291,9 @@ def test_the_announce_rule_follows_the_platform_rules_only_when_enabled(graph, m
     composed = compose_instructions(projection, agent, mode)
     rules = VOICE_PLATFORM_RULES if mode == "speech" else TEXT_PLATFORM_RULES
     if announce:
-        assert composed.startswith(rules + "\n" + ANNOUNCE_RULE + "\n\n")
+        assert composed.startswith(f"{rules}\n{ANNOUNCE_RULE}\n{AGENT_RULE}\n\n")
     else:
-        assert composed.startswith(rules + "\n\n") and "who is now helping" not in composed
+        assert (
+            composed.startswith(f"{rules}\n{AGENT_RULE}\n\n")
+            and "who is now helping" not in composed
+        )

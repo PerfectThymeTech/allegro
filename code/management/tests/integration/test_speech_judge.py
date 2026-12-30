@@ -174,8 +174,12 @@ def test_a_scored_run_with_this_judge_keeps_its_response_time(replies, monkeypat
         async with calls.working():
             await calls.until(lambda: calls.run().get("judgedAt"))
         assert len(await calls.store.results(1, 0)) == 1
-        # This judge never decides, so without another one there is no pass rate.
-        assert calls.run()["figures"] == {"passRate": None, "responseMs": 500, "voiceTurns": 1}
+        # This judge never decides, so without another one there is no pass rate. The runtime of
+        # this test sends no times, so the only answer has none.
+        none = {"count": 0}
+        answers = {"handover": none, "direct": none, "untimed": 1, "estimated": 0}
+        figures = {"passRate": None, "responseMs": 500, "voiceTurns": 1, "answers": answers}
+        assert calls.run()["figures"] == figures
 
     play(scenario)
 

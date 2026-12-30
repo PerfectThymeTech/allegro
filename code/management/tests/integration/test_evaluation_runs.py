@@ -1652,7 +1652,7 @@ def test_a_run_with_only_cases_keeps_its_stored_form():
         await setup.service.start(EDITOR, [(DATASET_ID, 1)])
         await setup.store.settle((await setup.store.run(1))[0])
         stored = setup.records.run(1)
-        assert not {"callers", "recordings"} & stored.keys()
+        assert not {"callers", "limits", "recordings"} & stored.keys()
         assert set(stored["items"][0]) == {
             "position",
             "datasetId",

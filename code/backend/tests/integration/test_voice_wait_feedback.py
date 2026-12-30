@@ -38,7 +38,7 @@ from tests.unit.test_admission import live_case as live_case
 from tests.unit.test_admission import signed_test_permit as signed_test_permit
 from tests.unit.test_conversation import text_execution_case as text_execution_case
 
-ANSWER = "Synthetic shared streamed reply"
+ANSWER = "I'm your digital assistant \u2013 Synthetic shared streamed reply"
 
 
 @pytest.fixture(autouse=True)

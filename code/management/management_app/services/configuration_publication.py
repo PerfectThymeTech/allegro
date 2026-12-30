@@ -16,6 +16,7 @@ from uuid import uuid4
 from management_app.models.configuration import (
     EMPTY_LAYOUT,
     HANDOVER_SCHEMA_VERSION,
+    INTRODUCTION_SCHEMA_VERSION,
     MODALITY_SCHEMA_VERSION,
     NOTE_LIMIT,
     SCHEMA_VERSION,
@@ -24,6 +25,7 @@ from management_app.models.configuration import (
     ConfigurationRevision,
     PublicationRecord,
     uses_handover_fields,
+    uses_introduction,
     uses_modality_fields,
     uses_voice_fields,
 )
@@ -139,6 +141,8 @@ def publication(
     # still read the rest.
     if uses_voice_fields(graph):
         version = VOICE_SCHEMA_VERSION
+    elif uses_introduction(graph):
+        version = INTRODUCTION_SCHEMA_VERSION
     elif uses_handover_fields(graph):
         version = HANDOVER_SCHEMA_VERSION
     elif uses_modality_fields(graph):

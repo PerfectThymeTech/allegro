@@ -35,6 +35,7 @@ LABELS: Final = {
     "languageVoices": "Voices for single languages",
     "maxOutputTokens": "Reply length limit",
     "mcpConnectionId": "Connection",
+    "aiIntroduction": "Introduction as an AI",
 }
 DEFAULTS: Final = {"communities": {"routable": True}}
 CONTEXT_LINES: Final = 3

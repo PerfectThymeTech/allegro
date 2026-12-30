@@ -99,6 +99,11 @@ SENTENCES: Final = {
     "community_description_required": (
         "{item} has no routing description. Describe when callers should go there."
     ),
+    "introduction_unclear": (
+        'Say clearly that it is an AI, for example "your digital assistant", "your AI assistant" '
+        'or "your chatbot". If your words in another language aren\'t recognized, use "chatbot" '
+        'or "AI" with a word for assistant, for example "din AI-assistent".'
+    ),
     "reserved_name": "{item} uses a reserved name. Create it again under another name.",
     "community_entry": "{item} needs an entry agent that belongs to it and is on. Choose one.",
     "relationship_reference": "{item} uses an agent that doesn't exist. Remove the handover.",

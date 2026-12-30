@@ -275,7 +275,7 @@ def test_conversation_settings_out_of_bounds_are_refused(cache, runtime_revision
         cache.install(schema_two_one(runtime_revision_v2(), **settings), etag='"bounds"')
 
 
-@pytest.mark.parametrize("version", ["1.0.0", "2.5.0", "3.0.0"])
+@pytest.mark.parametrize("version", ["1.0.0", "2.6.0", "3.0.0"])
 def test_other_schema_versions_are_still_refused(cache, runtime_revision_v2, version):
     document = runtime_revision_v2()
     document["schemaVersion"] = version
@@ -283,13 +283,13 @@ def test_other_schema_versions_are_still_refused(cache, runtime_revision_v2, ver
         cache.install(rehashed(document), etag='"other-version"')
 
 
-def test_schema_2_4_0_carries_a_voice_for_each_language(cache, runtime_revision_v2):
+def test_schema_2_5_0_carries_a_voice_for_each_language(cache, runtime_revision_v2):
     # `gone` left the catalog after it was published: the version still loads (feature 606).
     chosen = {"expectedLanguage": "German", "languageVoices": {"German": "nuri", "French": "gone"}}
     document = schema_two_one(runtime_revision_v2(), **chosen)
-    document["schemaVersion"] = "2.4.0"
+    document["schemaVersion"] = "2.5.0"
     snapshot = cache.install(rehashed(document), etag='"languages"')
-    assert snapshot.schema_version == "2.4.0"
+    assert snapshot.schema_version == "2.5.0"
     assert snapshot.conversation_settings() == chosen
     entry = snapshot.for_runtime()["communities"][0]["entryAgentId"]
     assert snapshot.view_for(entry)
@@ -358,6 +358,7 @@ def test_composed_instructions_over_36_kib_are_refused_on_load(cache, runtime_re
 
 
 def test_a_full_voice_text_still_loads_with_the_line_about_reports(cache, runtime_revision_v2):
+    from caller_runtime.domain.ai_introduction import AGENT_RULE
     from caller_runtime.domain.configuration import COMPOSED_LIMIT, compose_instructions
     from caller_runtime.services.modality_defaults import NO_PROGRESS_RULE
 
@@ -371,14 +372,16 @@ def test_a_full_voice_text_still_loads_with_the_line_about_reports(cache, runtim
     document["agents"][0]["voiceAddition"] = "a" * (4 * 1024 - 6)
     snapshot = cache.install(rehashed(document), etag='"line-on-top"')
     composed = compose_instructions(snapshot.for_runtime(), document["agents"][0], "speech")
-    assert len(composed) == COMPOSED_LIMIT + len("\n" + NO_PROGRESS_RULE)
+    assert len(composed) == COMPOSED_LIMIT + len(f"\n{NO_PROGRESS_RULE}\n{AGENT_RULE}")
     document["agents"][0]["voiceAddition"] += "a"
     with pytest.raises(ValueError, match="invalid_configuration_snapshot"):
         cache.install(rehashed(document), etag='"too-long"')
 
 
-@pytest.mark.parametrize("version", ["2.0.0", "2.1.0", "2.2.0", "2.3.0"])
-def test_schema_2_3_0_loads_and_older_revisions_still_load(cache, runtime_revision_v2, version):
+@pytest.mark.parametrize("version", ["2.0.0", "2.1.0", "2.2.0", "2.3.0", "2.4.0", "2.5.0"])
+def test_the_current_schema_loads_and_older_revisions_still_load(
+    cache, runtime_revision_v2, version
+):
     document = schema_two_one(runtime_revision_v2(), **RESOLVED_SETTINGS)
     document["schemaVersion"] = version
     assert document["relationships"] and document["relationships"][0]["allowedContextFields"]
@@ -428,6 +431,32 @@ def test_agent_description_above_1_kib_or_wrong_types_are_refused(
         document["agents"][0]["description"] = value
     else:
         document["conversationSettings"][place] = value
+    with pytest.raises(ValueError, match="invalid_configuration_snapshot"):
+        cache.install(rehashed(document), etag='"refused"')
+
+
+@pytest.mark.parametrize("words", ["your virtual concierge assistant", "your friendly helper"])
+def test_own_words_for_being_an_ai_load_and_unclear_ones_are_not_used(
+    cache, runtime_revision_v2, words
+):
+    from caller_runtime.composition import live_instructions
+    from caller_runtime.domain.ai_introduction import voice_rule
+
+    document = schema_two_one(runtime_revision_v2(), **RESOLVED_SETTINGS)
+    document["schemaVersion"] = "2.4.0"
+    document["conversationSettings"]["aiIntroduction"] = words
+    snapshot = cache.install(rehashed(document), etag='"own-words"')
+    assert snapshot.conversation_settings()["aiIntroduction"] == words
+    clear = "assistant" in words
+    assert voice_rule(words if clear else None) in live_instructions(snapshot)
+    assert (words in live_instructions(snapshot)) is clear
+
+
+@pytest.mark.parametrize("words", ["", " ", "a" * 121, "an AI\nassistant", "an \u27e6AI\u27e7", 1])
+def test_own_words_that_break_the_type_rules_are_refused(cache, runtime_revision_v2, words):
+    document = schema_two_one(runtime_revision_v2(), **RESOLVED_SETTINGS)
+    document["schemaVersion"] = "2.4.0"
+    document["conversationSettings"]["aiIntroduction"] = words
     with pytest.raises(ValueError, match="invalid_configuration_snapshot"):
         cache.install(rehashed(document), etag='"refused"')
 
