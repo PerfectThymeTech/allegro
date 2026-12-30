@@ -241,6 +241,8 @@ class RunView(rx.State, mixin=True):
     # A read that began later is newer, also when it answers first.
     _runs_asked: int = 0
     _runs_answered: int = 0
+    # On from the start of a visit until one of its reads has answered or failed.
+    _awaits_read: bool = False
     # Changes when the page is about something else. An answer or a refusal from before is lost.
     _visit: int = 0
 
@@ -409,6 +411,7 @@ async def _read(page: RunView) -> None:
         if number < page._runs_answered or visit != page._visit:
             return
         page._runs_answered, page._runs_unread = number, unread
+        page._awaits_read = False
         if seen:
             page._seen = seen
         elif denied:

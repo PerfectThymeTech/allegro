@@ -675,7 +675,8 @@ module](architecture.md#evaluation-module) runs and scores the conversations and
   conversations that is, the longest time it should take and how many voice callers are left out.
   The button is off with a reason when there is no text caller or more than 200 conversations.
 - While a run goes on, the card shows how many conversations are done and the button says **Cancel
-  run**, which asks first. What has finished stays. The run goes on without the page.
+  run**, which asks first. What has finished stays. The run goes on without the page. A new visit or a
+  reload closes a question that was left open.
 - **Latest run** shows the last run that ended, also while a new one goes on: its number, the tested
   version, the time, how many conversations passed, and each judge with its pass rate and threshold.
   Errors, cancelled conversations and those without a verdict are counted beside it. Only
@@ -723,6 +724,9 @@ module](architecture.md#evaluation-module) runs, scores and decides.
   [can be recorded](architecture.md#recording-a-simulated-call). It is off each time the dialog opens
   and counts for this run only. Its note says that the recordings are deleted after 30 days.
 - **Cancel run** ends a call at once and written conversations after their current turn.
+- A new visit or a reload closes the questions before a start and before a cancel, so none comes back with
+  old numbers. While the page loads, the old question can still be seen for a moment. The button that
+  asks for a run is off while the visit reads the numbers of now.
 - A run on a draft uses a frozen copy. Later changes don't affect the run but make its result **out of
   date**, until the draft has the same content again. A new or discarded draft starts as **Not run**, and
   so does a run that was cancelled or stopped.
