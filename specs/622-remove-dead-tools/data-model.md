@@ -18,9 +18,10 @@ One JSON line on standard output for each link in a spec that lost its target:
 
 | Field | Value |
 | --- | --- |
-| `event` | `spec_link_target_gone` |
+| `event` | `spec_link_gone` |
 | `document` | Path of the spec document, relative to the repository |
-| `link` | The link as it is written in the document |
+| `link` | The link as the Markdown parser returns it, with special characters percent-encoded |
 
-The note doesn't change the exit code. Every other broken link still raises `invalid_local_document_link`
-or `invalid_local_document_fragment` and stops the check.
+The note doesn't change the exit code. The parser encodes brackets, so `##[` in a link can't act as a log
+command in GitHub Actions. Every other broken link still raises `invalid_local_document_link` or
+`invalid_local_document_fragment` and stops the check.

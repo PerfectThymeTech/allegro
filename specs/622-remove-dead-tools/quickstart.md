@@ -24,7 +24,7 @@ Run everything from the repository root. In a new environment, first run
      code/tools/scripts/verify_published_images.py .github/workflows/images.yml
    ```
 
-4. **Docs check** (FR-006). It passes and prints six `spec_link_target_gone` notes, five for spec 113
+4. **Docs check** (FR-006). It passes and prints six `spec_link_gone` notes, five for spec 113
    and one for spec 192:
 
    ```bash

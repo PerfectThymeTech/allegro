@@ -18,7 +18,7 @@ T004 and T005 both edit `docs/development-setup.md`, and the checks need the mac
 
 - [ ] T001 Let the docs check accept a link from a spec to something outside `specs/` that is gone, and print it, in code/tools/scripts/verify_docs.py with its tests in code/tools/tests/test_verify_docs.py, as in plan.md, step 1 (FR-006).
   - Write the table of tests first. The two cases that must pass fail before the change with `invalid_local_document_link` and `invalid_local_document_fragment`; the others pass before and after.
-  - Print the event, document and link as in data-model.md, *Note of the docs check*.
+  - Print the event, document and link as in data-model.md, *Note of the docs check* in no more than two lines.
   - Check: `uv run --directory code/tools --no-sync python -m pytest -q tests/test_verify_docs.py` passes, and so does the quick check, without any note.
 
 ## Phase 2: User Story 1 - Roll back without the copy section (Priority: P1)

@@ -6,8 +6,8 @@ clarify: passed
 clarify_rounds: 1
 plan: done
 tasks: done
-analyze: pending
-analyze_passes: 0
+analyze: in-progress
+analyze_passes: 1
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -49,4 +49,11 @@ as a person's answer or approval.
 - 2026-12-30 — clarify passed after 1 round(s); fresh scan found no remaining questions
 - 2026-12-30 — plan created or updated
 - 2026-12-30 — measured which behavior only the removed tests protect: only the recording that goes too, plus one untested branch that gets a new test
+- 2026-12-30 — tasks created or updated
+- 2026-12-30 — analyze pass 1: 3 findings, none HIGH or CRITICAL; the plan steps were rehearsed in a scratch copy
+- 2026-12-30 — agent decision Q5 (F1, MEDIUM): the note goes through the escaping that the docs check already has, with a test — a link in a spec is free text and could otherwise act as a log command in Actions
+- 2026-12-30 — agent decision Q6 (F2, LOW): the note stays within two formatted lines or is left out, and its event is called spec_link_gone — this is the limit from the answer to Q1
+- 2026-12-30 — agent decision Q7 (F3, LOW): the sentence about the earlier profiles below goes, too — the profiles it means are deleted
+- 2026-12-30 — agent decision Q5 superseded before any approval: finding F1 was wrong, because the Markdown parser already encodes brackets in links; the planned escaping and its test are out again, and the data model names the encoding
+- 2026-12-30 — plan created or updated
 - 2026-12-30 — tasks created or updated
