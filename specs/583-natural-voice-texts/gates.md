@@ -65,3 +65,5 @@ as a person's answer or approval.
 - 2026-12-30 — scope check before T004: unchanged; the new test failed first because the listening rules were missing, then passed with the equal copies test and the quick check. The voice instructions grew by 24.9 percent and the voice platform rules by 17.7 percent, and the intro, delegation, progress and handover rules are unchanged
 - 2026-12-30 — final scope check: the issue, the approved design at 70dd8848 and the full diff match; only the three named texts, their tests and the guide changed
 - 2026-12-30 — implementation complete
+- 2026-12-30 — converge comparison for pass 1 not counted yet: all 56 keys of the spec, plan, tasks, constitution and tests compared with the code at 1589ee0, no gap found. Local results on the same code: check passed at the last task, the management tests without the browser passed, 2542 backend tests and 24 end-to-end tests passed. The CI run for that commit was still waiting for runners, so the proof from CI, which a docs change needs, is missing
+- 2026-12-30 — paused in converge after pass 0: session time budget
