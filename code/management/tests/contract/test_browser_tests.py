@@ -811,6 +811,42 @@ def test_an_earlier_revision_is_recorded_and_then_signed_with_its_fingerprint(
     assert "private-" not in written + "".join(capsys.readouterr())
 
 
+def test_languages_and_voices_of_an_earlier_revision_count_as_published(
+    ticket_api, earlier, configuration_graph
+):
+    from management_app.services.configuration_publication import publication
+
+    validator = earlier.store.validator
+
+    def offer(*voices):
+        catalog = [{"id": voice, "language": language} for voice, language in voices]
+        limits = {"maxOutputTokens": 4096}
+        validator.remember_status({"supportedVoices": catalog, "limits": limits})
+
+    def published(**settings):
+        graph = configuration_graph | {"conversationSettings": settings}
+        document, *_ = publication(
+            validator, graph, actor="private-author", previous=None, authority=None
+        )
+        return document
+
+    offer(("marin", "English"), ("nuri", "German"))
+    german = {"expectedLanguage": "German", "languageVoices": {"German": "nuri"}}
+    by_language, general = published(**german), published(voice="nuri")
+    stored = {document["id"]: document for document in (by_language, general)}
+    earlier.store.read_revision.side_effect = stored.get
+    # The voice and its language left the catalog, and the live revision doesn't have them.
+    offer(("marin", "English"))
+    assert "conversationSettings" not in earlier.live
+    allowed, refused = (
+        choose(ticket_api, {"kind": "published", "revisionId": document["id"]}, document["id"])
+        for document in (by_language, general)
+    )
+    assert allowed.status_code == 200
+    # The general voice is still checked against the live revision.
+    assert (refused.status_code, refused.json()["code"]) == (422, "test_revision_rejected")
+
+
 def test_a_test_without_a_choice_reads_and_records_nothing(ticket_api, earlier):
     client, identity, ticket, signer, *_ = ticket_api
     response = client.post(

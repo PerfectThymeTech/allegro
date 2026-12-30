@@ -397,3 +397,7 @@ def test_a_draft_and_an_earlier_revision_bring_their_own_voices_for_a_language(d
     assert drafting().voice_name == "Nuri"
     state._choose(earlier)
     assert drafting().voice_name == "Marin"
+    # The voice left the catalog: a test on the earlier revision stays possible, as in the ticket.
+    remaining = STATUS | {"supportedVoices": STATUS["supportedVoices"][:1]}
+    store.validator.remember_status(remaining | {"limits": {"maxOutputTokens": 4096}})
+    assert drafting().voice_name == "Marin" and state.revision_problem == ""

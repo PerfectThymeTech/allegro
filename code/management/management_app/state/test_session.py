@@ -22,7 +22,7 @@ from management_app.reflex_security import DraftEventGuard, ReflexEventGuard
 from management_app.services.configuration_publication import ConfigurationRejected
 from management_app.services.configuration_validation import ConfigurationValidator
 from management_app.services.issue_wording import sentences
-from management_app.services.test_revisions import checked_graph, limited_tools
+from management_app.services.test_revisions import limited_tools, tested_graph
 from management_app.services.turn_judging import AgentTools
 from management_app.services.voice_choice import DEFAULT_LANGUAGE, fitting_voice
 from management_app.state.settings import voice_cards
@@ -310,7 +310,7 @@ class LabServices:
                 raise LookupError("revision_not_readable")
             revision = verified_revision(revision)
             limited = limited_tools(revision, active)
-            await asyncio.to_thread(checked_graph, revision, active, self.validator)
+            await asyncio.to_thread(tested_graph, revision, active, self.validator)
         except ConfigurationRejected as error:
             return revision, Tested(rejected=True, issues=sentences(error.issues, revision))
         except Exception:
