@@ -127,6 +127,25 @@ stays as it is: a listening sound isn't an interruption, and what nobody heard w
       conversation doesn't count as working during it, so the outcome of a call that ends then
       stays the same.
 
+### Second look of the independent review
+
+@marvinbuss decided these in
+[this comment](https://github.com/PerfectThymeTech/allegro/pull/608#issuecomment-8222423593),
+after the review of T007 to T012. They change step 19 and nothing else.
+
+20. **A new stretch of words begins the rest (N1).** GPT-Live uses its own words, so it can say the
+    whole answer with fewer words than the first sentence has. The rest therefore also counts as
+    begun when GPT-Live starts to speak again after a pause (`SPEAKING_SECONDS`, 0.5 s) once the
+    rest was sent. The pause may have begun before that. The comparison of words in step 19 stays
+    for a rest that follows without a pause.
+21. **No watch for a request that already waits (N2).** When the newest request is another one as
+    the rest is sent, the runtime doesn't watch: a second attempt would be refused, and the next
+    request would only start later. The answer then counts as given, as before step 19. A request
+    that arrives during the watch still ends it.
+22. **Meaning of `work_seconds` (N3).** It includes the watch, so it can be longer than before
+    although nobody waited. The runbook says so, and names `turn_seconds` as the value to compare
+    with earlier calls. No field changes.
+
 ### Both parts
 
 12. **Documents (constitution III).** Each part changes its own:
@@ -169,9 +188,11 @@ Recovery: Deploy the previous images of the runtime and the console. Nothing is 
   but nothing guarantees that the model does.
 - **Listening sounds**: only the list counts. A sound that the transcript gives in pieces smaller
   than a word can still drop the rest, and the log can still count such a turn as interrupted.
-- **Check of the rest**: it compares words. If GPT-Live says the first sentence in more words, or
-  reacts to the caller, a lost rest can count as spoken. Only the rest after an early first
-  sentence is checked, not the later parts of an answer that was given as a whole.
+- **Check of the rest**: it compares words and pauses, not the meaning. If GPT-Live pauses within
+  the first sentence, says it in more words, or reacts to the caller, a lost rest can count as
+  spoken. The other way round, a rest that follows without a pause, in few and other words, isn't
+  recognized: if the caller is heard and then waits, it is said twice. Only the rest after an
+  early first sentence is checked, not the later parts of an answer that was given as a whole.
 - **Time limit**: if the time for a request is nearly over when the answer is complete, the rest
   is dropped, as later parts are today.
 - **Very many agents**: one that is left out and has no link stays out of reach, as today. The

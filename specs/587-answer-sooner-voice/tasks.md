@@ -68,6 +68,23 @@ text.
   Tests first. In `unit/test_speech_parts.py`: when the rest has begun. In `integration/test_early_answer.py`: without a sound of the caller the rest is given once; after a sound and silence it is given once more; if it stays unheard, it is recorded as not delivered and logged; words of GPT-Live, "Stop", a newer request, the goodbye and the end of the call cause no second one; nothing is given more than twice, and no sentence that was heard is given again. Update `docs/conversation-endpoints.md`, and say at `pause_seconds` in `docs/runbooks/monitoring.md` that the pause can also be a natural one.
   Check: `<pytest> tests/unit tests/contract tests/integration` and `<check>` pass.
 
+## Phase 4: User Story 1 - Second look of the independent review (Priority: P1)
+
+**Goal**: The rest is never said twice only because GPT-Live used fewer words, and a request that
+waits starts at once.
+
+**Independent test**: with GPT-Live's own words for an answer and an "Okay" of the caller, the
+rest is given once; with a second request already waiting, that one starts without a delay.
+
+- [ ] T013 [US1] Count a new stretch of GPT-Live's words as the beginning of the rest in `code/backend/src/caller_runtime/services/conversation.py`, step 20 of the plan (FR-002)
+  Tests first, in `integration/test_early_answer.py`. First the example of the review: the agent writes "Ihre Bestellung mit der Nummer 4711 hat unser Lager heute Morgen verlassen. Sie kommt morgen an.", GPT-Live says "Ihre Bestellung 4711 ist heute früh raus. Morgen ist sie bei Ihnen." with a pause between the sentences, the caller says "Okay" and waits: the rest is given once and stays in the history as given. Then: a pause that began before the rest was sent counts too, and a stretch that began before it doesn't, so a dropped rest is still given once more. Update `docs/conversation-endpoints.md`.
+  Check: `<pytest> tests/unit/test_speech_parts.py tests/integration/test_early_answer.py` and `<check>` pass.
+- [ ] T014 [US1] Don't watch the rest when another request already waits in `code/backend/src/caller_runtime/services/conversation.py`, step 21 of the plan (FR-006)
+  Test first, in `integration/test_early_answer.py`: a second request arrives before the first sentence is written; after the rest was sent, that request starts without the time of the watch, and the rest stays in the history as given. Update `docs/conversation-endpoints.md`.
+  Check: `<pytest> tests/unit tests/contract tests/integration` and `<check>` pass.
+- [ ] T015 [US1] Say in `docs/runbooks/monitoring.md` that `work_seconds` includes the watch and that `turn_seconds` is the value to compare with earlier calls, step 22 of the plan (FR-012)
+  Check: `<check>` passes.
+
 ## Dependencies and execution order
 
 T001 to T006, one after the other: they share `services/conversation.py` and the
@@ -76,6 +93,8 @@ between. After T003 the direct handovers are complete and work without the rest.
 don't need T001 to T003.
 
 T007 to T012 come after T006, one after the other.
+
+T013 to T015 come after T012, one after the other.
 
 The Test Lab check and the 20 simulated calls in `int` come after the deployment, see the
 [quickstart](quickstart.md). They are no task of this list, and the Test Lab result belongs in
