@@ -2,16 +2,16 @@
 feature: 595-slow-write-recording
 issue: 595
 awaiting: agent
-clarify: pending
-clarify_rounds: 1
-plan: pending
-tasks: pending
-analyze: pending
-analyze_passes: 2
+clarify: passed
+clarify_rounds: 2
+plan: done
+tasks: done
+analyze: passed
+analyze_passes: 3
 accepted_risks: 0
-approval: pending
-approved_by:
-implement: pending
+approval: approved
+approved_by: marvinbuss
+implement: in-progress
 converge: pending
 converge_passes: 1
 converge_gap_passes: 0
@@ -76,3 +76,6 @@ as a person's answer or approval.
 - 2026-12-30 — review of 83174dd7: the maintainer decided five open review threads in https://github.com/PerfectThymeTech/allegro/pull/597#issuecomment-8212697277. The spec, plan and tasks change with it, so all gates reopen. The track is now Enhanced, because the handling of sensitive data changes
 - 2026-12-30 — independent review of the design for privacy, capacity and reliability at 83174dd7, by a review agent that had no part in the design or the code: privacy acceptable with changes, capacity and reliability acceptable, one MINOR finding, which the plan now covers in Sound that waits in memory: https://github.com/PerfectThymeTech/allegro/pull/597#issuecomment-8212696697
 - 2026-12-30 — still due: the review by the affected owners, before anybody else gets access, before real callers and before any other environment
+- 2026-12-30 — clarify round 2: the maintainer answered both points in the same comment; the fresh scan of the spec found nothing left to ask
+- 2026-12-30 — analyze pass 3: 0 findings; the spec, the plan, the tasks and the text about the sound in memory were compared with each other and with the code; two blank lines corrected
+- 2026-12-30 — approved for implementation by @marvinbuss, who described and approved these changes of the spec and the plan: https://github.com/PerfectThymeTech/allegro/pull/597#issuecomment-8212697277. Worked out from that description: the known limit of a late write near the end, and the rollout, checks and recovery that the Enhanced track asks for
