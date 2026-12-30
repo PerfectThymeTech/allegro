@@ -19,10 +19,13 @@ pytestmark = pytest.mark.usefixtures("answers_are_spoken")
 
 def handoff_to(body, description):
     """The `handover_<n>` tool of a model request whose description names the destination."""
+    from caller_runtime.services.handover_rules import FALLBACK
+
     names = [
         tool["name"]
         for tool in body.get("tools", [])
-        if tool["name"].startswith("handover_") and tool.get("description") == description
+        if tool["name"].startswith("handover_")
+        and tool.get("description", "").removesuffix(FALLBACK) == description
     ]
     assert len(names) == 1, (description, [tool.get("description") for tool in body["tools"]])
     return names[0]
@@ -104,7 +107,10 @@ def test_shared_policy_keeps_source_through_routing_and_denies_stale_epochs(admi
         limits.mark_ready(clock.utc_now())
         work = WorkBudget.accept(limits, clock.utc_now())
         await policy.handover("routing", "lifecycle", work)
-        assert [item.agent_id for item in policy.offered()] == ["a-entry", "b-entry", "goodbye"]
+        assert [item.agent_id for item in policy.offered()] == [
+            *("a-entry", "b-entry", "goodbye"),
+            *("a-peer", "a-source", "b-peer"),
+        ]
         await policy.handover("b-entry", "routing", work)
         # beta has no connection to alpha, so Routing is the way there; it must name the target.
         with pytest.raises(PermissionError, match="handover_not_allowed"):
@@ -113,8 +119,10 @@ def test_shared_policy_keeps_source_through_routing_and_denies_stale_epochs(admi
         assert (record.path, record.target_community_id) == ("routing", "alpha")
         assert policy.active_agent_id == "routing" and policy.active_community_id == "beta"
         assert policy.pending_destination == "alpha"
-        # During a transfer only the pending destination is enabled.
-        assert [item.agent_id for item in policy.offered() if policy.enabled(item)] == ["a-entry"]
+        # During a transfer only the agents of the pending destination are enabled.
+        assert [item.agent_id for item in policy.offered() if policy.enabled(item)] == [
+            *("a-entry", "a-peer", "a-source"),
+        ]
         with pytest.raises(PermissionError, match="handover_not_allowed"):
             await policy.handover("b-entry", "routing", work)
         await policy.handover("a-entry", "routing", work)
@@ -1469,13 +1477,19 @@ def test_text_executor_runs_initial_welcome_routing_and_exact_entry_on_one_budge
             modality_defaults.TEXT_PLATFORM_RULES + "\n\n" + prompt
             for prompt in ("Synthetic routing prompt", "Synthetic prompt for b-entry")
         ]
-        # Routing's choices are its handoffs, described by the communities' routing descriptions.
+        # Routing's choices are its handoffs: the entry agents, described by the communities'
+        # routing descriptions, and the other enabled agents.
+        from caller_runtime.services.handover_rules import FALLBACK
+
         descriptions = {
             tool["description"]
             for tool in requests[0]["tools"]
             if tool["name"].startswith("handover")
         }
-        assert {"Synthetic alpha routing", "Synthetic beta routing"} <= descriptions
+        assert {
+            *("Synthetic alpha routing" + FALLBACK, "Synthetic beta routing" + FALLBACK),
+            *("a-source", "a-peer", "b-peer"),
+        } <= descriptions
         assert all("Synthetic beta request" in json.dumps(request["input"]) for request in requests)
         assert controller.queue.lookup("text-initial") == accepted.receipt
         assert [

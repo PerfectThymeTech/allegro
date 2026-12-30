@@ -79,7 +79,7 @@ from caller_runtime.services.greeting import (
     TEXT_GREETING_SECONDS,
     VOICE_GREETING_INPUT,
 )
-from caller_runtime.services.handover_rules import Destination
+from caller_runtime.services.handover_rules import Destination, with_fallback
 from caller_runtime.services.idle_question import QUESTION, QUESTION_SEND_SECONDS, IdleQuestion
 from caller_runtime.services.listening import ListeningState
 from caller_runtime.services.speech_parts import (
@@ -1231,7 +1231,7 @@ class ConversationExecutor:
                     enabled=self.policy.enabled(destination),
                     invoke=partial(self._apply_handoff, destination, item, source, actions),
                 )
-                for destination in allowed[: len(allowed) - left_out]
+                for destination in with_fallback(allowed[: len(allowed) - left_out])
             ]
 
         def fits(left_out: int) -> bool:

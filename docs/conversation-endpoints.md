@@ -282,15 +282,23 @@ history within 16 KiB of its 256 KiB limit.
 
 Agents hand a request over to each other with SDK handoffs, inside the same work item. The
 active agent is offered one handoff per destination the published graph allows, named
-`handover_<n>` in the order of the destination names:
+`handover_<n>` in the order of the destination names (Routing's further agents come after the
+others):
 
 | Path | From | To | Handoff description |
 |------|------|----|---------------------|
 | `peer` | An ordinary agent | A colleague it links to in its community | The colleague's description, or its name |
 | `direct` | An ordinary agent | The entry agent of a community its community connects to | That community's routing description |
 | `routing` | An ordinary agent | Routing, naming a routable community that is neither its own nor connected (`community_id`) | `Routing can reach: <names>` |
-| `routing` | Routing | The entry agent of an enabled, routable community | That community's routing description |
+| `routing` | Routing | The entry agent of an enabled, routable community | That community's routing description; if other agents of it are offered, also that the entry agent is the choice when none of them fits better |
+| `routing` | Routing | Any other enabled agent of such a community, also without a link | The agent's description, or its name |
 | `lifecycle` | Every ordinary agent and Routing | Goodbye | `Published-policy goodbye` |
+
+Routing's further agents are left out from the end of the list while the model request would be
+larger than `CALLER_MAX_INPUT_TOKENS` allows; the entry agents and Goodbye always stay. The event
+`test.routing.offer` counts the agents left out (see
+[monitoring](runbooks/monitoring.md)). Such an agent can be reached only through a link from an
+agent of its community.
 
 Welcome runs no request: it hands over to Routing after the greeting, or as soon as a request
 comes first (`lifecycle`). Every handoff the model chooses is checked again when it is applied:
@@ -299,7 +307,7 @@ with its reason (`refused_graph`, `refused_stale`, `refused_budget`, `refused_st
 the requesting agent continues with the output `refused: <reason>`. An applied one ends the
 step; the destination runs the next step with the whole history. A chain counts against the
 work budget (20 s text, 30 s speech) and the 8-step limit. During a transfer through Routing,
-Routing may hand over only to the named community's entry agent; in text this pending
+Routing may hand over only to the enabled agents of the named community; in text this pending
 destination is stored between requests. Handovers are quiet unless "Announce agent changes" is
 on; the client gets `agent.changed` only.
 
@@ -346,7 +354,7 @@ sequenceDiagram
     R->>T: model step
     T-->>R: handoff to Routing, community_id billing
     R->>R: check, record, store the pending destination
-    R->>G: model step: only Billing's entry agent is enabled
+    R->>G: model step: only Billing's agents are enabled
     G-->>R: handoff to Billing's entry agent
     R->>R: check, record, clear the pending destination
     R->>E: model step with the whole history

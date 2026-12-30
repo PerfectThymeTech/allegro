@@ -13,6 +13,7 @@ import json
 
 import pytest
 
+from caller_runtime.services.handover_rules import FALLBACK
 from caller_runtime.services.speech_parts import ANSWER_NOTE
 from tests.contract.test_text_endpoint import REPLY
 from tests.contract.test_text_endpoint import endpoint as endpoint
@@ -204,7 +205,7 @@ def test_text_a2_a8_and_a3_take_the_direct_path_and_return_through_routing(
     record = endpoint.history.records[identifier]
     assert record["activeAgentId"] == "routing" and record["pendingDestination"] == "billing"
 
-    # The pending destination survives until the next request: only Billing's entry is offered.
+    # The pending destination survives until the next request: only Billing's agents are offered.
     endpoint.controls["wire_actions"] = [(hand(revision, "routing", "bill-1"), {})]
     fourth = parse_sse(endpoint.post(4, conversationId=identifier, text="Invoice 9.").text)
     quiet(fourth)
@@ -212,7 +213,7 @@ def test_text_a2_a8_and_a3_take_the_direct_path_and_return_through_routing(
     offered = [
         tool["name"] for tool in routing_request["tools"] if tool["name"].startswith("handover_")
     ]
-    assert offered == [hand(revision, "routing", "bill-1")]
+    assert offered == [hand(revision, "routing", agent) for agent in ("bill-1", "bill-2")]
     record = endpoint.history.records[identifier]
     assert (record["activeAgentId"], record["pendingDestination"]) == ("bill-1", None)
     assert handovers(record["entries"])[-2:] == [("routing", "routing"), ("bill-1", "routing")]
@@ -266,6 +267,28 @@ def test_text_an_entry_agent_hands_on_to_its_colleague_without_a_reply(
     assert [entry["agentId"] for entry in record["entries"] if entry["kind"] == "agent_answer"] == [
         "bill-2"
     ]
+
+
+def test_text_a_question_for_the_second_agent_reaches_it_with_one_handover(
+    endpoint, runtime_revision_v2
+):
+    """SC-002: also without a link, because Routing sees every enabled agent."""
+    revision = runtime_revision_v2()
+    endpoint.controls["wire_actions"] = [(hand(revision, "routing", "bill-2"), {})]
+    events = parse_sse(endpoint.post(1, text="I need a payment plan.").text)
+    quiet(events)
+    record = endpoint.history.records[events[0][1]["conversationId"]]
+    assert (record["activeAgentId"], record["activeCommunityId"]) == ("bill-2", "billing")
+    assert handovers(record["entries"]) == [("bill-2", "routing")]
+    assert len(streamed(endpoint.requests)) == 2
+    offered = {
+        tool["name"]: tool["description"] for tool in streamed(endpoint.requests)[0]["tools"]
+    }
+    assert offered[hand(revision, "routing", "bill-2")] == "Refunds and payment plans"
+    assert offered[hand(revision, "routing", "bill-1")] == (
+        "Invoices, payments and refunds" + FALLBACK
+    )
+    assert "Internal escalations" not in json.dumps(offered)
 
 
 # --- Voice --------------------------------------------------------------------------------
@@ -392,5 +415,26 @@ async def test_voice_an_entry_agent_hands_on_to_its_colleague_without_a_reply(
     spoken = json.dumps([event for event in socket.sent if event["type"] != "session.start"])
     for marker in ("bill-1", "bill-2", "Billing desk", "Refund desk", "handover_"):
         assert marker not in spoken
+    await segment.close()
+    await adapter.close()
+
+
+@pytest.mark.anyio
+async def test_voice_a_question_for_the_second_agent_reaches_it_with_one_handover(
+    live_case, text_execution_case, runtime_revision_v2
+):
+    """SC-002: the way Routing, Billing desk, Refund desk is one step shorter."""
+    revision = runtime_revision_v2()
+    setup, emit, messages, requests, controls, entered, release, adapter = text_execution_case
+    controller, segment, socket = await voice(live_case, text_execution_case)
+    controls["wire_actions"] = [(hand(revision, "routing", "bill-2"), {})]
+    await say(controller, "caller", "I need a payment plan.", 0, 100)
+    await delegate(controller, segment, socket, 100, "I need a payment plan.")
+    await controller.process_next(emit=emit)
+    assert controller.policy.active_agent_id == "bill-2"
+    entries = [entry.model_dump(by_alias=True) for entry in controller.history.entries]
+    assert handovers(entries) == [("bill-2", "routing")]
+    assert len(streamed(requests)) == 2
+    assert commentary(socket, "delegation-100") == [ANSWER_NOTE + REPLY]
     await segment.close()
     await adapter.close()

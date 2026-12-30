@@ -325,3 +325,40 @@ async def test_allowed_context_fields_change_nothing_the_destination_sees(
     assert content(both) == content(none)
     assert "Invoice 9 is too high." in json.dumps(none)
     await adapter.close()
+
+
+@MODES
+async def test_routings_choice_is_checked_against_the_configuration_and_not_against_the_offer(
+    mode, admission_case, live_case, text_execution_case, runtime_revision_v2
+):
+    """FR-011: whether an agent fitted into the request decides nothing about its handover."""
+    from caller_runtime.domain.conversation import SessionLimits, WorkBudget
+
+    revision = runtime_revision_v2()
+    clock = admission_case[3]
+    setup, emit, messages, requests, controls, entered, release, adapter = text_execution_case
+    session = await start(mode, admission_case, live_case, text_execution_case)
+    controller, policy = session.controller, session.controller.policy
+    controller.max_input_tokens = 1
+    await ask(session, text_execution_case, "My router is broken.")
+    offered = handover_tools(streamed(requests)[0])
+    assert set(offered) == {
+        hand(revision, "routing", agent) for agent in ("bill-1", "tech-1", "goodbye")
+    }
+    assert policy.active_agent_id == "routing"
+
+    slot = policy.slot
+    limits = SessionLimits(
+        started_at=slot.started_at,
+        admission_deadline_utc=slot.admission_deadline_utc,
+        auth_expires_at=slot.auth_expires_at,
+    )
+    limits.mark_ready(clock.utc_now())
+    work = WorkBudget.accept(limits, clock.utc_now())
+    for forbidden in ("int-1", "int-2"):
+        with pytest.raises(PermissionError, match="handover_not_allowed"):
+            await policy.handover(forbidden, "routing", work)
+    assert policy.active_agent_id == "routing"
+    record = await policy.handover("tech-2", "routing", work)
+    assert (record.outcome, policy.active_agent_id) == ("applied", "tech-2")
+    await finish(session, adapter)

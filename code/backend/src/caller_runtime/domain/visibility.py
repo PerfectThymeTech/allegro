@@ -265,17 +265,16 @@ class CommunityVisibility:
             )
         ):
             raise PermissionError("handover_not_allowed")
-        if (
-            source["role"] == "routing"
-            and destination["role"] == "ordinary"
-            and not any(
+        if source["role"] == "routing" and destination["role"] == "ordinary":
+            # Every enabled agent of a routable community, also without a link (feature 587).
+            if not any(
                 community["communityId"] == destination["communityId"]
-                and community["entryAgentId"] == destination_id
-                and community["enabled"] is True
+                and community.get("routable", True) is True
                 for community in graph["communities"]
-            )
-        ):
-            raise PermissionError("handover_not_allowed")
+            ):
+                raise PermissionError("handover_not_allowed")
+            self._community_entry(graph, destination["communityId"])
+            return self._projection(destination)
         if not any(
             relationship["sourceAgentId"] == source_id
             and relationship["targetAgentId"] == destination_id

@@ -86,7 +86,7 @@ def test_the_shared_examples_get_exactly_their_expected_handovers(graph, example
     assert len(offered) == len(expected)
 
 
-def test_routing_offers_entry_agents_of_enabled_routable_communities_and_goodbye(graph):
+def test_routing_offers_entry_agents_and_goodbye_first_and_then_every_other_enabled_agent(graph):
     from caller_runtime.services.handover_rules import destinations
 
     offered = destinations(snapshot_of(graph), "routing")
@@ -95,12 +95,66 @@ def test_routing_offers_entry_agents_of_enabled_routable_communities_and_goodbye
         ("handover_1", "routing", "b-entry", "beta", ()),
         ("handover_2", "routing", "g-entry", "gamma", ()),
         ("handover_3", "lifecycle", "goodbye", None, ()),
+        # By name; a-disabled isn't offered.
+        ("handover_4", "routing", "a-peer", "alpha", ()),
+        ("handover_5", "routing", "a-source", "alpha", ()),
+        ("handover_6", "routing", "b-peer", "beta", ()),
     ]
+    assert [item.optional for item in offered] == [False] * 4 + [True] * 3
     assert [item.description for item in offered[:3]] == [
         "Synthetic alpha routing",
         "Synthetic beta routing",
         "Synthetic gamma routing",
     ]
+
+
+def test_routing_reaches_agents_without_a_link_but_only_enabled_ones_of_routable_communities(
+    graph,
+):
+    from caller_runtime.services.handover_rules import destinations
+
+    graph["relationships"] = []
+    for agent in graph["agents"]:
+        if agent["agentId"] == "a-peer":
+            agent["enabled"] = False
+        if agent["agentId"] == "a-source":
+            agent["description"] = "Handles synthetic source requests"
+    helper = next(agent for agent in graph["agents"] if agent["agentId"] == "b-peer")
+    helper = {**helper, "capabilityAssignments": []}
+    graph["agents"] += [
+        {**helper, "agentId": "d-peer", "communityId": "delta"},
+        {**helper, "agentId": "g-peer", "name": "Another helper", "communityId": "gamma"},
+    ]
+    further = [item for item in destinations(snapshot_of(graph), "routing") if item.optional]
+    # By name; an agent without a description shows its name.
+    assert [(item.agent_id, item.description) for item in further] == [
+        ("a-source", "Handles synthetic source requests"),
+        ("g-peer", "Another helper"),
+        ("b-peer", "b-peer"),
+    ]
+    graph["communities"][1]["enabled"] = False
+    further = [item for item in destinations(snapshot_of(graph), "routing") if item.optional]
+    assert [item.agent_id for item in further] == ["a-source", "g-peer"]
+
+
+def test_only_an_entry_agent_with_offered_colleagues_is_named_as_the_fallback(graph):
+    from caller_runtime.services.handover_rules import FALLBACK, destinations, with_fallback
+
+    graph["communities"][1]["routingDescription"] = "b" * 1500
+    offered = destinations(snapshot_of(graph), "routing")
+    described = {item.agent_id: item.description for item in with_fallback(offered)}
+    assert described["a-entry"] == "Synthetic alpha routing" + FALLBACK
+    # The sentence survives the cut to 1,000 characters.
+    assert described["b-entry"] == "b" * (1000 - len(FALLBACK)) + FALLBACK
+    assert described["g-entry"] == "Synthetic gamma routing"
+    assert (described["goodbye"], described["b-peer"]) == ("Published-policy goodbye", "b-peer")
+    # Left out from the end: b-peer goes first, and beta's entry agent has its own text again.
+    described = {item.agent_id: item.description for item in with_fallback(offered[:-1])}
+    assert described["a-entry"].endswith(FALLBACK) and described["b-entry"] == "b" * 1000
+    assert with_fallback(offered[:4]) == offered[:4]
+    for agent in ("a-source", "b-entry"):
+        others = destinations(snapshot_of(graph), agent)
+        assert with_fallback(others) == others and not any(item.optional for item in others)
 
 
 def test_ordinary_agents_get_colleagues_connected_entries_routing_and_goodbye(graph):
@@ -166,7 +220,7 @@ def test_disabled_agents_and_communities_are_never_offered(graph):
     assert offered[2].community_choices == ("gamma",)
 
 
-def test_during_a_transfer_routing_enables_only_the_pending_destination(graph):
+def test_during_a_transfer_routing_enables_only_agents_of_the_pending_destination(graph):
     from caller_runtime.services.handover_rules import destinations, enabled
 
     offered = destinations(snapshot_of(graph), "routing")
@@ -175,8 +229,12 @@ def test_during_a_transfer_routing_enables_only_the_pending_destination(graph):
         "b-entry",
         "g-entry",
         "goodbye",
+        "a-peer",
+        "a-source",
+        "b-peer",
     ]
     assert [item.agent_id for item in offered if enabled(item, "gamma")] == ["g-entry"]
+    assert [item.agent_id for item in offered if enabled(item, "beta")] == ["b-entry", "b-peer"]
 
 
 def test_names_follow_the_sorted_destination_names(graph):
