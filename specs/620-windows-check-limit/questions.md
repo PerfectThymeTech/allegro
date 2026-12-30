@@ -2,7 +2,7 @@
 feature: 620-windows-check-limit
 gate: clarify
 round: 1
-status: open
+status: answered
 presentation_id: C620-1
 ---
 
@@ -45,3 +45,6 @@ Depends on: none. Covers: [FR-006](spec.md#functional-requirements),
 [FR-009 and FR-010 of spec 226](../226-ci-delivery-latency/spec.md).
 Scope, premises and consequences: only the `ready_for_review` type of `ci.yml`;
 opening, reopening and pushing start CI as before.
+
+**Answer:** A, remove it, by @marvinbuss on 2026-12-30
+([comment](https://github.com/PerfectThymeTech/allegro/pull/629#issuecomment-8219162453)).

@@ -21,8 +21,8 @@ finishes within its limit, and is green when nothing is wrong.
     "authority": "The maintained testing guide says that this nightly run supplies the Windows evidence and that a missing or cancelled run is unknown, not a pass."
   },
   "impact": {
-    "internalOnly": {"value": "no", "fact": "Maintainers see a shorter nightly run and, if Q1 is answered so, no new CI run on ready; the applications do not change."},
-    "intentChanged": {"value": "yes", "fact": "The nightly run covers less than its guide describes, and issue 620 asks to drop the fresh run on ready that FR-009 and FR-010 of spec 226 require."},
+    "internalOnly": {"value": "no", "fact": "Maintainers see a shorter nightly run and no new CI run on ready; the applications do not change."},
+    "intentChanged": {"value": "yes", "fact": "The nightly run covers less than its guide describes, and issue 620 drops the fresh run on ready that FR-009 and FR-010 of spec 226 require, which the maintainer confirmed."},
     "interaction": {"value": "no", "fact": "No user interface is involved."},
     "interface": {"value": "no", "fact": "No API, command, setting or name of a check changes."},
     "data": {"value": "no", "fact": "No stored data is involved."},
@@ -54,8 +54,15 @@ How long the console tests take on Windows *without* a browser hasn't been measu
 
 ## Clarifications
 
-- [NEEDS CLARIFICATION: Q1, may this issue replace the approved rule that marking
-  a pull request ready always starts a fresh complete run?]
+### Session 2026-12-30
+
+- Q: May marking a pull request ready stop starting CI again, although spec 226
+  requires that fresh run? → A: Yes, remove it
+  (Q1, [answer by @marvinbuss](https://github.com/PerfectThymeTech/allegro/pull/629#issuecomment-8219162453)).
+  The rule for #226 is replaced: at that time, a draft had no complete run for every
+  commit in practice. Today it has, and the merge queue tests each change again with
+  the newest `main`. The second run costs about 40 minutes of the shared runners.
+  Every guide that says CI starts on *ready* is corrected.
 
 ## User Scenarios & Testing
 
@@ -131,9 +138,12 @@ ready, so that runners aren't used twice for the same commit.
   somebody has looked at a failure, and MUST NOT point to issue #232 for that.
 - **FR-006**: Marking a pull request ready MUST NOT start the complete CI again.
   This replaces FR-010 and the ready part of FR-009 in
-  [`specs/226-ci-delivery-latency`](../226-ci-delivery-latency/spec.md), if Q1 is
-  answered so.
-- **FR-007**: No other event that starts CI and no required check MAY change.
+  [`specs/226-ci-delivery-latency`](../226-ci-delivery-latency/spec.md): a pull
+  request that becomes ready neither starts a run nor cancels one that still runs.
+  The files of spec 226 stay as they are.
+- **FR-007**: No other event that starts CI and no required check may change.
+- **FR-008**: No guide may say that CI starts when a pull request is marked ready.
+  Each guide that says so MUST be corrected.
 
 ## Success Criteria
 
@@ -141,7 +151,8 @@ ready, so that runners aren't used twice for the same commit.
 - **SC-002**: That run ends at least 10 minutes before its limit.
 - **SC-003**: After a pull request is marked ready, there are no additional runs of
   CI for its commit.
-- **SC-004**: No guide points to a closed issue for reporting a Windows failure.
+- **SC-004**: No guide points to a closed issue for reporting a Windows failure, and
+  none says that CI starts on *ready*.
 
 ## Assumptions
 

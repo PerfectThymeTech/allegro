@@ -1,9 +1,9 @@
 ---
 feature: 620-windows-check-limit
 issue: 620
-awaiting: human
+awaiting: agent
 clarify: in-progress
-clarify_rounds: 0
+clarify_rounds: 1
 plan: pending
 tasks: pending
 analyze: pending
@@ -44,3 +44,5 @@ as a person's answer or approval.
 
 - 2026-12-30 — spec created from issue 620; the three newest relevant Windows runs and the triggers of CI were read
 - 2026-12-30 — clarify round 1: 1 question(s) posted
+- 2026-12-30 — the spec changes with the answer to Q1: it replaces an older rule about CI on ready
+- 2026-12-30 — clarify round 1: 1 answered, 0 deferred
