@@ -1,13 +1,13 @@
 ---
 feature: 602-time-to-answer
 issue: 602
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 1
 plan: done
 tasks: done
-analyze: in-progress
-analyze_passes: 2
+analyze: passed
+analyze_passes: 3
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -63,3 +63,5 @@ as a person's answer or approval.
 - 2026-12-30 — agent decision Q17 (E3, LOW): a test also covers the sentence of a failed run on the Simulated callers page — it uses the same words as Quality
 - 2026-12-30 — agent decision Q18 (F3, LOW): the plan does not list the single run state as changed — it uses the shared view and gets only a test
 - 2026-12-30 — tasks created or updated
+- 2026-12-30 — analyze passed after 3 pass(es); waiting for approval
+- 2026-12-30 — approval question Q19 posted
