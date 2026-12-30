@@ -37,9 +37,10 @@ The commands are in [quickstart.md](quickstart.md).
 
 **Independent test**: read the guides and follow their links.
 
-- [ ] T004 [US2] Correct `docs/testing.md`, `docs/process.md` and `docs/development-setup.md` as listed in the plan (`FR-005`, `FR-008`)
-  Check: `verify_docs.py` passes in Project checks. A search of `docs/` finds no text
-  that says CI starts on *ready* or that sends a Windows failure to issue #232.
+- [ ] T004 [US2] Correct `docs/testing.md`, `docs/process.md`, `docs/development-setup.md` and `CHANGELOG.md` as listed in the plan (`FR-005`, `FR-008`)
+  Check: `verify_docs.py` passes in Project checks. A search of `docs/` and
+  `CHANGELOG.md` finds no text that says CI starts on *ready*, that the full suite runs on
+  Windows, or that sends a Windows failure to issue #232.
 
 ## Phase 4: Proof on Windows (US1)
 

@@ -6,7 +6,8 @@
 
 Remove five steps from the Windows workflow and limit its tests to the console tests
 without a browser. Remove one word from the triggers of `ci.yml`. Change the static
-tests first, so that they fail for both reasons, and then correct three guides.
+tests first, so that they fail for both reasons, and then correct three guides
+and one line of the changelog.
 
 Rationale: The remaining three parts are the ones issue 620 names, and each one is a step that the Ubuntu job already runs, so the existing test can compare them word for word.
 
@@ -45,6 +46,7 @@ action, permission, secret or setting. No application code changes.
   | `docs/testing.md`, *Windows validation* and *Reassessment and rollback* | what runs, what no longer does, and a new issue only after somebody has looked at the failure; no pointer to #232 for results |
   | `docs/process.md`, stage 8 | *Ready* starts the two reviews and `SDD gates`, not the other checks |
   | `docs/development-setup.md` | the nightly check runs a part of the checks, not the same suite |
+  | `CHANGELOG.md`, *Unreleased* | the nightly check no longer runs "the full native suite" |
 
 | Alternative | Why not |
 | --- | --- |
@@ -73,7 +75,7 @@ Checked before and after the design; no violations.
 ```text
 .github/workflows/windows-validation.yml, .github/workflows/ci.yml
 code/tools/tests/test_static_checks.py
-docs/testing.md, docs/process.md, docs/development-setup.md
+docs/testing.md, docs/process.md, docs/development-setup.md, CHANGELOG.md
 ```
 
 ## Rollback

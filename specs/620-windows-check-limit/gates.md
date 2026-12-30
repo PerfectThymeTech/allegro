@@ -50,3 +50,5 @@ as a person's answer or approval.
 - 2026-12-30 — plan created or updated
 - 2026-12-30 — checked for the plan: the console tests without a browser pass on Linux in 4:12 minutes without the frontend step
 - 2026-12-30 — tasks created or updated
+- 2026-12-30 — agent decision Q2 (F1, LOW): also correct the sentence in CHANGELOG.md that says the full suite runs on Windows every night — the change makes it false and no task covered it
+- 2026-12-30 — plan and tasks updated for Q2; analyze pass 1 found nothing else
