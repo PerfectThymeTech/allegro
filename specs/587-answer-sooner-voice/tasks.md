@@ -49,7 +49,7 @@ text.
 
 **Independent test**: The tests of each task fail before its change and pass after it.
 
-- [ ] T007 [US1] Don't end a first sentence at a full stop in front of a digit in `code/backend/src/caller_runtime/services/speech_parts.py`, step 13 of the plan (FR-003)
+- [X] T007 [US1] Don't end a first sentence at a full stop in front of a digit in `code/backend/src/caller_runtime/services/speech_parts.py`, step 13 of the plan (FR-003)
   Tests first, in the table of `unit/test_speech_parts.py`: "Bestellung Nr. 4711" and "ca. 3 Tage" stay together, and "!" or "?" in front of a digit still ends the sentence.
   Check: `<pytest> tests/unit/test_speech_parts.py` and `<check>` pass.
 - [ ] T008 [US1] Give the next step the heard sentence as an `assistant` item in `code/backend/src/caller_runtime/services/conversation.py`, step 14 of the plan (FR-002)

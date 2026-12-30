@@ -88,7 +88,8 @@ def first_sentence(text: str) -> str:
     begun = False
     for match in _FIRST_END.finditer(text):
         if match[2].islower() or (
-            match[1] == "." and _ORDINAL_OR_LETTER.search(text, 0, match.start())
+            match[1] == "."
+            and (match[2].isdigit() or _ORDINAL_OR_LETTER.search(text, 0, match.start()))
         ):
             continue
         if begun or len(text[: match.start()].split()) >= FIRST_WORDS:

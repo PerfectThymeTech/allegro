@@ -117,6 +117,10 @@ def test_dropped_note_is_prefixed_capped_and_split_into_at_most_three_parts():
         ("Es kommt am 3. Januar bei Ihnen an. ", "Gut."),
         ("Bringen Sie bitte etwas mit, z. B. Ihren Ausweis. ", "Danke."),
         ("Your order is on its way, approx. two days from here. ", "Good."),
+        # A full stop in front of a digit isn't one either, but another mark is.
+        ("Ich habe Ihre Bestellung Nr. 4711 vor mir liegen. ", "Gut."),
+        ("Ihr Paket kommt in ca. 3 Tage bei Ihnen an. ", "Gut."),
+        ("Do you want to change your order? ", "3 parts are missing."),
         ("", "Your order costs exactly 30. Then"),
         # A line break alone isn't one either.
         ("", "Your order has these parts\n- One lamp\n- Two chairs"),
