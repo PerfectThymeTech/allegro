@@ -1,13 +1,35 @@
 ---
 feature: 603-quiet-when-caller-speaks
-gate: clarify
-round: 1
-status: answered
+gate: analyze
+round: 2
+status: open
 ---
 
-# Questions: clarify round 1
+# Approval: analyze round 2
 
-All four questions of presentation P603-1 are answered.
+The second analysis pass found nothing. The design to approve is
+[`f742316`](https://github.com/PerfectThymeTech/allegro/tree/f742316bae73a74b0217674b4d5b4901f4f19352/specs/603-quiet-when-caller-speaks).
+
+### Analysis scan
+
+```json
+{"revision": "commit:f742316bae73a74b0217674b4d5b4901f4f19352", "pass": 2, "finding_ids": []}
+```
+
+## Q9: Implementation approval
+
+**Question:** Do you approve the spec, plan, and tasks for implementation? Approving also confirms these agent decisions: Visual: nothing visible changes, and the status keeps its words; Q5: after the 5 seconds the volume stays full until the caller has been quiet for 0.6 seconds (a television would otherwise make it go down and up all the time); Q6: Allegro counts as stopped after 0.6 seconds without sound ("Speaking" uses the same time, and shorter pauses between sentences are common); Q7: the existing tests keep their expectations, and only their stand-in for the browser's sound learns a smooth change of the volume (it can't do that today); Q8: after a handover that drops the waiting sound, the next agent starts at full volume (a handover should stay as today).
+
+Why it matters: implementation starts automatically once you approve. How loud the caller must be (0.1) is a first value. Only your test with real loudspeakers after the deployment to `int` shows whether it fits. It doesn't block the merge.
+
+**Recommended:** Option A: two small tasks change only the page, and your notes are in the plan: a quick ramp down without a click, a slower one up, and all numbers in one place.
+
+| Option | Description |
+| --- | --- |
+| A | Approve: start implementation |
+| B | Request changes (describe them, or name an agent decision to overturn) |
+
+To approve, comment `@copilot approve` on the pull request.
 
 ## Settled
 
