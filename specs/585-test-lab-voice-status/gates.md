@@ -11,7 +11,7 @@ analyze_passes: 4
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: pending
+implement: in-progress
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -67,3 +67,5 @@ as a person's answer or approval.
 - 2026-12-30 — clarify rescan after the Q8 change: every category clear, no new question
 - 2026-12-30 — analyze pass 4 on the changed design: spec, plan, tasks, data, contract, research and quickstart agree on 1.5 seconds and on the earlier end when someone speaks, all 12 requirements have a task, no findings. Size: 5 tasks, largest phase 4, nothing exceeded
 - 2026-12-30 — implementation approved by marvinbuss for the design at d2dce71, including Q5, Q6, Q7, Q9 and Q10, with the one change to Q8 that he worded himself. The approved text is that design plus this change and nothing else. https://github.com/PerfectThymeTech/allegro/pull/591#issuecomment-8207426497
+- 2026-12-30 — scope comparison before T001: issue, approved design with the Q8 change and diff agree. Only the new browser test is added. Track and evidence unchanged
+- 2026-12-30 — reproduction {"requirement":"specs/132-test-lab-conversation/spec.md#FR-004","test":"code/management/tests/browser/test_lab_voice_status.py::test_the_voice_status_follows_the_call","revision":"snapshot:b9c647e69d319b52326b91e6b756ee23b8dfa2bebd4b789170ed6857b748a879","expected":"During a voice test, one small status next to the microphone says Listening, Hearing you, Checking, Speaking or Muted, whichever is true now.","actual":"The caller speaks, but the text is still \"Listening\u2026 speak now\" instead of \"Hearing you\".","result":"fail"}
