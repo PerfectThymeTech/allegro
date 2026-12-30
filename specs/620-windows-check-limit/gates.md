@@ -1,13 +1,13 @@
 ---
 feature: 620-windows-check-limit
 issue: 620
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 1
 plan: done
 tasks: done
-analyze: in-progress
-analyze_passes: 1
+analyze: passed
+analyze_passes: 2
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -52,3 +52,5 @@ as a person's answer or approval.
 - 2026-12-30 — tasks created or updated
 - 2026-12-30 — agent decision Q2 (F1, LOW): also correct the sentence in CHANGELOG.md that says the full suite runs on Windows every night — the change makes it false and no task covered it
 - 2026-12-30 — plan and tasks updated for Q2; analyze pass 1 found nothing else
+- 2026-12-30 — analyze passed after 2 pass(es); waiting for approval
+- 2026-12-30 — approval requested as Q3 for the design at 4f926082

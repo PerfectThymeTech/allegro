@@ -1,50 +1,43 @@
 ---
 feature: 620-windows-check-limit
-gate: clarify
-round: 1
-status: answered
-presentation_id: C620-1
+gate: analyze
+round: 2
+status: open
 ---
 
-# Clarify round 1
+# Implementation approval
 
-Reply with one pull request comment, for example `@copilot C620-1 Q1: A`.
+## Q3: Implementation approval
 
-```json
-{"gate": "clarify", "revision": "commit:f576a2ec75dc6b379467f56e38a78eedace966e8", "presentation_id": "C620-1", "ready_ids": ["Q1"], "prior_ids": []}
-```
+**Question:** Do you approve the spec, plan and tasks at `4f926082`, so that Copilot may change the two workflows, their tests and the guides? Approving also confirms the one agent decision: a sentence in `CHANGELOG.md` that says the full suite runs on Windows every night is corrected too (Q2).
 
-## Ready
+**Recommended:** A, approve. The analysis has nothing open, and on Linux the console tests pass without the steps that are removed.
 
-## Q1: CI when a pull request is marked ready
+Review the [spec](https://github.com/PerfectThymeTech/allegro/blob/4f926082c9dd67e4bafc1c65c09ab028b97e1311/specs/620-windows-check-limit/spec.md), [plan](https://github.com/PerfectThymeTech/allegro/blob/4f926082c9dd67e4bafc1c65c09ab028b97e1311/specs/620-windows-check-limit/plan.md) and [tasks](https://github.com/PerfectThymeTech/allegro/blob/4f926082c9dd67e4bafc1c65c09ab028b97e1311/specs/620-windows-check-limit/tasks.md) at `4f926082`.
 
-**Question:** May marking a pull request ready stop starting CI again, although the approved spec 226 requires that fresh run? (FR-006)
+Why it matters: after the approval, Copilot changes the tests first, then the two
+workflows and the guides. Three things to know first:
 
-Why it matters: two of your decisions disagree. In December you answered for
-#226 that marking a pull request ready must
-[always start a fresh complete run](https://github.com/PerfectThymeTech/allegro/pull/236#issuecomment-7778232173),
-also for an unchanged commit, and
-[confirmed it](https://github.com/PerfectThymeTech/allegro/pull/236#issuecomment-7780326441)
-in the analysis. That is FR-010 there. Issue #620 asks to remove exactly this run.
+- **You start one Windows run.** After the last change is pushed, open **Actions →
+  Windows validation → Run workflow** and choose
+  `copilot/fix-windows-nightly-check-timeout`. Copilot can't start it, and the issue
+  is done only when it is green. How long the console tests take on Windows without a
+  browser is known only then.
+- **A failure of last night is no longer seen.** On 30 December, one runtime test
+  failed on Windows:
+  `test_a_write_under_way_may_use_all_the_time_after_the_call[True]` in
+  [this run](https://github.com/PerfectThymeTech/allegro/actions/runs/52719328995).
+  The shorter check leaves the runtime tests out, as the issue decided. If the failure
+  matters to you, open an issue for it.
+- **`Harness checks` and `Dependency review` don't run again on *ready* either**,
+  because they belong to the same workflow. Their last results stay on the commit.
 
-**Recommended:** A, remove it. Drafts already get the complete CI for every commit, and the merge queue tests each change again with the latest main.
+Approval doesn't authorize a merge.
 
 | Option | Description |
 | --- | --- |
-| A | Remove it. This spec then replaces FR-010 and the ready part of FR-009 of spec 226, whose files stay as they are. |
-| B | Keep it. `ci.yml` keeps its triggers, and only the Windows check and the guides change. |
-| Short | Provide a different short answer (5 words) |
+| A | Approve: comment `@copilot Q3: A` on the pull request. |
+| B | Request changes: comment `@copilot Q3: B` and describe them, or name the agent decision to overturn. |
 
-The check that you asked for: no job in `ci.yml` depends on whether the pull
-request is a draft, and a test forbids such a condition. `SDD gates` and the spec
-review start on *ready* by themselves and keep doing so. With A you lose one thing:
-today the run on *ready* also tests against a newer main. After A, that happens
-with the next commit or in the merge queue.
-
-Depends on: none. Covers: [FR-006](spec.md#functional-requirements),
-[FR-009 and FR-010 of spec 226](../226-ci-delivery-latency/spec.md).
-Scope, premises and consequences: only the `ready_for_review` type of `ci.yml`;
-opening, reopening and pushing start CI as before.
-
-**Answer:** A, remove it, by @marvinbuss on 2026-12-30
-([comment](https://github.com/PerfectThymeTech/allegro/pull/629#issuecomment-8219162453)).
+The first round, C620-1 with Q1, is answered: see
+[its question and answer](https://github.com/PerfectThymeTech/allegro/blob/4f926082c9dd67e4bafc1c65c09ab028b97e1311/specs/620-windows-check-limit/questions.md).
