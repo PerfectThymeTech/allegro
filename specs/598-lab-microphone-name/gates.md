@@ -1,7 +1,7 @@
 ---
 feature: 598-lab-microphone-name
 issue: 598
-awaiting: agent
+awaiting: human
 clarify: in-progress
 clarify_rounds: 0
 plan: pending
@@ -43,3 +43,4 @@ as a person's answer or approval.
 ## History
 
 - 2026-12-30 — agent decision (visual): nothing visible changes — the issue is about what a screen reader says
+- 2026-12-30 — clarify round 1: 1 question(s) posted
