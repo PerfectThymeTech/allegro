@@ -4,7 +4,7 @@ import json
 
 import pytest
 
-from caller_runtime.services.turn_timing import MAX_BYTES, MAX_PHASES, TurnTiming
+from caller_runtime.services.turn_timing import MAX_BYTES, MAX_PHASES, MAX_SOUNDS, TurnTiming
 
 
 class Clock:
@@ -95,6 +95,7 @@ def test_text_turn_adds_up_and_nests_tools_in_their_agent(clock):
     ]
     assert [p["ok"] for p in event["phases"]] == [None, None, None, None, False, None]
     assert event["totalMs"] == 1700
+    assert "firstSoundMs" not in event
     assert event["messageId"] == "text-1" and event["delegated"] is True
     assert sum(p["durationMs"] for p in event["phases"] if p["kind"] != "tool") == 1700
     assert logged == [
@@ -231,6 +232,84 @@ def test_speech_already_playing_is_not_the_answer(clock):
     timing.finish()
     (event,) = timing.take()
     assert main(event)[-1][2] == 50 and event["estimated"] is True
+
+
+@pytest.mark.parametrize(
+    ("remarks", "first"),
+    [
+        # Each remark is received and sent; the caller stops at 1 s, the answer is sent at 9.4 s.
+        ([], 8400),
+        ([(2.8, 2.9)], 1900),
+        ([(2.8, 2.9), (5.0, 5.1), (7.0, 7.1)], 1900),
+        # It began before the caller stopped, so only the next one is a first sound.
+        ([(0.5, 0.6)], 8400),
+        ([(0.5, 0.6), (0.65, 0.7), (4.0, 4.1)], 3100),
+        # It arrived while the caller spoke, but was heard afterwards.
+        ([(0.9, 1.3)], 300),
+        # It was held back and never sent.
+        ([(3.0, None)], 8400),
+    ],
+    ids=["none", "one", "several", "before", "over-the-end", "held", "never-sent"],
+)
+def test_the_first_sound_is_a_remark_or_the_answer(clock, remarks, first):
+    timing, _ = collector(clock)
+    for received, sent in (remark for remark in remarks if remark[0] < 0.8):
+        audio(timing, clock, received, sent=sent)
+    clock.at(0.9)
+    overlapping = timing.audio_received() if remarks[:1] == [(0.9, 1.3)] else None
+    words(timing, clock, 0, 1000, arrives=1.0)
+    delegate(timing, clock, 1.2, offset_ms=1200)
+    if overlapping is not None:
+        clock.at(1.3)
+        timing.audio_sent(overlapping)
+    for received, sent in (remark for remark in remarks if remark[0] > 1.2):
+        clock.at(received)
+        frame = timing.audio_received()
+        if sent is not None:
+            clock.at(sent)
+            timing.audio_sent(frame)
+    answer(timing, clock, 9.0)
+    audio(timing, clock, 9.3, sent=9.4)
+    (event,) = timing.take()
+    assert (event["firstSoundMs"], event["totalMs"]) == (first, 8400)
+
+
+def test_the_first_sound_of_each_turn_is_its_own(clock):
+    timing, _ = collector(clock)
+    # An interrupted turn has none, also after a remark.
+    words(timing, clock, 0, 1000, arrives=1.0)
+    delegate(timing, clock, 1.2, offset_ms=1200)
+    audio(timing, clock, 2.0)
+    words(timing, clock, 3000, 4000, arrives=4.0)
+    # The next turn is answered without the agents, and its remark isn't that of the first one.
+    audio(timing, clock, 4.8)
+    words(timing, clock, 6000, 7000, arrives=7.0)
+    delegate(timing, clock, 7.1, offset_ms=7100, task="two")
+    audio(timing, clock, 7.6)
+    answer(timing, clock, 8.0, task="two")
+    audio(timing, clock, 8.5)
+    assert [(event["firstSoundMs"], event["totalMs"]) for event in timing.take()] == [
+        (None, None),
+        (800, 800),
+        (600, 1500),
+    ]
+
+
+def test_more_lines_than_are_kept_before_a_turn_leave_its_first_sound_right(clock):
+    timing, _ = collector(clock)
+    words(timing, clock, 0, 100, arrives=0.1)
+    for index in range(MAX_SOUNDS + 10):
+        audio(timing, clock, 1 + index / 2)
+    assert len(timing._sounds) == MAX_SOUNDS
+    words(timing, clock, 59000, 60000, arrives=60.0)
+    delegate(timing, clock, 60.2, offset_ms=60200)
+    audio(timing, clock, 61.0)
+    answer(timing, clock, 62.0)
+    audio(timing, clock, 63.0)
+    event = timing.take()[-1]
+    assert (event["firstSoundMs"], event["totalMs"]) == (1000, 3000)
+    timing.finish()
+    assert not timing._sounds
 
 
 def test_undelegated_turn_ends_when_the_caller_speaks_again(clock):
@@ -530,6 +609,7 @@ def test_largest_turn_keeps_its_agents_and_stays_within_the_limits(clock):
     size = len(json.dumps(event, separators=(",", ":")).encode())
     assert size <= MAX_BYTES and len(event["phases"]) <= MAX_PHASES
     assert event["truncated"] is True
+    assert event["firstSoundMs"] == event["totalMs"]
     assert [p["id"] for p in event["phases"] if p["kind"] == "agent"] == agents
     assert len(main(event)) == 3 and event["totalMs"] == 10500
 

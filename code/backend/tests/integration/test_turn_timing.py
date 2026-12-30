@@ -546,7 +546,26 @@ def test_a_remark_before_a_delegation_is_not_the_answer(voice_endpoint, clock):
     events, entries = voice_test(endpoint, scenario)
     (timing,) = timings(events)
     assert timing["delegated"] and timing["totalMs"] >= 650
+    assert timing["firstSoundMs"] < timing["totalMs"]
     assert [entry["delegated"] for entry in entries] == ["true"]
+
+
+def test_a_quick_remark_and_a_late_answer_have_their_own_times(voice_endpoint, clock):
+    endpoint = voice_endpoint
+
+    def scenario(browser, provider):
+        clock.recorded("caller_words", words, endpoint, 0, 1000)
+        delegate(endpoint, "delegation-1", 1000)
+        wait_for(endpoint.entered.is_set)
+        clock.advance(1.9)
+        clock.recorded("audio_sent", sound, endpoint)
+        clock.advance(6.2)
+        # The answer is spoken 0.3 s after the agents finished it.
+        answered(endpoint, provider, clock, "delegation-1")
+
+    events, _ = voice_test(endpoint, scenario)
+    (timing,) = timings(events)
+    assert (timing["firstSoundMs"], timing["totalMs"]) == (1900, 8400)
 
 
 def test_an_undelegated_turn_whose_client_left_is_only_logged(voice_endpoint, clock):
