@@ -738,6 +738,9 @@ class ConversationRuntime:
                     picked=permit.voice,
                     otherwise=self.options.voice,
                 )
+                if slot.mode != "speech":
+                    # The expected language is for calls only.
+                    language = DEFAULT_LANGUAGE
                 policy = ConversationPolicy(
                     slot=slot,
                     snapshot=snapshot,
