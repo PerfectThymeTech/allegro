@@ -223,6 +223,9 @@ class StepSpeech:
     given_at: float = 0.0
     # The newest part, whose acknowledgement the next one waits for.
     event_id: str | None = None
+    # When the rest was written after the first sentence, and the newest request at that moment.
+    rest_at: float = 0.0
+    newest: tuple[str, int, float] | None = None
 
     @property
     def heard(self) -> str:
@@ -1977,7 +1980,6 @@ class ConversationExecutor:
             begun = len(speech.parts)
             whole = len(speech.given) == begun
             speech.parts = [*speech.parts, *rest]
-            newest, sent = self._newest_request, time.monotonic()
             try:
                 if whole:
                     await self._give(item, speech, rest, note=REST_NOTE)
@@ -1985,10 +1987,11 @@ class ConversationExecutor:
                     await segment.acknowledged(speech.event_id, within=0)
                     speech.event_id = None
                 await self._note_dropped(item, speech)
+                newest = speech.newest
                 waiting = newest is not None and newest[0] != item.receipt.task_id
                 if len(speech.given) > begun and not waiting:
                     # Another request would only start later, and refuse a second attempt.
-                    await self._rest_spoken(item, speech, begun, sent, newest)
+                    await self._rest_spoken(item, speech, begun)
             finally:
                 self._speaking = False
         else:
@@ -2029,22 +2032,15 @@ class ConversationExecutor:
                     item.receipt.delegation_id, note, quiet=True, work=item.receipt.work
                 )
 
-    async def _rest_spoken(
-        self,
-        item: WorkItem,
-        speech: StepSpeech,
-        begun: int,
-        sent: float,
-        newest: tuple[str, int, float] | None,
-    ) -> None:
-        """Watch whether GPT-Live says the rest, the parts from `begun` on, sent at `sent`.
+    async def _rest_spoken(self, item: WorkItem, speech: StepSpeech, begun: int) -> None:
+        """Watch whether GPT-Live says the rest, the parts from `begun` on.
 
         When the caller was heard and it stays silent, the rest is given once more. A caller who
         said more than a listening sound doesn't get it again. An unheard rest leaves `given`."""
         self.policy.answered(self.policy.slot.active_agent_id)
         self._watched.clear()
         try:
-            lost = await self._rest_lost(item, speech, begun, sent, newest)
+            lost = await self._rest_lost(item, speech, begun)
             if lost is None:
                 return
             rest = speech.parts[begun:]
@@ -2061,26 +2057,19 @@ class ConversationExecutor:
                 self._record_spoken(item, speech.heard, speech.dropped)
             raise
 
-    async def _rest_lost(
-        self,
-        item: WorkItem,
-        speech: StepSpeech,
-        begun: int,
-        sent: float,
-        newest: tuple[str, int, float] | None,
-    ) -> str | None:
+    async def _rest_lost(self, item: WorkItem, speech: StepSpeech, begun: int) -> str | None:
         """Why GPT-Live didn't begin the rest, or None when it did or nothing speaks against it.
 
-        Only a caller who was heard after `sent` can have made GPT-Live drop it. GPT-Live uses its
-        own words, so speaking again after a pause counts as well."""
+        Only a caller who was heard after it was written can have made GPT-Live drop it. GPT-Live
+        uses its own words, so speaking again after a pause counts as well."""
         rest = "".join(speech.parts[begun:])
         while not self._spoke_again and not rest_begun(self._said, speech.sentence, rest):
-            caller = self._caller_words_at > sent
-            words = max(sent, self._caller_words_at, self._assistant_words_at)
+            caller = self._caller_words_at > speech.rest_at
+            words = max(speech.rest_at, self._caller_words_at, self._assistant_words_at)
             reason = None
             if self._closing_started or self._failed:
                 reason = "closing"
-            elif self._newest_request != newest:
+            elif self._newest_request != speech.newest:
                 reason = "newer_request"
             elif time.monotonic() - words >= ANSWER_START_SECONDS:
                 reason = "caller_spoke"
@@ -2144,6 +2133,12 @@ class ConversationExecutor:
                 await segment.acknowledged(before, within=0)
             return True
 
+        def rest_begins() -> bool:
+            # Asked right before the write: what came earlier says nothing about the rest.
+            self._spoke_again = False
+            speech.rest_at, speech.newest = time.monotonic(), self._newest_request
+            return True
+
         for index, part in enumerate(parts):
             last = not more and index == len(parts) - 1
             text = note + part if index == 0 and part.strip() else part
@@ -2164,9 +2159,7 @@ class ConversationExecutor:
                 if self._interrupted.is_set():
                     speech.interrupted = True
                     return
-                if index == 0:
-                    self._spoke_again = False
-                if not await send(text, last):
+                if not await send(text, last, rest_begins if index == 0 else None):
                     return
             elif not await self._deliver(
                 item, partial(send, text, last), over=partial(self._nearly_spent, work)
@@ -2230,9 +2223,13 @@ class ConversationExecutor:
         def wanted() -> bool:
             return not self._heard() and self._refused(item, over) is None
 
+        newest, sent = self._newest_request, 0.0
+
         def still() -> bool:
+            nonlocal newest, sent
             if not wanted():
                 return False
+            newest, sent = self._newest_request, time.monotonic()
             # From here on, words belong to the second attempt; what the caller said before
             # doesn't cut its later parts.
             self._first_speaker = None
@@ -2241,7 +2238,6 @@ class ConversationExecutor:
             return True
 
         await self._quiet(item, over)
-        newest, sent = self._newest_request, time.monotonic()
         if wanted() and await send(still):
             self._event("test.delivery", "success", reason=lost)
             missed = await self._lost(sent, newest)

@@ -77,8 +77,9 @@ class Call:
         self.given, self.quiet = [], []
         self.writing, self.sent = asyncio.Event(), asyncio.Event()
         self.written, self.words = asyncio.Event(), asyncio.Event()
-        self.asked = asyncio.Event()
+        self.asked, self.acked = asyncio.Event(), asyncio.Event()
         self.written.set()
+        self.acked.set()
         self.at, self.helpers = 0, []
         self.tool_calls, self.pauses = [], []
         # How many times GPT-Live drops the rest of an answer instead of saying it.
@@ -116,14 +117,7 @@ class Call:
             await original(raw)
             if spoken:
                 if "event_id" in event:
-                    await self.socket.events.put(
-                        json.dumps(
-                            {
-                                "type": "session.commentary.appended",
-                                "client_event_id": event["event_id"],
-                            }
-                        )
-                    )
+                    self.helpers.append(asyncio.create_task(self.acknowledge(event["event_id"])))
                 self.sent.set()
                 self.helpers.append(asyncio.create_task(self.speak(event["content"])))
 
@@ -144,6 +138,26 @@ class Call:
         for note in NOTES:
             text = text.removeprefix(note)
         await say(self.controller, "assistant", text, self.at, self.at + 50)
+
+    async def acknowledge(self, event_id):
+        await self.acked.wait()
+        await self.socket.events.put(
+            json.dumps({"type": "session.commentary.appended", "client_event_id": event_id})
+        )
+
+    async def hear(self, text, speaker="output"):
+        """Words of one side. Only accepted audio of the caller counts as heard, as in a call."""
+        self.at += 100
+        await self.controller.accept_transcript(
+            {
+                "type": f"session.{speaker}_transcript.delta",
+                "delta": text,
+                "start_ms": self.at,
+                "end_ms": self.at + 50,
+            },
+            generation=self.controller.policy.slot.generation,
+            input_audio_accepted=speaker == "input",
+        )
 
     async def ask(self, text="Where is my order?"):
         self.at += 100
@@ -669,26 +683,16 @@ async def test_a_rest_that_gpt_live_says_in_fewer_words_is_not_given_again(
     await call.ask()
     call.read()
 
-    async def words(text, speaker="output"):
-        call.at += 100
-        # Only accepted audio counts as heard, as in a call.
-        spoken = {"delta": text, "start_ms": call.at, "end_ms": call.at + 50}
-        await controller.accept_transcript(
-            {"type": f"session.{speaker}_transcript.delta", **spoken},
-            generation=controller.policy.slot.generation,
-            input_audio_accepted=speaker == "input",
-        )
-
     # GPT-Live speaks here with its own words; the helper never says what it was given.
     work = asyncio.create_task(controller.process_next(emit=call.emit))
     await pause.reached.wait()
     await until(lambda: call.sent.is_set())
     if pause_began == "within":
-        await words(SAID[:16])
+        await call.hear(SAID[:16])
         await asyncio.sleep(0.15)
-        await words(SAID[16:])
+        await call.hear(SAID[16:])
     else:
-        await words(SAID)
+        await call.hear(SAID)
     await until(lambda: controller._early.given)
     if pause_began == "before":
         await asyncio.sleep(0.15)
@@ -698,15 +702,107 @@ async def test_a_rest_that_gpt_live_says_in_fewer_words_is_not_given_again(
     if pause_began == "after":
         await asyncio.sleep(0.15)
     if own:
-        await words(own)
-    await words("Okay.", "input")
+        await call.hear(own)
+    await call.hear("Okay.", "input")
     if times == 2:
         await until(lambda: call.given.count(rest) == 2)
-        await words(SAID_REST)
+        await call.hear(SAID_REST)
     await asyncio.wait_for(work, 4)
     assert call.given == [FIRST_NOTE + WRITTEN, *[rest] * times]
     assert call.results() == [(False, WRITTEN + WRITTEN_REST)]
     assert len(call.events("test.delivery")) == times - 1
+    await call.finish(before)
+
+
+# What happens while the rest still waits to be written, what after it, and how often it is given.
+AROUND_THE_WRITE = {
+    "a sound before it": (["Okay."], [], 1),
+    "a sound after it": ([], ["Okay."], 2),
+    "a sound on both sides": (["Okay."], ["Okay."], 2),
+    "a new request before it": (["And"], [], 1),
+}
+
+
+@pytest.mark.parametrize("hold", ["the acknowledgement", "the write"])
+@pytest.mark.parametrize("case", AROUND_THE_WRITE)
+async def test_the_watch_starts_when_the_rest_is_written(live_case, call, monkeypatch, case, hold):
+    """GPT-Live says the second half of the first sentence before that, and nothing of the rest."""
+    from caller_runtime.services import conversation
+
+    monkeypatch.setattr(conversation, "ANSWER_START_SECONDS", 0.3)
+    before = asyncio.all_tasks()
+    earlier, later, times = AROUND_THE_WRITE[case]
+    await call.open(live_case)
+    controller, lock = call.controller, call.segment._write_lock
+    pause = call.write()
+    await call.ask()
+    call.read()
+    if hold == "the acknowledgement":
+        call.acked.clear()
+    work = asyncio.create_task(controller.process_next(emit=call.emit))
+    await pause.reached.wait()
+    await call.sent.wait()
+    await call.hear(FIRST[:10])
+    await until(lambda: controller._early.given)
+    if hold == "the write":
+        await lock.acquire()
+    pause.go.set()
+    await asyncio.sleep(0.15)
+    await call.hear(FIRST[10:])
+    for text in earlier:
+        await call.hear(text, "input")
+    if case == "a new request before it":
+        newest = controller._newest_request
+        # It writes a quiet update as well, so it can only be finished after the held write.
+        call.helpers.append(asyncio.create_task(call.ask_again()))
+        await until(lambda: controller._newest_request != newest)
+    assert call.given == ONCE[:1]
+    if hold == "the write":
+        lock.release()
+    call.acked.set()
+    await until(lambda: call.given == ONCE)
+    for text in later:
+        await asyncio.sleep(0.05)
+        await call.hear(text, "input")
+    if times == 2:
+        await until(lambda: call.given == AGAIN)
+        await call.hear(REST)
+    await asyncio.wait_for(work, 4)
+    assert call.given == [ONCE[0], *ONCE[1:] * times]
+    assert call.results() == SPOKEN
+    assert len(call.events("test.delivery")) == times - 1
+    if case == "a new request before it":
+        call.words.set()
+        await asyncio.wait_for(controller.process_next(emit=call.emit), 4)
+    await call.finish(before)
+
+
+async def test_a_second_attempt_has_its_full_time_from_its_write(live_case, call, monkeypatch):
+    from caller_runtime.services import conversation
+
+    monkeypatch.setattr(conversation, "ANSWER_START_SECONDS", 0.3)
+    before = asyncio.all_tasks()
+    call.drops = 1
+    await call.open(live_case)
+    lock, pause = call.segment._write_lock, call.write()
+    await call.ask()
+    call.read()
+    call.words.set()
+    work = asyncio.create_task(call.controller.process_next(emit=call.emit))
+    pause.go.set()
+    await until(lambda: call.given == ONCE)
+    call.words.clear()
+    await call.hear("Okay.", "input")
+    await lock.acquire()
+    # The second attempt is due after 0.3 s of silence and then waits longer than its own 0.3 s.
+    await asyncio.sleep(0.8)
+    lock.release()
+    await until(lambda: call.given == AGAIN)
+    await asyncio.sleep(0.1)
+    call.words.set()
+    await asyncio.wait_for(work, 4)
+    assert call.given == AGAIN and call.results() == SPOKEN
+    assert [event["outcome"] for event in call.events("test.delivery")] == ["success"]
     await call.finish(before)
 
 
