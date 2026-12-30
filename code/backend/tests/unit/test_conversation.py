@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+import re
 from datetime import timedelta
 from functools import partial
 
@@ -25,7 +26,9 @@ def handoff_to(body, description):
         tool["name"]
         for tool in body.get("tools", [])
         if tool["name"].startswith("handover_")
-        and tool.get("description", "").removesuffix(FALLBACK) == description
+        # Next to further agents, Routing sees the name of the community first.
+        and re.sub(r"^(Alpha|Beta|Gamma): ", "", tool.get("description", "")).removesuffix(FALLBACK)
+        == description
     ]
     assert len(names) == 1, (description, [tool.get("description") for tool in body["tools"]])
     return names[0]
@@ -1498,8 +1501,9 @@ def test_text_executor_runs_initial_welcome_routing_and_exact_entry_on_one_budge
             if tool["name"].startswith("handover")
         }
         assert {
-            *("Synthetic alpha routing" + FALLBACK, "Synthetic beta routing" + FALLBACK),
-            *("a-source", "a-peer", "b-peer"),
+            "Alpha: Synthetic alpha routing" + FALLBACK,
+            "Beta: Synthetic beta routing" + FALLBACK,
+            *("Alpha: a-source", "Alpha: a-peer", "Beta: b-peer"),
         } <= descriptions
         assert all("Synthetic beta request" in json.dumps(request["input"]) for request in requests)
         assert controller.queue.lookup("text-initial") == accepted.receipt

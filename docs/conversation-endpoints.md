@@ -294,6 +294,10 @@ others):
 | `routing` | Routing | Any other enabled agent of such a community, also without a link | The agent's description, or its name |
 | `lifecycle` | Every ordinary agent and Routing | Goodbye | `Published-policy goodbye` |
 
+When Routing is offered a further agent, the name of the community comes in front of the
+description of each agent (`Billing: Refunds and payment plans`), so that it can tell two agents
+with the same name apart. The whole description has at most 1,000 characters.
+
 Routing's further agents are left out from the end of the list while the model request would be
 larger than `CALLER_MAX_INPUT_TOKENS` allows; the entry agents and Goodbye always stay. The event
 `test.routing.offer` counts the agents left out (see
@@ -307,7 +311,7 @@ with its reason (`refused_graph`, `refused_stale`, `refused_budget`, `refused_st
 the requesting agent continues with the output `refused: <reason>`. An applied one ends the
 step; the destination runs the next step with the whole history. A chain counts against the
 work budget (20 s text, 30 s speech) and the 8-step limit. During a transfer through Routing,
-Routing may hand over only to the enabled agents of the named community; in text this pending
+Routing is offered only the enabled agents of the named community; in text this pending
 destination is stored between requests. Handovers are quiet unless "Announce agent changes" is
 on; the client gets `agent.changed` only.
 

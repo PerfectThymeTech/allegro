@@ -72,7 +72,7 @@ a link. During a cross-community transfer it is offered only the agents of the p
 destination. To keep an agent away from callers, disable it. In a very large configuration, the
 agents that don't fit into the model request are left out; the entry agents always stay. The
 handoff descriptions are the agent's description (or name) and, for entry agents, the communities'
-routing descriptions; no directory is added to the instructions. The offer is
+routing descriptions, at Routing with the name of the community in front; no directory is added to the instructions. The offer is
 not authority: trusted code rechecks role, enabled state, community membership, entry identity
 and the pinned source-to-target path, the agent epoch, the work budget and the step limit when a
 handoff is applied, and records a refusal with its reason. Ordinary agents cannot directly

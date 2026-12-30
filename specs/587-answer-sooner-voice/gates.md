@@ -86,3 +86,4 @@ as a person's answer or approval.
 - 2026-12-30 — T007 done: a full stop in front of a digit no longer ends a first sentence. Two new cases failed before the change and pass after it
 - 2026-12-30 — T008 done: the next step gets a heard sentence as a message of the agent, and the message of the application has fixed text only. The tests for a tool, a handover and a refused handover failed first and pass now
 - 2026-12-30 — T010 done, ahead of T009: no first sentence starts once an action was called. The two new tests failed first, which shows that a late start was possible, and pass now
+- 2026-12-30 — T009 done: Routing sees the community of each agent it can choose, and a transfer leaves out every destination it can't take. The new tests failed first, among them a transfer with 130 further communities, and pass now

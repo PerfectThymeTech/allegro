@@ -35,6 +35,8 @@ class Destination:
     community_choices: tuple[str, ...] = ()
     # Left out when the model request has no room for it (feature 587).
     optional: bool = False
+    # Set for the agents that Routing chooses from.
+    community_name: str = ""
 
 
 def _key(name: str, identifier: str) -> tuple[str, str]:
@@ -143,23 +145,30 @@ def destinations(snapshot: RevisionSnapshot, agent_id: str) -> list[Destination]
             description=description[:DESCRIPTION_CHARS],
             community_choices=choices,
             optional=index >= first,
+            community_name=(
+                communities[community_id]["name"]
+                if source["role"] == "routing" and community_id is not None
+                else ""
+            ),
         )
         for index, (path, agent, community_id, description, choices) in enumerate(found)
     ]
 
 
 def with_fallback(offered: list[Destination]) -> list[Destination]:
-    """Say which entry agents are the choice when no other offered agent of theirs fits better."""
+    """Next to further agents, name the community of each agent, and say which entry agents are the
+    choice when no other offered agent of theirs fits better."""
     shared = {destination.community_id for destination in offered if destination.optional}
-    return [
-        replace(
-            destination,
-            description=destination.description[: DESCRIPTION_CHARS - len(FALLBACK)] + FALLBACK,
-        )
-        if not destination.optional and destination.community_id in shared
-        else destination
-        for destination in offered
-    ]
+
+    def described(destination: Destination) -> Destination:
+        if not shared or not destination.community_name:
+            return destination
+        last = destination.community_id in shared and not destination.optional
+        end = FALLBACK if last else ""
+        text = f"{destination.community_name}: {destination.description}"
+        return replace(destination, description=text[: DESCRIPTION_CHARS - len(end)] + end)
+
+    return [described(destination) for destination in offered]
 
 
 def enabled(destination: Destination, pending: str | None) -> bool:

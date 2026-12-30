@@ -284,9 +284,9 @@ def test_text_a_question_for_the_second_agent_reaches_it_with_one_handover(
     offered = {
         tool["name"]: tool["description"] for tool in streamed(endpoint.requests)[0]["tools"]
     }
-    assert offered[hand(revision, "routing", "bill-2")] == "Refunds and payment plans"
+    assert offered[hand(revision, "routing", "bill-2")] == "Billing: Refunds and payment plans"
     assert offered[hand(revision, "routing", "bill-1")] == (
-        "Invoices, payments and refunds" + FALLBACK
+        "Billing: Invoices, payments and refunds" + FALLBACK
     )
     assert "Internal escalations" not in json.dumps(offered)
 

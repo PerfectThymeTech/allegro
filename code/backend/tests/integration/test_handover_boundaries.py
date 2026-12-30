@@ -7,6 +7,7 @@ agent unchanged, and nothing an agent reads can widen what it may do.
 
 import asyncio
 import json
+from dataclasses import replace
 from types import SimpleNamespace
 
 import pytest
@@ -126,6 +127,48 @@ async def test_a7_the_non_routable_community_is_never_offered_or_reached(
         i["output"] for i in requests[-1]["input"] if i.get("type") == "function_call_output"
     ]
     assert outputs[-1] == "refused: refused_graph"
+    await finish(session, adapter)
+
+
+@MODES
+async def test_a_transfer_into_a_very_large_community_goes_on(
+    mode, admission_case, live_case, text_execution_case, runtime_revision_v2, monkeypatch
+):
+    """Destinations that the transfer can't take don't count against the 128 names of a request."""
+    from caller_runtime.services.handover_rules import FALLBACK
+
+    revision = runtime_revision_v2()
+    setup, emit, messages, requests, controls, entered, release, adapter = text_execution_case
+    session = await start(mode, admission_case, live_case, text_execution_case)
+    policy = session.controller.policy
+    offered = type(policy).offered
+
+    def many(self):
+        found = offered(self)
+        if self.active_agent_id != "routing":
+            return found
+        if self.pending_destination is None:
+            return found
+        # As if 130 more communities could be reached; only Billing is pending.
+        entry = next(item for item in found if item.agent_id == "tech-1")
+        return found + [
+            replace(entry, name=f"handover_{number}", community_id=f"community-{number}")
+            for number in range(500, 630)
+        ]
+
+    monkeypatch.setattr(type(policy), "offered", many)
+    controls["wire_actions"] = [
+        (hand(revision, "routing", "tech-1"), {}),
+        (hand(revision, "tech-1", "routing"), {"community_id": "billing"}),
+        (hand(revision, "routing", "bill-2"), {}),
+    ]
+    await ask(session, text_execution_case, "My router works again. I need a payment plan.")
+    assert policy.active_agent_id == "bill-2" and refusals(session.controller) == []
+    # Routing was offered the agents of the pending community only.
+    assert sorted(handover_tools(streamed(requests)[2]).values()) == [
+        "Billing: Invoices, payments and refunds" + FALLBACK,
+        "Billing: Refunds and payment plans",
+    ]
     await finish(session, adapter)
 
 

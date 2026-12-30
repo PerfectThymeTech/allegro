@@ -904,7 +904,8 @@ speaks to the user only to resolve something unclear.
 - **Description.** At most 1 KiB of UTF-8; a longer one is refused with
   `configuration_text_too_large` at `agents[N].description`. Describe what the agent handles,
   not how. A community connection and Routing's choice of an entry agent use the community's
-  routing description.
+  routing description. When Routing chooses between agents, it also sees the name of each agent's
+  community, so agents of two communities can have the same name.
 - **Announce agent changes** is off by default, and handovers are quiet: "When off, agents hand
   over to each other without saying so." Agents still say who is helping when the user asks.
   When on, the line "After a handover, the receiving agent says briefly who is now helping."

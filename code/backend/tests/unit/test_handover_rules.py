@@ -143,18 +143,34 @@ def test_only_an_entry_agent_with_offered_colleagues_is_named_as_the_fallback(gr
     graph["communities"][1]["routingDescription"] = "b" * 1500
     offered = destinations(snapshot_of(graph), "routing")
     described = {item.agent_id: item.description for item in with_fallback(offered)}
-    assert described["a-entry"] == "Synthetic alpha routing" + FALLBACK
-    # The sentence survives the cut to 1,000 characters.
-    assert described["b-entry"] == "b" * (1000 - len(FALLBACK)) + FALLBACK
-    assert described["g-entry"] == "Synthetic gamma routing"
-    assert (described["goodbye"], described["b-peer"]) == ("Published-policy goodbye", "b-peer")
+    assert described["a-entry"] == "Alpha: Synthetic alpha routing" + FALLBACK
+    # The name and the sentence survive the cut to 1,000 characters.
+    assert described["b-entry"] == ("Beta: " + "b" * 1000)[: 1000 - len(FALLBACK)] + FALLBACK
+    assert described["g-entry"] == "Gamma: Synthetic gamma routing"
+    assert described["goodbye"] == "Published-policy goodbye"
+    assert described["b-peer"] == "Beta: b-peer"
     # Left out from the end: b-peer goes first, and beta's entry agent has its own text again.
     described = {item.agent_id: item.description for item in with_fallback(offered[:-1])}
-    assert described["a-entry"].endswith(FALLBACK) and described["b-entry"] == "b" * 1000
+    assert described["a-entry"].endswith(FALLBACK) and described["b-entry"] == "Beta: " + "b" * 994
+    # Without any further agent the offer has the same texts as before feature 587.
     assert with_fallback(offered[:4]) == offered[:4]
     for agent in ("a-source", "b-entry"):
         others = destinations(snapshot_of(graph), agent)
         assert with_fallback(others) == others and not any(item.optional for item in others)
+
+
+def test_routing_can_tell_agents_with_the_same_name_in_two_communities_apart(graph):
+    from caller_runtime.services.handover_rules import destinations, with_fallback
+
+    for agent in graph["agents"]:
+        if agent["agentId"] in {"a-peer", "b-peer"}:
+            agent["name"], agent["description"] = "Order status", "Says where an order is"
+    offered = with_fallback(destinations(snapshot_of(graph), "routing"))
+    assert {item.agent_id: item.description for item in offered if item.optional} == {
+        "a-source": "Alpha: a-source",
+        "a-peer": "Alpha: Says where an order is",
+        "b-peer": "Beta: Says where an order is",
+    }
 
 
 def test_ordinary_agents_get_colleagues_connected_entries_routing_and_goodbye(graph):

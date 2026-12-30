@@ -1268,10 +1268,9 @@ class ConversationExecutor:
         Optional ones are left out from the end until the model request fits (feature 587)."""
         if configured["agentId"] != source.active_agent_id:
             return []
+        # During a transfer the others would only count against the limit of 128 names.
         allowed = [
-            destination
-            for destination in self.policy.offered()
-            if not destination.optional or self.policy.enabled(destination)
+            destination for destination in self.policy.offered() if self.policy.enabled(destination)
         ]
         optional = sum(destination.optional for destination in allowed)
         agent = agents[source.active_agent_id]
