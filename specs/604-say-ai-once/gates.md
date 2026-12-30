@@ -1,9 +1,9 @@
 ---
 feature: 604-say-ai-once
 issue: 604
-awaiting: agent
+awaiting: human
 clarify: in-progress
-clarify_rounds: 0
+clarify_rounds: 1
 plan: pending
 tasks: pending
 analyze: pending
@@ -43,3 +43,4 @@ as a person's answer or approval.
 ## History
 
 - 2026-12-30 — agent decision (visual): one more text setting in Channels in the existing style, no mockup, because the page already has this kind of setting
+- 2026-12-30 — clarify round 1: 5 question(s) posted
