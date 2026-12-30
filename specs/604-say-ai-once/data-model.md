@@ -19,13 +19,13 @@ Transition: nothing is migrated. Existing versions, drafts and stored conversati
 
 | Channel | Said when | Kept in |
 | --- | --- | --- |
-| Text | the conversation has a greeting or an answer of an agent | the stored history, as today |
+| Text | the conversation has a greeting or an answer of an agent, or an agent's words already went out in this request | the stored history, as today, and the running request |
 | Voice | sound of the greeting was sent, or a first answer reached the voice, or the transcript of the voice says it | the memory of the call |
 
 | State | Event | Next |
 | --- | --- | --- |
 | Not said | greeting or first answer with the half sentence goes out | said |
-| Not said | wait remark, question back, handover, answer that never reached the voice | not said |
+| Not said | wait remark, question back, handover without words, words that never reached the voice | not said |
 | Said | interruption, another agent, another language, a new request | said |
 
 A voice call lives in one replica from start to end, so its state needs no storage.

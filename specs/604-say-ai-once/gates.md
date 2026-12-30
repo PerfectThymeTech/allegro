@@ -7,7 +7,7 @@ clarify_rounds: 1
 plan: done
 tasks: done
 analyze: in-progress
-analyze_passes: 1
+analyze_passes: 2
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -56,3 +56,6 @@ as a person's answer or approval.
 - 2026-12-30 — agent decision Q8 (F2, MEDIUM): the word check uses word stems, and the error message suggests chatbot or AI with a word for assistant — otherwise honest words in other languages could be refused without a way out
 - 2026-12-30 — agent decision Q9 (F3, MEDIUM): in text, words before a tool call or handover say it and count as said, in voice only the complete answer counts — these are the words that people get
 - 2026-12-30 — agent decision Q10 (F4 to F7, LOW): the tasks name the sequence diagrams, simulated calls and a conversation with own words, and the known limit covers voice and text — gaps in coverage and wording
+- 2026-12-30 — analyze pass 2: two findings, one MEDIUM and one LOW, both settled as agent decisions; the open pull requests 594 and 608 don't use the schema version of this plan
+- 2026-12-30 — agent decision Q11 (F8, MEDIUM): tasks T003 to T006 run all backend tests and the end-to-end tests, and may change only expected texts in existing tests — more tests compare these texts than the tasks named
+- 2026-12-30 — agent decision Q12 (F9, LOW): the data model counts words that went out earlier in the same text request as said — it now matches the plan

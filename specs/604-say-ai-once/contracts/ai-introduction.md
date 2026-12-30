@@ -15,9 +15,8 @@
 | Request by a user with only the tester role | the field is left out |
 
 The message for `introduction_unclear`: "Say clearly that it is an AI, for example "your digital
-assistant", "your AI assistant" or "your chatbot". If your words in
-another language aren't recognized, use "chatbot" or "AI" with a word for assistant, for example
-"din AI-assistent"."
+assistant", "your AI assistant" or "your chatbot". If your words in another language aren't
+recognized, use "chatbot" or "AI" with a word for assistant, for example "din AI-assistent"."
 
 Compatibility: Both services accept 2.0.0 to 2.4.0. An older runtime refuses a 2.4.0 version and keeps the last one that it loaded, so the runtime is deployed before or together with management. To go back, remove the own words, publish, and then roll back.
 
