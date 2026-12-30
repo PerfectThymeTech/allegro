@@ -773,7 +773,8 @@ bootstrap and test success. The initial setup failure does not satisfy the delib
 assertion gate or native second-platform acceptance.
 
 Foundation CI runs native Ubuntu 24.04 checks in three parallel jobs. [Windows validation](testing.md#windows-validation)
-runs the same suite on Windows Server 2022 nightly and on demand. All of these jobs use
+runs only the preparation, the checks and the console tests without a browser on Windows Server
+2022, nightly and on demand. All of these jobs use
 read-only repository permissions and no publication, deployment, cloud identity or privileged
 PR checkout. Executable helpers remain under `code/`.
 
