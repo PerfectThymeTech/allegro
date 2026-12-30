@@ -164,6 +164,21 @@ class ConvergenceInputTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             self.assertEqual(json.loads(self.run_cli(labeled.encode(), tmp).stdout), convergence.select(request))
 
+    def test_cli_only_defers_the_configured_full_suite(self):
+        request = pending_assessment("Project checks")
+        with tempfile.TemporaryDirectory() as tmp:
+            ruleset = Path(tmp) / convergence.RULESET
+            ruleset.parent.mkdir(parents=True)
+            ruleset.write_text(required_checks(), encoding="utf-8")
+            instructions = Path(tmp) / ".github/copilot-instructions.md"
+            instructions.parent.mkdir()
+            for suite, expected in (("Project checks", "eligible"), ("Harness checks", "collect_evidence")):
+                with self.subTest(suite=suite):
+                    instructions.write_text(working_rules(suite), encoding="utf-8")
+                    result = self.run_cli(json.dumps(request).encode(), tmp)
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    self.assertEqual(json.loads(result.stdout)["next"], expected)
+
     def test_cli_does_not_strip_labels_from_non_hash_values(self):
         with tempfile.TemporaryDirectory() as tmp:
             for label, suffix in (("commit", "abc123"), ("commit", "a" * 64), ("sha256", "b" * 40)):
@@ -439,6 +454,29 @@ def final_assessment():
     return assessment(selection, OBLIGATIONS, selection["checks"], "full")
 
 
+def pending_assessment(name, **change):
+    request = final_assessment()
+    request["selection"]["checks"].append(name)
+    request["selection"]["inventory"]["FR-001"]["checks"].append(name)
+    run = {"environment": "merge", "run": 123, "attempt": 1}
+    request["applicable"][name] = run
+    request["results"][name] = {**request["results"]["lint"], **run, "outcome": "pending", **change}
+    return request
+
+
+def required_checks():
+    """The project's ruleset without its App pins, which a project may add."""
+    policy = json.loads((ROOT / convergence.RULESET).read_text(encoding="utf-8"))
+    for rule in policy["rules"]:
+        for check in rule.get("parameters", {}).get("required_status_checks", []):
+            check.pop("integration_id", None)
+    return json.dumps(policy)
+
+
+def working_rules(suite):
+    return f"## This project's working rules\n\nFull suite: the check `{suite}`.\n"
+
+
 class AssessmentTest(unittest.TestCase):
     def test_focused_success_never_finishes_even_with_every_key_and_check(self):
         selection = intermediate_request()
@@ -518,6 +556,73 @@ class AssessmentTest(unittest.TestCase):
                 self.assertEqual(result["failed"], [name] if outcome == "failure" else [])
                 self.assertEqual(result["next"], "investigate" if outcome == "failure" else "collect_evidence")
                 self.assertEqual(result["repairs"], {"action": "none"})
+
+    def test_a_pass_finishes_while_a_check_that_the_merge_requires_still_runs(self):
+        """#480: converge waited for CI, although the merge waits for it, too."""
+        ruleset = required_checks()
+        instructions = working_rules("Project checks")
+        for expected, name, change, policy in (
+                ("eligible", "Project checks", {}, ruleset),
+                ("investigate", "Project checks", {"outcome": "failure"}, ruleset),
+                ("collect_evidence", "Project checks", {"outcome": "cancelled"}, ruleset),
+                ("collect_evidence", "Project checks", {"attempt": 2}, ruleset),
+                ("collect_evidence", "Project checks", {}, ruleset.replace('"active"', '"disabled"')),
+                ("collect_evidence", "Project checks", {}, ruleset.replace('"branch"', '"tag"')),
+                ("collect_evidence", "Project checks", {}, ruleset.replace('"~DEFAULT_BRANCH"', '"refs/heads/other"')),
+                ("collect_evidence", "Project checks", {}, ruleset.replace('"exclude": []',
+                                                                          '"exclude": ["~DEFAULT_BRANCH"]')),
+                ("collect_evidence", "Project checks", {}, "")):
+            with self.subTest(expected=expected, change=change, policy=policy[:160]):
+                request = pending_assessment(name, **change)
+                result = convergence.assess(request, convergence.awaited_check(policy, instructions))
+                self.assertEqual((result["next"], result["eligible"]), (expected, expected == "eligible"))
+        name = "Project checks"
+        request = pending_assessment(name)
+        request["applicable"][name] = {"environment": "local", "run": None, "attempt": None}
+        request["results"][name].update(request["applicable"][name])
+        self.assertFalse(convergence.assess(request, convergence.awaited_check(ruleset, instructions))["eligible"])
+
+    def test_the_template_shows_a_declaration_that_counts(self):
+        ruleset = required_checks()
+        rules = (ROOT / convergence.WORKING_RULES).read_text(encoding="utf-8")
+        _, marker, rest = rules.partition("<!-- Example, not a rule yet")
+        if not marker:
+            self.skipTest("this project replaced the example with its own rules")
+        example = "## This project's working rules\n\n" + marker + rest.split("\n-->")[0] + "\n-->\n"
+        self.assertIsNone(convergence.awaited_check(ruleset, example), "an example is no declaration")
+        shown = "".join(line for line in example.splitlines(True) if "<!-- Example" not in line).replace("\n-->", "\n")
+        self.assertEqual(convergence.awaited_check(ruleset, shown), "Project checks")
+        self.assertEqual(convergence.awaited_check(ruleset, working_rules("Project checks")), "Project checks")
+
+    def test_no_pending_proof_without_one_declared_required_full_suite(self):
+        ruleset = required_checks()
+        instructions = working_rules("Project checks")
+        for name, text in (
+                ("Harness checks", instructions),
+                ("SDD gates", working_rules("SDD gates")),
+                ("Unit tests", working_rules("Unit tests")),
+                ("Project checks", ""),
+                ("Project checks", instructions.replace("Full suite:", "Document the policy: Full suite:")),
+                ("Project checks", instructions.replace("Full suite:", "<!-- Full suite:") + "-->\n"),
+                ("Project checks", instructions.replace("Full suite:", "```md\nFull suite:") + "```\n"),
+                ("Project checks", instructions + "Full suite: the check `Harness checks`.\n"),
+                ("Project checks", instructions.replace("working rules", "other rules"))):
+            with self.subTest(name=name, instructions=text):
+                result = convergence.assess(pending_assessment(name), convergence.awaited_check(ruleset, text))
+                self.assertEqual(result["next"], "collect_evidence")
+
+    def test_pending_proof_requires_the_full_suite_to_have_no_provider_pin(self):
+        name = "Project checks"
+        ruleset = json.loads(required_checks())
+        for pinned, eligible in ((name, False), ("Harness checks", True)):
+            with self.subTest(pinned=pinned):
+                policy = deepcopy(ruleset)
+                checks = next(rule["parameters"]["required_status_checks"] for rule in policy["rules"]
+                              if rule["type"] == "required_status_checks")
+                next(check for check in checks if check["context"] == pinned)["integration_id"] = 123
+                awaited = convergence.awaited_check(json.dumps(policy), working_rules(name))
+                result = convergence.assess(pending_assessment(name), awaited)
+                self.assertEqual(result["next"], "eligible" if eligible else "collect_evidence")
 
     def test_superseded_narrow_or_wrong_environment_evidence_cannot_substitute(self):
         request = final_assessment()

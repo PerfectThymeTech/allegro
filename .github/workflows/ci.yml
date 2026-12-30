@@ -235,22 +235,24 @@ jobs:
 
   # Decides whether the jobs below have to run. A pull request doesn't need them
   # if only files under specs/ differ from its base, or from its newest commit
-  # with a green CI run that included `Project checks`. A push to the default
-  # branch doesn't if nothing changed since the merge queue: exactly this commit
-  # passed there. If this job is skipped or fails, they run. Your own expensive
-  # jobs opt in with the same two lines, `needs` and `if`, as `project`
-  # (docs/setup.md).
+  # with a green CI run that included `Project checks`. The merge queue doesn't
+  # if a CI run of the pull request has tested the same code, and a push to the
+  # default branch doesn't if nothing changed since the queue. If this job is
+  # skipped or fails, they run. Your own expensive jobs opt in with the same two
+  # lines, `needs` and `if`, as `project` (docs/setup.md).
   changes:
     name: Changed files
-    if: github.event_name == 'pull_request' || github.event_name == 'push'
+    if: github.event_name != 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
+      actions: read
       checks: read
       contents: read
       pull-requests: read
     outputs:
       code: ${{ steps.compare.outputs.code }}
+      key: ${{ steps.compare.outputs.key }}
     steps:
       - name: Check out
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -282,7 +284,29 @@ jobs:
                 | select(any(.checkSuites.nodes[]; .conclusion == "SUCCESS" and .checkRuns.nodes[0].conclusion == "SUCCESS"))
                 | .oid] | last // empty'
           }
-          # Only the queue's own runs carry its branch name, also after the branch is gone.
+          # The files that this run tests. Jobs that read specs/ never skip in the queue.
+          key="$(git ls-tree -r HEAD | awk -F '\t' '$2 !~ /^"?specs\//' | sha256sum | cut -d ' ' -f 1)"
+          # Prints the CI run of the queued pull request that tested the same files. Only a green
+          # run of ci.yml on its own branch counts: other branches, forks and workflows can store the same name.
+          tested_in_pr() (
+            set -o pipefail # a failed request never counts as tested
+            repo="repos/${GITHUB_REPOSITORY}"
+            [[ "${GITHUB_REF}" =~ /pr-([1-9][0-9]*)-[0-9a-f]{40}$ ]] || exit 1
+            branch="$(gh api "${repo}/pulls/${BASH_REMATCH[1]}" | jq -er 'select(.head.repo.id == .base.repo.id) | .head.ref')" || exit 1
+            runs="$(gh api "${repo}/actions/artifacts?name=tested-${key}&per_page=100" | jq -r --arg branch "${branch}" '
+              .artifacts[] | select(.expired | not) | .workflow_run
+              | select(.head_branch == $branch and .head_repository_id == .repository_id) | .id')" || exit 1
+            for run in ${runs}; do
+              if gh api "${repo}/actions/runs/${run}" | jq -e '
+                  .event == "pull_request" and .path == ".github/workflows/ci.yml" and .conclusion == "success"' >/dev/null; then
+                echo "${run}"
+                exit
+              fi
+            done
+            exit 1
+          )
+          # Only the queue's own runs carry its branch name, also after the branch is gone. In a green run there, a
+          # skipped `Project checks` means that the pull request's run has tested the code.
           passed_in_queue() (
             set -o pipefail # a failed request never counts as passed
             commit="repos/${GITHUB_REPOSITORY}/commits/${GITHUB_SHA}"
@@ -291,7 +315,7 @@ jobs:
                   and (.head_branch // "" | startswith("gh-readonly-queue/"))) | .id]')" &&
               gh api "${commit}/check-runs?check_name=Project%20checks&filter=all&per_page=100" |
               jq -e --argjson suites "${suites}" 'any(.check_runs[];
-                .conclusion == "success" and (.check_suite.id | IN($suites[])))' >/dev/null
+                (.conclusion | IN("success", "skipped")) and (.check_suite.id | IN($suites[])))' >/dev/null
           )
           code=true
           if [[ "${GITHUB_EVENT_NAME}" == push ]]; then
@@ -300,6 +324,13 @@ jobs:
               echo "The merge queue has tested exactly this commit."
             else
               echo "No green run of the merge queue for this commit: running everything."
+            fi
+          elif [[ "${GITHUB_EVENT_NAME}" == merge_group ]]; then
+            if run="$(tested_in_pr)"; then
+              code=false
+              echo "The pull request's CI run ${run} has tested exactly this code: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${run}"
+            else
+              echo "No green run of the pull request for exactly this code: running everything."
             fi
           elif ! git rev-parse --quiet --verify HEAD^2 >/dev/null; then
             echo "Not a test merge commit: running everything."
@@ -313,7 +344,7 @@ jobs:
           else
             echo "Code changed, or no green commit to compare with: running everything."
           fi
-          echo "code=${code}" >>"${GITHUB_OUTPUT}"
+          printf 'code=%s\nkey=%s\n' "${code}" "${key}" >>"${GITHUB_OUTPUT}"
 
   # native, browser and runtime share the full suite; windows-validation.yml runs all of
   # their steps in one job outside the required checks.
@@ -530,8 +561,9 @@ jobs:
     timeout-minutes: 5
     steps:
       # A skipped job passes only if `changes` succeeded and said `false`: only
-      # specs/ files changed in the pull request, or the merge queue has just
-      # tested the pushed commit. Two jobs must always run.
+      # specs/ files changed in the pull request, its CI run has tested the code
+      # that the merge queue tests, or the queue has just tested the pushed
+      # commit. Two jobs must always run.
       - name: Require every application job to pass
         env:
           EVENT: ${{ github.event_name }}
@@ -539,7 +571,7 @@ jobs:
         run: |
           if ! jq -e --arg event "${EVENT}" '
             (.changes.result == "success" and .changes.outputs.code == "false") as $may_skip
-            | .changes.result == (if $event == "pull_request" or $event == "push" then "success" else "skipped" end)
+            | .changes.result == (if $event == "workflow_dispatch" then "skipped" else "success" end)
               and all(.native, ."candidate-history"; .result == "success")
               and all(.browser, .runtime, .images, .terraform, .e2e;
                 .result == "success" or ($may_skip and .result == "skipped"))
@@ -547,3 +579,18 @@ jobs:
             echo "::error::An application job did not succeed: $(jq -c 'map_values(.result)' <<<"${JOBS}")"
             exit 1
           fi
+
+      # Keep these two steps last: they say that everything above has passed for these files.
+      - name: Name the tested code
+        if: github.event_name == 'pull_request' && needs.changes.outputs.code == 'true'
+        run: echo "${{ needs.changes.outputs.key }}" >"${RUNNER_TEMP}/tested"
+
+      - name: Store the proof for the merge queue
+        if: github.event_name == 'pull_request' && needs.changes.outputs.code == 'true'
+        continue-on-error: true # without it, the queue runs everything
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: tested-${{ needs.changes.outputs.key }}
+          path: ${{ runner.temp }}/tested
+          overwrite: true
+          retention-days: 3

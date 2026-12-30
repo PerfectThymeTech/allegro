@@ -3215,6 +3215,7 @@ class TriageWorkflowTest(unittest.TestCase):
                 return [i["comment_id"] for i in json.loads(write.call_args.args[0])["items"] if "comment_id" in i]
 
             self.assertEqual(publish(items), [11, 41, 91])
+            self.assertEqual(publish([*items[:-1], dict(items[-1], thread_id="PRRT_9I")]), [11, 41, 91], "a typo (#477)")
             for outputs, reason in (
                     (items[1:], r"required reply to \[E11\]"),
                     ([reply(11, "Not applied: not needed.\n" + d.linked(11, 14)), *items[1:]],

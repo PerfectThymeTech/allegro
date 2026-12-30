@@ -167,9 +167,18 @@ expected outcome. Do not invent a command or waive other checks.
    what it runs: cite its link and the short head SHA. It tests the merge with
    the base branch, and that counts. So does a skipped `Project checks` when
    only `specs/` changed since the last green commit. A placeholder job or
-   `SDD gates` is no such check. Look for it after the comparison, never wait
-   for it, and run only the remaining checks yourself, freshly. A failed
-   check is a gap; missing evidence alone is not a defect.
+   `SDD gates` is no such check. Look for it after the comparison and never wait
+   for it. If its run is still queued or running, it counts as `pending`, because
+   the merge waits for it. That needs all of this: *This project's working rules*
+   in `.github/copilot-instructions.md` name it as `Full suite: the check` followed
+   by the check name in backticks, on its own line or list item, and `tooling/repo/rulesets/main.json`
+   requires it in the active branch ruleset scoped to `~DEFAULT_BRANCH` with no
+   exclusions. The required check must not be pinned to a GitHub App: pending
+   evidence does not identify the provider.
+   Use both files from the tested commit. Verify that the pull request targets the
+   default branch and that no job of the run has failed. Otherwise, run what it
+   covers yourself. Run the remaining checks yourself, freshly. A failed check is
+   a gap; missing evidence alone is not a defect.
 
    **Assess.** Send `operation: assess`, `selection` (the select **request**),
    `ordinal` (`<n>`), `current` (remeasured snapshot), actual `checked` keys,
@@ -187,8 +196,9 @@ expected outcome. Do not invent a command or waive other checks.
      `ordinal`, tested `snapshot`, `scope` (`focused` or `full`), `reference`
      and `outcome` (`success`, `failure`, `skipped`, `cancelled`, `pending`
      or `unavailable`). A check of the pull request that counts as proof
-     (above) is `merge` and `success`. Never promote narrower, stale or
-     superseded evidence.
+     (above) is `merge` and `success`, or `pending` with its exact name and the
+     CI run's number and attempt. Never promote narrower, stale or superseded
+     evidence.
 3. **Report and record once per completed comparison.** Start the report
    with a **Pass summary** even when clean: ordinal, type and reason, compared
    revisions and inputs, freshly checked versus omitted keys and coverage
@@ -206,7 +216,8 @@ expected outcome. Do not invent a command or waive other checks.
    drifted, invalidate approval per step 1 even when a human stop is due.
 
    - Only `next=eligible` with `eligible=true`, full current coverage, no
-     gaps or open tasks and every applicable check passing can finish.
+     gaps or open tasks and every applicable check passing, or `pending` as
+     above, can finish.
      Reassess scope against the final diff as above, even without a restart.
      For every track use `gates.py log` with one argument: `final-reassessment`
      followed by a space and JSON `{"type":"full","changes":"<actual comparison and evidence reference>","request":<this pass's assess request>}`.
@@ -214,7 +225,7 @@ expected outcome. Do not invent a command or waive other checks.
      `convergence.py`. Commit the code first so the snapshot's `tree` is
      `head`'s tree. The logger and later checks recompute the assessment and
      reject it unless it is an eligible full pass with complete coverage, no
-     repairs and every check `success`, for this feature, the active
+     repairs and every check `success` or such a `pending`, for this feature, the active
      approval, the next pass number, the current spec, plan, tasks and
      constitution digests, every task and every defined FR and SC key, and a
      `head` in this history whose code is the code checked now. Afterwards, only
@@ -225,12 +236,13 @@ expected outcome. Do not invent a command or waive other checks.
      mismatched evidence blocks convergence; route it to `collect_evidence`.
      If all checks pass, proceed:
      Run `gates.py set converge=converged implement=done awaiting=agent converge_passes=<n>`
-     and `gates.py log "converged after <n> pass(es); tests green"`. Push,
+     and `gates.py log "converged after <n> pass(es); tests green"` (instead of
+     `tests green`, name a `pending` check and its run, also in the report). Push,
      report `Converged` and run the post-execution hooks. This never replaces
      required CI, queue checks, independent review or manual merge.
    - Clean focused (`next=final`), even with every key checked: run only
-     `gates.py set converge_passes=<n>` for the counters. Log `next=final`,
-     push and repeat from step 1 for a fresh full pass. Neither increment nor
+     `gates.py set converge_passes=<n>` for the counters. Log `next=final` and
+     repeat from step 1 for a fresh full pass. Neither increment nor
      reset the gap count.
    - Every unsuccessful comparison, including repeated gaps without new
      tasks and failed final checks: use `gates.py get converge_gap_passes`
