@@ -1,8 +1,8 @@
 ---
 feature: 606-voice-per-language
 issue: 606
-awaiting: agent
-clarify: pending
+awaiting: human
+clarify: in-progress
 clarify_rounds: 0
 plan: pending
 tasks: pending
@@ -41,3 +41,6 @@ as a person's answer or approval.
 <!-- One bullet per accepted finding: `- <ID> (<SEVERITY>) <summary> — accepted by @user on YYYY-MM-DD: <reason>` -->
 
 ## History
+
+- 2026-12-30 — agent decision (visual): a list with one row per language below the voice cards of Channels, and no diagram in the spec — the first voice stays the main choice, and the rule is one sentence
+- 2026-12-30 — clarify round 1: 4 question(s) posted
