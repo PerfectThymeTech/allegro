@@ -524,8 +524,9 @@ after a pass.
 A **listening sound** of the caller, such as "Mm-hm" or "Okay", is no interruption, no talking at the
 same time and no turn that waits for an answer, also for the slowest answer. It has one or two words of
 a fixed list for the languages of the voices, lasts at most one second and begins while the agent
-speaks, a pause of less than one second included. "Yes", "right" and "stop" aren't in the list. After
-the end of an answer, "Okay" is a turn like any other.
+speaks, a pause of less than one second included. "Yes", "right" and "stop" aren't in the list. If
+the caller pauses between two sounds and the transcript gives one of them no words, all words of that
+part decide about it. After the end of an answer, "Okay" is a turn like any other.
 
 **New judge** asks for a type and a name and opens an advisory judge. While there are no judges,
 **Add starter set** adds Task success, Correct handover, Tool use, Grounded answer, and Privacy and

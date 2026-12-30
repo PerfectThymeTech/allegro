@@ -113,7 +113,9 @@ def _callers(messages: Sequence[Message]) -> list[_Heard]:
     ]
 
     def only_listens(said: _Heard) -> bool:
-        words = _words(said.words)
+        # The transcript doesn't come in step with the sound, so a stretch can have no words of its
+        # own. Then all words of its part decide.
+        words = _words(said.words) or _words(f"{said.said} {said.says}")
         return (
             said.stop - said.start <= LISTENING_TIME
             and 0 < len(words) <= LISTENING_WORDS
