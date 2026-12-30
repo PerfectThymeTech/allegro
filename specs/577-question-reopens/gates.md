@@ -1,7 +1,7 @@
 ---
 feature: 577-question-reopens
 issue: 577
-awaiting: agent
+awaiting: human
 clarify: in-progress
 clarify_rounds: 0
 plan: pending
@@ -45,3 +45,4 @@ as a person's answer or approval.
 - 2026-12-30 — agent decision (visual): no visible change, existing questions reused, because the repair only removes a question that nobody asked for
 - 2026-12-30 — reproduction in the browser: after a reload and after another page, the question before a run on Quality and the questions before a cancel on Quality and Simulated callers were open again, in all 6 cases
 - 2026-12-30 — trial of a repair for Quality, discarded: both questions there were closed after a reload and after another page; Simulated callers was not changed and kept its question
+- 2026-12-30 — clarify round 1: 1 question(s) posted as C577-1
