@@ -297,22 +297,27 @@ a repair.
   setup into one table.
 - Respect the session budget: run `gates.py budget --feature-dir <dir>`
   before each task and before each clarify, analyze, or converge round. When
-  it exits non-zero, pause cleanly: merge the default branch,
+  it exits non-zero, pause cleanly:
   `gates.py log --feature-dir <dir> "paused after <step>: session time budget"`,
-  push, refresh the status block, and end with **How to continue**
+  push once, refresh the status block, and end with **How to continue**
   (`@copilot continue`). A hook also checks the budget after every tool
   call and adds a ⏱️ stop notice to the tool's result under the reserve:
   pause the same way as soon as you see it. Otherwise go on with the next
   phase, and with converge when every task is done.
-- Keep the branch mergeable. When you resume a branch, before the first task,
-  and before the last push of a session, merge the default branch:
-  `git fetch origin main` and `git merge --no-edit origin/main`. Never merge a
-  commit from a `gh-readonly-queue/*` branch. A cloud agent's clone is shallow, so
-  run `git fetch --unshallow origin` first when
-  `git rev-parse --is-shallow-repository` prints `true`; never merge with
-  `--allow-unrelated-histories`. Never rebase or force-push. Resolve
-  conflicts, then rerun the tests that they affect. GitHub runs no pull request
-  checks while a pull request conflicts with its base.
+- Keep the branch mergeable. When you resume a branch, and before the last push
+  of a session, fetch the default branch (`<default>`, usually `main`). In a
+  shallow clone, start with `git fetch --unshallow origin`. Then run
+  `git fetch origin +<default>:refs/remotes/origin/<default>`. Merge it with
+  `git merge --no-edit origin/<default>` only for one of these reasons, because CI
+  tests the merge anyway, and a merge ends the regression proof of a repair:
+  - `git merge-tree --write-tree HEAD origin/<default>` fails: there's a conflict,
+    and GitHub runs no checks until it's resolved. Rerun the tests it affects.
+  - On resume, the agents' rules have changed, so this fails:
+    `git diff --quiet HEAD...origin/<default> -- .github ':!.github/workflows' .specify ':!.specify/assessments' REVIEW.md`
+  - Your next step or `SDD gates` needs something from it.
+
+  Never rebase, force-push, use `--allow-unrelated-histories` or merge a commit
+  from a `gh-readonly-queue/*` branch.
 - Never end a session with uncommitted changes or a stale pull request
   status block: commit and push the ledger too, and refresh the status block
   with `/speckit-agentic-pr`.

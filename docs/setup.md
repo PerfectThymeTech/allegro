@@ -726,6 +726,15 @@ Until the project has such an evaluation, do a manual check before the release
 instead, and record its scenarios and results in the pull request.
 ```
 
+## Deploy to Azure
+
+> **Allegro:** doesn't use this. Its deployment is described in
+> [Environments](environments.md). Don't set the variable `AZURE`.
+
+If your project runs in Azure, start with the [Azure guide](azure.md). It has the list
+for your platform team and prepared settings for four stages. If it doesn't, there is
+nothing to do: nothing starts.
+
 ## Public repositories
 
 Anyone can open issues and comment in a public repository. These guards keep
