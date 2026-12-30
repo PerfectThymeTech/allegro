@@ -28,10 +28,10 @@ growing distances. Text conversations and the console show progress as today.
   "repair": true,
   "expected": "In a voice call the caller hears no internal steps, no team names and no question twice. Before a quick answer there is at most one short acknowledgement, and in a longer wait short, varied remarks follow, the first ones soon and later ones at growing distances. Text conversations and the console keep showing progress.",
   "source": {
-    "kind": "spec",
+    "kind": "contract",
     "revision": "6e9c1771d842b0a99df8e1d9be18dd99bc6af919",
-    "reference": "specs/007-shared-conversation-history/spec.md#functional-requirements",
-    "authority": "FR-026 of the implemented feature 007 requires quiet handovers: the user is not told that the agent changed. The reports of progress that are spoken today break it."
+    "reference": "specs/007-shared-conversation-history/contracts/handover.md#quiet-handovers-fr-026-fr-027",
+    "authority": "The implemented contract of feature 007 details FR-026, which requires quiet handovers: the user is not told that the agent changed. The reports of progress that are spoken today break it."
   },
   "impact": {
     "internalOnly": {"value": "no", "fact": "Callers hear fewer and other words while they wait, at other times."},
