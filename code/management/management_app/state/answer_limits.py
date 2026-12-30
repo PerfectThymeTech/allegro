@@ -14,7 +14,7 @@ from management_app.state.answer_times import limits_rule, plain_seconds
 from management_app.state.run_view import SECONDS
 
 FIELDS: Final = tuple(name for group in GROUPS for name in group)
-_NUMBER = re.compile(r"([0-9]{1,6})(?:[.,]([0-9]{1,3}))?")
+_NUMBER = re.compile(r"([0-9]{1,6})(?:[.,]([0-9]+))?")
 _NO_NUMBER = "Enter a number, such as 4 or 2.5."
 PROBLEMS: Final = {
     "missing": "Enter a limit.",
@@ -28,7 +28,11 @@ def _milliseconds(text: str) -> int | str | None:
     if not text.strip():
         return None
     found = _NUMBER.fullmatch(text.strip())
-    return int(found[1]) * 1000 + int((found[2] or "").ljust(3, "0")) if found else "invalid"
+    if not found:
+        return "invalid"
+    decimals = found[2] or "0"
+    # With more than one decimal it is out of range, also if the others are zeros.
+    return int(found[1]) * 1000 + int(decimals) * 100 if len(decimals) == 1 else 0
 
 
 def _same(limits: AnswerLimits, content: dict[str, Any]) -> bool:

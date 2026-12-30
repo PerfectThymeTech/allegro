@@ -113,6 +113,12 @@ def test_an_editor_saves_limits_with_a_point_or_a_comma(opened):
                 "directHalfMs": RANGE,
             },
         ),
+        # One decimal at most, also if the others are zeros.
+        (
+            {"handoverHalfMs": "4.000", "handoverMostMs": "7,50", "directMostMs": "4.001"},
+            {"handoverHalfMs": RANGE, "handoverMostMs": RANGE, "directMostMs": RANGE},
+        ),
+        ({"directMostMs": "4.0001"}, {"directMostMs": RANGE}),
         ({"directMostMs": "fast"}, {"directMostMs": "Enter a number, such as 4 or 2.5."}),
         (
             {"directMostMs": "2"},
