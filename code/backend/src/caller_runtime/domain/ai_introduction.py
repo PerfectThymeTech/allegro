@@ -137,6 +137,14 @@ _FREQUENT: Final[dict[Language, frozenset[str]]] = {
         "nicht bei der das den ist mit helfen ja unser unsere gerne".split()
     ),
 }
+# Only for an editor's own words, which often have none of the frequent words.
+_OWN_WORDS: Final[dict[Language, frozenset[str]]] = {
+    "en": frozenset("a an automated virtual digital assistant artificial intelligence".split()),
+    "de": frozenset(
+        "ein eine einer virtueller virtuelle digitaler digitale automatischer automatische "
+        "assistent assistentin ki k\u00fcnstliche intelligenz".split()
+    ),
+}
 _SENTENCE_END = re.compile(r"(?P<mark>\s?[.!?\u2026]+)[\"'\u201c\u201d\u00bb)*_]*(?=\s|$)|\n")
 _ABBREVIATION = re.compile(
     r"(?<!\w)(?:[^\W\d_]|st|dr|mr|mrs|ms|prof|jr|sr|inc|ltd|co|corp|nr|vs|bzw|ca|str|tel)$",
@@ -151,13 +159,28 @@ _SPEAKER = re.compile(
 )
 
 
+def _hits(text: str, words: dict[Language, frozenset[str]]) -> tuple[int, int, int]:
+    """How many words are in the English list, in the German list, and in the text."""
+    tokens = re.findall(r"[^\W\d_]+(?:'[^\W\d_]+)?", text.lower().replace("\u2019", "'"))
+    en, de = (sum(token in words[key] for token in tokens) for key in ("en", "de"))
+    return en, de, len(tokens)
+
+
 def language(text: str) -> Language:
     """English or German by frequent words; everything else is unclear."""
-    tokens = re.findall(r"[^\W\d_]+(?:'[^\W\d_]+)?", text.lower().replace("\u2019", "'"))
-    en, de = (sum(token in _FREQUENT[key] for token in tokens) for key in ("en", "de"))
-    if en == de or max(en, de) * 4 < len(tokens):
+    en, de, count = _hits(text, _FREQUENT)
+    if en == de or max(en, de) * 4 < count:
         return "unclear"
     return "en" if en > de else "de"
+
+
+def _own_language(own: str) -> Language:
+    """The same for an editor's own words, where already one word decides."""
+    for words in (_FREQUENT, _OWN_WORDS):
+        en, de, _ = _hits(own, words)
+        if en != de:
+            return "en" if en > de else "de"
+    return "unclear"
 
 
 def words_in_use(own: str | None) -> str | None:
@@ -261,7 +284,7 @@ def _addition(text: str, own: str | None) -> str:
     spoken = language(text)
     own = words_in_use(own)
     # Own words in the other of the two languages would mix them in one sentence.
-    if own is None or {spoken, language(own)} == {"en", "de"}:
+    if own is None or {spoken, _own_language(own)} == {"en", "de"}:
         return "ich bin " + DEFAULT_WORDS["de"] if spoken == "de" else "I'm " + DEFAULT_WORDS["en"]
     if spoken == "unclear" or _SPEAKER.match(own):
         return own

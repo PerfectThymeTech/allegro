@@ -198,6 +198,30 @@ GREETINGS = [
     ("Hallo! Wie kann ich helfen?", "your chatbot", f"Hallo, {DE}! Wie kann ich helfen?"),
     ("Hallo! Wie kann ich helfen?", "I'm a bot", f"Hallo, {DE}! Wie kann ich helfen?"),
     ("Hello! How can I help you?", "Ihr KI-Helfer", f"Hello, {EN}! How can I help you?"),
+    ("Hallo! Wie kann ich helfen?", "a virtual assistant", f"Hallo, {DE}! Wie kann ich helfen?"),
+    ("Hallo! Wie kann ich helfen?", "an AI", f"Hallo, {DE}! Wie kann ich helfen?"),
+    (
+        "Hallo! Wie kann ich helfen?",
+        "a friendly voice chatbot of Contoso",
+        f"Hallo, {DE}! Wie kann ich helfen?",
+    ),
+    (
+        "Hello! How can I help you?",
+        "ein virtueller Assistent",
+        f"Hello, {EN}! How can I help you?",
+    ),
+    ("Hello! How can I help you?", "eine KI", f"Hello, {EN}! How can I help you?"),
+    # The same short words in their own language stay.
+    (
+        "Hello! How can I help you?",
+        "a virtual assistant",
+        "Hello, I'm a virtual assistant! How can I help you?",
+    ),
+    (
+        "Hallo! Wie kann ich helfen?",
+        "ein virtueller Assistent",
+        "Hallo, ich bin ein virtueller Assistent! Wie kann ich helfen?",
+    ),
 ]
 
 
@@ -262,6 +286,8 @@ def test_a_first_answer_in_pieces_says_it_once(text, expected, size):
     [
         ("Your order ships tomorrow.", "Ihr KI-Helfer", EN),
         ("Ihre Bestellung kommt heute.", "your chatbot", "I" + DE[1:]),
+        ("Your order ships tomorrow.", "ein virtueller Assistent", EN),
+        ("Ihre Bestellung kommt heute.", "a virtual assistant", "I" + DE[1:]),
     ],
 )
 def test_a_first_answer_keeps_its_language_with_own_words_in_the_other_one(text, own, words):
