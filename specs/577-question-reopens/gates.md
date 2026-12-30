@@ -70,3 +70,6 @@ as a person's answer or approval.
 - 2026-12-30 — found beside the repair, not changed: when a start is refused only after a new visit has begun, its problems still appear on the page, and a question asked for again meanwhile closes; the code before the repair does the same, and no requirement here covers it
 - 2026-12-30 — scope comparison after the last task: issue, approved design and final diff compared; spec and plan unchanged since e92eedc9, tasks changed only in their checkboxes, no new impact
 - 2026-12-30 — implementation complete
+- 2026-12-30 — scope comparison for converge pass 1: issue, approved design and final diff compared; design unchanged since e92eedc9, no new impact; main has not moved
+- 2026-12-30 — converge comparison for pass 1 not counted yet: all 29 keys of the spec, plan, tasks, constitution and tests compared with the code at 85f1d72, no gap found; four jobs of the CI run for that commit were still running, so the proof of the full suite is missing
+- 2026-12-30 — paused in converge after pass 0: session time budget
