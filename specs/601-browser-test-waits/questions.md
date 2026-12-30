@@ -2,7 +2,7 @@
 feature: 601-browser-test-waits
 gate: analyze
 round: 2
-status: open
+status: answered
 ---
 
 # Approval: analyze round 2
@@ -51,6 +51,8 @@ Worth knowing before you decide:
   ([@marvinbuss](https://github.com/PerfectThymeTech/allegro/pull/609#issuecomment-8216488849)).
 - Q3: A, one small test in CI rejects a fixed time without a reason
   ([@marvinbuss](https://github.com/PerfectThymeTech/allegro/pull/609#issuecomment-8216488849)).
+- Q7: approved at `c09f2405`, with the agent decisions
+  ([@marvinbuss](https://github.com/PerfectThymeTech/allegro/pull/609#issuecomment-8216994625)).
 
 The first round is in [its last version](https://github.com/PerfectThymeTech/allegro/blob/1752030483382ef387a3ae5f403de8f67699e938/specs/601-browser-test-waits/questions.md),
 and the agent decisions are in the [ledger](gates.md#history).

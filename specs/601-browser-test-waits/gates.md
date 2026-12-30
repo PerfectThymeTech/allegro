@@ -1,7 +1,7 @@
 ---
 feature: 601-browser-test-waits
 issue: 601
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 1
 plan: done
@@ -9,9 +9,9 @@ tasks: done
 analyze: passed
 analyze_passes: 2
 accepted_risks: 0
-approval: pending
-approved_by:
-implement: pending
+approval: approved
+approved_by: marvinbuss
+implement: in-progress
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -55,3 +55,5 @@ as a person's answer or approval.
 - 2026-12-30 — agent decision Q6 (F3, LOW): the new waits have the limit of the browser assertions, 5 seconds and 15 seconds in CI — the other tests use it already
 - 2026-12-30 — plan and tasks updated with the agent decisions of analyze pass 1
 - 2026-12-30 — analyze passed after 2 pass(es); waiting for approval
+- 2026-12-30 — approved for implementation by @marvinbuss at c09f2405, with the agent decisions Q4 to Q6: https://github.com/PerfectThymeTech/allegro/pull/609#issuecomment-8216994625
+- 2026-12-30 — scope compared before T001: the issue, the approved design and the branch agree; the only difference from the issue is three rounds instead of ten, as the maintainer decided; no new impact and main has not moved
