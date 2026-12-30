@@ -1,9 +1,9 @@
 ---
 feature: 581-caller-talks-over
 issue: 581
-awaiting: human
+awaiting: agent
 clarify: in-progress
-clarify_rounds: 0
+clarify_rounds: 1
 plan: pending
 tasks: pending
 analyze: pending
@@ -44,3 +44,5 @@ as a person's answer or approval.
 
 - 2026-12-30 — agent decision (visual): no new visual and no diagram — no page or flow between parts is added
 - 2026-12-30 — clarify round 1: 3 question(s) posted
+- 2026-12-30 — resumed with the answers of round 1; compared the issue, the linked specs 363 and 155, the artifacts and the diff: only feature documents exist, scope and evidence stay unchanged
+- 2026-12-30 — clarify round 1: 3 answered, 0 deferred, by marvinbuss in https://github.com/PerfectThymeTech/allegro/pull/588#issuecomment-8206826550

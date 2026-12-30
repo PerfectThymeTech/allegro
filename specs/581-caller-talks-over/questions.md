@@ -2,11 +2,14 @@
 feature: 581-caller-talks-over
 gate: clarify
 round: 1
-status: open
+status: answered
 presentation_id: C581-1
 ---
 
 # Open questions: clarify round 1
+
+**Answered** by @marvinbuss on 2026-12-30 in [this comment](https://github.com/PerfectThymeTech/allegro/pull/588#issuecomment-8206826550): Q1: A plus okay
+("okay" with its forms, only while the agent is speaking), Q2: A, Q3: A.
 
 Presentation ID: **C581-1**
 

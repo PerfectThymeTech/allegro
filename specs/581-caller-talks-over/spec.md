@@ -56,6 +56,16 @@ listening sound. Everything else in them stays.
 
 Acceptance scenarios: a listening sound while the agent speaks is no interruption, no overlapping speech and no turn that waits (User Story 3).
 
+## Clarifications
+
+### Session 2026-12-30
+
+- Q: Which short sounds of the caller should the judge ignore while the agent speaks? → A: Sounds that never answer a question, plus "okay" with its forms in the languages of the voices, at most 1 second and two words. "Yes", "right" and "stop" stay out. It counts only while the agent is speaking; after the end of an answer or a question it is a turn as today (Q1, FR-006, FR-007).
+- Q: Should the caller also take back its decision to end the call if the agent goes on before the goodbye has started? → A: Yes, in the same way (Q2, FR-001).
+- Q: May the caller's words be sent to its voice as an instruction to read them exactly? → A: Yes, between marks as text to read, with such marks removed from the words (Q3, FR-005).
+- Q: When is the agent speaking, if it pauses within an answer? → A: From the first to the last sound of its answer, pauses of less than 1 second included, as in the transcript. After a longer pause a sound of the caller is a turn as today (FR-007, agent decision Q4).
+- Q: What if the voice is still saying dropped words when the caller has decided again? → A: The new words wait until the voice has finished the dropped ones, which nobody hears (edge cases, agent decision Q5).
+
 ## User Scenarios & Testing
 
 ### User Story 1 - The caller lets the agent finish (Priority: P1)
@@ -78,7 +88,7 @@ agent goes on after a pause, before the caller has started to speak.
    listens to the end, and it decides again with everything it heard.
 2. **Given** the caller is still deciding what to say after a pause, **When** the
    agent is heard again, **Then** the result of that decision is dropped in the
-   same way.
+   same way, also if the decision was to end the call.
 3. **Given** the caller has already started to speak, **When** the agent is heard
    again, **Then** the caller finishes its words as today.
 4. **Given** a caller that interrupts on purpose, **When** its moment comes,
@@ -130,24 +140,30 @@ listening sound while the agent speaks.
    overlapping speech and no repeated sentence.
 2. **Given** the same call, **When** the slowest answer is worked out, **Then** the
    listening sound is no turn that waits for an answer.
-3. **Given** the caller says real words over the agent, however short, **When** the
-   agent goes on for too long, **Then** the judge still fails the call.
-4. **Given** the agent is silent, **When** the caller answers with a short sound,
-   **Then** it still counts as a turn that waits for an answer.
+3. **Given** the caller says real words over the agent, such as "Yes", "Right" or
+   "Stop", **When** the agent goes on for too long, **Then** the judge still fails the
+   call.
+4. **Given** the agent has finished an answer or a question, **When** the caller says
+   "Okay." or makes a short sound, **Then** it still counts as a turn that waits for an
+   answer.
+5. **Given** the agent goes on explaining, **When** the caller says "Mm-hmm" and later
+   "Okay.", **Then** both are listening sounds.
 
 ### Edge Cases
 
 - The agent goes on again and again: the caller drops its words each time. The
   limits of minutes and the end by Allegro still end the call.
-- Dropped words don't count as a turn of the caller, don't appear in the
+- Dropped words don't count as a turn of the caller, also not for the limit of turns, don't appear in the
   transcript, and aren't treated as said when the caller decides again.
 - Sound of dropped words that arrives late isn't played, also not in front of the
-  next words.
+  next words. These wait until the voice has finished the dropped ones.
 - A caller makes a listening sound and then goes on with real words: only the sound
   is left out. The real words are measured as today.
 - Long words for the voice are given in several parts, in order and complete.
-- The caller decided to end the call and the agent goes on before the goodbye:
-  [NEEDS CLARIFICATION: is that decision dropped too?]
+- The caller decided to end the call and the agent goes on before the goodbye has
+  started: that decision is dropped too, and the call goes on.
+- The caller begins a short sound in silence and the agent starts to speak over it: it
+  is a turn as today, because the agent wasn't speaking when it began.
 
 ## Requirements
 
@@ -155,7 +171,8 @@ listening sound while the agent speaks.
 
 - **FR-001 Drop**: If the agent is heard again before the caller has started to
   speak, and the caller isn't interrupting on purpose, the caller's prepared or
-  still awaited words are dropped. They are never heard.
+  still awaited words are dropped. They are never heard. A decision to end the call is
+  dropped in the same way.
 - **FR-002 Decide again**: After a drop, the caller listens until the agent has
   finished and decides again with everything it heard, including what came before
   the drop. Dropped words count neither as said nor as a turn.
@@ -163,14 +180,18 @@ listening sound while the agent speaks.
   often as today, for every value of the setting.
 - **FR-004 Exact words**: The caller's voice is told to read exactly the given
   words, without an introduction or explanation, and never to hand over work.
-- **FR-005 Words stay text**: Nothing in the words can change how the voice behaves.
-  [NEEDS CLARIFICATION: may the words be given to the voice as an instruction?]
-- **FR-006 Listening sound**: A listening sound is recognized from its length and
-  its few words, with one small list for the languages of the voices.
-  [NEEDS CLARIFICATION: which words and what length?]
-- **FR-007 Judge**: A listening sound that is heard at least partly while the agent
-  speaks counts as no interruption, no overlapping speech and no turn that waits for
-  an answer, also for the slowest answer.
+- **FR-005 Words stay text**: The words are given to the voice as an instruction to
+  read them. They stand between marks as text to read, and such marks are removed from
+  the words, so that nothing in them can end the text to read.
+- **FR-006 Listening sound**: A listening sound lasts at most 1 second and has one or
+  two words, all of them from one small list for the languages of the voices (English,
+  Brazilian Portuguese, German, French, Hindi, Japanese and Korean). The list has
+  sounds that never answer a question, such as "mm-hm", "uh-huh", "hm" and "ah", and
+  "okay" in its forms. "Yes", "right", "stop" and their translations aren't in it.
+- **FR-007 Judge**: A listening sound that begins while the agent is speaking, pauses
+  of less than 1 second within its answer included, counts as no interruption, no overlapping
+  speech and no turn that waits for an answer, also for the slowest answer. At any
+  other time it is a turn as today.
 - **FR-008 Documentation**: The maintained documentation describes when the caller
   drops its words, how its voice gets them, and what a listening sound is.
 
