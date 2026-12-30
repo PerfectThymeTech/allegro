@@ -16,7 +16,7 @@ in `api/voice.py` and its use stay as they are.
 
 **Independent test**: Stay silent until the idle limit, with and without an answer.
 
-- [ ] T001 [US1] Reproduce `FR-001` with `code/backend/tests/integration/test_idle_question.py::test_a_silent_caller_is_asked_before_the_goodbye`; expected failure: the goodbye starts at the first idle limit, and no question is sent; fix task T002
+- [X] T001 [US1] Reproduce `FR-001` with `code/backend/tests/integration/test_idle_question.py::test_a_silent_caller_is_asked_before_the_goodbye`; expected failure: the goodbye starts at the first idle limit, and no question is sent; fix task T002
   The caller says nothing until the idle limit. Expect one fixed question to the voice model, no goodbye and an open call. After another idle limit expect the goodbye and the reason `inactivity`.
   Check: `<pytest> tests/integration/test_idle_question.py -k asked_before` fails for this reason.
 - [ ] T002 [US1] Fix `FR-001` with the new `code/backend/src/caller_runtime/services/idle_question.py` and implement steps 1 to 4 of the plan without the phrases (FR-001 to FR-003, FR-006 to FR-009); rerun `code/backend/tests/integration/test_idle_question.py::test_a_silent_caller_is_asked_before_the_goodbye`

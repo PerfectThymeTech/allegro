@@ -11,7 +11,7 @@ analyze_passes: 2
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: pending
+implement: in-progress
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -57,3 +57,5 @@ as a person's answer or approval.
 - 2026-12-30 — approval question Q4 posted for the design at 644beae7
 - 2026-12-30 — Q4 answered A in pull request comment 8207318653: spec, plan and tasks at 47747832 approved for implementation by marvinbuss with the agent decisions Q2, Q3 and visual
 - 2026-12-30 — resumed: issue, the open pull request 589 and the full diff compared with the approved design; scope and impacts unchanged; an answer without a listed phrase gets the question at the normal limit, as FR-005 says
+- 2026-12-30 — scope compared before T001: issue, approved design at 47747832 and diff agree, no new impact
+- 2026-12-30 — reproduction {"requirement":"specs/584-ask-before-goodbye/spec.md#requirements","test":"code/backend/tests/integration/test_idle_question.py::test_a_silent_caller_is_asked_before_the_goodbye","revision":"snapshot:b5e585b0625be5c5856cd18739857599bd9f3dee0b1529976715a80e66b0aa1d","expected":"one question at the first idle limit, the goodbye after another","actual":"the goodbye starts at the first idle limit and no question is sent","result":"fail"}
