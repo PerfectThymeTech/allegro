@@ -2,7 +2,7 @@
 feature: 655-native-checks-skip
 gate: clarify
 round: 1
-status: open
+status: answered
 presentation_id: P655-1
 ---
 
@@ -10,6 +10,8 @@ presentation_id: P655-1
 
 Answer both in one comment on the pull request, for example
 `@copilot P655-1 Q1: A, Q2: A`. An answer you leave out stays open.
+
+**Answered** in [@marvinbuss](https://github.com/PerfectThymeTech/allegro/pull/658#issuecomment-8238519714): Q1: A, Q2: A.
 
 ## Ready
 

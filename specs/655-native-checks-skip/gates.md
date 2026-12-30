@@ -1,9 +1,9 @@
 ---
 feature: 655-native-checks-skip
 issue: 655
-awaiting: human
-clarify: in-progress
-clarify_rounds: 0
+awaiting: agent
+clarify: passed
+clarify_rounds: 1
 plan: pending
 tasks: pending
 analyze: pending
@@ -43,3 +43,7 @@ as a person's answer or approval.
 ## History
 
 - 2026-12-30 — clarify round 1: 2 questions posted
+- 2026-12-30 — resumed with the answers to round 1; issue, linked rule, artifacts and diff compared: the scope is unchanged and the answers stay inside it
+- 2026-12-30 — clarify round 1: 2 answered, 0 deferred
+- 2026-12-30 — agent decision Q3: the short run may take at most 7 minutes on the runner — the accepted answer to Q1 expects about 5.6 of 11.9 minutes, and runners differ
+- 2026-12-30 — clarify passed after 1 round(s); fresh scan found no remaining questions

@@ -63,6 +63,19 @@ of 11.9 minutes:
 | Document check | 206 | yes |
 | Comparison of the contract | under 1 | yes |
 
+## Clarifications
+
+### Session 2026-12-30
+
+- Q1: What does `Native checks` run if a pull request changed only `specs/`? → Only what reads
+  `specs/`: whitespace, secret scan, publication guard, the two test files of the tools that
+  read it, the document check and the comparison of the contract ([@marvinbuss](https://github.com/PerfectThymeTech/allegro/pull/658#issuecomment-8238519714))
+- Q2: May `main` stop saving the package cache that new pull requests start with? → Yes. After
+  a change of a `uv.lock`, each pull request downloads the packages itself the first time and
+  then uses its own cache ([@marvinbuss](https://github.com/PerfectThymeTech/allegro/pull/658#issuecomment-8238519714))
+- Q3: How much shorter must the short run be? → At most 7 minutes, because Q1 expects about 5.6
+  of 11.9 minutes and runners differ (agent decision Q3)
+
 ## User Scenarios & Testing
 
 ### User Story 1 - No second run on `main` (Priority: P1)
@@ -117,6 +130,10 @@ As a maintainer, I want `Project checks` to stay strict, so that untested code c
 - The last CI run of the pull request was cancelled or failed: the next push runs everything,
   also if it changes only `specs/`.
 - A run started by hand: everything runs.
+- A new test of the tools reads `specs/` but is missing in the list of FR-003: the tests of the
+  CI policy fail, so it can't be forgotten.
+- A `uv.lock` changed on `main`: the next run of each pull request downloads the packages
+  itself. This makes the preparation slower once and changes no result.
 - The job that finds the changed files fails: everything runs, and `Project checks` fails as today.
 
 ## Requirements
@@ -129,7 +146,12 @@ As a maintainer, I want `Project checks` to stay strict, so that untested code c
   `Native checks` MUST run completely.
 - **FR-003**: In a pull request, if only files below `specs/` changed compared with the base
   or with the last commit that passed the whole workflow, `Native checks` MUST run the
-  preparation and every check that reads `specs/`, and nothing else. Which checks these are is open (Q1).
+  preparation and these checks, which are all that read `specs/`, and nothing else:
+  - the whitespace check, the secret scan and the publication guard
+  - the tests of the tools that read a file below `specs/`: today those of the application
+    settings and of the Terraform structure
+  - the document check
+  - the comparison of the published contract with its approved source
 - **FR-004**: In every other pull request, `Native checks` MUST run completely.
 - **FR-005**: If the information about the changed files is missing, everything MUST run.
 - **FR-006**: `Project checks` MUST accept a skipped `Native checks` only in the case of
@@ -155,8 +177,8 @@ skips. The files of spec 226 stay unchanged.
 ## Success Criteria
 
 - **SC-001**: On the first push to `main` after a queue run, `Native checks` uses no runner.
-- **SC-002**: `Native checks` for a change of specs only takes less time than a complete run.
-  The target depends on Q1.
+- **SC-002**: `Native checks` for a change of specs only takes at most 7 minutes on the runner,
+  instead of about 12.
 - **SC-003**: No case in the tests of the CI policy accepts a skipped `Native checks` outside
   FR-001.
 
