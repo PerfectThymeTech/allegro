@@ -146,7 +146,6 @@ def rows(
     reviewed: ApprovedCapabilities,
     destinations: Collection[str],
     blocks: Blocks | None,
-    published: Collection[str],
 ) -> list[Document]:
     """One row for each tool of the agent, in the order of the draft."""
     agent = _find(graph["agents"], "agentId", agent_id)
@@ -178,7 +177,6 @@ def rows(
                 "state": state,
                 "detail": detail,
                 "available": is_on(tool, connection),
-                "published": tool_id in published,
                 "actions": [
                     {
                         "name": name,

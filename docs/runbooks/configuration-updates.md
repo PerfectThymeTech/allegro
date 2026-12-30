@@ -23,7 +23,7 @@ sequenceDiagram
     participant Old as Existing pinned call
     participant Gateway as Current capability gateway
     Manager->>Management: Save graph with current manager If-Match
-    Management->>Store: Atomic revision, active pointer and revocation delta
+    Management->>Store: Atomic revision, active pointer and unchanged blocks under a new ETag
     Store-->>Management: Commit or conditional conflict
     Management-->>Manager: New immutable revision or safe rejection
     Cache->>Management: Runtime identity GET with prior active ETag
@@ -34,7 +34,7 @@ sequenceDiagram
     Old->>Old: Keep original revision across SDK handovers
     Old->>Gateway: Pinned grant and current action attempt
     Gateway->>Store: Fresh authority-ordered admission
-    Store-->>Gateway: Current allow or committed revocation denial
+    Store-->>Gateway: Current allow, or denial by the published revision or a block
     Gateway-->>Old: Public allowlisted result or safe unavailable/denied outcome
 ```
 
@@ -128,15 +128,16 @@ Integrated media composition still depends on T043; local admission is not a pho
 Publication policy now has its own service module, with repository exports retained for
 compatibility. The repository still atomically creates the immutable revision, replaces the
 active pointer conditional on manager ETag and replaces current authority conditional on its
-ETag, in the same `default` partition. Conservative revocation unions and admission sequence
-are preserved. An admission-only authority conflict retries with fresh authority inside the
+ETag, in the same `default` partition. Security blocks, policy version and admission sequence
+are carried over unchanged. An admission-only authority conflict retries with fresh authority inside the
 existing budget; stale manager-pointer conflict returns rejection without overwriting edits.
 A failed authority batch does not partially publish a revision or pointer.
 
 Each capability attempt intersects pinned grants with fresh current authority at management.
-A save that removes/restricts an assignment or disables a tool/connection updates that authority
-in the publication transaction. The next affected action can be denied even though the call
-keeps its older revision; later grants do not expand that pin. Neither 304 responses nor cache
+A save that removes/restricts an assignment or disables a tool/connection stores no block: the
+published revision itself denies the next affected action, even though the call keeps its older
+revision. A later save can allow the action again for a call whose pin grants it, but it never
+expands that pin. Neither 304 responses nor cache
 fallback changes this rule. Previously admitted public reads may finish; retries/new attempts
 still require current admission. Keep the [capability runbook](capabilities.md) controls.
 

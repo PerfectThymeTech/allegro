@@ -2,7 +2,8 @@
 
 The authority is one document (at most 128 KiB) listing disabled tools, disabled connections and
 revoked assignments with a policy version; every change is conditioned on its ETag, and a stale one
-raises `PermissionConflict`. Admission attempts hold fixed metadata only, never inputs or results.
+raises `PermissionConflict`. Lifting blocks that aren't stored raises `LiftRefused`. Admission
+attempts hold fixed metadata only, never inputs or results.
 """
 
 from datetime import UTC, datetime
@@ -17,6 +18,10 @@ AUTHORITY_LIMIT = 128 * 1024
 
 class PermissionConflict(RuntimeError):
     """The supplied authority ETag no longer owns the requested mutation."""
+
+
+class LiftRefused(RuntimeError):
+    """The request names no block, or one that isn't stored."""
 
 
 class RevokedAssignment(ConfigurationModel):
@@ -42,6 +47,30 @@ class RevocationRequest(ConfigurationModel):
         ):
             raise ValueError("duplicate_revocation")
         return self
+
+
+type BlockSets = tuple[set[str], set[str], set[tuple[str, str, str]]]
+
+
+def block_sets(blocks: RevocationRequest) -> BlockSets:
+    return (
+        set(blocks.disabled_tool_ids),
+        set(blocks.disabled_connection_ids),
+        {(item.agent_id, item.tool_id, item.action_name) for item in blocks.revoked_assignments},
+    )
+
+
+def block_lists(blocks: BlockSets) -> dict[str, JsonValue]:
+    """The three stored lists, always in the same order."""
+    tools, connections, assignments = blocks
+    return {
+        "disabledToolIds": [*sorted(tools)],
+        "disabledConnectionIds": [*sorted(connections)],
+        "revokedAssignments": [
+            {"agentId": agent, "toolId": tool, "actionName": action}
+            for agent, tool, action in sorted(assignments)
+        ],
+    }
 
 
 class PermissionAuthority(RevocationRequest):

@@ -4,7 +4,6 @@ from typing import cast
 
 import reflex as rx
 
-from management_app.components.states import inline_notice
 from management_app.pages.tools import tools
 from management_app.state.configuration_editor import ConfigurationEditorState as Editor
 from management_app.theme import var
@@ -28,11 +27,6 @@ def manage_tools(opener: rx.Component | None = None) -> rx.Component:
                 ),
                 rx.dialog.description(
                     "The reviewed tools and connections that agents can use.", size="2"
-                ),
-                inline_notice(
-                    "warning",
-                    "Publishing blocks a tool or connection that is off or was removed for "
-                    "every agent, for good.",
                 ),
                 rx.cond(
                     Editor.error != "",

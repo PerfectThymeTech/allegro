@@ -1,14 +1,17 @@
-"""Capability API: `POST /v1/runtime/capabilities/execute` and `PUT /v1/security/revocations`.
+"""Capability API: execution for the runtime, and the security blocks for managers.
 
-Execution is called by the backend workload identity and goes through the capability gateway; a
-manager with the right role revokes tools, connections or assignments, which takes effect for the
-next call because the gateway re-reads the authority. Bodies are size-limited and parsed with
-duplicate-key rejection, and every error is a fixed `application/problem+json` code. The router is
-mounted only by the reviewed composition.
+`POST /v1/runtime/capabilities/execute` is called by the backend workload identity and goes through
+the capability gateway. A manager with the right role reads the blocks on tools, connections and
+assignments (`GET /v1/security/revocations`), sets some (`PUT`) or lifts chosen ones
+(`POST /v1/security/revocations/lift`). A change takes effect for the next call, because the gateway
+re-reads the authority. Bodies are size-limited and parsed with duplicate-key rejection, and every
+error is a fixed `application/problem+json` code. The router is mounted only by the reviewed
+composition.
 """
 
 import asyncio
 import json
+from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime
 from typing import Any, Literal, Protocol
 from uuid import uuid4
@@ -21,6 +24,7 @@ from management_app.api.configuration import ETAG, unique_object
 from management_app.api.problems import problem_response
 from management_app.models.permissions import (
     CapabilityAttempt,
+    LiftRefused,
     PermissionConflict,
     RevocationRequest,
 )
@@ -54,8 +58,14 @@ class GatewayPort(Protocol):
 
 
 class RevocationRepository(Protocol):
+    async def read_authority(self) -> dict[str, Any]: ...
+
     async def revoke_capabilities(
         self, revocations: dict[str, Any], *, if_match: str, actor_id: str
+    ) -> dict[str, Any]: ...
+
+    async def lift_blocks(
+        self, lifted: dict[str, Any], *, if_match: str, actor_id: str
     ) -> dict[str, Any]: ...
 
     async def read_revocation_audit(self, identifier: str) -> dict[str, Any]: ...
@@ -117,7 +127,9 @@ def create_router(
         actor: str | None,
         deadline: float,
         revision_id: str | None = None,
-        action: Literal["capability.denied", "security.revoke"] = "capability.denied",
+        action: Literal[
+            "capability.denied", "security.revoke", "security.lift"
+        ] = "capability.denied",
     ) -> JSONResponse:
         response = problem(status, correlation)
         if status not in {401, 403, 412, 413, 422, 428}:
@@ -176,8 +188,12 @@ def create_router(
             telemetry.event("request", "failure", correlation_id=correlation)
             return await audited_denial(status, correlation, actor, deadline, verified_revision)
 
-    @router.put("/v1/security/revocations")
-    async def revoke(request: Request) -> JSONResponse:
+    async def change(
+        request: Request,
+        action: Literal["security.revoke", "security.lift"],
+        store: Callable[..., Awaitable[dict[str, Any]]],
+    ) -> JSONResponse:
+        """Set or lift the named blocks; both have the same conditions, answers and audit."""
         correlation = sanitize_correlation_id(request.headers.get("X-Correlation-ID"))
         deadline = asyncio.get_running_loop().time() + 10
         actor = None
@@ -195,7 +211,7 @@ def create_router(
                         revocations = RevocationRequest.model_validate_json(encoded(document))
                     except ValidationError:
                         raise HTTPException(422, "invalid_revocations") from None
-                    result = await repository.revoke_capabilities(
+                    result = await store(
                         revocations.model_dump(by_alias=True), if_match=etags[0], actor_id=actor
                     )
                     if not ETAG.fullmatch(result["_etag"]):
@@ -227,6 +243,8 @@ def create_router(
                 )
             except PermissionConflict:
                 status = 412
+            except LiftRefused:
+                status = 422
             except HTTPException as error:
                 status = error.status_code if error.status_code in ERROR_CODES else 503
             except TimeoutError:
@@ -234,8 +252,54 @@ def create_router(
             except Exception:
                 status = 503
             telemetry.event("request", "failure", correlation_id=correlation)
-            return await audited_denial(
-                status, correlation, actor, deadline, action="security.revoke"
-            )
+            return await audited_denial(status, correlation, actor, deadline, action=action)
+
+    @router.put("/v1/security/revocations")
+    async def revoke(request: Request) -> JSONResponse:
+        return await change(request, "security.revoke", repository.revoke_capabilities)
+
+    @router.post("/v1/security/revocations/lift")
+    async def lift(request: Request) -> JSONResponse:
+        return await change(request, "security.lift", repository.lift_blocks)
+
+    @router.get("/v1/security/revocations")
+    async def blocks(request: Request) -> JSONResponse:
+        correlation = sanitize_correlation_id(request.headers.get("X-Correlation-ID"))
+        deadline = asyncio.get_running_loop().time() + 10
+        actor = None
+        with telemetry.span("http.request", headers=request.headers):
+            try:
+                async with asyncio.timeout_at(deadline - 2):
+                    actor = await manager_identity.require_manager(request)
+                    stored = await repository.read_authority()
+                    if not ETAG.fullmatch(stored["_etag"]):
+                        raise RuntimeError("invalid_authority_response")
+                    # Only these fields: the record also says who changed it last.
+                    content = {
+                        name: stored[name]
+                        for name in (
+                            "policyVersion",
+                            "disabledToolIds",
+                            "disabledConnectionIds",
+                            "revokedAssignments",
+                        )
+                    }
+                telemetry.event("request", "success", correlation_id=correlation)
+                return JSONResponse(
+                    content,
+                    headers={
+                        "ETag": stored["_etag"],
+                        "Cache-Control": "no-store",
+                        "X-Correlation-ID": correlation,
+                    },
+                )
+            except HTTPException as error:
+                status = error.status_code if error.status_code in ERROR_CODES else 503
+            except TimeoutError:
+                status = 504
+            except Exception:
+                status = 503
+            telemetry.event("request", "failure", correlation_id=correlation)
+            return await audited_denial(status, correlation, actor, deadline)
 
     return router

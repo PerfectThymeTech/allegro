@@ -420,3 +420,214 @@ async def test_new_configuration_grant_cannot_expand_pinned_call(gateway_case, c
     with pytest.raises(GatewayError) as failure:
         await gateway.execute(attempt(pinnedRevisionId=pinned["id"]), actor_id="runtime-fixture")
     assert failure.value.status == 403 and transport.calls == []
+
+
+NO_BLOCKS = {"disabledToolIds": [], "disabledConnectionIds": [], "revokedAssignments": []}
+LOOKUP = {"agentId": "agent-alpha", "toolId": "tool-public", "actionName": "lookup"}
+SEARCH = LOOKUP | {"actionName": "search"}
+STORED = {
+    "disabledToolIds": ["tool-other", "tool-public"],
+    "disabledConnectionIds": ["connection-one"],
+    "revokedAssignments": [LOOKUP, SEARCH],
+}
+
+
+def lists(authority):
+    return {name: authority[name] for name in NO_BLOCKS}
+
+
+async def assert_refused(gateway, transport, snapshot):
+    from management_app.services.capability_gateway import GatewayError
+
+    reached = len(transport.calls)
+    with pytest.raises(GatewayError) as failure:
+        await gateway.execute(attempt(pinnedRevisionId=snapshot["id"]), actor_id="runtime-fixture")
+    assert failure.value.status == 403 and len(transport.calls) == reached
+
+
+@pytest.fixture(params=["local", "cosmos-double"])
+def stored_blocks(request, validator, capability_graph):
+    """A store whose permission record has blocks from before lifting existed, at version 1."""
+    from management_app.adapters.configuration_repository import (
+        CosmosConfigurationRepository,
+        LocalConfigurationRepository,
+        encoded,
+    )
+    from tests.integration.test_configuration_persistence import ContainerDouble
+
+    container = ContainerDouble()
+
+    async def prepare(changes):
+        if request.param == "local":
+            repository = LocalConfigurationRepository(validator=validator)
+            await repository.initialize(capability_graph, actor_id="manager-fixture")
+            snapshot, pointer, authority = repository._state
+            repository._state = snapshot, pointer, encoded(json.loads(authority) | changes)
+        else:
+            repository = CosmosConfigurationRepository(container=container, validator=validator)
+            await repository.initialize(capability_graph, actor_id="manager-fixture")
+            container.items["security-authority"].update(changes)
+        return repository
+
+    return prepare
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    "lifted",
+    [
+        NO_BLOCKS | {"disabledToolIds": ["tool-public"]},
+        NO_BLOCKS | {"disabledConnectionIds": ["connection-one"]},
+        NO_BLOCKS | {"revokedAssignments": [LOOKUP]},
+        STORED,
+    ],
+    ids=["tool", "connection", "action", "all"],
+)
+async def test_a_lift_removes_only_the_named_blocks_also_those_from_before(
+    stored_blocks, lifted, gateway_case, monkeypatch
+):
+    gateway, _repository, transport, _telemetry = gateway_case
+    repository = await stored_blocks(STORED)
+    monkeypatch.setattr(gateway, "_repository", repository)
+    await assert_refused(gateway, transport, (await repository.read_active())[0])
+    before = await repository.read_authority()
+    assert before["policyVersion"] == 1 and lists(before) == STORED
+    result = await repository.lift_blocks(
+        lifted, if_match=before["_etag"], actor_id="manager-fixture"
+    )
+    after = await repository.read_authority()
+    assert result["_etag"] == after["_etag"] != before["_etag"]
+    assert after["policyVersion"] == 2 and after["admissionSequence"] == 0
+    assert lists(after) == {
+        name: [item for item in STORED[name] if item not in lifted[name]] for name in STORED
+    }
+
+
+@pytest.mark.anyio
+async def test_a_lift_of_nothing_or_of_no_block_or_with_an_old_version_writes_nothing(
+    stored_blocks,
+):
+    from management_app.models.permissions import LiftRefused, PermissionConflict
+
+    repository = await stored_blocks(STORED)
+    before = await repository.read_authority()
+    tool = NO_BLOCKS | {"disabledToolIds": ["tool-public"]}
+    for lifted, etag, refusal in (
+        (NO_BLOCKS, before["_etag"], LiftRefused),
+        (tool | {"disabledConnectionIds": ["connection-two"]}, before["_etag"], LiftRefused),
+        (NO_BLOCKS | {"disabledToolIds": ["connection-one"]}, before["_etag"], LiftRefused),
+        (tool, '"old"', PermissionConflict),
+        (NO_BLOCKS, '"old"', PermissionConflict),
+    ):
+        with pytest.raises(refusal):
+            await repository.lift_blocks(lifted, if_match=etag, actor_id="manager-fixture")
+        assert await repository.read_authority() == before
+        with pytest.raises(RuntimeError):
+            await repository.read_revocation_audit("audit-security-2")
+
+
+@pytest.mark.anyio
+async def test_a_missing_or_damaged_permission_record_refuses_the_read_the_lift_and_the_call(
+    validator, capability_graph, gateway_case, monkeypatch
+):
+    from management_app.adapters.configuration_repository import CosmosConfigurationRepository
+    from management_app.services.capability_gateway import GatewayError
+    from tests.integration.test_configuration_persistence import ContainerDouble
+
+    gateway, _repository, transport, _telemetry = gateway_case
+    container = ContainerDouble()
+    repository = CosmosConfigurationRepository(container=container, validator=validator)
+    monkeypatch.setattr(gateway, "_repository", repository)
+    snapshot, _ = await repository.initialize(capability_graph, actor_id="manager-fixture")
+    authority = container.items["security-authority"]
+    authority["disabledToolIds"] = ["tool-public"]
+    for damaged in (None, authority | {"disabledToolIds": None}, authority | {"policyVersion": 0}):
+        container.items.pop("security-authority", None)
+        if damaged:
+            container.items["security-authority"] = damaged
+        with pytest.raises(RuntimeError):
+            await repository.read_authority()
+        with pytest.raises(RuntimeError):
+            await repository.lift_blocks(
+                NO_BLOCKS | {"disabledToolIds": ["tool-public"]},
+                if_match=authority["_etag"],
+                actor_id="manager-fixture",
+            )
+        with pytest.raises(GatewayError) as failure:
+            await gateway.execute(
+                attempt(pinnedRevisionId=snapshot["id"]), actor_id="runtime-fixture"
+            )
+        assert failure.value.status == 503 and not transport.calls
+        assert container.items.get("security-authority") == damaged
+
+
+@pytest.mark.anyio
+async def test_a_lift_during_a_publication_is_not_lost(validator, capability_graph, monkeypatch):
+    from management_app.adapters.configuration_repository import CosmosConfigurationRepository
+    from tests.integration.test_configuration_persistence import ContainerDouble
+
+    container = ContainerDouble()
+    repository = CosmosConfigurationRepository(container=container, validator=validator)
+    write, batches = container.execute_item_batch, []
+    tool = NO_BLOCKS | {"disabledToolIds": ["tool-public"]}
+
+    async def lift_first(**fields):
+        batches.append(fields)
+        if len(batches) == 1:
+            authority = await repository.read_authority()
+            await repository.lift_blocks(
+                tool, if_match=authority["_etag"], actor_id="manager-fixture"
+            )
+        return await write(**fields)
+
+    _first, etag = await repository.initialize(capability_graph, actor_id="manager-fixture")
+    container.items["security-authority"].update(STORED)
+    monkeypatch.setattr(container, "execute_item_batch", lift_first)
+    assert await repository.publish(capability_graph, if_match=etag, actor_id="editor-fixture")
+    after = await repository.read_authority()
+    assert after["policyVersion"] == 2
+    assert lists(after) == STORED | {"disabledToolIds": ["tool-other"]}
+
+
+@pytest.mark.anyio
+async def test_a_block_of_an_older_publisher_refuses_the_call_also_after_a_refused_lift(
+    validator, capability_graph, gateway_case, monkeypatch
+):
+    from management_app.adapters.configuration_repository import CosmosConfigurationRepository
+    from management_app.models.permissions import PermissionConflict
+    from tests.integration.test_configuration_persistence import ContainerDouble
+
+    gateway, _repository, transport, _telemetry = gateway_case
+    container = ContainerDouble()
+    repository = CosmosConfigurationRepository(container=container, validator=validator)
+    monkeypatch.setattr(gateway, "_repository", repository)
+    snapshot, _ = await repository.initialize(capability_graph, actor_id="manager-fixture")
+    call = attempt(pinnedRevisionId=snapshot["id"])
+    first = await repository.read_authority()
+    tool = NO_BLOCKS | {"disabledToolIds": ["tool-other"]}
+    await repository.revoke_capabilities(tool, if_match=first["_etag"], actor_id="manager-fixture")
+    await gateway.execute(call, actor_id="runtime-fixture")
+    assert len(transport.calls) == 1
+    # Read after the call, so that only the older image makes this version stale.
+    read = await repository.read_authority()
+    # An image from before this change adds its block, raises the version and writes no record.
+    container.items["security-authority"].update(
+        disabledToolIds=["tool-other", "tool-public"], policyVersion=3, _etag='"older-image"'
+    )
+    await assert_refused(gateway, transport, snapshot)
+    with pytest.raises(PermissionConflict):
+        await repository.lift_blocks(tool, if_match=read["_etag"], actor_id="manager-fixture")
+    await assert_refused(gateway, transport, snapshot)
+    both = await repository.read_authority()
+    assert both["disabledToolIds"] == ["tool-other", "tool-public"]
+    await repository.lift_blocks(
+        tool | {"disabledToolIds": both["disabledToolIds"]},
+        if_match=both["_etag"],
+        actor_id="manager-fixture",
+    )
+    after = await repository.read_authority()
+    assert after["policyVersion"] == 4 and lists(after) == NO_BLOCKS
+    record = await repository.read_revocation_audit("audit-security-4")
+    assert record["action"] == "security.lift"
+    await gateway.execute(call, actor_id="runtime-fixture")
+    assert len(transport.calls) == 2
