@@ -1330,5 +1330,9 @@ sequenceDiagram
   minutes have passed (`time_limit`). It has no limit of silence. An answer of the text model that
   can't be used is `upstream_unavailable` with the reason `caller_failed`. A call has at most 200
   requests to the text model.
+- **Close without `ended`.** After `stop` or at the time limit, `ended` has one second. If it can't be
+  sent in that time, the app gets only the close with 1000. After its own `stop`, the app reads nothing
+  more, so nothing changes for it. At the time limit, it takes the call for a broken one
+  (`conversation_broke`) and doesn't keep a part that wasn't finished.
 - **Busy.** A full runtime and a running caller both give `capacity_unavailable`.
 - Nothing is stored. The log has the result, the number of turns and the duration.
