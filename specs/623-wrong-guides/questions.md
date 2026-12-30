@@ -2,7 +2,7 @@
 feature: 623-wrong-guides
 gate: clarify
 round: 1
-status: open
+status: answered
 presentation_id: P623-1
 ---
 
@@ -78,7 +78,9 @@ None.
 
 ## Settled
 
-None.
+Q1 A, Q2 A, Q3 A, in
+[@marvinbuss's comment](https://github.com/PerfectThymeTech/allegro/pull/630#issuecomment-8219140463).
+The answers are in the [spec](spec.md#clarifications).
 
 ## Presentation
 

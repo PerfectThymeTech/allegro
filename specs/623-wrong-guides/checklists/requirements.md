@@ -13,7 +13,7 @@
 
 ## Requirement Completeness
 
-- [ ] No open decision remains (the clarify round decides)
+- [x] No open decision remains
 - [x] Requirements are testable
 - [x] Success criteria are measurable
 - [x] Acceptance scenarios and edge cases are defined
