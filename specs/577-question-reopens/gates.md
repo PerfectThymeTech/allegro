@@ -1,7 +1,7 @@
 ---
 feature: 577-question-reopens
 issue: 577
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 1
 plan: done
@@ -56,3 +56,4 @@ as a person's answer or approval.
 - 2026-12-30 — tasks done: 2 tasks, the first writes the three failing tests
 - 2026-12-30 — analyze pass 1: 4 of 4 requirements and both success criteria have a task and a test, and the constitution holds; one low finding, the trial table did not say that full page loads of Simulated callers used the other order of the two load events; corrected in the plan
 - 2026-12-30 — analyze pass 2: full rescan of the spec, plan, tasks, code and constitution found nothing open; 2 tasks in one phase, within the size limit
+- 2026-12-30 — approval requested as Q3 for the design commit, with the one agent decision; nothing is implemented yet

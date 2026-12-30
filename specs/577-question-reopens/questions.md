@@ -1,96 +1,43 @@
 ---
 feature: 577-question-reopens
-gate: clarify
-round: 1
-status: answered
-presentation_id: C577-1
+gate: analyze
+round: 2
+status: open
 ---
 
-# Open questions: clarify round 1
+# Implementation approval
 
-The one question of this round is answered.
+## Q3: Implementation approval
 
-## Ready
+**Question:** Do you approve the spec, plan and tasks at `e92eedc9`, so that Copilot may write the tests and the repair? Approving also confirms the one agent decision: while the page loads, the old question may still be seen for a moment (Q2 in the spec).
 
-## Q1: Question before a cancel
+**Recommended:** A, approve. The analysis found nothing open, and in a trial of the repair each of the three questions was closed in 6 of 6 visits.
 
-**Question:** Should this repair also close the question before a cancel (Cancel run) on the next visit? (FR-004)
+Review the [spec](https://github.com/PerfectThymeTech/allegro/blob/e92eedc9c0ec0db1b2076ef26e0568e128757e0b/specs/577-question-reopens/spec.md), [plan](https://github.com/PerfectThymeTech/allegro/blob/e92eedc9c0ec0db1b2076ef26e0568e128757e0b/specs/577-question-reopens/plan.md) and [tasks](https://github.com/PerfectThymeTech/allegro/blob/e92eedc9c0ec0db1b2076ef26e0568e128757e0b/specs/577-question-reopens/tasks.md) at `e92eedc9`.
 
-Why it matters: The issue asked to check it. The question before a cancel has the same gap on Quality and on Simulated callers: after a reload or another page it is open again, even if the run has ended. It can't cancel another run.
+Why it matters: after the approval, Copilot commits the three failing tests first,
+one for each question, then the repair with its documentation. The repair is three
+lines on Quality and one on Simulated callers. Three things to know first:
 
-**Recommended:** Option A: it is the same fault with a small change on each page, and one pull request saves you a second issue, approval and review.
+- **The old question is still seen for a moment.** In the trial it was there for
+  0.13 to 0.20 seconds while the page loaded, then it closed by itself. Hiding it
+  from the start would change how all these questions open, also on Datasets, so
+  it is left out to keep this small.
+- **The focus is then on the button that opens the question**, for example
+  **Cancel run**, and not at the top of the page.
+- **One line more than you asked for:** if a start was refused, its list of
+  problems goes away on the next visit too. Otherwise it would move from the closed
+  question to the page.
+
+The trial was discarded and isn't on this branch. Approval doesn't authorize a
+merge.
 
 | Option | Description |
 | --- | --- |
-| A | Yes, on both pages: Quality and Simulated callers. |
-| B | Only on Quality. Simulated callers keeps the gap and gets its own issue. |
-| C | No, only the question before a run. The question before a cancel gets its own issue. |
-| Short | A different answer in up to 5 words |
+| A | Approve: comment `@copilot Q3: A` on the pull request. |
+| B | Request changes: comment `@copilot Q3: B` and describe them, or name the agent decision to overturn. |
 
-Depends on: none. Covers: [FR-004](spec.md#functional-requirements) and the next
-step of [#577](https://github.com/PerfectThymeTech/allegro/issues/577).
-Scope, premises and consequences: the question before a run is repaired in every
-case. B and C leave a known gap for a separate issue.
+The first round, C577-1 with Q1, is answered: see
+[its question and answer](https://github.com/PerfectThymeTech/allegro/blob/e92eedc9c0ec0db1b2076ef26e0568e128757e0b/specs/577-question-reopens/questions.md).
 
-**Answer:** A, on both pages, with one test for each question, by @marvinbuss on
-2026-12-30 ([comment](https://github.com/PerfectThymeTech/allegro/pull/578#issuecomment-8204969257)).
-
-## Blocked
-
-None.
-
-## Settled
-
-- Q1: A, see the answer above. Covers: [FR-004](spec.md#functional-requirements).
-
-## Record
-
-The published list, kept unchanged until it is replaced.
-
-```json
-{
- "presentation": {
-  "gate": "clarify",
-  "revision": "commit:795a175f69c9e1d2d98ed980faf89649a3aa382d",
-  "presentation_id": "C577-1",
-  "ready_ids": [
-   "Q1"
-  ],
-  "prior_ids": []
- },
- "choices": [
-  {
-   "feature": "577-question-reopens",
-   "id": "Q1",
-   "question": "Should this repair also close the question before a cancel (Cancel run) on the next visit?",
-   "decision": "cancel-question-scope",
-   "scope": "Question before a cancel on Quality and Simulated callers",
-   "premises": [
-    "The question before a cancel stays open on both pages after a reload and after another page.",
-    "Datasets has no gap."
-   ],
-   "consequences": "A changes both pages, B only Quality, C neither for the cancel; B and C leave a known gap for a separate issue.",
-   "prerequisites": [],
-   "options": {
-    "A": "Yes, on both pages: Quality and Simulated callers.",
-    "B": "Only on Quality. Simulated callers keeps the gap and gets its own issue.",
-    "C": "No, only the question before a run. The question before a cancel gets its own issue."
-   },
-   "recommendation": "A",
-   "rationale": "Option A: it is the same fault with a small change on each page, and one pull request saves you a second issue, approval and review.",
-   "requirements": [
-    "https://github.com/PerfectThymeTech/allegro/issues/577",
-    "specs/577-question-reopens/spec.md"
-   ],
-   "findings": [],
-   "evidence": [],
-   "presented": {
-    "gate": "clarify",
-    "revision": "commit:795a175f69c9e1d2d98ed980faf89649a3aa382d",
-    "presentation_id": "C577-1",
-    "status": "ready"
-   }
-  }
- ]
-}
-```
+**Answer:** _pending_
