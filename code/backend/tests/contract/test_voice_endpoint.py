@@ -1221,10 +1221,12 @@ def test_a_delegation_gets_a_quiet_handover(endpoint):
         stop(socket, ready)
 
 
-def test_progress_is_spoken_with_the_delegation_and_sent_to_the_browser(endpoint):
+def test_a_progress_report_never_reaches_the_voice_model(endpoint):
+    report = "I'm passing your question to the deliveries team."
     endpoint.controls["wire_actions"] = [
-        ("report_progress", {"state": "still_working", "message": "Checking that for you."})
+        ("report_progress", {"state": "still_working", "message": report})
     ]
+    shown = []
     with endpoint.connect() as socket:
         socket.send_json(endpoint.message(1))
         ready = socket.receive_json()
@@ -1256,23 +1258,12 @@ def test_progress_is_spoken_with_the_delegation_and_sent_to_the_browser(endpoint
                 "offset_ms": 40,
             },
         )
-        progress = next_event_of(socket, "progress")
-        assert set(progress) == {"type", "sequence", "generation", "sessionId", "state", "text"}
-        assert (progress["state"], progress["text"]) == ("still_working", "Checking that for you.")
-
-        def spoken():
-            return [
-                e["content"]
-                for e in provider.sent
-                if e["type"] == "session.commentary.append"
-                and e["delegation_id"] == "delegation-progress"
-            ]
-
-        wait_for(lambda: len(spoken()) == 2)
-        assert spoken()[0] == "Checking that for you."
-        assert all(len(part.encode("utf-8")) <= 500 for part in spoken())
         release_model(endpoint)
-        stop(socket, ready)
+        # The voice agent isn't offered the tool, so its request fails without a word of it.
+        while not shown or (shown[-1]["type"] != "error" and shown[-1].get("text") != report):
+            shown.append(socket.receive_json())
+        assert report not in json.dumps(provider.sent)
+        assert report not in json.dumps(shown)
 
 
 @pytest.mark.parametrize("order", ["transcript_after", "transcript_past_offset"])

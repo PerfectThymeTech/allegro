@@ -11,7 +11,7 @@ analyze_passes: 2
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: pending
+implement: in-progress
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -58,3 +58,5 @@ as a person's answer or approval.
 - 2026-12-30 — approval question Q10 posted for the design in revision ac3fdbef
 - 2026-12-30 — approval: marvinbuss approved the spec, plan and tasks with Q10 in https://github.com/PerfectThymeTech/allegro/pull/590#issuecomment-8207371856, including decisions Q5 to Q9; all four tasks and converge in one session, the pull request stays a draft
 - 2026-12-30 — scope compared before implementation: the issue, the restored contract, the approved design and the diff match; no new impact
+- 2026-12-30 — scope compared before T001: the issue, the approved design and the diff agree; only the reproducing test changes
+- 2026-12-30 — reproduction {"requirement":"specs/007-shared-conversation-history/contracts/handover.md#quiet-handovers-fr-026-fr-027","test":"code/backend/tests/contract/test_voice_endpoint.py::test_a_progress_report_never_reaches_the_voice_model","revision":"snapshot:e4630a9e40c0c58605b3ce9f993cb15f33ae3d10b1cb8f8df2173521de96993c","expected":"In a voice call the caller hears no internal steps, no team names and no question twice. Before a quick answer there is at most one short acknowledgement, and in a longer wait short, varied remarks follow, the first ones soon and later ones at growing distances. Text conversations and the console keep showing progress.","actual":"The voice model gets the words of the progress report of the agent to say.","result":"fail"}

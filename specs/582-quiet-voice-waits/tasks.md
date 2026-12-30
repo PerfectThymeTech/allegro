@@ -16,7 +16,7 @@ they start with `code/` or `docs/`. `<pytest>` is
 **Independent test**: Let an agent try to report progress in a voice call, and check every
 text that the voice model gets.
 
-- [ ] T001 [US1] Reproduce `quiet-handovers-fr-026-fr-027` with `code/backend/tests/contract/test_voice_endpoint.py::test_a_progress_report_never_reaches_the_voice_model`; expected failure: the voice model gets the words of the report to say; fix task T002
+- [X] T001 [US1] Reproduce `quiet-handovers-fr-026-fr-027` with `code/backend/tests/contract/test_voice_endpoint.py::test_a_progress_report_never_reaches_the_voice_model`; expected failure: the voice model gets the words of the report to say; fix task T002
   The test replaces `test_progress_is_spoken_with_the_delegation_and_sent_to_the_browser`, which expects the opposite. The scripted agent tries to report progress. Expect that its words reach neither the voice model nor the console.
   Check: `<pytest> tests/contract/test_voice_endpoint.py -k never_reaches_the_voice_model` fails for this reason.
 - [ ] T002 [US1] Fix `quiet-handovers-fr-026-fr-027` in `code/backend/src/caller_runtime/services/conversation.py` and implement steps 1 to 3 of the plan (FR-001 to FR-003, FR-008, FR-009); rerun `code/backend/tests/contract/test_voice_endpoint.py::test_a_progress_report_never_reaches_the_voice_model`
