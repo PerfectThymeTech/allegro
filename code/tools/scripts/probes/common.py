@@ -3,10 +3,11 @@
 The feature 007 probes answer model-behavior questions P1-P3 of
 `specs/007-shared-conversation-history/research.md` (R15) before implementation. The feature 008
 probes (`text_model_compat.py`, `wait_feedback_timing.py`) answer P1 and P3 of
-`specs/008-allegro-platform-hardening/research.md` (R13). They read the
-same `CALLER_*` endpoint and deployment variables as the runtime and authenticate with
-`DefaultAzureCredential`, never with keys. They run in the runtime's virtual environment, which
-has the OpenAI and Azure Identity packages, from the repository root:
+`specs/008-allegro-platform-hardening/research.md` (R13). They read the same `CALLER_*` endpoint and
+deployment variables as the runtime and authenticate with `DefaultAzureCredential`, never with keys.
+The probes of the voice take its deployment and model from `CALLER_LIVE_DEPLOYMENT` and
+`CALLER_LIVE_MODEL`: both, or neither for `gpt-live-1`. They run in the runtime's virtual
+environment, which has the OpenAI and Azure Identity packages, from the repository root:
 
     code/backend/.venv/Scripts/python.exe code/tools/scripts/probes/<probe>.py [--preview]
 
@@ -36,6 +37,8 @@ CODE = re.compile(r"[a-z][a-z0-9_.]{0,63}")
 APPROVED_SUFFIXES = (".openai.azure.com", ".services.ai.azure.com")
 VOICE = r"[a-z][a-z0-9_-]{0,63}"
 DEPLOYMENT = r"[A-Za-z0-9][A-Za-z0-9_.-]{0,127}"
+LIVE_MODEL = "gpt-live-1"
+LIVE_MODELS = r"gpt-live-1(\.[12])?"
 
 # Synthetic texts only. No conversation content, configuration or user data reaches a model.
 LONG_COMMENTARY = (
@@ -95,6 +98,8 @@ class ProbeSettings:
     live_voice: str
     text_endpoint: str
     text_deployment: str
+    live_deployment: str
+    live_model: str
 
 
 def _origin(name: str, environment: dict[str, str]) -> str:
@@ -122,12 +127,27 @@ def _value(name: str, environment: dict[str, str], pattern: str) -> str:
 def settings(environment: dict[str, str] | None = None) -> ProbeSettings:
     """Read the runtime variables; values are never printed."""
     values = dict(os.environ) if environment is None else environment
+    live_deployment = live_model = LIVE_MODEL
+    if "CALLER_LIVE_DEPLOYMENT" in values or "CALLER_LIVE_MODEL" in values:
+        live_deployment = _value("CALLER_LIVE_DEPLOYMENT", values, DEPLOYMENT)
+        live_model = _value("CALLER_LIVE_MODEL", values, LIVE_MODELS)
     return ProbeSettings(
         live_endpoint=_origin("CALLER_LIVE_ENDPOINT", values),
         live_voice=_value("CALLER_LIVE_VOICE", values, VOICE),
         text_endpoint=_origin("CALLER_TEXT_ENDPOINT", values),
         text_deployment=_value("CALLER_TEXT_DEPLOYMENT", values, DEPLOYMENT),
+        live_deployment=live_deployment,
+        live_model=live_model,
     )
+
+
+def words_for(text: str, model: str) -> str:
+    """The text with the runtime's words for this voice model."""
+    if model == LIVE_MODEL:
+        return text
+    from caller_runtime.domain.voice_commands import for_model
+
+    return for_model(text, model)
 
 
 def credential() -> Any:

@@ -18,6 +18,8 @@ from uuid import uuid4
 from pydantic import AliasChoices, Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+from caller_runtime.domain.voice_commands import LIVE_MODEL, LiveModel
+
 REASON_CODES = (
     "settings_missing",
     "settings_invalid",
@@ -27,6 +29,7 @@ REASON_CODES = (
     "store_unavailable",
     "key_invalid",
 )
+LIVE_MODELS: tuple[LiveModel, ...] = ("gpt-live-1", "gpt-live-1.1", "gpt-live-1.2")
 LIVE_REGIONS = ("canadacentral", "centralus", "eastus2", "swedencentral")
 GUID = re.compile(r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}")
 ORIGIN = re.compile(r"https://[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?(:[0-9]{1,5})?/?")
@@ -94,6 +97,8 @@ class LiveSettings:
     recording_environment: str | None = None
     test_recording_enabled: bool = False
     audio_deployment: str | None = None
+    live_deployment: str = LIVE_MODEL
+    live_model: LiveModel = LIVE_MODEL
 
     @property
     def recording_endpoint(self) -> str | None:
@@ -154,6 +159,19 @@ def _deployment(value: str | None) -> str | None:
     if DEPLOYMENT.fullmatch(value) is None:
         raise StartupError("settings_invalid")
     return value
+
+
+def _voice_model(
+    deployment: str | None, model: str | None, others: tuple[str | None, ...]
+) -> tuple[str, LiveModel]:
+    """The voice deployment and its model: both settings or neither, never one guessed."""
+    if deployment is None and model is None:
+        return LIVE_MODEL, LIVE_MODEL
+    name = _deployment(deployment)
+    for known in LIVE_MODELS:
+        if name is not None and name not in others and model == known:
+            return name, known
+    raise StartupError("settings_invalid")
 
 
 def _number(value: str | None, low: int, high: int) -> int:
@@ -224,6 +242,8 @@ class Settings(BaseSettings):
     live_endpoint: str | None = None
     live_region: str | None = None
     live_voice: str | None = None
+    live_deployment: str | None = None
+    live_model: str | None = None
     approved_hosts: str | None = None
     max_input_tokens: str | None = None
     max_output_tokens: str | None = None
@@ -293,6 +313,11 @@ class Settings(BaseSettings):
             if enabled and environment != "int":
                 raise StartupError("settings_invalid")
         records, production_ttl, test_ttl = self._record_settings()
+        text_deployment = _match(DEPLOYMENT, self.text_deployment)
+        audio_deployment = _deployment(self.audio_deployment)
+        live_deployment, live_model = _voice_model(
+            self.live_deployment, self.live_model, (text_deployment, audio_deployment)
+        )
         return LiveSettings(
             azure_client_id=client,
             review_reference=reference,
@@ -305,7 +330,7 @@ class Settings(BaseSettings):
             management_endpoint=_match(ORIGIN, self.management_endpoint),
             management_audience=_match(GUID, self.management_audience),
             text_endpoint=_match(ORIGIN, self.text_endpoint),
-            text_deployment=_match(DEPLOYMENT, self.text_deployment),
+            text_deployment=text_deployment,
             live_endpoint=_match(ORIGIN, self.live_endpoint),
             live_region=region,
             live_voice=_match(NAME, self.live_voice),
@@ -327,7 +352,9 @@ class Settings(BaseSettings):
             recording_account=account,
             recording_environment=environment,
             test_recording_enabled=enabled,
-            audio_deployment=_deployment(self.audio_deployment),
+            audio_deployment=audio_deployment,
+            live_deployment=live_deployment,
+            live_model=live_model,
         )
 
     def validate_startup(self) -> None:

@@ -26,6 +26,7 @@ from uuid import UUID
 
 import httpx
 from ci import ROOT
+from validate_environment import DEPLOYMENT_NAME, LIVE_DEPLOYMENT, LIVE_MODELS
 from validate_environment import validate as validate_environment_files
 from verify_terraform import require_toolchain
 
@@ -88,6 +89,15 @@ SUMMARY_LIST_BYTES = 899_000
 
 # Removing app_environment.model.audio deletes only this deployment (#520, FR-005).
 OPTIONAL_DEPLOYMENTS = frozenset({"module.model_access.azurerm_cognitive_deployment.audio[0]"})
+
+# The two places for a voice deployment; an unused one may be deleted (#586, FR-008).
+VOICE_DEPLOYMENTS = frozenset(
+    f"module.model_access.azurerm_cognitive_deployment.{name}[0]"
+    for name in ("live", "live_alternate")
+)
+RUNTIME_APP = "module.runtime_app.azurerm_container_app.this"
+# Terraform sets both or neither; without them, the runtime uses `LIVE_DEPLOYMENT`.
+VOICE_SETTINGS = ("CALLER_LIVE_DEPLOYMENT", "CALLER_LIVE_MODEL")
 
 
 def unique_object(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
@@ -348,13 +358,44 @@ def verify_plan(
         raise ValueError("terraform_plan_binding_invalid") from None
 
 
+def voice_in_use(state: Any) -> str:
+    """Name the voice deployment that the runtime's container app uses in one state of a plan."""
+    try:
+        [template] = state["template"]
+        [container] = template["container"]
+        settings = [(entry["name"], entry.get("value")) for entry in container["env"]]
+        if not all(isinstance(name, str) for name, _ in settings):
+            raise ValueError
+        voices, models = (
+            [value for name, value in settings if name == setting] for setting in VOICE_SETTINGS
+        )
+        if not voices and not models:
+            return LIVE_DEPLOYMENT
+        [voice], [model] = voices, models
+        if DEPLOYMENT_NAME.fullmatch(voice) is None or model not in LIVE_MODELS:
+            raise ValueError
+    except ValueError, TypeError, KeyError, AttributeError:
+        raise ValueError("terraform_destructive_plan_blocked") from None
+    return voice
+
+
+def voice_unused(item: dict[str, Any], changes: list[dict[str, Any]]) -> bool:
+    """Whether the runtime uses this voice deployment neither before nor after the plan."""
+    before = item["change"].get("before")
+    name = before.get("name") if isinstance(before, dict) else None
+    runtimes = [other["change"] for other in changes if other.get("address") == RUNTIME_APP]
+    if not isinstance(name, str) or not name or len(runtimes) != 1:
+        return False
+    return name not in {voice_in_use(runtimes[0].get(moment)) for moment in ("before", "after")}
+
+
 def plan_changes(document: dict[str, Any], *, allow_delete: bool = False) -> int:
     """Count resource/output changes; deletion is allowed only for a reviewed destroy plan.
 
     The exceptions are replacing a resource in `REPLACEABLE`, deleting a grant in
-    `SWITCHED_GRANTS`, a deployment in `OPTIONAL_DEPLOYMENTS` or an object in
-    `MONITORING_REMOVABLE`, and a plan that deletes exactly the `REMOVABLE` addresses and changes
-    no other resource.
+    `SWITCHED_GRANTS`, a deployment in `OPTIONAL_DEPLOYMENTS`, an unused one in
+    `VOICE_DEPLOYMENTS` or an object in `MONITORING_REMOVABLE`, and a plan that deletes exactly the
+    `REMOVABLE` addresses and changes no other resource.
     """
     changes = document.get("resource_changes", [])
     if not isinstance(changes, list):
@@ -377,6 +418,15 @@ def plan_changes(document: dict[str, Any], *, allow_delete: bool = False) -> int
             changed = True
             continue
         if actions == ["delete"] and item.get("address") in SWITCHED_GRANTS | OPTIONAL_DEPLOYMENTS:
+            count += 1
+            changed = True
+            continue
+        if (
+            actions == ["delete"]
+            and item.get("address") in VOICE_DEPLOYMENTS
+            and not allow_delete
+            and voice_unused(item, changes)
+        ):
             count += 1
             changed = True
             continue

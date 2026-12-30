@@ -1,9 +1,10 @@
-"""Reviewed GPT-Live voice catalog for `gpt-live-1`; the only voices settings may select.
+"""Reviewed GPT-Live voice catalog; the only voices settings may select.
 
 Source: "Managing GPT-Live sessions, Voice options"
 (https://developers.openai.com/api/docs/guides/live-conversations#voice-options), checked on
 2026-11-11, plus the service default `marin`. The Realtime voices (`alloy`, `ash`, `ballad`,
 `coral`, `echo`, `sage`, `shimmer`, `verse`, `cedar`) are not in the GPT-Live table and stay out.
+The table names no model, so the same voices apply to every GPT-Live model.
 """
 
 from dataclasses import dataclass

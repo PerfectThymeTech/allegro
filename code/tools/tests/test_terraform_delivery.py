@@ -314,6 +314,138 @@ def test_taking_the_speech_model_out_may_delete_its_deployment(delivery_case):
         assert module.plan_changes(plan) == 1 + len(others)
 
 
+VOICE_PLACES = tuple(
+    f"module.model_access.azurerm_cognitive_deployment.{name}[0]"
+    for name in ("live", "live_alternate")
+)
+DEPLOYMENT, MODEL = "CALLER_LIVE_DEPLOYMENT", "CALLER_LIVE_MODEL"
+# Neither setting of the runtime is there, so it uses gpt-live-1.
+NO_SETTING = object()
+OLD, NEW = "gpt-live-1", "gpt-live-1.1"
+
+
+def runtime_env(*entries):
+    env = [{"name": "CALLER_MODE", "secret_name": None, "value": "live"}, *entries]
+    return {"template": [{"container": [{"env": env}]}]}
+
+
+def setting(name, value):
+    return {"name": name, "secret_name": None, "value": value}
+
+
+VOICE_PAIR = (setting(DEPLOYMENT, NEW), setting(MODEL, NEW))
+
+
+def voice_settings(deployment, model=NEW):
+    return runtime_env(setting(DEPLOYMENT, deployment), setting(MODEL, model))
+
+
+def runtime_app(before, after, actions=("update",)):
+    """The runtime in a plan, with both settings, without them, or with any other content."""
+    states = {}
+    for moment, value in (("before", before), ("after", after)):
+        if value is NO_SETTING:
+            value = runtime_env()
+        elif isinstance(value, str):
+            value = voice_settings(value)
+        states[moment] = value
+    return {
+        "address": "module.runtime_app.azurerm_container_app.this",
+        "change": {"actions": list(actions), **states},
+    }
+
+
+def voice_change(place, deployment, *actions):
+    return {"address": place, "change": {"actions": list(actions), "before": {"name": deployment}}}
+
+
+@pytest.mark.parametrize("place", VOICE_PLACES)
+@pytest.mark.parametrize(
+    ("deployment", "before", "after", "accepted"),
+    [
+        (OLD, NEW, NEW, True),
+        (NEW, OLD, OLD, True),
+        (NEW, NO_SETTING, NO_SETTING, True),
+        ("voice-3", OLD, NEW, True),
+        (OLD, voice_settings("voice-3", OLD), NEW, True),
+        (OLD, NEW, OLD, False),
+        (OLD, OLD, NEW, False),
+        (OLD, NEW, NO_SETTING, False),
+        (OLD, NO_SETTING, NEW, False),
+        (OLD, NO_SETTING, NO_SETTING, False),
+        (NEW, NEW, NEW, False),
+        (None, NEW, NEW, False),
+        *[
+            case
+            for unreadable in (
+                None,
+                {},
+                {"template": []},
+                {"template": [{"container": [{}]}]},
+                {"template": [{"container": [{"env": [{"value": OLD}]}]}]},
+                {"template": [{"container": [{"env": ["CALLER_MODE"]}]}]},
+                {"template": runtime_env()["template"] * 2},
+                {"template": [{"container": runtime_env()["template"][0]["container"] * 2}]},
+                # Each of the two settings alone, twice, and with a value that names nothing.
+                *[
+                    runtime_env(*entries)
+                    for one, other in (VOICE_PAIR, VOICE_PAIR[::-1])
+                    for entries in (
+                        [one],
+                        [one, one],
+                        [one, one, other],
+                        [{**one, "value": ""}, other],
+                        [{**one, "value": None}, other],
+                        [{**one, "value": 1}, other],
+                        [{**one, "value": "gpt live"}, other],
+                        # Terraform leaves out a value that it doesn't know yet.
+                        [{"name": one["name"], "secret_name": None}, other],
+                        [{"name": one["name"], "secret_name": "voice", "value": ""}, other],
+                    )
+                ],
+                voice_settings(NEW, "gpt-live-2"),
+            )
+            for case in ((OLD, unreadable, NEW, False), (OLD, NEW, unreadable, False))
+        ],
+    ],
+)
+def test_only_an_unused_voice_deployment_may_be_deleted(
+    delivery_case, place, deployment, before, after, accepted
+):
+    module, _directory, _backend, _variables = delivery_case
+    changes = [voice_change(place, deployment, "delete"), runtime_app(before, after)]
+    for plan in ({"resource_changes": changes}, {"resource_changes": changes[::-1]}):
+        if accepted:
+            assert module.plan_changes(plan) == 2
+        else:
+            with pytest.raises(ValueError, match="terraform_destructive_plan_blocked"):
+                module.plan_changes(plan)
+        # A reviewed plan that removes the whole environment stays as it is.
+        assert module.plan_changes(plan, allow_delete=True) == 2
+
+
+@pytest.mark.parametrize("place", VOICE_PLACES)
+def test_an_unused_voice_deployment_excuses_no_other_change(delivery_case, place):
+    module, _directory, _backend, _variables = delivery_case
+    unused = voice_change(place, OLD, "delete")
+    runtime = runtime_app(NEW, NEW, ["no-op"])
+    assert module.plan_changes({"resource_changes": [unused, runtime, CONSOLE_UPDATE]}) == 2
+    moved = {**voice_change(place, OLD, "no-op"), "previous_address": place.removesuffix("[0]")}
+    assert module.plan_changes({"resource_changes": [moved, runtime]}) == 0
+    for changes in (
+        [unused],
+        [unused, runtime, runtime],
+        [voice_change(place, OLD, "delete", "create"), runtime],
+        [voice_change(place, OLD, "create", "delete"), runtime],
+        [voice_change(place.removesuffix("[0]"), OLD, "delete"), runtime],
+        [voice_change(place.replace("[0]", "[1]"), OLD, "delete"), runtime],
+        [unused, runtime, *deletions("module.model_access.azurerm_cognitive_deployment.text")],
+        [unused, runtime, *deletions(*EVALUATION)],
+    ):
+        with pytest.raises(ValueError, match="terraform_destructive_plan_blocked"):
+            module.plan_changes({"resource_changes": changes})
+
+
 @pytest.mark.parametrize(
     "others",
     [

@@ -40,14 +40,14 @@ variable "text" {
       length(var.text.model) > 0 && length(var.text.version) > 0 &&
       contains(["GlobalStandard", "DataZoneStandard", "Standard"], var.text.sku) &&
       var.text.capacity >= 1 && floor(var.text.capacity) == var.text.capacity &&
-      var.text.deployment != var.live.deployment
+      var.text.deployment != "gpt-live-1"
     )
-    error_message = "app_environment.model.text needs a deployment name that differs from the live one, a model, a version, a deployment type of GlobalStandard, DataZoneStandard or Standard, and a whole capacity of at least 1."
+    error_message = "app_environment.model.text needs a deployment name other than gpt-live-1, a model, a version, a deployment type of GlobalStandard, DataZoneStandard or Standard, and a whole capacity of at least 1."
   }
 }
 
 variable "live" {
-  description = "Realtime deployment for speech. Deployment and model are gpt-live-1, the name the runtime's Live session requests."
+  description = "First place for a realtime deployment for speech. Null creates none."
   type = object({
     deployment = string
     model      = string
@@ -55,15 +55,55 @@ variable "live" {
     sku        = string
     capacity   = number
   })
+  default = null
 
   validation {
-    condition = (
-      var.live.deployment == "gpt-live-1" && var.live.model == "gpt-live-1" &&
+    condition = var.live == null ? true : (
+      can(regex("^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$", var.live.deployment)) &&
+      contains(["gpt-live-1", "gpt-live-1.1", "gpt-live-1.2"], var.live.model) &&
       length(var.live.version) > 0 &&
       contains(["GlobalStandard", "DataZoneStandard", "Standard"], var.live.sku) &&
-      var.live.capacity >= 1 && floor(var.live.capacity) == var.live.capacity
+      var.live.capacity >= 1 && floor(var.live.capacity) == var.live.capacity &&
+      var.live.deployment != var.text.deployment
     )
-    error_message = "app_environment.model.live must use deployment and model gpt-live-1, a version, a deployment type of GlobalStandard, DataZoneStandard or Standard, and a whole capacity of at least 1."
+    error_message = "app_environment.model.live needs a deployment name that differs from the text one, the model gpt-live-1, gpt-live-1.1 or gpt-live-1.2, a version, a deployment type of GlobalStandard, DataZoneStandard or Standard, and a whole capacity of at least 1."
+  }
+}
+
+variable "live_alternate" {
+  description = "Second place for a realtime deployment, with the same rules, so that a new model can exist next to the one in use. Null creates none."
+  type = object({
+    deployment = string
+    model      = string
+    version    = string
+    sku        = string
+    capacity   = number
+  })
+  default = null
+
+  validation {
+    condition = var.live_alternate == null ? true : (
+      can(regex("^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$", var.live_alternate.deployment)) &&
+      contains(["gpt-live-1", "gpt-live-1.1", "gpt-live-1.2"], var.live_alternate.model) &&
+      length(var.live_alternate.version) > 0 &&
+      contains(["GlobalStandard", "DataZoneStandard", "Standard"], var.live_alternate.sku) &&
+      var.live_alternate.capacity >= 1 && floor(var.live_alternate.capacity) == var.live_alternate.capacity &&
+      !contains([var.text.deployment, try(var.live.deployment, null)], var.live_alternate.deployment)
+    )
+    error_message = "app_environment.model.live_alternate needs a deployment name that differs from the text and live ones, the model gpt-live-1, gpt-live-1.1 or gpt-live-1.2, a version, a deployment type of GlobalStandard, DataZoneStandard or Standard, and a whole capacity of at least 1."
+  }
+}
+
+variable "live_in_use" {
+  description = "Deployment name of the realtime deployment that the runtime uses. Null uses live."
+  type        = string
+  default     = null
+
+  validation {
+    condition = var.live_in_use == null ? var.live != null : contains(
+      [for place in [var.live, var.live_alternate] : try(place.deployment, null)], var.live_in_use
+    )
+    error_message = "app_environment.model.live_in_use must be the deployment name of live or live_alternate. Only an environment with live can leave it out."
   }
 }
 
@@ -84,9 +124,12 @@ variable "audio" {
       length(var.audio.model) > 0 && length(var.audio.version) > 0 &&
       contains(["GlobalStandard", "DataZoneStandard", "Standard"], var.audio.sku) &&
       var.audio.capacity >= 1 && floor(var.audio.capacity) == var.audio.capacity &&
-      !contains([var.text.deployment, var.live.deployment], var.audio.deployment)
+      !contains(
+        ["gpt-live-1", var.text.deployment, try(var.live.deployment, null), try(var.live_alternate.deployment, null)],
+        var.audio.deployment
+      )
     )
-    error_message = "app_environment.model.audio needs a deployment name that differs from the text and live ones, a model, a version, a deployment type of GlobalStandard, DataZoneStandard or Standard, and a whole capacity of at least 1."
+    error_message = "app_environment.model.audio needs a deployment name other than gpt-live-1 that differs from the text and voice ones, a model, a version, a deployment type of GlobalStandard, DataZoneStandard or Standard, and a whole capacity of at least 1."
   }
 }
 

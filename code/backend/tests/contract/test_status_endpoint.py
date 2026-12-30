@@ -113,6 +113,17 @@ def test_the_status_names_a_speech_model_only_when_there_is_one() -> None:
         assert client.get("/v1/status", headers=AUTH).json().get("audio") == expected
 
 
+@pytest.mark.parametrize("deployment", [None, "gpt-live-1.1", "voice-next"])
+def test_the_status_names_the_voice_deployment_in_use(deployment) -> None:
+    today = build(counting()[0])[0].get("/v1/status", headers=AUTH).json()
+    assert today["voice"]["model"] == "gpt-live-1"
+    changes = {} if deployment is None else {"live_deployment": deployment}
+    client, _, _ = build(counting()[0], bindings=replace(BINDINGS, **changes))
+    body = client.get("/v1/status", headers=AUTH).json()
+    # No field is added, so an older console still accepts the body.
+    assert body["voice"] == today["voice"] | {"model": deployment or "gpt-live-1"}
+
+
 def test_status_requires_the_workload_token() -> None:
     connect, hosts = counting()
     client, _probe, _credential = build(connect)

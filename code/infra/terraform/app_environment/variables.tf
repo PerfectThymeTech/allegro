@@ -119,13 +119,11 @@ variable "app_environment" {
         sku        = string
         capacity   = number
       })
-      live = object({
-        deployment = string
-        model      = string
-        version    = string
-        sku        = string
-        capacity   = number
-      })
+      # Two equal places for a voice deployment, and the name of the one that speaks. The validations below
+      # refuse any other field.
+      live           = optional(any)
+      live_alternate = optional(any)
+      live_in_use    = optional(string)
       # Optional speech model with the fields of text. The validation below refuses any other field.
       audio = optional(any)
     })
@@ -255,6 +253,17 @@ variable "app_environment" {
       false
     )
     error_message = "app_environment.evaluation accepts only a distinct storage_account string of 3-24 lowercase letters or digits and an optional boolean enabled, in the int environment in Sweden Central."
+  }
+
+  validation {
+    condition = alltrue([
+      for place in [var.app_environment.model.live, var.app_environment.model.live_alternate] :
+      place == null ? true : try(
+        toset(keys(place)) == toset(["deployment", "model", "version", "sku", "capacity"]),
+        false
+      )
+    ])
+    error_message = "app_environment.model.live and app_environment.model.live_alternate accept exactly deployment, model, version, sku and capacity."
   }
 
   validation {

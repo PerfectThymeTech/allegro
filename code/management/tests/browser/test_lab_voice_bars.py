@@ -181,7 +181,10 @@ def test_the_bars_follow_the_microphone_and_come_to_rest(live_call):
 def test_the_status_line_is_calm_readable_and_keeps_its_place(live_call):
     page, runtime = live_call
     places = page.evaluate(PLACES)
+    mic = page.locator("#test-voice-action")
     for state in states(page, runtime):
+        action = "Unmute" if "muted" in state.lower() else "Mute"
+        expect(mic).to_have_accessible_name(f"{action} the microphone")
         assert page.evaluate(BARS) == {"heights": FLAT, "rounds": [], "transitions": ["0s"] * 3}
         assert page.evaluate(PLACES) == places, state
         check_axe(page)
