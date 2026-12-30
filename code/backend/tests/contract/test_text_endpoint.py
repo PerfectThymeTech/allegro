@@ -874,10 +874,26 @@ def test_only_the_first_answer_says_that_it_is_an_ai(endpoint, second):
 def test_text_before_a_call_says_it_and_the_answer_after_it_does_not(endpoint, call):
     endpoint.controls["text_with_call"] = True
     endpoint.controls["wire_actions"] = [call]
-    text = shown(endpoint.post(1))
+    first = endpoint.post(1)
+    text = shown(first)
     assert text.count("digital assistant") == 1
     assert text.startswith("I'm your digital assistant") and text.endswith(REPLY)
     assert len(endpoint.requests) == 2
+    # What the person read before the call is stored before it, by the agent that wrote it.
+    before = text.removesuffix(REPLY)
+    identifier = parse_sse(first.text)[0][1]["conversationId"]
+    entries = endpoint.history.records[identifier]["entries"]
+    answers = [(e["content"], e["agentId"]) for e in entries if e["kind"] == "agent_answer"]
+    writer = "b-entry" if call[0] == "handover_1" else "routing"
+    assert answers == [(before, "routing"), (REPLY, writer)]
+    assert kinds({"entries": entries})[:2] == ["user_text", "agent_answer"]
+    assert entries[2]["kind"] in {"handover", "tool_call"}
+    # The model gets its words once, in the same request and in the next one.
+    endpoint.post(2, conversationId=identifier, text="And now?")
+    written = before.partition(" \u2013 ")[2]
+    for request in endpoint.requests[1:]:
+        assert json.dumps(request["input"]).count(written) == 1
+    assert {"role": "assistant", "content": before} in endpoint.requests[-1]["input"]
 
 
 def test_a_conversation_id_without_text_is_invalid(endpoint):

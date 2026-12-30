@@ -1171,14 +1171,29 @@ class ConversationExecutor:
             "at_ms": item.offset_ms if self.history.timeline else None,
         }
 
-    def _record_item(self, item: WorkItem, kind: str, content: str, **fields: Any) -> None:
+    def _record_item(
+        self, item: WorkItem, kind: str, content: str, *, at: int | None = None, **fields: Any
+    ) -> None:
         if item is not self._current_item:
             return
-        self._item_entries.append(
+        self._item_entries.insert(
+            len(self._item_entries) if at is None else at,
             HistoryEntry.model_validate(
                 {"kind": kind, "content": bounded(content)} | self._entry_fields(item) | fields
-            )
+            ),
         )
+
+    def _record_shown(self, item: WorkItem, slot: TestSlot, text: str, at: int) -> None:
+        """Keep what a person read before a call or handover, by the agent that wrote it."""
+        if slot.mode == "text" and text.strip():
+            self._record_item(
+                item,
+                "agent_answer",
+                text,
+                at=at,
+                agent_id=slot.active_agent_id,
+                community_id=slot.active_community_id,
+            )
 
     def _record_tool(
         self, item: WorkItem, name: str, call_id: str, arguments: str, output: str
@@ -1573,6 +1588,7 @@ class ConversationExecutor:
                     ),
                 )
                 reply = []
+                step_start = len(self._item_entries)
                 # The function calls this step produced, by name: they pair entries by call id.
                 calls: dict[str, str] = {}
                 self._runs.append(run)
@@ -1657,6 +1673,8 @@ class ConversationExecutor:
                         run_completed = True
                         destination = refusal.destination
                         call_id = calls.get(destination.name) or "call_" + uuid4().hex
+                        shown_at = len(self._item_entries)
+                        self._record_shown(item, slot, "".join(reply), shown_at)
                         self._record_item(
                             item,
                             "handover",
@@ -1665,7 +1683,8 @@ class ConversationExecutor:
                             call_id=call_id,
                             handover=refusal.record,
                         )
-                        own = [*own, *self._item_entries[-1].items()]
+                        for entry in self._item_entries[shown_at:]:
+                            own = [*own, *entry.items()]
                         progress_round = False
                         continue
                     except ModelBehaviorError as error:
@@ -1675,6 +1694,8 @@ class ConversationExecutor:
                         run_completed = True
                         raise PermissionError("progress_unavailable") from None
                     run_completed = True
+                    if actions.applied is not None or actions.called:
+                        self._record_shown(item, slot, "".join(reply), step_start)
                     await self._gate(item)
                     progress_round = actions.reported
                     if actions.applied is not None:
@@ -1757,7 +1778,10 @@ class ConversationExecutor:
                         self._sdk_drained = not self._runs
 
     def _rendered_item_entries(self) -> list[dict[str, Any]]:
-        """Entries the running item recorded outside any SDK step (its request text)."""
+        """Entries the running item recorded outside any SDK step (its request text).
+
+        Words before a call are left out: they are in the SDK items of their step.
+        """
         return [
             rendered
             for entry in self._item_entries

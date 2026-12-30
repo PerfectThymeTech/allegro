@@ -26,9 +26,9 @@ from caller_runtime.domain.shared_history import (
     SharedHistory,
 )
 
-# Entries one model step may still add after the check (a tool call and its result, a
-# handover, a progress update, an answer and the part of it not delivered).
-STEP_ENTRIES = 4
+# Entries one model step may still add after the check (words before a call, a tool call and
+# its result, a progress update and a handover; or an answer and the part of it not delivered).
+STEP_ENTRIES = 5
 # The room the condensed account takes in the plan: 2,048 output tokens of text.
 SUMMARY_BYTES = 8 * 1024
 LIMIT_MESSAGE = "This conversation became too long. Please start a new one."

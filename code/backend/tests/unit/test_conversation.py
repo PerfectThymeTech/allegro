@@ -865,8 +865,9 @@ def test_text_executor_applies_an_sdk_handoff_and_the_destination_sees_everythin
     asyncio.run(scenario())
 
 
+@pytest.mark.parametrize("words", [False, True], ids=["no words", "words before it"])
 def test_a_refused_handoff_is_recorded_and_the_requesting_agent_hears_why(
-    text_execution_case, monkeypatch
+    text_execution_case, monkeypatch, words
 ):
     from caller_runtime.services.conversation_policy import ConversationPolicy
 
@@ -877,7 +878,7 @@ def test_a_refused_handoff_is_recorded_and_the_requesting_agent_hears_why(
 
     async def scenario():
         controller = await setup()
-        controls["handover"] = True
+        controls["handover"], controls["text_with_call"] = True, words
         monkeypatch.setattr(ConversationPolicy, "handover", refuse)
         epoch = controller.policy.agent_epoch
         await controller.submit_text("text-refused", "Synthetic refused request")
@@ -891,7 +892,9 @@ def test_a_refused_handoff_is_recorded_and_the_requesting_agent_hears_why(
             + AGENT_RULE
             + "\n\nSynthetic prompt for b-entry"
         )
-        assert requests[1]["instructions"] == expected + "\n\n" + answer_request()
+        if not words:
+            expected += "\n\n" + answer_request()
+        assert requests[1]["instructions"] == expected
         outputs = [
             item["output"]
             for item in requests[1]["input"]
@@ -904,6 +907,11 @@ def test_a_refused_handoff_is_recorded_and_the_requesting_agent_hears_why(
         assert len(refused) == 1 and refused[0].handover.outcome == "refused"
         assert refused[0].handover.reason == "refused_graph"
         assert refused[0].items()[1]["output"] == "refused: refused_graph"
+        # Words that the person read before it are stored, and the model gets them once.
+        kinds = [entry.kind for entry in controller.history.entries]
+        assert kinds == ["user_text", *["agent_answer"] * words, "handover", "agent_answer"]
+        shown = "Synthetic greeting that the live model streams before it routes"
+        assert json.dumps(requests[1]["input"]).count(shown) == int(words)
         await adapter.close()
 
     asyncio.run(scenario())

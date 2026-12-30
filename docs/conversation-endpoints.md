@@ -258,7 +258,7 @@ conversation, never as instructions:
 | User text | user message |
 | Caller speech | user message `[Caller, spoken] ...` (`[rest not transcribed]` when the transcription wait ended first) |
 | Voice assistant speech | assistant message `[Voice assistant, spoken] ...` |
-| Agent answer | assistant message |
+| Agent answer, in text also what it wrote before a tool call or handover | assistant message |
 | Voice delegation result | assistant message `[Result given to the voice assistant] ...`, or `[Not delivered] ...` for parts never passed on |
 | Tool call and result | function call and its output |
 | Handover | the handoff call and its output, `applied` or `refused: <reason>` |
