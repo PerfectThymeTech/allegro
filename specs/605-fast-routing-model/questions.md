@@ -1,132 +1,38 @@
 ---
 feature: 605-fast-routing-model
 gate: analyze
-round: 3
-status: answered
-presentation_id: P605A3
+round: 4
+status: open
 ---
 
-# Open question: analyze round 3
+# Implementation approval
 
-The plan and the tasks are written. Checking them left one decision for you. Approving the implementation is a separate
-question after this one.
+The analysis took four passes, and the last one found nothing left to fix. No code has changed yet. Answer in one pull
+request comment: `@copilot Q8: A`. The answered rounds are
+[round 1](https://github.com/PerfectThymeTech/allegro/blob/f33f458a2383944e08b28534ff3a2a1f7abf76bb/specs/605-fast-routing-model/questions.md)
+and [round 3](https://github.com/PerfectThymeTech/allegro/blob/7fc46f45cb376325dfa4d2d53ae0be18d4f5910a/specs/605-fast-routing-model/questions.md).
 
-Presentation ID: **P605A3**
+## Q8: Implementation approval
 
-Answer in one pull request comment. To accept the recommendation:
+**Question:** Do you approve the spec, plan and tasks at `7fc46f45` for implementation, and defer the platform review of a second text model (its cost, its quota and its allowed deletion) to #273, with you as owner, due before a second text model is added to any environment? Approving also confirms these agent decisions: Look: one choice "Model" below an agent's name and community, no mockup (it uses controls the page already has); Q4: two tests are now named that were missing, a draft with a choice in the Test Lab and the recorded hash of a fast request (both follow from the spec); Q5: two places in the guides are now named, the new setting and choosing "Thorough" before the model is taken out (the spec asks for both); Q6: one link is corrected (your answer to Q7 replaced the rest of Q6).
 
-`@copilot P605A3 Q7: A`
+Why it matters:
 
-### Analysis scan
+- **Two things change in every environment after the merge:** a conversation keeps its connections open, and the log
+  gets one entry for each request of an agent. Everything else needs a second text model first, and no environment gets
+  one here.
+- **The start of a voice call needs nothing more.** The check before the call opens the first connection, and the
+  greeting uses it, also with Welcome on "Fast".
+- **Read `connection_reused` at the first handover of a conversation.** After a wait in vain, a second connection is
+  open. Later handovers then show `true`, although they also lost 50 ms.
+- **Tests can't show how much time this saves.** The real service isn't measured yet. The log in `int` will show it.
 
-```json
-{"revision": "commit:eb24d9afbc3e23a76445c843b95a0ffbb02b5533", "pass": 3, "finding_ids": ["F7"]}
-```
+The work is seven tasks: [the setting, the field, Agent Studio, Terraform, the delivery, the connections and the log](https://github.com/PerfectThymeTech/allegro/blob/7fc46f45cb376325dfa4d2d53ae0be18d4f5910a/specs/605-fast-routing-model/tasks.md).
 
-## Ready
-
-## Q7: Waiting for the open connection
-
-**Question:** Should a request that directly follows another one wait briefly for the open connection? (F7, HIGH)
-
-Why it matters: Today the client keeps no connection open, so this part needs work. A connection can be used again only after the whole answer was read, and in a handover the next request starts at once. The plan lets it open a second connection, but SC-003 allows only one in five turns. This finding came back after my own fix (Q6).
-
-A trial with a local server and five requests in a row shows the difference. How quickly the real service ends an answer, and how long a new connection to it takes, isn't measured yet.
-
-| The answer ends after | Connections without a wait | Connections with a wait of up to 50 ms |
-| --- | --- | --- |
-| 0 ms | 1 | 1 |
-| 5 ms | 4 | 1, waited 5 ms |
-| 50 ms | 5 | 1, waited 50 ms |
-| 500 ms | 5 | 5, waited 50 ms each time |
-
-**Recommended:** Option A: a handover is where the issue wants to save time, and reusing the connection there costs at most 50 ms. It keeps SC-003 as it is. If the service ends its answers slowly, each such request loses up to 50 ms and still opens a new connection.
+**Recommended:** Option A: every agent keeps the present model until you add a second one and choose "Fast".
 
 | Option | Description |
 | --- | --- |
-| A | The next request waits up to 50 ms for the open connection, and only then opens another one. SC-003 stays as it is. |
-| B | The next request never waits and may open another connection. SC-003 then counts only turns without a handover or a tool. |
-| Short | Your own resolution (10 words or fewer) |
-
-Depends on: none. Covers: FR-014 and SC-003 in the [spec](spec.md#measurable-outcomes); F7 (HIGH) in [Open connections](plan.md#open-connections-us3) of the plan.
-Scope, premises and consequences: A request of a conversation that starts right after the previous answer, as in a handover or after a tool. A connection is free only after the whole answer was read. In a local trial, an answer that ended 5 ms late led to 4 connections without a wait and to 1 with it. Agent decision Q6 chose not to wait. Decides whether a handover uses the open connection, and whether SC-003 stays as it is.
-
-## Blocked
-
-None.
-
-## Settled
-
-- Q7: A, by @marvinbuss in [the reply](https://github.com/PerfectThymeTech/allegro/pull/638#issuecomment-8229803291).
-- Q1, Q2 and Q3: A, by @marvinbuss in [the reply](https://github.com/PerfectThymeTech/allegro/pull/638#issuecomment-8229318517). The full list is in [round 1](https://github.com/PerfectThymeTech/allegro/blob/f33f458a2383944e08b28534ff3a2a1f7abf76bb/specs/605-fast-routing-model/questions.md).
-- Q4, Q5 and Q6 are agent decisions in the [ledger](gates.md). You confirm or overturn them with the approval. Q7 decides again about the connection part of Q6.
-
-## Superseded
-
-None.
-
-## Record for the agent
-
-The published list, kept unchanged until it is replaced.
-
-```json
-{
- "presentation": {
-  "gate": "analyze",
-  "revision": "commit:eb24d9afbc3e23a76445c843b95a0ffbb02b5533",
-  "presentation_id": "P605A3",
-  "ready_ids": [
-   "Q7"
-  ],
-  "prior_ids": [
-   "P605C1"
-  ]
- },
- "choices": [
-  {
-   "feature": "605-fast-routing-model",
-   "id": "Q7",
-   "question": "Should a request that directly follows another one wait briefly for the open connection?",
-   "decision": "wait-for-connection",
-   "scope": "A request of a conversation that starts right after the previous answer, as in a handover or after a tool.",
-   "premises": [
-    "A connection is free only after the whole answer was read.",
-    "In a local trial, an answer that ended 5 ms late led to 4 connections without a wait and to 1 with it.",
-    "Agent decision Q6 chose not to wait."
-   ],
-   "consequences": "Decides whether a handover uses the open connection, and whether SC-003 stays as it is.",
-   "prerequisites": [],
-   "options": {
-    "A": "The next request waits up to 50 ms for the open connection, and only then opens another one. SC-003 stays as it is.",
-    "B": "The next request never waits and may open another connection. SC-003 then counts only turns without a handover or a tool.",
-    "Short": "Your own resolution (10 words or fewer)"
-   },
-   "recommendation": "A",
-   "rationale": "Option A: a handover is where the issue wants to save time, and reusing the connection there costs at most 50 ms. It keeps SC-003 as it is. If the service ends its answers slowly, each such request loses up to 50 ms and still opens a new connection.",
-   "requirements": [
-    "spec.md#functional-requirements",
-    "spec.md#measurable-outcomes"
-   ],
-   "findings": [
-    {
-     "revision": "commit:eb24d9afbc3e23a76445c843b95a0ffbb02b5533",
-     "pass": 3,
-     "id": "F7",
-     "severity": "HIGH",
-     "location": "plan.md, Open connections (US3); spec.md, SC-003",
-     "summary": "The plan accepts a second connection in a handover, but SC-003 allows one in five turns",
-     "source": "plan.md#open-connections-us3"
-    }
-   ],
-   "evidence": [],
-   "escalation": "The finding came back after the fix of Q6 and concerns a success criterion.",
-   "presented": {
-    "gate": "analyze",
-    "revision": "commit:eb24d9afbc3e23a76445c843b95a0ffbb02b5533",
-    "presentation_id": "P605A3",
-    "status": "ready"
-   }
-  }
- ]
-}
-```
+| A | Approve: start implementation, and defer the platform review to #273 |
+| B | Request changes: describe them, or name an agent decision to overturn |
+| C | Do the platform review first, then start implementation |

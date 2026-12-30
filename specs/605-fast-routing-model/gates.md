@@ -1,13 +1,13 @@
 ---
 feature: 605-fast-routing-model
 issue: 605
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 1
 plan: done
 tasks: done
-analyze: in-progress
-analyze_passes: 3
+analyze: passed
+analyze_passes: 4
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -61,3 +61,6 @@ as a person's answer or approval.
 - 2026-12-30 — clarify passed again: a fresh scan of the whole spec with the answer to Q7 found no open question and no marker
 - 2026-12-30 — plan updated with the wait, the first connection of a voice call and how to read the new log value; a trial showed that only the first handover of a conversation tells whether the wait helps
 - 2026-12-30 — tasks updated: the wait and the start of a call in T006, the new log value in T007; no task was added or removed
+- 2026-12-30 — analyze pass 4: no findings; all requirements, edge cases, tasks, checks, the size and the constitution were read again
+- 2026-12-30 — analyze passed after 4 pass(es); waiting for approval
+- 2026-12-30 — approval requested as Q8 for the design with the answer to Q7; nothing is implemented before a reply
