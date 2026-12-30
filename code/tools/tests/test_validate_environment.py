@@ -412,6 +412,11 @@ run "second_voice" {
 def voice_upgrade_plans(tmp_path_factory):
     infra = tmp_path_factory.mktemp("infra")
     shutil.copytree(validator.ENVIRONMENTS, infra / "environments")
+    # `int` can have the second deployment already; the comparison starts without it.
+    values = read(infra / "environments")
+    for name in ("live_alternate", "live_in_use"):
+        values["app_environment"]["model"].pop(name, None)
+    write(infra / "environments", values)
     for copy_name in ("terraform", "before"):
         shutil.copytree(
             terraform.BASE, infra / copy_name, ignore=shutil.ignore_patterns(".terraform")
