@@ -198,6 +198,16 @@ class HandoversState(Editor):
         )
 
     @rx.var(cache=False)
+    def reach(self) -> str:
+        """What Routing's list doesn't show, or an empty text for every other agent."""
+        if self._source().get("role") != "routing":
+            return ""
+        return (
+            "Routing can hand over to any enabled agent of these communities, even without a link. "
+            "If no other agent fits better, the entry agent gets the request."
+        )
+
+    @rx.var(cache=False)
     def communities_note(self) -> str:
         if self._source().get("role") == "routing":
             return "Routing can lead callers of every agent to it."
@@ -550,6 +560,7 @@ def handovers_tab() -> rx.Component:
         _Handovers.create(
             rx.vstack(
                 rx.cond(closed != "", inline_notice("warning", closed)),
+                rx.cond(state.reach != "", rx.text(state.reach, color=var("fg-muted"))),
                 rx.cond(
                     rows.length() > 0,
                     row_group("Handovers", rx.foreach(rows, _row), variant="bordered"),

@@ -4,6 +4,8 @@ from caller_runtime.services.speech_parts import (
     ANSWER_NOTE,
     QUIET_HANDOVER,
     answer_parts,
+    first_sentence,
+    rest_begun,
     split_reply,
 )
 
@@ -90,3 +92,70 @@ def test_dropped_note_is_prefixed_capped_and_split_into_at_most_three_parts():
     assert dropped_note("   ") == []
     unbroken = dropped_note("ä" * 2000)
     assert len(unbroken) == 3 and sum(len(p.encode("utf-8")) for p in unbroken) <= 1500
+
+
+@pytest.mark.parametrize(
+    ("first", "rest"),
+    [
+        ("", "Your order is on its way."),
+        ("", "Your order is on its way. "),
+        ("Your order is on its way. ", "It"),
+        ("Your order has five words. ", "It arrives tomorrow."),
+        # Fewer than five words go together with the second sentence, whatever its length.
+        ("Four words are few. It arrives. ", "Bye."),
+        ("Yes. No. ", "Your order is on its way."),
+        ("", "Of course. It arrives tomorrow."),
+        # Every end, with closing quotes and brackets.
+        ("Is your order on its way? ", "Yes."),
+        ("Your order is on its way! ", "Good."),
+        ("Your order is on its way… ", "Good."),
+        ("Your order is on its way... ", "Good."),
+        ('He said "it is on its way." ', "Good."),
+        ("Er sagte „es ist auf dem Weg.“ ", "Gut."),
+        ("It is on its way (finally!) ", "Good."),
+        ("Your order is on its way.\n\n", "It arrives."),
+        # Not an end: a number or one letter before the full stop, or a lower-case next letter.
+        ("Es kommt am 3. Januar bei Ihnen an. ", "Gut."),
+        ("Bringen Sie bitte etwas mit, z. B. Ihren Ausweis. ", "Danke."),
+        ("Your order is on its way, approx. two days from here. ", "Good."),
+        # A full stop in front of a digit isn't one either, but another mark is.
+        ("Ich habe Ihre Bestellung Nr. 4711 vor mir liegen. ", "Gut."),
+        ("Ihr Paket kommt in ca. 3 Tage bei Ihnen an. ", "Gut."),
+        ("Do you want to change your order? ", "3 parts are missing."),
+        ("", "Your order costs exactly 30. Then"),
+        # A line break alone isn't one either.
+        ("", "Your order has these parts\n- One lamp\n- Two chairs"),
+        ("", "Please do these two things now:\n1. Open the app\n2. Sign in"),
+    ],
+)
+def test_the_first_sentence_is_complete_once_the_next_one_begins(first, rest):
+    text = first + rest
+    assert first_sentence(text) == first
+    # Written letter by letter, it is found once and never changes.
+    found = [first_sentence(text[:length]) for length in range(len(text) + 1)]
+    assert found == [""] * (len(first) + 1) + [first] * len(rest) if first else not any(found)
+
+
+@pytest.mark.parametrize(
+    ("said", "begun"),
+    [
+        ("", False),
+        ("Your order left", False),
+        ("Your order left the warehouse this morning.", False),
+        ("Okay. Your order left", False),
+        ("Your order left the warehouse this morning. It", True),
+        # Interrupted in the first sentence, GPT-Live goes on with the rest.
+        ("Your order left It arrives to", False),
+        ("Your order left. It arrives tomorrow", True),
+        ("your order LEFT - it arrives, tomorrow", True),
+        # In doubt it has begun: other words for the same sentence, or a text without spaces.
+        ("The parcel that you have ordered is on its way", True),
+        (
+            "ご注文の商品は今朝倉庫を出ましたので明日の午前中にはお届けできる予定です。どうぞよろしく",
+            True,
+        ),
+    ],
+)
+def test_the_rest_has_begun_with_its_first_words_or_more_words_than_the_first_sentence(said, begun):
+    first, rest = "Your order left the warehouse this morning. ", "It arrives tomorrow before noon."
+    assert rest_begun(said, first, rest) is begun

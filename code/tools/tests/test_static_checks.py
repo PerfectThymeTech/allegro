@@ -1,8 +1,10 @@
 """Regression tests for portable, offline repository checks."""
 
+import ast
 import json
 import os
 import re
+import runpy
 import secrets
 import shlex
 import shutil
@@ -586,6 +588,17 @@ def test_nested_generation_uses_the_outer_fallback_lock(generation, monkeypatch)
                 assert (inner / relative / "package-lock.json").read_bytes() == b"fallback"
                 assert not (inner / relative / "bun.lock").exists()
     assert (lock / "bun.lock").read_bytes() == b"sha512-reviewed\n"
+
+
+def test_workspace_has_the_alarm_query_that_management_tests_read(generation):
+    ci, _ = generation
+    code = SCRIPTS.parents[1]
+    helper = runpy.run_path(str(code / "contracts/alert_query.py"))
+    relative = "code" / helper["MODULE"].relative_to(code)
+    (ci.ROOT / relative).parent.mkdir(parents=True)
+    (ci.ROOT / relative).write_text("query")
+    with ci.management_workspace() as work:
+        assert (work / relative).read_text() == "query"
 
 
 @pytest.mark.parametrize("link", ["local", "input"])
@@ -2899,3 +2912,48 @@ def test_identity_hand_over_directory_is_ignored_by_git():
         check=False,
     )
     assert result.returncode == 0
+
+
+def unexplained_fixed_times(source: str) -> list[int]:
+    """The lines that wait for a fixed time without a reason in the comment block above them."""
+    lines = source.splitlines()
+    unexplained = []
+    for node in ast.walk(ast.parse(source)):
+        if not isinstance(node, ast.Call):
+            continue
+        called = getattr(node.func, "attr", getattr(node.func, "id", None))
+        if called not in {"wait_for_timeout", "sleep"}:
+            continue
+        call = first = node.lineno - 1
+        while first > 0 and lines[first - 1].lstrip().startswith("#"):
+            first -= 1
+        if not any(re.match(r"\s*# Fixed time: \S", line) for line in lines[first:call]):
+            unexplained.append(node.lineno)
+    return unexplained
+
+
+@pytest.mark.parametrize(
+    ("source", "expected"),
+    [
+        ("# Another remark.\n# Fixed time: no event.\npage.wait_for_timeout(1)", []),
+        ("# Fixed time: no event.\n# Another remark.\npage.wait_for_timeout(1)", []),
+        ("page.wait_for_timeout(1)\n# Fixed time: too late.", [1]),
+        ("# Another remark.\npage.wait_for_timeout(1)\n# Fixed time: too late.", [2]),
+    ],
+    ids=["marker-last", "marker-first", "first-line", "comment-on-first-line"],
+)
+def test_a_fixed_time_needs_its_reason_directly_above(source, expected):
+    assert unexplained_fixed_times(source) == expected
+
+
+def test_browser_tests_explain_every_fixed_time():
+    root = Path(__file__).resolve().parents[3]
+    files = sorted((root / "code/management/tests/browser").glob("*.py"))
+    unexplained = [
+        f"{path.name}:{line}"
+        for path in files
+        for line in unexplained_fixed_times(path.read_text(encoding="utf-8"))
+    ]
+
+    assert files
+    assert not unexplained, "Wait for a condition, or say why not: " + ", ".join(unexplained)

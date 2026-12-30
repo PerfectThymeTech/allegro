@@ -17,7 +17,8 @@ from tests.browser.test_display import _check_visual_contrast
 from tests.browser.test_frame import DISPLAY, signed_in
 from tests.browser.test_releases import check_axe
 from tests.browser.test_studio import inspector, studio_graph
-from tests.browser.test_theme import expect_theme
+from tests.browser.test_theme import expect_theme, wait_until
+from tests.conftest import EXPECT_TIMEOUT_MS
 
 pytestmark = pytest.mark.browser
 
@@ -119,6 +120,34 @@ def test_header_and_tabs_offer_every_control_of_todays_agent_form(studio: Page):
     expect(rows.get_by_role("button")).to_have_count(0)
     node(studio, "a-agent-goodbye").click()
     expect(handovers).to_have_text("Goodbye hands over to no one.")
+
+
+def test_only_routing_says_that_it_reaches_every_agent_of_its_communities(studio: Page):
+    text = (
+        "Routing can hand over to any enabled agent of these communities, even without a link. "
+        "If no other agent fits better, the entry agent gets the request."
+    )
+    for agent in ("alpha", "welcome", "goodbye"):
+        node(studio, f"a-agent-{agent}").click()
+        expect(open_tab(studio, "Handovers").get_by_text(text)).to_have_count(0)
+    node(studio, "a-agent-routing").click()
+    handovers = open_tab(studio, "Handovers")
+    sentence = handovers.get_by_text(text, exact=True)
+    expect(sentence).to_be_visible()
+    first = (
+        handovers.get_by_role("list", name="Handovers", exact=True).get_by_role("listitem").first
+    )
+    above, below = sentence.bounding_box(), first.bounding_box()
+    assert above and below and above["y"] + above["height"] <= below["y"]
+    assert sentence.evaluate("e => e.tabIndex < 0 && !e.querySelector('a, button, [tabindex]')")
+    studio.set_viewport_size({"width": 320, "height": 800})
+    expect(sentence).to_be_visible()
+    assert sentence.evaluate(
+        """e => {
+            const box = e.getBoundingClientRect();
+            return e.scrollWidth <= e.clientWidth && box.left >= 0 && box.right <= innerWidth;
+        }"""
+    )
 
 
 def test_handovers_are_added_and_removed_and_the_focus_follows(studio: Page):
@@ -577,6 +606,13 @@ def set_history_fault(host: dict, agent_id: str, read: str = "revisions", **faul
         assert client.get("/_test/fault", params={"path": path, **fault}).is_success
 
 
+def sent_history_faults(host: dict, agent_id: str) -> int:
+    """How many delayed answers for the agent the server has sent."""
+    with api_client(host, EDITOR) as client:
+        path = f"/v2/agents/{agent_id}/revisions"
+        return client.get("/_test/sent-faults", params={"path": path}).json()["count"]
+
+
 def last_published(page: Page) -> Locator:
     return inspector(page).get_by_test_id("agent-last-published")
 
@@ -663,6 +699,7 @@ def test_a_slow_history_holds_nothing_up_and_never_replaces_a_later_one(
     studio: Page, inspector_host
 ):
     set_history_fault(inspector_host, "agent-peer", delay=4)
+    sent = sent_history_faults(inspector_host, "agent-peer")
     try:
         node(studio, "a-agent-peer").click()
         history = open_tab(studio, "History")
@@ -672,7 +709,16 @@ def test_a_slow_history_holds_nothing_up_and_never_replaces_a_later_one(
         rows = open_tab(studio, "History").get_by_role("listitem")
         expect(rows.first).to_be_visible(timeout=3000)
         shown = rows.all_inner_texts()
-        studio.wait_for_timeout(5000)
+        wait_until(
+            studio,
+            lambda: sent_history_faults(inspector_host, "agent-peer") > sent,
+            attempts=EXPECT_TIMEOUT_MS // 100,
+        )
+        # This proves that the slow answer was sent, and that the server handled two later
+        # events of this session. It doesn't prove that the load behind the slow answer has
+        # ended, because a load that is no longer wanted sends the page nothing.
+        open_tab(studio, "Instructions")
+        open_tab(studio, "History")
         assert rows.all_inner_texts() == shown
         expect(last_published(studio)).to_contain_text(shown[0].split()[0])
     finally:

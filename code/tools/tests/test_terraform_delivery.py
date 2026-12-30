@@ -472,6 +472,45 @@ def test_the_evaluation_switch_excuses_no_other_deletion(delivery_case, others):
             module.plan_changes({"resource_changes": changes})
 
 
+QUERY_ALERTS = "module.monitoring.azurerm_monitor_scheduled_query_rules_alert_v2.this"
+LATENCY_ALERT = f'{QUERY_ALERTS}["latency"]'
+MODEL_BUDGET = "module.monitoring.azurerm_consumption_budget_resource_group.models[0]"
+
+
+def test_the_latency_alert_and_the_budget_may_be_deleted(delivery_case):
+    module, _directory, _backend, _variables = delivery_case
+    for removed in ([LATENCY_ALERT], [MODEL_BUDGET], [LATENCY_ALERT, MODEL_BUDGET]):
+        for others in ([], [CONSOLE_UPDATE]):
+            plan = {"resource_changes": [*deletions(*removed), *others]}
+            assert module.plan_changes(plan) == len(removed) + len(others)
+
+
+@pytest.mark.parametrize(
+    "blocked",
+    [
+        *[
+            {"address": address, "change": {"actions": actions}}
+            for address in (LATENCY_ALERT, MODEL_BUDGET)
+            for actions in (["delete", "create"], ["create", "delete"])
+        ],
+        *deletions(
+            f'{QUERY_ALERTS}["dependency-failures"]',
+            QUERY_ALERTS,
+            "module.monitoring.azurerm_consumption_budget_resource_group.models",
+            'module.monitoring.azurerm_monitor_metric_alert.this["runtime-5xx"]',
+            "module.monitoring.azurerm_monitor_action_group.this",
+            "module.monitoring.azurerm_log_analytics_workspace.this",
+        ),
+    ],
+)
+def test_no_other_part_of_the_monitoring_may_be_deleted(delivery_case, blocked):
+    module, _directory, _backend, _variables = delivery_case
+    allowed = [a for a in (LATENCY_ALERT, MODEL_BUDGET) if a != blocked["address"]]
+    for changes in ([blocked], [*deletions(*allowed), blocked], [blocked, *deletions(*allowed)]):
+        with pytest.raises(ValueError, match="terraform_destructive_plan_blocked"):
+            module.plan_changes({"resource_changes": changes})
+
+
 def test_a_failure_names_only_the_fixed_code(delivery_case, capsys, monkeypatch):
     module, _directory, _backend, _variables = delivery_case
     arguments = ["--environment", "dev", "--plan-container", "tfplans", "--root"]

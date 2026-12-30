@@ -40,7 +40,7 @@ flowchart TD
   without any value.
 - **Apply.** The apply job downloads the stored plan, checks the hash, the manifest and the inputs, and applies
   that exact plan. Nothing is re-planned. A deletion in a plan is blocked unless the plan was created with
-  `destroy`. There are five exceptions:
+  `destroy`. There are six exceptions:
   - the replacement of the text model deployment
     (`module.model_access.azurerm_cognitive_deployment.text`): a model change renames it, and Azure can only
     replace a deployment to rename it;
@@ -64,7 +64,13 @@ flowchart TD
     `module.data_store.azurerm_cosmosdb_sql_role_assignment.this` for `management/evaluation-control`,
     `management/evaluation-records` and `management/evaluation-audit`, and
     `azurerm_role_assignment.evaluation[0]`. All or some of them may go, also next to creates and updates.
-    Replacing one of them, or deleting the storage itself, stays blocked.
+    Replacing one of them, or deleting the storage itself, stays blocked;
+  - two objects of the monitoring, also next to creates and updates: the former latency alert
+    (`module.monitoring.azurerm_monitor_scheduled_query_rules_alert_v2.this["latency"]`), and the
+    [budget for the models](monitoring.md#cost-warning-for-the-models)
+    (`module.monitoring.azurerm_consumption_budget_resource_group.models[0]`), when
+    `app_environment.monitoring.monthly_model_budget` is taken out. Both hold no data. Replacing one of them, or
+    deleting any other alert, stays blocked.
 - **Failure.** A failed step prints `terraform_delivery_failed` with a fixed `reason` code, for example
   `terraform_destructive_plan_blocked`, and never the tool output.
 - **Check.** After an `app_environment` apply the job runs `check_environment.py` against the

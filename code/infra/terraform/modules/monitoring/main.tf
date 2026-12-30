@@ -30,13 +30,10 @@ locals {
   # Log-query alerts over the applications' structured events. The event fields are confirmed on the
   # first deployment (research R-18).
   query_alerts = {
+    # The applications write this event after three failures of a dependency within a minute.
     dependency-failures = {
-      query     = "ContainerAppConsoleLogs_CL | where Log_s has '\"outcome\":\"failure\"' and Log_s has 'dependency' | summarize Count = count()"
-      threshold = var.alerts.dependency_count
-    }
-    latency = {
-      query     = "ContainerAppConsoleLogs_CL | where Log_s has 'latency_ms' | extend latency = todouble(extract('\"latency_ms\":([0-9.]+)', 1, Log_s)) | where latency > ${var.alerts.latency_ms} | summarize Count = count()"
-      threshold = 5
+      query     = "ContainerAppConsoleLogs_CL | where Log_s has 'test.alert' | extend entry = parse_json(Log_s) | where tostring(entry['event']) == 'test.alert' and tostring(entry['reason_code']) == 'dependency_failures' | summarize Count = count()"
+      threshold = 0
     }
     # More than 20 % of at least 10 handovers refused (feature 007, FR-019).
     handover-failures = {
@@ -84,6 +81,45 @@ resource "azurerm_monitor_action_group" "this" {
       name          = email_receiver.key
       email_address = email_receiver.value
     }
+  }
+}
+
+# Azure has no budget for a single resource, so it belongs to the group and counts one account.
+# It only informs: it stops nothing.
+resource "azurerm_consumption_budget_resource_group" "models" {
+  count = var.monthly_model_budget == null ? 0 : 1
+
+  name              = "budget-models"
+  resource_group_id = var.resource_group_id
+  amount            = var.monthly_model_budget
+  time_grain        = "Monthly"
+
+  time_period {
+    start_date = formatdate("YYYY-MM-01'T'00:00:00'Z'", plantimestamp())
+  }
+
+  filter {
+    dimension {
+      name   = "ResourceId"
+      values = [var.model_account_id]
+    }
+  }
+
+  dynamic "notification" {
+    for_each = [80, 100]
+
+    content {
+      enabled        = true
+      threshold      = notification.value
+      threshold_type = "Actual"
+      operator       = "GreaterThanOrEqualTo"
+      contact_groups = [azurerm_monitor_action_group.this.id]
+    }
+  }
+
+  lifecycle {
+    # The start is the month in which the budget was created. A later month must not replace it.
+    ignore_changes = [time_period]
   }
 }
 
