@@ -35,5 +35,6 @@ before the release (constitution, Principle XVIII).
 - Each call says exactly once at the start that Allegro is an AI, in half a sentence and in the
   language of the greeting.
 - "Am I talking to a person?" gets an honest answer in one sentence, and the request goes on.
+- Two text conversations, one with and one without a greeting, show the same.
 - The first word doesn't come later than before the change. Compare `greeting_seconds` in the
   logs. See [monitoring](../../docs/runbooks/monitoring.md).

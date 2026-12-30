@@ -51,6 +51,9 @@ functions. One completes a whole greeting. The other takes a first answer in pie
   welcome, I'm your digital assistant! How can I help you today?". If this sentence is a
   question, the words come before it. A point after a word of up to three letters, as in "St.
   Mary's", doesn't end a sentence, and a space before "!" is taken into account.
+- **Own words in other languages**: the patterns use word stems, so "váš digitální asistent"
+  counts, too. For the rest, the error message suggests "chatbot" or "AI" with a word for
+  assistant.
 - **Language**: a short list of frequent words tells English and German apart. All other texts
   count as unclear.
 
@@ -62,7 +65,10 @@ same function. Its time limits stay.
 **First answer (`services/conversation.py`).** While a conversation hasn't said it, the
 instructions of a step also ask for it. The start of the answer is held until the half sentence
 or the first sentence is complete, at most 200 characters. Then the text streams as today. A
-question back, a wait remark or a goodbye isn't an answer.
+question back, a wait remark or a goodbye isn't an answer. In text, words that an agent writes
+before a tool call or a handover are already visible, so they say it and count as said. In
+voice, only the complete answer counts, because earlier words never reach the voice. The history
+gets the text that went out, without marks.
 
 **Said or not.** Text reads it from the stored history. A call keeps it in memory: said when
 sound of a greeting was sent, when a first answer reached the voice, or when the transcript of
@@ -98,7 +104,8 @@ answer change in `docs/conversation-endpoints.md`, the schema in `docs/architect
 
 **Tests.** One table for the words and the check, with English, German and Czech, which has no
 prepared words. Voice and text conversations run through the real endpoints with a simulated
-model that says it, leaves it out or marks it. The existing greeting tests get the new texts.
+model that says it, leaves it out or marks it. Simulated calls and Test Lab use the same
+endpoints, so they need no code of their own. The existing greeting tests get the new texts.
 
 The [research](research.md) has the trials and the rejected alternatives.
 
@@ -124,7 +131,7 @@ The [research](research.md) has the trials and the rejected alternatives.
 - **Word check**: a company called "Robot" counts as saying it. A rare description of a machine
   doesn't count, so the half sentence is added to it.
 - **Failed first answer**: if an answer breaks off after its first words, the next one can say
-  it again in a voice call.
+  it again.
 - **First answer**: the first words of a text answer wait until the first sentence is complete.
 
 ## Constitution Check

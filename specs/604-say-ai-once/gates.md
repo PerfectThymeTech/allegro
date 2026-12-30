@@ -6,8 +6,8 @@ clarify: passed
 clarify_rounds: 1
 plan: done
 tasks: done
-analyze: pending
-analyze_passes: 0
+analyze: in-progress
+analyze_passes: 1
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -51,3 +51,8 @@ as a person's answer or approval.
 - 2026-12-30 — the word check and the first answer were tried in a scratch script outside the repository; no code changed
 - 2026-12-30 — plan written: one greeting request as today, a local check, a fixed line for honest answers and one optional setting with schema 2.4.0
 - 2026-12-30 — eight tasks written, tests first in each
+- 2026-12-30 — analyze pass 1: seven findings, three MEDIUM and four LOW, all settled as agent decisions; plan, contract, tasks and quickstart changed, tasks written again to match
+- 2026-12-30 — agent decision Q7 (F1, MEDIUM): task T005 also updates and runs the existing tests of the composed instructions — otherwise its push would fail
+- 2026-12-30 — agent decision Q8 (F2, MEDIUM): the word check uses word stems, and the error message suggests chatbot or AI with a word for assistant — otherwise honest words in other languages could be refused without a way out
+- 2026-12-30 — agent decision Q9 (F3, MEDIUM): in text, words before a tool call or handover say it and count as said, in voice only the complete answer counts — these are the words that people get
+- 2026-12-30 — agent decision Q10 (F4 to F7, LOW): the tasks name the sequence diagrams, simulated calls and a conversation with own words, and the known limit covers voice and text — gaps in coverage and wording
