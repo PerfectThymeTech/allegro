@@ -249,6 +249,8 @@ class TurnTiming(TimingPart):
     estimated: bool
     truncated: bool
     total_ms: Milliseconds | None = Field(alias="totalMs")
+    # Speech only: until the first sound, a remark or the answer. An older runtime leaves it out.
+    first_sound_ms: Milliseconds | None = Field(default=None, alias="firstSoundMs")
     phases: list[TimingPhase] = Field(max_length=32)
     handovers: list[TimingHandover]
     limits: TimingLimits
@@ -259,6 +261,12 @@ class TurnTiming(TimingPart):
             self.total_ms is None
         ) != self.interrupted:
             raise ValueError("invalid_turn_timing")
+        if "first_sound_ms" in self.model_fields_set and (
+            self.mode != "speech"
+            or (self.first_sound_ms is None) != (self.total_ms is None)
+            or (self.first_sound_ms or 0) > (self.total_ms or 0)
+        ):
+            raise ValueError("invalid_first_sound")
         return self
 
 

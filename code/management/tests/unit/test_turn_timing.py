@@ -5,6 +5,7 @@ from copy import deepcopy
 
 import pytest
 
+from management_app.models.test_session import valid_turn_timing
 from tests.unit.test_backend_connection import run_text_session, sse
 from tests.unit.test_test_console import build_active_relay_case, run_relay
 
@@ -60,6 +61,31 @@ INVALID = {
     "missing": {"mode": "text"},
     "not an object": PLANTED,
 }
+
+
+def spoken(**changes):
+    return timing("speech") | changes
+
+
+@pytest.mark.parametrize(
+    ("value", "accepted"),
+    [
+        (spoken(), True),
+        (spoken(firstSoundMs=0), True),
+        (spoken(firstSoundMs=900), True),
+        (spoken(firstSoundMs=901), False),
+        (spoken(firstSoundMs=-1), False),
+        (spoken(firstSoundMs=1.5), False),
+        (spoken(firstSoundMs=None), False),
+        (spoken(interrupted=True, totalMs=None), True),
+        (spoken(interrupted=True, totalMs=None, firstSoundMs=None), True),
+        (spoken(interrupted=True, totalMs=None, firstSoundMs=0), False),
+        (changed(firstSoundMs=100), False),
+        (changed(firstSoundMs=None), False),
+    ],
+)
+def test_the_first_sound_is_optional_in_speech_and_never_after_the_answer(value, accepted):
+    assert valid_turn_timing(value, value["mode"]) is accepted
 
 
 def answer(value):
