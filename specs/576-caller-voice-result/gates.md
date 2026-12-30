@@ -1,7 +1,7 @@
 ---
 feature: 576-caller-voice-result
 issue: 576
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 0
 plan: done
@@ -9,8 +9,8 @@ tasks: done
 analyze: passed
 analyze_passes: 1
 accepted_risks: 0
-approval: pending
-approved_by:
+approval: approved
+approved_by: marvinbuss
 implement: pending
 converge: pending
 converge_passes: 0
@@ -46,3 +46,4 @@ as a person's answer or approval.
 - 2026-12-30 — plan and tasks written: two tasks. The planned fix was tried in a scratch copy outside the repository. research.md has the results and what the trial did not cover
 - 2026-12-30 — analyze passed after 1 pass(es): no open finding, 2 tasks, all requirements covered. One LOW gap was fixed in research.md: the error while the voice session is closed has now been tried. Waiting for approval
 - 2026-12-30 — asked for the implementation approval in questions.md
+- 2026-12-30 — approved for implementation by @marvinbuss: Q1 A for the design at 94527a9, https://github.com/PerfectThymeTech/allegro/pull/579#issuecomment-8205308800
