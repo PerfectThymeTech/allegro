@@ -815,6 +815,17 @@ times are the same.
   the answer. So are the times that the runtime could only estimate.
 - A call or a run from before the times were kept says **Not measured**. A run without calls has no block.
 
+Below each value the page says how it differs from another run, for example "0.5 s slower" or "No change".
+It compares the times as the page shows them, and a note names the other run:
+
+| Shown run | Compared with |
+|---|---|
+| On the live version | The finished run before it on the same version |
+| On your draft | The latest finished run on the live version |
+
+If there is no such run, if it can't be read or if it has no times, the note says so. Runs on other people's
+drafts are never used.
+
 [Where the times come from](architecture.md#time-to-the-answer) and
 [what the runtime reports](conversation-endpoints.md#turn-timing).
 

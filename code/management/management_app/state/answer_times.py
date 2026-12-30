@@ -7,6 +7,7 @@ from management_app.models.answer_limits import AnswerLimits
 from management_app.models.evaluation_runs import AnswerGroup, AnswerTime, RunAnswers
 from management_app.services.answer_times import LimitResult
 from management_app.services.audible_latency import seconds, tenths
+from management_app.services.quality_comparison import EarlierTimes
 from management_app.services.run_summary import RunSummary
 from management_app.targets import MIN_ANSWERS
 
@@ -38,7 +39,31 @@ def group_of(answers: RunAnswers, listed: str) -> AnswerGroup:
     return answers.direct if GROUPS[listed][0] == "direct" else answers.handover
 
 
-def answer_rows(answers: RunAnswers, names: Sequence[str]) -> list[dict[str, str]]:
+def _change(own: int | None, other: int | None) -> str:
+    """Compare what the page shows, so that two equal values never differ."""
+    if own is None:
+        return ""
+    if other is None:
+        return "No value to compare"
+    longer = tenths(own) - tenths(other)
+    if not longer:
+        return "No change"
+    return f"{abs(longer) / 10:.1f} s {'slower' if longer > 0 else 'faster'}"
+
+
+def compared_with(earlier: EarlierTimes | None, version: str, *, draft: bool) -> str:
+    """Which run the times are compared with, or why there is none."""
+    if earlier is None:
+        run = "finished run" if draft else "earlier finished run"
+        return f"Not compared: no {run} on {version} can be shown."
+    if earlier.answers is None:
+        return f"Not compared: run {earlier.run} on {version} has no times to the answer."
+    return f"Compared with run {earlier.run} on {version}."
+
+
+def answer_rows(
+    answers: RunAnswers, names: Sequence[str], earlier: EarlierTimes | None = None
+) -> list[dict[str, str]]:
     """One row for each group. `names` has the caller of each conversation, by its position."""
     rows = []
     for listed, (_, name) in GROUPS.items():
@@ -47,6 +72,9 @@ def answer_rows(answers: RunAnswers, names: Sequence[str]) -> list[dict[str, str
             TOO_FEW if value is None else seconds(value) for value in (group.half_ms, group.most_ms)
         )
         row = {"listed": listed, "name": name, "half": half, "most": most}
+        there = group_of(earlier.answers, listed) if earlier and earlier.answers else None
+        row["half_change"] = _change(group.half_ms, there.half_ms) if there else ""
+        row["most_change"] = _change(group.most_ms, there.most_ms) if there else ""
         row |= {"count": str(group.count), "group": name.lower(), "slowest": ""}
         if group.slowest is not None and group.slowest_ms is not None:
             known = group.slowest < len(names)

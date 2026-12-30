@@ -20,9 +20,21 @@ _WIDE = {"@media (max-width: 640px)": {"display": "none"}}
 _NARROW = {"@media (min-width: 641px)": {"display": "none"}}
 
 
+def _value(row: Any, name: str) -> rx.Component:
+    """A time, and below it in words how it differs from the run before."""
+    change = row[f"{name}_change"].to(str)
+    return cast(
+        rx.Component,
+        rx.fragment(
+            row[name].to(str),
+            rx.cond(change != "", rx.el.div(change, style=NOTE, white_space="normal")),
+        ),
+    )
+
+
 def _row(row: Any) -> TableRow:
-    cells = [row[name].to(str) for name in ("name", "half", "most", "count")]
-    return TableRow(row["listed"].to(str), cells)
+    name, count = row["name"].to(str), row["count"].to(str)
+    return TableRow(row["listed"].to(str), [name, _value(row, "half"), _value(row, "most"), count])
 
 
 def _entry(row: Any) -> rx.Component:
@@ -32,8 +44,8 @@ def _entry(row: Any) -> rx.Component:
         rx.el.li(
             rx.el.strong(row["name"].to(str)),
             facts(
-                (_HALF, row["half"].to(str)),
-                (_MOST, row["most"].to(str)),
+                (_HALF, _value(row, "half")),
+                (_MOST, _value(row, "most")),
                 (_COUNT, row["count"].to(str)),
             ),
             key=row["listed"].to(str),
@@ -90,6 +102,7 @@ def run_answers(state: Any) -> rx.Component:
         rx.el.ul(
             rx.foreach(state.answer_rows, _entry), aria_label=_NAME, style={**plain, **_NARROW}
         ),
+        rx.el.p(state.answers_compared, style=NOTE),
         _slowest_of(state, missed=False),
         rx.foreach(state.answer_notes, lambda note: rx.el.p(note, style=NOTE)),
     )

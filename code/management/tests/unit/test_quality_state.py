@@ -20,7 +20,7 @@ from management_app.page_registry import V2
 from management_app.services.answer_times import judged_by
 from management_app.services.caller_runs import Estimate
 from management_app.services.evaluation_runs import PlannedCaller
-from management_app.services.quality_comparison import Comparison, LiveRun
+from management_app.services.quality_comparison import Comparison, EarlierTimes, LiveRun
 from management_app.services.quality_runs import Parts, QualityOverview, Trend
 from management_app.services.run_reading import CallerConversation, Latest
 from management_app.services.run_summary import ConversationSummary, JudgeSummary, RunSummary
@@ -410,6 +410,37 @@ def test_the_page_shows_the_times_to_the_answer_of_both_groups(opened):
         state.dialog = {}
         await QualityState.open_conversation.fn(state, "1", "slowest-direct")
         assert not state.dialog
+
+    asyncio.run(scenario())
+
+
+def test_the_page_names_the_run_that_the_times_are_compared_with(opened):
+    slow = AnswerGroup(count=12, half_ms=4149, most_ms=8400, slowest=0, slowest_ms=9000)
+    fast = slow.model_copy(update={"half_ms": 3600})
+    shown = seen(latest=timed(slow, AnswerGroup(count=0)))
+    answers = RunAnswers(handover=fast, direct=AnswerGroup(count=0), untimed=0, estimated=0)
+    compared = replace(shown, earlier=EarlierTimes(5, answers))
+    waiting = replace(shown, comparison=Comparison("scoring"))
+
+    async def scenario():
+        await opened.open()
+        words = []
+        for overview in (compared, shown, waiting, seen(latest=called(80, 1200))):
+            opened.state._seen = overview
+            words.append(opened.state.answers_compared)
+            if overview is compared:
+                handover, _ = opened.state.answer_rows
+                assert (handover["half_change"], handover["most_change"]) == (
+                    "0.5 s slower",
+                    "No change",
+                )
+        # A run without times has nothing to compare, so the page says nothing about it.
+        assert words == [
+            "Compared with run 5 on R13.",
+            "Not compared: no finished run on R13 can be shown.",
+            "The comparison with Live R13 follows when its run is scored.",
+            "",
+        ]
 
     asyncio.run(scenario())
 

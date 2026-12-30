@@ -100,7 +100,7 @@ from management_app.services.judging import Choice, ModelPlaces
 from management_app.services.notifications import Notifications
 from management_app.services.overview_kpis import OverviewKpis
 from management_app.services.overview_traffic import OverviewTraffic
-from management_app.services.quality_comparison import Comparison, LiveRun
+from management_app.services.quality_comparison import Comparison, EarlierTimes, LiveRun
 from management_app.services.quality_runs import Parts, QualityOverview, Trend
 from management_app.services.run_summary import summarize
 from management_app.services.run_target import Target
@@ -944,6 +944,8 @@ class MadeUpQuality(MadeUpRuns):
     timed = False
     # The limits with which the run started.
     limits = None
+    # The times of the run that the shown one is compared with.
+    earlier = None
     live_run = None
 
     def __init__(self) -> None:
@@ -1037,6 +1039,7 @@ class MadeUpQuality(MadeUpRuns):
             outdated=self.changed,
             limited=[],
             comparison=comparison,
+            earlier=self.earlier,
             trend=Trend([67, 33], [1240, 1840]),
             deletable=next((run.recordings for run in self.runs if run.ended_at), None)
             if actor.editor
@@ -1134,6 +1137,10 @@ async def fixture_quality(step: str):
         runs.passing = True
     elif step == "times":
         runs.timed = True
+    elif step == "earlier":
+        handover = AnswerGroup(count=11, half_ms=4100, most_ms=6400, slowest=1, slowest_ms=7000)
+        times = RunAnswers(handover=handover, direct=AnswerGroup(count=0), untimed=0, estimated=0)
+        runs.earlier = EarlierTimes(2, times)
     elif step == "limited":
         runs.limits = SUGGESTED
     elif step == "limits":

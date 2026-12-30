@@ -943,6 +943,60 @@ def test_the_lines_have_the_last_eight_runs_that_the_person_may_read(lab, monkey
     play(scenario)
 
 
+def test_the_times_are_compared_with_a_run_of_a_published_version_only(lab, monkeypatch):
+    async def scenario():
+        board = Board(lab)
+        await board.with_cases()
+        lab.save(board.cookies[0], rename("My draft"))
+        on_live = QualityRuns(board.service, lab.choices, lab.digest(board.cookies[0]), "live")
+        async with board.working(), board.scoring():
+            await board.scored(1, PASS, FAIL)
+            await board.scored(2, PASS, PASS, service=on_live)
+
+        def add(number, like, most, **fields):
+            group = {"count": 12, "halfMs": 1000, "mostMs": most, "slowest": 0, "slowestMs": most}
+            answers = {"handover": group, "direct": {"count": 0}, "untimed": 0, "estimated": 0}
+            kept = {"passRate": 50, "responseMs": 900, "voiceTurns": 20, "answers": answers}
+            run = board.run(like) | {"id": f"run-{number}", "number": number, "figures": kept}
+            board.records.documents["runs", f"run-{number}"] = run | fields
+
+        async def compared(service, known=None):
+            shown = await service.overview(EDITOR, known)
+            found = shown.earlier
+            most = found.answers.handover.most_ms if found and found.answers else None
+            return shown, found and (found.run, most)
+
+        own, live = 1, 2
+        # No run has times yet. A draft's page has the live run anyway, without a further read.
+        assert (await compared(board.mine))[1] == (2, None)
+        assert (await compared(on_live))[1] is None
+        add(3, live, 3000)
+        assert (await compared(on_live))[1] == (2, None)
+        add(4, live, 4000)
+        add(5, live, 5000, state="cancelled")
+        add(6, live, 6000, purpose="single")
+        add(7, live, 7000, revisionId="made-up-other-version")
+        add(8, own, 8000, startedBy=COLLEAGUE.key)
+        # Not even one that looks like a run on the live version.
+        add(9, own, 9000, startedBy=COLLEAGUE.key, revisionId=board.run(live)["revisionId"])
+        add(10, own, 10000)
+        add(11, live, 11000)
+        shown, found = await compared(on_live)
+        assert (shown.latest.run.number, found) == (11, (4, 4000))
+        draft, found = await compared(board.mine)
+        assert (draft.latest.run.number, found) == (10, (11, 11000))
+
+        with monkeypatch.context() as patch:
+            patch.setattr(board.store, "earlier_revision_run", AsyncMock(side_effect=OSError))
+            broken, found = await compared(on_live)
+            assert found is None and broken.latest == shown.latest
+            # What the page has already isn't read again.
+            assert (await compared(on_live, shown))[1] == (4, 4000)
+        assert (await compared(on_live, broken))[1] == (4, 4000)
+
+    play(scenario)
+
+
 def test_an_editor_with_a_draft_runs_the_live_version_to_compare_with(lab):
     async def scenario():
         board = Board(lab)

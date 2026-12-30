@@ -32,7 +32,7 @@ def test_a_reader_finds_the_slowest_conversation_with_the_keyboard(
     look = {"color_scheme": theme, "viewport": {"width": width, "height": 900}}
     context, page = open_quality(browser, callers_host, **look)
     try:
-        end_a_run(page, callers_host, "times")
+        end_a_run(page, callers_host, "times", "earlier")
         block = part(page, "Time to the answer")
         expect(block.get_by_role("heading", name="Time to the answer")).to_be_visible()
         # The page has the same rows as a table and as a list, and shows one of them.
@@ -47,6 +47,11 @@ def test_a_reader_finds_the_slowest_conversation_with_the_keyboard(
                 expect(rows.filter(has_text=name)).to_contain_text(value)
         expect(block).to_contain_text("1 turn has no time")
         expect(block).to_contain_text("2 of the times are estimated")
+        # The live version was faster in one value and the same in the other.
+        handover = rows.filter(has_text="With a handover")
+        expect(handover).to_contain_text("No change")
+        expect(handover).to_contain_text("2.0 s slower")
+        expect(block).to_contain_text("Compared with run 2 on R13.")
 
         name = "Open conversation with Booked hotel, slowest with a handover"
         opener = block.get_by_role("button", name=name, exact=True)

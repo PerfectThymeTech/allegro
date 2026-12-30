@@ -34,6 +34,7 @@ from management_app.state.answer_times import (
     GROUPS,
     answer_notes,
     answer_rows,
+    compared_with,
     limits_rule,
     limits_sentence,
 )
@@ -349,8 +350,19 @@ class QualityState(RunView, rx.State):
         missed = {limit.group for limit in limits if limit.state == "missed"}
         return [
             row | {"missed": "true" if GROUPS[row["listed"]][0] in missed else ""}
-            for row in answer_rows(measured, caller_names(latest))
+            for row in answer_rows(measured, caller_names(latest), self._seen.earlier)
         ]
+
+    @rx.var
+    def answers_compared(self) -> str:
+        """The run whose times stand next to those of the shown one."""
+        if self._seen is None or self.answers_state != "measured":
+            return ""
+        comparison = self._seen.comparison
+        if comparison and comparison.state == "scoring":
+            return NOTES["scoring"].format(self.choices["live"])
+        draft = self._seen.target.kind == "draft"
+        return compared_with(self._seen.earlier, target_name(self._seen.live), draft=draft)
 
     @rx.var
     def answers_verdict(self) -> dict[str, str]:

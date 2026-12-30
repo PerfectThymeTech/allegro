@@ -25,7 +25,14 @@ from management_app.services.evaluation_runs import (
     details,
     estimated,
 )
-from management_app.services.quality_comparison import READ_SECONDS, Comparison, compared
+from management_app.services.quality_comparison import (
+    READ_SECONDS,
+    Comparison,
+    EarlierTimes,
+    compared,
+    earlier_times,
+    live_times,
+)
 from management_app.services.quality_result import QualityResult, TestedDraft, result_of
 from management_app.services.run_reading import CallerConversation, Latest, conversation_of
 from management_app.services.run_target import RunTargets, Target
@@ -89,6 +96,8 @@ class QualityOverview:
     comparison: Comparison | None = None
     # None without a finished result, or when it can't be read.
     trend: Trend | None = None
+    # What the times to the answer are compared with. None without one, or when it can't be read.
+    earlier: EarlierTimes | None = None
     # What the reader may delete now: the ID that the recordings of `latest` share.
     deletable: str | None = None
 
@@ -125,10 +134,11 @@ class QualityRuns:
         tested = TestedDraft(actor.key, draft.created, target.fingerprint) if draft else target.id
         result = await result_of(self._runs, tested, known.latest if known else None)
         shown = going_on is not None and going_on.quality and self._runs.readable(actor, going_on)
-        parts, comparison, trend = await asyncio.gather(
+        parts, comparison, trend, earlier = await asyncio.gather(
             self._parts(),
             self._comparison(target, live, result, known),
             self._trend(actor.key if draft else "", result.latest, known),
+            self._earlier(target, result.latest, known),
         )
         return QualityOverview(
             target=target,
@@ -140,6 +150,7 @@ class QualityRuns:
             limited=limited_tools(draft.graph, draft.live[0]) if draft else [],
             comparison=comparison,
             trend=trend,
+            earlier=live_times(comparison) if draft else earlier,
             draft=own[0] if own else None,
             live=live,
             deletable=deletable(result.stored, actor) if result.stored else None,
@@ -177,6 +188,18 @@ class QualityRuns:
                 return Trend(*await self._runs.store.trend(latest.run.number, reader))
         except Exception:
             return None
+
+    async def _earlier(
+        self, target: Target, latest: Latest | None, known: QualityOverview | None
+    ) -> EarlierTimes | None:
+        """For the live version, the run before the shown one, if that has times to compare."""
+        if target.kind != "live" or latest is None:
+            return None
+        if latest.figures is None or latest.figures.answers is None:
+            return None
+        if known and known.earlier and known.latest is latest:
+            return known.earlier
+        return await earlier_times(self._runs, latest)
 
     async def recordable(self, actor: Actor) -> bool:
         """Whether a page can offer to record the calls of the next run."""
