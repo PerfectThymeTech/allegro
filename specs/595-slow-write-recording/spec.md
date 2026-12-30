@@ -41,6 +41,15 @@ Visual decision: no visual change. The player and its one sentence for an incomp
 
 Diagram decision: not required
 
+## Clarifications
+
+### Session 2026-12-30
+
+- Q: How long may the storage be unavailable during a call before the recording ends as incomplete? → A: 30 seconds for each fault, with about 3 MB of waiting sound per call. (Q1, covers FR-002, FR-004; [@marvinbuss](https://github.com/PerfectThymeTech/allegro/pull/597#issuecomment-8208033255))
+- Q: How long may the runtime keep writing the remaining sound after the call has ended? → A: 15 seconds, as today. A longer fault at the end of a call leaves the recording incomplete. (Q2, covers FR-007; [@marvinbuss](https://github.com/PerfectThymeTech/allegro/pull/597#issuecomment-8208033255))
+- Q: Should a fault that the recording survived be visible to Operations? → A: Yes, as one line in the existing log, with its duration and reason. No new alert, page or setting. (Q3, covers FR-008; [@marvinbuss](https://github.com/PerfectThymeTech/allegro/pull/597#issuecomment-8208033255))
+- Q: How large may the change be? → A: Small: one place repeats a write with its position as the condition, with the tests of SC-001 and SC-002. (covers FR-001, FR-003; [@marvinbuss](https://github.com/PerfectThymeTech/allegro/pull/597#issuecomment-8208033255))
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - A short fault leaves the recording complete (Priority: P1)
@@ -53,10 +62,10 @@ Someone records a test call. The storage is slow or fails for a moment. Afterwar
 
 **Acceptance Scenarios**:
 
-1. **Given** a recorded call, **When** one write takes too long and the storage works again within the allowed time, **Then** the recording goes on and is complete.
-2. **Given** a recorded call, **When** one write fails and the storage works again within the allowed time, **Then** the recording goes on and is complete.
+1. **Given** a recorded call, **When** one write takes too long and the storage works again within 30 seconds, **Then** the recording goes on and is complete.
+2. **Given** a recorded call, **When** one write fails and the storage works again within 30 seconds, **Then** the recording goes on and is complete.
 3. **Given** a write that arrived although its answer didn't, **When** the runtime repeats it, **Then** its sound is in the recording once.
-4. **Given** a short fault while the recording is being created, **When** the storage works again within the allowed time, **Then** the recording holds the call from its beginning.
+4. **Given** a short fault while the recording is being created, **When** the storage works again within 30 seconds, **Then** the recording holds the call from its beginning.
 5. **Given** several short faults in one call with working storage between them, **When** the call ends, **Then** the recording is complete.
 
 ---
@@ -67,14 +76,15 @@ The storage stays away. The recording ends as incomplete, and the call goes on.
 
 **Why this priority**: the call matters more than its recording, and the memory for waiting sound has to stay bounded.
 
-**Independent Test**: keep the storage unavailable for longer than the allowed time, and check the call, the recording and the memory.
+**Independent Test**: keep the storage unavailable for longer than 30 seconds, and check the call, the recording and the memory.
 
 **Acceptance Scenarios**:
 
-1. **Given** a recorded call, **When** the storage stays unavailable for longer than the allowed time, **Then** the recording ends as incomplete, the part stored before can be played, and the reason is in the log as today.
+1. **Given** a recorded call, **When** the storage stays unavailable for longer than 30 seconds, **Then** the recording ends as incomplete, the part stored before can be played, and the reason is in the log as today.
 2. **Given** any fault of the storage, **When** the caller and the agent talk, **Then** the timing of the call is the same as without a recording.
 3. **Given** a fault that repeating can't cure, such as a refused right or a deleted recording, **When** a write fails with it, **Then** the recording ends at once.
-4. **Given** the call ends during a fault, **When** the storage works again within the time for the remaining writes, **Then** the recording is complete; otherwise it is incomplete.
+4. **Given** the call ends during a fault, **When** the storage works again soon enough to write the rest within 15 seconds after the call, **Then** the recording is complete; otherwise it is incomplete.
+5. **Given** a fault that the recording survived, **When** Operations reads the log, **Then** one line names its duration and reason, and no alert is raised.
 
 ### Edge Cases
 
@@ -89,13 +99,13 @@ The storage stays away. The recording ends as incomplete, and the call goes on.
 ### Functional Requirements
 
 - **FR-001 Repeat**: If a write of a recording takes too long or fails for a reason that can pass, the runtime MUST repeat it until it succeeds or the allowed time is over. This covers creating the recording and every later write.
-- **FR-002 Allowed time**: The allowed time for one fault MUST be fixed and bounded. [NEEDS CLARIFICATION: Q1, how long]
+- **FR-002 Allowed time**: The allowed time for one fault MUST be 30 seconds, counted from the first failed attempt.
 - **FR-003 Exactly once**: Every part of the sound MUST be stored once and in order, also if a write arrived without an answer. If the runtime can't tell whether a write arrived, it MUST end the recording as incomplete rather than risk doubled or missing sound.
 - **FR-004 Keep the sound**: Sound of the call that arrives during a fault MUST wait in memory for the allowed time and keep its place on the clock of the call. The memory MUST have a fixed limit for each recording.
 - **FR-005 Lasting fault**: After the allowed time, at the limit of the memory, or after a fault that repeating can't cure, the recording MUST end as incomplete with its reason in the log, as today.
 - **FR-006 No effect on the call**: A fault, a repeated write or waiting sound MUST NOT delay, drop or end the call.
-- **FR-007 After the call**: Remaining sound MUST be written within a bounded time after the call. [NEEDS CLARIFICATION: Q2, how long]
-- **FR-008 Operations**: What the log says about a fault that the recording survived. [NEEDS CLARIFICATION: Q3] It MUST NOT contain sound, text of the call or personal data.
+- **FR-007 After the call**: Remaining sound MUST be written within 15 seconds after the call, as today, also during a fault.
+- **FR-008 Operations**: For each fault that a recording survived, the existing log MUST get one line with its duration and reason. There is no new alert, page or setting. The line MUST NOT contain sound, text of the call or personal data.
 - **FR-009 Documentation**: The documents and runbooks that describe the limits, failures and alerts of recordings MUST match the new behavior.
 
 ### Key Entities
@@ -108,7 +118,7 @@ The storage stays away. The recording ends as incomplete, and the call goes on.
 ### Measurable Outcomes
 
 - **SC-001**: In tests with one slow write, one failed write and one write that arrived without an answer, every recording is complete, and no part of its sound is doubled or missing.
-- **SC-002**: In a test with storage that stays unavailable, the recording ends as incomplete no later than the allowed time after the first failed attempt, and the call goes on.
+- **SC-002**: In a test with storage that stays unavailable, the recording ends as incomplete no later than 30 seconds after the first failed attempt, and the call goes on.
 - **SC-003**: The timing of the sound of a call is the same with and without a fault of the storage.
 - **SC-004**: With faults in all recordings that a replica can make at once, the waiting sound stays within the documented limit.
 

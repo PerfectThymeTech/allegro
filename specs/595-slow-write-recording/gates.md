@@ -1,9 +1,9 @@
 ---
 feature: 595-slow-write-recording
 issue: 595
-awaiting: human
+awaiting: agent
 clarify: in-progress
-clarify_rounds: 0
+clarify_rounds: 1
 plan: pending
 tasks: pending
 analyze: pending
@@ -44,3 +44,4 @@ as a person's answer or approval.
 
 - 2026-12-30 — agent decision (visual): no visual change and no diagram, because the pages and the way that data flows stay the same
 - 2026-12-30 — clarify round 1: 3 question(s) posted
+- 2026-12-30 — clarify round 1: 3 answered, 0 deferred. The reply names no presentation ID; P595-C1 is the only list ever posted, the reply came after it and answers every question by its number

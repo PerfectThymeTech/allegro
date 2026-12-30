@@ -2,7 +2,7 @@
 feature: 595-slow-write-recording
 gate: clarify
 round: 1
-status: open
+status: answered
 presentation_id: P595-C1
 ---
 
@@ -81,4 +81,8 @@ None.
 
 ## Settled
 
-None.
+- Q1: B, 30 seconds for each fault ([@marvinbuss](https://github.com/PerfectThymeTech/allegro/pull/597#issuecomment-8208033255)).
+- Q2: A, 15 seconds after the call, as today ([@marvinbuss](https://github.com/PerfectThymeTech/allegro/pull/597#issuecomment-8208033255)).
+- Q3: A, one line in the existing log; no new alert, page or setting ([@marvinbuss](https://github.com/PerfectThymeTech/allegro/pull/597#issuecomment-8208033255)).
+
+The reply names no presentation ID. P595-C1 is the only list ever posted, the reply came after it and answers each question by its number.
