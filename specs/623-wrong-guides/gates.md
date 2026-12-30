@@ -1,7 +1,7 @@
 ---
 feature: 623-wrong-guides
 issue: 623
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 1
 plan: done
@@ -9,9 +9,9 @@ tasks: done
 analyze: passed
 analyze_passes: 1
 accepted_risks: 0
-approval: pending
-approved_by:
-implement: pending
+approval: approved
+approved_by: marvinbuss
+implement: in-progress
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -50,3 +50,5 @@ as a person's answer or approval.
 - 2026-12-30 — tasks created or updated
 - 2026-12-30 — analyze pass 1: no findings; every requirement is covered by T001
 - 2026-12-30 — analyze passed after 1 pass; waiting for approval of the design at 838a5f5f
+- 2026-12-30 — approved for implementation by marvinbuss at 838a5f5f, with agent decision Q4, in https://github.com/PerfectThymeTech/allegro/pull/630#issuecomment-8219497963
+- 2026-12-30 — scope check before T001: issue 623, its answers and the approved design are unchanged, and nothing outside the feature directory has changed yet

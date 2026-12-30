@@ -2,7 +2,7 @@
 feature: 623-wrong-guides
 gate: analyze
 round: 1
-status: open
+status: answered
 ---
 
 # Implementation approval
