@@ -15,10 +15,10 @@ finishes within its limit, and is green when nothing is wrong.
   "repair": true,
   "expected": "The nightly Windows check runs preparation, the checks and the console tests without a browser, finishes within its limit, and one run started by hand is green.",
   "source": {
-    "kind": "manual",
+    "kind": "spec",
     "revision": "commit:c55097730a74ef184be53b5e8f7d8c9c5f47b077",
-    "reference": "docs/testing.md#windows-validation",
-    "authority": "The maintained testing guide says that this nightly run supplies the Windows evidence and that a missing or cancelled run is unknown, not a pass."
+    "reference": "specs/222-faster-mermaid-validation/spec.md#FR-013",
+    "authority": "Approved spec of issue 222: Windows stays a separate check that runs nightly and on demand. A run that never finishes gives no result, so this is not met."
   },
   "impact": {
     "internalOnly": {"value": "no", "fact": "Maintainers see a shorter nightly run and no new CI run on ready; the applications do not change."},
@@ -63,6 +63,11 @@ How long the console tests take on Windows *without* a browser hasn't been measu
   commit in practice. Today it has, and the merge queue tests each change again with
   the newest `main`. The second run costs about 40 minutes of the shared runners.
   Every guide that says CI starts on *ready* is corrected.
+- Q: Which requirement does this repair cite, now that it rewrites the chapter of
+  `docs/testing.md` cited so far? → A: FR-013 of
+  [`specs/222-faster-mermaid-validation`](../222-faster-mermaid-validation/spec.md),
+  which keeps Windows as a separate check, nightly and on demand. What is built
+  doesn't change (agent decision Q4).
 
 ## User Scenarios & Testing
 

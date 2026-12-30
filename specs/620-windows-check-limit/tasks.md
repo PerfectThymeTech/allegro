@@ -9,14 +9,14 @@ The commands are in [quickstart.md](quickstart.md).
 
 **Independent test**: the static tests pass, and a run started by hand is green.
 
-- [X] T001 [US1] Reproduce `FR-001` (`docs/testing.md#windows-validation`) with `code/tools/tests/test_static_checks.py::test_windows_validation_is_independent_and_runs_only_what_can_differ`; expected failure: the workflow still has the steps `frontend`, the complete `test`, `verify_failure_gate.py`, `verify_docs.py` and `audit_dependencies.py`; fix task T002
+- [X] T001 [US1] Reproduce `FR-001` (`specs/222-faster-mermaid-validation/spec.md#FR-013`) with `code/tools/tests/test_static_checks.py::test_windows_validation_is_independent_and_runs_only_what_can_differ`; expected failure: the workflow still has the steps `frontend`, the complete `test`, `verify_failure_gate.py`, `verify_docs.py` and `audit_dependencies.py`; fix task T002
   Rename the existing test of the Windows workflow and shorten its list to
   preparation, checks and `test --only management-core`. In
   `test_native_ci_collects_complete_apps_docs_and_no_live_endurance`, require that
   every Windows step equals a step of `native` in the same order, and keep checking
   that the three Ubuntu jobs share their setup (`FR-004`).
   Check: exactly these two tests fail, because of the extra steps.
-- [X] T002 [US1] Fix `FR-001` (`docs/testing.md#windows-validation`) in `.github/workflows/windows-validation.yml`; rerun `code/tools/tests/test_static_checks.py::test_windows_validation_is_independent_and_runs_only_what_can_differ`
+- [X] T002 [US1] Fix `FR-001` (`specs/222-faster-mermaid-validation/spec.md#FR-013`) in `.github/workflows/windows-validation.yml`; rerun `code/tools/tests/test_static_checks.py::test_windows_validation_is_independent_and_runs_only_what_can_differ`
   Remove the five steps, add the step of `native` for the console tests without a
   browser, and correct the comments about shared steps there and in
   `.github/workflows/ci.yml` (`FR-002`, `FR-003`).
