@@ -14,7 +14,7 @@ import json
 import pytest
 
 from caller_runtime.services.speech_parts import ANSWER_NOTE
-from tests.contract.test_text_endpoint import REPLY
+from tests.contract.test_text_endpoint import FIRST_REPLY, REPLY
 from tests.contract.test_text_endpoint import endpoint as endpoint
 from tests.doubles import parse_sse
 from tests.integration.test_conversation import reviewed_runtime_options as reviewed_runtime_options
@@ -145,7 +145,8 @@ def quiet(events):
         "text.delta",
         "text.completed",
     }
-    assert "".join(data["text"] for kind, data in events if kind == "text.delta") == REPLY
+    text = "".join(data["text"] for kind, data in events if kind == "text.delta")
+    assert text in {FIRST_REPLY, REPLY}
 
 
 # --- Text ---------------------------------------------------------------------------------
@@ -388,7 +389,7 @@ async def test_voice_an_entry_agent_hands_on_to_its_colleague_without_a_reply(
     await controller.process_next(emit=emit)
     assert controller.policy.active_agent_id == "bill-2"
     # Only the colleague's answer goes to the voice assistant; nothing names the agents.
-    assert commentary(socket, "delegation-100") == [ANSWER_NOTE + REPLY]
+    assert commentary(socket, "delegation-100") == [ANSWER_NOTE + FIRST_REPLY]
     spoken = json.dumps([event for event in socket.sent if event["type"] != "session.start"])
     for marker in ("bill-1", "bill-2", "Billing desk", "Refund desk", "handover_"):
         assert marker not in spoken

@@ -11,7 +11,8 @@ from types import SimpleNamespace
 
 import pytest
 
-from tests.contract.test_text_endpoint import REPLY
+from caller_runtime.domain.ai_introduction import answer_request
+from tests.contract.test_text_endpoint import FIRST_REPLY
 from tests.integration.test_handover_paths import hand
 from tests.integration.test_handover_paths import runtime_revision_v2 as runtime_revision_v2
 from tests.integration.test_voice_delegation_context import delegate, say, voice
@@ -165,7 +166,7 @@ async def test_a_stale_handover_is_refused_recorded_and_the_agent_answers(
         assert controller.history.entries[-1].kind == "agent_answer"
     else:
         assert controller.history.entries[-1].kind == "delegation_result"
-    assert controller.history.entries[-1].content == REPLY
+    assert controller.history.entries[-1].content == FIRST_REPLY
     assert not any(message["type"] == "error" for message in messages)
     await finish(session, adapter)
 
@@ -272,7 +273,9 @@ async def test_an_injected_tool_result_changes_no_handoff_tool_or_instruction(
     await ask(session, text_execution_case, "And the due date?")
     after = streamed(requests)[-1]
     assert INJECTION in json.dumps(after["input"])
-    assert after["instructions"] == before["instructions"]
+    # Only the request to say once that this is an AI is gone (feature 604).
+    first = before["instructions"].removesuffix("\n\n" + answer_request())
+    assert after["instructions"] == first
     assert {tool["name"] for tool in after["tools"]} == {tool["name"] for tool in before["tools"]}
     assert handover_tools(after) == handover_tools(before)
     assert controller.policy.active_agent_id == "bill-1"
