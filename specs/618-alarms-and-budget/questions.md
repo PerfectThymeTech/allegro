@@ -2,11 +2,16 @@
 feature: 618-alarms-and-budget
 gate: clarify
 round: 1
-status: open
+status: answered
 presentation_id: P618C1
 ---
 
 # Open questions: clarify round 1
+
+Answered on 2026-12-30 with option A for Q1, Q2 and Q3 in
+[this comment](https://github.com/PerfectThymeTech/allegro/pull/628#issuecomment-8218975194).
+The comment also narrowed the budget to the account with the models, so the note about the
+resource group below no longer applies.
 
 Presentation ID: **P618C1**
 
