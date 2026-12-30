@@ -6,8 +6,9 @@ runtime's identity the least role that allows model calls.
 ## Purpose
 
 The environment is complete from its files (FR-039): the module creates an `AIServices` account with
-project management, a text deployment and the `gpt-live-1` realtime deployment that the runtime's Live
-session requests. An environment can add a third deployment, a model that speaks and listens, with `audio`.
+project management, a text deployment and one or two realtime deployments. `live` and `live_alternate` are
+equal places, so a new voice model can exist next to the old one, and `live_in_use` names the one that the
+runtime uses (`live` without it). An environment can add a model that speaks and listens with `audio`.
 
 ## Inputs
 
@@ -17,14 +18,15 @@ See [variables.tf](variables.tf). The account name is also the custom subdomain,
 ## Outputs
 
 See [outputs.tf](outputs.tf): account ID, name, endpoint, the deployment names (`audio_deployment` is null without
-a speech model) and the role assignment ID.
+a speech model; `live_deployment` and `live_model` are those of the voice in use) and the role assignment ID.
 
 ## Behavior and failure
 
-It fails, naming the setting, for an invalid account name, equal deployment names, a realtime deployment
-or model other than `gpt-live-1`, an unknown deployment type or a capacity below 1. The deployments are
+It fails, naming the setting, for an invalid account name, equal deployment names, a text or speech
+deployment called `gpt-live-1`, a realtime model other than `gpt-live-1`, `gpt-live-1.1` and `gpt-live-1.2`, no
+realtime deployment, a `live_in_use` that names none, an unknown deployment type or a capacity below 1. The deployments are
 created one after the other because the account accepts one deployment change at a time. Model versions
-never upgrade automatically. Missing quota in the subscription fails the apply with the provider's reason.
+never upgrade automatically. The `moved` block keeps the deployment that was created before `live` had a count. Missing quota in the subscription fails the apply with the provider's reason.
 The private endpoint is created by the root; its approval and the role are reported by the environment
 check.
 

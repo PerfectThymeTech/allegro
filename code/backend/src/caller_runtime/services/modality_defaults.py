@@ -80,6 +80,14 @@ fact, number and name exactly as given, and do not add new facts.
 - If the application reports that work failed, tell the caller briefly and offer to try \
 again."""
 )
+# SHA-256 of every voice text that a release shipped, the current one included. Publishing stores
+# the text, so this is how an unchanged shipped text is told from one that an author wrote.
+SHIPPED_VOICE_HASHES: Final = (
+    "dbb482b3a5fb5ccbfa7df75f4ce8c1be8a8de2eed256e0bd46fdef6943e68a54",  # pragma: allowlist secret
+    "81d094e6a214c739ffaa1c2aa1114072d75a74212c59ce466091301b2dfcc38b",  # pragma: allowlist secret
+    "4fd7531984d7ae1ea7f5dcea69da8945e30f55daf20ca7a865451a85709d41fe",  # pragma: allowlist secret
+    "983556eb11fa133b5623d8387abda4fb371eaf6b14793c1d58f1b8c639485bb1",  # pragma: allowlist secret
+)
 
 VOICE_PLATFORM_RULES: Final = (
     """Voice conversation context:

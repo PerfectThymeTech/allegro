@@ -18,7 +18,7 @@ owns, and which inputs are reviewed. The picture of the whole environment is in
 | Permit signing key | `permit-key` | `app_environment` | RSA 2048 key pair for test-conversation start permits |
 | Private endpoints | `private-endpoint` | `app_environment` | One each for the data store, the vault and the Foundry account |
 | Management identity | `workload-identity` | `app_environment` | User-assigned identity with its role assignments |
-| Foundry account and models | `model-access` | `app_environment` | `AIServices` account in `application.live_region` with key access and public network access off, the text deployment, the `gpt-live-1` realtime deployment and an optional [speech model](#speech-model) (versions pinned), and the runtime's least model role |
+| Foundry account and models | `model-access` | `app_environment` | `AIServices` account in `application.live_region` with key access and public network access off, the text deployment, one or two realtime deployments for the [voice model](#voice-model) and an optional [speech model](#speech-model) (versions pinned), and the runtime's least model role |
 | Monitoring | `monitoring` | `app_environment` | Log Analytics workspace, Application Insights, action group and alerts |
 | State storage | `state-backend` | `state` | See [Terraform state](terraform-state.md) |
 
@@ -52,6 +52,80 @@ Every text model use (the working agents, greetings, goodbyes and condensing) ru
    `CALLER_TEXT_DEPLOYMENT`, which starts a new runtime revision.
 3. Check the Status page: the text model is reachable. Run a short text and voice conversation.
 
+## Voice model
+
+Calls, simulated callers and the voice check of the Status page use one voice deployment. The environment file
+has two equal places for one, so a new model can exist next to the old one:
+
+| Value in `app_environment.model` | Meaning |
+|---|---|
+| `live` | A voice deployment, with the same fields as `text`. Every environment has it today |
+| `live_alternate` | A second one with the same fields. Optional |
+| `live_in_use` | Name of the deployment that the runtime uses. Optional: without it, `live` is used |
+
+At least one place must be filled. The model is `gpt-live-1`, `gpt-live-1.1` or `gpt-live-1.2`, and the region must
+offer it. Each deployment needs its own name, and only a voice deployment can be called `gpt-live-1`. For example,
+with a version and a capacity that you check first:
+
+```json
+"live_alternate": { "deployment": "gpt-live-1.1", "model": "gpt-live-1.1", "version": "2026-11-19", "sku": "GlobalStandard", "capacity": 10 },
+"live_in_use": "gpt-live-1.1"
+```
+
+The runtime gets `CALLER_LIVE_DEPLOYMENT` and `CALLER_LIVE_MODEL`, unless both would be `gpt-live-1`. The model
+decides the [words of the instructions](../configuration-guide.md#explicit-browser-test-runtime).
+
+### Switching the voice model
+
+1. Before a second voice deployment in any environment: its platform review is recorded in
+   [#273](https://github.com/PerfectThymeTech/allegro/issues/273), by a reviewer whom principle X of the
+   [constitution](../../.specify/memory/constitution.md) allows. It covers the cost, the quota and the deletion.
+2. Update the runtime to an image that contains #586. An older one doesn't read the two settings and stays on
+   `gpt-live-1`.
+3. **Add** the new model as `live_alternate`, without `live_in_use`. Merge the change and rerun the infrastructure
+   deployment (see [Terraform delivery](terraform-delivery.md)). The plan adds one deployment. Nothing changes for
+   callers.
+4. **Switch**: set `live_in_use` to the new name, merge and deploy. The plan changes only the two settings, which
+   starts a new runtime revision. Choose a time without calls.
+5. The check after the deployment compares the settings and finds both deployments. The Status page then shows the
+   new name and that the voice model is reachable.
+6. Before a release, hold a voice conversation in the Test Lab: numbers and letters that are read aloud, an
+   interruption, a question that needs a working agent, and the goodbye. Then repeat the 20 calls of the
+   simulated callers with the same callers as in the last round (the two rounds before the first switch are in
+   [#596](https://github.com/PerfectThymeTech/allegro/issues/596)). Compare the figures, and link the result in the
+   issue of the switch. If it is worse than before, switch back as below and don't release.
+
+### Switching the voice model back
+
+Set `live_in_use` to the earlier name, or remove it if that one is in `live`. Merge and deploy. The plan changes
+only the two settings, and nothing stored needs a repair. This works as long as the earlier deployment exists, so
+keep it until the new model has proven itself.
+
+### Taking a voice model out
+
+1. Switch to the other deployment and check it, as above. This needs a deployment of its own, because the
+   [delivery](terraform-delivery.md) only accepts deleting a voice deployment that is in use neither before nor after
+   the plan.
+2. Remove the unused place from the file. If it is `live`, keep `live_in_use`, which is then required. Merge and
+   deploy. The plan deletes only this deployment, which holds no data.
+3. The free place can take the next model. Going back to a model that was taken out means adding it again.
+
+**Changing the name, model or type of a voice deployment** can replace it, and a replacement stays blocked. Add the
+new one in the free place instead, then switch.
+
+### Going back to a release before #586
+
+First remove `live_alternate` and `live_in_use` from the file, with the voice deployment in `live`. That release has
+no count for it. Terraform 1.17.2 moves the deployment back in the state by itself, and this block in the module
+`model-access` makes it explicit. The plan must show the move and nothing to delete or replace:
+
+```hcl
+moved {
+  from = azurerm_cognitive_deployment.live[0]
+  to   = azurerm_cognitive_deployment.live
+}
+```
+
 ## Speech model
 
 `app_environment.model.audio` adds a model that speaks and listens. It has the same fields as `text` and `live`.
@@ -78,7 +152,7 @@ Without it there is no deployment and no setting. Only `int` has it, since 2026-
 2. Update the console and the runtime to images that contain #520, the console first. An older console refuses a
    status with the new entry and shows the runtime as unreachable.
 3. Add the value to `code/infra/environments/<env>/<env>.tfvars.json`, merge it and rerun the infrastructure
-   deployment. The plan adds one deployment in the existing account, after the other two, and gives the runtime
+   deployment. The plan adds one deployment in the existing account, after the others, and gives the runtime
    `CALLER_AUDIO_DEPLOYMENT`. There is no new account, network or role.
 4. The check after the deployment finds the deployment and the setting. `GET /v1/status` of the runtime then
    [names the model](../conversation-endpoints.md#speech-model-in-the-status).

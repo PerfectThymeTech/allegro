@@ -1187,7 +1187,7 @@ the existing codes, or `503 status_unavailable`. The full body is in the
 [status contract](../specs/005-management-frontend-redesign/contracts/status.md).
 
 - `text` and `voice` name the model host (never a URL, key or token), the text deployment, the
-  voice region and the voice model (`gpt-live-1`), with `reachable`, `checkedAt` and the outcome
+  voice region and, in `voice.model`, the voice deployment in use (`gpt-live-1` without a setting), with `reachable`, `checkedAt` and the outcome
   and time of the last real model call. `lastCallOutcome` (`success` or `failure`) and
   `lastCallAt` (UTC) are a pair, both null if no call is known. A voice connection alone does
   not count as success: the runtime observes the session's terminal result or a failed start.

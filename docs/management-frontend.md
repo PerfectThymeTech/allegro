@@ -1934,6 +1934,11 @@ A screen reader hears only **Checking** once for each request, and **Listening**
 microphone goes on or off. These come from `#test-voice-announcement`, a separate polite live region,
 because the visible text changes every second. Every end of the test clears both and stops the timer.
 
+The mic button is named after what it does: **Mute the microphone** or **Unmute the microphone** during a
+voice test, otherwise **Start voice**. It has no `aria-pressed`, because the state comes from the status;
+`data-microphone` (`on` or `off`) only sets its look. The small **Mute microphone** keeps its name and
+`aria-pressed`.
+
 **Voice** in the header is `components/lab_voice.py` with the state in
 `state/test_session.py`. `LabServices` reads the published revision and the voice
 catalog on the server when the page opens, when a test begins and after it ends. It

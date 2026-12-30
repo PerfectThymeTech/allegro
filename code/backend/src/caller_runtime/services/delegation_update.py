@@ -12,12 +12,14 @@ With `CALLER_VOICE_DELEGATION_UPDATES=true` an update (at most 2,000 bytes, in p
 the default `false`, `static_delegation_block` is appended to the start instructions instead. When
 not every community fits, the list ends with "- …and more capabilities" and the voice assistant is
 told to delegate other requests too, so no request is refused because its community was cut.
-Everything here comes from the published configuration; no user text is ever included.
+Everything here comes from the published configuration; no user text is ever included. Only the
+fixed sentences get the words for the voice model, never a routing description.
 """
 
 from typing import Any, Protocol
 
 from caller_runtime.domain.configuration import RevisionSnapshot
+from caller_runtime.domain.voice_commands import LIVE_MODEL, LiveModel, for_model
 
 LINE_CHARS = 160
 UPDATE_BYTES = 2000
@@ -95,18 +97,20 @@ def _lines(snapshot: RevisionSnapshot, communities: tuple[str, ...]) -> list[str
     return lines
 
 
-def _compose(header: str, tools: list[str], limit: int) -> str:
+def _compose(header: str, tools: list[str], limit: int, live_model: LiveModel) -> str:
+    fits, cut = for_model(FITS, live_model), for_model(CUT, live_model)
+
     def size(lines: list[str]) -> int:
         return len("\n".join(lines).encode("utf-8"))
 
-    if size([header, TOOLS, *tools, FITS, NO_FIT]) <= limit:
-        return "\n".join([header, TOOLS, *tools, FITS, NO_FIT])
+    if size([header, TOOLS, *tools, fits, NO_FIT]) <= limit:
+        return "\n".join([header, TOOLS, *tools, fits, NO_FIT])
     kept: list[str] = []
     for line in tools:
-        if size([header, TOOLS, *kept, line, MORE, FITS, CUT]) > limit:
+        if size([header, TOOLS, *kept, line, MORE, fits, cut]) > limit:
             break
         kept.append(line)
-    return "\n".join([header, TOOLS, *kept, MORE, FITS, CUT])
+    return "\n".join([header, TOOLS, *kept, MORE, fits, cut])
 
 
 def _parts(text: str) -> list[str]:
@@ -127,14 +131,19 @@ def delegation_update(
     snapshot: RevisionSnapshot,
     slot: Position,
     communities: tuple[str, ...] | None = None,
+    *,
+    live_model: LiveModel = LIVE_MODEL,
 ) -> list[str]:
     """The delegation update for this position, in parts for `session.instructions.append`."""
     chosen = reachable(snapshot, slot) if communities is None else communities
-    return _parts(_compose(UPDATE_HEADER, _lines(snapshot, chosen), UPDATE_BYTES))
+    return _parts(_compose(UPDATE_HEADER, _lines(snapshot, chosen), UPDATE_BYTES, live_model))
 
 
-def static_delegation_block(snapshot: RevisionSnapshot, *, limit: int = BLOCK_BYTES) -> str:
+def static_delegation_block(
+    snapshot: RevisionSnapshot, *, limit: int = BLOCK_BYTES, live_model: LiveModel = LIVE_MODEL
+) -> str:
     """The block appended to the start instructions when delegation updates are off."""
     graph = snapshot.for_runtime()
     routable = [item for item in _usable(graph).values() if item.get("routable", True) is True]
-    return _compose(BLOCK_HEADER, _lines(snapshot, _ordered(routable)), min(limit, BLOCK_BYTES))
+    lines = _lines(snapshot, _ordered(routable))
+    return _compose(BLOCK_HEADER, lines, min(limit, BLOCK_BYTES), live_model)
