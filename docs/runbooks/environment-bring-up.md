@@ -39,10 +39,11 @@ security scan reports nothing at high or critical level. Nothing here needs an A
 
 ## 2. Publish the images
 
-Merge to `main` or push a `v*` tag; the `images` workflow builds, scans, publishes and prints digests. The
-first time, make both packages public in the repository's package settings and rerun the workflow so that the
-anonymous pull check passes. Copy the `sha-<40 hex>` tags into `app_environment.container_apps` in the
-environment's `<env>.tfvars.json`. See [Image publishing](image-publishing.md).
+Merge to `main`; the `images` workflow builds, scans, publishes and prints digests. A release tag such as
+`v1.2.3` builds nothing: it adds the version to the images that `main` published for the commit. The first
+time, make both packages public in the repository's package settings and publish a new `main` commit so that
+the anonymous pull check passes. The first run can't be run again, because its tags exist. Copy the
+`sha-<40 hex>` tags into `app_environment.container_apps` in the environment's `<env>.tfvars.json`. See [Image publishing](image-publishing.md).
 
 ## 3. State
 
