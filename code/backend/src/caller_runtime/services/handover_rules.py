@@ -30,6 +30,8 @@ class Destination:
     community_id: str | None
     description: str
     community_choices: tuple[str, ...] = ()
+    # Left out when the model request has no room for it (feature 587).
+    optional: bool = False
 
 
 def _key(name: str, identifier: str) -> tuple[str, str]:

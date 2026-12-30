@@ -642,6 +642,7 @@ def text_execution_case(admission_case):
             utc_now=clock.utc_now,
             cleanup_observations=controls.get("observations"),
             telemetry=controls.get("telemetry"),
+            max_input_tokens=adapter.max_input_tokens,
         )
 
     async def emit(message):
@@ -798,6 +799,118 @@ def test_text_executor_has_one_pending_input_and_busy_does_not_refresh_idle(
         await processing
         assert await controller.process_next(emit=emit)
         assert len(requests) == 2 and second.receipt.work.work_accepted_at < clock.utc_now()
+        await adapter.close()
+
+    asyncio.run(scenario())
+
+
+def further_agents(count, start=50, agent_id="b-peer"):
+    """Handovers that may be left out, made by hand: they come after today's list."""
+    from caller_runtime.services.handover_rules import Destination
+
+    return [
+        Destination(
+            name=f"handover_{start + index}",
+            path="routing",
+            agent_id=agent_id,
+            agent_name=f"Further {index}",
+            role="ordinary",
+            community_id="beta",
+            description=f"Further agent {index}",
+            optional=True,
+        )
+        for index in range(count)
+    ]
+
+
+def test_handovers_that_do_not_fit_into_the_model_request_are_left_out_from_the_end(
+    text_execution_case,
+):
+    """FR-011: what fits here also passes the adapter's own check, to the byte."""
+    from caller_runtime.adapters.foundry_text import request_size
+    from caller_runtime.observability import Telemetry
+
+    setup, emit, messages, requests, controls, entered, release, adapter = text_execution_case
+    controls["telemetry"] = telemetry = Telemetry("caller-runtime", "local")
+    seen = []
+    checked = adapter._settings
+
+    def settings(instructions, inputs, model_settings, tools, handoffs, *rest):
+        seen.append(request_size(instructions, inputs, tools, handoffs))
+        return checked(instructions, inputs, model_settings, tools, handoffs, *rest)
+
+    adapter._settings = settings
+
+    async def scenario():
+        controller = await setup()
+        policy = controller.policy
+        today = [item for item in policy.offered() if not item.optional]
+        asked = 0
+
+        async def ask(extra, limit, words="Synthetic question"):
+            nonlocal asked
+            asked += 1
+            controller.history.clear()
+            policy.offered = lambda: [*today, *extra]
+            controller.max_input_tokens = adapter.max_input_tokens = limit
+            await controller.submit_text(f"text-{asked}", words)
+            await controller.process_next(emit=emit)
+            assert messages[-1]["type"] == "text.completed", messages[-1]
+            return [tool["name"] for tool in requests[-1]["tools"]]
+
+        required = await ask([], 131072)
+        plain, plain_size = requests[-1], seen[-1]
+        extra = further_agents(3)
+        names = [item.name for item in extra]
+        assert await ask(extra, 131072) == [*required, *names]
+        exact = seen[-1]
+        assert await ask(extra, exact) == [*required, *names]
+        assert await ask(extra, exact - 1) == [*required, *names[:2]]
+        # A longer question or longer instructions leave less room.
+        assert await ask(extra, exact, "Synthetic question" + "x" * 1500) == [*required, names[0]]
+        assert await ask(further_agents(120), plain_size) == required
+        for part in ("tools", "instructions", "input"):
+            assert json.dumps(requests[-1][part]) == json.dumps(plain[part])
+        assert await ask(further_agents(120), plain_size) == required
+        assert await ask(extra, 131072) == [*required, *names]
+        offers = [event for event in telemetry.events if event["event"] == "test.routing.offer"]
+        assert [(event["measurement"], event["value"]) for event in offers] == [
+            ("agents_left_out", "1"),
+            ("agents_left_out", "2"),
+            ("agents_left_out", "120"),
+        ]
+        assert "Further" not in json.dumps(offers)
+        await adapter.close()
+
+    asyncio.run(scenario())
+    telemetry.close()
+
+
+def test_long_instructions_leave_less_room_for_further_agents(text_execution_case, monkeypatch):
+    from caller_runtime.services import conversation_agents
+
+    setup, emit, messages, requests, controls, entered, release, adapter = text_execution_case
+    added = ""
+    compose = conversation_agents.agent_instructions
+    monkeypatch.setattr(
+        conversation_agents, "agent_instructions", lambda *values: compose(*values) + added
+    )
+
+    async def scenario():
+        nonlocal added
+        controller = await setup()
+        today = [item for item in controller.policy.offered() if not item.optional]
+        controller.policy.offered = lambda: [*today, *further_agents(8)]
+        counts = []
+        for index, length in enumerate((0, 4000)):
+            added = "x" * length
+            await controller.submit_text(f"text-{index}", "Synthetic question")
+            await controller.process_next(emit=emit)
+            assert messages[-1]["type"] == "text.completed"
+            offered = [tool["name"] for tool in requests[-1]["tools"]]
+            assert {item.name for item in today} <= set(offered)
+            counts.append(len(offered) - len(today))
+        assert 0 < counts[1] < counts[0]
         await adapter.close()
 
     asyncio.run(scenario())

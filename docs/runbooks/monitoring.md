@@ -260,6 +260,7 @@ are closed sets.
 | `test.history` | success / failure | `condensed` / `limit` | `history_kib` | Condensing ran / the conversation ended at the limit |
 | `test.latency` | success | `ready` | `path`; measurement `handover_seconds` | From the handoff to the destination's first output |
 | `test.latency` | success | `ready` | measurement `transcription_wait_seconds` | The transcription wait of a voice delegation |
+| `test.routing.offer` | success | `limited` | measurement `agents_left_out` (`1` to `200`) | Routing got a model request without this many of the agents it may hand over to, because the request would have become too large. Emitted again only when the number changes. The event names no agent. If it comes often, link the entry agent to the agents of its community: an agent that is left out is then reached through the entry agent |
 
 Roles are `welcome`, `routing`, `goodbye` and `ordinary`; `path` is `peer` (within a community),
 `direct` (a community connection to the entry agent), `routing` (to or from Routing) or

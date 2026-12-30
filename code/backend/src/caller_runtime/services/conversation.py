@@ -11,6 +11,7 @@ verified.
 """
 
 import asyncio
+import bisect
 import hashlib
 import json
 import math
@@ -30,7 +31,7 @@ from agents.run_config import ToolExecutionConfig
 from jsonschema import Draft202012Validator
 
 from caller_runtime.adapters.capability_client import ConversationCapabilityClient
-from caller_runtime.adapters.foundry_text import FoundryTextAdapter
+from caller_runtime.adapters.foundry_text import FoundryTextAdapter, request_size
 from caller_runtime.adapters.gpt_live import GptLiveAdapter, GptLiveSession
 from caller_runtime.adapters.strict_json import unique_object
 from caller_runtime.domain.conversation import (
@@ -124,6 +125,8 @@ PROGRESS_SCHEMA: dict[str, Any] = {
     "required": ["state", "message"],
     "additionalProperties": False,
 }
+# What one model request may count, unless the deployment sets a lower limit.
+MAX_INPUT_TOKENS = 131072
 # A spoken part waits this long for the previous part's acknowledgement.
 PART_ACK_SECONDS = 2.0
 # Parts stop this close to the end of the work budget, so a long reply never fails the item.
@@ -226,6 +229,7 @@ class ConversationExecutor:
         reasoning_effort: ReasoningEffort = REASONING_EFFORT,
         transcription_wait_seconds: float = TRANSCRIPTION_WAIT_SECONDS,
         delegation_updates: bool = VOICE_DELEGATION_UPDATES,
+        max_input_tokens: int = MAX_INPUT_TOKENS,
     ) -> None:
         self.policy, self.text_adapter, self.utc_now = policy, text_adapter, utc_now
         self.capability_client = capability_client
@@ -233,6 +237,9 @@ class ConversationExecutor:
         self.reasoning_effort = reasoning_effort
         self.transcription_wait_seconds = transcription_wait_seconds
         self.delegation_updates = delegation_updates
+        self.max_input_tokens = max_input_tokens
+        # How many agents the last offer to Routing left out, for its event (feature 587).
+        self._agents_left_out = 0
         # The reachable set the last delegation update described (R5).
         self._update_destinations: tuple[str, ...] | None = None
         self._update_watches: set[asyncio.Task[None]] = set()
@@ -1201,19 +1208,50 @@ class ConversationExecutor:
         item: WorkItem,
         source: TestSlot,
         actions: StepActions,
+        inputs: list[Any],
     ) -> list[Handoff[Any, Any]]:
-        """The active agent's SDK handoffs, one per permitted destination (FR-008, FR-028)."""
+        """The active agent's SDK handoffs, one per permitted destination (FR-008, FR-028).
+
+        Optional ones are left out from the end until the model request fits (feature 587)."""
         if configured["agentId"] != source.active_agent_id:
             return []
-        return [
-            destination_handoff(
-                destination,
-                agents[destination.agent_id],
-                enabled=self.policy.enabled(destination),
-                invoke=partial(self._apply_handoff, destination, item, source, actions),
-            )
+        allowed = [
+            destination
             for destination in self.policy.offered()
+            if not destination.optional or self.policy.enabled(destination)
         ]
+        optional = sum(destination.optional for destination in allowed)
+        agent = agents[source.active_agent_id]
+
+        def offer(left_out: int) -> list[Handoff[Any, Any]]:
+            return [
+                destination_handoff(
+                    destination,
+                    agents[destination.agent_id],
+                    enabled=self.policy.enabled(destination),
+                    invoke=partial(self._apply_handoff, destination, item, source, actions),
+                )
+                for destination in allowed[: len(allowed) - left_out]
+            ]
+
+        def fits(left_out: int) -> bool:
+            sent = [handoff for handoff in offer(left_out) if handoff.is_enabled]
+            size = request_size(cast(str, agent.instructions), inputs, agent.tools, sent)
+            return size <= self.max_input_tokens
+
+        # Without any optional one the request is the smallest possible, whether it fits or not.
+        left_out = bisect.bisect_left(range(optional), True, key=fits)
+        if optional and left_out != self._agents_left_out:
+            self._agents_left_out = left_out
+            if left_out:
+                self._event(
+                    "test.routing.offer",
+                    "success",
+                    reason="limited",
+                    measurement="agents_left_out",
+                    value=left_out,
+                )
+        return offer(left_out)
 
     async def _apply_handoff(
         self,
@@ -1478,6 +1516,10 @@ class ConversationExecutor:
                         extra_entries=len(self._item_entries),
                     )
                     slot = await self._gate(item)
+                base = [*self.history.render(), *self._rendered_item_entries()]
+                inputs = [*base, *own]
+                if self._context_bytes(inputs) > HISTORY_LIMIT:
+                    raise PermissionError("conversation_context_limit")
                 registry = build_agents(
                     self.policy.snapshot,
                     model=model,
@@ -1499,14 +1541,12 @@ class ConversationExecutor:
                         emit=emit,
                     ),
                     reasoning_effort=self.reasoning_effort,
-                    handoffs=partial(self._handoffs, item=item, source=slot, actions=actions),
+                    handoffs=partial(
+                        self._handoffs, item=item, source=slot, actions=actions, inputs=inputs
+                    ),
                 )
                 agent = registry[slot.active_agent_id]
                 agent.tool_use_behavior = "stop_on_first_tool"
-                base = [*self.history.render(), *self._rendered_item_entries()]
-                inputs = [*base, *own]
-                if self._context_bytes(inputs) > HISTORY_LIMIT:
-                    raise PermissionError("conversation_context_limit")
                 if slot.mode == "speech" and working != slot.active_agent_id:
                     working = slot.active_agent_id
                     await self._status_line(item, f"{agent.name} is working on it", emit)
