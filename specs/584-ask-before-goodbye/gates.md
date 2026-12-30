@@ -45,3 +45,5 @@ as a person's answer or approval.
 - 2026-12-30 — clarify round 1: 1 question(s) posted
 - 2026-12-30 — clarify round 1: 1 answered, 0 deferred
 - 2026-12-30 — resumed: issue, open pull request 589 and the branch compared with the spec; scope and impacts unchanged, no approval exists yet
+- 2026-12-30 — agent decision Q2 (help text): the help text of the idle timeout is corrected on Channels and Settings — it would be wrong for voice calls after this change
+- 2026-12-30 — agent decision (visual): the same help text in the same place, with one more sentence, and no diagram in the spec — only wording changes

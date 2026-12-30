@@ -22,7 +22,7 @@ Nothing asks first, and nothing knows that the caller asked for a moment.
   "impact": {
     "internalOnly": {"value": "no", "fact": "Callers hear a new question, and a silent call lasts longer."},
     "intentChanged": {"value": "yes", "fact": "FR-020 of feature 008 requires the goodbye when the idle limit is reached. It now comes one idle limit later, after a question."},
-    "interaction": {"value": "no", "fact": "No control, page text or layout changes. Only what is spoken in a voice call changes."},
+    "interaction": {"value": "yes", "fact": "The help text of the idle timeout on Channels and Settings changes, because it would be wrong for voice calls. No control or layout changes."},
     "interface": {"value": "no", "fact": "Messages, codes and settings of the voice connection stay the same. A fixed text for the voice model and one log event are added."},
     "data": {"value": "no", "fact": "No stored field or format changes. The question is part of the transcript like every other spoken sentence."},
     "access": {"value": "no", "fact": "Sign-in, roles and permissions are untouched."},
@@ -54,6 +54,13 @@ Acceptance scenarios: User Story 1 has the question, the answer and the goodbye,
   Allegro's own answer, in English and German, as one short list of short word groups. A
   phrase that isn't recognized does no harm, because the question then comes at the normal
   limit (Q1, [answered by the maintainer](https://github.com/PerfectThymeTech/allegro/pull/593#issuecomment-8206859948)).
+- Q: Should the help text of the idle timeout in the console say what a voice call now does?
+  → A: Yes. "A conversation ends after this long" would be wrong for voice calls, so the
+  sentence is corrected in both places (agent decision Q2).
+
+Visual decision: the same help text in the same place on Channels and Settings, read in this order: the allowed range, what a text conversation does, what a voice call does
+
+Diagram decision: not required
 
 ## User Scenarios & Testing
 
@@ -142,6 +149,9 @@ the question comes.
 - **FR-008**: A log event MUST say that the question was asked and whether the caller had
   asked for a moment. It MUST NOT contain words of the call.
 - **FR-009**: Text conversations MUST stay unchanged.
+- **FR-010**: The help text of the idle timeout on Channels and Settings MUST say that a
+  text conversation ends after this time, and that a voice call first gets a question and
+  ends after the same time again.
 
 ## Success Criteria
 
@@ -153,6 +163,7 @@ the question comes.
   in the first 60 seconds of silence with an idle limit of 30 seconds.
 - **SC-003**: The existing tests for the goodbyes at the limit of the call and of the
   sign-in pass unchanged.
+- **SC-004**: Both pages show the same corrected help text, in a test.
 
 ## Assumptions
 
