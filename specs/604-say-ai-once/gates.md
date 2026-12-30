@@ -4,7 +4,7 @@ issue: 604
 awaiting: agent
 clarify: passed
 clarify_rounds: 1
-plan: pending
+plan: done
 tasks: pending
 analyze: pending
 analyze_passes: 0
@@ -48,3 +48,5 @@ as a person's answer or approval.
 - 2026-12-30 — clarify round 1: 5 answered, 0 deferred (marvinbuss, comment 8216325708). The reply names no presentation ID, so the reconciliation tool cannot match it. P604C1 is the only list ever posted, the reply came after it and answers every question by its number
 - 2026-12-30 — agent decision Q6: Channels refuses own words that do not say it, and the runtime then uses the default words — otherwise such words would switch it off
 - 2026-12-30 — clarify passed after 1 round(s); fresh scan found no remaining questions
+- 2026-12-30 — the word check and the first answer were tried in a scratch script outside the repository; no code changed
+- 2026-12-30 — plan written: one greeting request as today, a local check, a fixed line for honest answers and one optional setting with schema 2.4.0
