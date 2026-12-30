@@ -996,15 +996,16 @@ def test_the_times_are_compared_with_a_run_of_a_published_version_only(lab, monk
 
         # A draft's page that is open sees when a newer run on the live version has finished.
         add(12, live, 12000, state="cancelled")
+        add(13, own, 13000, startedBy=COLLEAGUE.key, revisionId=board.run(live)["revisionId"])
         with monkeypatch.context() as patch:
             patch.setattr(board.store, "results", AsyncMock(side_effect=OSError))
             # The run that the page has already isn't read again.
             assert (await compared(board.mine, draft))[1] == (11, 11000)
-            add(13, live, 13000)
+            add(14, live, 14000)
             assert (await compared(board.mine, draft))[1] is None
             patch.setattr(board.store, "finished_revision_number", AsyncMock(side_effect=OSError))
             assert (await compared(board.mine, draft))[1] == (11, 11000)
-        assert (await compared(board.mine, draft))[1] == (13, 13000)
+        assert (await compared(board.mine, draft))[1] == (14, 14000)
 
     play(scenario)
 

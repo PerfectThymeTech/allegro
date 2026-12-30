@@ -406,7 +406,10 @@ class RecordsDouble(_Double):
                     if query == DRAFT_RUN
                     else row["revisionId"] == values["@revision"]
                 )
-                and (query != FINISHED_REVISION_RUN or row["state"] == "finished")
+                and (
+                    query != FINISHED_REVISION_RUN
+                    or (row["state"] == "finished" and "draft" not in row)
+                )
             )[-1:]
         elif query == EARLIER_REVISION_RUN:
             found = sorted(

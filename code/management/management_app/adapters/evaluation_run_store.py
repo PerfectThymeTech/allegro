@@ -79,8 +79,10 @@ DRAFT_RUN: Final = (
     f"{_QUALITY_RUN}AND IS_DEFINED(c.draft) AND c.startedBy = @reader ORDER BY c.number DESC"
 )
 REVISION_RUN: Final = f"{_QUALITY_RUN}AND c.revisionId = @revision ORDER BY c.number DESC"
+# The newest one of this published version, never one on a draft.
 FINISHED_REVISION_RUN: Final = (
-    f"{_QUALITY_RUN}AND c.state = 'finished' AND c.revisionId = @revision ORDER BY c.number DESC"
+    f"{_QUALITY_RUN}AND c.state = 'finished' AND c.revisionId = @revision "
+    "AND NOT IS_DEFINED(c.draft) ORDER BY c.number DESC"
 )
 # The one before a run of the same published version, never one on a draft.
 EARLIER_REVISION_RUN: Final = (
