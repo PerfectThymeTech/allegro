@@ -59,6 +59,9 @@ def test_clear_words_for_a_machine_say_it(text):
         "Ik ben uw assistent.",
         "Jestem Twoim asystentem.",
         "your friendly helper",
+        "I can reset your chatbot password.",
+        "Ich habe Ihr Chatbot Passwort.",
+        "We have your robot parts.",
     ],
 )
 def test_names_products_and_other_assistants_do_not_say_it(text):
@@ -121,6 +124,12 @@ GREETINGS = [
         "Hello, I'm \u27e6your friendly helper\u27e7. How can I help?",
         None,
         f"Hello, I'm your friendly helper, {EN}. How can I help?",
+    ),
+    # A product with "bot" in its name doesn't say it.
+    (
+        "Welcome to Contoso. I can reset your chatbot password.",
+        None,
+        f"Welcome to Contoso, {EN}. I can reset your chatbot password.",
     ),
     # Own words.
     ("Hello! How can I help you?", "your chatbot", "Hello, I'm your chatbot! How can I help you?"),

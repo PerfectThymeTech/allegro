@@ -58,7 +58,7 @@ _SAYS = re.compile(
             r"\b(?-i:KI)-[\w-]*assistenten\b",
             rf"\b{_NOUN}[-\s](?-i:AI|IA|KI|SI)\b",
             rf"{_BEFORE_AI}(?:{_AI})(?:{_AFTER_AI})",
-            r"\b(?:[\w-]*bot|robot|roboter|robotem|botem)\b",
+            rf"\b(?:[\w-]*bot|robot|roboter|robotem|botem)\b(?:{_AFTER_AI})",
             r"(?:\bam|['\u2019]m|\bbin)\s+(?:a|eine?)\s+(?:machine|maschine|computer)\b",
         )
     ),

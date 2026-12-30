@@ -742,6 +742,7 @@ def test_conversation_settings_outside_the_runtime_catalog_and_limits_are_refuse
         ("a" * 109 + " AI chatbot", set()),
         ("din AI-assistent", set()),
         ("your assistant", {"introduction_unclear"}),
+        ("I can reset your chatbot password", {"introduction_unclear"}),
         ("your digital assistant" + "a" * 99, {"schema"}),
     ],
 )
