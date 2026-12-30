@@ -19,7 +19,7 @@ Run the commands from the repository root. Record observed results in the ledger
 
 **Goal**: Nothing contains exceptions anymore, and the documents say what blocks.
 
-- [ ] T002 [US1] Remove `code/dependency-mirror-gaps.yaml` and update `docs/security.md`, `docs/library-decisions.md` and `docs/acceptance/multimodal-agent-management.md` in the same commit (FR-006, FR-007, FR-008)
+- [X] T002 [US1] Remove `code/dependency-mirror-gaps.yaml` and update `docs/security.md`, `docs/library-decisions.md` and `docs/acceptance/multimodal-agent-management.md` in the same commit (FR-006, FR-007, FR-008)
   In `docs/security.md`, keep the heading *Approved Mirror-Gap Exceptions* with only the sentence on what blocks and what doesn't and that there are no exceptions anymore. Change the paragraph that points to it for the review deadline. In `docs/library-decisions.md`, keep the reason for `minimatch` 10.x in both rows, without the expiry date and the pointer to the exceptions. In the acceptance report, turn the link to the removed file into plain text and change nothing else.
   Check: `uv run --project code/tools --locked python code/tools/scripts/ci.py check` passes, including the links (SC-004), and `git grep -n "2027-01-01" -- docs/security.md docs/library-decisions.md` finds nothing.
 

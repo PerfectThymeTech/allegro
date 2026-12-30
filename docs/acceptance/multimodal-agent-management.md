@@ -245,7 +245,7 @@ not relabeled as a pass for this new increment.
 
 The owner requested separate YAML allow-listing for fixed releases absent from approved
 mirrors and authorized all required tests on 2026-11-03. The exact seven-day
-[mirror-gap policy](../../code/dependency-mirror-gaps.yaml) and
+mirror-gap policy (`code/dependency-mirror-gaps.yaml`, removed since) and
 [revalidation procedure](../security.md#approved-mirror-gap-exceptions) implement that change.
 Normal TLS revalidation confirms minimatch 11.0.1 is still missing from the configured mirror;
 the current advisory reports MODERATE. Its vulnerability remains visible and counted, never
