@@ -436,6 +436,27 @@ def test_a_regular_ending_stays_when_the_runtime_stops_during_the_goodbye(endpoi
     assert logged(endpoint) == ("success", "stopped")
 
 
+def test_a_call_that_is_cancelled_before_the_goodbye_is_still_a_failure(endpoint):
+    closing = threading.Event()
+    # Leaving the block cancels the handler.
+    with connect(endpoint) as socket:
+        ready = opened(endpoint, socket)
+        (session,) = endpoint.runtime._sessions.values()
+        close = session.close
+
+        async def closed(**options):
+            if not closing.is_set():
+                closing.set()
+                await asyncio.Event().wait()
+            return await close(**options)
+
+        session.close = closed
+        end(endpoint, socket, ready, "stopped")
+        assert closing.wait(10)
+    released(endpoint)
+    assert logged(endpoint) == ("failure", "disconnected")
+
+
 def test_a_silent_caller_stays_connected_and_the_call_ends_at_ten_minutes(endpoint, monkeypatch):
     monkeypatch.setattr(caller_voice, "RENEW_SECONDS", 0.02)
     with connect(endpoint) as socket:

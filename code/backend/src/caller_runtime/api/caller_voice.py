@@ -149,6 +149,7 @@ def create_router(
         counted = False
         began, turns, result = time.monotonic(), 0, "failed"
         failure: str | None = None
+        saying_goodbye = False
 
         def opened() -> None:
             nonlocal opening, counted
@@ -348,6 +349,7 @@ def create_router(
             stopped.set()
             await settle()
             released = await session.close()
+            saying_goodbye = True
             wire.discard()
             writer = asyncio.create_task(wire.write())
             tasks.add(writer)
@@ -367,7 +369,7 @@ def create_router(
         except WebSocketDisconnect:
             result, failure = "disconnected", "browser"
         except asyncio.CancelledError:
-            if result not in COMPLETED:
+            if not saying_goodbye:
                 result, failure = "disconnected", "browser"
             raise
         except Exception as raised:
