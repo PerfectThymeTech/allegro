@@ -109,3 +109,4 @@ None.
 - Q3: A, "Speaking" until the voice's sound ends ([@marvinbuss](https://github.com/PerfectThymeTech/allegro/pull/591#issuecomment-8206855405)).
 - Q4: A, "Checking" once per request, "Muted", and "Listening" when the microphone goes on ([@marvinbuss](https://github.com/PerfectThymeTech/allegro/pull/591#issuecomment-8206855405)).
 - Q5 (agent decision): turning the microphone on during a request announces "Listening". The reason is in the [ledger](gates.md#history).
+- Q6 (agent decision): "Speaking" also stays during short pauses between words, for up to 600 ms.

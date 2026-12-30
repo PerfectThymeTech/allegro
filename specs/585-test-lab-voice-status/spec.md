@@ -120,8 +120,10 @@ announcements.
 
 ### Edge Cases
 
-- **Short pauses and noise**: the status doesn't flicker between "Listening" and
-  "Hearing you" at pauses between words or at quiet background noise.
+- **Short pauses and noise**: the status doesn't flicker at pauses between the words
+  of the caller or the voice, or at quiet background noise.
+- **Silence from the voice**: the service sends the voice's sound for the whole call,
+  also when it is silent. Silence isn't "Speaking".
 - **New request during an open one**: "Checking" stays, and the seconds count from
   the newest request.
 - **End, failure or lost connection**: the status goes away with the voice test.
@@ -143,8 +145,8 @@ announcements.
   that the microphone is off, and "Listening" that none of these is true. If several
   are true, the first in this order counts: Speaking, Hearing you, Checking, Muted.
 - **FR-003 Quick**: The status MUST change within 200 ms after the page can hear
-  or is told the change. Leaving "Hearing you" may take longer, so that a short
-  pause between words doesn't end it.
+  or is told the change. Leaving "Hearing you" or "Speaking" may take up to
+  600 ms, so that a short pause between words doesn't end it.
 - **FR-004 Seconds**: "Checking" MUST show whole seconds once the request is open
   for more than 3 seconds, counted from its start, also after a remark.
 - **FR-005 Level**: While the microphone is on and the status says "Listening" or
@@ -198,7 +200,7 @@ from one status to the next, because several signals overlap.
 ### Measurable Outcomes
 
 - **SC-001**: One browser test goes through all five states in one voice test and
-  finds the right word each time, within 200 ms of the signal.
+  finds the right word each time, within the time that FR-003 allows.
 - **SC-002**: In that test, a request that stays open for more than 3 seconds
   shows its seconds, and they continue after a spoken remark.
 - **SC-003**: The status meets WCAG 2.2 AA contrast in light and dark, and nothing
@@ -242,4 +244,6 @@ Answers by [@marvinbuss](https://github.com/PerfectThymeTech/allegro/pull/591#is
 - Q5 (FR-007): What is announced when the tester turns the microphone on while a request
   is open? → "Listening", as in Q4. The visible status stays "Checking" and only loses
   "muted" (agent decision Q5).
+- Q6 (FR-003): Does a short pause between the words of the voice end "Speaking"? → No, it
+  stays for up to 600 ms, like "Hearing you" (agent decision Q6).
 - Visual (Visual design): the three bars and the word are confirmed.

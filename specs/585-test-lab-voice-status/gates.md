@@ -49,3 +49,6 @@ as a person's answer or approval.
 - 2026-12-30 — agent decision Q5: Listening is announced when the microphone goes on, also during a request — Q4 ties the announcement to the microphone, and the tester cannot hear whether it is on
 - 2026-12-30 — scope comparison on resume: issue 585 unchanged, one human reply. The interface impact is now yes because of Q1. The repair cites FR-004 of issue 132 and goes beyond it.
 - 2026-12-30 — clarify passed after 1 round(s); fresh scan found no remaining questions
+- 2026-12-30 — clarify reopened before planning: the voice sound is sent for the whole call, silence included, so a pause between words would end Speaking
+- 2026-12-30 — agent decision Q6: Speaking stays for up to 600 ms after the last audible sound — otherwise the status flickers at every pause in a sentence
+- 2026-12-30 — clarify passed after 1 round(s); fresh scan found no remaining questions
