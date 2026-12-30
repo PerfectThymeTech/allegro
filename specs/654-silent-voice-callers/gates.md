@@ -1,13 +1,13 @@
 ---
 feature: 654-silent-voice-callers
 issue: 654
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 1
 plan: done
 tasks: done
-analyze: in-progress
-analyze_passes: 1
+analyze: passed
+analyze_passes: 2
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -55,3 +55,5 @@ as a person's answer or approval.
 - 2026-12-30 — plan and tasks corrected before analysis: the time of the failure with a slow text model, the exact fields of the error, and the field names in the tasks
 - 2026-12-30 — analyze pass 1: 1 finding (A1, LOW): the check of T003 leaves out the unit tests of the public reasons and the log fields, which it changes
 - 2026-12-30 — agent decision Q7 (A1, LOW): T003 also runs the unit tests of the public reasons and the log fields — both lists change there, and a mistake then shows before the push
+- 2026-12-30 — analyze passed after 2 pass(es); waiting for approval
+- 2026-12-30 — approval requested; the answers Q1 to Q4 are in https://github.com/PerfectThymeTech/allegro/pull/656#issuecomment-8238414108
