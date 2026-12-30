@@ -1349,6 +1349,7 @@ if registry.v2:
         read_active=repository.read_active,
         list_revisions=repository.list_revisions,
         telemetry=test_telemetry,
+        fetch_status=lambda: fixture_status(),
     )
     api.state.conversation_insights = SimpleNamespace(read=conversation_insights)
     api.state.conversation_export = ConversationExport(

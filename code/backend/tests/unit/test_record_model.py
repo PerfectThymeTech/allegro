@@ -179,12 +179,18 @@ def test_exact_escaped_byte_boundary_and_latched_overflow():
     assert overflow.reopen_count == 1 and not overflow.reopen_offsets_ms
 
 
-def test_the_largest_record_with_timing_fits_in_one_document():
+@pytest.mark.parametrize("voice", [None, "x" * 64], ids=["text", "voice"])
+def test_the_largest_record_with_timing_fits_in_one_document(voice):
     name = "x" * 128
+    details = (
+        {"channel": "voice", "origin": "simulated_caller", "voice": voice}
+        if voice
+        else {"origin": "quality_run"}
+    )
     steps = len(LIMITS) + 1
     full = Histogram(counts=(MAX_COUNT,) * steps, estimated=MAX_COUNT * steps)
     timing = Latency(steps=1, audible=full, reply=full)
-    current = record(run_id=name, item_id=name, origin="quality_run").add_latency(timing)
+    current = record(run_id=name, item_id=name, **details).add_latency(timing)
     # Counts stay at their maximum.
     current = current.add_latency(timing)
     assert current.latency == timing
@@ -193,7 +199,8 @@ def test_the_largest_record_with_timing_fits_in_one_document():
     assert current._detail_bytes > ROW_BYTES - 400
     order = "f" * 32
     last = NOW + timedelta(days=90)
-    current = current.visit_community(name, 2**63 - 1, order=order).model_copy(
+    # Only a text conversation keeps the order of its turns.
+    current = current.visit_community(name, 2**63 - 1, order=None if voice else order).model_copy(
         update={
             "id": name,
             "entry_agent_id": name,
@@ -224,6 +231,20 @@ def test_timing_adds_up_and_a_record_without_it_keeps_its_form():
     current = before.add_latency(first).add_latency(second)
     assert current.latency == first.plus(second)
     assert Record.model_validate_json(current.model_dump_json(by_alias=True)) == current
+
+
+def test_a_voice_conversation_keeps_the_voice_that_answered():
+    spoken = record(channel="voice", voice="nuri")
+    assert spoken.model_dump(by_alias=True)["voice"] == "nuri"
+    assert Record.model_validate_json(spoken.model_dump_json(by_alias=True)) == spoken
+    assert spoken.finish(NOW, "stopped", spoken.facts).voice == "nuri"
+    # A record from before the voice was stored, and a text conversation, keep their form.
+    for older in (record(channel="voice"), record()):
+        assert older.voice is None and "voice" not in older.model_dump(by_alias=True)
+        assert Record.model_validate_json(older.model_dump_json(by_alias=True)) == older
+    for channel, voice in (("text", "nuri"), ("voice", ""), ("voice", "Nuri"), ("voice", "x" * 65)):
+        with pytest.raises(ValidationError):
+            record(channel=channel, voice=voice)
 
 
 def test_an_old_record_whose_rows_use_the_room_for_timing_stays_valid_without_it():

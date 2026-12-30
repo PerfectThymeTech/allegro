@@ -130,7 +130,7 @@ _LIVE_ROWS = TypeAdapter(list[_Live])
 
 
 def _not_null[T](value: T | None) -> T:
-    """Runtimes before 1.1.0 leave the field out. None of them sends null."""
+    """Older runtimes leave the field out. None of them sends null."""
     if value is None:
         raise ValueError
     return value
@@ -205,6 +205,9 @@ class _Record(_Position):
     ) = None
     outcome: Outcome | None = None
     latency: Annotated[_Latency | None, AfterValidator(_not_null)] = None
+    voice: Annotated[
+        str | None, Field(pattern=r"^[a-z][a-z0-9_-]{0,63}$"), AfterValidator(_not_null)
+    ] = None
 
     @model_validator(mode="after")
     def conditional_fields(self) -> Self:
@@ -218,7 +221,7 @@ class _Record(_Position):
                     raise ValueError
             elif fields & self.model_fields_set:
                 raise ValueError
-        if ("last_reply_at" in self.model_fields_set) != text:
+        if ("last_reply_at" in self.model_fields_set) != text or (text and self.voice):
             raise ValueError
         if (
             ended
@@ -376,7 +379,7 @@ class RecordClient:
                             "Authorization": "Bearer " + token.token,
                             "Accept": "application/json",
                             "Accept-Encoding": "identity",
-                            "Prefer": "turn-latency",
+                            "Prefer": "turn-latency, call-voice",
                         },
                     ) as response:
                         if (

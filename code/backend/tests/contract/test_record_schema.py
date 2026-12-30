@@ -8,7 +8,7 @@ from jsonschema import Draft202012Validator
 
 ROOT = Path(__file__).resolve().parents[4]
 NAME = "conversation-records.openapi.json"
-SOURCE = ROOT / "specs/500-records-off-state/contracts" / NAME
+SOURCE = ROOT / "specs/606-voice-per-language/contracts" / NAME
 PUBLISHED = ROOT / "code/contracts" / NAME
 BASE = "/v1/conversation-records"
 
@@ -41,7 +41,7 @@ def test_published_contract_matches_approved_source():
 
 def test_versioned_workload_reads_are_not_an_audit_trail(contract):
     assert contract["openapi"] == "3.1.0"
-    assert contract["info"]["version"] == "1.2.0"
+    assert contract["info"]["version"] == "1.3.0"
     assert "never an audit trail" in contract["info"]["description"]
     assert contract["security"] == [{"managementWorkload": []}]
     assert contract["components"]["securitySchemes"]["managementWorkload"]["scheme"] == "bearer"
@@ -152,6 +152,13 @@ def test_latency_is_optional_and_a_kind_without_turns_is_null(contract):
         assert not detail.is_valid({**VOICE, "latency": broken})
 
 
+def test_the_voice_is_optional_and_only_an_id(contract):
+    detail = response_validator(contract, "/{id}")
+    detail.validate({**VOICE, "voice": "nuri"})
+    for broken in (None, "", "Nuri", "x" * 65):
+        assert not detail.is_valid({**VOICE, "voice": broken})
+
+
 def test_text_and_live_projections_are_closed(contract):
     text = {
         k: v
@@ -174,6 +181,7 @@ def test_text_and_live_projections_are_closed(contract):
     detail.validate(failed)
     assert not detail.is_valid({**failed, "failedTurns": [{**failure, "message": "forbidden"}]})
     assert not detail.is_valid({**text, "outcome": "resolved"})
+    assert not detail.is_valid({**text, "voice": "nuri"})
     assert not detail.is_valid({**text, "channels": ["text", "voice"]})
     live = response_validator(contract, "/live")
     summary = {**POSITION, "elapsedSeconds": 1}

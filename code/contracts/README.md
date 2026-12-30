@@ -131,7 +131,7 @@ release uncertain capacity after cancellation, transport failure or ambiguous 5x
 ## Conversation records
 
 [conversation-records.openapi.json](conversation-records.openapi.json) is the runtime-owned
-copy of the [approved 1.2.0 contract](../../specs/500-records-off-state/contracts/conversation-records.openapi.json).
+copy of the [approved 1.3.0 contract](../../specs/606-voice-per-language/contracts/conversation-records.openapi.json).
 It defines four HTTPS reads under `GET /v1/conversation-records`: the collection,
 `/{id}`, `/aggregates` and `/live`. Publishing the contract does not enable the routes.
 Management's server uses the same workload identity as `GET /v1/status`, never a
@@ -144,6 +144,9 @@ that the runtime has no record store, so reading again doesn't help.
 Send `Prefer: turn-latency` to get the latency of turns in a record, the list and the
 totals (since 1.1.0). Without it, responses have the fields of 1.0.0. A runtime before 1.1.0
 ignores the preference, so a missing `latency` means that it can't report the values.
+Send `Prefer: call-voice` to get `voice`, the catalog id of the voice that answered, in a record
+and in the list (since 1.3.0); `turn-latency, call-voice` gets both. Text conversations and
+older records have no `voice`.
 
 Ranges use UTC start times in `[from, to)`. All origins are included by default; consumers
 choose and display their own filters. Repeat the same query with the returned continuation

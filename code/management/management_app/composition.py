@@ -930,6 +930,7 @@ async def compose_management(
                     read_active=repository.read_active,
                     list_revisions=repository.list_revisions,
                     telemetry=telemetry,
+                    fetch_status=status_client.fetch if status_client is not None else None,
                 )
                 api.state.conversation_insights = ConversationInsights(
                     authorize=api.state.overview_services.authorize,

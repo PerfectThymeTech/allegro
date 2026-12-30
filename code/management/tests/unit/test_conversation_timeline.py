@@ -1,5 +1,7 @@
 """One record as the panel's texts: which events, in which order, said how."""
 
+import dataclasses
+
 import pytest
 
 from management_app.state.conversation_timeline import Entry, Names, timeline
@@ -42,6 +44,19 @@ def test_a_conversation_shows_its_events_in_the_order_they_happened():
     ]
     assert (shown.start, shown.duration, shown.channel) == (AT, "3 min 12 s", "Voice")
     assert (shown.p50, shown.p95, shown.interrupts, shown.tools) == ("840 ms", "1,520 ms", 1, 2)
+
+
+@pytest.mark.parametrize(
+    "values, said",
+    [
+        ({"voice": "nuri"}, "Voice · R13 · Nuri"),
+        ({"voice": "gone"}, "Voice · R13 · gone"),
+        ({}, "Voice · R13"),
+    ],
+)
+def test_the_first_entry_names_the_voice_that_spoke(values, said):
+    first = timeline(record(1, **values), NAMES, {"nuri": "Nuri"}).entries[0]
+    assert first == dataclasses.replace(START, detail=said)
 
 
 def test_a_test_case_gets_the_agents_tools_and_outcome_of_the_record():

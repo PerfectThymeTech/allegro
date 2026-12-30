@@ -199,7 +199,7 @@ def test_a_click_shows_the_order_of_events_beside_the_table(browser: Browser, ho
             panel(page).get_by_role("list", name="Timeline").get_by_role("listitem")
         ).to_have_text(
             [
-                re.compile(r"^\d\d:\d\dStartedVoice · R1$"),
+                re.compile(r"^\d\d:\d\dStartedVoice · R1 · Nuri$"),
                 "+0:04Handover to agent-routingFrom agent-welcome to agent-routing",
                 "+0:06Interrupted",
                 "+0:09Handover to agent-alpha refusedFrom agent-routing to agent-alpha",

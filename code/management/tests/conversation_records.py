@@ -149,6 +149,7 @@ def fixture_conversations(now, revision):
     rows[0].pop("outcome")
     rows[0].pop("lengthSeconds")
     rows[1] |= {
+        "voice": "nuri",
         "outcome": "tool_timeout",
         "latency": waits(2600),
         "currentAgentId": "agent-routing",

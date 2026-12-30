@@ -617,6 +617,7 @@ class RecordWriter:
         correlation_id: str | None = None,
         restoring: bool = False,
         order: TextOrder | None = None,
+        voice: str | None = None,
     ) -> Observer | None:
         try:
             record = Record.start(
@@ -629,6 +630,7 @@ class RecordWriter:
                 entry_agent_id=agent,
                 revision=Revision(id=revision_id, number=number),
                 idle_seconds=idle,
+                voice=voice,
             )
             return self.begin(
                 record, new=new, correlation_id=correlation_id, restoring=restoring, order=order

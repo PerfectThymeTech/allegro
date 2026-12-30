@@ -267,6 +267,10 @@ class Record(RecordSummary):
     revisions_used: tuple[Revision, ...] = Field(alias="revisionsUsed", min_length=1, max_length=8)
     revision_uses: tuple[RevisionUse, ...] = Field(default=(), max_length=7, alias="revisionUses")
     entry_agent_id: Identifier = Field(alias="entryAgentId")
+    # The voice that answered a call (feature 606).
+    voice: str | None = Field(
+        default=None, pattern=r"^[a-z][a-z0-9_-]{0,63}$", exclude_if=lambda x: x is None
+    )
     first_community_offset_ms: Count | None = Field(default=None, alias="firstCommunityOffsetMs")
     first_community_order: TurnOrder | None = Field(
         default=None, alias="firstCommunityOrder", exclude_if=lambda v: v is None
@@ -620,6 +624,8 @@ class Record(RecordSummary):
             raise ValueError("invalid_record_revisions")
         if self.revision_uses and len(self.revision_uses) != len(self.revisions_used) - 1:
             raise ValueError("invalid_revision_uses")
+        if self.voice is not None and self.channels == ("text",):
+            raise ValueError("invalid_record_voice")
         return self
 
     @classmethod
@@ -635,6 +641,7 @@ class Record(RecordSummary):
         run_id: str | None = None,
         item_id: str | None = None,
         idle_seconds: int = 120,
+        voice: str | None = None,
     ) -> Self:
         return cls(
             id=id,
@@ -654,6 +661,7 @@ class Record(RecordSummary):
             revisionsUsed=(revision,),
             entryAgentId=entry_agent_id,
             firstCommunityId=None,
+            voice=voice,
         )
 
     def use_revision(

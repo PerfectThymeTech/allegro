@@ -118,7 +118,7 @@ def test_bearer_only_reads_match_published_schema():
         assert request.method == "GET" and not request.content
         assert request.headers["authorization"].split() == ["Bearer", "workload-token"]
         assert "cookie" not in request.headers and "x-test-permit" not in request.headers
-        assert request.headers["prefer"] == "turn-latency"
+        assert request.headers["prefer"] == "turn-latency, call-voice"
 
 
 # The records and totals above have no latency, as from a runtime before 1.1.0.
@@ -159,6 +159,27 @@ def test_latency_that_breaks_the_contract_fails_the_read(latency):
     reader = client(lambda _: httpx.Response(200, json=AGGREGATES | {"totals": totals}))
     with pytest.raises(ValueError, match=r"^invalid_record_response$"):
         asyncio.run(reader.aggregates(AGGREGATE_QUERY))
+
+
+def test_the_voice_of_a_call_is_returned_and_checked():
+    def detail(**changes):
+        reader = client(lambda _: httpx.Response(200, json=RECORD | changes))
+        return asyncio.run(reader.detail("c1"))
+
+    assert detail(voice="nuri") == RECORD | {"voice": "nuri"}
+    text = {
+        "channels": ["text"],
+        "endReason": "idle",
+        "lastReplyAt": None,
+        "failedTurns": [],
+        "failedTurnCount": 0,
+        "reopenOffsetsMs": [],
+        "reopenCount": 0,
+    }
+    assert detail(**text) == RECORD | text
+    for broken in ({"voice": None}, {"voice": "Nuri"}, text | {"voice": "nuri"}):
+        with pytest.raises(ValueError, match=r"^invalid_record_response$"):
+            detail(**broken)
 
 
 @pytest.mark.parametrize("count", [0, 105])

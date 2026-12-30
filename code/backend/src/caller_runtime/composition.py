@@ -733,17 +733,18 @@ class ConversationRuntime:
                     transport=self._capability_transport,
                     settlement_observer=observations,
                 )
-                policy = ConversationPolicy(
-                    slot=slot,
-                    snapshot=snapshot,
-                    admission=admission,
-                    source=RecordSource.of(permit),
-                )
                 language, voice = call_voice(
                     chosen,
                     named=permit.language,
                     picked=permit.voice,
                     otherwise=self.options.voice,
+                )
+                policy = ConversationPolicy(
+                    slot=slot,
+                    snapshot=snapshot,
+                    admission=admission,
+                    source=RecordSource.of(permit),
+                    voice=voice if slot.mode == "speech" else None,
                 )
                 controller = ConversationExecutor(
                     policy=policy,

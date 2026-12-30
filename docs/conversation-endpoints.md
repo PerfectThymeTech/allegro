@@ -960,6 +960,14 @@ evaluation. It takes `quality_run` (text only) or `simulated_caller` from the si
 without `origin` means `console_test`. Only `simulated_caller` and `quality_run` may include opaque
 `runId` and `itemId`; the management console doesn't send them. There is no owner field.
 
+A voice record also stores `voice`: the catalog id of the voice that answered, after the rule for
+the language, a pick in Test Lab or a fallback. It's set at the start and never changes. The
+runtime sends it, in the detail and in the list, only with `Prefer: call-voice` (since 1.3.0),
+because older clients refuse unknown fields. `Prefer: turn-latency, call-voice` gets both. Text
+conversations, records from before 1.3.0, `live` and the totals have no `voice`. A runtime from
+before 1.3.0 can't read a record with a voice; follow the
+[rollback steps](runbooks/conversation-records.md#roll-back-or-restore).
+
 `handovers` give agent ids, community, path (`peer`, `direct`, `routing`, `lifecycle`),
 result (`applied` or refusal code) and offset. `toolCalls` give tool id, action name, start
 offset, duration in milliseconds and outcome (`ok`, `error`, `timeout`, `denied`), not payloads.

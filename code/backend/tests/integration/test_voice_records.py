@@ -12,6 +12,7 @@ from caller_runtime.domain.records import Record
 from caller_runtime.services.conversation import CLARIFY_LINE
 from caller_runtime.services.record_writer import RecordWriter
 from caller_runtime.services.speech_parts import ANSWER_NOTE
+from tests.contract.test_permit_vector import PERMITS
 from tests.contract.test_record_reads import read_latency
 from tests.contract.test_voice_endpoint import (
     admission_case as admission_case,
@@ -25,6 +26,7 @@ from tests.contract.test_voice_endpoint import (
 from tests.contract.test_voice_endpoint import (
     general_commentary,
     next_event_of,
+    opened_voice,
     provider_event,
     refusal,
     wait_for,
@@ -41,6 +43,7 @@ from tests.contract.test_voice_endpoint import (
 from tests.contract.test_voice_endpoint import (
     text_execution_case as text_execution_case,
 )
+from tests.integration.test_live_composition import GERMAN, publish
 from tests.integration.test_turn_timing import clock as clock
 from tests.integration.test_turn_timing import reply, sound, words
 from tests.integration.test_voice_session_end import (
@@ -59,6 +62,7 @@ from tests.unit.test_record_model import START
 from tests.unit.test_record_writer import waits
 
 pytestmark = pytest.mark.usefixtures("answers_are_spoken")
+SIMULATED = {name: PERMITS["simulated_caller"][name] for name in ("mode", "origin")}
 
 
 @pytest.mark.parametrize("endpoint", [RecordStore()], indirect=True)
@@ -490,6 +494,32 @@ def test_the_last_answered_turn_counts_however_the_call_ends(endpoint, clock, en
     assert final["status"] == "ended" and waits(final) == {"audible": (1, 0)}
     assert (final["endReason"] == "stopped") is (ending == "stop")
     assert (final["endReason"] == "lost_client") is (ending == "lost_client")
+
+
+@pytest.mark.parametrize("endpoint", [RecordStore()], indirect=True)
+@pytest.mark.parametrize(
+    ("settings", "permit", "voice"),
+    [
+        ({}, {}, "marin"),
+        (GERMAN, {}, "nuri"),
+        (GERMAN, {"voice": "ripple"}, "ripple"),
+        (GERMAN | {"languageVoices": {"German": "gone"}}, {}, "quartz"),
+        ({"languageVoices": {"German": "nuri"}}, SIMULATED | {"language": "German"}, "nuri"),
+    ],
+)
+def test_a_record_keeps_the_voice_that_answered(
+    endpoint, runtime_revision_v2, settings, permit, voice
+):
+    publish(endpoint, runtime_revision_v2(2), **settings)
+    with endpoint.connect() as socket:
+        browser, provider = start(endpoint, socket, permit=permit)
+        settle(endpoint)
+        browser.command({"type": "stop"})
+        assert browser.until_ended()[-1]["code"] == "stopped"
+    endpoint.client.portal.call(endpoint.runtime.records.flush)
+    final = endpoint.records._container.records[browser.ready["sessionId"]]
+    assert final["status"] == "ended"
+    assert final["voice"] == voice == opened_voice(provider)
 
 
 @pytest.mark.parametrize("endpoint", [RecordStore()], indirect=True)
