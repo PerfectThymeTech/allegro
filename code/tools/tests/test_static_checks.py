@@ -1,5 +1,6 @@
 """Regression tests for portable, offline repository checks."""
 
+import ast
 import json
 import os
 import re
@@ -3396,3 +3397,26 @@ def test_identity_hand_over_directory_is_ignored_by_git():
         check=False,
     )
     assert result.returncode == 0
+
+
+def test_browser_tests_explain_every_fixed_time():
+    root = Path(__file__).resolve().parents[3]
+    files = sorted((root / "code/management/tests/browser").glob("*.py"))
+    unexplained = []
+    for path in files:
+        source = path.read_text(encoding="utf-8")
+        lines = source.splitlines()
+        for node in ast.walk(ast.parse(source)):
+            if not isinstance(node, ast.Call):
+                continue
+            called = getattr(node.func, "attr", getattr(node.func, "id", None))
+            if called not in {"wait_for_timeout", "sleep"}:
+                continue
+            first = node.lineno - 1
+            while lines[first - 1].lstrip().startswith("#"):
+                first -= 1
+            if not re.match(r"\s*# Fixed time: \S", lines[first]):
+                unexplained.append(f"{path.name}:{node.lineno}")
+
+    assert files
+    assert not unexplained, "Wait for a condition, or say why not: " + ", ".join(unexplained)
