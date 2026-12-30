@@ -6,8 +6,8 @@ clarify: passed
 clarify_rounds: 1
 plan: done
 tasks: done
-analyze: pending
-analyze_passes: 0
+analyze: in-progress
+analyze_passes: 1
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -53,3 +53,5 @@ as a person's answer or approval.
 - 2026-12-30 — plan created or updated: the event of the first attempt comes first and stands alone, as the maintainer asked
 - 2026-12-30 — tasks created or updated
 - 2026-12-30 — plan and tasks corrected before analysis: the time of the failure with a slow text model, the exact fields of the error, and the field names in the tasks
+- 2026-12-30 — analyze pass 1: 1 finding (A1, LOW): the check of T003 leaves out the unit tests of the public reasons and the log fields, which it changes
+- 2026-12-30 — agent decision Q7 (A1, LOW): T003 also runs the unit tests of the public reasons and the log fields — both lists change there, and a mistake then shows before the push

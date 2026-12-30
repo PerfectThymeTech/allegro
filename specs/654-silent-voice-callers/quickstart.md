@@ -14,7 +14,7 @@ synthetic data.
    silent always:
 
    ```bash
-   uv run --directory code/backend --no-sync python -m pytest -q tests/contract/test_caller_voice_endpoint.py tests/unit/test_caller_voice.py
+   uv run --directory code/backend --no-sync python -m pytest -q tests/contract/test_caller_voice_endpoint.py tests/unit/test_caller_voice.py tests/unit/test_connection_contract.py tests/unit/test_observability.py
    ```
 
 3. The console: the reason, the silent goodbye and the sentence on the page:
