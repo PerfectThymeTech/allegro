@@ -78,7 +78,7 @@ fills it.
 | --- | --- | --- |
 | The caller speaks | The level of each 20 ms of sound that the page sends | On when 3 of the last 5 levels are at least 0.03 of the maximum. Off 600 ms after the last such level, or at once when muted |
 | The voice sounds | The packets that the page has finished playing (at most 40 ms each) | On when a packet with sound was played. Off 600 ms after the last one |
-| A request is open | `request.status` | On at `started`, which also sets the time to 0. Off 600 ms after `ended`, or as soon as someone speaks after it |
+| A request is open | `request.status` | On at `started`, which also sets the time to 0. Off 1.5 seconds after `ended`, or as soon as someone speaks after it |
 | The microphone is off | The existing mute | At once |
 
 The runtime sends the voice's sound for the whole call, silence included. So a packet counts only if its
@@ -89,7 +89,8 @@ The first true signal in the order of FR-002 wins. The class sets one timer for 
 something can change: the end of a pause or the next second. It writes only when the text changes.
 
 The end of a request can come before its answer is heard: the runtime ends the request at the first
-words of the answer, and the page starts to play a little later. So "Checking" stays for up to 600 ms.
+words of the answer, and the page starts to play a little later, 0.4 to 1.3 seconds in real
+calls. So "Checking" stays for up to 1.5 seconds (Q8).
 
 **Wiring.** Today the shared code writes "Active", "Muted" and "Off" into the status text. Test Lab
 catches these writes, also when the text isn't on the page any more, and passes them to the class as
@@ -139,7 +140,7 @@ stateDiagram-v2
 ```
 
 V: the voice sounds. C: the caller speaks, never while the microphone is off. R: a request is open. Each
-includes its 600 ms from the table above. R ends sooner when someone speaks after `ended`. While the
+includes its time from the table above (600 ms, or 1.5 seconds for R). R ends sooner when someone speaks after `ended`. While the
 microphone is off, Checking and Speaking say "muted" too.
 
 Diagram index: The diagram stands in the Test Lab section of `docs/management-frontend.md`. The repository has no separate index for product diagrams.
@@ -171,7 +172,7 @@ docs/conversation-endpoints.md, docs/configuration-guide.md, docs/management-fro
 - **Loud rooms or quiet microphones.** "Hearing you" depends on a fixed level, and the browser already
   reduces echo and noise. If `int` shows that 0.03 is wrong, only one constant changes. The other
   states don't depend on it.
-- **The answer is heard more than 600 ms after the end of a request.** Then "Listening" shows for a
+- **The answer is heard more than 1.5 seconds after the end of a request.** Then "Listening" shows for a
   moment. This is also one constant.
 - **#590 changes `services/conversation.py` at the same time.** This feature doesn't touch the file.
   Merge `main` before the first task. Conflicts are possible only in the documents.

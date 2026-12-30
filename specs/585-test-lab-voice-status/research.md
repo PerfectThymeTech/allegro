@@ -45,9 +45,10 @@
 
 ## Between the end of a request and the answer
 
-- **Decision**: "Checking" stays for up to 600 ms (Q8).
+- **Decision**: "Checking" stays for up to 1.5 seconds, or until someone speaks. Decided by @marvinbuss (Q8).
 - **Rationale**: the runtime ends a request at the first words of the answer. The sound travels separately,
-  and the page collects up to 200 ms before it plays.
+  and the page collects up to 200 ms before it plays. In the calls of run 20 and 21 the answer was heard
+  0.4 to 1.3 seconds after the end.
 - **Alternatives**: send the end later: the runtime doesn't know when the page plays, and that part of the
   code belongs to #582. Show "Listening" at once: it would flash before many answers.
 

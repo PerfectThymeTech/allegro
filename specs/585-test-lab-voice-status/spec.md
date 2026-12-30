@@ -146,9 +146,9 @@ announcements.
   are true, the first in this order counts: Speaking, Hearing you, Checking, Muted.
 - **FR-003 Quick**: The status MUST change within 200 ms after the page can hear
   or is told the change. Leaving "Hearing you" or "Speaking" may take up to
-  600 ms, so that a short pause between words doesn't end it. "Checking" may stay as
-  long after the end of a request, so that "Listening" doesn't flash before the answer
-  is heard.
+  600 ms, so that a short pause between words doesn't end it. "Checking" may stay for
+  up to 1.5 seconds after the end of a request, so that "Listening" doesn't flash before
+  the answer is heard. It ends sooner when someone speaks.
 - **FR-004 Seconds**: "Checking" MUST show whole seconds once the request is open
   for more than 3 seconds, counted from its start, also after a remark.
 - **FR-005 Level**: While the microphone is on and the status says "Listening" or
@@ -251,5 +251,8 @@ Answers by [@marvinbuss](https://github.com/PerfectThymeTech/allegro/pull/591#is
 - Q7 (Visual design): How long do the bars move in "Checking" and "Speaking"? → Less than
   5 seconds each time, then they rest. The seconds show that the call goes on (agent decision Q7).
 - Q8 (FR-003): The end of a request can reach the page just before the answer is heard.
-  What shows in between? → "Checking" stays for up to 600 ms (agent decision Q8).
+  What shows in between? → "Checking" stays for up to 1.5 seconds, or until someone speaks. In the calls
+  of run 20 and 21 the answer was heard 0.4 to 1.3 seconds after the end. Decided by
+  [@marvinbuss](https://github.com/PerfectThymeTech/allegro/pull/591#issuecomment-8207426497),
+  instead of the 600 ms of the agent.
 - Visual (Visual design): the three bars and the word are confirmed.

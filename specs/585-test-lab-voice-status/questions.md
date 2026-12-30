@@ -2,7 +2,7 @@
 feature: 585-test-lab-voice-status
 gate: analyze
 round: 3
-status: open
+status: answered
 ---
 
 # Approval: analyze round 3
@@ -30,6 +30,8 @@ Why it matters: implementation starts automatically once you approve. Later, the
 | B | Request changes (describe them, or name an agent decision to overturn) |
 
 To approve, comment `@copilot approve` on the pull request.
+
+**Answer:** approved by [@marvinbuss](https://github.com/PerfectThymeTech/allegro/pull/591#issuecomment-8207426497) with one change: Q8 is 1.5 seconds instead of 600 ms, and ends sooner when someone speaks.
 
 ## Settled
 

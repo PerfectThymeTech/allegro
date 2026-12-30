@@ -10,7 +10,7 @@ Nothing is stored. All values live in the open page and end with the voice test.
 | Caller heard at | Time of the last loud level while the caller speaks, or none | muted, 600 ms later, end |
 | Packets with sound | Numbers of the packets with sound that haven't been played | played, end |
 | Voice heard at | Time when the last packet with sound was played, or none | 600 ms later, end |
-| Request open since | Time of the last `started`, or none | 600 ms after `ended`, or earlier when someone speaks after it, end |
+| Request open since | Time of the last `started`, or none | 1.5 seconds after `ended`, or earlier when someone speaks after it, end |
 | Request ended at | Time of `ended`, or none | the next `started`, end |
 | Microphone | on or off | end |
 

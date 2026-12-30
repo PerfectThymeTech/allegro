@@ -1,12 +1,12 @@
 ---
 feature: 585-test-lab-voice-status
 issue: 585
-awaiting: human
-clarify: passed
+awaiting: agent
+clarify: pending
 clarify_rounds: 1
-plan: done
-tasks: done
-analyze: passed
+plan: pending
+tasks: pending
+analyze: pending
 analyze_passes: 3
 accepted_risks: 0
 approval: pending
@@ -62,3 +62,4 @@ as a person's answer or approval.
 - 2026-12-30 — analyze pass 2 at commit e41720a: 3 findings, all MEDIUM (F7 to F9). The logic of the start and end flag was checked again and holds.
 - 2026-12-30 — agent decision Q10 (F7 F8 F9, MEDIUM): a stopped call needs no end of its request, the diagram gets conditions that exclude each other, and the browser test also checks storage and console — each document now says what the design already means
 - 2026-12-30 — analyze passed after 3 pass(es); waiting for approval. Pass 3 read the design at commit 7a7d6b2 and found nothing. The approval question is Q11.
+- 2026-12-30 — human replacement of agent decision Q8 by marvinbuss, for the design at d2dce71: Checking stays for up to 1.5 seconds after the end of a request instead of 600 ms, and still ends as soon as someone speaks. The answer was heard 0.4 to 1.3 seconds after the end in the calls of run 20 and 21. The agent entry of Q8 is superseded. https://github.com/PerfectThymeTech/allegro/pull/591#issuecomment-8207426497

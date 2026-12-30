@@ -19,7 +19,7 @@ uv run --project code/tools --locked python code/tools/scripts/ci.py check
 | --- | --- |
 | One voice test shows Listening, Hearing you, Checking, Speaking and Muted, each in time | FR-001 to FR-003, SC-001 |
 | "Checking" has no seconds at 3.0 s, shows "3 s" just after that, and goes on counting after a remark | FR-004, SC-002 |
-| The end of a request just before the answer sounds: no "Listening" in between | FR-003 |
+| The end of a request 1.3 seconds before the answer sounds: no "Listening" in between | FR-003 |
 | A pause of 500 ms between words changes nothing, and silent packets aren't "Speaking" | FR-003, edge cases |
 | Muted during a request: "Checking 7 s, muted". Muted replies still show "Speaking" | FR-001, FR-002 |
 | The invisible region gets only the announcements of FR-007, never a number | FR-007, SC-004 |
