@@ -710,6 +710,32 @@ async def test_a_rest_that_gpt_live_says_in_fewer_words_is_not_given_again(
     await call.finish(before)
 
 
+async def test_a_request_that_waits_starts_without_the_watch_for_the_rest(live_case, call):
+    """GPT-Live says nothing of the rest, and the watch would take `ANSWER_START_SECONDS`."""
+    before = asyncio.all_tasks()
+    call.drops = 1
+    await call.open(live_case)
+    controller = call.controller
+    begun = call.write(FIRST[:4])
+    await call.ask()
+    call.read()
+    call.words.set()
+    work = asyncio.create_task(controller.process_next(emit=call.emit))
+    await begun.reached.wait()
+    await call.ask_again()
+    pause = call.write()
+    begun.go.set()
+    await until(lambda: controller._early is not None and controller._early.given)
+    pause.go.set()
+    # Far less than the 5 seconds of the watch.
+    await asyncio.wait_for(work, 1)
+    assert call.given[:2] == ONCE and call.results() == SPOKEN
+    assert not call.events("test.delivery")
+    await asyncio.wait_for(controller.process_next(emit=call.emit), 4)
+    assert len(call.results()) == 2
+    await call.finish(before)
+
+
 @pytest.mark.parametrize("hold", ["the write", "the rest"])
 async def test_no_remark_comes_after_the_first_sentence(live_case, call, monkeypatch, hold):
     """Neither one of this request nor one of the request that waits behind it."""

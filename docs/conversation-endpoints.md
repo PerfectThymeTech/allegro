@@ -473,7 +473,8 @@ working agents get those (see [configuration guide](configuration-guide.md#setti
     `not_delivered`; the first sentence stays in the history as heard. GPT-Live has begun the rest
     when it says more words than the first sentence has, or the first words of the rest, or when it
     speaks again after a pause of 0.5 seconds. In doubt the rest counts as heard, so that nothing
-    is said twice.
+    is said twice. When another request already waits as the rest is sent, the runtime doesn't
+    watch: that request starts at once.
   - **A failure, the work budget or the end of the call.** Nothing more of the answer is sent. What
     was heard stays in the history, and the failure line follows as usual.
 

@@ -1981,7 +1981,9 @@ class ConversationExecutor:
                     await segment.acknowledged(speech.event_id, within=0)
                     speech.event_id = None
                 await self._note_dropped(item, speech)
-                if len(speech.given) > begun:
+                waiting = newest is not None and newest[0] != item.receipt.task_id
+                if len(speech.given) > begun and not waiting:
+                    # Another request would only start later, and refuse a second attempt.
                     await self._rest_spoken(item, speech, begun, sent, newest)
             finally:
                 self._speaking = False
