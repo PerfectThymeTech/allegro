@@ -30,7 +30,7 @@ text that the voice model gets.
 **Independent test**: Let answers take 3, 7, 15 and 28 seconds, with and without words of
 the voice itself.
 
-- [ ] T003 [US2] Give the remarks their new times in `code/backend/src/caller_runtime/services/wait_feedback.py`, steps 5 to 7 of the plan (FR-004 to FR-006, FR-010)
+- [X] T003 [US2] Give the remarks their new times in `code/backend/src/caller_runtime/services/wait_feedback.py`, steps 5 to 7 of the plan (FR-004 to FR-006, FR-010)
   Tests first. In `unit/test_wait_feedback.py`, one table with a simulated clock for the four answer times, without words of the voice, with words after the request, and with words between two remarks; also a remark that stays unspoken, a remark for another open request, and no cue twice in a row. In `integration/test_answer_delivery.py`: an answer that is ready before a planned remark is sent at once, and the remark never comes. In `integration/test_voice_wait_feedback.py` and `load/test_slot_release_capacity.py`: shorten the new times instead of the old one. In `code/tools/tests/test_probes.py`: the probe uses the new times. Then change `services/conversation.py` where it passes on remarks for other requests, and `code/tools/scripts/probes/wait_feedback_timing.py`. Update "Waits" with its table and diagram in `docs/conversation-endpoints.md`, the row in `docs/capacity.md`, and the normal values for `test.wait` in `docs/runbooks/monitoring.md`.
   Check: `<pytest> tests/unit tests/integration tests/load/test_slot_release_capacity.py`, `uv run --project code/tools --no-sync python -m pytest -q code/tools/tests/test_probes.py` and `<check>` pass.
 

@@ -76,3 +76,4 @@ as a person's answer or approval.
 - 2026-12-30 — resumed: T002, with the open test runs of T002 to T004
 - 2026-12-30 — scope comparison on resume: the issue is unchanged, the approved spec, plan and tasks have only the tick of T001 as a difference, and the full diff stays within them
 - 2026-12-30 — T002 complete on the code of the last pushed commit: all 2555 unit, contract and integration tests of the backend, 176 management tests and the quick check with 1701 passed and 12 skipped tests
+- 2026-12-30 — T003 complete on the same code: the same backend run and quick check, all 30 load tests including the slot release test, and 17 probe tests
