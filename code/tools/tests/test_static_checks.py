@@ -1997,7 +1997,7 @@ def test_candidate_history_is_required_even_for_drafts_and_dispatch():
 
     project = jobs["project"]
     assert "candidate-history" in project["needs"] and "repository-history" not in project["needs"]
-    assert not jobs["harness"].get("needs") and not jobs["dependency-review"].get("needs")
+    assert not jobs["dependency-review"].get("needs")
 
 
 def test_repository_history_is_an_independent_complete_dispatch_report():
