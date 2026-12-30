@@ -4,9 +4,9 @@ issue: 616
 awaiting: agent
 clarify: passed
 clarify_rounds: 1
-plan: pending
-tasks: pending
-analyze: pending
+plan: done
+tasks: done
+analyze: in-progress
 analyze_passes: 0
 accepted_risks: 0
 approval: pending
@@ -45,3 +45,4 @@ as a person's answer or approval.
 - 2026-12-30 — clarify round 1: 2 question(s) posted. Q1: the rating of Python findings whose own record has none. Q2: the heading in the security page that a finished feature links to
 - 2026-12-30 — clarify round 1: 2 answered, 0 deferred, in https://github.com/PerfectThymeTech/allegro/pull/625#issuecomment-8218815634. A rating that cannot be looked up counts as unknown and blocks
 - 2026-12-30 — clarify passed after 1 round: a fresh scan of the updated spec found no open question. Scope compared on resume: the issue, the answers and the diff name the same obligations and impacts as before
+- 2026-12-30 — plan and tasks written: two tasks. The trial in a scratch copy showed that the Python audit also reports unrated CVE records, so the rating of the GitHub record counts for them too, as answer Q1 says
