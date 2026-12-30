@@ -452,8 +452,10 @@ class Journey:
         asyncio.run(publish())
 
 
-def bearer_headers() -> dict[str, str]:
-    token = workload_token(MANAGEMENT_CLIENT, "Caller.Tester", oid=TESTER_PRINCIPAL)
+def bearer_headers(
+    audience: str = MANAGEMENT_CLIENT, role: str = "Caller.Tester", oid: str = TESTER_PRINCIPAL
+) -> dict[str, str]:
+    token = workload_token(audience, role, oid=oid)
     return {"Authorization": f"Bearer {token}"}
 
 
@@ -637,6 +639,53 @@ def test_own_words_for_the_introduction_reach_text_and_voice_until_the_default_r
             assert any(expected in message for message in spoken)
             assert (own in session) is (words is not None)
             assert ("your digital assistant" in session) is (words is None)
+
+
+def test_a_voice_test_starts_with_the_voice_of_its_language_through_both_apps(monkeypatch):
+    from management_app.adapters.runtime_status_client import checked
+
+    world = Journey(monkeypatch, v2=True)
+    world.publish(PUBLISHED_PROMPT)
+    api = world.management.api
+    api.state.ready = True
+
+    async def publish_german_voice():
+        repository = api.state.management_repository
+        document, etag = await repository.read_active()
+        graph = graph_document(document)
+        settings = graph.get("conversationSettings") or {}
+        graph["conversationSettings"] = {
+            **settings,
+            "voice": "marin",
+            "languageVoices": {"German": "nuri"},
+        }
+        assert await repository.publish(graph, if_match=etag, actor_id="e2e-editor")
+
+    peers = []
+
+    def peer(*args, **options):
+        peers.append(Live())
+        return peers[-1]
+
+    world.live.side_effect = peer
+    with TestClient(Hosts(world.runtime, api), base_url=MANAGEMENT_ORIGIN) as client:
+        # Management accepts a new voice only from the catalog that the runtime reports.
+        caller = bearer_headers(RUNTIME_REGISTRATION, "Caller.Management", MANAGEMENT_PRINCIPAL)
+        status = client.get("/v1/status", headers={"Host": RUNTIME_HOST} | caller)
+        assert status.status_code == 200
+        api.state.management_repository.validator.remember_status(checked(status.json()))
+        asyncio.run(publish_german_voice())
+        assert client.get("/readyz", headers={"Host": RUNTIME_HOST}).status_code == 200
+        for language in ("German", "English"):
+            with voice_test(client, api, bearer_headers(), language=language) as (
+                socket,
+                ready,
+                _ticket,
+            ):
+                socket.send_json({"type": "stop", "sequence": 1, "sessionId": ready["sessionId"]})
+                receive_until(socket, "ended")
+    voices = [peer.session["audio"]["output"]["voice"] for peer in peers]
+    assert voices == ["nuri", "marin"]
 
 
 def steppable_clocks(monkeypatch: pytest.MonkeyPatch, apps: str) -> Callable[[int], None]:

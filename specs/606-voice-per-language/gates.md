@@ -11,10 +11,10 @@ analyze_passes: 3
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: in-progress
-converge: pending
-converge_passes: 0
-converge_gap_passes: 0
+implement: done
+converge: in-progress
+converge_passes: 1
+converge_gap_passes: 1
 updated: 2026-12-30
 ---
 
@@ -102,3 +102,6 @@ as a person's answer or approval.
 - 2026-12-30 — resumed: 613 is on main, so main is merged and T010 comes next, then converge. Scope check: issue 606 and the approved spec, plan and tasks are unchanged
 - 2026-12-30 — Main merged with 613, 612, 636, 641 and 639 in it, 18 conflicts, both sides kept everywhere. This feature now uses schema version 2.5.0, because 2.4.0 belongs to 613; the approved texts keep naming 2.4.0, as T010 allows. 638 has to take the next one if it merges later
 - 2026-12-30 — T010 done: a German call asks for a German greeting with the German words. The tests found one gap: when the model left the half sentence out and its text was too short to show its language, the application added the English words in a German call, or English own words. The language of the call now decides for such a text, in the greeting and in the first answer. The new unit tests failed first, and the two tests of the wiring fail when the language is not passed on. The checks of T010 are among 616 runtime tests that passed; 563 management tests and the quick check with 1629 passed and 12 skipped also pass
+- 2026-12-30 — implementation complete. Scope compared with the approval of ea7f9fea and with the whole diff: unchanged. The code of T010 is in commit 5ff1b5ef, whose title names only the ledger, because two commit commands ran at once
+- 2026-12-30 — converge pass 1, full, initial, on 5ff1b5ef: all requirements, scenarios, plan decisions, tasks and principles compared; code complete; one gap: no test runs both applications for a call in German and one in English, SC-002, medium, in scope. End-to-end tests first failed because their environment still had the applications from before the merge; rebuilt, 28 pass. next repair: T011
+- 2026-12-30 — T011 done: one end-to-end test runs both applications with a German and an English voice test. It passes, and it fails with the general voice in both calls when the runtime ignores the language of the permit

@@ -101,3 +101,8 @@ T009 needs T005. Project checks must be green before the merge.
 
 After the merge and the deployment to `int`, and before the release, a maintainer makes the calls
 in [quickstart.md](quickstart.md) (FR-018).
+
+## Phase 6: Convergence
+
+- [X] T011 Publish a German voice through management and start one voice test in German and one in English through both applications in `code/e2e/tests/test_live_journey.py` per SC-002 (partial)
+  Check: `uv run --project code/tools --locked python code/tools/scripts/ci.py e2e` passes. Expected outcome: the German test asks the voice model for the German voice, and the English one for the voice that is used otherwise. The test fails if the runtime ignores the language that management names.
