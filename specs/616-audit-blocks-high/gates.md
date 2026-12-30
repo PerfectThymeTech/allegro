@@ -1,13 +1,13 @@
 ---
 feature: 616-audit-blocks-high
 issue: 616
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 1
 plan: done
 tasks: done
-analyze: in-progress
-analyze_passes: 0
+analyze: passed
+analyze_passes: 1
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -46,3 +46,5 @@ as a person's answer or approval.
 - 2026-12-30 — clarify round 1: 2 answered, 0 deferred, in https://github.com/PerfectThymeTech/allegro/pull/625#issuecomment-8218815634. A rating that cannot be looked up counts as unknown and blocks
 - 2026-12-30 — clarify passed after 1 round: a fresh scan of the updated spec found no open question. Scope compared on resume: the issue, the answers and the diff name the same obligations and impacts as before
 - 2026-12-30 — plan and tasks written: two tasks. The trial in a scratch copy showed that the Python audit also reports unrated CVE records, so the rating of the GitHub record counts for them too, as answer Q1 says
+- 2026-12-30 — analyze passed after 1 pass; waiting for approval. No finding, 2 tasks, no size limit exceeded
+- 2026-12-30 — approval asked as Q3. It names three details that the issue does not name. The clarify list with Q1 and Q2 is kept at https://github.com/PerfectThymeTech/allegro/blob/a0b6aac/specs/616-audit-blocks-high/questions.md
