@@ -218,16 +218,16 @@ def create_router(
             playback = PlaybackQueue(PLAYBACK_QUEUE_BYTES)
             asked: asyncio.Queue[CallerTurn] = asyncio.Queue(maxsize=1)
             answering = False
-            # IDs of turns: the last one, the last with words for the voice, the last dropped one.
+            # IDs of turns: the last one, the last with words for the voice, and all dropped ones.
             last: str | None = None
             given: str | None = None
-            dropped: str | None = None
+            dropped: set[str] = set()
             waiting = playing = False
             given_at = sounded_at = 0.0
             ends_at = slot.expires_at - LIFETIME_LEAD
 
             def counts(turn_id: str) -> bool:
-                return dropped != turn_id
+                return turn_id not in dropped
 
             async def answer() -> None:
                 """Write and say the caller's words, one turn at a time."""
@@ -344,7 +344,7 @@ def create_router(
                     await asyncio.sleep(CLIENT_SILENCE_SECONDS - silent)
 
             async def read() -> None:
-                nonlocal answering, last, dropped, waiting
+                nonlocal answering, last, waiting
                 while True:
                     raw = await receive_text(socket, MAX_TURN_BYTES)
                     wire.client_at = time.monotonic()
@@ -366,11 +366,11 @@ def create_router(
                     elif kind == "drop":
                         if last is None or message["id"] != last:
                             raise PermissionError("invalid_control")
-                        if given == last != dropped:
+                        if given == last and counts(last):
                             conversation.unsaid()
                             playback.clear()
                             waiting = True
-                        dropped = last
+                        dropped.add(last)
                     elif kind == "ping":
                         await wire.emit({"type": "pong", "nonce": message["nonce"]})
                     elif kind == "audio.played" and message["generation"] == wire.audio.generation:

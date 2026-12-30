@@ -349,6 +349,41 @@ def test_a_drop_reaches_words_that_wait_to_be_sent_to_the_voice(endpoint, asked)
     assert WORDS not in str(asked[0][1])
 
 
+def test_dropped_words_stay_dropped_when_the_next_turn_is_dropped_too(endpoint, asked, monkeypatch):
+    for name in ("DROPPED_PAUSE_SECONDS", "DROPPED_BEGIN_SECONDS"):
+        monkeypatch.setattr(caller_voice, name, 0)
+    asked[1]["message"] = " ".join(["First words."] * 70)
+    with connect(endpoint) as socket:
+        ready = opened(endpoint, socket)
+        turn(socket, ready)
+        until(socket, "turn")
+        (provider,) = endpoint.provider_sockets
+        wait_for(lambda: given(provider))
+        first = given(provider)
+        # The voice confirms the first part only after both drops.
+        send(socket, ready, 2, "drop", id="turn-1")
+        asked[1]["message"] = "Second words."
+        turn(socket, ready, 3)
+        send(socket, ready, 4, "drop", id="turn-3")
+        send(socket, ready, 5, "ping", nonce="after")
+        until(socket, "pong")
+        assert given(provider) == first and len(first) == 1
+        (event,) = [e for e in provider.sent if e["type"] == "session.instructions.append"]
+        provider_event(
+            endpoint,
+            {"type": "session.instructions.appended", "client_event_id": event["event_id"]},
+        )
+        assert until(socket, "turn")["id"] == "turn-3"
+        asked[1]["message"] = "Other words."
+        turn(socket, ready, 6)
+        assert until(socket, "turn")["id"] == "turn-6"
+        wait_for(lambda: len(given(provider)) > 1)
+        assert given(provider) == [*first, f"{READ}Other words.</say>"]
+        send(socket, ready, 7, "stop")
+        until(socket, "ended")
+    assert not [old for old in ("First", "Second") if old in str(asked[0][2])]
+
+
 def test_a_drop_without_words_changes_nothing_and_another_turn_is_refused(endpoint, asked):
     with connect(endpoint) as socket:
         ready = opened(endpoint, socket)
