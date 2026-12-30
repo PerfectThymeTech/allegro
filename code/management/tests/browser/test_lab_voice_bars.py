@@ -39,10 +39,16 @@ BARS = """() => {
         transitions: bars.map(bar => getComputedStyle(bar).transitionDuration),
     };
 }"""
-PLACES = """() => ['test-voice-action', 'test-text', 'test-send-action', 'test-capture'].map(id => {
-    const {x, y, height} = document.getElementById(id).getBoundingClientRect();
-    return [x, y, height];
-})"""
+# Measured inside the composer: the page above it moves when the notes of the start go away.
+PLACES = """() => {
+    const composer = document.getElementById('test-capture').parentElement;
+    const from = composer.getBoundingClientRect();
+    const parts = ['test-voice-action', 'test-text', 'test-send-action', 'test-capture'];
+    return [composer, ...parts.map(id => document.getElementById(id))].map(element => {
+        const {x, y, height} = element.getBoundingClientRect();
+        return [x - from.x, y - from.y, height];
+    });
+}"""
 FLAT = pytest.approx([0.2] * 3)
 
 

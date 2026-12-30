@@ -11,7 +11,7 @@ analyze_passes: 4
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: in-progress
+implement: done
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -78,3 +78,12 @@ as a person's answer or approval.
 - 2026-12-30 — scope comparison for T005: the issue, the approved design and the pushed diff agree. The task only adds the three bars next to the word and their tests. Scope unchanged
 - 2026-12-30 — T005 checked: the new tests failed without the bars and pass with them, the 114 named tests passed, the 3 new tests passed 10 times in a row while other tests ran, and the quick check passed. The line was also looked at in dark at 320 pixels
 - 2026-12-30 — paused after T005: session time budget
+- 2026-12-30 — resumed: the intermittent test failure, then the final evidence and converge (https://github.com/PerfectThymeTech/allegro/pull/591#issuecomment-8208608555)
+- 2026-12-30 — scope comparison on resume: issue 585 and the approved design with the 1.5 second change are unchanged, main brought only issue 576, and the new diff is one measurement in a test and its row in the test guide. Scope, track and evidence unchanged
+- 2026-12-30 — file of the bar tests: they are in test_lab_voice_bars.py and not in the file that T005 names, because the reproduction holds only while that file stays unchanged. The cases are those of T005
+- 2026-12-30 — intermittent failure, missing from the T005 entry: one of six runs of the two voice files had failed at the end of that session. Repeated with kept output, 2 of 13 runs failed, both with 5 runs at the same time, in the test that the line keeps its place
+- 2026-12-30 — cause: the test measured places on the whole page. About 20 ms after Listening appears, the notes under the revision and voice choices that the session is starting go away, and the page below moves up by 132 pixels. Under load the test measured before that. The status line moves nothing, so the page is unchanged
+- 2026-12-30 — fix: the test measures inside the composer, and its height. With a forced jump of the page above, the old measurement fails and the new one passes. The new one still fails when the line grows or disappears. No time limit and no extra try was added. Afterwards 20 of 20 runs passed, always 5 at the same time, and the quick check passed
+- 2026-12-30 — regression run on the final code: the first test passes alone, and all 114 tests of the two voice files and the Test Lab page pass. The next record repeats the expected outcome word for word, because the check reads it so. The record of T002 used its own words
+- 2026-12-30 — regression {"requirement":"specs/132-test-lab-conversation/spec.md#FR-004","test":"code/management/tests/browser/test_lab_voice_status.py::test_the_voice_status_follows_the_call","revision":"snapshot:1b1aad5bb4ac4b26946e5928c44de72be897bd4d2eeb4fec51ca6fd4b6a4df9d","expected":"During a voice test, one small status next to the microphone says Listening, Hearing you, Checking, Speaking or Muted, whichever is true now.","actual":"During a voice test, one small status next to the microphone says Listening, Hearing you, Checking, Speaking or Muted, whichever is true now.","result":"pass"}
+- 2026-12-30 — implementation complete
