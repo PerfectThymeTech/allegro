@@ -42,3 +42,8 @@ T001, T002, then T004: they share the module, `services/conversation.py` and the
 documentation. T001 and T002 are pushed together, so that the branch stays green. T003
 touches only the management application and can run at any time, but its text is true only
 with T002, so both are in this pull request. After T002 the hang-up of the issue is fixed.
+
+## Phase 3: Convergence
+
+- [X] T005 Give the double of a voice call in `code/backend/tests/load/test_record_capacity.py` the real `IdleQuestion`, so that the load tests of the voice endpoint pass with the question before the goodbye, per Constitution IX (partial)
+  Check: `<pytest> tests/load/test_record_capacity.py` and `<check>` pass. Record the results in the ledger.

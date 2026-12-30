@@ -11,10 +11,10 @@ analyze_passes: 2
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: done
+implement: in-progress
 converge: in-progress
-converge_passes: 0
-converge_gap_passes: 0
+converge_passes: 1
+converge_gap_passes: 1
 updated: 2026-12-30
 ---
 
@@ -69,3 +69,5 @@ as a person's answer or approval.
 - 2026-12-30 — paused after T004: session time budget; next are the implementation gate and converge with green Project checks
 - 2026-12-30 — resumed: implementation gate and converge pass 1; main merged with pull request 579; issue, approved design at 47747832 and full diff compared, scope and impacts unchanged
 - 2026-12-30 — implementation complete
+- 2026-12-30 — Converge pass 1, full and initial, at head 5b3577b against main 097bbf79: all 50 keys compared, one gap. Checks: the feature tests of seven files passed, 153 tests. The local check, frontend and e2e steps passed. The local test step failed, with 8 failed and 2593 passed. All eight are in tests/load/test_record_capacity.py, because its double of a voice call has no idle question. The product code is right. The management tests did not run here after that failure. Harness checks of CI was pending. Gap: constitution IX, HIGH, new task T005. T002 and T004 did not name the load tests. Scope compared with the approved design again: unchanged, T005 only adds a line to a test. Next: repair.
+- 2026-12-30 — T005 done: the double of a voice call has the real idle question. The load tests failed before with 8 failures and pass now, 20 passed. The quick check passes, 1701 passed and 12 skipped. No other test has its own double of a voice call without the idle question. The rest of the backend tests was not repeated after this change of one test file.
