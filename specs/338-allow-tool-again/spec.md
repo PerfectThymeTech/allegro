@@ -132,7 +132,7 @@ A manager blocks a tool for security reasons. Publishing never undoes it, and a 
 ## Assumptions
 
 - "Manager" is the role that may set blocks today. It is the same role that edits and publishes in the console, because new roles are out of scope. An editor can therefore lift a block, but only on purpose, with the separate audited action and never by publishing.
-- No environment runs tools yet, so no running conversation is affected when this is released.
+- No environment runs tools yet: the deployed application starts with an empty reviewed catalog, so neither publishing nor lifting a block can allow a tool there. The security interface itself runs there, so the action that lifts a block could be reached as soon as it is deployed (Q4).
 - A trial of today's check against the published revision, without any stored block, refused all cases of FR-003. It allowed a call from an earlier conversation that fits both the old and the new constraints (Q1).
 
 ## Non-Goals
