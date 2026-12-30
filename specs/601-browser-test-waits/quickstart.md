@@ -9,6 +9,7 @@ and `<ci> frontend` once first.
 2. One changed file, for example:
    `uv run --directory code/management --no-sync python -m pytest -q tests/browser/test_theme.py`
 3. Linters, types and repository checks: `<ci> check`
+4. The guide: `uv run --project code/tools --locked python code/tools/scripts/verify_docs.py`
 
 Expected: all pass. A new `page.wait_for_timeout(500)` without its sentence makes the first
 one fail and names the file and line.
@@ -18,10 +19,12 @@ one fail and names the file and line.
 Start one busy loop per CPU, then run the changed tests of a file three times in a row:
 
 ```bash
-for _ in $(seq "$(nproc)"); do timeout 1500 sh -c 'while :; do :; done' & done
+load=()
+for _ in $(seq "$(nproc)"); do sh -c 'while :; do :; done' & load+=($!); done
 for _ in 1 2 3; do
   uv run --directory code/management --no-sync python -m pytest -q <file> -k "<changed tests>" || break
 done
+kill "${load[@]}"
 ```
 
 Expected: three passing rounds for each file.

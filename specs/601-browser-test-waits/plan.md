@@ -32,7 +32,8 @@ The test files are in `code/management/tests/browser/`. The numbers are the line
    sentence. `expect_asked` (`test_live_now.py` 74) and the loop in `test_theme.py` 376 use it
    and keep their 5 seconds. `expect_asked` still compares the exact number afterwards.
 3. **Something happens (FR-001)**, `test_channels_page.py` 681: wait until no animation that
-   ends is running, then measure the contrast.
+   ends is running, then measure the contrast. This wait and those of step 4 have the limit of
+   the browser assertions: 5 seconds, and 15 seconds in CI.
 4. **Nothing happens (FR-002)**: the later event comes by the same way as the unwanted one,
    or after it in the same task of the page.
 

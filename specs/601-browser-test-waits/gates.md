@@ -6,8 +6,8 @@ clarify: passed
 clarify_rounds: 1
 plan: done
 tasks: done
-analyze: pending
-analyze_passes: 0
+analyze: in-progress
+analyze_passes: 1
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -49,3 +49,8 @@ as a person's answer or approval.
 - 2026-12-30 — clarify passed after 1 round(s); fresh scan found no remaining questions
 - 2026-12-30 — plan created: one approach for each of the 21 places, the check, the guide and the proof
 - 2026-12-30 — tasks created: 8 tasks, the failing check first and the proof under load last
+- 2026-12-30 — analyze pass 1: 3 findings. F1 (MEDIUM): T007 does not name the documentation check. F2 (LOW): the load can end before the third round. F3 (LOW): the plan names no upper limit for the new waits
+- 2026-12-30 — agent decision Q4 (F1, MEDIUM): T007 also runs the documentation check — it changes the testing guide, and CI runs this check
+- 2026-12-30 — agent decision Q5 (F2, LOW): the load runs until the three rounds have ended — every round needs it
+- 2026-12-30 — agent decision Q6 (F3, LOW): the new waits have the limit of the browser assertions, 5 seconds and 15 seconds in CI — the other tests use it already
+- 2026-12-30 — plan and tasks updated with the agent decisions of analyze pass 1

@@ -42,7 +42,7 @@ once with a temporary change that isn't committed, and sees the test fail (SC-00
 - [ ] T006 [US2] Replace the waits in `test_channels_page.py`, `test_studio.py` and `test_test_lab.py`, step 4 of the plan (FR-002, FR-004)
   Check: `<pytest>` passes for the three files, and the test of T001 lists 1 place.
 - [ ] T007 [US2] Fix `FR-007`: replace the last wait in `test_studio_inspector.py`, with the report of a sent answer in `code/management/tests/editor_app.py`, and add the rule to `docs/testing.md`, steps 4 to 6 of the plan (FR-002, FR-004, FR-006); rerun `code/tools/tests/test_static_checks.py::test_browser_tests_explain_every_fixed_time`
-  Check: `<pytest>test_studio_inspector.py`, the command of T001 and `<ci> check` pass.
+  Check: `<pytest>test_studio_inspector.py`, the command of T001, `<ci> check` and `uv run --project code/tools --locked python code/tools/scripts/verify_docs.py` pass.
 
 ## Phase 3: User Story 1 - The proof (Priority: P1)
 
