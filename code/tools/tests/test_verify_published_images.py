@@ -282,3 +282,40 @@ def test_a_release_of_a_published_commit_only_adds_its_version():
         "Publish the immutable tags",
         *checks,
     ]
+
+
+def test_a_release_scans_the_published_image_before_it_adds_the_version():
+    _, job = images_job()
+    steps = {step["name"]: step for step in job["steps"]}
+    names = list(steps)
+    scan = "Scan the image for secrets and HIGH or CRITICAL vulnerabilities"
+    get = "Get the published image"
+    add = "Add the version to the published image"
+    assert names.index(get) < names.index(scan) < names.index(add)
+    # The one scan step checks the local name that the build and the pull both give the image.
+    local = '"$IMAGE:sha-${GITHUB_SHA}"'
+    assert steps[scan]["run"].rstrip().endswith(local)
+    assert f"docker build --tag {local}" in steps["Build the image"]["run"]
+    assert 'docker pull "$IMAGE@$DIGEST"' in steps[get]["run"]
+    assert f'docker tag "$IMAGE@$DIGEST" {local}' in steps[get]["run"]
+    assert "docker buildx imagetools create --prefer-index=false" in steps[add]["run"]
+    assert steps[add]["run"].rstrip().endswith('--tag "$IMAGE:$VERSION" "$IMAGE@$DIGEST"')
+    for name in ("Check the published images of the release", get, add):
+        assert "${{" not in steps[name]["run"]
+    outputs = "${{ steps.release.outputs.digest }}", "${{ steps.tags.outputs.version }}"
+    assert steps[get]["env"] == {"DIGEST": outputs[0]}
+    assert steps[add]["env"] == {"DIGEST": outputs[0], "VERSION": outputs[1]}
+    check = steps["Check the published images of the release"]
+    assert check["id"] == "release"
+    assert check["env"] == {"VERSION": outputs[1], "GITHUB_TOKEN": "${{ secrets.GITHUB_TOKEN }}"}
+    assert '--tag "$VERSION" --source "sha-${GITHUB_SHA}"' in check["run"]
+    assert '--source "sha-${GITHUB_SHA}"' in steps["Report the digests"]["run"]
+
+
+def test_runs_wait_only_for_a_run_of_the_same_commit():
+    workflow, job = images_job()
+    assert workflow["concurrency"] == {
+        "group": "images-${{ github.sha }}",
+        "cancel-in-progress": "false",
+    }
+    assert "concurrency" not in job
