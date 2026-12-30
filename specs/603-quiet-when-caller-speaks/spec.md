@@ -74,8 +74,11 @@ and that the whole answer is played.
 **Acceptance Scenarios**:
 
 1. **Given** the volume is lower after a short sound, **When** the voice model goes on,
-   **Then** the volume rises smoothly to full, without a jump.
+   **Then** the volume rises smoothly to full once the caller has been quiet for 0.6 s,
+   without a jump.
 2. **Given** the same, **Then** every part of the answer is played once and in order.
+3. **Given** the volume is lower and the noise goes on, **When** 5 s have passed, **Then**
+   the volume rises to full all the same.
 
 ### User Story 3 - Nothing changes when nobody interrupts (Priority: P2)
 
@@ -114,16 +117,19 @@ the microphone muted, then with **Mute sound** on.
 - **FR-001 Quieter at once**: In a voice test in Test Lab, the page MUST lower Allegro's
   volume within 0.2 s after the caller starts to speak while Allegro is heard. It MUST NOT
   wait for the server.
-- **FR-002 How quiet**: The lowered volume MUST be the same share of the full volume each
-  time. The share is open (Q1).
+- **FR-002 How quiet**: The lowered volume MUST be about a fifth of the full volume, each
+  time (Q1).
 - **FR-003 Stop**: When the voice model stops, the answer MUST end as today. The next
   answer MUST start at full volume.
 - **FR-004 Go on**: When the voice model doesn't stop, the volume MUST go back to full
-  smoothly. When this happens is open (Q2).
+  smoothly as soon as the caller has been quiet for 0.6 s. It MUST go back after 5 s at the
+  latest, even if the sound goes on (Q2).
 - **FR-005 Nothing lost**: No part of the answer may be dropped, repeated or reordered
-  because of the lower volume. Whether the answer goes on or waits meanwhile is open (Q3).
+  because of the lower volume. Allegro MUST go on speaking meanwhile, so some words are
+  played at the lower volume (Q3).
 - **FR-006 No false alarm**: Allegro's own sound from the loudspeaker MUST NOT lower the
-  volume. How strict the page is here is open (Q4).
+  volume. While Allegro is heard, the caller MUST be clearly louder than for "Hearing you"
+  to lower it (Q4). A softer caller interrupts as today.
 - **FR-007 Mute sound**: While **Mute sound** is on, Allegro MUST stay silent, whatever the
   caller does. The volume of the device MUST NOT be changed.
 - **FR-008 Muted microphone**: While the microphone is muted, the volume MUST NOT be
@@ -149,8 +155,9 @@ There are only two volumes, and the requirements say what leads from one to the 
 
 - **SC-001**: In a browser test with a made-up microphone signal, the volume is lower at
   most 0.2 s after the signal starts.
-- **SC-002**: In that test, the volume is full again after a short sound, and the page has
-  played every piece of the answer once and in order.
+- **SC-002**: In that test, the volume rises 0.6 s after a short sound has ended, or 5 s
+  after it was lowered if the sound goes on. The page has played every piece of the answer
+  once and in order.
 - **SC-003**: In a test in which the voice goes silent after the caller speaks, the answer
   ends as today and the next one starts at full volume.
 - **SC-004**: With an echo of Allegro's own voice, with a muted microphone, and with
@@ -170,3 +177,19 @@ There are only two volumes, and the requirements say what leads from one to the 
   test by a person.
 
 Acceptance scenarios: User Stories 1 to 3 above are the scenarios for the changed intent.
+
+## Clarifications
+
+### Session 2026-12-30
+
+Answers by [@marvinbuss](https://github.com/PerfectThymeTech/allegro/pull/611#issuecomment-8216362861) to presentation `P603-1`.
+
+- Q1 (FR-002): How quiet should Allegro get when the caller starts to speak? → About a
+  fifth of the full volume: clearly quieter, still understandable.
+- Q2 (FR-004): When should the volume go back up if Allegro doesn't stop? → When the caller
+  has been quiet for 0.6 seconds, after 5 seconds at the latest, even if the sound goes on.
+- Q3 (FR-005): What should happen to Allegro's words while the volume is lower? → Allegro
+  goes on speaking quietly. Every word is played, a few of them at the lower volume.
+- Q4 (FR-006): How should the page keep Allegro's own voice from the loudspeaker from
+  lowering the volume? → While Allegro is heard, the caller has to be clearly louder than
+  for "Hearing you". The plan sets the exact level.
