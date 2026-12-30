@@ -2,7 +2,7 @@
 feature: 102-release-version-tag
 gate: clarify
 round: 1
-status: open
+status: answered
 presentation_id: P102C1
 ---
 
@@ -10,14 +10,8 @@ presentation_id: P102C1
 
 Presentation ID: **P102C1**
 
-Answer on the pull request with one comment that starts with `@copilot`. To
-accept all three recommendations:
-
-`@copilot P102C1 Q1: yes, Q2: yes, Q3: yes`
-
-You can also name a letter, for example `Q2: B`. Questions you leave out stay
-open. These answers don't approve the implementation; that is a separate question
-after the plan.
+[Answered by @marvinbuss](https://github.com/PerfectThymeTech/allegro/pull/631#issuecomment-8220066928) on 2026-12-30: Q1: A, Q2: A, Q3: A.
+The answers are in the [spec](spec.md#session-2026-12-30).
 
 This follows from the issue, so it isn't a question: runs for different commits
 never wait for each other. If someone moves a version tag to another commit while

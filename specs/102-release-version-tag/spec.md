@@ -27,7 +27,7 @@ published, without a new build. Runs for the same commit wait for each other.
     "interface": {"value": "no", "fact": "Image addresses, tag formats and the events that start a run stay the same."},
     "data": {"value": "no", "fact": "No stored application data is involved."},
     "access": {"value": "no", "fact": "The issue rules out new permissions. The run keeps read access to the source and write access to the packages."},
-    "security": {"value": "unknown", "fact": "A release no longer builds an image. Whether it still scans the published one before adding the version is open (Q2)."},
+    "security": {"value": "no", "fact": "A release still scans exactly the published image with the same rules before it adds the version. Sign-in, permissions and pinned tools stay as they are."},
     "privacy": {"value": "no", "fact": "Nothing personal is read, stored or printed."},
     "breaking": {"value": "no", "fact": "The repository has no version tag yet, so nobody relies on a release that builds its own images."},
     "destructive": {"value": "no", "fact": "No tag or image is deleted or overwritten."},
@@ -46,6 +46,21 @@ which left overlapping runs to this issue, and FR-036 of
 image gets its version tag. It replaces scenario 2 of story 1 in spec 098.
 
 Acceptance scenarios: stories 1 and 2 below, in particular the release of an unpublished commit, which now fails.
+
+## Clarifications
+
+### Session 2026-12-30
+
+[Answers by @marvinbuss](https://github.com/PerfectThymeTech/allegro/pull/631#issuecomment-8220066928) to round 1 (P102C1):
+
+- Q: What should a release do when both images already have the version with the
+  right digest? → A: It succeeds without writing. Only another digest fails.
+- Q: Should a release scan the published image again before it adds the version? →
+  A: Yes, the same scan with the same rules, on exactly the published image.
+- Q: If only one of the two images can get the version, should that one still get
+  it? → A: No. The release looks at both first. The scan counts for each image alone.
+- Q: Is a run that a person starts by hand on a release tag a release? → A: Yes. The
+  tag decides, as today (agent decision Q4).
 
 ## User Scenarios & Testing
 
@@ -72,6 +87,15 @@ states below, and check what is written.
 4. **Given** one image has the version with the right digest and the other
    doesn't have it, **When** the release runs again, **Then** the missing one is
    added and the other stays as it is.
+5. **Given** both images have the version with the right digest, **When** the
+   release runs again, **Then** it succeeds and writes nothing. It still checks the
+   pull without signing in and reports the digests.
+6. **Given** only one image is ready, because the other isn't published or has the
+   version with another digest, **When** the release runs, **Then** it fails and
+   neither image gets the version.
+7. **Given** the scan finds a secret or a HIGH or CRITICAL vulnerability in a
+   published image, **When** the release runs, **Then** this image doesn't get the
+   version.
 
 ### User Story 2 - Overlapping runs (Priority: P2)
 
@@ -92,11 +116,13 @@ commits are grouped.
 
 ### Edge Cases
 
-- Only one of the two images can get the version, for example because `main`
-  published only that one: the release fails. Whether the image that is ready
-  still gets the version is open (Q3).
-- Both images have the version with the right digest already: nothing is written.
-  Whether the run succeeds or fails is open (Q1).
+- Writing fails for one image after both were ready: the other one can have the
+  version already. Running the release again adds the missing one.
+- The scan stops one image: the other one can still get the version. The commit
+  can't be released completely. A fixed commit needs a new version, because a
+  release tag is never moved.
+- `main` published only one image: run the failed job for `main` again, then run
+  the release again.
 - The registry can't be reached or gives an unexpected answer: the run fails
   without writing. It doesn't claim that the commit is unpublished.
 - The release run starts before the run for `main`: it fails with the sentence of
@@ -109,22 +135,29 @@ commits are grouped.
 - **FR-001**: A release MUST add only the version tag to each image that `main`
   published for the commit. The tag MUST have the digest of `sha-<commit>`, and
   the run MUST NOT build an image.
-- **FR-002**: If `sha-<commit>` doesn't exist for an image, the release MUST fail
-  before it writes to that image, with one sentence that says to publish the
-  commit from `main` first and then run the release again.
-- **FR-003**: A version tag that exists with another digest MUST fail the release
-  before it writes anything. An existing tag MUST never be overwritten.
+- **FR-002**: A release MUST look at both images before it writes. If
+  `sha-<commit>` doesn't exist for one of them, it MUST fail without writing to
+  either, with one sentence that says to publish the commit from `main` first and
+  then run the release again.
+- **FR-003**: If one of the two images has the version with another digest, the
+  release MUST fail without writing to either. An existing tag MUST never be
+  overwritten.
 - **FR-004**: A release that runs again MUST leave a version tag with the right
-  digest as it is, and add the version to an image that misses it.
+  digest as it is, and add the version to an image that misses it. If neither
+  misses it, the run MUST succeed without writing.
 - **FR-005**: Runs for the same commit MUST run one after the other, without a
   waiting or running one being canceled. Runs for different commits MUST NOT
   block or cancel each other.
 - **FR-006**: An unclear answer of the registry MUST fail the run without writing.
 - **FR-007**: The check that both tags can be pulled without signing in and the
-  report of the digests MUST stay as they are, also for a release. Runs for
-  `main` and manual runs MUST build, scan and publish as today.
+  report of the digests MUST stay as they are, also for a release. All runs that
+  aren't a release MUST build, scan and publish as today.
 - **FR-008**: The guide for image publishing MUST describe the release, what to do
-  when it fails, and how overlapping runs behave.
+  when it fails, and how overlapping runs behave. It MUST say that a release tag is
+  never moved.
+- **FR-009**: Before a release adds the version to an image, it MUST scan exactly
+  the published image with the rules of today. A finding MUST stop the version for
+  this image. An image that has the version already needs no new scan.
 
 ## Success Criteria
 
@@ -139,17 +172,23 @@ commits are grouped.
 
 ## Assumptions
 
+- A release is a run for a tag `v<major>.<minor>.<patch>`, also when a person starts
+  it by hand on this tag. Other runs by hand behave as today.
+- A release uses the workflow of the tagged commit. A tag on a commit from before
+  this change still runs the old workflow and fails as today.
 - `sha-<commit>` in the registry is the proof that `main` published the commit. No
   other record is kept.
 - A tag that starts with `v` but isn't `v<major>.<minor>.<patch>` is no release.
   It behaves as today.
 - Moving a version tag to another commit while its first release still runs isn't
   protected. The issue decides that runs for different commits don't wait for each
-  other. The guide says not to move a release tag.
+  other. The guide says that a release tag is never moved.
 - The repository has no release yet. SC-003 can only be checked with the first
   one, after the merge.
 - Limits from the issue: only the publishing workflow, its check script, their
   tests and the documentation change. There is no journal, new storage, new
-  permission or manual recovery path.
+  permission or manual recovery path. The change uses the steps and scripts that
+  exist, without a new workflow or action.
+- The `int` environment keeps using the `sha-` tags. `int.tfvars.json` stays as it is.
 - The answers in the closed pull request #196 belong to the text that the issue
   replaced. They are background here, not decisions.
