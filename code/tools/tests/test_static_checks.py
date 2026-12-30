@@ -1617,7 +1617,8 @@ def test_workflow_has_unprivileged_native_jobs() -> None:
     jobs = workflow["jobs"]
     assert jobs["harness"]["name"] == "Harness checks"
     assert jobs["dependency-review"]["name"] == "Dependency review"
-    for name in ("harness", "dependency-review", "native"):
+    # The template's own tests check the condition of `harness`.
+    for name in ("dependency-review", "native"):
         assert "if" not in jobs[name] and "needs" not in jobs[name]
     assert "benchmark-mermaid" not in jobs
     for job in jobs.values():
@@ -1808,7 +1809,7 @@ def test_candidate_history_is_required_even_for_drafts_and_dispatch():
 
     project = jobs["project"]
     assert "candidate-history" in project["needs"] and "repository-history" not in project["needs"]
-    assert not jobs["harness"].get("needs") and not jobs["dependency-review"].get("needs")
+    assert not jobs["dependency-review"].get("needs")
 
 
 def test_repository_history_is_an_independent_complete_dispatch_report():

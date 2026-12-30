@@ -88,8 +88,9 @@ request comment:
 @copilot P42 Q1: B, Q2: yes, Q3: 15 minutes
 ```
 
-`P42` is the ID of the list that you're answering; copy it from there. If the
-list changed in the meantime, the agent asks again instead of guessing.
+`P42` is the ID of the list that you're answering; copy it from there. You can
+leave it out for the first list of a pull request. If the list changed in the
+meantime, the agent asks again instead of guessing.
 
 | Reply | Meaning |
 | --- | --- |

@@ -75,8 +75,8 @@ the core text, these rules take precedence:
    `gate: clarify` and `status: open`, collect answers from the user input or
    the triggering pull request comment (`P42 Q1: B`, `Q2: yes`, `Q3: <short text>`,
    `defer Q4: <reason>`). Verify sources, reload the presented list and run
-   `decisions.py` before applying any reply. Require the displayed presentation
-   ID, surface `reply_issues`, and never guess a missing or stale ID. Preserve partial answers and
+   `decisions.py` before applying any reply. It decides whether a reply without
+   a presentation ID counts. Surface `reply_issues`, and never guess a missing or stale ID. Preserve partial answers and
    links per the shared policy. Integrate each valid answer like core step 6
    (a session bullet under `## Clarifications`, then update the affected
    sections, saving after each answer). Cite Q ID, coverage and provenance.
