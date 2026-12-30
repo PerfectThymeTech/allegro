@@ -43,3 +43,4 @@ as a person's answer or approval.
 ## History
 
 - 2026-12-30 — clarify round 1 posted with four questions about running conversations, reading the blocks, two page texts and the security review
+- 2026-12-30 — agent decision (visual): no new page element, only two sentences may go away - the display of blocks is out of scope
