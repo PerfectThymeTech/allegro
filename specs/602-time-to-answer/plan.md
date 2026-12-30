@@ -49,7 +49,7 @@ Checked before and again after the design: no violations.
 | II | See *Threats*. The server checks every change of a limit. No secret, no new right for a role, no new exposure. |
 | III | The maintained documents and the diagram change with the behavior. |
 | VI | One bounded event per turn. The call waits at most 1 s at its end for the last event. |
-| VII | A new audit action and one log event without content. The existing event for a dropped timing stays. |
+| VII | A new audit action without content, no new log event. The existing event for a dropped timing stays. |
 | VIII, XVIII | No infrastructure and no behavior of an agent changes. |
 | IX, X, XI | Each task starts with its tests. Spec, answers and approval come before the code. |
 | XIII–XV | One feature directory, branch and pull request. Merging deploys nothing. |
@@ -168,10 +168,10 @@ code/management/management_app/
 ├── services/{voice_conversation,caller_calls,caller_tries}.py   # give each time its turn, store it
 ├── services/{answer_times,judging,run_summary}.py               # values, limits, verdict
 ├── services/{evaluation,evaluation_runs,quality_comparison,run_reading}.py
-├── state/{quality,run_view,caller_runs,answer_limits}.py
+├── state/{quality,run_view,caller_runs,single_run,answer_limits}.py
 └── components/{quality,run_view,answer_limits}.py
-code/management/tests/{unit,integration,browser}/
-docs/{management-frontend,architecture,conversation-endpoints,security}.md
+code/management/tests/{unit,integration,browser}/ and tests/evaluation_double.py
+docs/{management-frontend,architecture,conversation-endpoints,security,testing}.md
 docs/runbooks/{evaluation,monitoring}.md
 ```
 

@@ -7,7 +7,7 @@ clarify_rounds: 1
 plan: done
 tasks: done
 analyze: in-progress
-analyze_passes: 0
+analyze_passes: 1
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -50,4 +50,12 @@ as a person's answer or approval.
 - 2026-12-30 — agent decision Q10: kept limits alone never make a run pass — a release still needs a judge that blocks
 - 2026-12-30 — clarify passed after 1 round(s); fresh scan found no remaining questions
 - 2026-12-30 — plan created or updated
+- 2026-12-30 — tasks created or updated
+- 2026-12-30 — analyze pass 1: 6 findings, 2 MEDIUM and 4 LOW, all settled as agent decisions
+- 2026-12-30 — agent decision Q11 (E1, MEDIUM): tests check that the limits exist only where Quality does — FR-020 had no named test
+- 2026-12-30 — agent decision Q12 (E2, MEDIUM): tests also cover the call of a single simulated caller and the sentences of a failed run — both change with this feature
+- 2026-12-30 — agent decision Q13 (U1, LOW): a time is at most 3,600,000 ms — the event has the same bound
+- 2026-12-30 — agent decision Q14 (F1, LOW): a run with a damaged conversation has no values — the plan says so already
+- 2026-12-30 — agent decision Q15 (F2, LOW): the plan lists every file that the tasks change — wording only
+- 2026-12-30 — agent decision Q16 (D1, LOW): a change of the limits has an audit record and no own log event — the same as for judges
 - 2026-12-30 — tasks created or updated

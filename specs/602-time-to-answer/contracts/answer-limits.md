@@ -21,6 +21,6 @@ form showed, 0 for the suggested limits.
 Starting a Quality run with voice calls reads the limits first. If this fails, the start is refused as
 `unavailable`, and no run is created. Runs without voice calls don't read them.
 
-One log event, `evaluation.limits.saved`, has only the version and whether the block is on.
+The audit record is the only trace of a change, as for judges. There is no own log event.
 
 Compatibility: Existing operations don't change. The verdict of a run keeps its words (`passed`, `failed`, `no_verdict` and the others), so the publish gate and its codes stay as they are; `failed` can now also come from a limit. An older console doesn't know the record and leaves it alone.

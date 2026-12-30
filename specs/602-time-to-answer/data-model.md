@@ -10,7 +10,7 @@ One answer in a spoken conversation, in the order in which the runtime reported 
 | Field | Rule |
 | --- | --- |
 | `turn` | 1 to 50, a turn of the caller in this conversation |
-| `answer_ms` | 0 or more, at most what the event allows |
+| `answer_ms` | 0 to 3,600,000, as in the event |
 | `first_sound_ms` | 0 to `answer_ms`; none with an older runtime |
 | `handover` | true if at least one handover of the turn was applied |
 | `estimated` | as the runtime reports it |
@@ -37,7 +37,7 @@ An empty `answers` with `untimed` above 0 is a conversation of which nothing cou
 
 | New field | Rule |
 | --- | --- |
-| `answers` | none for a run from before this change or without voice calls; otherwise `handover` and `direct` (each an `AnswerGroup`), `untimed` and `estimated` (each 0 or more, `estimated` not above the number of answers) |
+| `answers` | none for a run from before this change, without voice calls, or with a damaged conversation; otherwise `handover` and `direct` (each an `AnswerGroup`), `untimed` and `estimated` (each 0 or more, `estimated` not above the number of answers) |
 
 Only conversations in the state finished count, as for the response time.
 
