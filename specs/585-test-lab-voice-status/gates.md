@@ -4,7 +4,7 @@ issue: 585
 awaiting: agent
 clarify: passed
 clarify_rounds: 1
-plan: pending
+plan: done
 tasks: pending
 analyze: pending
 analyze_passes: 0
@@ -52,3 +52,4 @@ as a person's answer or approval.
 - 2026-12-30 — clarify reopened before planning: the voice sound is sent for the whole call, silence included, so a pause between words would end Speaking
 - 2026-12-30 — agent decision Q6: Speaking stays for up to 600 ms after the last audible sound — otherwise the status flickers at every pause in a sentence
 - 2026-12-30 — clarify passed after 1 round(s); fresh scan found no remaining questions
+- 2026-12-30 — plan created or updated
