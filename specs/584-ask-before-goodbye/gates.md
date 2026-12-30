@@ -1,7 +1,7 @@
 ---
 feature: 584-ask-before-goodbye
 issue: 584
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 1
 plan: done
@@ -9,8 +9,8 @@ tasks: done
 analyze: passed
 analyze_passes: 2
 accepted_risks: 0
-approval: pending
-approved_by:
+approval: approved
+approved_by: marvinbuss
 implement: pending
 converge: pending
 converge_passes: 0
@@ -55,3 +55,5 @@ as a person's answer or approval.
 - 2026-12-30 — plan and tasks updated after analyze pass 1
 - 2026-12-30 — analyze passed after 2 passes; waiting for approval
 - 2026-12-30 — approval question Q4 posted for the design at 644beae7
+- 2026-12-30 — Q4 answered A in pull request comment 8207318653: spec, plan and tasks at 47747832 approved for implementation by marvinbuss with the agent decisions Q2, Q3 and visual
+- 2026-12-30 — resumed: issue, the open pull request 589 and the full diff compared with the approved design; scope and impacts unchanged; an answer without a listed phrase gets the question at the normal limit, as FR-005 says

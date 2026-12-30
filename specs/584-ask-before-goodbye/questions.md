@@ -2,7 +2,7 @@
 feature: 584-ask-before-goodbye
 gate: analyze
 round: 2
-status: open
+status: answered
 ---
 
 # Implementation approval
@@ -41,3 +41,7 @@ Approval doesn't authorize a merge.
 
 The first round, P584C1 with Q1, is answered: see
 [its question and answer](https://github.com/PerfectThymeTech/allegro/blob/05d7dc85d7920757793a80af1aab6dadebbb3cb6/specs/584-ask-before-goodbye/questions.md).
+
+**Answer:** A, approved at `47747832`, whose spec, plan and tasks are those of
+`644beae7`, including the three agent decisions, by @marvinbuss on 2026-12-30
+([comment](https://github.com/PerfectThymeTech/allegro/pull/593#issuecomment-8207318653)).
