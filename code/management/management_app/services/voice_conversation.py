@@ -300,7 +300,8 @@ class VoiceCall:
             for task in tasks:
                 task.cancel()
             self._parts.shutdown()
-            if self._over.exception() is None:
+            broke = self._over.exception()
+            if broke is None or isinstance(broke, Ended) and broke.reason == "time_limit":
                 self._timed(await self._answering.stop())
             await storing
             return await self._over

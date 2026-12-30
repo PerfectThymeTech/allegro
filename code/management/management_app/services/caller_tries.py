@@ -561,15 +561,18 @@ class CallerTries:
     ) -> CallerTry:
         """Store the end, unless the try has ended already, with its audit record.
 
-        The parts of a call come first, since none is stored after the end. The recording is
-        named even if nothing was said or another instance ended the call, so that it can be found.
+        The parts of a call come first, since none is stored after the end. The recording and the
+        times are stored even if nothing was said or another instance ended the call.
         """
 
         def over(current: CallerTry) -> CallerTry:
             ended = current if current.ended_at else update(current)
-            if talk is None or talk.recording is None:
+            if talk is None:
                 return ended
-            return ended.changed(item={"recording": talk.recording})
+            item = dict(talk.timed)
+            if talk.recording is not None:
+                item["recording"] = talk.recording
+            return ended.changed(item=item) if item else ended
 
         if storing := self._storing.get(number):
             await asyncio.wait({storing})

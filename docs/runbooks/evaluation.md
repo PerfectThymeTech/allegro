@@ -109,6 +109,10 @@ call was made before the console measured the times. Such calls don't count.
 **Going back to an older image:** it can't read any voice call that a newer image stored, also when no
 Turn-taking judge was used, because every new call keeps its times.
 
+The same applies to an image from before the **time to the answer**
+([#602](https://github.com/PerfectThymeTech/allegro/issues/602)): it can't read the calls, and the runs
+with calls, that a newer image made. It reads older ones as before.
+
 1. Let running calls end, or cancel them.
 2. Archive all **Turn-taking** judges before you change the image. Then the Judges page and the start of
    runs work again. This doesn't make the calls readable.

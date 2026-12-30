@@ -1227,6 +1227,8 @@ class EvaluationTask:
             changes = {"conversation_id": talk.conversation} | fields
             if isinstance(item, CallerItem):
                 changes["recording"] = talk.recording
+                if "ended_at" in fields:
+                    changes |= talk.timed
             # A cancel ends a call at once, so the call itself only knows that it was interrupted.
             cut = is_call(item) and changes.get("reason") == "interrupted"
             if _outdated(run, live) or (

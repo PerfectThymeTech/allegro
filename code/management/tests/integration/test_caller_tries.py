@@ -28,6 +28,7 @@ from tests.integration.test_evaluation_runs import (
     says,
 )
 from tests.unit.test_backend_connection import sse
+from tests.unit.test_turn_timing import timing
 from tests.voice_double import Voices
 
 
@@ -582,6 +583,54 @@ def test_a_call_that_cant_be_recorded_takes_place_without_a_recording(said):
         kept, lost = calls
         assert kept.recording and lost.recording is None
         assert (kept.result, spoken(kept)) == (lost.result, spoken(lost))
+
+    play(scenario)
+
+
+@pytest.mark.parametrize("end", ["goal_reached", "minute_limit", "broken"])
+def test_a_single_call_keeps_the_times_to_its_answers_however_it_ends(end):
+    def timed(**fields):
+        applied = {"from": "welcome", "to": "cards", "result": "applied"}
+        return timing("speech") | {"handovers": [applied], "firstSoundMs": 700, **fields}
+
+    async def answer(allegro):
+        allegro.sound()
+        allegro.put("turn.timing", timing=timed(totalMs=5000))
+        if end == "broken":
+            await asyncio.sleep(1)
+            allegro.put("error", code="unavailable")
+        await allegro.say("One", 1 if end == "goal_reached" else 120)
+
+    async def scenario():
+        tries = Tries()
+        tries.voices = Voices([("go_on", "A"), ("goal_reached", "Bye")], [answer])
+        await tries.add_caller(channel="voice", minutes=1)
+        async with tries.working():
+            await tries.start()
+            await tries.over()
+        [item] = tries.stored()["items"]
+        assert item["reason" if end == "broken" else "ending"] == (
+            "conversation_broke" if end == "broken" else end
+        )
+        assert item["untimed"] == 0
+        assert item["answers"] == [
+            {
+                "turn": 1,
+                "answerMs": 5000,
+                "firstSoundMs": 700,
+                "handover": True,
+                "estimated": False,
+            }
+        ]
+
+    play(scenario)
+
+
+def test_a_written_conversation_has_no_times():
+    async def scenario():
+        tries, called = recordable_call("text")
+        await called()
+        assert not {"answers", "untimed"} & tries.stored()["items"][0].keys()
 
     play(scenario)
 
