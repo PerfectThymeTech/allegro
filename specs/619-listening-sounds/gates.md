@@ -1,9 +1,9 @@
 ---
 feature: 619-listening-sounds
 issue: 619
-awaiting: agent
-clarify: pending
-clarify_rounds: 0
+awaiting: human
+clarify: in-progress
+clarify_rounds: 1
 plan: pending
 tasks: pending
 analyze: pending
@@ -45,3 +45,4 @@ as a person's answer or approval.
 - 2026-12-30 — reproduction with the code of today: a 0.4 second mm-hmm of Allegro while the caller speaks fails the judge, and the same sound of the caller over an answer gives a wait of 7.4 seconds on Quality where the call shows 0.5
 - 2026-12-30 — design trial, discarded: one rule for both sides corrects both cases; it also showed that the first turn is missing in the response time today, and one open choice for a sound of Allegro that runs past the end of the caller
 - 2026-12-30 — agent decision (visual): no visible change, existing results and numbers reused, because only the measurement changes
+- 2026-12-30 — clarify round 1: 1 question(s) posted as C619-1
