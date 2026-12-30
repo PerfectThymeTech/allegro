@@ -4,7 +4,7 @@ issue: 584
 awaiting: agent
 clarify: passed
 clarify_rounds: 1
-plan: pending
+plan: done
 tasks: pending
 analyze: pending
 analyze_passes: 0
@@ -48,3 +48,4 @@ as a person's answer or approval.
 - 2026-12-30 — agent decision Q2 (help text): the help text of the idle timeout is corrected on Channels and Settings — it would be wrong for voice calls after this change
 - 2026-12-30 — agent decision (visual): the same help text in the same place, with one more sentence, and no diagram in the spec — only wording changes
 - 2026-12-30 — clarify passed after 1 round(s); fresh scan found no remaining questions
+- 2026-12-30 — plan created or updated
