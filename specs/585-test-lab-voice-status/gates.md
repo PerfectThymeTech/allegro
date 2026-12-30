@@ -2,15 +2,15 @@
 feature: 585-test-lab-voice-status
 issue: 585
 awaiting: agent
-clarify: pending
+clarify: passed
 clarify_rounds: 1
-plan: pending
-tasks: pending
-analyze: pending
-analyze_passes: 3
+plan: done
+tasks: done
+analyze: passed
+analyze_passes: 4
 accepted_risks: 0
-approval: pending
-approved_by:
+approval: approved
+approved_by: marvinbuss
 implement: pending
 converge: pending
 converge_passes: 0
@@ -63,3 +63,7 @@ as a person's answer or approval.
 - 2026-12-30 — agent decision Q10 (F7 F8 F9, MEDIUM): a stopped call needs no end of its request, the diagram gets conditions that exclude each other, and the browser test also checks storage and console — each document now says what the design already means
 - 2026-12-30 — analyze passed after 3 pass(es); waiting for approval. Pass 3 read the design at commit 7a7d6b2 and found nothing. The approval question is Q11.
 - 2026-12-30 — human replacement of agent decision Q8 by marvinbuss, for the design at d2dce71: Checking stays for up to 1.5 seconds after the end of a request instead of 600 ms, and still ends as soon as someone speaks. The answer was heard 0.4 to 1.3 seconds after the end in the calls of run 20 and 21. The agent entry of Q8 is superseded. https://github.com/PerfectThymeTech/allegro/pull/591#issuecomment-8207426497
+- 2026-12-30 — scope comparison on resume: the issue is unchanged, main has no new commits, no code has changed, and the design differs from the approved d2dce71 only in the time of Q8 that marvinbuss named. Track stays standard with the same evidence
+- 2026-12-30 — clarify rescan after the Q8 change: every category clear, no new question
+- 2026-12-30 — analyze pass 4 on the changed design: spec, plan, tasks, data, contract, research and quickstart agree on 1.5 seconds and on the earlier end when someone speaks, all 12 requirements have a task, no findings. Size: 5 tasks, largest phase 4, nothing exceeded
+- 2026-12-30 — implementation approved by marvinbuss for the design at d2dce71, including Q5, Q6, Q7, Q9 and Q10, with the one change to Q8 that he worded himself. The approved text is that design plus this change and nothing else. https://github.com/PerfectThymeTech/allegro/pull/591#issuecomment-8207426497
