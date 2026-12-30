@@ -195,7 +195,7 @@ flowchart LR
   runtime and without a model. It reads the optional `stretches` of a stored part: when each side was
   heard, and how many words came before. They hold no words and no sound. A call without them is **Not
   applicable**. The longest wait for a sound is worked out from the same times when a page shows the result. Both
-  leave out [listening sounds](management-frontend.md#judges) of the caller while the agent speaks.
+  leave out [listening sounds](management-frontend.md#judges): of each side while the other one speaks.
   Every new voice call keeps `stretches`, also without such a judge, so an older image can't read any of
   these calls. It can't read a judge of this type or its results either. See
   [Choose limits for Turn-taking](runbooks/evaluation.md#choose-limits-for-turn-taking).
@@ -632,9 +632,12 @@ flowchart LR
     F -->|last eight runs| L[Small lines]
 ```
 
-- The wait of a turn goes from the end of the caller's last part to the start of the agent's first part.
+- The wait of a turn goes from the end of the caller's last words to the start of the agent's first words.
   It counts also if the caller then cuts in. The greeting, a turn without an answer and an answer
   that starts before the caller has stopped don't count, and neither do calls that end as errors.
+- [Listening sounds](management-frontend.md#judges) of either side are left out by the same rule as in
+  Turn-taking (`spoken` in `services/turn_taking.py`), so a sound across the end of the turn is no
+  answer. A call from before `stretches` existed counts every part.
 - A call stores times only for parts with understood words. If the agent's first sound has none, the
   turn counts with the next stored part, or not at all.
 - The response time is the shortest wait that at least 95 % of the turns don't exceed. It needs 20 turns.
@@ -830,6 +833,10 @@ flowchart LR
 - The speaking model gets only the voice conversation instructions and the delegation scope: one
   line per community it may delegate for, either in its start instructions or as delegation
   updates. It never receives an agent's prompt, layers, additions or the shared history.
+- The words that tell the speaking model to hand work to the agents depend on the model. The
+  runtime chooses them in one place, `domain/voice_commands.py`, when a session starts or gets an
+  update: for its own fixed sentences, the simulated caller's instructions and an unchanged
+  shipped voice text. The texts of authors are sent as they are.
 - The **shared history** belongs to the conversation, not to an agent. The runtime owns it: in
   voice it lives in the session's executor, ordered by session time, and holds the caller's and
   the voice assistant's transcripts, the delegation results, tool calls and results and
@@ -889,9 +896,10 @@ flowchart LR
 
 Text and speech share the configured Welcome, Routing, ordinary and Goodbye definitions,
 one active owner and directed policy. Text opens no Live connection. Speech uses the OpenAI SDK
-`live.connect()` client with `gpt-live-1` client delegation (bounded frames, no proxy, no
-cross-origin redirect; every event is validated locally) and the same application-owned
-reasoning backend, not Responses delegation. There is no public-provider, legacy realtime or
+`live.connect()` client with client delegation (bounded frames, no proxy, no cross-origin
+redirect; every event is validated locally) and the same application-owned reasoning backend,
+not Responses delegation. The [settings](configuration-guide.md#explicit-browser-test-runtime)
+name the voice deployment; without them it is `gpt-live-1`. There is no public-provider, legacy realtime or
 alternate speech fallback. Capability calls use management's reviewed gateway, original
 work deadline, zero retries and confirmed owner/generation-bound allocation intent.
 

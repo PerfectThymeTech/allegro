@@ -522,12 +522,19 @@ was passed. The dialog of a conversation shows the **longest wait for a sound** 
 after a pass. A remark such as "One moment" ends that wait, but not the [time to the
 answer](#time-to-the-answer).
 
-A **listening sound** of the caller, such as "Mm-hm" or "Okay", is no interruption, no talking at the
-same time and no turn that waits for an answer, also for the longest wait. It has one or two words of
-a fixed list for the languages of the voices, lasts at most one second and begins while the agent
-speaks, a pause of less than one second included. "Yes", "right" and "stop" aren't in the list. If
-the caller pauses between two sounds and the transcript gives one of them no words, all words of that
-part decide about it. After the end of an answer, "Okay" is a turn like any other.
+A **listening sound**, such as "Mm-hm" or "Okay", counts the same for the agent and the caller: it is
+no interruption, no talking at the same time, no answer and no turn that waits for an answer. That also
+applies to the longest wait and to the response time of a run. It has one or two words of a fixed
+list for the languages of the voices, lasts at most one second and begins while the other side speaks, a
+pause of less than one second included. "Yes", "right" and "stop" aren't in the list. If a side
+pauses between two sounds and the transcript gives one of them no words, all words of that part decide
+about it. After the end of an answer, "Okay" of the caller is a turn like any other.
+
+If the agent's sound begins just before the caller stops and ends just after, the wait for the answer goes
+on. An agent that says only "Okay" there has not answered.
+
+The [time to the answer](#time-to-the-answer) comes from the runtime, which doesn't look at the words. So it can
+count a listening sound of the agent as the answer.
 
 **New judge** asks for a type and a name and opens an advisory judge. While there are no judges,
 **Add starter set** adds Task success, Correct handover, Tool use, Grounded answer, and Privacy and
@@ -746,7 +753,8 @@ module](architecture.md#evaluation-module) runs, scores and decides.
   Without such a judge there is no verdict and no pass rate, and its conversations are counted as
   "without a verdict", not as failed. Errors never count as passed.
 - A run with calls also has a **Response time**: from the end of the caller's turn until the agent is
-  heard, and 95 % of the voice turns are faster. A short text below it explains the number. The page says
+  heard, and 95 % of the voice turns are faster. [Listening sounds](#judges) of either side don't count.
+  A short text below it explains the number. The page says
   **Too few voice turns** with fewer than 20 that count and **Not measured** for a run that was scored
   before the number existed. [How it is calculated](architecture.md#response-time-and-the-last-runs).
 - Below it, a run with calls shows the [time to the answer](#time-to-the-answer), which a quick remark
@@ -2011,6 +2019,47 @@ readers skip them.
 A screen reader hears only **Checking** once for each request, and **Listening** or **Muted** when the
 microphone goes on or off. These come from `#test-voice-announcement`, a separate polite live region,
 because the visible text changes every second. Every end of the test clears both and stops the timer.
+
+The mic button is named after what it does: **Mute the microphone** or **Unmute the microphone** during a
+voice test, otherwise **Start voice**. It has no `aria-pressed`, because the state comes from the status;
+`data-microphone` (`on` or `off`) only sets its look. The small **Mute microphone** keeps its name and
+`aria-pressed`.
+
+##### Quieter while the caller speaks
+
+When the caller starts to speak while the voice is heard, the page lowers the voice to a fifth of
+its volume within 0.2 seconds, without waiting for the server. `LabVolume` in
+`components/lab_volume_js.py` does this with its own volume step behind the one of **Mute replies**.
+All sound is still played and confirmed, only quieter, so nothing of the answer is lost. The page
+doesn't send, store or log any of it.
+
+| The volume | When |
+| --- | --- |
+| Goes down | Three of the last five 20 ms pieces of the microphone reach a level of 0.1, after a pause of the caller of at least 600 ms, and the voice was heard in the last 600 ms |
+| Goes back up in about half a second | The caller has been quiet for 600 ms, the microphone is muted, or 5 seconds are over. After the 5 seconds it goes down again only after a new pause of the caller |
+| Is full again at once, before the next words | The voice hasn't been heard for 600 ms, for example because the voice model stopped it, a handover dropped the waiting sound, or **Mute replies** was turned on |
+
+```mermaid
+stateDiagram-v2
+    [*] --> Full: voice test starts
+    Full --> Lowered: caller starts while the voice is heard
+    Lowered --> Full: caller quiet for 600 ms
+    Lowered --> Full: microphone muted
+    Lowered --> Full: 5 seconds over
+    Lowered --> Full: voice stopped, handover or replies muted
+```
+
+While the microphone is muted, the volume never goes down. While **Mute replies** is on, the voice
+stays silent whatever the caller does, because both volume steps apply one after the other. Muted
+replies don't count as heard, so speaking over them doesn't lower the voice when they are back.
+The full volume is set in one step only while no sound can be playing. If the next words arrive just
+before the 600 ms are over and start just after them, the volume rises within a few hundredths of a
+second instead, so that nothing clicks.
+A caller who already spoke when the voice began doesn't lower it. The level of 0.1 is higher than the
+0.03 of **Hearing you**, so that the voice's own echo from the loudspeaker stays below it. All
+numbers are constants at the top of the file. Only a
+[test with real loudspeakers](../specs/603-quiet-when-caller-speaks/quickstart.md#with-real-loudspeakers)
+shows whether they fit.
 
 **Voice** in the header is `components/lab_voice.py` with the state in
 `state/test_session.py`. `LabServices` reads the published revision and the voice

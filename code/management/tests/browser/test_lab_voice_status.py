@@ -25,13 +25,26 @@ SETUP = r"""() => {
     const port = {close() {}, postMessage: value => value.type === 'clear' && queueMicrotask(() =>
         tell({type: 'cleared', clearSequence: value.clearSequence,
             captureEpoch: value.captureEpoch}))};
-    const part = () => ({connect() {}, disconnect() {}, gain: {value: 1}});
+    // A smooth change of the volume, as the browser makes it, on the stopped clock.
+    const seconds = () => performance.now() / 1000;
+    const volume = () => {
+        let from = 1, to = 1, since = 0, speed = 1;
+        return {
+            get value() { return to + (from - to) * Math.exp((since - seconds()) / speed); },
+            set value(level) { from = to = level; },
+            setTargetAtTime(level, start, constant) {
+                [from, to, since, speed] = [this.value, level, start, constant];
+            },
+        };
+    };
+    const part = () => ({connect() {}, disconnect() {}, gain: volume()});
     const stream = {getTracks: () => [{enabled: true, stop() {}}]};
     window.AudioWorkletNode = function() { return {...part(), port}; };
     window.AudioContext = class {
         sampleRate = 24000; state = 'running'; audioWorklet = {addModule: async () => {}};
         resume = async () => {}; close = async () => {};
         createGain = part; createMediaStreamSource = part;
+        get currentTime() { return seconds(); }
     };
     Object.defineProperty(window, 'isSecureContext', {value: true});
     Object.defineProperty(navigator, 'mediaDevices', {value: {getUserMedia: async () => stream}});

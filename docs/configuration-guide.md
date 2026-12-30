@@ -392,11 +392,23 @@ added twice. The file itself is never stored or logged.
 The non-default runtime entry is [composition.py](../code/backend/src/caller_runtime/composition.py)
 and `create_app(test_runtime=...)` in [main.py](../code/backend/src/caller_runtime/main.py).
 It requires reviewed exact management/Azure model hosts, distinct management audience,
-reasoning deployment, `gpt-live-1` model/version/region, available Live quota of at least five,
+reasoning deployment, voice deployment with its model (`gpt-live-1` in its pinned version, or a
+later model) and region, available Live quota of at least five,
 identity/private-store/lifecycle/retention review, model limits and explicit existing resource/
 credential factories. Reasoning review covers streaming, function tools, disabled storage
 and structured output. No default credential, resource discovery, container initialization or
 environment-toggle activation is provided.
+
+Two settings choose the voice deployment for calls, simulated callers and the status page. Set both or
+neither; without them the runtime uses `gpt-live-1`:
+
+| Setting | Value |
+|---------|-------|
+| `CALLER_LIVE_DEPLOYMENT` | Name of the voice deployment, different from the text and speech model's deployment |
+| `CALLER_LIVE_MODEL` | Its model: `gpt-live-1`, `gpt-live-1.1` or `gpt-live-1.2`. It decides the words of the instructions |
+
+Only one of them, an empty one, an unknown model or an invalid name stops the start with
+`settings_invalid`. The runtime never guesses the model from the name.
 
 The existing runtime authority must already be initialized explicitly and independently
 reviewed. Missing/corrupt authority fails before acquiring credentials. New admission reads
@@ -844,6 +856,17 @@ the routing descriptions (see [Handovers](#handovers-schema-230)).
   `configuration_text_too_large` and the field's path.
 - **Empty platform rules** are allowed; the Test page then shows "Platform rules for voice are
   empty" (or text).
+- **Words for the voice model.** An own text for the voice conversation needs the words of the
+  model that speaks in this environment:
+
+  | Voice model | Hand work to the agents | Don't hand it over |
+  |-------------|-------------------------|--------------------|
+  | `gpt-live-1` | `Generate <\|SpawnThinking\|>` | `Do not generate <\|SpawnThinking\|>` |
+  | `gpt-live-1.1`, `gpt-live-1.2` | `Delegate to the backend` | `Do not delegate` |
+
+  The runtime puts in the right words only for a text that a release shipped, also an earlier
+  one, and only while it is unchanged. After one changed character it is an own text, which is
+  sent as it is: adapt it yourself when the environment changes its voice model.
 - **Quiet update on delegation** (stored key `quietHandover`) is on by default. Switched off, the
   speaking model gets no quiet note when it hands a request to the agents.
 - **Language.** The shipped texts, voice and text alike, start in English and change the language
@@ -1233,11 +1256,15 @@ or tester alone when `TESTER_ONLY_TESTS` permits it.
 - **Voice:** Check **Audio devices** and the recording disclosure, if offered,
   before pressing the mic. The recording choice starts off each time. Permission
   denial leaves Text available. Outside interactive controls, Space invokes
-  the available mic action. During Voice, **Mute microphone** stops capture;
+  the available mic action. During Voice, the mic button and the small **Mute microphone**
+  both turn your microphone off and on again. A screen reader calls the mic button
+  **Mute the microphone** or **Unmute the microphone**, which is what a press does.
   **Mute replies** silences playback without hiding transcripts. The status next to the
   mic says what is going on: **Listening**, **Hearing you** while you speak, **Checking**
   while the agents work on your request, with the seconds after 3 seconds, **Speaking**
-  while you hear the voice, and **Muted** while your microphone is off.
+  while you hear the voice, and **Muted** while your microphone is off. When you start to
+  speak while the voice does, it gets quieter at once. It then stops, or it gets louder again
+  after a short sound such as "mm-hm".
 - **Voice choice:** **Voice** in the header lists the voices of the catalog. A choice
   applies only to your own voice sessions, until you change it or leave or reload
   the page. It is never saved, and callers keep the published voice. Editors see

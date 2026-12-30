@@ -1949,6 +1949,48 @@ def test_the_speech_model_needs_its_deployment_and_its_runtime_setting(case):
     assert module.settings_complete(context).status == "fail"
 
 
+def test_the_voice_model_in_use_needs_its_settings_and_every_deployment(case):
+    module, world, _graph, build = case
+    context = build()
+    runtime, management = (
+        world[app_id]["properties"]["template"]["containers"][0]["env"]
+        for app_id in (RUNTIME_ID, MANAGEMENT_ID)
+    )
+    live = {"deployment": "gpt-live-1", "model": "gpt-live-1"}
+    later = {"deployment": "voice-next", "model": "gpt-live-1.1"}
+    settings = [
+        {"name": "CALLER_LIVE_DEPLOYMENT", "value": "voice-next"},
+        {"name": "CALLER_LIVE_MODEL", "value": "gpt-live-1.1"},
+    ]
+    both = {"live": live, "live_alternate": later}
+    chosen = {**both, "live_in_use": "voice-next"}
+    for model, added, status in (
+        ({"live": live}, {}, "pass"),
+        (both, {}, "pass"),
+        ({**both, "live_in_use": "gpt-live-1"}, {}, "pass"),
+        (both, {"runtime": settings}, "fail"),
+        (chosen, {}, "fail"),
+        (chosen, {"runtime": settings[:1]}, "fail"),
+        (chosen, {"runtime": settings}, "pass"),
+        ({"live_alternate": later, "live_in_use": "voice-next"}, {"runtime": settings}, "pass"),
+        (chosen, {"runtime": settings, "management": settings}, "fail"),
+    ):
+        context.files["app_environment"]["model"] = model
+        runtime.extend(added.get("runtime", []))
+        management.extend(added.get("management", []))
+        assert module.settings_complete(context).status == status, (model, added)
+        for env in (runtime, management):
+            env[:] = [item for item in env if item not in settings]
+
+    context.files["app_environment"]["model"] = both
+    deployments = world[f"{MODEL_ID}/deployments"]["value"]
+    assert "no voice deployment" in module.model_access(context).detail
+    deployments.append({"name": "gpt-live-1"})
+    assert "no voice deployment" in module.model_access(context).detail
+    deployments.append({"name": "voice-next"})
+    assert module.model_access(context).status == "pass"
+
+
 def test_the_release_gate_needs_its_setting_only_on_the_console(case):
     module, world, _graph, build = case
     context = build()

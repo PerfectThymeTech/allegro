@@ -18,10 +18,12 @@ import httpx
 from caller_runtime.adapters.azure_clients import AzureClients
 from caller_runtime.adapters.workload_identity import EntraSigningKeys, EntraWorkloadIdentity
 from caller_runtime.composition import ConversationRuntime, RuntimeOptions
+from caller_runtime.domain.voice_commands import LIVE_MODEL
 from caller_runtime.observability import Telemetry
 from caller_runtime.services.recording import RecordingPolicy, RecordingPool
 from caller_runtime.settings import LiveSettings, Settings, StartupError
 
+# Of `gpt-live-1` only. The version of every deployment is in the environment file.
 LIVE_MODEL_VERSION = "2026-09-10"
 TEXT_FEATURES = frozenset({"streaming", "function_tools", "storage_disabled", "structured_output"})
 
@@ -39,11 +41,13 @@ def runtime_options(live: LiveSettings) -> RuntimeOptions:
             text_deployment=live.text_deployment,
             audio_deployment=live.audio_deployment,
             live_endpoint=live.live_endpoint,
+            live_deployment=live.live_deployment,
+            live_model=live.live_model,
             approved_hosts=frozenset(live.approved_hosts),
             manager_issuer=live.manager_issuer,
             manager_audience=live.manager_audience,
             live_region=live.live_region,  # type: ignore[arg-type]
-            live_model_version=LIVE_MODEL_VERSION,  # type: ignore[arg-type]
+            live_model_version=LIVE_MODEL_VERSION if live.live_model == LIVE_MODEL else None,  # type: ignore[arg-type]
             available_live_sessions=live.available_live_sessions,
             text_features=TEXT_FEATURES,
             region_reviewed=True,
