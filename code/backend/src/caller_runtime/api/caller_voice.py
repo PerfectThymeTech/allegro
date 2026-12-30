@@ -13,6 +13,7 @@ import time
 from collections.abc import Awaitable, Callable
 from contextlib import suppress
 from datetime import datetime, timedelta
+from functools import partial
 from typing import Any, Literal, Protocol
 
 from fastapi import APIRouter, WebSocket
@@ -41,11 +42,14 @@ from caller_runtime.api.voice import (
     server_control,
 )
 from caller_runtime.domain.caller_voice import (
+    READ_END,
+    READ_START,
     Caller,
     CallerConversation,
     CallerTurn,
     check_words,
     parse_caller,
+    readable,
     words_format,
 )
 from caller_runtime.domain.conversation import Metadata, StartPermit
@@ -53,7 +57,7 @@ from caller_runtime.domain.judging import JudgeRefused
 from caller_runtime.observability import Telemetry, slot_failure
 from caller_runtime.services.admission import AdmissionError
 from caller_runtime.services.conversation import ConversationExecutor
-from caller_runtime.services.speech_parts import split_reply
+from caller_runtime.services.speech_parts import PART_BYTES, split_reply
 
 PATH = "/v1/evaluation/caller-voice"
 SUBPROTOCOL = "caller.simulated.v1"
@@ -72,6 +76,12 @@ SILENCE, SILENCE_SECONDS = bytes(1920), 0.04
 # The voice model sends sound for the whole call, silence included. Only sound that can be heard
 # goes on, with up to two seconds of the silence after it, so that a pause in the words stays exact.
 PAUSE_BYTES = 2 * 48000
+# The voice can't be stopped. After a drop, the next turn waits until it has been quiet for this
+# long, at least this long after it got the dropped words, and until the console has confirmed
+# all sound that was sent to it.
+DROPPED_PAUSE_SECONDS, DROPPED_BEGIN_SECONDS = 1.0, 3.0
+# One append takes 500 bytes, and the order to read takes some of them.
+READ_BYTES = PART_BYTES - len(READ_START + READ_END)
 # How a call ends regularly. Everything else is a failure.
 COMPLETED = frozenset({"stopped", "time_limit"})
 # Closes of sessions whose handler was cancelled, held strongly until they finish.
@@ -101,9 +111,12 @@ class Start(Metadata):
 
 
 class CallerWire(VoiceWire):
-    """The wire of the voice path with the two messages of a caller."""
+    """The wire of the voice path with the messages of a caller."""
 
-    COMMANDS = VoiceWire.COMMANDS | {"turn": frozenset({"id", "heard", "interrupting"})}
+    COMMANDS = VoiceWire.COMMANDS | {
+        "turn": frozenset({"id", "heard", "interrupting"}),
+        "drop": frozenset({"id"}),
+    }
     COMMAND_BYTES = MAX_TURN_BYTES
 
     @staticmethod
@@ -205,11 +218,20 @@ def create_router(
             playback = PlaybackQueue(PLAYBACK_QUEUE_BYTES)
             asked: asyncio.Queue[CallerTurn] = asyncio.Queue(maxsize=1)
             answering = False
+            # IDs of turns: the last one, the last with words for the voice, and all dropped ones.
+            last: str | None = None
+            given: str | None = None
+            dropped: set[str] = set()
+            waiting = playing = False
+            given_at = sounded_at = 0.0
             ends_at = slot.expires_at - LIFETIME_LEAD
+
+            def counts(turn_id: str) -> bool:
+                return turn_id not in dropped
 
             async def answer() -> None:
                 """Write and say the caller's words, one turn at a time."""
-                nonlocal answering, turns
+                nonlocal answering, turns, given, given_at, waiting
                 while True:
                     turn = await asked.get()
                     if turns >= MAX_MODEL_REQUESTS:
@@ -221,6 +243,17 @@ def create_router(
                         )
                     except JudgeRefused:
                         raise PermissionError("caller_failed") from None
+                    # More sound of the dropped words can arrive while it waits.
+                    while waiting:
+                        quiet_at = max(
+                            given_at + DROPPED_BEGIN_SECONDS, sounded_at + DROPPED_PAUSE_SECONDS
+                        )
+                        if (left := quiet_at - time.monotonic()) > 0:
+                            await asyncio.sleep(left)
+                        elif playing or wire.audio.pending_bytes:
+                            await asyncio.sleep(0.02)
+                        else:
+                            waiting = False
                     answering = False
                     await wire.emit(
                         {
@@ -230,23 +263,38 @@ def create_router(
                             "interruptNext": words.interrupt_next,
                         }
                     )
-                    if words.next != "wait" and words.message:
-                        conversation.said(words.message)
-                        for part in split_reply(words.message):
+                    message = readable(words.message)
+                    if words.next != "wait" and message.strip() and counts(turn.id):
+                        given = turn.id
+                        conversation.said(message)
+                        for part in split_reply(message, READ_BYTES):
                             if part.strip():
-                                await segments.current.append_context(None, part)
+                                segment = segments.current
+                                event_id = await segment.append_instructions(
+                                    f"{READ_START}{part}{READ_END}",
+                                    still=partial(counts, turn.id),
+                                )
+                                if not event_id:
+                                    break
+                                given_at = time.monotonic()
+                                # Keeps the parts in order; a late confirmation ends nothing.
+                                await segment.acknowledged(event_id)
 
             async def hear() -> None:
                 """Pass the voice on; every other event of the voice model means nothing here."""
+                nonlocal sounded_at
                 quiet = PAUSE_BYTES
                 while True:
                     generation, event = await segments.next_event()
                     if event["type"] == "session.output_audio.delta":
                         pcm = event["pcm"]
-                        quiet = 0 if audible(pcm) else quiet + len(pcm)
-                        if quiet <= PAUSE_BYTES:
+                        quiet = quiet + len(pcm)
+                        if audible(pcm):
+                            quiet, sounded_at = 0, time.monotonic()
+                        # Nobody hears or reads the rest of dropped words.
+                        if quiet <= PAUSE_BYTES and not waiting:
                             playback.put(generation, pcm)
-                    elif event["type"] == "session.output_transcript.delta":
+                    elif event["type"] == "session.output_transcript.delta" and not waiting:
                         for offset in range(0, len(event["delta"]), 512):
                             await wire.emit(
                                 {
@@ -260,9 +308,12 @@ def create_router(
                             )
 
             async def play() -> None:
+                nonlocal playing
                 while True:
                     generation, pcm, _, _ = await playback.get()
+                    playing = True
                     await wire.audio_output(pcm, generation=generation)
+                    playing = False
 
             async def quiet_line() -> None:
                 due = time.monotonic()
@@ -293,7 +344,7 @@ def create_router(
                     await asyncio.sleep(CLIENT_SILENCE_SECONDS - silent)
 
             async def read() -> None:
-                nonlocal answering
+                nonlocal answering, last, waiting
                 while True:
                     raw = await receive_text(socket, MAX_TURN_BYTES)
                     wire.client_at = time.monotonic()
@@ -309,9 +360,17 @@ def create_router(
                         if answering:
                             raise PermissionError("invalid_control")
                         answering = True
-                        asked.put_nowait(
-                            CallerTurn(**{name: message[name] for name in wire.COMMANDS["turn"]})
-                        )
+                        turn = CallerTurn(**{name: message[name] for name in wire.COMMANDS["turn"]})
+                        last = turn.id
+                        asked.put_nowait(turn)
+                    elif kind == "drop":
+                        if last is None or message["id"] != last:
+                            raise PermissionError("invalid_control")
+                        if given == last and counts(last):
+                            conversation.unsaid()
+                            playback.clear()
+                            waiting = True
+                        dropped.add(last)
                     elif kind == "ping":
                         await wire.emit({"type": "pong", "nonce": message["nonce"]})
                     elif kind == "audio.played" and message["generation"] == wire.audio.generation:

@@ -193,7 +193,8 @@ flowchart LR
 - **Turn-taking** checks the voice calls of simulated callers in `services/turn_taking.py`, without the
   runtime and without a model. It reads the optional `stretches` of a stored part: when each side was
   heard, and how many words came before. They hold no words and no sound. A call without them is **Not
-  applicable**. The slowest answer is worked out from the same times when a page shows the result.
+  applicable**. The slowest answer is worked out from the same times when a page shows the result. Both
+  leave out [listening sounds](management-frontend.md#judges) of the caller while the agent speaks.
   Every new voice call keeps `stretches`, also without such a judge, so an older image can't read any of
   these calls. It can't read a judge of this type or its results either. See
   [Choose limits for Turn-taking](runbooks/evaluation.md#choose-limits-for-turn-taking).
@@ -319,6 +320,10 @@ flowchart LR
 - The caller interrupts by its setting: never, once at the first number in digits (or else in the
   third answer), or in every second answer. For any other text the text model decides. An
   interruption shows in the times: the caller's part starts before Allegro's part stops.
+- Otherwise the caller doesn't talk over Allegro. After one second of silence it prepares its next words
+  or its goodbye. If Allegro is heard again before the caller is, the app drops them. The caller listens
+  to the end and decides again with everything it heard. Dropped words are neither stored nor counted
+  as a turn.
 - A caller with the background "Train, light noise", "Street" or "Busy office" calls with that noise,
   also while it is silent. Allegro and listeners hear it; during the caller's last words Allegro
   hears only the noise. With "Quiet" or any other text the sound is passed on unchanged.

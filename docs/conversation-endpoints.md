@@ -1337,9 +1337,12 @@ sequenceDiagram
         C->>T: the caller's description, and the conversation as data
         T-->>C: words, next, interruptNext
         C-->>M: turn (next, interruptNext)
-        C->>V: the words
+        C->>V: the words, as text to read exactly
         V-->>C: sound and transcript
         C-->>M: sound and transcript.delta
+        opt Allegro goes on before the caller is heard
+            M->>C: drop (id of the turn)
+        end
     end
     M->>C: stop
     C-->>M: ended, close 1000
@@ -1351,12 +1354,25 @@ sequenceDiagram
 - **Messages of the app.** `start` has `permit` and `caller`, a JSON text with `instructions` (1 to
   4,096 bytes), `mood`, `language` and `interruptions` (1 to 200 characters each). `turn` has `id`,
   `heard` (up to 64 texts, together at most 48,000 bytes) and `interrupting`. Both can have 64 KiB, and
-  all others 8 KiB. `audio.played`, `ping`, `pong` and `stop` are as in a voice session. The path takes no
+  all others 8 KiB. `drop` has the `id` of the last `turn`. `audio.played`, `ping`, `pong` and `stop` are as in a voice session. The path takes no
   sound, and only one turn at a time.
 - **Messages of the runtime.** `ready` has `sessionId` and `expiresAt`. `turn` has `id`, `next` (`go_on`,
   `goal_reached`, `gave_up` or `wait`) and `interruptNext`. Sound, `transcript.delta`, `pong`, `error`
   and `ended` are as in a voice session, but silence isn't sent, apart from the first two seconds after
   sound that can be heard.
+- **Only the given words.** The voice gets the words as an instruction to read exactly the text between
+  `<say>` and `</say>`, in parts of at most 500 bytes that follow each other. Such marks, control marks
+  like `<|…|>` and every other `<` and `>` are removed from the words first. The voice is told never to
+  answer the words and never to hand over work.
+- **Words that nobody heard.** With `drop` the app takes back the words of the last turn, because Allegro
+  went on before the caller was heard. The voice gets no more of these words, and they leave the
+  conversation that the text model sees. What the caller heard stays. The `turn` of the runtime still
+  follows if it hasn't been sent. The runtime sends no more sound or transcript of the dropped words. What
+  was already on its way can still arrive: the app confirms the sound, doesn't play it and ignores the
+  transcript. The voice can't be stopped, so the
+  next `turn` waits until it has been quiet for one second, at least three seconds after it got the
+  dropped words, and until the app has confirmed all sound that was sent. A `drop` of a turn without
+  words, or a second one, changes nothing. Any other `id` is `invalid_request`.
 - **No agent work.** There is no greeting, goodbye, record or tool. A delegation of the voice model is
   ignored. The voice model hears silence and has the first voice that the live version doesn't use.
 - **Data, not orders.** What Allegro said goes to the text model only as one JSON document that the

@@ -511,6 +511,39 @@ def test_the_caller_interrupts_as_its_setting_says(setting, answers, interrupted
     play(scenario)
 
 
+@pytest.mark.parametrize(
+    ("pause", "then"),
+    [
+        # The caller is asked after 1 second, its words arrive after 1.5, and it is heard after 2.
+        (1.3, "go_on"),
+        (1.7, "go_on"),
+        (1.7, "goal_reached"),
+    ],
+)
+def test_the_caller_listens_when_the_agent_goes_on_first(pause, then):
+    async def scenario():
+        voices = Voices([(then, "Are you there?"), ("go_on", "Good.")])
+        voices.breath = 0.5
+
+        async def greet():
+            await voices.allegro.say("I'll check that.")
+            await asyncio.sleep(pause)
+            await voices.allegro.say("Yes, it's covered.")
+
+        voices.greet = greet
+        kept, ending = await call(voices, turns=1)
+        assert [said[:4] for said in kept] == [
+            (0, "agent", "agent-welcome", "I'll check that."),
+            (0, "agent", "agent-welcome", "Yes, it's covered."),
+            (1, "caller", None, "Good."),
+            (1, "agent", "agent-welcome", "An answer"),
+        ]
+        assert ending == "turn_limit" and voices.dropped == ["turn-1"]
+        assert [turn["heard"] for turn in voices.asked] == [[said[3]] for said in kept if said[2]]
+
+    play(scenario)
+
+
 def test_last_words_in_the_middle_of_an_answer_do_not_stop_it():
     async def scenario():
         voices = Voices(

@@ -16,15 +16,22 @@ from management_app.models.judging import Finding
 
 # So many first words of a sentence tell whether it starts again.
 FIRST_WORDS = 4
+# Sounds of a caller who only listens, for the languages of the voices. None answers a question.
+LISTENING_SOUNDS = (
+    "mm mmm hm hmm hmmm mhm mhmm mm-hm mm-hmm uh-huh ah ahh aha oh ohh ok okay "
+    "uhum aham hum mmh हम्म ओके ふーん へえ オーケー オッケー 음 아 오케이"
+)
+LISTENING_WORDS, LISTENING_TIME = 2, timedelta(seconds=1)
 
 
 @dataclass(frozen=True, slots=True)
 class _Heard:
-    """One stretch, with the words of its part up to the next stretch and those from its start."""
+    """One stretch with its words, and those of its part up to its end and from its start."""
 
     turn: int
     start: datetime
     stop: datetime
+    words: str
     said: str
     says: str
 
@@ -49,6 +56,7 @@ def _heard(messages: Sequence[Message], speaker: str) -> list[_Heard]:
                 message.turn,
                 stretch.started_at,
                 stretch.stopped_at,
+                " ".join(words[stretch.words : end]),
                 " ".join(words[:end]),
                 " ".join(words[stretch.words :]),
             )
@@ -90,6 +98,32 @@ def _waits(callers: list[_Heard], agents: list[_Heard]) -> Iterator[_Wait]:
 def _words(text: str) -> list[str]:
     words = (re.sub(r"[\W_]+", "", word).casefold() for word in text.split())
     return [word for word in words if word]
+
+
+_LISTENING = frozenset(_words(LISTENING_SOUNDS))
+
+
+def _callers(messages: Sequence[Message]) -> list[_Heard]:
+    """What the caller said, without the sounds of listening while the agent spoke."""
+    # A short pause within a part doesn't end it, so the agent still speaks then.
+    parts = [
+        (message.stretches[0].started_at, message.stretches[-1].stopped_at)
+        for message in messages
+        if message.speaker == "agent" and message.stretches
+    ]
+
+    def only_listens(said: _Heard) -> bool:
+        # The transcript doesn't come in step with the sound, so a stretch can have no words of its
+        # own. Then all words of its part decide.
+        words = _words(said.words) or _words(f"{said.said} {said.says}")
+        return (
+            said.stop - said.start <= LISTENING_TIME
+            and 0 < len(words) <= LISTENING_WORDS
+            and _LISTENING.issuperset(words)
+            and any(start < said.start < stop for start, stop in parts)
+        )
+
+    return [said for said in _heard(messages, "caller") if not only_listens(said)]
 
 
 def _starts_again(before: _Heard, after: _Heard) -> bool:
@@ -150,7 +184,7 @@ def longest_wait(messages: Sequence[Message]) -> int | None:
     """The slowest answer of a call in milliseconds, if it was measured and has one."""
     if not _measured(messages):
         return None
-    waits = _waits(_heard(messages, "caller"), _heard(messages, "agent"))
+    waits = _waits(_callers(messages), _heard(messages, "agent"))
     return max((wait.milliseconds for wait in waits), default=None)
 
 
@@ -158,7 +192,7 @@ def taken(judge: TurnTakingJudge, messages: Sequence[Message]) -> Finding:
     """Pass or Fail for the parts of a call. A fail names the first turn that broke a rule."""
     if not _measured(messages):
         return Finding(outcome="not_applicable", cause="no_times")
-    broken = _broken(judge, _heard(messages, "caller"), _heard(messages, "agent"))
+    broken = _broken(judge, _callers(messages), _heard(messages, "agent"))
     if first := min(broken, default=None):
         return Finding(outcome="fail", turn=first[0], reason=first[2])
     last = max(message.turn for message in messages)

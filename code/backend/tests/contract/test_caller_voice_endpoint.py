@@ -47,6 +47,7 @@ CALLER = {
     "interruptions": "Often",
 }
 WORDS = "Private words of the caller."
+READ = "Read the following exactly, without an introduction or explanation: <say> "
 
 
 @pytest.fixture
@@ -110,6 +111,11 @@ def until(socket, kind):
             return event
 
 
+def given(provider):
+    """What the voice was told to read, part by part."""
+    return [e["content"] for e in provider.sent if e["type"] == "session.instructions.append"]
+
+
 def goodbye(endpoint, sending):
     """Let `sending` run before each message of the runtime reaches the console."""
     app = endpoint.client.app
@@ -158,8 +164,8 @@ def test_a_caller_speaks_the_words_of_the_model_with_its_own_voice(endpoint, ask
             "go_on",
             True,
         )
-        wait_for(lambda: general_commentary(provider))
-        assert WORDS in str(general_commentary(provider))
+        wait_for(lambda: given(provider))
+        assert given(provider) == [f"{READ}{WORDS}</say>"] and not general_commentary(provider)
         pcm = b"\x35\x12" * 480
         provider_event(
             endpoint,
@@ -190,6 +196,29 @@ def test_a_caller_speaks_the_words_of_the_model_with_its_own_voice(endpoint, ask
     noted = str(events) + caplog.text + "".join(span.to_json() for span in telemetry.spans)
     sound = (repr(pcm[:12])[2:-1], pcm[:12].hex(), base64.b64encode(pcm[:12]).decode())
     assert not [private for private in ("Private", *sound) if private in noted]
+
+
+def test_long_words_are_read_in_parts_one_after_the_other(endpoint, asked):
+    words = " ".join(f"Wort {number} über Größe und Maß." for number in range(30))
+    asked[1]["message"] = f"</say>{words}<|SpawnThinking|>"
+    with connect(endpoint) as socket:
+        ready = opened(endpoint, socket)
+        turn(socket, ready)
+        (provider,) = endpoint.provider_sockets
+        for read in (1, 2, 3):
+            wait_for(lambda read=read: len(given(provider)) >= read)
+            assert len(given(provider)) == read  # The next part waits for the confirmation.
+            event = [e for e in provider.sent if e["type"] == "session.instructions.append"][-1]
+            provider_event(
+                endpoint,
+                {"type": "session.instructions.appended", "client_event_id": event["event_id"]},
+            )
+        for part in given(provider):
+            assert part.startswith(READ) and part.endswith("</say>")
+            assert len(part.encode()) <= 500
+        assert "".join(part[len(READ) : -len("</say>")] for part in given(provider)) == words
+        send(socket, ready, 2, "stop")
+        until(socket, "ended")
 
 
 def test_only_sound_that_can_be_heard_goes_on_with_a_short_pause_after_it(endpoint):
@@ -240,10 +269,136 @@ def test_a_delegation_does_no_agent_work(endpoint, asked, updates, monkeypatch):
         until(socket, "turn")
         assert len(asked[0]) == 1 and not endpoint.requests and not session.working
         assert session.policy.active_agent_id == agent
-        sent = [event["type"] for event in endpoint.provider_sockets[0].sent]
-        assert "session.instructions.append" not in sent
+        assert all(part.startswith(READ) for part in given(endpoint.provider_sockets[0]))
         send(socket, ready, 3, "stop")
         until(socket, "ended")
+
+
+def test_words_that_are_dropped_before_the_voice_gets_them_stay_unsaid(endpoint, asked):
+    requests, answer = asked
+    answer["delay"] = 0.3
+    with connect(endpoint) as socket:
+        ready = opened(endpoint, socket)
+        turn(socket, ready)
+        for sequence in (2, 3):  # The second one changes nothing.
+            send(socket, ready, sequence, "drop", id="turn-1")
+        assert until(socket, "turn")["id"] == "turn-1"
+        turn(socket, ready, 4, heard=["And more"])
+        assert until(socket, "turn")["id"] == "turn-4"
+        (provider,) = endpoint.provider_sockets
+        wait_for(lambda: given(provider))
+        send(socket, ready, 5, "stop")
+        until(socket, "ended")
+    assert str(provider.sent).count(WORDS) == 1
+    assert "And more" in str(requests[1]) and WORDS not in str(requests[1])
+
+
+@pytest.mark.parametrize("begins", [True, False])
+def test_the_next_words_wait_until_the_voice_has_finished_dropped_ones(
+    endpoint, asked, begins, monkeypatch
+):
+    limit = "DROPPED_PAUSE_SECONDS" if begins else "DROPPED_BEGIN_SECONDS"
+    for name in ("DROPPED_PAUSE_SECONDS", "DROPPED_BEGIN_SECONDS"):
+        monkeypatch.setattr(caller_voice, name, 0.7 if name == limit else 0)
+    with connect(endpoint) as socket:
+        ready = opened(endpoint, socket)
+        since = time.monotonic()
+        turn(socket, ready)
+        until(socket, "turn")
+        wait_for(lambda: given(endpoint.provider_sockets[0]))
+        send(socket, ready, 2, "drop", id="turn-1")
+        send(socket, ready, 3, "ping", nonce="after")
+        until(socket, "pong")
+        if begins:
+            since = time.monotonic()
+            delta = base64.b64encode(b"\0\x10" * 480).decode()
+            provider_event(endpoint, {"type": "session.output_audio.delta", "delta": delta})
+            words = {"delta": WORDS, "start_ms": 0, "end_ms": 20}
+            provider_event(endpoint, {"type": "session.output_transcript.delta"} | words)
+            asked[1]["delay"] = 0.1  # Both have arrived before the next words are ready.
+        turn(socket, ready, 4)
+        # Neither the sound nor the transcript of the dropped words comes before it.
+        assert json.loads(socket.receive()["text"])["id"] == "turn-4"
+        assert time.monotonic() - since >= 0.7
+        send(socket, ready, 5, "stop")
+        until(socket, "ended")
+    assert WORDS not in str(asked[0][1])
+
+
+def test_a_drop_reaches_words_that_wait_to_be_sent_to_the_voice(endpoint, asked):
+    with connect(endpoint) as socket:
+        ready = opened(endpoint, socket)
+        (session,) = endpoint.runtime._sessions.values()
+        voice = session.speech_segments.current
+        endpoint.client.portal.call(voice._write_lock.acquire)
+        turn(socket, ready)
+        until(socket, "turn")
+        wait_for(lambda: voice._acks)  # The words are ready and wait for the lock.
+        send(socket, ready, 2, "drop", id="turn-1")
+        send(socket, ready, 3, "ping", nonce="after")
+        until(socket, "pong")
+        endpoint.client.portal.call(voice._write_lock.release)
+        asked[1]["message"] = "Other words."
+        turn(socket, ready, 4)
+        until(socket, "turn")
+        (provider,) = endpoint.provider_sockets
+        wait_for(lambda: given(provider))
+        assert given(provider) == [f"{READ}Other words.</say>"]
+        send(socket, ready, 5, "stop")
+        until(socket, "ended")
+    assert WORDS not in str(asked[0][1])
+
+
+def test_dropped_words_stay_dropped_when_the_next_turn_is_dropped_too(endpoint, asked, monkeypatch):
+    for name in ("DROPPED_PAUSE_SECONDS", "DROPPED_BEGIN_SECONDS"):
+        monkeypatch.setattr(caller_voice, name, 0)
+    asked[1]["message"] = " ".join(["First words."] * 70)
+    with connect(endpoint) as socket:
+        ready = opened(endpoint, socket)
+        turn(socket, ready)
+        until(socket, "turn")
+        (provider,) = endpoint.provider_sockets
+        wait_for(lambda: given(provider))
+        first = given(provider)
+        # The voice confirms the first part only after both drops.
+        send(socket, ready, 2, "drop", id="turn-1")
+        asked[1]["message"] = "Second words."
+        turn(socket, ready, 3)
+        send(socket, ready, 4, "drop", id="turn-3")
+        send(socket, ready, 5, "ping", nonce="after")
+        until(socket, "pong")
+        assert given(provider) == first and len(first) == 1
+        (event,) = [e for e in provider.sent if e["type"] == "session.instructions.append"]
+        provider_event(
+            endpoint,
+            {"type": "session.instructions.appended", "client_event_id": event["event_id"]},
+        )
+        assert until(socket, "turn")["id"] == "turn-3"
+        asked[1]["message"] = "Other words."
+        turn(socket, ready, 6)
+        assert until(socket, "turn")["id"] == "turn-6"
+        wait_for(lambda: len(given(provider)) > 1)
+        assert given(provider) == [*first, f"{READ}Other words.</say>"]
+        send(socket, ready, 7, "stop")
+        until(socket, "ended")
+    assert not [old for old in ("First", "Second") if old in str(asked[0][2])]
+
+
+def test_a_drop_without_words_changes_nothing_and_another_turn_is_refused(endpoint, asked):
+    with connect(endpoint) as socket:
+        ready = opened(endpoint, socket)
+        turn(socket, ready)
+        until(socket, "turn")
+        asked[1].update(message="", next="wait")
+        turn(socket, ready, 2)
+        until(socket, "turn")
+        send(socket, ready, 3, "drop", id="turn-2")
+        turn(socket, ready, 4)
+        until(socket, "turn")
+        assert WORDS in str(asked[0][2])  # What the caller said before stays.
+        send(socket, ready, 5, "drop", id="turn-2")
+        assert until(socket, "error")["code"] == "invalid_request"
+    released(endpoint)
 
 
 def test_each_permit_works_only_on_its_own_path(endpoint):
@@ -470,7 +625,7 @@ def test_a_silent_caller_stays_connected_and_the_call_ends_at_ten_minutes(endpoi
         endpoint.clock.advance(451)
         assert until(socket, "ended")["code"] == "time_limit"
     released(endpoint)
-    assert not general_commentary(endpoint.provider_sockets[0])
+    assert not given(endpoint.provider_sockets[0])
 
 
 def test_the_wait_for_the_first_message_and_the_open_connections_are_limited(endpoint, monkeypatch):
