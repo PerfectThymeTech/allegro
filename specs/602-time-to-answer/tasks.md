@@ -11,7 +11,7 @@ Observed results go to the ledger history, never into this file.
 
 ## Phase 1: Setup
 
-- [ ] T001 Merge `origin/main` into the branch and run `<ci> prepare`, `<ci> frontend` and `<ci> check`. If #608 is merged, compare its definition of the end of `totalMs` in `code/backend/src/caller_runtime/services/turn_timing.py` with FR-001 before going on, and log the result in the ledger. Check: `<ci> check` passes and the merge leaves no conflict.
+- [X] T001 Merge `origin/main` into the branch and run `<ci> prepare`, `<ci> frontend` and `<ci> check`. If #608 is merged, compare its definition of the end of `totalMs` in `code/backend/src/caller_runtime/services/turn_timing.py` with FR-001 before going on, and log the result in the ledger. Check: `<ci> check` passes and the merge leaves no conflict.
 
 ## Phase 2: Foundational
 
