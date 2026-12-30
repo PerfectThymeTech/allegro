@@ -1,13 +1,13 @@
 ---
 feature: 586-gpt-live-1-1
 issue: 586
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 1
 plan: done
 tasks: done
-analyze: in-progress
-analyze_passes: 2
+analyze: passed
+analyze_passes: 3
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -57,3 +57,6 @@ as a person's answer or approval.
 - 2026-12-30 — plan and tasks updated with the fixes of pass 1; the scope and the design stay the same, so the tasks were corrected and not written anew
 - 2026-12-30 — analyze pass 2 at ff4e9d3: 1 finding, C1 MEDIUM
 - 2026-12-30 — agent decision Q9 (C1, MEDIUM): the name gpt-live-1 stays reserved for a voice deployment, in the check of the files and in Terraform — the runtime refuses it for the text model, so the plan has to refuse it first
+- 2026-12-30 — analyze pass 3 at 7f6c748: no findings; all artifacts read again, every requirement has a task
+- 2026-12-30 — analyze passed after 3 pass(es); waiting for approval
+- 2026-12-30 — approval question Q10 posted for the design at 7f6c748
