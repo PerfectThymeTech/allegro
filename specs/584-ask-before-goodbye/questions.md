@@ -2,11 +2,14 @@
 feature: 584-ask-before-goodbye
 gate: clarify
 round: 1
-status: open
+status: answered
 presentation_id: P584C1
 ---
 
 # Open questions: clarify round 1
+
+Answered on 2026-12-30 with option A for Q1 in
+[this comment](https://github.com/PerfectThymeTech/allegro/pull/593#issuecomment-8206859948).
 
 Presentation ID: **P584C1**
 

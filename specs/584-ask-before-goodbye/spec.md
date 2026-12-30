@@ -46,6 +46,15 @@ The up to 15 seconds for the goodbye itself stay. Nothing in 008 is edited.
 
 Acceptance scenarios: User Story 1 has the question, the answer and the goodbye, User Story 2 the caller who asked for a moment.
 
+## Clarifications
+
+### Session 2026-12-30
+
+- Q: How should Allegro notice that the caller asked for a moment? → A: By fixed phrases in
+  Allegro's own answer, in English and German, as one short list of short word groups. A
+  phrase that isn't recognized does no harm, because the question then comes at the normal
+  limit (Q1, [answered by the maintainer](https://github.com/PerfectThymeTech/allegro/pull/593#issuecomment-8206859948)).
+
 ## User Scenarios & Testing
 
 ### User Story 1 - Allegro asks before it hangs up (Priority: P1)
@@ -81,8 +90,8 @@ the question comes.
 
 **Acceptance Scenarios**:
 
-1. **Given** the caller asked for a moment and the idle limit is 30 seconds, **When** the
-   caller is silent, **Then** the question comes after 60 seconds at the earliest.
+1. **Given** the caller asked for a moment, Allegro answered "No problem. Take your time."
+   and the idle limit is 30 seconds, **When** the caller is silent, **Then** the question comes after 60 seconds at the earliest.
 2. **Given** the caller asked for a moment and the idle limit is 120 seconds, **When** the
    caller is silent, **Then** the question comes at the idle limit, not earlier.
 3. **Given** the caller asked for a moment and then spoke again about something else,
@@ -93,6 +102,8 @@ the question comes.
 ### Edge Cases
 
 - The caller never said a word after the greeting: the question comes too.
+- Allegro agrees in words that aren't on the list, or in another language: the question
+  comes at the normal idle limit, and the call isn't cut off.
 - The caller speaks while the question is spoken: this counts as an answer.
 - The caller answers "One moment" again: they get at least 60 seconds again.
 - Allegro itself asks the caller to wait ("One moment, I'm checking"): this isn't a
@@ -119,8 +130,11 @@ the question comes.
 - **FR-004**: If the caller asked for a moment, the question MUST come no earlier than 60
   seconds, and no earlier than the idle limit, after the last words of the call. This
   ends when the caller speaks again.
-- **FR-005**: [NEEDS CLARIFICATION: how Allegro knows that the caller asked for a moment,
-  and in which languages] No extra model call may be used for it.
+- **FR-005**: The caller counts as having asked for a moment when Allegro's own words since
+  the caller last spoke contain a phrase from one short, fixed list in English and German.
+  The list MUST hold short word groups such as "take your time", "no rush" or "when you've
+  got it", not whole sentences. No extra model call may be used for it. Without a listed
+  phrase, or in another language, the question comes at the normal idle limit.
 - **FR-006**: The limits for the whole call and for the sign-in MUST stay as they are, and
   their goodbyes MUST take precedence over the question.
 - **FR-007**: The question MUST be a fixed instruction to the voice model that contains
@@ -145,7 +159,9 @@ the question comes.
 - "At the idle limit" allows the few seconds by which the goodbye starts earlier today.
   With a limit of 30 seconds, it starts after about 27 seconds. The 60 seconds are a
   minimum without this allowance.
-- Only words that are recognized count as an answer, as today. Noise doesn't.
+- Only words that are recognized count as an answer, as today. Noise doesn't. How the
+  caller's words are recognized and renew the idle limit is changed by
+  [#580](https://github.com/PerfectThymeTech/allegro/issues/580) and stays untouched here.
 - The question is heard and transcribed like every other sentence of Allegro, so a tester
   sees it in the transcript.
 - A silent call takes up its place longer: with a limit of 30 seconds about 60 seconds

@@ -1,9 +1,9 @@
 ---
 feature: 584-ask-before-goodbye
 issue: 584
-awaiting: human
+awaiting: agent
 clarify: in-progress
-clarify_rounds: 0
+clarify_rounds: 1
 plan: pending
 tasks: pending
 analyze: pending
@@ -43,3 +43,5 @@ as a person's answer or approval.
 ## History
 
 - 2026-12-30 — clarify round 1: 1 question(s) posted
+- 2026-12-30 — clarify round 1: 1 answered, 0 deferred
+- 2026-12-30 — resumed: issue, open pull request 589 and the branch compared with the spec; scope and impacts unchanged, no approval exists yet
