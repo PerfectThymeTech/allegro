@@ -1,13 +1,13 @@
 ---
 feature: 587-answer-sooner-voice
 issue: 587
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 1
 plan: done
 tasks: done
-analyze: in-progress
-analyze_passes: 2
+analyze: passed
+analyze_passes: 3
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -66,3 +66,6 @@ as a person's answer or approval.
 - 2026-12-30 — agent decision Q14 (F9, MEDIUM): the further agents come after the list of today and are numbered on — sorted in between, they would lengthen the names of the handovers of today, and a request that fits today could become too large
 - 2026-12-30 — analyze finding F10 (MEDIUM): a turn counts as answered only if the agent has finished and the first word was spoken. This follows the answer of the maintainer in comment 8216180388 that the answer begins with its first spoken word; the contract named only the first condition
 - 2026-12-30 — clarify passed; fresh scan after decisions Q13 and Q14 found no remaining questions. Plan and tasks updated to match
+- 2026-12-30 — analyze pass 3: a complete scan of my own and of the independent review agent found nothing open
+- 2026-12-30 — analyze passed after 3 pass(es); waiting for approval
+- 2026-12-30 — approval question Q15 posted

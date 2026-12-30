@@ -1,139 +1,56 @@
 ---
 feature: 587-answer-sooner-voice
-gate: clarify
-round: 1
-status: answered
-presentation_id: P587-C1
+gate: analyze
+round: 3
+status: open
 ---
 
-# Clarify round 1
+# Approval: analyze round 3
 
-**Answered** by @marvinbuss on 2026-12-30 in [this comment](https://github.com/PerfectThymeTech/allegro/pull/608#issuecomment-8216180388):
-Q1: A, Q2: A, Q3: A, Q4: A, Q5: A. See *Settled*. The questions below stay as they were
-presented.
+The third analysis pass found nothing. The design to approve is `93360845`:
+[spec](https://github.com/PerfectThymeTech/allegro/blob/93360845a2c59892f63a0f6e1e1c666bb305e967/specs/587-answer-sooner-voice/spec.md), [plan](https://github.com/PerfectThymeTech/allegro/blob/93360845a2c59892f63a0f6e1e1c666bb305e967/specs/587-answer-sooner-voice/plan.md) and [tasks](https://github.com/PerfectThymeTech/allegro/blob/93360845a2c59892f63a0f6e1e1c666bb305e967/specs/587-answer-sooner-voice/tasks.md).
 
-Presentation ID: **P587-C1**. The questions are about the [specification](spec.md) at
-`65d5110d`. Answer in one comment on the pull request, for example
-`@copilot P587-C1 Q1: A, Q2: yes`. `yes` accepts the recommendation, and
-`@copilot P587-C1 Q1: yes, Q2: yes, Q3: yes, Q4: yes, Q5: yes` accepts all of them.
-Questions you leave out stay open.
-
-## Ready
-
-## Q1: Text before a handover or a tool
-
-**Question:** When should the voice get the first sentence, given that the agent may still hand over or use a tool after writing it? (FR-003)
-
-Why it matters: An agent sometimes writes "Let me check that for you." and only then hands over or uses a tool. Today nobody hears that text, because it is dropped. A sentence that was already spoken can't be taken back.
-
-**Recommended:** Option A: A single sentence before a handover or a tool stays unheard, as today, and the wait is normally only for the next word. If more than one sentence comes first, what was heard stays in the history, and the next agent goes on without repeating it.
-
-| Option | Description |
-| --- | --- |
-| A | As soon as the next sentence begins. What was already spoken stays in the history and isn't repeated. |
-| B | As soon as the first sentence ends. The caller also hears short sentences such as "Let me check that for you." |
-| C | Only when it's certain that no handover or tool follows. That is known only at the end of the answer, so nothing gets faster. |
-
-Depends on: nothing. Covers: [FR-003](spec.md#functional-requirements).
-Scope: Voice answers of all agents. Premises: Text before a handover or a tool is dropped today; Whether a handover or a tool follows is known only when the agent has finished the step. Consequences: Decides when the first sentence is spoken and which texts callers newly hear.
-
-## Q2: Very short first sentence
-
-**Question:** Should a very short first sentence such as "Sure." be spoken at once, or together with the next one? (FR-004)
-
-Why it matters: "Sure." is spoken in less than a second. If the rest isn't ready then, the caller hears a gap, and the logged time looks better than the answer feels.
-
-**Recommended:** Option A: Waiting for the second sentence costs little, avoids the gap, and also covers most full stops that don't end a sentence, such as "Dr." or "1.".
-
-| Option | Description |
-| --- | --- |
-| A | Fewer than five words: together with the next sentence. |
-| B | Always at once, however short. |
-
-Depends on: nothing. Covers: [FR-004](spec.md#functional-requirements).
-Scope: First sentence of a voice answer. Premises: The first sentence of an answer can be a single word. Consequences: Decides the length of the first spoken part and what the logged time means.
-
-## Q3: The rest of the answer
-
-**Question:** Should the rest of the answer follow in one piece when it is complete, or sentence by sentence while it is written? (FR-005)
-
-Why it matters: Each piece is a separate handover to the voice. Many pieces can sound choppy and be reworded one by one. One piece can leave a gap if a long answer is written slowly.
-
-**Recommended:** Option A: The first sentence is being spoken while the agent writes the rest, so the rest is often ready in time. The log shows how long the agent still wrote, so the next round can tell whether more pieces are worth it.
-
-| Option | Description |
-| --- | --- |
-| A | In one piece, when the answer is complete. Long answers are split by size, as today. |
-| B | Sentence by sentence, each as soon as it is complete. |
-
-Depends on: nothing. Covers: [FR-005](spec.md#functional-requirements).
-Scope: Voice answers with more than one sentence. Premises: The first sentence is spoken while the rest is written. Consequences: Decides how natural a long answer sounds and whether a gap can occur after the first sentence.
-
-## Q4: More agents than Routing can be offered
-
-**Question:** What should happen when a configuration has more agents than Routing can be offered at once? (FR-011)
-
-Why it matters: Routing can be offered at most 128 tools and handovers together, but a configuration may have 200 agents in 50 communities. Without a rule, every request that starts at Routing would fail there.
-
-**Recommended:** Option A: Every published configuration keeps working, and no community gets lost. An agent that doesn't fit is reached through the first agent of its community, as today.
-
-| Option | Description |
-| --- | --- |
-| A | Goodbye and the first agent of every community always fit in. The other agents follow in a fixed order until the limit, and the log says when some are left out. |
-| B | Above the limit, Routing gets only the first agents, as today, and the log says so. |
-| C | Publishing such a configuration is refused with a message. |
-
-Depends on: nothing. Covers: [FR-011](spec.md#functional-requirements).
-Scope: Routing in voice and text. Premises: The model service accepts at most 128 tools and handovers together; A configuration may have 200 agents and 50 communities. Consequences: Decides whether very large configurations keep working and which agents they reach directly.
-
-## Q5: Agents that no link reaches
-
-**Question:** Should Routing also hand over to an enabled agent that no link from the first agent of its community reaches today? (FR-008)
-
-Why it matters: Such an agent, with its tools, gets no requests from callers today. An editor may have left the link out by mistake or on purpose. With yes, callers can reach it as soon as this is released, without a new publication.
-
-**Recommended:** Option A: The issue says "every enabled agent", and it is the simplest rule to understand. To keep an agent away from callers, an editor disables it.
-
-| Option | Description |
-| --- | --- |
-| A | Yes, every enabled agent of the community. The release notes tell editors to check for agents without a link. |
-| B | No, only agents that the links from the first agent lead to, directly or over other agents. |
-
-Depends on: nothing. Covers: [FR-008](spec.md#functional-requirements).
-Scope: Routing in voice and text. Premises: The issue asks that Routing sees every enabled agent of the communities it can reach; An agent without a link gets no requests from callers today. Consequences: Decides which agents, and so which tools, callers can reach.
-
-## Blocked
-
-None.
-
-## Settled
-
-- Q1: A, Q2: A and Q4: A ([@marvinbuss](https://github.com/PerfectThymeTech/allegro/pull/608#issuecomment-8216180388)).
-- Q3: A. Sentence by sentence becomes a follow-up if the log shows a gap. Nothing is
-  prepared for it now ([@marvinbuss](https://github.com/PerfectThymeTech/allegro/pull/608#issuecomment-8216180388)).
-- Q5: A. The Handovers tab and the release notes say it clearly ([@marvinbuss](https://github.com/PerfectThymeTech/allegro/pull/608#issuecomment-8216180388)).
-
-The reply names no presentation ID. P587-C1 is the only list ever posted, the reply came
-after it and answers every question by its number.
-
-One choice of Copilot, which the later approval confirms: the
-Handovers tab of Routing gets one corrected sentence, without a diagram. To change it,
-say so in the same comment.
-
-## Presentation record
+### Analysis scan
 
 ```json
-{
-  "gate": "clarify",
-  "revision": "commit:65d5110d1f34512fe73a4152645f27da06831d48",
-  "presentation_id": "P587-C1",
-  "ready_ids": [
-    "Q1",
-    "Q2",
-    "Q3",
-    "Q4",
-    "Q5"
-  ],
-  "prior_ids": []
-}
+{"revision": "commit:93360845a2c59892f63a0f6e1e1c666bb305e967", "pass": 3, "finding_ids": []}
 ```
+
+## Q15: Implementation approval
+
+**Question:** Do you approve the spec, plan, and tasks for implementation? Approving also confirms these agent decisions: Visual: one sentence in Routing's Handovers tab, no diagram (the list stays right, only the reach changes); Q6: after a spoken sentence, a tool or a handover starts a new wait with the usual remarks (otherwise a slow tool leaves silence); Q7: the logged time then ends at the answer that follows (what came before is a remark); Q8: only the size of the model request limits the agents that Routing is offered (it is always reached before 128 handovers); Q9: an agent that is left out and has no link stays out of reach, as today, and the notice for editors says so (a search step would cost the time we save); Q10: a first sentence can be withdrawn only until it is written to the voice (otherwise it could be said twice); Q11: if the caller interrupts while the agent still writes, the turn counts as interrupted, without a time (the sentence could still turn out to be a remark); Q12: the contract names the live event that #602 reads (its fields stay); Q13: a withdrawn sentence ends its delivery at once (today's delivery would wait about 4 seconds for words that can't come); Q14: the further agents come after today's list (today's handovers keep their names, and the request doesn't grow without them).
+
+**Recommended:** Option A: the design follows your five answers and your notes for the plan, and an independent review agent found nothing more in the last pass.
+
+Why it matters: implementation starts automatically once you approve. Direct handovers come
+first (T001 to T003), then the first sentence (T004 to T006). Each part works on its own.
+
+| Option | Description |
+| --- | --- |
+| A | Approve: start implementation |
+| B | Request changes (describe them, or name an agent decision to overturn) |
+
+To approve, comment `@copilot approve` on the pull request. Approval doesn't authorize a merge.
+
+Worth knowing before you decide:
+
+- **Ratings of the review**: the review agent found eight gaps in two passes and rated six of
+  them HIGH. All eight were right. Copilot recorded them as MEDIUM, because each had one clear
+  fix within your answers, and settled them itself. They are in the
+  [ledger](https://github.com/PerfectThymeTech/allegro/blob/93360845a2c59892f63a0f6e1e1c666bb305e967/specs/587-answer-sooner-voice/gates.md#history). Say so if you want to decide one of them yourself.
+- **Very large configurations**: Q4 promised that an agent that doesn't fit is reached through
+  the first agent of its community. That is true only with a link from that agent. The log says
+  how many agents are left out.
+- **#602**: the names and meanings of the times stay. New in the log are `handover`, `early`,
+  `written_seconds` and `pause_seconds`. The last one shows the gap you want to see for Q3.
+  Interrupted turns have no time, so #602 counts them as unanswered.
+- **Release notes**: Allegro has none for the product. The notice for editors goes into
+  `docs/configuration-guide.md`, section *Handovers*, and into the summary of this pull request.
+- **Access**: callers can reach agents that no link reaches today, and their tools. The affected
+  owners must review this before anybody else gets access, before real callers and before any
+  other environment (constitution, principle X).
+- **After the deployment**: a Test Lab check and 20 simulated calls in `int` show whether Routing
+  chooses well and what the time gains. Tests can't show that.
+
+The first round, P587-C1 with Q1 to Q5, is answered: see
+[its questions and answers](https://github.com/PerfectThymeTech/allegro/blob/93360845a2c59892f63a0f6e1e1c666bb305e967/specs/587-answer-sooner-voice/questions.md).
