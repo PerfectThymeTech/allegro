@@ -45,7 +45,8 @@ Checked before and after design; no violation.
 ### 1. The runtime says when a request starts and ends
 
 A new setting `requestStatus` in `ConnectionSettings` (`api/connection.py`), off by default. `api/voice.py`
-sends the event only if it is on:
+sends the event only if it is on. `server_control` checks every event that the endpoint sends, so it
+learns `request.status` with exactly `state` and its two values. The event is sent at two places:
 
 - **Start:** at `session.delegation.created`, after `submit_delegation` has accepted a request that isn't
   a duplicate, and only if it is still open (`session.working`).
@@ -53,7 +54,9 @@ sends the event only if it is on:
   This covers answered, failed and dropped requests in one place.
 
 One flag remembers that a start was sent. It is changed before the event is sent, so a request gets no
-second end. While a newer request waits, the end of the older one sends nothing. The newer one has sent its
+second end. The flag also stays right when the worker takes a new request before `submit_delegation` has
+returned (that call can wait up to 1 second for the voice model). If that request is over by then, it
+gets no start and needs no end. While a newer request waits, the end of the older one sends nothing. The newer one has sent its
 own start. A handover doesn't matter: it happens within a request, and a voice call keeps its generation.
 
 When the call itself ends, the runtime may send no end. The page then removes the status itself.
@@ -75,7 +78,7 @@ fills it.
 | --- | --- | --- |
 | The caller speaks | The level of each 20 ms of sound that the page sends | On when 3 of the last 5 levels are at least 0.03 of the maximum. Off 600 ms after the last such level, or at once when muted |
 | The voice sounds | The packets that the page has finished playing (at most 40 ms each) | On when a packet with sound was played. Off 600 ms after the last one |
-| A request is open | `request.status` | On at `started`, which also sets the time to 0. Off at `ended` |
+| A request is open | `request.status` | On at `started`, which also sets the time to 0. Off 600 ms after `ended`, or as soon as someone speaks after it |
 | The microphone is off | The existing mute | At once |
 
 The runtime sends the voice's sound for the whole call, silence included. So a packet counts only if its
@@ -85,8 +88,15 @@ like a heard one.
 The first true signal in the order of FR-002 wins. The class sets one timer for the next moment at which
 something can change: the end of a pause or the next second. It writes only when the text changes.
 
-The end of a request normally comes after the answer has started to sound, so "Listening" doesn't flash
-between "Checking" and "Speaking".
+The end of a request can come before its answer is heard: the runtime ends the request at the first
+words of the answer, and the page starts to play a little later. So "Checking" stays for up to 600 ms.
+
+**Wiring.** Today the shared code writes "Active", "Muted" and "Off" into the status text. Test Lab
+catches these writes, also when the text isn't on the page any more, and passes them to the class as
+microphone on, off or gone. Only the class writes the text, into its own element, so the bars next to it
+stay. "Off" ends the status at every end of a call, because `disposeMedia` always writes it. `purge`
+can't do that: it returns early when the conversation stays on the page. The previous test page keeps
+its writes.
 
 The numbers for the caller are named constants. A real microphone is needed to confirm them (*Risks*).
 
@@ -118,7 +128,7 @@ stateDiagram-v2
     Speaking --> Hearing: voice quiet, the caller speaks
     Speaking --> Checking: voice quiet, a request is open
     Speaking --> Listening: voice quiet
-    Checking --> Listening: request ended
+    Checking --> Listening: 600 ms after the request ended
     Listening --> Muted: microphone off
     Muted --> Listening: microphone on
     Muted --> Checking: request started
@@ -156,5 +166,7 @@ docs/conversation-endpoints.md, docs/configuration-guide.md, docs/management-fro
 - **Loud rooms or quiet microphones.** "Hearing you" depends on a fixed level, and the browser already
   reduces echo and noise. If `int` shows that 0.03 is wrong, only one constant changes. The other
   states don't depend on it.
+- **The answer is heard more than 600 ms after the end of a request.** Then "Listening" shows for a
+  moment. This is also one constant.
 - **#590 changes `services/conversation.py` at the same time.** This feature doesn't touch the file.
   Merge `main` before the first task. Conflicts are possible only in the documents.

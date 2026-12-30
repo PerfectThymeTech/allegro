@@ -146,7 +146,9 @@ announcements.
   are true, the first in this order counts: Speaking, Hearing you, Checking, Muted.
 - **FR-003 Quick**: The status MUST change within 200 ms after the page can hear
   or is told the change. Leaving "Hearing you" or "Speaking" may take up to
-  600 ms, so that a short pause between words doesn't end it.
+  600 ms, so that a short pause between words doesn't end it. "Checking" may stay as
+  long after the end of a request, so that "Listening" doesn't flash before the answer
+  is heard.
 - **FR-004 Seconds**: "Checking" MUST show whole seconds once the request is open
   for more than 3 seconds, counted from its start, also after a remark.
 - **FR-005 Level**: While the microphone is on and the status says "Listening" or
@@ -187,8 +189,8 @@ colors and the mute controls stay as they are.
 ```
 
 The bars follow the microphone in "Listening" and "Hearing you" and stand still in
-"Muted". In "Checking" and "Speaking" they change calmly and don't show the
-microphone. Not chosen: a moving ring around the microphone (large, restless and
+"Muted". In "Checking" and "Speaking" they change calmly for less than 5 seconds,
+then rest, and don't show the microphone. Not chosen: a moving ring around the microphone (large, restless and
 close to the button's focus ring) and the word alone (it can't show that the
 microphone picks up sound).
 
@@ -246,4 +248,8 @@ Answers by [@marvinbuss](https://github.com/PerfectThymeTech/allegro/pull/591#is
   "muted" (agent decision Q5).
 - Q6 (FR-003): Does a short pause between the words of the voice end "Speaking"? → No, it
   stays for up to 600 ms, like "Hearing you" (agent decision Q6).
+- Q7 (Visual design): How long do the bars move in "Checking" and "Speaking"? → Less than
+  5 seconds each time, then they rest. The seconds show that the call goes on (agent decision Q7).
+- Q8 (FR-003): The end of a request can reach the page just before the answer is heard.
+  What shows in between? → "Checking" stays for up to 600 ms (agent decision Q8).
 - Visual (Visual design): the three bars and the word are confirmed.

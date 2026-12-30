@@ -7,7 +7,7 @@ clarify_rounds: 1
 plan: done
 tasks: done
 analyze: in-progress
-analyze_passes: 0
+analyze_passes: 1
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -54,3 +54,8 @@ as a person's answer or approval.
 - 2026-12-30 — clarify passed after 1 round(s); fresh scan found no remaining questions
 - 2026-12-30 — plan created or updated
 - 2026-12-30 — tasks created: 5 tasks, the first one is the failing browser test
+- 2026-12-30 — analyze pass 1 at commit f7bbec5: 6 findings, 4 MEDIUM and 2 LOW, none higher. A second agent checked the design against the code. It rated the race around a second request HIGH. Reading the code shows that the flag stays right, so it is LOW. Clarify and later gates reopened, because one fix changes the spec.
+- 2026-12-30 — agent decision Q7 (F6, LOW): the bars move for three rounds in Checking and Speaking, then rest — longer motion needs a way to stop it, and the seconds show that the call goes on
+- 2026-12-30 — agent decision Q8 (F2, MEDIUM): Checking stays for up to 600 ms after the end of a request — the end can reach the page before the answer is heard, and Listening would flash
+- 2026-12-30 — agent decision Q9 (F1 LOW, F3 F4 F5 MEDIUM): the plan and tasks name and test the event check of the runtime, the existing writes to the status text, the reset at every end and a second request that is over at once — each gap would break a call or the status
+- 2026-12-30 — clarify passed after 1 round(s); fresh scan of the changed spec found no remaining questions. Plan and tasks brought in line with it.

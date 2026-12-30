@@ -43,9 +43,17 @@
 - **Rationale**: the visible text changes every second and with every sentence.
 - **Alternatives**: a live region around the visible text: it would read the seconds and talk over the voice.
 
+## Between the end of a request and the answer
+
+- **Decision**: "Checking" stays for up to 600 ms (Q8).
+- **Rationale**: the runtime ends a request at the first words of the answer. The sound travels separately,
+  and the page collects up to 200 ms before it plays.
+- **Alternatives**: send the end later: the runtime doesn't know when the page plays, and that part of the
+  code belongs to #582. Show "Listening" at once: it would flash before many answers.
+
 ## Motion
 
 - **Decision**: the motion of the existing waves, three rounds.
-- **Rationale**: motion of more than 5 seconds next to other content needs a way to stop it (WCAG 2.2.2).
+- **Rationale**: motion of more than 5 seconds next to other content needs a way to stop it (WCAG 2.2.2) (Q7).
   The seconds show that the call goes on. The bars that follow the microphone are its display.
 - **Alternatives**: endless motion: needs another control and is restless.

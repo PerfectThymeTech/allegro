@@ -24,6 +24,9 @@ the setting and sends nothing.
 | `ended` | No request is open any more: answered, failed or dropped |
 
 - A second request while one is open sends another `started`. One `ended` follows when all are done.
+- A request that is already over when its `started` would be sent gets none. This is possible only for a
+  request that was accepted while an earlier one was ending.
+- An `ended` can arrive before the answer is heard.
 - An `ended` never comes without a `started` before it.
 - After the call has ended, no `ended` follows. The client takes the end of the call as the end of the
   request.
