@@ -17,6 +17,7 @@ import sys
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any, Literal, Protocol
 from urllib.parse import unquote_plus, urlsplit
@@ -37,6 +38,8 @@ ENVIRONMENTS = ROOT / "code/infra/environments"
 ALLOWED_SKIP = "public_access_disabled"
 GRAPH = "https://graph.microsoft.com/v1.0"
 ARM = "https://management.azure.com"
+# The identity script creates a new sign-in secret only within this time before the end.
+SIGNIN_SECRET_DAYS = 14
 REVISION_NAME = re.compile(r"[a-z0-9][a-z0-9-]{0,63}")
 READY_REVISION_STATES = ("Running", "RunningAtMaxScale", "Processing")
 SUPPORTED_RUNNING_STATES = (
@@ -1125,6 +1128,24 @@ def management_role_assigned(context: Context) -> Check:
     return failed("management-role-assigned", "identity", "the management identity lacks the role")
 
 
+def signin_secret_problem(context: Context) -> str:
+    """The vault has no end date for the sign-in secret, so ask Entra; the latest end counts."""
+    client_id = context.manifest["identity"]["management_app_client_id"]
+    try:
+        registered = context.access.graph(
+            f"/applications?$filter=appId eq '{client_id}'&$select=passwordCredentials"
+        )["value"]
+        end = max(
+            datetime.fromisoformat(secret["endDateTime"])
+            for secret in registered[0]["passwordCredentials"]
+        )
+        if end - datetime.now(UTC) > timedelta(days=SIGNIN_SECRET_DAYS):
+            return ""
+    except LookupError, TypeError, ValueError:
+        return "sign-in secret: no end date can be read from the app registration"
+    return f"sign-in secret: ends at {end:%Y-%m-%d %H:%M} UTC, renew it"
+
+
 def secrets_present(context: Context) -> Check:
     vault = context.manifest["services"]["secret_store_id"]
     problems = []
@@ -1142,6 +1163,8 @@ def secrets_present(context: Context) -> Check:
             problems.append(f"{name}: disabled")
         elif isinstance(expires, int) and expires < time.time():
             problems.append(f"{name}: expired")
+    if problem := signin_secret_problem(context):
+        problems.append(problem)
     if problems:
         return failed("secrets-present", "secret-store", "; ".join(problems))
     return passed("secrets-present", "secret-store", "secret names present")
