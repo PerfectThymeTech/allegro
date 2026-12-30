@@ -1,5 +1,6 @@
 """Contracts for the published-image checks, using a fake registry."""
 
+import re
 from pathlib import Path
 
 import httpx
@@ -119,3 +120,54 @@ def test_the_images_publish_only_from_this_repository_under_the_organization_pat
     assert "github.repository ==" not in source
     assert job["env"]["IMAGE"] == "ghcr.io/perfectthymetech/allegro/${{ matrix.image }}"
     assert OLD_PATH not in source
+
+
+def images_job():
+    import yaml
+
+    path = SCRIPTS.parents[2] / ".github/workflows/images.yml"
+    workflow = yaml.load(path.read_text(encoding="utf-8"), Loader=yaml.BaseLoader)
+    return workflow, workflow["jobs"]["publish"]
+
+
+def steps_that_run(version, missing):
+    # The conditions only compare the output of an earlier step with a fixed text.
+    outputs = {("tags", "version"): version, ("release", "missing"): missing}
+    names = []
+    for step in images_job()[1]["steps"]:
+        if "if" in step:
+            condition = r"steps\.(\w+)\.outputs\.(\w+) (==|!=) '(\w*)'"
+            found = re.fullmatch(condition, step["if"])
+            assert found, step["if"]
+            equal = outputs[found[1], found[2]] == found[4]
+            if equal != (found[3] == "=="):
+                continue
+        names.append(step["name"])
+    return names[names.index("Work out the immutable tags") + 1 :]
+
+
+def test_a_release_of_a_published_commit_only_adds_its_version():
+    scan = "Scan the image for secrets and HIGH or CRITICAL vulnerabilities"
+    sign_in = "Sign in to the registry"
+    checks = ["Prove the image can be pulled without credentials", "Report the digests"]
+    assert steps_that_run("v1.2.3", "true") == [
+        "Check the published images of the release",
+        "Get the published image",
+        scan,
+        sign_in,
+        "Add the version to the published image",
+        *checks,
+    ]
+    assert steps_that_run("v1.2.3", "false") == [
+        "Check the published images of the release",
+        sign_in,
+        *checks,
+    ]
+    assert steps_that_run("", "") == [
+        "Fail when a tag already exists (tags are never overwritten)",
+        "Build the image",
+        scan,
+        sign_in,
+        "Publish the immutable tags",
+        *checks,
+    ]

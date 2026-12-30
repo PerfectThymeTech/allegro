@@ -17,7 +17,7 @@ with the revision `ACTIONLINT_REF` from `.github/workflows/ci.yml`.
 **Independent test**: Run the release check against a fake registry in every state, and list the
 workflow steps that run for a release and for other runs.
 
-- [ ] T001 [US1] Reproduce `specs/098-fix-image-publish-path/spec.md#FR-002` with `code/tools/tests/test_verify_published_images.py::test_a_release_of_a_published_commit_only_adds_its_version`; expected failure: a release still runs the check for a free commit tag and the build; fix task T003
+- [X] T001 [US1] Reproduce `specs/098-fix-image-publish-path/spec.md#FR-002` with `code/tools/tests/test_verify_published_images.py::test_a_release_of_a_published_commit_only_adds_its_version`; expected failure: a release still runs the check for a free commit tag and the build; fix task T003
   The test reads `.github/workflows/images.yml` and lists the steps that run, from their `if` conditions. It covers a release with a missing version, a release with nothing to add, and a run that is no release, as in the table in step 3 of the plan.
   Check: `<pytest> -k only_adds_its_version` fails for this reason, and the other tests pass.
 - [ ] T002 [US1] Add `release-check` and `--source` to `code/tools/scripts/verify_published_images.py`, steps 1 and 2 of the plan (FR-001 to FR-004, FR-006)
