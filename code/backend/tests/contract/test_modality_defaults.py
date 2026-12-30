@@ -19,6 +19,7 @@ MANAGEMENT_DEFAULTS = (
 def test_runtime_copies_are_byte_equal_to_the_management_defaults():
     management = runpy.run_path(str(MANAGEMENT_DEFAULTS))
     for name in (
+        "LANGUAGE_RULE",
         "VOICE_INSTRUCTIONS",
         "VOICE_PLATFORM_RULES",
         "TEXT_PLATFORM_RULES",
