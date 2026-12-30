@@ -242,6 +242,7 @@ RECORDING_REASONS = {
         "invalid_request",
         "capacity",
     },
+    ("recording.recovered", "success"): {"storage_timeout", "storage_unavailable"},
     ("recording.finished", "success"): {"complete", "empty"},
     ("recording.failed", "failure"): {
         "storage_timeout",

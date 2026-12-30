@@ -408,7 +408,11 @@ They evaluate every five minutes through the environment action group. Follow th
 
 Compare `recording.started`, `recording.refused`, `recording.finished` and `recording.failed`
 by outcome and fixed reason. Check `caller.recording.workers`, recording queue saturation and
-`caller.recording.store.duration`. `recording.played` covers audio ranges and peaks (reason
+`caller.recording.store.duration`, which includes repeated attempts and the pauses between
+them. `recording.recovered` is one line for each storage fault that a recording survived: the
+reason of the last failed attempt (`storage_timeout` or `storage_unavailable`) and
+`duration_ms`, from the first failed attempt until storage had the write. It raises no alert;
+many of them point to slow storage. `recording.played` covers audio ranges and peaks (reason
 `peaks` on success); `recording.deleted` covers individual and system expiry actions;
 `recording.run_deleted` reports counts and marks a pending owner checkpoint with
 `owner_pending=1`, even on a first `503` without a prior `202`. These request events

@@ -1,6 +1,7 @@
 """A repeated Blob write must never store a block twice or recreate a recording."""
 
 import asyncio
+import hashlib
 from datetime import UTC, datetime
 from unittest.mock import AsyncMock, Mock, call, patch
 
@@ -18,6 +19,7 @@ from azure.core.exceptions import (
 from caller_runtime.adapters import recording_store
 from caller_runtime.adapters.recording_store import RecordingStore, StoreError
 from caller_runtime.domain.recording import Recording
+from caller_runtime.observability import Telemetry
 
 ENDPOINT = "https://testrecordings.blob.core.windows.net"
 ITEM = Recording(
@@ -32,10 +34,17 @@ ITEM = Recording(
 
 
 @pytest.fixture
-def storage():
+def telemetry():
+    telemetry = Telemetry("caller-runtime", "live")
+    yield telemetry
+    telemetry.close()
+
+
+@pytest.fixture
+def storage(telemetry):
     credential = Mock()
     with patch("caller_runtime.adapters.recording_store.ContainerClient") as client:
-        store = RecordingStore(ENDPOINT, credential)
+        store = RecordingStore(ENDPOINT, credential, telemetry)
         client.assert_called_once_with(ENDPOINT, "recordings", credential=credential, retry_total=0)
         container = client.return_value
         blob = AsyncMock()
@@ -193,3 +202,45 @@ def test_a_cancelled_repeat_keeps_the_reason_of_the_storage(
     with pytest.raises(StoreError if reason else asyncio.CancelledError, match=reason):
         asyncio.run(cancelled())
     assert blob.append_block.await_count > 1 if pause == 0 else blob.append_block.await_count == 1
+
+
+def test_each_survived_fault_is_one_line_with_its_duration_and_last_reason(
+    storage, short, telemetry
+):
+    store, blob = storage
+    blob.create_append_blob.side_effect = [answer(503), TimeoutError(), None]
+    writer = asyncio.run(store.create(ITEM))
+    # Neither a write without a fault nor one that arrived on its first attempt is a line.
+    blob.append_block.side_effect = [None, ARRIVED, answer(503), ARRIVED]
+    for block in (b"one", b"two", b"three"):
+        asyncio.run(writer.append(block))
+    assert [
+        (event["event"], event["outcome"], event["reason_code"]) for event in telemetry.events
+    ] == [
+        ("recording.recovered", "success", "storage_timeout"),
+        ("recording.recovered", "success", "storage_unavailable"),
+    ]
+    for event in telemetry.events:
+        assert event["recording_ref"] == hashlib.sha256(ITEM.id.encode()).hexdigest()
+        assert 0 <= int(event["duration_ms"]) < 1000
+
+
+def test_the_line_measures_from_the_first_failed_attempt(storage, short, telemetry, monkeypatch):
+    store, blob = storage
+    monkeypatch.setattr(recording_store, "PAUSE_SECONDS", 0.2)
+    writer = asyncio.run(store.create(ITEM))
+    blob.append_block.side_effect = [answer(503), answer(503), None]
+    asyncio.run(writer.append(b"pair"))
+    (event,) = telemetry.events
+    assert 400 <= int(event["duration_ms"]) < 2000
+
+
+def test_a_failing_log_does_not_end_the_recording(storage, short, telemetry, monkeypatch):
+    store, blob = storage
+    monkeypatch.setattr(telemetry, "event", Mock(side_effect=RuntimeError("synthetic")))
+    writer = asyncio.run(store.create(ITEM))
+    blob.append_block.side_effect = [answer(503), None, None]
+    asyncio.run(writer.append(b"pair"))
+    telemetry.event.assert_called_once()
+    asyncio.run(writer.append(b"seal"))
+    assert blob.append_block.await_args == call(b"seal", appendpos_condition=4)

@@ -468,7 +468,7 @@ def store_with_faults(faults, monkeypatch, **seconds):
     with patch.object(recording_store, "ContainerClient") as client:
         client.return_value.get_blob_client = Mock(return_value=blob)
         client.return_value.close = AsyncMock()
-        return RecordingStore("https://synthetic.blob.core.windows.net", Mock()), blob
+        return RecordingStore("https://synthetic.blob.core.windows.net", Mock(), Mock()), blob
 
 
 def record_with_faults(faults, monkeypatch):

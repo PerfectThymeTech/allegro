@@ -11,7 +11,7 @@ analyze_passes: 2
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: in-progress
+implement: done
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -57,3 +57,6 @@ as a person's answer or approval.
 - 2026-12-30 — T001: the regression fails in all five cases because the recording ends with recording.failed; the 21 other tests of the file pass
 - 2026-12-30 — T002: the regression passes in all five cases, and so do the 52 tests of the three named files; 11 repeats of the timing tests passed, 6 of them with every CPU busy; breaking the fix in six ways fails a test each time; the repository check passes
 - 2026-12-30 — T002: the test of the full queue now lets the clock run 20 ms for each frame, because with all sound at one moment the larger queue would meet limits of the encoder first; no change to the design
+- 2026-12-30 — scope compared before T003: the design files have no change since the approval besides ticks, and the diff has only the files of the plan
+- 2026-12-30 — T003: the 64 tests of the three named files pass; 10 repeats of the store tests passed, 6 of them with every CPU busy; removing the line, its duration or its protection fails a test each time; the repository check passes
+- 2026-12-30 — implementation complete: 3 of 3 tasks

@@ -22,7 +22,7 @@ here.
 
   Don't change the test of T001.
   Check: the T001 command passes, and so does `uv run --directory code/backend --no-sync python -m pytest -q tests/integration/test_recording_failures.py tests/unit/test_recording_store.py tests/load/test_recording_capacity.py`. `uv run --project code/tools --locked python code/tools/scripts/ci.py check` passes before the push.
-- [ ] T003 [US1] Log each survived fault as `recording.recovered` in `code/backend/src/caller_runtime/adapters/recording_store.py`, `code/backend/src/caller_runtime/composition.py` and `code/backend/src/caller_runtime/observability.py` (FR-008)
+- [X] T003 [US1] Log each survived fault as `recording.recovered` in `code/backend/src/caller_runtime/adapters/recording_store.py`, `code/backend/src/caller_runtime/composition.py` and `code/backend/src/caller_runtime/observability.py` (FR-008)
   In the same commit, test in `code/backend/tests/unit/test_recording_store.py` that one fault gives one line with its duration and reason, that a write without a fault gives none, and that a failing log doesn't end the recording. Test in `code/backend/tests/unit/test_recording_events.py` that the event accepts only its two reasons and hashes the ID. Describe the event in `docs/runbooks/monitoring.md`, and say that `caller.recording.store.duration` includes repeated attempts (FR-009).
   Check: `uv run --directory code/backend --no-sync python -m pytest -q tests/unit/test_recording_store.py tests/unit/test_recording_events.py tests/integration/test_recording_failures.py` and `uv run --project code/tools --locked python code/tools/scripts/ci.py check` pass before the push.
 

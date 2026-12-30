@@ -83,6 +83,24 @@ def test_capture_events_share_trace_and_never_export_media_or_raw_locators(caplo
         telemetry.close()
 
 
+@pytest.mark.parametrize("reason", ["storage_timeout", "storage_unavailable"])
+def test_a_survived_storage_fault_has_two_reasons_and_no_raw_locator(reason, caplog):
+    telemetry = Telemetry("caller-runtime", "live")
+    try:
+        fields = {"recording_id": RECORDING, "duration_ms": 30_000}
+        telemetry.event("recording.recovered", "success", reason=reason, fields=fields)
+        (event,) = telemetry.events
+        assert (event["reason_code"], event["duration_ms"]) == (reason, "30000")
+        assert event["recording_ref"] == hashlib.sha256(RECORDING.encode()).hexdigest()
+        for outcome, other in (("success", "collision"), ("failure", reason)):
+            with pytest.raises(ValueError):
+                telemetry.event("recording.recovered", outcome, reason=other, fields=fields)
+        assert telemetry.events == (event,)
+        assert RECORDING not in caplog.text + json.dumps(telemetry.events)
+    finally:
+        telemetry.close()
+
+
 def test_recording_metrics_are_bounded_aggregates():
     reader = InMemoryMetricReader()
     metrics = RuntimeMetrics(mode="live", reader=reader)
