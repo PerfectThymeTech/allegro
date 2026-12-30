@@ -1,7 +1,7 @@
 ---
 feature: 605-fast-routing-model
 issue: 605
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 1
 plan: done
@@ -9,8 +9,8 @@ tasks: done
 analyze: passed
 analyze_passes: 5
 accepted_risks: 0
-approval: pending
-approved_by:
+approval: approved
+approved_by: marvinbuss
 implement: pending
 converge: pending
 converge_passes: 1
@@ -94,3 +94,4 @@ as a person's answer or approval.
 - 2026-12-30 — analyze pass 5: no findings; all requirements, edge cases, the plan, all tasks, the design files, the size and the constitution were read again after the change of the plan
 - 2026-12-30 — analyze passed after 5 pass(es); waiting for approval
 - 2026-12-30 — approval requested as Q9 for the design at 25300822. The request for the six findings asks for the change of the plan, but it is no separate approval of the changed plan, so the approval of Q8 is not carried over. The converge pass waits for the reply
+- 2026-12-30 — Q9 answered with A by marvinbuss in https://github.com/PerfectThymeTech/allegro/pull/638#issuecomment-8233464664, unedited and written after the question: spec, plan and tasks at 25300822 approved. The agent decisions of Q8 and the platform review in issue 273 stay as confirmed
