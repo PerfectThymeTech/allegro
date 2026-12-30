@@ -182,7 +182,7 @@ data: {"messageId": "m1", "text": ""}
 `data: {"code": "...", "reason": "..."}`, then the stream ends. One request is one turn.
 
 During a turn the stream may also carry progress updates that the agent reports with its
-`report_progress` tool:
+`report_progress` tool, which only agents in text conversations have:
 
 ```text
 event: progress
@@ -447,12 +447,12 @@ working agents get those (see [configuration guide](configuration-guide.md#setti
   recorded as `not_delivered`, so the agents see `[Not delivered]` in the shared history. Each
   case is reported as
   [`test.delivery`](runbooks/monitoring.md#greeting-spoken-parts-and-progress-events).
-- **Progress.** An agent's `report_progress` update is sent as `session.commentary.append` with
-  the delegation id (parts of at most 500 bytes) and to the client as a `progress` control event
-  (`state`, `text`). An answer waits until the update has been spoken, whatever state it names
-  (see [Waits](#waits)). The fixed line "I could not finish that, please try again." is spoken
-  only when the work fails without a reported final state. It and "Please clarify your request."
-  are sent like the first part of an answer, with the same fixed text, but aren't in the history.
+- **Progress.** Agents in voice conversations don't have `report_progress`, so the caller hears
+  no internal steps and a question only once, as the answer (feature 582). When a stored text of
+  the agent still asks for reports, the runtime adds one line to its platform rules that there are
+  none. The fixed line "I could not finish that, please try again." is spoken once when the work
+  fails. It and "Please clarify your request." are sent like the first part of an answer, with the
+  same fixed text, but aren't in the history.
 
 ```mermaid
 sequenceDiagram
@@ -480,7 +480,7 @@ sequenceDiagram
     R->>L: session.instructions.append (when the reachable communities changed)
     R->>A: entry agent step with the shared history
     A-->>R: answer
-    R->>L: session.commentary.append (progress, reply parts)
+    R->>L: session.commentary.append (remarks, reply parts)
     alt words of GPT-Live follow
         L-->>B: answer audio (via runtime)
     else the caller speaks first, or no word within 4 s
@@ -496,7 +496,7 @@ While a delegated request is being worked on, the caller hears that the work goe
 |---------------------------|-------------------------|
 | 0 s | the quiet update (thinking, see above) |
 | 2.5 s | the first spoken remark, unless GPT-Live has said something itself since the request |
-| every 10 s after the last remark or agent progress report, or after GPT-Live's own first words | another remark, at most 10 per wait |
+| every 10 s after the last remark, or after GPT-Live's own first words | another remark, at most 10 per wait |
 
 - **Remarks.** The runtime appends one cue from a closed list as `session.commentary.append` with
   the delegation id, and GPT-Live says it in the language of the conversation. Each cue asks for
@@ -506,20 +506,17 @@ While a delegated request is being worked on, the caller hears that the work goe
 - **Never over words.** A remark that is due while the caller speaks or GPT-Live speaks words
   (a transcript delta in the last 0.5 seconds) waits until both are quiet. Output audio without a
   transcript does not hold it back.
-- **Progress counts.** An agent's `still_working` update restarts the 10-second timer, so remarks
-  and updates do not pile up. Words that GPT-Live says itself after the caller's request and before
-  the first remark or report, such as "Sure, I'm on it", count as the first remark: the next one
-  comes 10 seconds after the last of them. Words after a remark or report do not move the next one.
-- **End.** The wait ends at the answer's first output (or a `completed`, `waiting_for_input`,
-  `failed` or `cancellation_confirmed` update), when the work fails (the fixed failure line is
+- **Own words count.** Words that GPT-Live says itself after the caller's request and before the
+  first remark, such as "Sure, I'm on it", count as the first remark: the next one comes 10 seconds
+  after the last of them. Words after a remark do not move the next one.
+- **End.** The wait ends at the answer's first output, when the work fails (the fixed failure line is
   then spoken, never a remark after it), when it is cancelled, at the work budget (30 seconds) and
   when a [server-side end](#server-side-end) begins.
 - **An answer after other words.** GPT-Live drops an answer that arrives while it starts speaking
-  a remark, or says both in one utterance. An answer therefore waits until each remark or
-  progress report before it and GPT-Live's own words have ended (0.5 seconds without a transcript
-  delta). Words of a remark don't count for a report after it. For a remark or report that stays
-  unspoken, the answer waits 2 seconds after it was sent or, if later, after GPT-Live's last
-  words. It never waits more than 8 seconds after the last remark or report (without one, 8
+  a remark, or says both in one utterance. An answer therefore waits until each remark
+  before it and GPT-Live's own words have ended (0.5 seconds without a transcript delta). For a
+  remark that stays unspoken, the answer waits 2 seconds after it was sent or, if later, after
+  GPT-Live's last words. It never waits more than 8 seconds after the last remark (without one, 8
   seconds in all) or past the work budget. When nothing is being spoken and nothing is still unspoken, it is sent at once.
 - **A request during the greeting.** A delegation that arrives while the greeting's model request
   still runs waits until that request has ended, within its own work budget and with the same
@@ -726,7 +723,7 @@ sequenceDiagram
   too short a wait.
 - **No event:** a failed turn, a turn past its time limit and a turn whose client left. The
   greeting, the goodbye and words without an answer aren't turns.
-- **Lines that answer nothing:** the greeting, a wait remark, a progress update, the failure line
+- **Lines that answer nothing:** the greeting, a wait remark, the failure line
   and the late answer to an interrupted turn don't answer later caller words. **Limit:** speech has
   no name, so a pause of 0.2 seconds separates one line from the next. If GPT-Live never speaks
   such a line, the next answer it gives without a delegation isn't measured.

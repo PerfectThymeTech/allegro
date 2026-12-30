@@ -471,48 +471,17 @@ def test_an_answer_is_sent_at_once_when_nothing_is_waiting(endpoint, monkeypatch
         assert hang_up(browser)["code"] == "stopped"
 
 
-def test_words_of_a_remark_do_not_count_for_the_report_after_it(endpoint, monkeypatch):
+def test_an_answer_waits_until_a_remark_before_it_was_spoken(endpoint, results, monkeypatch):
     from caller_runtime.services import wait_feedback
 
     monkeypatch.setattr(wait_feedback, "FIRST_REMARK_SECONDS", 0.3)
-    report = "Your invoice was found."
-    endpoint.controls.update(
-        stream_block=True,
-        wire_actions=[("report_progress", {"state": "completed", "message": report})],
-    )
+    endpoint.controls.update(stream_block=True)
     with endpoint.connect() as socket:
         browser, provider = start(endpoint, socket)
         asked(endpoint, browser, provider, REQUEST)
         wait_for(lambda: remarks(provider, REQUEST))
         release_model(endpoint)
-        wait_for(lambda: report in commentary(provider, REQUEST))
-        speak(endpoint, "Still on it.")
-        # Longer than the pause that ends the remark, shorter than the report has for its start.
-        time.sleep(0.4)
-        assert not answers(provider, REQUEST)
-        speak(endpoint, report)
-        wait_for(lambda: answers(provider, REQUEST))
-        speak(endpoint, ANSWER)
-        assert hang_up(browser)["code"] == "stopped"
-
-
-@pytest.mark.parametrize("state", ["still_working", "completed"])
-def test_an_answer_waits_for_a_remark_and_a_report_before_it(endpoint, results, monkeypatch, state):
-    from caller_runtime.services import wait_feedback
-
-    monkeypatch.setattr(wait_feedback, "FIRST_REMARK_SECONDS", 0.3)
-    report = "Your invoice was found."
-    endpoint.controls.update(
-        stream_block=True,
-        wire_actions=[("report_progress", {"state": state, "message": report})],
-    )
-    with endpoint.connect() as socket:
-        browser, provider = start(endpoint, socket)
-        asked(endpoint, browser, provider, REQUEST)
-        wait_for(lambda: remarks(provider, REQUEST))
-        release_model(endpoint)
-        wait_for(lambda: report in commentary(provider, REQUEST))
-        for words in ("Still on it.", report):
+        for words in ("Still", " on it."):
             time.sleep(0.15)
             speak(endpoint, words)
         spoken_until = time.monotonic()
@@ -520,7 +489,7 @@ def test_an_answer_waits_for_a_remark_and_a_report_before_it(endpoint, results, 
         wait_for(lambda: answers(provider, REQUEST))
         assert time.monotonic() - spoken_until >= wait_feedback.SPEAKING_SECONDS
         speak(endpoint, ANSWER)
-        assert commentary(provider, REQUEST)[1:] == [report, ANSWER_NOTE + ANSWER]
+        assert commentary(provider, REQUEST)[1:] == [ANSWER_NOTE + ANSWER]
         wait_for(lambda: results() == [GIVEN])
         assert hang_up(browser)["code"] == "stopped"
 

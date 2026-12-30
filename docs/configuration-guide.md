@@ -660,7 +660,7 @@ open it.
 | Layer | Where you change it |
 |---|---|
 | Voice frontend (Voice only) | Channels. It speaks with the caller, passes each request to the agent and never sees the agent's texts |
-| Platform rules, with the rule added by **Announce agent changes** | Channels |
+| Platform rules, with the rule added by **Announce agent changes** and, in voice, a line that there are no progress reports when a text asks for `report_progress` | Channels |
 | Global prompt | Channels |
 | Agent prompt | Here. **Restore default** resets a pre-defined agent |
 | Voice or text addition | Here, with **Add** and **Remove** |
@@ -823,6 +823,9 @@ line, with empty parts left out:
 2. the modality's global prompt,
 3. the agent's prompt,
 4. the agent's addition for that modality.
+
+Voice agents don't have the `report_progress` tool. When one of the four voice texts still asks for
+it, one line that there are no progress reports follows the platform rules.
 
 The composed text is at most 36 KiB in either modality. The speaking model never receives
 platform rules, global prompts, agent prompts or additions: it gets the voice conversation

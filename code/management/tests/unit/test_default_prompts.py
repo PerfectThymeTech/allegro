@@ -60,10 +60,9 @@ def test_voice_rules_forbid_markup_and_text_rules_allow_formatting():
         assert word in text
 
 
-def test_both_platform_rules_carry_the_progress_rules():
-    for name in ("VOICE_PLATFORM_RULES", "TEXT_PLATFORM_RULES"):
-        rules = getattr(default_prompts, name)
-        assert default_prompts.PROGRESS_RULES + "\n\n" in rules, name
+def test_only_the_text_platform_rules_carry_the_progress_rules():
+    assert default_prompts.PROGRESS_RULES + "\n\n" in default_prompts.TEXT_PLATFORM_RULES
+    assert "progress" not in default_prompts.VOICE_PLATFORM_RULES.lower()
     progress = default_prompts.PROGRESS_RULES
     # FR-021: still_working before any call; FR-022: final states only once known; waiting.
     assert "report_progress` with still_working before any tool, MCP or external call" in progress
@@ -86,8 +85,17 @@ only if you can handle it and no destination fits better.
 def test_both_platform_rules_end_with_the_handover_rules():
     assert default_prompts.HANDOVER_RULES == HANDOVER_RULES
     for name in ("VOICE_PLATFORM_RULES", "TEXT_PLATFORM_RULES"):
-        rules = getattr(default_prompts, name)
-        assert rules.endswith(default_prompts.PROGRESS_RULES + "\n\n" + HANDOVER_RULES), name
+        assert getattr(default_prompts, name).endswith("\n\n" + HANDOVER_RULES), name
+
+
+def test_a_voice_text_that_asks_for_reports_adds_a_line_to_the_platform_rules():
+    asks = "Rules\n" + default_prompts.PROGRESS_RULES
+    settings = {"voicePlatformRules": asks, "textPlatformRules": asks}
+    voice = default_prompts.layers(settings, {"prompt": "Own"}, "speech")
+    assert voice["platformRules"] == asks + "\n" + default_prompts.NO_PROGRESS_RULE
+    assert voice["prompt"] == "Own"
+    text = default_prompts.layers(settings, {"prompt": "Own"}, "text")
+    assert text["platformRules"] == asks
 
 
 def test_the_composed_size_counts_the_announce_rule_only_when_enabled():

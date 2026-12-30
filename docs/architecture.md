@@ -783,7 +783,7 @@ flowchart LR
     AP --> TextAgent
     TA --> TextAgent
     Live -- "delegation" --> VoiceAgent
-    VoiceAgent -- "reply parts, progress" --> Live
+    VoiceAgent -- "reply parts, wait remarks" --> Live
     History[("Shared history: one per conversation")] <--> VoiceAgent
     History <--> TextAgent
     Live -. "transcripts" .-> History
@@ -794,21 +794,23 @@ flowchart LR
   updates. It never receives an agent's prompt, layers, additions or the shared history.
 - The **shared history** belongs to the conversation, not to an agent. The runtime owns it: in
   voice it lives in the session's executor, ordered by session time, and holds the caller's and
-  the voice assistant's transcripts, the delegation results, tool calls and results, handovers
-  and progress; it is purged when the session ends. In text it is loaded from and saved to the
+  the voice assistant's transcripts, the delegation results, tool calls and results and
+  handovers; it is purged when the session ends. In text it is loaded from and saved to the
   stored conversation. Every working agent continues from the whole history, and a handover
   passes the same history to the destination within the same work item.
 - Handovers are SDK handoffs that the published graph offers to the active agent and the runtime
   checks again when they are applied; see [conversation endpoints](conversation-endpoints.md#handovers).
 - A working agent's instructions are composed per modality: platform rules, global prompt,
-  prompt, addition, blank-line separated with empty parts skipped, at most 36 KiB. A projection
+  prompt, addition, blank-line separated with empty parts skipped, at most 36 KiB. In voice, one line that there
+  are no progress reports follows the platform rules, on top of that limit in the runtime, when a
+  text of the agent asks for `report_progress`. A projection
   from an earlier management release carries no layers, so the runtime's shipped platform rules
   stand in.
 - Management stores only the values editors set and resolves every absent field to the shipped
   default in the runtime projection before computing `policyHash`. A session keeps the snapshot it
   started with.
-- Working agents report progress with `report_progress`; text streams it as `progress` events and
-  voice speaks it through the speaking model. See [conversation endpoints](conversation-endpoints.md).
+- Working agents in text report progress with `report_progress`, streamed as `progress` events.
+  Voice agents don't have the tool; the runtime fills a wait with remarks of its own. See [conversation endpoints](conversation-endpoints.md).
 
 ## Feature 002 Shared Test Runtime
 

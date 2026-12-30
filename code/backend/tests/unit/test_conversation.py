@@ -2691,7 +2691,6 @@ def test_progress_rate_limit_repeats_still_working_after_ten_seconds_and_drops_s
             "still_working",
             "completed",
         ]
-        assert state.final_reported
         reasons = [e["reason_code"] for e in telemetry.events if e["event"] == "test.progress"]
         assert reasons == [
             "still_working",
@@ -2755,9 +2754,8 @@ def test_quiet_handover_follows_the_published_switch(
     asyncio.run(scenario())
 
 
-@pytest.mark.parametrize("final", [False, True])
-def test_failure_line_stands_in_only_without_a_final_progress_state(
-    live_case, text_execution_case, monkeypatch, final
+def test_a_failure_in_voice_gives_the_fixed_sentence_once(
+    live_case, text_execution_case, monkeypatch
 ):
     from caller_runtime.observability import Telemetry
     from caller_runtime.services.conversation import WORK_FAILED_LINE, ConversationExecutor
@@ -2778,11 +2776,6 @@ def test_failure_line_stands_in_only_without_a_final_progress_state(
         )
 
         async def failing(item, emit):
-            if final:
-                progress = controller._progress[item.receipt.task_id]
-                await controller._report_progress(
-                    item, progress, "failed", "The lookup failed.", emit
-                )
             raise PermissionError("model_unavailable")
 
         monkeypatch.setattr(controller, "_execute", failing)
@@ -2807,19 +2800,14 @@ def test_failure_line_stands_in_only_without_a_final_progress_state(
             if e["type"] == "session.commentary.append" and e["delegation_id"] == "delegation-fail"
         ]
         reasons = [e["reason_code"] for e in telemetry.events if e["event"] == "test.progress"]
-        if final:
-            assert spoken == ["The lookup failed."] and reasons == ["failed"]
-            last = controller.history.entries[-1]
-            assert last.items()[0]["content"] == "Status (failed): The lookup failed."
-        else:
-            assert spoken == [ANSWER_NOTE + WORK_FAILED_LINE] and reasons == ["fallback_line"]
+        assert spoken == [ANSWER_NOTE + WORK_FAILED_LINE] and reasons == ["fallback_line"]
         await segment.close()
         await controller.close()
 
     asyncio.run(scenario())
 
 
-def test_speech_progress_is_spoken_with_the_delegation_and_shown_in_the_browser(
+def test_a_voice_agent_cannot_report_progress_and_its_question_is_sent_once(
     live_case, text_execution_case
 ):
     from caller_runtime.services.conversation import ConversationExecutor
@@ -2827,7 +2815,8 @@ def test_speech_progress_is_spoken_with_the_delegation_and_shown_in_the_browser(
 
     service, repository, clock, socket, opened = live_case
     setup, emit, messages, requests, controls, entered, release, adapter = text_execution_case
-    controls["wire_actions"] = progress_actions(("still_working", "Checking that for you."))
+    question = "Which invoice do you mean?"
+    controls["reply"] = question
 
     async def scenario():
         original, segment = await opened()
@@ -2843,7 +2832,7 @@ def test_speech_progress_is_spoken_with_the_delegation_and_shown_in_the_browser(
                 {
                     "type": "session.delegation.created",
                     "delegation": {
-                        "id": "delegation-progress",
+                        "id": "delegation-question",
                         "type": "delegation",
                         "target": "client",
                     },
@@ -2857,22 +2846,38 @@ def test_speech_progress_is_spoken_with_the_delegation_and_shown_in_the_browser(
             e["content"]
             for e in socket.sent
             if e["type"] == "session.commentary.append"
-            and e["delegation_id"] == "delegation-progress"
+            and e["delegation_id"] == "delegation-question"
         ]
-        assert spoken == [
-            "Checking that for you.",
-            ANSWER_NOTE + "Synthetic shared streamed reply",
-        ]
-        assert [m for m in messages if m["type"] == "progress"] == [
-            {
-                "type": "progress",
-                "state": "still_working",
-                "text": "Checking that for you.",
-                "generation": slot.generation,
-            }
-        ]
+        assert spoken == [ANSWER_NOTE + question]
+        assert "report_progress" not in json.dumps(requests)
         await segment.close()
         await controller.close()
+
+    asyncio.run(scenario())
+
+
+def test_the_model_request_accepts_the_line_about_reports_on_top_of_the_limit(
+    text_execution_case,
+):
+    from agents import ModelSettings
+
+    from caller_runtime.services.modality_defaults import NO_PROGRESS_RULE
+
+    adapter = text_execution_case[-1]
+    # Only the limit of the instructions counts here, not the one of the whole request.
+    adapter.max_input_tokens = 128 * 1024
+
+    def check(text):
+        adapter._settings(text, [], ModelSettings(), [], [], None, None, None)
+
+    async def scenario():
+        await text_execution_case[0]()
+        full = "x" * 36 * 1024
+        check(full)
+        check("rules\n" + NO_PROGRESS_RULE + full[5:])
+        for text in (full + "x", "rules\n" + NO_PROGRESS_RULE + full):
+            with pytest.raises(PermissionError, match="model_context_limit"):
+                check(text)
 
     asyncio.run(scenario())
 
