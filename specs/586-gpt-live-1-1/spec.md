@@ -140,7 +140,7 @@ An editor chooses whether the voice waits longer or replies sooner when a caller
 
 **Documents and checks**
 
-- **FR-018**: The documents MUST name the settings and describe how to add a second voice model, switch, check and switch back, including the evaluation that the constitution (Principle XVIII) requires before a release with another model.
+- **FR-018**: The documents MUST name the settings and describe how to add a second voice model, switch, check and switch back, including the evaluation that the constitution (Principle XVIII) requires before a release with another model. They MUST also tell editors which words to change in an own voice text.
 - **FR-019**: The contract tests of the voice adapter MUST cover the start of a session with `gpt-live-1` and `gpt-live-1.1`: the deployment, the instructions and the check of the answer.
 - **FR-020**: The scripts that open a voice session (probes and voice samples) MUST use the deployment from the configuration, with `gpt-live-1` as the default.
 
