@@ -113,6 +113,7 @@ An editor sees how the times differ from the run before.
 - Two or more handovers in one turn: the turn counts once, with a handover.
 - The time of a turn is missing although the run was made after this change: the conversation says "Not measured" for that turn, and the values of the run leave it out and say how many are missing.
 - A call ends as an error, or a run is cancelled or stopped: as today, its times don't count for a run.
+- The runtime can only estimate when the caller stopped: the time counts, and the run says how many of its times are estimated.
 - An editor changes the limits while a run is going on: the run keeps the limits with which it started.
 - Two editors change the limits at the same time: the second one is told and overwrites nothing unseen.
 - The limits can't be read: the page says so and shows the times. No run starts without knowing its limits.
@@ -176,7 +177,7 @@ An editor sees how the times differ from the run before.
 These choices follow the present behavior of Quality. They can be changed in the clarify round.
 
 - Until answered, the text above uses the recommendation of Q4 (turns without an answer are shown and don't count as too slow) and of Q5 (one set of limits with one switch).
-- Until answered, the suggested limits apply as advice from the first run after this change (Q6).
+- Until answered, the suggested limits apply as advice from the first run after this change (Q6), and estimated times count (Q7).
 - The existing **Response time** of a run and the Turn-taking judge with its own limit stay as they are.
 - The value that a share of the answers keeps is a measured time and never an average of two.
 - Times have one decimal, as elsewhere on the page. A limit is compared with the exact time, and the words never contradict the shown value.

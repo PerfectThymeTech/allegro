@@ -2,7 +2,7 @@
 feature: 602-time-to-answer
 issue: 602
 awaiting: agent
-clarify: pending
+clarify: in-progress
 clarify_rounds: 0
 plan: pending
 tasks: pending
