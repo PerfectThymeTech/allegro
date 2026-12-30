@@ -21,7 +21,7 @@ finishes within its limit, and is green when nothing is wrong.
     "authority": "The maintained testing guide says that this nightly run supplies the Windows evidence and that a missing or cancelled run is unknown, not a pass."
   },
   "impact": {
-    "internalOnly": {"value": "yes", "fact": "Only the project's own checks, their tests and the guides for contributors change."},
+    "internalOnly": {"value": "no", "fact": "Maintainers see a shorter nightly run and, if Q1 is answered so, no new CI run on ready; the applications do not change."},
     "intentChanged": {"value": "yes", "fact": "The nightly run covers less than its guide describes, and issue 620 asks to drop the fresh run on ready that FR-009 and FR-010 of spec 226 require."},
     "interaction": {"value": "no", "fact": "No user interface is involved."},
     "interface": {"value": "no", "fact": "No API, command, setting or name of a check changes."},
