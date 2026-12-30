@@ -7,7 +7,7 @@ clarify_rounds: 1
 plan: done
 tasks: done
 analyze: in-progress
-analyze_passes: 1
+analyze_passes: 2
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -59,3 +59,5 @@ as a person's answer or approval.
 - 2026-12-30 — agent decision Q8 (F2, MEDIUM): Checking stays for up to 600 ms after the end of a request — the end can reach the page before the answer is heard, and Listening would flash
 - 2026-12-30 — agent decision Q9 (F1 LOW, F3 F4 F5 MEDIUM): the plan and tasks name and test the event check of the runtime, the existing writes to the status text, the reset at every end and a second request that is over at once — each gap would break a call or the status
 - 2026-12-30 — clarify passed after 1 round(s); fresh scan of the changed spec found no remaining questions. Plan and tasks brought in line with it.
+- 2026-12-30 — analyze pass 2 at commit e41720a: 3 findings, all MEDIUM (F7 to F9). The logic of the start and end flag was checked again and holds.
+- 2026-12-30 — agent decision Q10 (F7 F8 F9, MEDIUM): a stopped call needs no end of its request, the diagram gets conditions that exclude each other, and the browser test also checks storage and console — each document now says what the design already means

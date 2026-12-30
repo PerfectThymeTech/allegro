@@ -117,25 +117,30 @@ Diagram: this state diagram moves into `docs/management-frontend.md` with the ta
 ```mermaid
 stateDiagram-v2
     [*] --> Listening: microphone on
-    Listening --> Hearing: the caller speaks
-    Hearing --> Listening: 600 ms quiet, no request open
-    Hearing --> Checking: quiet, a request is open
-    Listening --> Checking: request started
-    Checking --> Hearing: the caller speaks
-    Checking --> Speaking: the voice sounds
-    Listening --> Speaking: the voice sounds
-    Hearing --> Speaking: the voice sounds
-    Speaking --> Hearing: voice quiet, the caller speaks
-    Speaking --> Checking: voice quiet, a request is open
-    Speaking --> Listening: voice quiet
-    Checking --> Listening: 600 ms after the request ended
-    Listening --> Muted: microphone off
-    Muted --> Listening: microphone on
-    Muted --> Checking: request started
-    Muted --> Speaking: the voice sounds
+    Listening --> Speaking: V
+    Hearing --> Speaking: V
+    Checking --> Speaking: V
+    Muted --> Speaking: V
+    Listening --> Hearing: C, not V
+    Checking --> Hearing: C, not V
+    Speaking --> Hearing: C, not V
+    Listening --> Checking: R, not V, not C
+    Hearing --> Checking: R, not V, not C
+    Speaking --> Checking: R, not V, not C
+    Muted --> Checking: R, not V
+    Hearing --> Listening: not V, not C, not R, microphone on
+    Speaking --> Listening: not V, not C, not R, microphone on
+    Checking --> Listening: not V, not C, not R, microphone on
+    Muted --> Listening: microphone on, not V, not R
+    Listening --> Muted: microphone off, not V, not R
+    Hearing --> Muted: microphone off, not V, not R
+    Speaking --> Muted: microphone off, not V, not R
+    Checking --> Muted: microphone off, not V, not R
 ```
 
-While the microphone is off, Checking and Speaking say "muted" too, and return to Muted instead of Listening.
+V: the voice sounds. C: the caller speaks, never while the microphone is off. R: a request is open. Each
+includes its 600 ms from the table above. R ends sooner when someone speaks after `ended`. While the
+microphone is off, Checking and Speaking say "muted" too.
 
 Diagram index: The diagram stands in the Test Lab section of `docs/management-frontend.md`. The repository has no separate index for product diagrams.
 

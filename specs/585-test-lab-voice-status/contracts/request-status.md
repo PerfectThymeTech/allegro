@@ -28,7 +28,7 @@ the setting and sends nothing.
   request that was accepted while an earlier one was ending.
 - An `ended` can arrive before the answer is heard.
 - An `ended` never comes without a `started` before it.
-- After the call has ended, no `ended` follows. The client takes the end of the call as the end of the
+- `ended` is certain only while the call goes on. After the call has ended, none follows. The client takes the end of the call as the end of the
   request.
 - The event has no words of the call, no names and no ID of the request, and it isn't logged.
 

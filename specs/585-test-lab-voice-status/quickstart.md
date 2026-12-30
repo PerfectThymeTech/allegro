@@ -23,10 +23,10 @@ uv run --project code/tools --locked python code/tools/scripts/ci.py check
 | A pause of 500 ms between words changes nothing, and silent packets aren't "Speaking" | FR-003, edge cases |
 | Muted during a request: "Checking 7 s, muted". Muted replies still show "Speaking" | FR-001, FR-002 |
 | The invisible region gets only the announcements of FR-007, never a number | FR-007, SC-004 |
-| The status sends nothing to the server | FR-008, FR-010 |
+| The status sends nothing to the server, and writes nothing to the browser's storage or console | FR-008, FR-010 |
 | Bars follow the microphone, stand still when muted, and don't move with reduced motion | FR-005, FR-006, SC-003 |
 | Light, dark and 320 px: Axe finds nothing, and the controls stay in place | FR-006, SC-003 |
-| Answered, failed and dropped requests: one start and one end. Without the setting: none | FR-009, FR-012, SC-006 |
+| Answered, failed and dropped requests: one start and one end while the call goes on. Without the setting: none | FR-009, FR-012, SC-006 |
 | The previous test page and text tests pass unchanged | FR-009, SC-005 |
 
 In `int`, after the runtime and then the console are deployed: start a voice test, say a sentence quietly
