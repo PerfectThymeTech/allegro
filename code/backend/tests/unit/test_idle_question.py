@@ -148,6 +148,17 @@ def test_words_of_the_caller_end_the_moment_unless_they_came_before_it(end_ms, g
     assert call.question.moment is (asked == 60)
 
 
+def test_late_words_of_the_caller_keep_the_new_answer():
+    call = Call(30)
+    assert call.silence(27) == [("ask", 27)]
+    call.allegro("Are you still there?", start_ms=30000)
+    call.allegro("Take your time.", start_ms=36000)
+    # "One moment", said between the two, arrives after both.
+    call.caller(end_ms=34000)
+    assert call.silence(70)[0] == ("ask", 60)
+    assert call.question.moment
+
+
 def test_words_of_a_new_connection_start_afresh():
     call = Call(30)
     call.allegro("Take your time.", start_ms=9000)

@@ -492,6 +492,46 @@ def test_a_question_that_cannot_be_sent_still_ends_the_call(endpoint, admission_
     assert (event["outcome"], event["reason_code"]) == ("failure", "unavailable")
 
 
+def test_a_question_is_withheld_when_the_caller_speaks_before_it_is_sent(
+    endpoint, admission_case, monkeypatch
+):
+    from caller_runtime.adapters.gpt_live import GptLiveSession
+    from caller_runtime.services import conversation
+    from caller_runtime.services.idle_question import QUESTION
+
+    clock = admission_case[3]
+    waiting, go = threading.Event(), threading.Event()
+    send = GptLiveSession._send
+
+    async def slow(self, event, **options):
+        if event.get("content") == QUESTION:
+            waiting.set()
+            await asyncio.to_thread(go.wait, 30)
+        return await send(self, event, **options)
+
+    monkeypatch.setattr(GptLiveSession, "_send", slow)
+    monkeypatch.setattr(conversation, "QUESTION_SEND_SECONDS", 30)
+    with endpoint.connect() as socket:
+        browser, provider = start(endpoint, socket)
+        browser.capture()
+        wait_for(lambda: forwarded(provider) == 1)
+        settle(endpoint)
+        to_idle_limit(endpoint, clock)
+        wait_for(waiting.is_set)
+        clock.advance(1)
+        caller_says(endpoint, "I have it now")
+        wait_for(lambda: renewed_now(endpoint, clock))
+        go.set()
+        time.sleep(0.6)
+        assert not said(provider, QUESTION) and not idle_questions(endpoint)
+        # The next silence gets a question of its own.
+        to_idle_limit(endpoint, clock)
+        wait_for(lambda: idle_questions(endpoint))
+        assert len(said(provider, QUESTION)) == 1
+        assert authority_slots(endpoint)[0].phase == "active"
+    assert [event["reason_code"] for event in idle_questions(endpoint)] == ["asked"]
+
+
 def test_the_time_limit_comes_between_the_question_and_the_goodbye_for_silence(
     endpoint, admission_case
 ):

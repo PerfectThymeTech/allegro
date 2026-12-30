@@ -751,16 +751,28 @@ class ConversationExecutor:
 
     async def ask_idle_question(self, segment: GptLiveSession) -> None:
         """Have GPT-Live ask a silent caller whether they are still there (feature 584)."""
-        if self._failed or self._closing_started or not self.idle_question.asked:
-            # The call is ending, or the caller spoke in the meantime.
+
+        def counts() -> bool:
+            # Not when the call is ending, or when the caller spoke in the meantime.
+            return not self._failed and not self._closing_started and self.idle_question.asked
+
+        def still() -> bool:
+            if not counts():
+                return False
+            self.timing.other_line()
+            self._line_sent()
+            return True
+
+        if not counts():
             return
-        self.timing.other_line()
-        self._line_sent()
         sent = True
         try:
             async with asyncio.timeout(QUESTION_SEND_SECONDS):
-                await segment.append_context(None, QUESTION)
+                if not await segment.append_context(None, QUESTION, still=still):
+                    return
         except Exception:
+            if not counts():
+                return
             sent = False
         self._event(
             "test.idle.question",
@@ -827,6 +839,8 @@ class ConversationExecutor:
                 pass
             raise PermissionError("transcript_limit")
         if speaker == "caller" and input_audio_accepted and event["delta"].strip():
+            # A question that still waits to be sent no longer counts.
+            self.idle_question.asked = False
             await self._renew_idle(generation)
             self.idle_question.caller(generation=generation, end_ms=event["end_ms"])
         if speaker == "assistant" and event["delta"].strip():
@@ -2165,6 +2179,7 @@ class ConversationExecutor:
         self._open_speech = None
         self._request_speech.clear()
         self.speech_fragments.clear()
+        self.idle_question.clear()
         self._speech.clear()
         for run in self._runs:
             run.input = ""

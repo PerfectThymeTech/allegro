@@ -573,7 +573,8 @@ A silent caller is asked first. 3 seconds before the idle limit, the runtime sen
 fixed instruction to ask in one short sentence, in the language of the conversation, whether the
 caller is still there. The call stays open and goes on listening:
 
-- **The caller speaks:** the call goes on, and a later silence gets a question of its own.
+- **The caller speaks:** the call goes on, and a later silence gets a question of its own. A
+  question that still waits to be sent is withheld and not reported.
 - **The caller stays silent for another idle limit,** counted from the end of the question: the
   goodbye follows (see [server-side end](#server-side-end)).
 
@@ -582,7 +583,8 @@ limit if that is longer. The runtime recognizes this by Allegro's own answer: it
 caller last spoke contain a phrase such as "take your time", "no rush" or "keine Eile". The short
 English and German list is `MOMENT_PHRASES` in `services/idle_question.py`. It needs no model
 request, and after an answer without a listed phrase the question comes at the normal idle limit.
-Until the question, the runtime renews the idle limit. Words of the caller end the moment.
+Until the question, the runtime renews the idle limit. Words of the caller end
+the moment, but a transcript that arrives late doesn't undo what Allegro said after those words.
 
 With a limit of 30 seconds, a silent call therefore ends after about a minute, or after about 90
 seconds if the caller asked for a moment, and keeps its place among the parallel calls until then.

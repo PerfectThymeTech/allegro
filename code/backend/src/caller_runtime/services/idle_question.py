@@ -69,30 +69,34 @@ class IdleQuestion:
         self.asked = False
         # The caller of the last question had asked for a moment.
         self.moment = False
-        # Allegro's words since the caller last spoke, and when the first of them began, on the
-        # clock of the GPT-Live connection `_generation`.
-        self._words: list[str] = []
-        self._began_ms = 0.0
+        # Allegro's words since the caller last spoke, each piece with its start on the clock of
+        # the GPT-Live connection `_generation`.
+        self._words: list[tuple[float, str]] = []
         self._generation: int | None = None
         self._quiet_since: datetime | None = None
         self._waiting = False
 
     def allegro(self, words: str, *, generation: int, start_ms: float) -> None:
         self._speech()
-        if not self._words or generation != self._generation:
-            self._words, self._began_ms, self._generation = [], start_ms, generation
-        self._words.append(words)
+        if generation != self._generation:
+            self._words, self._generation = [], generation
+        self._words.append((start_ms, words))
 
     def caller(self, *, generation: int, end_ms: float) -> None:
         """Counted words of the caller: the next silence gets a question of its own.
 
         The transcript lags: "One moment" can arrive after Allegro's "Take your time", which then
-        still holds.
+        still holds. Only what Allegro began to say before these words ended is over.
         """
         self._speech()
         self.asked = False
-        if generation != self._generation or end_ms > self._began_ms:
-            self._words = []
+        self._words = [
+            piece for piece in self._words if generation == self._generation and piece[0] >= end_ms
+        ]
+
+    def clear(self) -> None:
+        """Forget the words at the end of the call."""
+        self._words.clear()
 
     def _speech(self) -> None:
         self._quiet_since = None
@@ -113,7 +117,7 @@ class IdleQuestion:
             return None
         if self.asked:
             return "goodbye"
-        self.moment = grants_a_moment("".join(self._words))
+        self.moment = grants_a_moment("".join(words for _start, words in self._words))
         if self.moment and not over:
             self._waiting = True
             return "wait"
