@@ -2,8 +2,8 @@
 feature: 585-test-lab-voice-status
 issue: 585
 awaiting: agent
-clarify: in-progress
-clarify_rounds: 0
+clarify: passed
+clarify_rounds: 1
 plan: pending
 tasks: pending
 analyze: pending
@@ -45,3 +45,7 @@ as a person's answer or approval.
 - 2026-12-30 — Specified the voice status of Test Lab for issue 585. The page is not told when a request starts or ends, so the issue's request-handed-over signal is missing.
 - 2026-12-30 — agent decision (visual): three small level bars and the status word in the place of the old text, because the word alone cannot show that the microphone picks up sound
 - 2026-12-30 — clarify round 1: 4 question(s) posted
+- 2026-12-30 — clarify round 1: 4 answered, 0 deferred (https://github.com/PerfectThymeTech/allegro/pull/591#issuecomment-8206855405)
+- 2026-12-30 — agent decision Q5: Listening is announced when the microphone goes on, also during a request — Q4 ties the announcement to the microphone, and the tester cannot hear whether it is on
+- 2026-12-30 — scope comparison on resume: issue 585 unchanged, one human reply. The interface impact is now yes because of Q1. The repair cites FR-004 of issue 132 and goes beyond it.
+- 2026-12-30 — clarify passed after 1 round(s); fresh scan found no remaining questions

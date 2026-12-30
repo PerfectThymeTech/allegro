@@ -6,7 +6,12 @@
 {
   "repair": true,
   "expected": "During a voice test, one small status next to the microphone says Listening, Hearing you, Checking, Speaking or Muted, whichever is true now.",
-  "source": null,
+  "source": {
+    "kind": "spec",
+    "revision": "6e9c1771d842b0a99df8e1d9be18dd99bc6af919",
+    "reference": "specs/132-test-lab-conversation/spec.md#FR-004",
+    "authority": "Approved spec of Test Lab. FR-004 says that the microphone and its mute reflect one listening state. The text says listening also when that is not true. The other four states go beyond FR-004."
+  },
   "impact": {
     "internalOnly": {"value": "no", "fact": "Testers see and hear a different status during a voice test."},
     "intentChanged": {"value": "yes", "fact": "The approved spec of issue 132 asks for one listening state only; the five states, the seconds and the level are new."},
@@ -26,6 +31,8 @@
 **Feature Branch**: `copilot/fix-test-lab-listening-status`
 
 **Created**: 2026-12-30
+
+**Restores**: FR-004 of `specs/132-test-lab-conversation`, and extends it
 
 **Status**: Draft
 
@@ -147,7 +154,7 @@ announcements.
   With reduced motion, nothing in it moves.
 - **FR-007 Screen reader**: Only these changes MUST be announced, politely:
   "Checking" once per request, "Muted" when the microphone goes off, and "Listening"
-  when it goes on. Seconds, level, "Speaking" and "Hearing you" MUST NOT be announced.
+  when it goes on, also during a request. Seconds, level, "Speaking" and "Hearing you" MUST NOT be announced.
 - **FR-008 No new request**: The status MUST NOT cause a new request to the server.
 - **FR-009 Others unchanged**: Text tests, the previous test page and other clients
   of the voice connection MUST behave as before.
@@ -232,4 +239,7 @@ Answers by [@marvinbuss](https://github.com/PerfectThymeTech/allegro/pull/591#is
   sound ends, then "Hearing you".
 - Q4 (FR-007): What does a screen reader announce? → "Checking" once per request,
   "Muted", and "Listening" when the microphone goes on. Not "Speaking" or "Hearing you".
+- Q5 (FR-007): What is announced when the tester turns the microphone on while a request
+  is open? → "Listening", as in Q4. The visible status stays "Checking" and only loses
+  "muted" (agent decision Q5).
 - Visual (Visual design): the three bars and the word are confirmed.
