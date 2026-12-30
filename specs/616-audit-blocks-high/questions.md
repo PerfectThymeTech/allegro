@@ -2,11 +2,14 @@
 feature: 616-audit-blocks-high
 gate: clarify
 round: 1
-status: open
+status: answered
 presentation_id: P616C1
 ---
 
 # Open questions: clarify round 1
+
+Answered on 2026-12-30 with option A for Q1 and Q2 in
+[this comment](https://github.com/PerfectThymeTech/allegro/pull/625#issuecomment-8218815634).
 
 Presentation ID: **P616C1**
 

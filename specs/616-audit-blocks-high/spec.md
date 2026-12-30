@@ -47,6 +47,20 @@ findings. For LOW and MODERATE findings of this check, it replaces SC-006 of
 
 Acceptance scenarios: User Story 1 has the MODERATE and LOW findings and the passed expiry date, User Story 2 the HIGH, CRITICAL and unrated findings and the failed lookup.
 
+## Clarifications
+
+### Session 2026-12-30
+
+Both answers are from [this comment](https://github.com/PerfectThymeTech/allegro/pull/625#issuecomment-8218815634).
+
+- Q1: Which rating counts for a Python finding whose own record has none? → A: The
+  rating of the GitHub record that the finding names as the same advisory. With several,
+  the highest counts. Without any, the check blocks. A rating that can't be looked up
+  counts as unknown and blocks.
+- Q2: What should happen to the heading "Approved Mirror-Gap Exceptions" in
+  `docs/security.md`, which a finished feature still links to? → A: The heading stays,
+  and below it only the sentence on what blocks and that there are no exceptions anymore.
+
 ## User Scenarios & Testing
 
 ### User Story 1 - Lower findings don't stop the work (Priority: P1)
@@ -86,12 +100,17 @@ how serious one is.
    **Then** it fails.
 4. **Given** a MODERATE and a HIGH finding together, **When** the check runs, **Then** it
    fails, and the output names both.
+5. **Given** a Python finding whose own record has no rating, **When** the GitHub records
+   that it names as the same advisory are rated, **Then** the highest of these ratings
+   decides.
 
 ### Edge Cases
 
 - The same advisory affects several packages: each one counts and is reported.
 - The Python audit fails, skips a package or returns nothing: the check fails, as today.
 - The advisory service answers with an error or an unexpected record: the check fails.
+- A Python finding names several GitHub records and one can't be looked up: the check
+  fails.
 - An advisory that was MODERATE is rated HIGH later: the next run fails.
 
 ## Requirements
@@ -101,7 +120,9 @@ how serious one is.
 - **FR-001**: The check MUST fail for a finding rated HIGH or CRITICAL, in Python and in
   frontend packages.
 - **FR-002**: The check MUST fail for a finding without a known rating, and when the
-  rating can't be looked up.
+  rating can't be looked up. For a Python finding whose own record has no rating, the
+  highest rating of the GitHub records that it names as the same advisory counts. If it
+  names none, or one of them has no rating or can't be looked up, the rating is unknown.
 - **FR-003**: LOW and MODERATE findings MUST NOT fail the check.
 - **FR-004**: The output MUST show the number of findings and the ID of each one, also
   when the check passes.
@@ -109,7 +130,8 @@ how serious one is.
 - **FR-006**: The exceptions, their file, the code that reads them, the option to check
   them again and their tests MUST be removed. No date may decide the result.
 - **FR-007**: `docs/security.md` MUST say in one sentence what blocks and what doesn't.
-  Its section *Approved Mirror-Gap Exceptions* goes away.
+  The sentence stands below the heading *Approved Mirror-Gap Exceptions*, together with
+  the note that there are no exceptions anymore. All other text of that section goes.
 - **FR-008**: `docs/library-decisions.md` MUST keep the reason why `minimatch` stays on
   10.x, without an expiry date.
 - **FR-009**: The scan of the images MUST stay as it is.
