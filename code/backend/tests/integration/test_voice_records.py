@@ -9,6 +9,7 @@ import pytest
 
 from caller_runtime.adapters.record_repository import RecordRepository
 from caller_runtime.domain.records import Record
+from caller_runtime.services.conversation import CLARIFY_LINE
 from caller_runtime.services.record_writer import RecordWriter
 from caller_runtime.services.speech_parts import ANSWER_NOTE
 from tests.contract.test_record_reads import read_latency
@@ -51,6 +52,7 @@ from tests.integration.test_voice_session_end import (
     speak,
     start,
 )
+from tests.integration.test_voice_session_end import renewals as renewals
 from tests.integration.test_voice_wait_feedback import commentary, delegate
 from tests.record_doubles import RecordStore
 from tests.unit.test_record_model import START
@@ -181,6 +183,80 @@ def test_verified_speech_interrupts_unplayed_audio(endpoint, source):
         assert browser.until_ended()[-1]["code"] == "stopped"
     endpoint.client.portal.call(endpoint.runtime.records.flush)
     assert endpoint.records._container.records[browser.ready["sessionId"]]["interruptCount"] == 1
+
+
+@pytest.mark.parametrize("endpoint", [RecordStore()], indirect=True)
+def test_the_callers_words_count_when_the_voice_clock_is_far_ahead(endpoint, renewals, monkeypatch):
+    # Issue 580: after 147.7 s the clock was 13.9 s ahead, and every later request was dropped.
+    ahead_ms = 60000
+    with endpoint.connect() as socket:
+        browser, provider = start(endpoint, socket)
+        endpoint.controls["prepare"] = False
+        settle(endpoint)
+        renewals.clear()
+        browser.capture()
+        wait_for(lambda: forwarded(provider) == 1)
+        caller_says(endpoint, "I need my invoice", end_ms=ahead_ms)
+        delegate(endpoint, "clock-ahead")
+        wait_for(lambda: commentary(provider, "clock-ahead"))
+        assert commentary(provider, "clock-ahead") == [
+            ANSWER_NOTE + "Synthetic shared streamed reply"
+        ]
+        assert renewals and set(renewals) == {"renewed"}
+        wait_for(lambda: not endpoint.runtime._sessions[browser.ready["sessionId"]].working)
+
+        speak(endpoint, "Synthetic spoken part")
+        while socket.receive().get("bytes") is None:
+            pass
+        caller_says(endpoint, "Caller interruption", end_ms=ahead_ms + 40)
+        while next_event_of(socket, "transcript.delta")["speaker"] != "user":
+            pass
+        # The entry about the clock doesn't hide that later words don't count.
+        monkeypatch.setattr("caller_runtime.api.voice.SPEECH_RECENCY_SECONDS", -1)
+        caller_says(endpoint, "Not caller speech", end_ms=ahead_ms + 80)
+        while next_event_of(socket, "transcript.delta")["speaker"] != "user":
+            pass
+        browser.command({"type": "stop"})
+        assert browser.until_ended()[-1]["code"] == "stopped"
+    endpoint.client.portal.call(endpoint.runtime.records.flush)
+    assert endpoint.records._container.records[browser.ready["sessionId"]]["interruptCount"] == 1
+    logged = [
+        event["end_ms"]
+        for event in endpoint.client.app.state.telemetry.events
+        if event["event"] == "test.speech.unobserved"
+    ]
+    assert logged == [str(ahead_ms), str(ahead_ms + 80)]
+
+
+@pytest.mark.parametrize("endpoint", [RecordStore()], indirect=True)
+def test_words_not_newer_than_the_last_ones_do_not_count_again(endpoint, renewals):
+    with endpoint.connect() as socket:
+        browser, provider = start(endpoint, socket)
+        endpoint.controls["prepare"] = False
+        settle(endpoint)
+        browser.capture()
+        wait_for(lambda: forwarded(provider) == 1)
+        caller_says(endpoint, "I need my invoice", end_ms=100)
+        delegate(endpoint, "counted")
+        wait_for(lambda: commentary(provider, "counted"))
+        wait_for(lambda: not endpoint.runtime._sessions[browser.ready["sessionId"]].working)
+
+        speak(endpoint, "Synthetic spoken part")
+        while socket.receive().get("bytes") is None:
+            pass
+        renewals.clear()
+        for end_ms in (100, 60):
+            caller_says(endpoint, "I need my invoice", end_ms=end_ms)
+            while next_event_of(socket, "transcript.delta")["speaker"] != "user":
+                pass
+        assert renewals == []
+        delegate(endpoint, "stale")
+        wait_for(lambda: commentary(provider, "stale"))
+        assert commentary(provider, "stale") == [ANSWER_NOTE + CLARIFY_LINE]
+        browser.command({"type": "stop"})
+        assert browser.until_ended()[-1]["code"] == "stopped"
+    endpoint.client.portal.call(endpoint.runtime.records.flush)
+    assert endpoint.records._container.records[browser.ready["sessionId"]]["interruptCount"] == 0
 
 
 @pytest.mark.parametrize("endpoint", [RecordStore()], indirect=True)
