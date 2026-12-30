@@ -327,8 +327,12 @@ class LabServices:
         count: int = PAGE_SIZE,
         language: str = "",
         run_language: str = "",
+        spoken: bool = False,
     ) -> LabView:
-        """The page's facts: `language` is for the next test, `run_language` for `revision_id`."""
+        """The page's facts: `language` is for the next test, `run_language` for `revision_id`.
+
+        `spoken` says that a voice test runs, whose voice the page then names.
+        """
         editor = self.editor(sid, token)
         copied = COPY.fullmatch(revision_id) is not None
         live, run, status, chosen = await asyncio.gather(
@@ -358,12 +362,17 @@ class LabServices:
                 count=count,
                 language=language,
                 run_language=run_language,
+                spoken=spoken,
             )
+        # Without its language in the catalog, the next test starts in the version's own one.
+        offered = {voice["language"] for voice in (status or {}).get("supportedVoices", [])}
+        if language not in offered:
+            language = ""
         own_voice, voices = "", None
         if status is not None:
             catalog = status["supportedVoices"]
             if editor and active is not None:
-                own_voice = published_voice(active, status, language)
+                own_voice = published_voice(active, status, run_language if spoken else language)
                 if own_voice not in {voice["id"] for voice in catalog}:
                     own_voice = ""
             voices = voice_groups(voice_cards(catalog, own_voice, ()))
@@ -694,7 +703,7 @@ class TestSessionState(TestConsoleState):
             revision = self.metadata.get("revisionId") or ""
             picked, count = self.tested, self._count
             # A failed read hides the picked language, but this one may bring the list back.
-            language = self._language() if self._spoken() else self.language
+            language, spoken = self.language, self._spoken()
             run_language = self.metadata.get("language") or ""
         try:
             view = await self._lab().view(
@@ -705,6 +714,7 @@ class TestSessionState(TestConsoleState):
                 count=count,
                 language=language,
                 run_language=run_language,
+                spoken=spoken,
             )
         except Exception:
             view = None

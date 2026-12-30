@@ -41,8 +41,10 @@ def lab(monkeypatch):
     monkeypatch.setattr("management_app.security.TESTER_ONLY_TESTS", True)
     services = replace(state.lab_services, fetch_status=status)
 
-    def view(*roles, run="", picked="", count=20, language="", **changes):
+    def view(*roles, run="", picked="", count=20, language="", running="", **changes):
         choice = {"picked": picked, "count": count, "language": language}
+        if running:
+            choice |= {"run_language": running, "spoken": True}
         return asyncio.run(
             replace(services, **changes).view(*connect(state, *roles), run, **choice)
         )
@@ -303,6 +305,37 @@ def test_a_language_that_left_the_list_is_dropped_with_a_message(lab_page):
     assert state.language_note == ""
     state.enter()
     assert state.language == ""
+
+
+def test_a_dropped_language_gives_way_to_the_one_of_the_version(lab_page, lab):
+    french = VOICES[0] | {"id": "brise", "name": "Brise", "language": "French"}
+    settings = {
+        "voice": "marin",
+        "expectedLanguage": "French",
+        "languageVoices": {"German": "nuri", "French": "brise"},
+    }
+
+    async def without_german():
+        return copy.deepcopy(STATUS) | {"supportedVoices": [VOICES[0], french]}
+
+    async def complete():
+        return copy.deepcopy(STATUS) | {"supportedVoices": [*VOICES, french]}
+
+    def shown(catalog, **changes):
+        read = published(lab, **settings)
+        return lab_page(
+            EDITOR, TESTER, language="German", read_active=read, fetch_status=catalog, **changes
+        )
+
+    shown(complete).pick_language("German")
+    assert spoken(shown(complete)) == ("Nuri", "Nuri")
+    # The next test starts in French, so the page names its voice and not the general one.
+    state = shown(without_german)
+    assert state.language_gone and state.language == ""
+    assert spoken(state) == ("Brise", "Brise")
+    # A test that runs keeps its own language, whatever the next one starts in.
+    state = shown(complete, running="English")
+    assert spoken(state) == ("Marin", "Nuri")
 
 
 def test_a_choice_during_a_voice_session_waits_for_the_confirmation(lab_page):
