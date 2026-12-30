@@ -125,8 +125,9 @@ the runtime can only estimate when the caller stopped speaking. Leave some room 
 A damaged record `answer-limits` in `evaluation-control` stops the start of every Quality run with
 calls. The page can't repair it, because saving reads the record first.
 
-1. Correct the record in place: valid values, and a `version` that is one higher than before (see the
-   last record in `evaluation-audit`).
+1. Correct the record in place: valid values, a `version` that is one higher than before (see the
+   last record in `evaluation-audit`), and yourself and the time in `changedBy`, `changedByName` and
+   `changedAt`, because the next save writes the audit record of this version from them.
 2. Don't delete it. The versions would start again at 1, and the audit records of the next changes would
    be missing, because records with these names can exist already.
 3. Open Quality, check the limits and save them once. This also writes the audit record.
@@ -147,8 +148,10 @@ again, this has three effects:
 - A simulated caller whose last try was a call with the newer image can't be shown or tried again.
 
 1. Let open runs end and be scored, or cancel them. Let running tries end, too.
-2. Archive all **Turn-taking** judges before you change the image. Then the Judges page and the start of
-   runs work again. This doesn't make the calls readable.
+2. Only for an image from before the
+   [Turn-taking judge](https://github.com/PerfectThymeTech/allegro/issues/373): archive all **Turn-taking**
+   judges before you change the image. Then the Judges page and the start of runs work again. This can't
+   be undone and doesn't make the calls readable.
 3. To read the calls, and runs that used such a judge, deploy the newer image again. Until they expire,
    nothing is lost.
 
