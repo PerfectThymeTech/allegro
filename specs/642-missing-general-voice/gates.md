@@ -1,9 +1,9 @@
 ---
 feature: 642-missing-general-voice
 issue: 642
-awaiting: human
+awaiting: agent
 clarify: in-progress
-clarify_rounds: 0
+clarify_rounds: 1
 plan: pending
 tasks: pending
 analyze: pending
@@ -45,3 +45,5 @@ as a person's answer or approval.
 - 2026-12-30 — agent decision (visual): a notice above the voice cards names the missing voice, the voice used instead and what to do — it matches the notice for the voice of a language
 - 2026-12-30 — reproduced before the spec: the console refuses the published version with a missing general voice, the runtime refuses the whole version too, and a new voice of a language is refused until the status is known
 - 2026-12-30 — clarify round 1: 2 question(s) posted
+- 2026-12-30 — scope compared on resume: the issue, the cited requirement, the design in the pull request and the diff are unchanged, and no code has changed. The answers stay within the recorded impacts
+- 2026-12-30 — clarify round 1: 2 answered, 0 deferred

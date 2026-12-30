@@ -2,7 +2,7 @@
 feature: 642-missing-general-voice
 gate: clarify
 round: 1
-status: open
+status: answered
 presentation_id: P642C1
 ---
 
@@ -45,6 +45,13 @@ Why it matters: Today such a draft can't be opened. Channels shows "Settings una
 
 Depends on: none. Covers: [FR-010 and the second edge case](spec.md#edge-cases).
 Scope, premises and consequences: it applies to the general voice and to voices for single languages. The issue's own case, an offered voice after a restart, is fixed with every option.
+
+## Answers
+
+By @marvinbuss in [this comment](https://github.com/PerfectThymeTech/allegro/pull/657#issuecomment-8238477970) on 2026-12-30, for `P642C1`:
+
+- Q1: A. The runtime is the more important half, and its case is tested first.
+- Q2: A.
 
 ## Presentation
 

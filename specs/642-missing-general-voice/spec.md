@@ -48,6 +48,19 @@ Visual decision: On Channels, a notice stands directly above the voice cards, wh
 
 Diagram decision: not required
 
+## Clarifications
+
+### Session 2026-12-30
+
+Answers of @marvinbuss to `P642C1`, both in [this comment](https://github.com/PerfectThymeTech/allegro/pull/657#issuecomment-8238477970).
+
+- Q: Should this bug fix also change the runtime, so that calls use the default voice when the published voice is no longer offered? → A: Q1, option A: yes, in this pull request. It is the more important half, because such an update would otherwise stop all conversations, also in text. This case is tested first. (FR-007, FR-008)
+- Q: What should happen when a saved draft has a new voice that was never published, and that voice isn't in the list or the list can't be read? → A: Q2, option A: open the draft and refuse only publishing. If the list has lost the voice, Channels names it. If the list can't be read, the draft is shown read-only. (FR-004, FR-010, FR-012)
+
+Decisions of the agent that follow from these answers:
+
+- A draft with a missing voice can still be saved with other changes and tested. A test uses the default voice, like a call. Only a voice that is new in the draft and not offered is refused on saving, as today. (FR-010)
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - Open the settings and choose another voice (Priority: P1)
@@ -70,9 +83,9 @@ An update removed the published voice. An editor opens Channels, reads which voi
 
 ### User Story 2 - Calls go on with the default voice (Priority: P1)
 
-A caller calls after the update and hears the default voice.
+A caller calls after the update and hears the default voice. A text conversation starts as before.
 
-**Why this priority**: A missing voice must not stop calls.
+**Why this priority**: Without it, the update stops all conversations. It is the more important half of this fix and is tested first (Q1).
 
 **Independent Test**: Publish a voice, take it out of the voice list, restart the runtime and start a call and a text conversation.
 
@@ -85,9 +98,9 @@ A caller calls after the update and hears the default voice.
 
 ---
 
-### User Story 3 - A saved draft opens after a restart (Priority: P2)
+### User Story 3 - A saved draft always opens (Priority: P2)
 
-An editor saved a new voice for a language. The console restarts, and the editor opens Channels first.
+An editor saved a new voice for a language. The console restarts, and the editor opens Channels first. Or an update removes the voice before the draft is published.
 
 **Why this priority**: Opening another page first works around it, but nobody can know that.
 
@@ -97,12 +110,14 @@ An editor saved a new voice for a language. The console restarts, and the editor
 
 1. **Given** a saved draft with a new offered voice, general or for a language, **When** the console has restarted and Channels is the first page opened, **Then** the draft opens with that voice.
 2. **Given** the same, **When** Studio or Test Lab is the first page opened, **Then** it shows the draft too.
+3. **Given** a saved draft with a new voice that was never published, **When** the list no longer has that voice, **Then** the draft opens, and Channels names the missing voice.
+4. **Given** the same draft, **When** the editor publishes it without choosing another voice, **Then** publishing is refused. After the choice of an offered voice, publishing works.
 
 ### Edge Cases
 
 - The voice for a language and the general voice are both missing: calls use the default voice, and both notices name the default voice as the one used instead.
-- A saved draft has a new voice that was never published, and that voice is no longer offered: [NEEDS CLARIFICATION: open the draft and name the voice, or keep refusing it?]
-- The voice list can't be read: Channels shows the published settings read-only, as today, and doesn't call any voice missing.
+- A saved draft has a new voice that was never published, and that voice is no longer offered: the draft opens, Channels names the voice, and only publishing is refused. This also applies to a voice for a language and to an expected language that has left the list (Q2).
+- The voice list can't be read: Channels shows the published settings or the saved draft read-only and doesn't call any voice missing.
 - A voice comes back to the list: calls use it again, and the notice disappears, without publishing.
 - A test runs on the published version or on an earlier one whose voice is missing: it uses the default voice, like a call. A voice that the tester picks still wins.
 - Somebody loads an earlier version as a draft, and its missing voice isn't the published one: this stays refused, as today.
@@ -116,19 +131,20 @@ An editor saved a new voice for a language. The console restarts, and the editor
 - **FR-001**: Published settings MUST stay readable on every page when their voice is no longer offered.
 - **FR-002**: Channels MUST name a published voice that is no longer offered, say which voice calls use instead, and let the editor choose an offered voice.
 - **FR-003**: A missing voice that is already published MUST NOT block publishing other changes, and publishing them MUST NOT change it.
-- **FR-004**: A voice that isn't offered and isn't the published one MUST be refused on publishing.
+- **FR-004**: A voice that isn't offered and isn't the published one MUST be refused on publishing, also when it comes from a saved draft.
 - **FR-005**: Wherever the console names the voice that calls use, it MUST name the default voice while the published one is missing.
 - **FR-006**: The notice MUST be readable with a screen reader and meet WCAG 2.2 AA.
 
 **Calls**
 
-- **FR-007**: When the published voice is no longer offered, the runtime MUST still accept the published version, and calls MUST start with the default voice, unless a tester's pick or an offered voice for the language applies. [NEEDS CLARIFICATION: the issue assumes that the runtime does this already, but it doesn't; is changing it part of this bug?]
-- **FR-008**: A missing voice MUST NOT affect text conversations.
+- **FR-007**: When the published voice is no longer offered, the runtime MUST still accept the published version, and calls MUST start with the default voice, unless a tester's pick or an offered voice for the language applies. (Q1)
+- **FR-008**: A missing voice MUST NOT stop or change text conversations.
 - **FR-009**: The start of a call with an offered voice MUST be identical to today's.
 
-**Saved drafts after a restart**
+**Saved drafts**
 
-- **FR-010**: A saved draft with an offered voice MUST open after a restart of the console, whichever page is opened first.
+- **FR-010**: A saved draft MUST open, whichever page is opened first after a restart of the console, and also when its voices aren't in the list or the list can't be read. A missing voice in the draft MUST NOT block saving other changes or testing (Q2).
+- **FR-012**: Channels MUST name a missing voice of a saved draft like a published one (Q2).
 
 **Documents**
 
@@ -148,7 +164,7 @@ An editor saved a new voice for a language. The console restarts, and the editor
 - **SC-002**: An editor can replace the missing voice on Channels alone, without another tool.
 - **SC-003**: With a missing published voice, every call and every text conversation starts.
 - **SC-004**: For every version whose voice is offered, the start of a call is identical to today's.
-- **SC-005**: After a restart, a saved draft with an offered voice opens at the first attempt on every page.
+- **SC-005**: A saved draft opens at the first attempt on every page, also right after a restart and with a missing voice.
 
 ## Out of Scope
 
