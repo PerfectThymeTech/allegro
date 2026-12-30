@@ -29,8 +29,12 @@ synthetic data.
    ```
 
 5. After the deployment to `int`, a person starts 20 voice calls with the callers of run
-   20 and listens to those that a judge failed (SC-004): no patient caller starts over an
-   answer, and none says something about checking or waiting that isn't in its words.
-   The person also reads the transcripts of all 20 calls, including those that passed. They
-   compare what each caller says with what fits its description, and look for lines that
-   sound like the service, for example "Sure, I'm happy to help".
+   20, with **Record the calls** switched on. They check all 20 calls, including those that
+   passed (SC-004):
+
+   - No patient caller starts over an answer. The times in the transcript show it; where they
+     don't decide it, the person listens to the recording. A passed call isn't enough: the
+     judge passes a call in which the agent stops quickly when the caller starts over it.
+   - No caller says something about checking or waiting that isn't in its words.
+   - What each caller says fits its description. No line sounds like the service, for example
+     "Sure, I'm happy to help".
