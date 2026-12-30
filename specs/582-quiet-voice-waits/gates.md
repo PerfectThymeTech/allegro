@@ -11,7 +11,7 @@ analyze_passes: 2
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: in-progress
+implement: done
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -79,3 +79,6 @@ as a person's answer or approval.
 - 2026-12-30 — T003 complete on the same code: the same backend run and quick check, all 30 load tests including the slot release test, and 17 probe tests
 - 2026-12-30 — T004 complete on the same code: the same backend run and quick check; the status lines go only to the relay of the console, and the client of simulated calls ignores them
 - 2026-12-30 — scope comparison after T004: the issue, the approved spec, plan and tasks and the full diff match; tasks.md differs from the approved one only by its ticks
+- 2026-12-30 — regression {"requirement":"specs/007-shared-conversation-history/contracts/handover.md#quiet-handovers-fr-026-fr-027","test":"code/backend/tests/contract/test_voice_endpoint.py::test_a_progress_report_never_reaches_the_voice_model","revision":"snapshot:9a281e39d51275d69a3435ae98e3b136c0f2ee432792c6e55d47096397142057","expected":"In a voice call the caller hears no internal steps, no team names and no question twice. Before a quick answer there is at most one short acknowledgement, and in a longer wait short, varied remarks follow, the first ones soon and later ones at growing distances. Text conversations and the console keep showing progress.","actual":"In a voice call the caller hears no internal steps, no team names and no question twice. Before a quick answer there is at most one short acknowledgement, and in a longer wait short, varied remarks follow, the first ones soon and later ones at growing distances. Text conversations and the console keep showing progress.","result":"pass"}
+- 2026-12-30 — the reproduction ran again on the unfixed sources with all five cases failing for the same reason, and all five pass on the current code; the earlier entry of the passing run used other words than the gate accepts
+- 2026-12-30 — implementation complete
