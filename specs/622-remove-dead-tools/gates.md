@@ -1,13 +1,13 @@
 ---
 feature: 622-remove-dead-tools
 issue: 622
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 1
 plan: done
 tasks: done
-analyze: in-progress
-analyze_passes: 1
+analyze: passed
+analyze_passes: 2
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -57,3 +57,6 @@ as a person's answer or approval.
 - 2026-12-30 — agent decision Q5 superseded before any approval: finding F1 was wrong, because the Markdown parser already encodes brackets in links; the planned escaping and its test are out again, and the data model names the encoding
 - 2026-12-30 — plan created or updated
 - 2026-12-30 — tasks created or updated
+- 2026-12-30 — analyze pass 2 at a89b5bb3: no findings; the corrected docs check was rehearsed with eight link cases and gave the six expected notes
+- 2026-12-30 — analyze passed after 2 pass(es); waiting for approval
+- 2026-12-30 — approval question Q8 posted for the design at a89b5bb3; it lists the current agent decisions and names the deletion of the shared workflow file
