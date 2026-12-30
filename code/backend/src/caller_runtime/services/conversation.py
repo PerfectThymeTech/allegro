@@ -33,6 +33,7 @@ from caller_runtime.adapters.capability_client import ConversationCapabilityClie
 from caller_runtime.adapters.foundry_text import FoundryTextAdapter
 from caller_runtime.adapters.gpt_live import GptLiveAdapter, GptLiveSession
 from caller_runtime.adapters.strict_json import unique_object
+from caller_runtime.domain.ai_introduction import complete_greeting
 from caller_runtime.domain.conversation import (
     SPEECH_WORK_SECONDS,
     TEXT_WORK_SECONDS,
@@ -74,9 +75,8 @@ from caller_runtime.services.delegation_update import changed, delegation_update
 from caller_runtime.services.greeting import (
     GREETING_TARGET_SECONDS,
     TEXT_FALLBACK_GREETING,
-    TEXT_GREETING_INPUT,
     TEXT_GREETING_SECONDS,
-    VOICE_GREETING_INPUT,
+    greeting_input,
 )
 from caller_runtime.services.handover_rules import Destination
 from caller_runtime.services.idle_question import QUESTION, QUESTION_SEND_SECONDS, IdleQuestion
@@ -373,12 +373,13 @@ class ConversationExecutor:
             for agent in self.policy.snapshot.for_runtime()["agents"]
             if agent["agentId"] == self.policy.visibility.lifecycle_target("welcome")
         )
-        return await self.text_adapter.greeting(
+        greeting = await self.text_adapter.greeting(
             slot,
             work,
             instructions=agent_instructions(welcome, mode, self.policy.snapshot.for_runtime()),
-            prompt=VOICE_GREETING_INPUT if mode == "speech" else TEXT_GREETING_INPUT,
+            prompt=greeting_input(mode),
         )
+        return complete_greeting(greeting)
 
     async def open_text(
         self, emit: Callable[[dict[str, Any]], Awaitable[None]], *, started: float
@@ -408,7 +409,7 @@ class ConversationExecutor:
             async with asyncio.timeout_at(started + TEXT_GREETING_SECONDS):
                 greeting = await self.greeting_text("text", work)
         except Exception:
-            greeting, reason = TEXT_FALLBACK_GREETING, "fallback"
+            greeting, reason = complete_greeting(TEXT_FALLBACK_GREETING), "fallback"
         await self.policy.admission.check_output(
             slot.session_id, slot.owner_epoch, generation=slot.generation
         )

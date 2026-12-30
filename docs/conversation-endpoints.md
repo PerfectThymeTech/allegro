@@ -140,8 +140,9 @@ with `invalid_request`. `text` must be non-blank and at most 4,096 bytes.
 
 **Open request (greeting).** A request without `text` and without `conversationId` starts a new
 conversation whose first reply is the Welcome agent's greeting. The greeting has 4 seconds; if it
-is not ready by then, the fixed fallback "Hello and welcome! How can I help you today?" is sent
-instead. The greeting is stored as the conversation's first assistant turn, so a follow-up with
+is not ready by then, the fixed fallback "Hello and welcome, I'm your digital assistant! How can I
+help you today?" is sent instead. The greeting [says once that it is an AI](#introduction-as-an-ai).
+It is stored as the conversation's first assistant turn, so a follow-up with
 the returned `conversationId` continues after it. A `conversationId` without `text` is
 `invalid_request`. A request with `text` and no `conversationId` still starts a conversation
 without a greeting, for backward compatibility. The management relay sends the open request
@@ -157,6 +158,7 @@ sequenceDiagram
     M->>R: POST open request (no text)
     R->>W: greeting request (4 s)
     W-->>R: greeting text, or timeout
+    R->>R: check that the greeting says it is an AI, or add the words
     R-->>M: conversation, text.delta (greeting or fallback), text.completed
     M-->>B: conversation.started (Console v2 only), text.delta, text.completed
     B->>M: text.submit
@@ -406,7 +408,8 @@ working agents get those (see [configuration guide](configuration-guide.md#setti
   at most 256 output tokens, no tools). The runtime sends it as `session.commentary.append` with
   `delegation_id: null`, in parts of at most 500 bytes. If no text arrives within 5 seconds the
   runtime stops waiting for it and nothing is spoken late; `session.input` stays empty. If the
-  caller speaks or a delegation arrives first, the greeting is skipped. In both cases a request
+  caller speaks or a delegation arrives first, the greeting is skipped. The greeting says once
+  that it is an AI ([below](#introduction-as-an-ai)). In both cases a request
   that was already sent keeps the session's one place for model requests until it ends, and the
   caller's request [waits for it](#waits).
 - **Delegation scope.** The speaking model only decides whether to delegate. It is told what the
@@ -476,6 +479,7 @@ sequenceDiagram
     R-->>B: ready
     R->>W: greeting request (5 s)
     W-->>R: greeting text
+    R->>R: check that the greeting says it is an AI, or add the words
     R->>L: session.commentary.append (delegation_id null, greeting parts)
     L-->>B: greeting audio (via runtime)
     R-->>B: agent.changed (Welcome hands over to Routing)
@@ -495,6 +499,19 @@ sequenceDiagram
         R->>L: the first part once more, when nobody speaks
     end
 ```
+
+### Introduction as an AI
+
+Every conversation says once at the start that it is an AI, in voice and text (feature 604). The
+[configuration guide](configuration-guide.md#introduction-as-an-ai) has the rule for editors.
+
+- **In the greeting.** The request to the Welcome agent asks for half a sentence and for a mark
+  around it. The runtime then checks the text without another model request, removes the marks
+  and adds the default words if they are missing. The fixed text fallback has them, too.
+- **Languages.** The runtime adds the words in English or German, matching the greeting. If it
+  can't tell the language, it adds the English words.
+- **Same rule everywhere.** Simulated calls and Test Lab use these endpoints, so they get the same
+  greeting. Clients never see the marks, and no event changes.
 
 ### Waits
 

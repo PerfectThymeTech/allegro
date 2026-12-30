@@ -3154,7 +3154,7 @@ def test_greeting_request_uses_welcome_with_mode_rules_low_effort_and_no_tools(
     from caller_runtime.services import modality_defaults
     from caller_runtime.services.conversation import ConversationExecutor
     from caller_runtime.services.conversation_policy import ConversationPolicy
-    from caller_runtime.services.greeting import TEXT_GREETING_INPUT, VOICE_GREETING_INPUT
+    from caller_runtime.services.greeting import greeting_input
 
     setup, emit, messages, requests, controls, entered, release, adapter = text_execution_case
     service, repository, container, clock, permit, cache = admission_case
@@ -3176,7 +3176,7 @@ def test_greeting_request_uses_welcome_with_mode_rules_low_effort_and_no_tools(
         now = clock.utc_now()
         work = WorkBudget(now, now + timedelta(seconds=5))
         assert await controller.greeting_text(mode, work) == (
-            "Hello, welcome to the service. How can I help?"
+            "Hello, welcome to the service, I'm your digital assistant. How can I help?"
         )
         body = controls["greeting_requests"][-1]
         rules = (
@@ -3185,7 +3185,7 @@ def test_greeting_request_uses_welcome_with_mode_rules_low_effort_and_no_tools(
             else modality_defaults.TEXT_PLATFORM_RULES
         )
         assert body["instructions"] == rules + "\n\nSynthetic welcome prompt"
-        assert body["input"] == (VOICE_GREETING_INPUT if mode == "speech" else TEXT_GREETING_INPUT)
+        assert body["input"] == greeting_input(mode)
         assert body["reasoning"] == {"effort": "low"}
         assert body["max_output_tokens"] == 256 and body["store"] is False
         assert not body.get("tools") and not body.get("stream")
@@ -3263,7 +3263,6 @@ def test_text_open_streams_the_greeting_and_keeps_it_as_the_first_assistant_turn
     text_execution_case, outcome
 ):
     from caller_runtime.observability import Telemetry
-    from caller_runtime.services.greeting import TEXT_FALLBACK_GREETING
 
     setup, emit, messages, requests, controls, entered, release, adapter = text_execution_case
     telemetry = Telemetry("caller-runtime", "local")
@@ -3275,7 +3274,9 @@ def test_text_open_streams_the_greeting_and_keeps_it_as_the_first_assistant_turn
         if outcome == "failed":
             controls["greeting_status"] = 429
         await controller.open_text(emit, started=asyncio.get_running_loop().time())
-        expected = "Welcome! How can I help?" if outcome == "model" else TEXT_FALLBACK_GREETING
+        start = "Welcome" if outcome == "model" else "Hello and welcome"
+        end = "! How can I help?" if outcome == "model" else "! How can I help you today?"
+        expected = start + ", I'm your digital assistant" + end
         assert [m["type"] for m in messages] == ["text.delta", "text.completed"]
         assert messages[0]["text"] == expected
         assert [(e.kind, e.content) for e in controller.history.entries] == [

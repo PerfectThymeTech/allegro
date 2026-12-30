@@ -22,6 +22,7 @@ from starlette.websockets import WebSocketDisconnect
 
 from caller_runtime.services.speech_parts import ANSWER_NOTE
 from tests.contract.test_permit_vector import PERMITS
+from tests.contract.test_text_endpoint import INTRODUCTIONS
 from tests.integration.test_conversation import reviewed_runtime_options as reviewed_runtime_options
 from tests.unit.test_admission import admission_case as admission_case
 from tests.unit.test_admission import authority_store as authority_store
@@ -980,7 +981,7 @@ def stop(socket, ready, sequence=1):
 
 @pytest.mark.parametrize("long", [False, True])
 def test_voice_session_greets_after_ready_through_general_commentary(endpoint, long):
-    from caller_runtime.services.greeting import VOICE_GREETING_INPUT
+    from caller_runtime.services.greeting import greeting_input
 
     greeting = (
         "This greeting sentence introduces the service in a friendly way. " * 20
@@ -988,6 +989,8 @@ def test_voice_session_greets_after_ready_through_general_commentary(endpoint, l
         else "Hello and welcome to the service. How can I help you today?"
     ).strip()
     endpoint.controls["greeting"] = greeting
+    # The first sentence says once that it is an AI (feature 604).
+    greeting = greeting.replace(".", ", I'm your digital assistant.", 1)
     with endpoint.connect() as socket:
         socket.send_json(endpoint.message(1))
         ready = socket.receive_json()
@@ -1007,7 +1010,7 @@ def test_voice_session_greets_after_ready_through_general_commentary(endpoint, l
         asked = [
             r
             for r in endpoint.controls["greeting_requests"]
-            if r.get("input") == VOICE_GREETING_INPUT
+            if r.get("input") == greeting_input("speech")
         ]
         assert len(asked) == 1 and not asked[0].get("tools")
         assert not greeting_events(endpoint)
@@ -1029,6 +1032,19 @@ def test_voice_session_greets_after_ready_through_general_commentary(endpoint, l
         assert greeting not in json.dumps(events)
         stop(socket, ready)
     assert len(greeting_events(endpoint)) == 1
+
+
+@pytest.mark.parametrize("written,said", INTRODUCTIONS.values(), ids=INTRODUCTIONS)
+def test_voice_greeting_says_once_that_it_is_an_ai(endpoint, written, said):
+    endpoint.controls["greeting"] = written
+    with endpoint.connect() as socket:
+        socket.send_json(endpoint.message(1))
+        ready = socket.receive_json()
+        provider = endpoint.provider_sockets[0]
+        wait_for(lambda: general_commentary(provider))
+        assert [part["content"] for part in general_commentary(provider)] == [said]
+        assert len(endpoint.controls["greeting_requests"]) == 1
+        stop(socket, ready)
 
 
 def test_a_greeting_without_text_by_the_deadline_is_cancelled_and_never_spoken(

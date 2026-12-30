@@ -300,7 +300,8 @@ def test_a_conversation_stored_before_version_2_starts_a_new_one_with_the_greeti
     assert events[0][0] == "conversation" and events[0][1]["conversationId"] != old
     identifier = events[0][1]["conversationId"]
     texts = [data["text"] for kind, data in events if kind == "text.delta"]
-    assert texts[0] == "Hello and welcome again." and "".join(texts[1:]) == REPLY
+    assert texts[0] == "Hello and welcome again, I'm your digital assistant."
+    assert "".join(texts[1:]) == REPLY
     assert "Synthetic old question" not in json.dumps(endpoint.requests[-1]["input"])
     assert kinds(endpoint.history.records[identifier]) == [
         "agent_answer",
@@ -653,11 +654,48 @@ def greeting_events(endpoint):
     ]
 
 
-def test_open_request_streams_the_welcome_greeting_and_stores_it_first(endpoint):
-    from caller_runtime.services.greeting import TEXT_GREETING_INPUT
+# What the Welcome agent wrote, and what a person gets: once that it is an AI, without marks.
+INTRODUCTIONS = {
+    "default texts": (
+        "Hi, this is Allegro, \u27e6your digital assistant\u27e7. How can I help?",
+        "Hi, this is Allegro, your digital assistant. How can I help?",
+    ),
+    "own English prompt, not said": (
+        "Welcome to Contoso. How can I help?",
+        "Welcome to Contoso, I'm your digital assistant. How can I help?",
+    ),
+    "own English prompt, said": (
+        "Welcome, I'm the Contoso chatbot. How can I help?",
+        "Welcome, I'm the Contoso chatbot. How can I help?",
+    ),
+    "own German prompt, not said": (
+        "Guten Tag und willkommen bei Contoso. Wie kann ich Ihnen helfen?",
+        "Guten Tag und willkommen bei Contoso, ich bin Ihr digitaler Assistent. "
+        "Wie kann ich Ihnen helfen?",
+    ),
+    "own German prompt, said": (
+        "Guten Tag, hier ist Ihr digitaler Assistent. Wie kann ich helfen?",
+        "Guten Tag, hier ist Ihr digitaler Assistent. Wie kann ich helfen?",
+    ),
+    "own Czech prompt, marked": (
+        "Dobr\u00fd den, \u27e6jsem v\u00e1\u0161 digit\u00e1ln\u00ed asistent\u27e7. "
+        "Jak mohu pomoci?",
+        "Dobr\u00fd den, jsem v\u00e1\u0161 digit\u00e1ln\u00ed asistent. Jak mohu pomoci?",
+    ),
+    "own Czech prompt, not said": (
+        "Dobr\u00fd den. Jak mohu pomoci?",
+        "Dobr\u00fd den, I'm your digital assistant. Jak mohu pomoci?",
+    ),
+}
 
-    greeting = "Hello and welcome to the service. How can I help you today?"
-    endpoint.controls["greeting"] = greeting
+
+def test_open_request_streams_the_welcome_greeting_and_stores_it_first(endpoint):
+    from caller_runtime.services.greeting import greeting_input
+
+    greeting = (
+        "Hello and welcome to the service, I'm your digital assistant. How can I help you today?"
+    )
+    endpoint.controls["greeting"] = greeting.replace(", I'm your digital assistant", "")
     response = open_conversation(endpoint, 1)
     assert response.status_code == 200
     events = parse_sse(response.text)
@@ -673,7 +711,7 @@ def test_open_request_streams_the_welcome_greeting_and_stores_it_first(endpoint)
     assert events[1][1]["text"] == greeting and events[1][1]["messageId"]
     assert events[2][1] == {"messageId": events[1][1]["messageId"], "text": ""}
     asked = endpoint.controls["greeting_requests"]
-    assert len(asked) == 1 and asked[0]["input"] == TEXT_GREETING_INPUT
+    assert len(asked) == 1 and asked[0]["input"] == greeting_input("text")
     assert not endpoint.requests
     record = endpoint.history.records[identifier]
     # The greeting is the first entry, an answer of the Welcome agent (FR-002).
@@ -698,6 +736,16 @@ def test_open_request_streams_the_welcome_greeting_and_stores_it_first(endpoint)
     ]
 
 
+@pytest.mark.parametrize("written,said", INTRODUCTIONS.values(), ids=INTRODUCTIONS)
+def test_text_greeting_says_once_that_it_is_an_ai(endpoint, written, said):
+    endpoint.controls["greeting"] = written
+    events = parse_sse(open_conversation(endpoint, 1).text)
+    assert "".join(data["text"] for kind, data in events if kind == "text.delta") == said
+    assert len(endpoint.controls["greeting_requests"]) == 1 and not endpoint.requests
+    record = endpoint.history.records[events[0][1]["conversationId"]]
+    assert [entry["content"] for entry in record["entries"]] == [said]
+
+
 def test_slow_greeting_falls_back_to_the_fixed_greeting(endpoint, monkeypatch):
     from caller_runtime.services import conversation
 
@@ -711,12 +759,17 @@ def test_slow_greeting_falls_back_to_the_fixed_greeting(endpoint, monkeypatch):
         "text.completed",
         "agent.changed",
     ]
-    assert events[1][1]["text"] == "Hello and welcome! How can I help you today?"
+    assert (
+        events[1][1]["text"]
+        == "Hello and welcome, I'm your digital assistant! How can I help you today?"
+    )
     identifier = events[0][1]["conversationId"]
     assert [
         (entry["kind"], entry["content"])
         for entry in endpoint.history.records[identifier]["entries"]
-    ] == [("agent_answer", "Hello and welcome! How can I help you today?")]
+    ] == [
+        ("agent_answer", "Hello and welcome, I'm your digital assistant! How can I help you today?")
+    ]
     assert [(e["outcome"], e["reason_code"]) for e in greeting_events(endpoint)] == [
         ("success", "fallback")
     ]

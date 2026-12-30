@@ -873,6 +873,24 @@ the routing descriptions (see [Handovers](#handovers-schema-230)).
 - New values apply to conversations started after publication; a running conversation keeps the
   revision it started with.
 
+### Introduction as an AI
+
+Every conversation says exactly once at the start that Allegro is an AI, for example "Hi, this is
+Allegro, your digital assistant. How can I help?". It is half a sentence within the greeting, in
+the language of the greeting.
+
+- **Your own greeting.** If your Welcome prompt already says it, nothing is added. Otherwise the
+  application adds the default words: "your digital assistant", or "Ihr digitaler Assistent" in a
+  German greeting.
+- **Words that count.** Clear words for a machine: "AI", "bot", "chatbot", "robot", or a digital,
+  virtual or automated assistant, also in German, French, Spanish, Italian, Dutch and Polish.
+  "Assistant" alone doesn't count, because a person can be one, too.
+- **Language.** A greeting is in English unless your Welcome prompt asks for another language.
+- **It can't be switched off.** In the EU, people have to be told that they talk to an AI (AI Act,
+  Article 50, since August 2026), and the better a voice sounds, the less they notice it.
+- **Not legal advice.** This rule covers only the introduction. Check with your own advisers which
+  other notices you need, for example about recordings.
+
 ### Handovers (schema 2.3.0)
 
 Agents hand a request over to each other as part of the same piece of work, and every agent sees

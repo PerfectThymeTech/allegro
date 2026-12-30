@@ -43,7 +43,7 @@ fixed before the next task is ticked.
 
 **Independent test**: The voice and text conversations of T003 and T004.
 
-- [ ] T003 [US1] Say it in the greeting in `code/backend/src/caller_runtime/services/greeting.py` and `code/backend/src/caller_runtime/services/conversation.py` (FR-001, FR-002, FR-003, FR-012, SC-001, SC-002)
+- [X] T003 [US1] Say it in the greeting in `code/backend/src/caller_runtime/services/greeting.py` and `code/backend/src/caller_runtime/services/conversation.py` (FR-001, FR-002, FR-003, FR-012, SC-001, SC-002)
   Add the request for the half sentence to both greeting inputs, let another language apply only if the instructions ask for it, and complete the model's greeting and the fixed text greeting. In the same commit:
   - `code/backend/tests/contract/test_text_endpoint.py` and `code/backend/tests/contract/test_voice_endpoint.py`: with the default texts, an own prompt that doesn't mention it and one that does, in English, German and Czech, the text that a person or the voice gets says it exactly once, without marks, and one greeting makes one model request;
   - the existing greeting tests in `code/backend/tests/unit/test_conversation.py`, `code/backend/tests/integration/test_voice_delegation_context.py` and `code/backend/tests/load/test_greeting_capacity.py`: only the expected texts change;
