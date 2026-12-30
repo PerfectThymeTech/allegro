@@ -1,7 +1,7 @@
 ---
 feature: 606-voice-per-language
 issue: 606
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 1
 plan: done
@@ -9,8 +9,8 @@ tasks: done
 analyze: passed
 analyze_passes: 3
 accepted_risks: 0
-approval: pending
-approved_by:
+approval: approved
+approved_by: marvinbuss
 implement: pending
 converge: pending
 converge_passes: 0
@@ -61,3 +61,6 @@ as a person's answer or approval.
 - 2026-12-30 — analyze pass 3: no findings, no size limit exceeded
 - 2026-12-30 — analyze passed after 3 pass(es); waiting for approval
 - 2026-12-30 — approval question Q10 posted for the design at commit ea7f9fea
+- 2026-12-30 — approved for implementation by marvinbuss at the design of commit ea7f9fea, with the agent decisions of Q10: https://github.com/PerfectThymeTech/allegro/pull/634#issuecomment-8225531816
+- 2026-12-30 — instructions with the approval: one push per task; merge main only when 608 and 613 are both in it, at the latest in T010; the converge pass records Project checks as pending with its run number; the pull request stays a draft
+- 2026-12-30 — scope check before T001: issue 606, its linked plan and the approved design are unchanged, and there is no code yet, so the scope stays standard and nothing reopens
