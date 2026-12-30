@@ -644,7 +644,8 @@ is there.
   removes a handover, and a refused change shows its reason in the tab. At 1,000 handovers and
   connections in total, nothing can be added.
 - Routing lists the communities it leads to. Adding or removing one changes only its **Routable**
-  setting, and removing asks first; the limit doesn't apply.
+  setting, and removing asks first; the limit doesn't apply. A sentence above the list says that
+  Routing can hand over to any enabled agent of these communities, even without a link.
 - Welcome hands over to Routing automatically after the greeting, and Goodbye hands over to no one.
 
 A community has the same layout with the tabs **Settings** and **Connections**. **Routable** shows
@@ -886,6 +887,11 @@ the whole conversation (feature 007). The published graph decides who may hand o
 - an agent reaches any other routable community through Routing, which hands the request to the
   best-fitting agent of that community;
 - every working agent can end the conversation through Goodbye.
+
+> **For editors:** Routing can hand a caller directly to every enabled agent of a community that it
+> leads to, also to one that no link leads to. To keep an agent away from callers, disable it. In a
+> very large configuration, an agent may be left out because the request to the model would be too
+> long. It is then reached only over a link, and without one not at all.
 
 An entry agent or Routing that receives a request hands it on to the best-fitting agent and
 speaks to the user only to resolve something unclear.

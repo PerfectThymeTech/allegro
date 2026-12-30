@@ -121,6 +121,34 @@ def test_header_and_tabs_offer_every_control_of_todays_agent_form(studio: Page):
     expect(handovers).to_have_text("Goodbye hands over to no one.")
 
 
+def test_only_routing_says_that_it_reaches_every_agent_of_its_communities(studio: Page):
+    text = (
+        "Routing can hand over to any enabled agent of these communities, even without a link. "
+        "If no other agent fits better, the entry agent gets the request."
+    )
+    for agent in ("alpha", "welcome", "goodbye"):
+        node(studio, f"a-agent-{agent}").click()
+        expect(open_tab(studio, "Handovers").get_by_text(text)).to_have_count(0)
+    node(studio, "a-agent-routing").click()
+    handovers = open_tab(studio, "Handovers")
+    sentence = handovers.get_by_text(text, exact=True)
+    expect(sentence).to_be_visible()
+    first = (
+        handovers.get_by_role("list", name="Handovers", exact=True).get_by_role("listitem").first
+    )
+    above, below = sentence.bounding_box(), first.bounding_box()
+    assert above and below and above["y"] + above["height"] <= below["y"]
+    assert sentence.evaluate("e => e.tabIndex < 0 && !e.querySelector('a, button, [tabindex]')")
+    studio.set_viewport_size({"width": 320, "height": 800})
+    expect(sentence).to_be_visible()
+    assert sentence.evaluate(
+        """e => {
+            const box = e.getBoundingClientRect();
+            return e.scrollWidth <= e.clientWidth && box.left >= 0 && box.right <= innerWidth;
+        }"""
+    )
+
+
 def test_handovers_are_added_and_removed_and_the_focus_follows(studio: Page):
     node(studio, "a-agent-alpha").click()
     handovers = open_tab(studio, "Handovers")
