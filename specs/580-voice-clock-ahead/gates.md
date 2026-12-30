@@ -1,7 +1,7 @@
 ---
 feature: 580-voice-clock-ahead
 issue: 580
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 0
 plan: done
@@ -9,8 +9,8 @@ tasks: done
 analyze: passed
 analyze_passes: 1
 accepted_risks: 0
-approval: pending
-approved_by:
+approval: approved
+approved_by: marvinbuss
 implement: pending
 converge: pending
 converge_passes: 0
@@ -49,3 +49,5 @@ as a person's answer or approval.
 - 2026-12-30 — analyze passed after 1 pass(es); waiting for approval
 - 2026-12-30 — trial of the final design in a discarded copy: the regression test failed without the repair for the stated reason and passed with it, and 468 voice, timing and logging tests passed; no test or repair is committed
 - 2026-12-30 — approval question Q1 posted for the design at 6983a2e9
+- 2026-12-30 — approved for implementation by @marvinbuss
+- 2026-12-30 — approval source: https://github.com/PerfectThymeTech/allegro/pull/589#issuecomment-8207375293 for the design at ccd3ff73, which has the same spec, plan and tasks as 6983a2e9; the visual decision is confirmed; the pull request stays a draft until a person has read the code
