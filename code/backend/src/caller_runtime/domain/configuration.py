@@ -279,9 +279,10 @@ def compose_instructions(
 def instructions_fit(instructions: str) -> bool:
     """Whether composed instructions are within the limit. The line about progress reports, the
     fixed line and the request about being an AI come on top, so a published version at the limit
-    still works."""
+    still works. The name of the language that a call starts in doesn't count either."""
     added = "\n" + modality_defaults.NO_PROGRESS_RULE
     published = without_agent_rule(without_answer_request(instructions)).replace(added, "", 1)
+    published = re.sub(r"Start in [A-Z][a-z]+\.", "Start in .", published, count=1)
     return len(published.encode()) <= COMPOSED_LIMIT
 
 

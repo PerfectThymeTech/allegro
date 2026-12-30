@@ -111,6 +111,32 @@ def test_the_longest_texts_with_shipped_rules_answer_in_a_longer_language(runtim
     assert "Start in Portuguese." in composed and instructions_fit(composed)
 
 
+def test_the_length_of_the_language_does_not_count_towards_the_limit(
+    runtime_revision_v2, monkeypatch
+):
+    from caller_runtime.domain import configuration
+
+    monkeypatch.setattr(configuration, "COMPOSED_LIMIT", 12 * 1024)
+    rules = configuration.modality_defaults.VOICE_PLATFORM_RULES
+    document = layered(runtime_revision_v2(), voicePlatformRules=rules)
+    agent = document["agents"][0]
+    validate = configuration.RevisionSnapshot.validate
+
+    def composed(language):
+        snapshot = validate(rehashed(document), etag='"language"')
+        return agents_for(snapshot, "speech", language=language)[agent["agentId"]].instructions
+
+    # The text for a call in English is exactly at the limit.
+    published = configuration.without_agent_rule(composed("English"))
+    agent["prompt"] += "p" * (12 * 1024 - len(published.encode()))
+    for language in ("English", "German", "Portuguese"):
+        assert f"Start in {language}." in composed(language)
+        assert configuration.instructions_fit(composed(language))
+    agent["prompt"] += "p" * (len("English") + 1)
+    with pytest.raises(ValueError, match="invalid_configuration_snapshot"):
+        validate(rehashed(document), etag='"over"')
+
+
 def test_composed_instructions_are_bounded_on_load(runtime_revision_v2):
     from caller_runtime.domain.configuration import COMPOSED_LIMIT, RevisionSnapshot
 
