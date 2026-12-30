@@ -43,7 +43,7 @@ T004 and T005 both edit `docs/development-setup.md`, and the checks need the mac
   - Check: `uv run --directory code/tools --no-sync python -m pytest -q tests/test_check_environment.py` and the quick check pass. No other existing test in that file changes.
 - [X] T004 [US2] Delete code/tools/scripts/release_checks.py, code/tools/scripts/verify_release.py, code/tools/tests/test_release.py and .github/workflows/release.yml, and change docs/development-setup.md and code/management/tests/integration/test_configuration_persistence.py as in plan.md, step 4 (FR-001, FR-004, FR-005).
   - Check: `uv run --directory code/management --no-sync python -m pytest -q tests/integration/test_configuration_persistence.py` and the quick check pass.
-- [ ] T005 [US2] Delete code/tools/scripts/verify_multimodal.py, code/tools/scripts/qualify_environment.py, code/tools/tests/test_verify_multimodal.py and code/tools/tests/test_qualify_environment.py, and change docs/development-setup.md, docs/configuration-guide.md, docs/runbooks/monitoring.md, docs/acceptance/live-environment.md and docs/acceptance/multimodal-agent-management.md as in plan.md, step 5 (FR-001, FR-004).
+- [X] T005 [US2] Delete code/tools/scripts/verify_multimodal.py, code/tools/scripts/qualify_environment.py, code/tools/tests/test_verify_multimodal.py and code/tools/tests/test_qualify_environment.py, and change docs/development-setup.md, docs/configuration-guide.md, docs/runbooks/monitoring.md, docs/acceptance/live-environment.md and docs/acceptance/multimodal-agent-management.md as in plan.md, step 5 (FR-001, FR-004).
   - In the two acceptance records, only turn links into plain text; keep every word.
   - Check: the quick check passes.
 

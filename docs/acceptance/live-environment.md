@@ -7,7 +7,7 @@ provider eligibility, privacy approval or live delivery evidence has been suppli
 The existing user authorizations permit isolated local controls, not T099 cloud authentication,
 provisioning, deployment, calls, pod removal or live probes. No such action occurred.
 
-[qualify_environment.py](../../code/tools/scripts/qualify_environment.py) now supplies a locally
+qualify_environment.py now supplies a locally
 tested observation harness and an **offline-only** CLI. This is partial T099 implementation;
 the task remains unchecked. Neither a valid manifest nor all-passing injected observations
 grants live permission. The tool never returns `live_qualification=qualified`: that field stays

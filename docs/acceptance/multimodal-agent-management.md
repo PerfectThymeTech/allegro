@@ -214,10 +214,10 @@ Windows Edge and Chrome; Linux's disposition is deferred to a follow-up, not a p
 Windows T086/T111 remain incomplete until actual provider/device evidence exists. Native
 Windows/Linux application CI is unaffected and remains required.
 
-The ignored [local qualification profile](../development-setup.md#completing-the-private-qualification-profile)
+The ignored local qualification profile
 has approved numeric review bounds (provider/device600s, endurance operation900s, total100USD)
 and blank exact ARM/model/Monitor reference slots. Existing credentials were preserved and
-all five execution flags remain disabled. The [input guide](../development-setup.md#completing-the-private-qualification-profile)
+all five execution flags remain disabled. The input guide
 identifies each field and its existing-resource source. The offline
 `--check-qualification-inputs` flag emits only fixed missing field names, never values, raw
 parse errors or credentials; it starts no network/browser/model activity and always leaves
@@ -541,7 +541,7 @@ explicit actual gate in the final column. See [task evidence][tasks] for red-fir
 
 | Requirement | Primary Local Evidence | Remaining Qualification |
 |-------------|------------------------|-------------------------|
-| FR-001 | [Exact Live protocol][live], [shared execution][execution], [opt-in driver][qualifier] | T062 actual Foundry model/version/delegation/features. |
+| FR-001 | [Exact Live protocol][live], [shared execution][execution], opt-in driver | T062 actual Foundry model/version/delegation/features. |
 | FR-002 | [Server ownership][execution], [admission proof][admission], [capability contracts][capabilities] | Actual approved environment; no browser/model authority. |
 | FR-003 | [Same pinned registry/policy][execution], [two-app journeys][browser] | T062/T087 live modality parity. |
 | FR-004 | [Configured graph/schema][validation], [registry tests][execution] | No separate modality definitions. |
@@ -565,10 +565,10 @@ explicit actual gate in the final column. See [task evidence][tasks] for red-fir
 | FR-022 | [Current/pinned/reviewed grants][capabilities], [next-action denial][runtime-integration] | Actual reviewed capability boundary. |
 | FR-023 | [Cookie/Origin/CSRF/RS256/workload attack cases][manager-contract], [content privacy][privacy] | Actual approved identity/sink security review. |
 | FR-024 | [Runtime content disposal/privacy][privacy], [volatile browser controls][console] | Actual provider residency/retention T062. |
-| FR-025 | [Service telemetry][runtime-observation], [manager telemetry][manager-observation], [alert contract][qualifier] | Actual approved sink delivery/recipient acknowledgement. |
+| FR-025 | [Service telemetry][runtime-observation], [manager telemetry][manager-observation], alert contract | Actual approved sink delivery/recipient acknowledgement. |
 | FR-026 | [Five-slot/stable-actor/unknown retention][manager-contract], [phase/queue/expiry rules][admission] | T087 five full 600-second live participants. |
 | FR-027 | [Immediate local suppression][browser], [bounded failure/cleanup][runtime-integration] | T086/T087 physical <=1-second cutoff and live timing. |
-| FR-028 | [Default no-effect composition][runtime-integration], [offline driver][qualifier] | No actual gate is auto-executed. |
+| FR-028 | [Default no-effect composition][runtime-integration], offline driver | No actual gate is auto-executed. |
 | FR-029 | [Suffix/hash-preserved root move and history][tasks], [static docs tests][docs-tests] | Local complete; no second maintained tree. |
 | FR-030 | [Root assets/fragments/discovery/CI coverage][docs-tests], [actual renderer][docs-validator] | Local complete; final source scan required. |
 | FR-031 | [Schema-1 refusal and fresh bootstrap][validation], [runtime unavailable rules][runtime-integration] | No migration/reset/legacy fallback; controlled deployment-404 tests pass in both modes. |
@@ -586,10 +586,10 @@ explicit actual gate in the final column. See [task evidence][tasks] for red-fir
 | SC-004 | [Atomic publication/conflict/reopen][publication], [drafts][drafts] | Local complete; actual store qualification separate. |
 | SC-005 | [Denied/late/unavailable/playback device doubles][browser] | T086 stable Edge/Windows and Chrome/Windows physical evidence pending; Linux physical qualification explicitly deferred, not passed. |
 | SC-006 | [Terminal/expiry/content/owner fences][admission], [synthetic exits][browser] | T086 actual audible cutoff pending. |
-| SC-007 | [Bounded concurrency and clocks][admission], [endurance refusal rules][qualifier] | T087 real-duration five-manager capacity/latency pending. |
+| SC-007 | [Bounded concurrency and clocks][admission], endurance refusal rules | T087 real-duration five-manager capacity/latency pending. |
 | SC-008 | [Twenty publication/new-start and revocation path][runtime-integration] | Local controlled transport complete; T087 actual evidence pending. |
 | SC-009 | [Root discovery/assets/fragments][docs-tests], [42 actual renders][tasks] | Local complete; final changed-source revalidation pending. |
-| SC-010 | [Credential-free default][runtime-integration], [offline driver][qualifier], [two-app fixture][browser] | No actual provider/device/phone/hosting claim inferred. |
+| SC-010 | [Credential-free default][runtime-integration], offline driver, [two-app fixture][browser] | No actual provider/device/phone/hosting claim inferred. |
 
 ## Security and Scope Review
 
@@ -686,7 +686,6 @@ image publication or an unreviewed deployment.
 [privacy]: ../../code/backend/tests/integration/test_content_privacy.py
 [runtime-observation]: ../../code/backend/tests/unit/test_observability.py
 [manager-observation]: ../../code/management/tests/unit/test_observability.py
-[qualifier]: ../../code/tools/tests/test_verify_multimodal.py
 [docs-tests]: ../../code/tools/tests/test_static_checks.py
 [docs-validator]: ../../code/tools/scripts/verify_docs.py
 [setup]: ../development-setup.md
