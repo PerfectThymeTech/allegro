@@ -2,10 +2,10 @@
 feature: 621-signin-secret-expiry
 issue: 621
 awaiting: agent
-clarify: in-progress
+clarify: passed
 clarify_rounds: 1
-plan: pending
-tasks: pending
+plan: done
+tasks: done
 analyze: pending
 analyze_passes: 0
 accepted_risks: 0
@@ -47,3 +47,6 @@ as a person's answer or approval.
 - 2026-12-30 — clarify round 1: 2 question(s) posted
 - 2026-12-30 — scope compared on resume: issue 621 is unchanged, only feature documents changed so far, and main has nothing that conflicts or changes the scope
 - 2026-12-30 — clarify round 1: 2 answered, 0 deferred
+- 2026-12-30 — clarify passed after 1 round(s); fresh scan found no remaining questions
+- 2026-12-30 — plan created or updated
+- 2026-12-30 — tasks created or updated; two tasks, because the evidence rules for a repair require a reproducer that names a separate fix task
