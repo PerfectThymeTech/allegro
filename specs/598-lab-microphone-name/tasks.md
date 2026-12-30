@@ -14,7 +14,7 @@ No task changes the small control, the status, or code that captures or plays so
 
 **Independent test**: Start a voice test, read the name of the button, mute, and read it again.
 
-- [ ] T001 [US1] Reproduce `FR-004` with `code/management/tests/browser/test_test_lab.py::test_lab_voice_controls_are_local_and_playback_stays_paced`; expected failure: the button is named "Listening" instead of "Mute the microphone"; fix task T002
+- [X] T001 [US1] Reproduce `FR-004` with `code/management/tests/browser/test_test_lab.py::test_lab_voice_controls_are_local_and_playback_stays_paced`; expected failure: the button is named "Listening" instead of "Mute the microphone"; fix task T002
   FR-004 is the one of `specs/132-test-lab-conversation`. Change only this test: find the button by its ID, and wherever it checks "pressed" of the button today, check the whole name and that `aria-pressed` is absent (FR-001 and FR-002 of this spec). Also press the button itself twice, so that all three ways to mute are covered (SC-001). At each of these places check the look (FR-004 of this spec): the outline in forced colors only while the microphone is on, and the light color of the button only while it is off. Keep the checks of the small control as they are (FR-003).
   Check: `<management> tests/browser/test_test_lab.py -k voice_controls_are_local` fails for this reason.
 - [ ] T002 [US1] Fix `FR-004` in `code/management/management_app/components/lab_audio_js.py` and `code/management/management_app/pages/test_lab.py`, *Design* in the plan with the values of the table in `data-model.md` (FR-001, FR-002, FR-004); rerun `code/management/tests/browser/test_test_lab.py::test_lab_voice_controls_are_local_and_playback_stays_paced`

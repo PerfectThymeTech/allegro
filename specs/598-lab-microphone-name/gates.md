@@ -11,7 +11,7 @@ analyze_passes: 2
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: pending
+implement: in-progress
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -55,3 +55,4 @@ as a person's answer or approval.
 - 2026-12-30 — approval requested as Q3 for the design at commit b813a7b
 - 2026-12-30 — approved for implementation by @marvinbuss for the design at commit b813a7b, with both small additions: https://github.com/PerfectThymeTech/allegro/pull/607#issuecomment-8216622645
 - 2026-12-30 — scope compared on resume: issue 598, the approved design at b813a7b and the diff match; only feature documents changed so far, main has nothing newer, and the impacts stay the same
+- 2026-12-30 — reproduction {"requirement":"specs/132-test-lab-conversation/spec.md#FR-004","test":"code/management/tests/browser/test_test_lab.py::test_lab_voice_controls_are_local_and_playback_stays_paced","revision":"snapshot:218615f7061a87143d0b781452618e3a5e1e10695fcdafaf1b1d9ddcb13b33d7","expected":"During a voice test, a screen reader names the microphone button Mute the microphone while the microphone is on and Unmute the microphone while it is off.","actual":"In a running voice test with the microphone on, the button is named Listening and reports pressed.","result":"fail"}
