@@ -2,7 +2,7 @@
 feature: 617-same-commit-rollback
 gate: analyze
 round: 2
-status: open
+status: answered
 ---
 
 # Open questions: approval
@@ -21,3 +21,5 @@ Why it matters: implementation starts automatically once you approve.
 | B | Request changes (describe them, or name a choice to overturn) |
 
 Design revision: [`2c94043`](https://github.com/PerfectThymeTech/allegro/tree/2c94043e6077d03ccb280185f92c457c09db57de/specs/617-same-commit-rollback). The answer to Q1 is in the [spec](spec.md#clarifications).
+
+Answer: A, approved by [@marvinbuss](https://github.com/PerfectThymeTech/allegro/pull/626#issuecomment-8218974181), with both choices.

@@ -1,7 +1,7 @@
 ---
 feature: 617-same-commit-rollback
 issue: 617
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 1
 plan: done
@@ -9,8 +9,8 @@ tasks: done
 analyze: passed
 analyze_passes: 1
 accepted_risks: 0
-approval: pending
-approved_by:
+approval: approved
+approved_by: marvinbuss
 implement: pending
 converge: pending
 converge_passes: 0
@@ -51,3 +51,5 @@ as a person's answer or approval.
 - 2026-12-30 — tasks created: one task with the test first, as the maintainer asked
 - 2026-12-30 — analyze pass 1: every requirement is covered by T001, no findings, size within the limits. All 49 versions of the int configuration set both apps to the same commit
 - 2026-12-30 — analyze passed after 1 pass; waiting for approval
+- 2026-12-30 — approved for implementation by marvinbuss with both agent choices, design at commit 2c94043: https://github.com/PerfectThymeTech/allegro/pull/626#issuecomment-8218974181
+- 2026-12-30 — scope reassessed before T001: issue, answer to Q1, approved design and branch compared; nothing changed, no code changed yet
