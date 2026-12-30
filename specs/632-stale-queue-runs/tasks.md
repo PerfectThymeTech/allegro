@@ -34,7 +34,7 @@ The commands are in [quickstart.md](quickstart.md).
 
 **Independent test**: the ruleset file and the guide both say 180.
 
-- [ ] T003 [US2] Set 180 minutes in `tooling/repo/rulesets/main.json` and `docs/setup.md` (`FR-008`)
+- [X] T003 [US2] Set 180 minutes in `tooling/repo/rulesets/main.json` and `docs/setup.md` (`FR-008`)
   First add a test to `code/tools/tests/test_ci_policy.py` that expects 180 in both files,
   and see it fail with 60.
   Check: the test, `verify_docs.py` and the tests in `tooling/tests` pass.

@@ -60,3 +60,4 @@ as a person's answer or approval.
 - 2026-12-30 — T002: by mistake the workflow file was already pushed with the commit of T001; the failing tests were seen before the file existed
 - 2026-12-30 — T002: one test listed a run that the renamed workflow may rightly stop, so its workflow ID was corrected; then all 133 tests of the file and the quick check passed
 - 2026-12-30 — T002: each of 18 single changes to the conditions, errors and rights of the workflow makes a test fail; with the real list of queue runs and a stand-in for GitHub, the step chose exactly the two older runs of pull request 630 and not the two newer ones
+- 2026-12-30 — T003: the new test failed while the ruleset still said 60 and passes with 180. The documentation check passes. Of 652 harness tests 648 pass, 2 are skipped and 2 cannot run here, because they need the dependency review action and PSScriptAnalyzer that only the CI job installs.

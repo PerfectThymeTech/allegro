@@ -387,3 +387,12 @@ def test_queue_cleanup_has_the_only_right_to_stop_runs_and_blocks_no_merge():
     assert all(
         ci_job.get("permissions", {}).get("actions") != "write" for ci_job in ci["jobs"].values()
     )
+
+
+def test_ruleset_and_guide_keep_the_long_waiting_time_of_the_queue():
+    """The harness says 60 minutes. On a busy day the queue then removes passing pull requests."""
+    rules = json.loads((ROOT / "tooling/repo/rulesets/main.json").read_text())["rules"]
+    (queue,) = (rule["parameters"] for rule in rules if rule["type"] == "merge_queue")
+    guide = " ".join((ROOT / "docs/setup.md").read_text(encoding="utf-8").split())
+    assert queue["check_response_timeout_minutes"] == 180
+    assert "The queue waits up to 180 minutes" in guide
