@@ -1,6 +1,18 @@
 import pytest
 
-from caller_runtime.services.greeting import VOICE_GREETING_SECONDS, GreetingState
+from caller_runtime.services.greeting import (
+    VOICE_GREETING_INPUT,
+    VOICE_GREETING_SECONDS,
+    GreetingState,
+    voice_greeting_input,
+)
+
+
+def test_the_greeting_request_names_the_language_of_the_call():
+    assert voice_greeting_input("English") == VOICE_GREETING_INPUT
+    german = voice_greeting_input("German")
+    assert "you will say: in German, at most" in german and "English" not in german
+    assert german.replace("German", "English") == VOICE_GREETING_INPUT
 
 
 def test_first_output_after_the_text_was_sent_greets_once_with_its_seconds():

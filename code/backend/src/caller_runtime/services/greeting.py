@@ -25,6 +25,11 @@ GREETING_TARGET_SECONDS: Final = 5.0
 GreetingStatus = Literal["pending", "greeted", "skipped", "missed"]
 
 
+def voice_greeting_input(language: str) -> str:
+    """The greeting request for a call in this language (feature 606)."""
+    return VOICE_GREETING_INPUT.replace("in English", f"in {language}", 1)
+
+
 class GreetingState:
     def __init__(self, ready_at: float, *, deadline: float = VOICE_GREETING_SECONDS) -> None:
         if (

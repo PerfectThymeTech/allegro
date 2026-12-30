@@ -873,6 +873,13 @@ the routing descriptions (see [Handovers](#handovers-schema-230)).
   only for a whole sentence in another language, when the user asks for it or, at the start of the
   conversation, for two or more clear words. A name, a number, an accent or a single word never
   changes it.
+
+  When a voice call is expected in another language, such as German (feature 606), the runtime
+  asks for the greeting in that language, and the shipped voice texts say "Start in German." for
+  this call. Text conversations still start in English. As with the words for the voice model,
+  only a text that a release shipped changes, and only while it is unchanged. In an own voice
+  text, write the start language yourself: if it still says "Start in English.", the speaking
+  model gets two different instructions.
 - **Numbers.** The shipped voice texts ask for order, invoice and phone numbers digit by digit in
   small groups ("eight, one, five" for 815), and for amounts and dates as people say them. The
   agents write these numbers in digits, exactly as given.

@@ -17,6 +17,7 @@ from agents.retry import ModelRetrySettings
 from openai.types.shared import Reasoning
 
 from caller_runtime.domain.configuration import RevisionSnapshot, compose_instructions
+from caller_runtime.domain.voices import DEFAULT_LANGUAGE
 from caller_runtime.services.handover_rules import Destination
 from caller_runtime.settings import ReasoningEffort
 
@@ -25,11 +26,16 @@ Mode = Literal["text", "speech"]
 HandoffFactory = Callable[[Document, dict[str, Agent[Any]]], list[Handoff[Any, Any]]]
 
 
-def agent_instructions(configured: Document, mode: Mode, graph: Document | None = None) -> str:
+def agent_instructions(
+    configured: Document,
+    mode: Mode,
+    graph: Document | None = None,
+    language: str = DEFAULT_LANGUAGE,
+) -> str:
     """Compose a working agent's instructions for one modality from the pinned projection:
     platform rules, global prompt, prompt, addition. Missing layers fall back to the shipped
     platform rules in `modality_defaults.py`."""
-    return compose_instructions(graph or {}, configured, mode)
+    return compose_instructions(graph or {}, configured, mode, language)
 
 
 def handoff_schema(destination: Destination) -> Document:
@@ -81,6 +87,7 @@ def build_agents(
     policy_tools: Callable[[Document], list[FunctionTool]],
     reasoning_effort: ReasoningEffort | None = None,
     handoffs: HandoffFactory | None = None,
+    language: str = DEFAULT_LANGUAGE,
 ) -> dict[str, Agent[Any]]:
     if not isinstance(model, Model) or capabilities is None or policy_tools is None:
         raise ValueError("explicit_configured_agent_ports_required")
@@ -98,7 +105,7 @@ def build_agents(
             raise PermissionError("unapproved_agent_tools")
         result[configured["agentId"]] = Agent(
             name=configured["name"],
-            instructions=agent_instructions(configured, mode, graph),
+            instructions=agent_instructions(configured, mode, graph, language),
             model=model,
             tools=list(tools),
             handoffs=[],

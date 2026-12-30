@@ -63,7 +63,7 @@ from caller_runtime.domain.conversation import (
 )
 from caller_runtime.domain.ports import ContainerPort, CredentialPort, RecordContainerPort
 from caller_runtime.domain.voice_commands import LIVE_MODEL, LiveModel, for_model
-from caller_runtime.domain.voices import call_voice
+from caller_runtime.domain.voices import DEFAULT_LANGUAGE, call_voice
 from caller_runtime.observability import Telemetry, slot_failure
 from caller_runtime.recovery import Released
 from caller_runtime.services import modality_defaults
@@ -106,6 +106,7 @@ def live_instructions(
     *,
     delegation_updates: bool = False,
     live_model: LiveModel = LIVE_MODEL,
+    language: str = DEFAULT_LANGUAGE,
 ) -> str:
     """GPT-Live instructions: the voice conversation instructions and the delegation suffix,
     plus the static delegation block when delegation updates are off (feature 007, R5).
@@ -113,7 +114,8 @@ def live_instructions(
     The speaking model never gets an agent prompt, layer or addition. A slice 1 projection has no
     `voiceInstructions`, so the shipped text stands in (FR-014, FR-037). The total stays within
     the 16 KiB the start event allows. A text that a release shipped gets the words for the voice
-    model; a text of an author is sent as it is.
+    model and starts in the language of the call (feature 606); a text of an author is sent
+    as it is.
     """
     voice = str(
         snapshot.conversation_settings().get(
@@ -122,7 +124,7 @@ def live_instructions(
     )
     digest = hashlib.sha256(voice.encode("utf-8")).hexdigest()
     if digest in modality_defaults.SHIPPED_VOICE_HASHES:
-        voice = for_model(voice, live_model)
+        voice = modality_defaults.starting_in(for_model(voice, live_model), language)
     instructions = voice + LIVE_DELEGATION_SUFFIX
     if delegation_updates:
         return instructions
@@ -737,6 +739,9 @@ class ConversationRuntime:
                     admission=admission,
                     source=RecordSource.of(permit),
                 )
+                language, voice = call_voice(
+                    chosen, picked=permit.voice, otherwise=self.options.voice
+                )
                 controller = ConversationExecutor(
                     policy=policy,
                     text_adapter=text,
@@ -750,12 +755,12 @@ class ConversationRuntime:
                     transcription_wait_seconds=self.options.transcription_wait_seconds,
                     delegation_updates=self.options.voice_delegation_updates,
                     live_model=self.options.live_model,
+                    language=language,
                 )
                 self._sessions[slot.session_id] = controller
                 if slot.mode == "speech" and caller is None:
                     await controller.prepare()
                 if slot.mode == "speech":
-                    _, voice = call_voice(chosen, picked=permit.voice, otherwise=self.options.voice)
                     live = GptLiveAdapter(
                         endpoint=self.options.live_endpoint,
                         approved_hosts=self.options.approved_hosts,
@@ -777,6 +782,7 @@ class ConversationRuntime:
                             snapshot,
                             delegation_updates=self.options.voice_delegation_updates,
                             live_model=self.options.live_model,
+                            language=language,
                         )
                         if caller is None
                         else voice_instructions(caller, self.options.live_model),

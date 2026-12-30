@@ -48,6 +48,7 @@ from caller_runtime.domain.shared_history import (
     bounded,
 )
 from caller_runtime.domain.voice_commands import LIVE_MODEL, LiveModel
+from caller_runtime.domain.voices import DEFAULT_LANGUAGE
 from caller_runtime.observability import Telemetry
 from caller_runtime.services import condensing, wait_feedback
 from caller_runtime.services.admission import AdmissionError
@@ -77,7 +78,7 @@ from caller_runtime.services.greeting import (
     TEXT_FALLBACK_GREETING,
     TEXT_GREETING_INPUT,
     TEXT_GREETING_SECONDS,
-    VOICE_GREETING_INPUT,
+    voice_greeting_input,
 )
 from caller_runtime.services.handover_rules import Destination
 from caller_runtime.services.idle_question import QUESTION, QUESTION_SEND_SECONDS, IdleQuestion
@@ -228,6 +229,7 @@ class ConversationExecutor:
         transcription_wait_seconds: float = TRANSCRIPTION_WAIT_SECONDS,
         delegation_updates: bool = VOICE_DELEGATION_UPDATES,
         live_model: LiveModel = LIVE_MODEL,
+        language: str = DEFAULT_LANGUAGE,
     ) -> None:
         self.policy, self.text_adapter, self.utc_now = policy, text_adapter, utc_now
         self.capability_client = capability_client
@@ -235,6 +237,8 @@ class ConversationExecutor:
         self.reasoning_effort = reasoning_effort
         self.transcription_wait_seconds = transcription_wait_seconds
         self.delegation_updates, self.live_model = delegation_updates, live_model
+        # The language a voice conversation starts in (feature 606); text always starts in English.
+        self.language = language
         # The reachable set the last delegation update described (R5).
         self._update_destinations: tuple[str, ...] | None = None
         self._update_watches: set[asyncio.Task[None]] = set()
@@ -378,8 +382,10 @@ class ConversationExecutor:
         return await self.text_adapter.greeting(
             slot,
             work,
-            instructions=agent_instructions(welcome, mode, self.policy.snapshot.for_runtime()),
-            prompt=VOICE_GREETING_INPUT if mode == "speech" else TEXT_GREETING_INPUT,
+            instructions=agent_instructions(
+                welcome, mode, self.policy.snapshot.for_runtime(), self.language
+            ),
+            prompt=voice_greeting_input(self.language) if mode == "speech" else TEXT_GREETING_INPUT,
         )
 
     async def open_text(
@@ -957,7 +963,9 @@ class ConversationExecutor:
         return await self.text_adapter.goodbye(
             self.policy.slot,
             work,
-            instructions=agent_instructions(goodbye, "speech", self.policy.snapshot.for_runtime()),
+            instructions=agent_instructions(
+                goodbye, "speech", self.policy.snapshot.for_runtime(), self.language
+            ),
             inputs=cast(Any, inputs),
         )
 
@@ -1504,6 +1512,7 @@ class ConversationExecutor:
                     ),
                     reasoning_effort=self.reasoning_effort,
                     handoffs=partial(self._handoffs, item=item, source=slot, actions=actions),
+                    language=self.language,
                 )
                 agent = registry[slot.active_agent_id]
                 agent.tool_use_behavior = "stop_on_first_tool"

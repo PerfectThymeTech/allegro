@@ -6,9 +6,11 @@ from pathlib import Path
 
 import pytest
 
-from caller_runtime.domain.configuration import compose_instructions
+from caller_runtime.composition import LIVE_DELEGATION_SUFFIX, live_instructions
+from caller_runtime.domain.configuration import RevisionSnapshot, compose_instructions
 from caller_runtime.domain.voice_commands import for_model
 from caller_runtime.services import modality_defaults
+from tests.unit.test_agent_composition import layered
 
 MANAGEMENT_DEFAULTS = (
     Path(__file__).resolve().parents[3]
@@ -17,11 +19,18 @@ MANAGEMENT_DEFAULTS = (
     / "services"
     / "default_prompts.py"
 )
+
+
+def shipped_before(folder: str) -> tuple[str, ...]:
+    return tuple(
+        path.read_text(encoding="utf-8").removesuffix("\n")
+        for path in sorted((Path(__file__).parents[1] / "fixtures" / folder).glob("*.txt"))
+    )
+
+
 # The earlier shipped voice texts as they were, named after their day. Never correct them.
-EARLIER_VOICE_TEXTS = tuple(
-    path.read_text(encoding="utf-8").removesuffix("\n")
-    for path in sorted((Path(__file__).parents[1] / "fixtures/shipped_voice_texts").glob("*.txt"))
-)
+EARLIER_VOICE_TEXTS = shipped_before("shipped_voice_texts")
+EARLIER_VOICE_RULES = shipped_before("shipped_voice_rules")
 
 
 def test_runtime_copies_are_byte_equal_to_the_management_defaults():
@@ -49,6 +58,55 @@ def test_exactly_the_shipped_voice_texts_count_as_shipped():
     assert modality_defaults.SHIPPED_VOICE_HASHES == tuple(
         hashlib.sha256(text.encode("utf-8")).hexdigest() for text in texts
     )
+
+
+def test_exactly_the_shipped_voice_rules_count_as_shipped():
+    texts = (*EARLIER_VOICE_RULES, modality_defaults.VOICE_PLATFORM_RULES)
+    assert len(texts) >= 4
+    assert modality_defaults.SHIPPED_VOICE_RULES_HASHES == tuple(
+        hashlib.sha256(text.encode("utf-8")).hexdigest() for text in texts
+    )
+
+
+START = "Start in English."
+
+
+@pytest.mark.parametrize("announce", [False, True])
+@pytest.mark.parametrize("language", ["English", "German"])
+@pytest.mark.parametrize("rules", [*EARLIER_VOICE_RULES, modality_defaults.VOICE_PLATFORM_RULES])
+def test_shipped_voice_rules_start_in_the_language_of_the_call(rules, language, announce):
+    graph = {
+        "conversationSettings": {"voicePlatformRules": rules, "announceAgentChanges": announce}
+    }
+    # The sentence in a text of the author stays, also next to shipped rules.
+    agent = {"prompt": "Own prompt. " + START}
+    today = compose_instructions(graph, agent, "speech")
+    assert today.count(START) == 2
+    assert compose_instructions(graph, agent, "speech", language) == today.replace(
+        START, f"Start in {language}.", 1
+    )
+    own = {"conversationSettings": {"voicePlatformRules": rules + " "}}
+    assert compose_instructions(own, agent, "speech", language) == compose_instructions(
+        own, agent, "speech"
+    )
+
+
+@pytest.mark.parametrize("model", ["gpt-live-1", "gpt-live-1.1"])
+@pytest.mark.parametrize("language", ["English", "German"])
+@pytest.mark.parametrize("text", [*EARLIER_VOICE_TEXTS, modality_defaults.VOICE_INSTRUCTIONS])
+def test_a_shipped_voice_text_starts_in_the_language_of_the_call(
+    runtime_revision_v2, text, language, model
+):
+    def sent(stored, **options):
+        document = layered(runtime_revision_v2(), voiceInstructions=stored)
+        snapshot = RevisionSnapshot.validate(document, etag='"language"')
+        return live_instructions(snapshot, live_model=model, **options)
+
+    today = sent(text)
+    assert today.count(START) == 1 and today.startswith(for_model(text, model))
+    assert sent(text, language=language) == today.replace(START, f"Start in {language}.")
+    own = "Own text. " + START
+    assert sent(own, language=language).startswith(own + LIVE_DELEGATION_SUFFIX)
 
 
 def test_no_text_of_the_runtime_keeps_the_command_with_a_later_model():

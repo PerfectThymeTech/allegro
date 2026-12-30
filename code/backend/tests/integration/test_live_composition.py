@@ -354,3 +354,23 @@ def test_the_voice_stays_when_the_caller_speaks_another_language(
         call.until_ended()
     assert len(endpoint.provider_sockets) == 1 and opened_voice(provider) == "nuri"
     assert not any("willow" in json.dumps(event) for event in provider.sent)
+
+
+@pytest.mark.parametrize("language", ["English", "German"])
+def test_a_call_greets_in_its_language(endpoint, runtime_revision_v2, language) -> None:
+    from caller_runtime.services.greeting import VOICE_GREETING_INPUT
+
+    publish(endpoint, runtime_revision_v2(2), **GERMAN | {"expectedLanguage": language})
+    endpoint.controls["greeting"] = "Synthetic greeting."
+    with endpoint.connect() as socket:
+        _call, provider = start_call(endpoint, socket)
+        prompt = VOICE_GREETING_INPUT.replace("English", language)
+
+        def asked():
+            requests = endpoint.controls.get("greeting_requests", [])
+            return [request for request in requests if request.get("input") == prompt]
+
+        wait_for(asked)
+    start = f"Start in {language}."
+    assert start in provider.start["session"]["instructions"]
+    assert start in asked()[0]["instructions"]

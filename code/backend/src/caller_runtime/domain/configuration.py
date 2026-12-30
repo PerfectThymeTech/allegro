@@ -20,7 +20,7 @@ from typing import Annotated, Any, Literal
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, JsonValue, field_validator
 
 from caller_runtime.domain.visibility import CommunityVisibility
-from caller_runtime.domain.voices import voice_ids
+from caller_runtime.domain.voices import DEFAULT_LANGUAGE, voice_ids
 from caller_runtime.services import modality_defaults
 
 GRAPH_FIELDS = frozenset(
@@ -208,13 +208,17 @@ def encoded(value: object) -> bytes:
 
 
 def compose_instructions(
-    graph: dict[str, Any], agent: dict[str, Any], mode: Literal["speech", "text"]
+    graph: dict[str, Any],
+    agent: dict[str, Any],
+    mode: Literal["speech", "text"],
+    language: str = DEFAULT_LANGUAGE,
 ) -> str:
     """A working agent's instructions for one modality, blank-line separated and without empty
     parts: platform rules, global prompt, prompt, addition (FR-026). A projection from slice 1
     management carries no layers, so the runtime's shipped platform rules stand in. With
     `announceAgentChanges` the announce rule follows the platform rules (feature 007), and in voice
-    a line that there are no progress reports, when one of the texts asks for them (feature 582)."""
+    a line that there are no progress reports, when one of the texts asks for them (feature 582).
+    Shipped voice rules start in the language of the call (feature 606)."""
     settings = graph.get("conversationSettings") or {}
     prefix = "voice" if mode == "speech" else "text"
     rules = settings.get(prefix + "PlatformRules")
@@ -224,6 +228,10 @@ def compose_instructions(
             if mode == "speech"
             else modality_defaults.TEXT_PLATFORM_RULES
         )
+    if mode == "speech" and language != DEFAULT_LANGUAGE:
+        digest = hashlib.sha256(rules.encode("utf-8")).hexdigest()
+        if digest in modality_defaults.SHIPPED_VOICE_RULES_HASHES:
+            rules = modality_defaults.starting_in(rules, language)
     if settings.get("announceAgentChanges") is True:
         rules = rules + "\n" + modality_defaults.ANNOUNCE_RULE
     parts = [
