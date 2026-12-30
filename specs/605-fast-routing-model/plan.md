@@ -60,7 +60,7 @@ Diagram index: no new diagram file, so no index gets an entry. The diagram stays
 
 **Constraints**: no change of `int.tfvars.json`, of any instruction or of the order in which they are joined; no new account, network, role or key
 
-**Scale/Scope**: six tasks
+**Scale/Scope**: seven tasks
 
 ## Constitution Check
 

@@ -5,7 +5,7 @@ awaiting: agent
 clarify: passed
 clarify_rounds: 1
 plan: done
-tasks: pending
+tasks: done
 analyze: pending
 analyze_passes: 0
 accepted_risks: 0
@@ -48,3 +48,4 @@ as a person's answer or approval.
 - 2026-12-30 — clarify round 1: 3 answered, 0 deferred, option A for Q1, Q2 and Q3 by marvinbuss in https://github.com/PerfectThymeTech/allegro/pull/638#issuecomment-8229318517
 - 2026-12-30 — clarify passed: a fresh scan of the whole spec with the three answers found no open question and no marker
 - 2026-12-30 — plan created or updated
+- 2026-12-30 — tasks created or updated

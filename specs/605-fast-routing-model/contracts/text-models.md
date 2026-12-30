@@ -67,7 +67,7 @@ the time of the entry, the service and `kind` (`text` or `voice`). Its own field
 | `role` | `welcome`, `routing`, `goodbye`, `ordinary` |
 | `model` | `strong`, `fast`, or `strong_for_fast`: set to "Fast", but there is no second model |
 | `first` | `true` for the first request of this agent in the conversation, otherwise `false` |
-| `outcome` | `success`, `failure` |
+| `outcome` | `success` with `ready` and `interrupted`, as for a turn; `failure` with the other two |
 | `reason_code` | `ready`, `unavailable` (failed), `deadline` (too slow), `interrupted` (cut because the caller went on or the conversation ended) |
 | `request_seconds` | From sending to the end of the answer, or to the moment when the runtime stopped waiting |
 | `input_tokens` | After an answer: tokens the model read |
@@ -76,4 +76,4 @@ the time of the entry, the service and `kind` (`text` or `voice`). Its own field
 - A request that never was sent has no entry; today's entries name that failure.
 - The two token fields are missing when there was no answer or the answer had no usage.
 - No name of a deployment, no identifier of an agent and no text.
-- `test.usage` and `test.model.failure` stay as they are.
+- `test.usage` and `test.model.failure` stay as they are, and the new entry triggers no alert.
