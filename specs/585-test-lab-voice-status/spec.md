@@ -11,10 +11,10 @@
     "internalOnly": {"value": "no", "fact": "Testers see and hear a different status during a voice test."},
     "intentChanged": {"value": "yes", "fact": "The approved spec of issue 132 asks for one listening state only; the five states, the seconds and the level are new."},
     "interaction": {"value": "yes", "fact": "The status text, its small level display and the screen reader announcements change."},
-    "interface": {"value": "unknown", "fact": "The page is not told when a request starts or ends. Question Q1 decides whether the voice connection gets one small new event."},
+    "interface": {"value": "yes", "fact": "The voice connection gets one small event for the start and the end of a request, only for a client that asks for it (Q1)."},
     "data": {"value": "no", "fact": "The status and the level live in the open page only; nothing is stored."},
     "access": {"value": "no", "fact": "Sign-in, roles and who may test are untouched."},
-    "security": {"value": "no", "fact": "No permission, secret or trust boundary changes; a new event would be checked like the existing ones."},
+    "security": {"value": "no", "fact": "No permission, secret or trust boundary changes; the new event is checked like the existing ones."},
     "privacy": {"value": "no", "fact": "The level is computed in the browser from sound that the page already handles, and is not sent, stored or logged."},
     "breaking": {"value": "no", "fact": "Other clients of the voice connection must keep working unchanged (FR-009)."},
     "destructive": {"value": "no", "fact": "Nothing is deleted."},
@@ -43,6 +43,7 @@
 - **What the page doesn't know:** when the agents start and finish a request.
   The issue assumes that the page gets this, but the service doesn't send it. An
   agent can report progress, but it doesn't have to, and the report comes later.
+  So the service has to tell the page (FR-012).
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -84,6 +85,10 @@ microphone is off, and sees the level move with their own voice.
    "Listening" and the level moves with the microphone.
 3. **Given** nobody speaks and no request is open, **When** the tester mutes the
    microphone, **Then** the status says "Muted" and the level is still.
+4. **Given** the microphone is off, **When** a request is open or the voice is heard,
+   **Then** the status says "Checking 7 s, muted" or "Speaking, muted".
+5. **Given** the voice is heard, **When** the caller speaks too, **Then** the status
+   says "Speaking" until the voice's sound ends, and then "Hearing you".
 
 ### User Story 3 - Follow the call without seeing or without motion (Priority: P3)
 
@@ -99,7 +104,11 @@ announcements.
 
 1. **Given** the status counts seconds or the level moves, **Then** a screen
    reader announces neither.
-2. **Given** reduced motion is on, **Then** nothing moves and every state can
+2. **Given** a request is handed over, **Then** a screen reader says "Checking" once,
+   also when a remark interrupts the wait.
+3. **Given** the tester turns the microphone off or on, **Then** a screen reader says
+   "Muted" or "Listening".
+4. **Given** reduced motion is on, **Then** nothing moves and every state can
    still be told apart by its words.
 
 ### Edge Cases
@@ -120,10 +129,12 @@ announcements.
 
 - **FR-001 One status**: During a voice test, Test Lab MUST show exactly one
   status next to the microphone: "Listening", "Hearing you", "Checking",
-  "Speaking" or "Muted". It replaces "Listening… speak now".
+  "Speaking" or "Muted". While the microphone is off, "Checking" and "Speaking" stay
+  and are followed by "muted". It replaces "Listening… speak now".
 - **FR-002 Meaning**: "Hearing you" MUST mean that the caller speaks, "Speaking"
-  that the voice's sound plays, "Checking" that a request is with the agents and
-  nobody speaks, and "Listening" that none of these is true.
+  that the voice's sound plays, "Checking" that a request is with the agents, "Muted"
+  that the microphone is off, and "Listening" that none of these is true. If several
+  are true, the first in this order counts: Speaking, Hearing you, Checking, Muted.
 - **FR-003 Quick**: The status MUST change within 200 ms after the page can hear
   or is told the change. Leaving "Hearing you" may take longer, so that a short
   pause between words doesn't end it.
@@ -134,15 +145,20 @@ announcements.
 - **FR-006 Look**: The status MUST be readable in light and dark, take one line,
   not move the controls around it when it changes, and not rely on color alone.
   With reduced motion, nothing in it moves.
-- **FR-007 Screen reader**: Seconds and level MUST NOT be announced. Which state
-  changes are announced is question Q4.
+- **FR-007 Screen reader**: Only these changes MUST be announced, politely:
+  "Checking" once per request, "Muted" when the microphone goes off, and "Listening"
+  when it goes on. Seconds, level, "Speaking" and "Hearing you" MUST NOT be announced.
 - **FR-008 No new request**: The status MUST NOT cause a new request to the server.
 - **FR-009 Others unchanged**: Text tests, the previous test page and other clients
   of the voice connection MUST behave as before.
 - **FR-010 Nothing kept**: The level and the status MUST NOT be stored, sent or
   logged.
-- **FR-011 Documentation**: The maintained documentation MUST describe the states
-  and any event that is added.
+- **FR-011 Documentation**: The maintained documentation MUST describe the states,
+  the new event and the order of deployment.
+- **FR-012 Start and end of a request**: The service MUST tell a client that asks for
+  it when a request is accepted and when none is open any more. The message MUST NOT
+  hold words of the call or details of the request. A client that doesn't ask gets
+  nothing new.
 
 ### Key Entities
 
@@ -181,9 +197,12 @@ from one status to the next, because several signals overlap.
 - **SC-003**: The status meets WCAG 2.2 AA contrast in light and dark, and nothing
   moves with reduced motion.
 - **SC-004**: In that test, the screen reader text never holds seconds and changes
-  only for the announcements agreed in Q4.
+  only for the announcements in FR-007.
 - **SC-005**: The existing tests of text tests, the previous test page and the voice
   connection pass unchanged, except where they check the replaced text.
+- **SC-006**: In a test of the service, a client that asks gets one start and one end
+  for a request that is answered, has failed or was cancelled, and a client that
+  doesn't ask gets neither.
 
 ## Assumptions
 
@@ -197,4 +216,20 @@ Acceptance scenarios: User Stories 1 to 3 above are the scenarios for the change
 
 ## Clarifications
 
-The first round is open in [questions.md](questions.md).
+### Session 2026-12-30
+
+Answers by [@marvinbuss](https://github.com/PerfectThymeTech/allegro/pull/591#issuecomment-8206855405) to presentation `P585-1`.
+
+- Q1 (FR-002, FR-004, FR-009, FR-012): How does Test Lab learn that the agents work
+  on a request? → The service sends one small event at its start and its end, without
+  words of the call and only to a client that asks. It is sent where a request is accepted and
+  where it ends. The progress reports and the wait remarks stay as they are, because
+  #582 changes them at the same time.
+- Q2 (FR-001, FR-002): What does the status say while the microphone is off during an
+  answer? → "Checking" or "Speaking" stays, followed by "muted". "Muted" alone shows
+  when nothing else goes on.
+- Q3 (FR-002, FR-003): What does it say when both speak? → "Speaking" until the voice's
+  sound ends, then "Hearing you".
+- Q4 (FR-007): What does a screen reader announce? → "Checking" once per request,
+  "Muted", and "Listening" when the microphone goes on. Not "Speaking" or "Hearing you".
+- Visual (Visual design): the three bars and the word are confirmed.

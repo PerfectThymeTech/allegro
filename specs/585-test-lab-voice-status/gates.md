@@ -1,7 +1,7 @@
 ---
 feature: 585-test-lab-voice-status
 issue: 585
-awaiting: human
+awaiting: agent
 clarify: in-progress
 clarify_rounds: 0
 plan: pending

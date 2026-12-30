@@ -2,7 +2,7 @@
 feature: 585-test-lab-voice-status
 gate: clarify
 round: 1
-status: open
+status: answered
 presentation_id: P585-1
 ---
 
@@ -104,4 +104,7 @@ None.
 
 ## Settled
 
-None.
+- Q1: A, one small event at the start and the end of a request, without words of the call, sent where a request is accepted and where it ends ([@marvinbuss](https://github.com/PerfectThymeTech/allegro/pull/591#issuecomment-8206855405)).
+- Q2: A, "Checking" or "Speaking" stays, followed by "muted" ([@marvinbuss](https://github.com/PerfectThymeTech/allegro/pull/591#issuecomment-8206855405)).
+- Q3: A, "Speaking" until the voice's sound ends ([@marvinbuss](https://github.com/PerfectThymeTech/allegro/pull/591#issuecomment-8206855405)).
+- Q4: A, "Checking" once per request, "Muted", and "Listening" when the microphone goes on ([@marvinbuss](https://github.com/PerfectThymeTech/allegro/pull/591#issuecomment-8206855405)).
