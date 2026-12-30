@@ -83,7 +83,6 @@ from caller_runtime.services.speech_parts import (
     QUIET_HANDOVER,
     answer_parts,
     dropped_note,
-    split_reply,
 )
 from caller_runtime.services.turn_timing import TurnTiming
 from caller_runtime.services.wait_feedback import EndReason, WaitFeedback
@@ -94,7 +93,7 @@ from caller_runtime.settings import (
     ReasoningEffort,
 )
 
-# The caller hears this only when work fails before the agent reported a final state.
+# The caller hears this once when work fails.
 WORK_FAILED_LINE = "I could not finish that, please try again."
 CLARIFY_LINE = "Please clarify your request."
 # `report_progress` (FR-018-FR-025): the states, the ones that end the work and the ones that
@@ -108,15 +107,11 @@ PROGRESS_STATES = (
 )
 FINAL_STATES = frozenset({"completed", "failed", "cancellation_confirmed"})
 HISTORY_STATES = FINAL_STATES | {"waiting_for_input"}
-# A spoken progress state that answers the caller ends the voice wait's remarks (R10).
-WAIT_ENDS: dict[str, EndReason] = {
-    "completed": "answer",
-    "waiting_for_input": "answer",
-    "failed": "failed",
-    "cancellation_confirmed": "cancelled",
-}
 STILL_WORKING_REPEAT_SECONDS = 10.0
 PROGRESS_ROUNDS = 6
+# The console's status lines during one voice request (feature 582).
+STATUS_LINES = 6
+STATUS_LINE_CHARACTERS = 200
 PROGRESS_SCHEMA: dict[str, Any] = {
     "type": "object",
     "properties": {
@@ -189,12 +184,13 @@ class StepActions:
 
 @dataclass(slots=True)
 class ProgressState:
-    """Progress of one work item: the rate limit and whether a final state came."""
+    """The rate limit for the progress reports and status lines of one work item."""
 
     last_state: str | None = None
     last_still_working_at: datetime | None = None
-    final_reported: bool = False
     rounds: int = 0
+    last_line: str | None = None
+    lines: int = 0
 
 
 def model_items(items: list[Any]) -> list[Any]:
@@ -297,8 +293,8 @@ class ConversationExecutor:
         self._caller_words_at = -math.inf
         # Who spoke first after an answer was sent: GPT-Live (it was heard) or the caller.
         self._first_speaker: Literal["assistant", "caller"] | None = None
-        # When the last remark or progress report was sent, and how many of them have no words
-        # yet; an answer waits for those.
+        # When the last remark was sent, and how many of them have no words yet; an answer waits
+        # for those.
         self._line_at = -math.inf
         self._lines_unspoken = 0
         # The newest voice delegation: task id, generation and its place in the caller's audio.
@@ -734,11 +730,11 @@ class ConversationExecutor:
             self._line_sent()
             async with asyncio.timeout(1):
                 await segment.append_context(delegation_id, cue)
-            # Another open wait counts this remark as progress, so remarks never pile up.
+            # Another open wait counts this remark too, so remarks never pile up.
             heard = time.monotonic()
             for other in self._waits.values():
                 if other is not wait:
-                    other.progress(heard)
+                    other.other_remark(heard)
 
         task = asyncio.create_task(
             wait.run(time.monotonic, say, over=lambda: work.remaining(self.utc_now()) <= 0)
@@ -754,12 +750,6 @@ class ConversationExecutor:
             if wait is not None:
                 wait.end(reason, now)
                 self._next_cue = wait.next_cue
-
-    def _waits_progress(self) -> None:
-        """An agent progress report was spoken: every open wait restarts its timer."""
-        now = time.monotonic()
-        for wait in self._waits.values():
-            wait.progress(now)
 
     async def accept_transcript(
         self, event: dict[str, Any], *, generation: int, input_audio_accepted: bool
@@ -833,7 +823,7 @@ class ConversationExecutor:
             self._caller_heard.set()
 
     def _line_sent(self) -> None:
-        """GPT-Live gets a remark or a progress report to speak."""
+        """GPT-Live gets a remark to speak."""
         now = time.monotonic()
         if now - max(self._line_at, self._assistant_words_at) >= REMARK_START_SECONDS:
             # Nobody waits any longer for the words of the lines before.
@@ -1017,6 +1007,8 @@ class ConversationExecutor:
         *,
         tool_id: str,
         action_id: str,
+        agent_name: str,
+        emit: Callable[[dict[str, Any]], Awaitable[None]] | None,
     ) -> FunctionTool:
         schema = {
             "type": "object",
@@ -1044,6 +1036,8 @@ class ConversationExecutor:
             if self.capability_client is None:
                 raise PermissionError("capability_unavailable")
             call_id = getattr(context, "tool_call_id", None) or "call_" + uuid4().hex
+            if emit is not None and source.mode == "speech":
+                await self._status_line(item, f"{agent_name} is using {action_id}", emit)
             started = self.timing.clock()
             try:
                 result = await self.policy.capability(
@@ -1125,11 +1119,16 @@ class ConversationExecutor:
                     actions,
                     tool_id=grant["toolId"],
                     action_id=action,
+                    agent_name=configured["name"],
+                    emit=emit,
                 )
                 for grant in configured["capabilityAssignments"]
                 for action in grant["permittedActionNames"]
             ]
-        return [self._progress_tool(item, actions, emit)] if emit is not None else []
+        # In voice an update would be spoken, so only text agents report progress (feature 582).
+        if emit is None or source.mode == "speech":
+            return []
+        return [self._progress_tool(item, actions, emit)]
 
     def _handoffs(
         self,
@@ -1263,6 +1262,25 @@ class ConversationExecutor:
             strict_json_schema=False,
         )
 
+    async def _status_line(
+        self, item: WorkItem, text: str, emit: Callable[[dict[str, Any]], Awaitable[None]]
+    ) -> None:
+        """Show the console of a voice test what is running; it isn't spoken, kept or logged."""
+        progress = self._progress.get(item.receipt.task_id)
+        text = text[:STATUS_LINE_CHARACTERS]
+        if progress is None or progress.lines >= STATUS_LINES or text == progress.last_line:
+            return
+        progress.last_line = text
+        progress.lines += 1
+        await emit(
+            {
+                "type": "progress",
+                "state": "still_working",
+                "text": text,
+                "generation": self.policy.slot.generation,
+            }
+        )
+
     def _progress_event(self, outcome: str, reason: str) -> None:
         if self._telemetry is not None:
             self._telemetry.event(
@@ -1295,47 +1313,18 @@ class ConversationExecutor:
         ):
             self._progress_event("failure", "rate_limited")
             return
-        if slot.mode == "speech":
-            segment = self._speech.get(item.receipt.task_id)
-            if segment is None:
-                self._progress_event("failure", "stale")
-                return
-            delegation_id = item.receipt.delegation_id
-            if segment.intent.generation != slot.generation:
-                if self.speech_segments is None:
-                    self._progress_event("failure", "stale")
-                    return
-                segment, delegation_id = self.speech_segments.current, None
-            ending = WAIT_ENDS.get(state)
-            if ending is not None:
-                self.end_waits(ending, item.receipt.task_id)
-            self.timing.other_line()
-            for index, part in enumerate(p for p in split_reply(message) if p.strip()):
-                if index:
-                    self._line_at = time.monotonic()
-                else:
-                    self._line_sent()
-                await segment.append_context(delegation_id, part, work=item.receipt.work)
-            if state == "still_working":
-                self._waits_progress()
-            await emit(
-                {"type": "progress", "state": state, "text": message, "generation": slot.generation}
-            )
-        else:
-            await emit(
-                {
-                    "type": "progress",
-                    "messageId": item.receipt.task_id,
-                    "state": state,
-                    "text": message,
-                    "generation": slot.generation,
-                }
-            )
+        await emit(
+            {
+                "type": "progress",
+                "messageId": item.receipt.task_id,
+                "state": state,
+                "text": message,
+                "generation": slot.generation,
+            }
+        )
         progress.last_state = state
         if state == "still_working":
             progress.last_still_working_at = now
-        if state in FINAL_STATES:
-            progress.final_reported = True
         if state in HISTORY_STATES:
             self._record_item(item, "progress", message, state=state)
         self._progress_event("success", state)
@@ -1397,6 +1386,7 @@ class ConversationExecutor:
         reply_bytes = 0
         first_text = False
         progress_round = False
+        working: str | None = None
         deadline = asyncio.get_running_loop().time() + item.receipt.work.remaining(self.utc_now())
         async with asyncio.timeout_at(deadline) as limit:
             while True:
@@ -1430,7 +1420,12 @@ class ConversationExecutor:
                     model=model,
                     mode=slot.mode,
                     capabilities=partial(
-                        self._tools, item=item, source=slot, actions=actions, capabilities=True
+                        self._tools,
+                        item=item,
+                        source=slot,
+                        actions=actions,
+                        capabilities=True,
+                        emit=emit,
                     ),
                     policy_tools=partial(
                         self._tools,
@@ -1449,6 +1444,9 @@ class ConversationExecutor:
                 inputs = [*base, *own]
                 if self._context_bytes(inputs) > HISTORY_LIMIT:
                     raise PermissionError("conversation_context_limit")
+                if slot.mode == "speech" and working != slot.active_agent_id:
+                    working = slot.active_agent_id
+                    await self._status_line(item, f"{agent.name} is working on it", emit)
                 run = Runner.run_streamed(
                     agent,
                     input=inputs,
@@ -1875,7 +1873,7 @@ class ConversationExecutor:
 
     async def _others_spoken(self, over: Callable[[], bool]) -> None:
         """Wait until GPT-Live has spoken everything before an answer: its own words and each
-        remark or progress report, unless no words come for `REMARK_START_SECONDS`; never past the
+        remark, unless no words come for `REMARK_START_SECONDS`; never past the
         hold or `over` (R10)."""
         started = time.monotonic()
         while not self._closing_started and not over():
@@ -1998,7 +1996,7 @@ class ConversationExecutor:
                 return False
             self._processing_task = asyncio.current_task()
             self._current_item = item
-            progress = self._progress[item.receipt.task_id] = ProgressState()
+            self._progress[item.receipt.task_id] = ProgressState()
             failed_here = False
             ending = False
             executed = False
@@ -2051,8 +2049,7 @@ class ConversationExecutor:
                     code=code if code == "conversation_context_limit" else "work_unavailable",
                 )
                 if not ending:
-                    # The fixed line only stands in when the agent reported no final state.
-                    if not progress.final_reported and item.receipt.delegation_id is not None:
+                    if item.receipt.delegation_id is not None:
                         self._progress_event("failure", "fallback_line")
                         await self._tell_live(item, WORK_FAILED_LINE)
             finally:
