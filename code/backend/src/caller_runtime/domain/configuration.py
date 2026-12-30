@@ -203,8 +203,7 @@ def compose_instructions(
     """A working agent's instructions for one modality, blank-line separated and without empty
     parts: platform rules, global prompt, prompt, addition (FR-026). A projection from slice 1
     management carries no layers, so the runtime's shipped platform rules stand in. With
-    `announceAgentChanges` the announce rule follows the platform rules (feature 007), and in voice
-    a line that there are no progress reports, when one of the texts asks for them (feature 582)."""
+    `announceAgentChanges` the announce rule follows the platform rules (feature 007)."""
     settings = graph.get("conversationSettings") or {}
     prefix = "voice" if mode == "speech" else "text"
     rules = settings.get(prefix + "PlatformRules")
@@ -216,22 +215,13 @@ def compose_instructions(
         )
     if settings.get("announceAgentChanges") is True:
         rules = rules + "\n" + modality_defaults.ANNOUNCE_RULE
-    parts = [
+    parts = (
         rules,
         settings.get(prefix + "GlobalPrompt") or "",
         str(agent["prompt"]),
         agent.get(prefix + "Addition") or "",
-    ]
-    if mode == "speech" and any("report_progress" in part for part in parts):
-        parts[0] += "\n" + modality_defaults.NO_PROGRESS_RULE
+    )
     return "\n\n".join(part for part in parts if part.strip())
-
-
-def instructions_fit(instructions: str) -> bool:
-    """Whether composed instructions are within the limit. The line about progress reports comes
-    on top, so a published version at the limit still loads."""
-    added = "\n" + modality_defaults.NO_PROGRESS_RULE
-    return len(instructions.replace(added, "", 1).encode()) <= COMPOSED_LIMIT
 
 
 @dataclass(frozen=True, slots=True)
@@ -311,7 +301,8 @@ class RevisionSnapshot:
                 if agent.role != "ordinary" and agent.capabilityAssignments:
                     raise ValueError("protected_capability_assignment")
                 if any(
-                    not instructions_fit(compose_instructions(detached, agent.model_dump(), mode))
+                    len(compose_instructions(detached, agent.model_dump(), mode).encode())
+                    > COMPOSED_LIMIT
                     for mode in MODES
                 ):
                     raise ValueError("configuration_text_too_large")

@@ -33,7 +33,6 @@ from openai import APIStatusError, AsyncOpenAI
 from openai.types.responses import Response
 from openai.types.responses.response_prompt_param import ResponsePromptParam
 
-from caller_runtime.domain.configuration import instructions_fit
 from caller_runtime.domain.conversation import (
     UNCONFIRMED_PREFIX,
     AttemptIntent,
@@ -437,7 +436,7 @@ class FoundryTextAdapter:
         except ValueError, TypeError, RecursionError:
             raise PermissionError("invalid_model_context") from None
         # A prompt (16 KiB) plus the modality's platform rules and agent additions fit in 36 KiB.
-        if (instructions is not None and not instructions_fit(instructions)) or (
+        if (instructions is not None and len(instructions.encode("utf-8")) > 36 * 1024) or (
             size + 4096 + (len(tools) + len(handoffs)) * 1024 > self.max_input_tokens
         ):
             raise PermissionError("model_context_limit")
