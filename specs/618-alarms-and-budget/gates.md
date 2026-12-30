@@ -58,3 +58,4 @@ as a person's answer or approval.
 - 2026-12-30 — approved for implementation by marvinbuss: the design at commit b38e513 with the agent decisions Q4 to Q6, no new diagram and the Standard track, https://github.com/PerfectThymeTech/allegro/pull/628#issuecomment-8219431933
 - 2026-12-30 — resumed, scope reassessment: the issue says the same as the approved design, and spec, plan and tasks are unchanged since commit b38e513. No code changed yet. Impacts stay high-risk, no gate reopens
 - 2026-12-30 — T001: the reproducer fails in both applications for the expected reason only. The three failures were logged with test.alert and dependency_failures, and the query of today counts 0 instead of 1. The other five cases pass
+- 2026-12-30 — T002: the unchanged reproducer passes in both applications, 6 cases each. Terraform checks pass with 210 tests, and the quick check passes after formatting the helper of T001. Scope compared with the approved design, unchanged

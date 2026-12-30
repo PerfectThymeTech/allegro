@@ -30,9 +30,10 @@ locals {
   # Log-query alerts over the applications' structured events. The event fields are confirmed on the
   # first deployment (research R-18).
   query_alerts = {
+    # The applications write this event after three failures of a dependency within a minute.
     dependency-failures = {
-      query     = "ContainerAppConsoleLogs_CL | where Log_s has '\"outcome\":\"failure\"' and Log_s has 'dependency' | summarize Count = count()"
-      threshold = var.alerts.dependency_count
+      query     = "ContainerAppConsoleLogs_CL | where Log_s has 'test.alert' | extend entry = parse_json(Log_s) | where tostring(entry['event']) == 'test.alert' and tostring(entry['reason_code']) == 'dependency_failures' | summarize Count = count()"
+      threshold = 0
     }
     latency = {
       query     = "ContainerAppConsoleLogs_CL | where Log_s has 'latency_ms' | extend latency = todouble(extract('\"latency_ms\":([0-9.]+)', 1, Log_s)) | where latency > ${var.alerts.latency_ms} | summarize Count = count()"

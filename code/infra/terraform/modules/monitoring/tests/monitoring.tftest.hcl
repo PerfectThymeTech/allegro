@@ -62,6 +62,15 @@ run "log_query_alerts_cover_dependency_failures_latency_and_handovers" {
   }
 
   assert {
+    condition = (
+      azurerm_monitor_scheduled_query_rules_alert_v2.this["dependency-failures"].criteria[0].threshold == 0 &&
+      azurerm_monitor_scheduled_query_rules_alert_v2.this["dependency-failures"].criteria[0].operator == "GreaterThan" &&
+      azurerm_monitor_scheduled_query_rules_alert_v2.this["dependency-failures"].window_duration == "PT15M"
+    )
+    error_message = "The first repeated dependency failure in 15 minutes must alert."
+  }
+
+  assert {
     condition     = azurerm_monitor_scheduled_query_rules_alert_v2.this["handover-failures"].criteria[0].threshold == 0
     error_message = "Handover failures alert as soon as the query returns a row."
   }

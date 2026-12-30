@@ -7,7 +7,9 @@ and the alerts for the container apps.
 
 Container logs and metrics go to the workspace. Alerts cover platform signals (5xx requests, restarts,
 replicas below one, CPU, memory) and log-query alerts over the applications' structured events for
-dependency failures and latency (Constitution Principle VII).
+dependency failures and latency (Constitution Principle VII). The query for dependency failures is
+applied to real log lines of both applications in their tests
+([alert_query.py](../../../../contracts/alert_query.py)).
 
 ## Inputs
 

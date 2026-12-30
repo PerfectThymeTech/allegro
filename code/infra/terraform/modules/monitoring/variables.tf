@@ -45,14 +45,13 @@ variable "action_group" {
 variable "alerts" {
   description = "Alert owner, runbook link and thresholds. An alert without an owner and a runbook URL is rejected."
   type = object({
-    owner            = string
-    runbook_url      = string
-    http_5xx_count   = number
-    restart_count    = number
-    cpu_percent      = number
-    memory_percent   = number
-    latency_ms       = optional(number, 3000)
-    dependency_count = optional(number, 3)
+    owner          = string
+    runbook_url    = string
+    http_5xx_count = number
+    restart_count  = number
+    cpu_percent    = number
+    memory_percent = number
+    latency_ms     = optional(number, 3000)
   })
 
   validation {
