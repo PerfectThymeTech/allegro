@@ -529,6 +529,35 @@ def test_publishing_never_changes_a_security_block(
     asyncio.run(scenario())
 
 
+@pytest.mark.parametrize("blocked", BLOCKS)
+def test_after_a_lift_the_published_revision_decides(
+    publication_store, capability_graph, tool_calls, blocked
+):
+    repository, _container = publication_store
+
+    async def change(store):
+        authority = await repository.read_authority()
+        await store(BLOCKS[blocked], if_match=authority["_etag"], actor_id="manager-fixture")
+
+    async def scenario():
+        first, etag = await repository.initialize(capability_graph, actor_id="manager-fixture")
+        await change(repository.revoke_capabilities)
+        assert await tool_calls.status(first) == 403
+        await change(repository.lift_blocks)
+        assert await tool_calls.status(first) == 200
+        await change(repository.revoke_capabilities)
+        off, _etag = await repository.publish(
+            edited(capability_graph, CHANGES["tool off"][0]),
+            if_match=etag,
+            actor_id="editor-fixture",
+        )
+        await change(repository.lift_blocks)
+        assert blocks(await repository.read_authority()) == (5, [], [], [])
+        assert [await tool_calls.status(item) for item in (first, off)] == [403, 403]
+
+    asyncio.run(scenario())
+
+
 def test_a_block_set_during_a_publication_is_not_lost(
     cosmos_publication_store, capability_graph, monkeypatch
 ):
@@ -568,6 +597,14 @@ def test_a_tool_outside_the_reviewed_catalog_is_neither_published_nor_called(
         first, etag = await repository.initialize(capability_graph, actor_id="manager-fixture")
         with pytest.raises(ConfigurationRejected):
             await repository.publish(foreign, if_match=etag, actor_id="manager-fixture")
+        assert await tool_calls.status(first, toolId="tool-foreign") == 403
+        for store in (repository.revoke_capabilities, repository.lift_blocks):
+            authority = await repository.read_authority()
+            await store(
+                NO_BLOCKS | {"disabledToolIds": ["tool-foreign"]},
+                if_match=authority["_etag"],
+                actor_id="manager-fixture",
+            )
         assert await tool_calls.status(first, toolId="tool-foreign") == 403
 
     asyncio.run(scenario())

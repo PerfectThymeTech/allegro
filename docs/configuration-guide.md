@@ -719,7 +719,8 @@ conversation makes only calls that both the revision it started with and the pub
 
 **Off** isn't a security measure: any editor can publish the tool again, and so can restoring an older
 version. If a tool must stay refused for security reasons, a manager
-[blocks it](runbooks/capabilities.md). No publication lifts a block.
+[blocks it](runbooks/capabilities.md#security-blocks). No publication lifts a block; only a manager can.
+[What decides about a tool call](runbooks/capabilities.md#what-decides-about-a-tool-call) shows all checks.
 
 Pre-defined agents can't use tools.
 

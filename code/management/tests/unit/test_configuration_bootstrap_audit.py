@@ -356,6 +356,149 @@ def test_cosmos_revocation_audit_is_atomic_and_recoverable_after_ambiguous_commi
     asyncio.run(exercise())
 
 
+BLOCKED = {
+    "disabledToolIds": ["tool-other", "tool-public"],
+    "disabledConnectionIds": ["connection-one"],
+    "revokedAssignments": [],
+}
+LIFTED = {
+    "disabledToolIds": ["tool-public"],
+    "disabledConnectionIds": ["connection-one"],
+    "revokedAssignments": [],
+}
+
+
+@pytest.mark.parametrize("failure", ["none", "batch_failed", "lost_commit", "canceled_commit"])
+def test_a_lift_and_its_record_are_stored_together_or_not_at_all(
+    validator, capability_graph, monkeypatch, failure
+):
+    from management_app.adapters.audit_repository import LocalAuditRepository
+    from management_app.adapters.configuration_repository import CosmosConfigurationRepository
+    from management_app.services.audit import AuditService
+    from tests.integration.test_configuration_persistence import ContainerDouble
+
+    async def exercise():
+        container = ContainerDouble()
+        repository = CosmosConfigurationRepository(container=container, validator=validator)
+        await repository.initialize(capability_graph, actor_id="manager-one")
+        first = await repository.read_authority()
+        before = await repository.revoke_capabilities(
+            BLOCKED, if_match=first["_etag"], actor_id="manager-one"
+        )
+        mutate = container.execute_item_batch
+
+        async def change(**keywords):
+            value = await mutate(**keywords)
+            if failure == "lost_commit":
+                raise RuntimeError("synthetic-private-lost-commit-reply")
+            if failure == "canceled_commit":
+                raise asyncio.CancelledError
+            return value
+
+        container.fail_operation = 1 if failure == "batch_failed" else None
+        monkeypatch.setattr(container, "execute_item_batch", change)
+        lift = repository.lift_blocks(LIFTED, if_match=before["_etag"], actor_id="manager-two")
+        if failure == "none":
+            await lift
+        else:
+            canceled = failure == "canceled_commit"
+            with pytest.raises(asyncio.CancelledError if canceled else RuntimeError):
+                await lift
+        monkeypatch.undo()
+        current = await repository.read_authority()
+        if failure == "batch_failed":
+            assert current == before and "audit-security-3" not in container.items
+            return
+        assert current["policyVersion"] == 3 and current["disabledToolIds"] == ["tool-other"]
+        assert container.items["audit-security-3"]["ttl"] == -1
+        # Later changes don't change the record, which is delivered once.
+        container.items["security-authority"].update(disabledToolIds=[], policyVersion=9)
+        later = CosmosConfigurationRepository(container=container, validator=validator)
+        record = await later.read_revocation_audit("audit-security-3")
+        audit = LocalAuditRepository()
+        service = AuditService(repository=audit)
+        assert await service.recover_security(record) is True
+        assert await service.recover_security(record) is False
+        [stored] = audit.records.values()
+        assert stored["action"] == "security.lift" and stored["reason_code"] == "block_lifted"
+        assert stored["actor_ref"] == "manager-two" and stored["lifted_blocks"] == LIFTED
+        await later.acknowledge_revocation_audit("audit-security-3", retention_seconds=86400)
+        assert container.items["audit-security-3"]["ttl"] == 86400
+        assert await later.read_revocation_audit("audit-security-3") == record
+
+    asyncio.run(exercise())
+
+
+LIFT_RECORD = AUDIT_RECORD | {
+    "action": "security.lift",
+    "outcome": "success",
+    "reason_code": "block_lifted",
+    "lifted_blocks": LIFTED,
+}
+
+
+@pytest.mark.parametrize(
+    "record",
+    [
+        {key: value for key, value in LIFT_RECORD.items() if key != "lifted_blocks"},
+        LIFT_RECORD | {"lifted_blocks": None},
+        LIFT_RECORD | {"lifted_blocks": LIFTED | {"constraints": {}}},
+        LIFT_RECORD | {"reason_code": "policy_revoked"},
+        LIFT_RECORD | {"outcome": "denied"},
+        LIFT_RECORD | {"action": "security.revoke"},
+        LIFT_RECORD | {"action": "security.revoke", "reason_code": "policy_revoked"},
+        AUDIT_RECORD | {"action": "security.revoke", "outcome": "success"},
+        AUDIT_RECORD | {"lifted_blocks": LIFTED},
+        AUDIT_RECORD | {"reason_code": "block_lifted"},
+    ],
+)
+def test_a_record_whose_action_reason_and_lifted_blocks_do_not_belong_together_is_refused(record):
+    from pydantic import ValidationError
+
+    from management_app.services.audit import AuditRecord
+
+    content = json.dumps(LIFT_RECORD, separators=(",", ":"))
+    assert AuditRecord.model_validate_json(content).model_dump_json(by_alias=True) == content
+    AuditRecord.model_validate_json(json.dumps(AUDIT_RECORD | {"action": "security.lift"}))
+    with pytest.raises(ValidationError):
+        AuditRecord.model_validate_json(json.dumps(record))
+
+
+def test_a_record_with_an_unknown_action_is_neither_read_nor_delivered_and_stays(
+    validator, capability_graph
+):
+    from management_app.adapters.audit_repository import LocalAuditRepository
+    from management_app.adapters.configuration_repository import CosmosConfigurationRepository
+    from management_app.services.audit import AuditService
+    from tests.integration.test_configuration_persistence import ContainerDouble
+
+    async def exercise():
+        container = ContainerDouble()
+        repository = CosmosConfigurationRepository(container=container, validator=validator)
+        await repository.initialize(capability_graph, actor_id="manager-one")
+        first = await repository.read_authority()
+        await repository.revoke_capabilities(
+            BLOCKED, if_match=first["_etag"], actor_id="manager-one"
+        )
+        # What a reader sees when a newer image wrote an action that it doesn't know.
+        container.items["audit-security-2"]["record"]["action"] = "security.newer"
+        stored = copy.deepcopy(container.items)
+        audit = LocalAuditRepository()
+        with pytest.raises(RuntimeError):
+            await repository.read_revocation_audit("audit-security-2")
+        with pytest.raises(RuntimeError):
+            await repository.acknowledge_revocation_audit(
+                "audit-security-2", retention_seconds=86400
+            )
+        with pytest.raises((RuntimeError, ValueError)):
+            await AuditService(repository=audit).recover_security(
+                container.items["audit-security-2"]["record"]
+            )
+        assert container.items == stored and not audit.records
+
+    asyncio.run(exercise())
+
+
 @pytest.mark.parametrize("kind", ["local", "cosmos-double"])
 def test_audit_duplicate_identity_requires_identical_metadata(kind):
     from datetime import UTC, datetime

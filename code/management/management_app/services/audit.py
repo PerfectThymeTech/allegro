@@ -1,10 +1,11 @@
 """Audit records and their recovery from committed state.
 
 An `AuditRecord` allows only fixed fields, actions, outcomes and reason codes (no free text, no
-configuration or conversation content) and requires a timezone-aware timestamp. A security
-revocation record is rebuilt from the committed permission authority (policy version 2 or later),
-so a record lost after the commit can be appended again; the same id with the same content is a no-
-op. An export record also names the filters used and the number of conversations.
+configuration or conversation content) and requires a timezone-aware timestamp. The record of a
+security revocation or of a lifted block is built from the permission authority that is committed
+with it (policy version 2 or later), so a record lost after the commit can be appended again; the
+same id with the same content is a no-op. The record of a lift names the lifted blocks by their
+identifiers. An export record also names the filters used and the number of conversations.
 """
 
 from __future__ import annotations
@@ -17,10 +18,17 @@ from typing import TYPE_CHECKING, Annotated, Literal, Protocol, Self
 from pydantic import ConfigDict, Field, StringConstraints, field_validator, model_validator
 
 from management_app.models.capabilities import ConfigurationModel, Identifier
-from management_app.models.permissions import PermissionAuthority
+from management_app.models.permissions import (
+    PermissionAuthority,
+    RevocationRequest,
+    block_lists,
+    block_sets,
+)
 
 if TYPE_CHECKING:
     from management_app.adapters.configuration_repository import Document
+
+SECURITY_ACTIONS = frozenset({"security.revoke", "security.lift"})
 
 
 class AuditRecord(ConfigurationModel):
@@ -30,6 +38,7 @@ class AuditRecord(ConfigurationModel):
     action: Literal[
         "configuration.publish",
         "security.revoke",
+        "security.lift",
         "authorization.check",
         "capability.denied",
         "test.revision",
@@ -43,6 +52,7 @@ class AuditRecord(ConfigurationModel):
         "revision_committed",
         "permission_denied",
         "policy_revoked",
+        "block_lifted",
         "dependency_unavailable",
         "request_rejected",
         "test_allowed",
@@ -56,6 +66,11 @@ class AuditRecord(ConfigurationModel):
         list[Literal["channel", "outcome", "community", "revision", "agent", "tool", "time"]] | None
     ) = Field(default=None, exclude_if=lambda value: value is None)
     conversation_count: Annotated[int, Field(ge=1, le=1000)] | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
+
+    # Only on a lift that was stored: the identifiers of the lifted blocks.
+    lifted_blocks: RevocationRequest | None = Field(
         default=None, exclude_if=lambda value: value is None
     )
 
@@ -73,6 +88,18 @@ class AuditRecord(ConfigurationModel):
             (value is not None) != export for value in (self.filter_names, self.conversation_count)
         ):
             raise ValueError("audit_export_fields_mismatch")
+        return self
+
+    @model_validator(mode="after")
+    def check_security_fields(self) -> Self:
+        stored = self.outcome == "success"
+        lifted = self.action == "security.lift" and stored
+        if (self.lifted_blocks is not None) != lifted or (
+            self.reason_code == "block_lifted"
+        ) != lifted:
+            raise ValueError("audit_lift_fields_mismatch")
+        if self.action == "security.revoke" and stored and self.reason_code != "policy_revoked":
+            raise ValueError("audit_revocation_reason_mismatch")
         return self
 
 
@@ -164,19 +191,25 @@ def publication_record(committed_revision: Document) -> AuditRecord:
         raise ValueError("invalid_committed_revision_metadata") from None
 
 
-def revocation_record(authority: Document) -> AuditRecord:
+def revocation_record(authority: Document, lifted: Document | None = None) -> AuditRecord:
+    """The record of the blocks set with this authority, or of those lifted with it."""
     value = PermissionAuthority.model_validate_json(json.dumps(authority))
     if value.policy_version < 2:
         raise ValueError("committed_revocation_required")
     return AuditRecord(
         id="audit-security-" + str(value.policy_version),
         timestamp=value.updated_at,
-        action="security.revoke",
+        action="security.revoke" if lifted is None else "security.lift",
         outcome="success",
         actor_ref=value.updated_by,
         revision_id=None,
         correlation_id="security-policy-" + str(value.policy_version),
-        reason_code="policy_revoked",
+        reason_code="policy_revoked" if lifted is None else "block_lifted",
+        lifted_blocks=None
+        if lifted is None
+        else RevocationRequest.model_validate(
+            block_lists(block_sets(RevocationRequest.model_validate(lifted)))
+        ),
     )
 
 
@@ -197,7 +230,7 @@ class AuditService:
     async def recover_security(self, committed_record: Document) -> bool:
         try:
             record = AuditRecord.model_validate_json(json.dumps(committed_record))
-            if record.action != "security.revoke" or record.outcome != "success":
+            if record.action not in SECURITY_ACTIONS or record.outcome != "success":
                 raise ValueError("committed_revocation_required")
         except ValueError, TypeError:
             raise ValueError("invalid_committed_security_metadata") from None

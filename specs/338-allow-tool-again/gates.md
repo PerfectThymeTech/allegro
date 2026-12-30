@@ -11,7 +11,7 @@ analyze_passes: 3
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: in-progress
+implement: done
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -75,3 +75,6 @@ as a person's answer or approval.
 - 2026-12-30 — scope compared before T002: the issue, the approved design and the diff match; no new impact
 - 2026-12-30 — T002 done: publishing keeps the stored blocks and adds none. The new tests first failed on the old code and pass now, 207 tests in the named non-browser files and the 7 browser tests about tools, and the quick check passes
 - 2026-12-30 — scope compared before T003: the issue, the approved design with its two additions and the diff match; no new impact
+- 2026-12-30 — T003 done: managers can read the blocks and lift chosen ones, and the audit record of a lift names them. The tests came first: before the code 66 of 248 failed, afterwards all 248 pass in the six named files. The quick check passes; its type check found one mistake in the new code, which is fixed
+- 2026-12-30 — Mixed versions, checked once with the real code of main: its reader and its delivery refuse the audit record of a lift and store nothing, while the record of a set block still goes through as a control
+- 2026-12-30 — implementation complete: all three tasks are done
