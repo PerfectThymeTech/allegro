@@ -766,8 +766,17 @@ class GptLiveSession:
                 self._acks.pop(event_id, None)
             raise PermissionError("live_context_unavailable") from None
 
-    async def append_instructions(self, content: str, *, work: WorkBudget | None = None) -> str:
-        """Send one part of a delegation update; returns the id its acknowledgement carries."""
+    async def append_instructions(
+        self,
+        content: str,
+        *,
+        work: WorkBudget | None = None,
+        still: Callable[[], bool] | None = None,
+    ) -> str:
+        """Send one part of a text; returns the id its acknowledgement carries.
+
+        The id is empty if `still` withheld the part.
+        """
         event_id = "update_" + uuid4().hex
         try:
             if work is not None:
@@ -779,8 +788,10 @@ class GptLiveSession:
             if len(self._acks) >= 16:
                 raise PermissionError("live_context_busy")
             self._acks[event_id] = asyncio.Event()
-            await self._send(event)
-            return event_id
+            if await self._send(event, still=still):
+                return event_id
+            self._acks.pop(event_id, None)
+            return ""
         except Exception:
             self._acks.pop(event_id, None)
             raise PermissionError("live_context_unavailable") from None

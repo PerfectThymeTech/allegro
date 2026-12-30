@@ -311,12 +311,38 @@ def test_the_next_words_wait_until_the_voice_has_finished_dropped_ones(
             since = time.monotonic()
             delta = base64.b64encode(b"\0\x10" * 480).decode()
             provider_event(endpoint, {"type": "session.output_audio.delta", "delta": delta})
-            while not socket.receive().get("bytes"):
-                pass
+            words = {"delta": WORDS, "start_ms": 0, "end_ms": 20}
+            provider_event(endpoint, {"type": "session.output_transcript.delta"} | words)
+            # The next message isn't the sound, because nobody would play it.
+            assert json.loads(socket.receive()["text"])["type"] == "transcript.delta"
         turn(socket, ready, 3)
         assert until(socket, "turn")["id"] == "turn-3"
         assert time.monotonic() - since >= 0.7
         send(socket, ready, 4, "stop")
+        until(socket, "ended")
+    assert WORDS not in str(asked[0][1])
+
+
+def test_a_drop_reaches_words_that_wait_to_be_sent_to_the_voice(endpoint, asked):
+    with connect(endpoint) as socket:
+        ready = opened(endpoint, socket)
+        (session,) = endpoint.runtime._sessions.values()
+        voice = session.speech_segments.current
+        endpoint.client.portal.call(voice._write_lock.acquire)
+        turn(socket, ready)
+        until(socket, "turn")
+        wait_for(lambda: voice._acks)  # The words are ready and wait for the lock.
+        send(socket, ready, 2, "drop", id="turn-1")
+        send(socket, ready, 3, "ping", nonce="after")
+        until(socket, "pong")
+        endpoint.client.portal.call(voice._write_lock.release)
+        asked[1]["message"] = "Other words."
+        turn(socket, ready, 4)
+        until(socket, "turn")
+        (provider,) = endpoint.provider_sockets
+        wait_for(lambda: given(provider))
+        assert given(provider) == [f"{READ}Other words.</say>"]
+        send(socket, ready, 5, "stop")
         until(socket, "ended")
     assert WORDS not in str(asked[0][1])
 

@@ -151,6 +151,10 @@ class PlaybackQueue:
         self._audible_bytes += len(pcm) if loud else 0
         self._ready.set()
 
+    def clear(self) -> None:
+        self._items.clear()
+        self._bytes = self._audible_bytes = 0
+
     async def get(self) -> tuple[int, bytes, bool, float | None]:
         while not self._items:
             self._ready.clear()
