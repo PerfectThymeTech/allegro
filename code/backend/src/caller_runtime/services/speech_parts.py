@@ -22,6 +22,10 @@ ANSWER_NOTE: Final = (
 DROPPED_PREFIX: Final = "The rest of the earlier answer was not spoken: "
 DROPPED_NOTE_BYTES: Final = 1500
 _SENTENCE_END = re.compile(r"[.!?…]['\")\]]*\s+|\n\s*")
+# The end of a sentence that is spoken at once: the next one must have begun (feature 587).
+_FIRST_END = re.compile(r"([.!?…]+)['\"”“’»«›‹)\]]*\s+(\S)")
+_ORDINAL_OR_LETTER = re.compile(r"(?<!\w)(?:\d+|[^\W\d_])$")
+FIRST_WORDS: Final = 5
 
 
 def _prefix_length(text: str, limit: int) -> int:
@@ -62,6 +66,24 @@ def answer_parts(reply: str) -> list[str]:
     first = split_reply(reply.lstrip(), PART_BYTES - len(ANSWER_NOTE.encode("utf-8")))[:1]
     rest = split_reply(reply.lstrip()[len("".join(first)) :])
     return [part for part in (*first, *rest) if part.strip()]
+
+
+def first_sentence(text: str) -> str:
+    """The text up to its first sentence end that counts, or nothing.
+
+    One of fewer than five words goes together with the second one: alone, it would leave a pause
+    after a word or two. The rest of the text begins with the next sentence.
+    """
+    begun = False
+    for match in _FIRST_END.finditer(text):
+        if match[2].islower() or (
+            match[1] == "." and _ORDINAL_OR_LETTER.search(text, 0, match.start())
+        ):
+            continue
+        if begun or len(text[: match.start()].split()) >= FIRST_WORDS:
+            return text[: match.start(2)]
+        begun = True
+    return ""
 
 
 def dropped_note(remaining: str) -> list[str]:

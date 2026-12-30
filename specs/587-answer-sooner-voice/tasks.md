@@ -32,7 +32,7 @@ they start with `code/` or `docs/`. `<pytest>` is
 **Independent test**: Let an agent write a slow answer, and check when the voice gets which
 text.
 
-- [ ] T004 [US1] Find the first sentence in `code/backend/src/caller_runtime/services/speech_parts.py`, step 6 of the plan (FR-003, FR-004)
+- [X] T004 [US1] Find the first sentence in `code/backend/src/caller_runtime/services/speech_parts.py`, step 6 of the plan (FR-003, FR-004)
   Tests first, in `unit/test_speech_parts.py`, one table: nothing before the next sentence begins; first sentences of four and five words; two short sentences go together; all sentence ends with closing quotes and brackets; "3. Januar", "z. B.", a lower-case next letter, a line break and a list; text that arrives letter by letter gives the same result. The first sentence and the rest together are always the exact text. The function isn't used yet.
   Check: `<pytest> tests/unit/test_speech_parts.py` and `<check>` pass.
 - [ ] T005 [US1] Speak the first sentence while the agent writes in `code/backend/src/caller_runtime/services/conversation.py`, steps 7 to 10 of the plan (FR-001 to FR-007, FR-013, SC-001, SC-003)

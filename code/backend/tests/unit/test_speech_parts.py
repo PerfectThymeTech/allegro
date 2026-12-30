@@ -4,6 +4,7 @@ from caller_runtime.services.speech_parts import (
     ANSWER_NOTE,
     QUIET_HANDOVER,
     answer_parts,
+    first_sentence,
     split_reply,
 )
 
@@ -90,3 +91,41 @@ def test_dropped_note_is_prefixed_capped_and_split_into_at_most_three_parts():
     assert dropped_note("   ") == []
     unbroken = dropped_note("ä" * 2000)
     assert len(unbroken) == 3 and sum(len(p.encode("utf-8")) for p in unbroken) <= 1500
+
+
+@pytest.mark.parametrize(
+    ("first", "rest"),
+    [
+        ("", "Your order is on its way."),
+        ("", "Your order is on its way. "),
+        ("Your order is on its way. ", "It"),
+        ("Your order has five words. ", "It arrives tomorrow."),
+        # Fewer than five words go together with the second sentence, whatever its length.
+        ("Four words are few. It arrives. ", "Bye."),
+        ("Yes. No. ", "Your order is on its way."),
+        ("", "Of course. It arrives tomorrow."),
+        # Every end, with closing quotes and brackets.
+        ("Is your order on its way? ", "Yes."),
+        ("Your order is on its way! ", "Good."),
+        ("Your order is on its way… ", "Good."),
+        ("Your order is on its way... ", "Good."),
+        ('He said "it is on its way." ', "Good."),
+        ("Er sagte „es ist auf dem Weg.“ ", "Gut."),
+        ("It is on its way (finally!) ", "Good."),
+        ("Your order is on its way.\n\n", "It arrives."),
+        # Not an end: a number or one letter before the full stop, or a lower-case next letter.
+        ("Es kommt am 3. Januar bei Ihnen an. ", "Gut."),
+        ("Bringen Sie bitte etwas mit, z. B. Ihren Ausweis. ", "Danke."),
+        ("Your order is on its way, approx. two days from here. ", "Good."),
+        ("", "Your order costs exactly 30. Then"),
+        # A line break alone isn't one either.
+        ("", "Your order has these parts\n- One lamp\n- Two chairs"),
+        ("", "Please do these two things now:\n1. Open the app\n2. Sign in"),
+    ],
+)
+def test_the_first_sentence_is_complete_once_the_next_one_begins(first, rest):
+    text = first + rest
+    assert first_sentence(text) == first
+    # Written letter by letter, it is found once and never changes.
+    found = [first_sentence(text[:length]) for length in range(len(text) + 1)]
+    assert found == [""] * (len(first) + 1) + [first] * len(rest) if first else not any(found)
