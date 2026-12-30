@@ -2,7 +2,7 @@
 feature: 604-say-ai-once
 gate: analyze
 round: 4
-status: open
+status: answered
 ---
 
 # Approval to implement

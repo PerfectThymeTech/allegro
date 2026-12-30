@@ -1,7 +1,7 @@
 ---
 feature: 604-say-ai-once
 issue: 604
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 1
 plan: done
@@ -9,8 +9,8 @@ tasks: done
 analyze: passed
 analyze_passes: 4
 accepted_risks: 0
-approval: pending
-approved_by:
+approval: approved
+approved_by: marvinbuss
 implement: pending
 converge: pending
 converge_passes: 0
@@ -63,3 +63,5 @@ as a person's answer or approval.
 - 2026-12-30 — agent decision Q13 (F10, MEDIUM), replaces Q11: tasks T003 to T006 run the affected backend tests and the end-to-end tests, Project checks runs the complete suite, and existing tests may change only in expected texts — all backend tests take too long for a check after each task
 - 2026-12-30 — analyze passed after 4 pass(es); waiting for approval
 - 2026-12-30 — approval question Q14 posted for design commit 3a941980
+- 2026-12-30 — approved for implementation by @marvinbuss: design commit 3a941980 with the agent decisions of Q14 (comment 8217112904)
+- 2026-12-30 — scope compared with issue 604, the approval and main: same outcome and same impacts. Notes of the approval: take over the version of pull request 594 of live_instructions, and in voice the half sentence and the first sentence of an answer are one spoken piece, which the approved design already gives because the voice gets the complete answer
