@@ -43,3 +43,9 @@ here. Each check comes from [quickstart.md](quickstart.md).
 T002 follows T001, and both commits are pushed together. T003 follows T002, because both
 change the same files. T004 depends on nothing. Project checks must be green before
 merge. SC-004 is checked by a person after the deployment to `int`.
+
+## Phase 4: Convergence
+
+- [X] T005 Let the stand-in for the voice model in `code/e2e/tests/test_live_journey.py` take the words as text to read exactly, per FR-004 (partial)
+  The class `Voice` confirms `session.instructions.append` as the real service does and says only the text between `<say>` and `</say>`. The way of the agent's greeting stays as it is, and no expectation of the journey changes.
+  Check: with both apps newly installed from this checkout, `uv run --directory code/e2e --no-sync python -m pytest -q tests -k simulated_caller` fails before the change and passes after it. Record the result in the ledger history.

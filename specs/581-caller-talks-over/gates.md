@@ -12,9 +12,9 @@ accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
 implement: in-progress
-converge: pending
-converge_passes: 0
-converge_gap_passes: 0
+converge: in-progress
+converge_passes: 1
+converge_gap_passes: 1
 updated: 2026-12-30
 ---
 
@@ -66,3 +66,8 @@ as a person's answer or approval.
 - 2026-12-30 — T002 done: the unchanged regression passes, also ten times and beside other tests, and so do the four contract tests of the drop, which failed before the change. The tests for interruptions on purpose are unchanged. Compared with the approved design at the approval: no change of scope
 - 2026-12-30 — T003 done: the voice gets the words as text to read exactly, part by part. Ten changed or new expectations failed before the change; afterwards 36 tests passed, and the timed ones passed ten times and beside each other. The repository check passed. Scope compared with the issue, the approved design and the diff: unchanged. The comment with the approval adds a second observation of the same fault and no new requirement.
 - 2026-12-30 — T004 done: the judge and the slowest answer leave out the listening sounds of a caller while the agent speaks. Five table rows failed before the change; afterwards all 36 tests of the judge passed, and the word list matches the data model. The repository check passed. Scope compared with the issue, the approved design and the diff: unchanged.
+- 2026-12-30 — Final scope comparison after all four tasks: the issue, the answers, the approval and the design at d1ed679e against the full diff. Nothing outside the plan was changed and every obligation is kept. The unchanged regression of T001 passed again on the final code, with 147 management tests and 36 backend tests.
+- 2026-12-30 — regression {"requirement": "specs/363-voice-callers/spec.md#FR-005", "test": "code/management/tests/unit/test_voice_conversation.py::test_the_caller_listens_when_the_agent_goes_on_first", "revision": "commit:5f02f15a536aee218eb4b5f756e55d9e319b4fd8", "expected": "A simulated caller interrupts only on purpose and says only the words given to it, and a short listening sound while the agent speaks breaks no turn-taking rule and is no turn that waits for an answer.", "actual": "A simulated caller interrupts only on purpose and says only the words given to it, and a short listening sound while the agent speaks breaks no turn-taking rule and is no turn that waits for an answer.", "result": "pass"}
+- 2026-12-30 — implementation complete
+- 2026-12-30 — Converge pass 1, full, on 5f02f15a: one gap, next step repair with T005. The journey of a simulated caller through both real apps times out on the current code, in both variants, because its stand-in for the voice model knows only the old way to give words (FR-004, HIGH). A first run of that suite had passed, but it had used installed copies of both apps from before the change, so it counts for nothing. No gap was found in the code of the drop, the exact reading, the listening sounds or in the documents. Project checks were still pending.
+- 2026-12-30 — T005 done: with both apps newly installed from this checkout, both variants of the journey failed before the change with a timeout and passed after it. A drop was also tried once through both real apps with a temporary copy of the journey: the dropped words were not in the transcript, the caller asked again and reached its goal. Scope compared with the issue, the approved design and the diff: unchanged, only a test stand-in follows the approved exact reading.

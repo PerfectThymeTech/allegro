@@ -802,6 +802,9 @@ class Voice(Live):
             case "session.commentary.append":
                 (text,) = (text for text in self.texts if text in message["content"])
                 await self.say(text)
+            case "session.instructions.append":
+                await self.put("session.instructions.appended", client_event_id=message["event_id"])
+                await self.say(message["content"].partition("<say> ")[2].removesuffix("</say>"))
             case "session.input_audio.append":
                 if base64.b64decode(message["audio"]) == ASSISTANT:
                     if self.answering is not None:
