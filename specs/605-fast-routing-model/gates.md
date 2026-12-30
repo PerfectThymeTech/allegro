@@ -6,8 +6,8 @@ clarify: passed
 clarify_rounds: 1
 plan: done
 tasks: done
-analyze: pending
-analyze_passes: 0
+analyze: in-progress
+analyze_passes: 1
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -49,3 +49,6 @@ as a person's answer or approval.
 - 2026-12-30 — clarify passed: a fresh scan of the whole spec with the three answers found no open question and no marker
 - 2026-12-30 — plan created or updated
 - 2026-12-30 — tasks created or updated
+- 2026-12-30 — analyze pass 1: 1 MEDIUM and 3 LOW findings, no CRITICAL or HIGH
+- 2026-12-30 — agent decision Q4 (F1, MEDIUM; F4, LOW): name two missing tests in the second task, a draft with a choice in the Test Lab and the recorded hash of a fast request — both follow from the spec and the design
+- 2026-12-30 — agent decision Q5 (F2, LOW; F3, LOW): name two missing places in the guides, the new setting beside the voice settings and choosing Thorough before the model is taken out — the spec asks for both
