@@ -114,7 +114,8 @@ class TestSessionClient:
         except Exception:
             raise ValueError("invalid_test_relay_binding") from None
         self._origin = parts.netloc
-        self._settings = {"turnTiming": True} if v2 else None
+        # What a voice test asks for. A text test asks only for the timing (`TextRelay`).
+        self._settings = {"turnTiming": True, "requestStatus": True} if v2 else None
         # Told who started which test, for what a person may do only with their own.
         self._note = note
         self._text = (
@@ -429,6 +430,8 @@ class TestSessionClient:
                     "transcript.delta": {"speaker", "fragment", "start_ms", "end_ms"},
                     "progress": {"state", "text"},
                 }
+                if self._settings is not None and permit.mode == "speech":
+                    fields["request.status"] = {"state"}
                 if kind not in fields or set(value) != {
                     "type",
                     "sequence",
@@ -497,6 +500,8 @@ class TestSessionClient:
                 if kind == "progress" and (
                     permit.mode != "speech" or not valid_progress(value["state"], value["text"])
                 ):
+                    raise PermissionError("invalid_test_control")
+                if kind == "request.status" and value["state"] not in ("started", "ended"):
                     raise PermissionError("invalid_test_control")
                 if kind not in {"error", "ended"}:
                     current()

@@ -18,6 +18,23 @@ _DOT_CSS = """
   .allegro-typing > span { animation: allegro-typing 1.2s var(--delay) 3; }
 }
 """
+_LEVEL_CSS = """
+.allegro-level:not([data-bars]) { visibility: hidden; }
+.allegro-level > span { transform: scaleY(.2); }
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes allegro-checking { 50% { transform: scaleY(.35); } }
+  @keyframes allegro-speaking { 50% { transform: scaleY(.35); } }
+  .allegro-level[data-bars=level] > span {
+    transform: scaleY(var(--level, .2)); transition: transform .1s linear;
+  }
+  .allegro-level[data-bars=checking] > span {
+    transform: none; animation: allegro-checking 1.1s var(--delay) 3;
+  }
+  .allegro-level[data-bars=speaking] > span {
+    transform: none; animation: allegro-speaking 1.1s var(--delay) 3;
+  }
+}
+"""
 
 
 def _row(label: str, decoration: rx.Component | None, *, duration: bool = False) -> rx.Component:
@@ -110,6 +127,36 @@ def live_wave(status: str) -> rx.Component:
         gap=var("sp-2"),
     )
     return _row(status, wave)
+
+
+def level_bars(name: str) -> rx.Component:
+    """Show three decorative bars; the page's script sets `data-bars` and `--level` on them."""
+    return cast(
+        rx.Component,
+        rx.fragment(
+            rx.el.style(_LEVEL_CSS),
+            rx.el.span(
+                *(
+                    rx.el.span(
+                        width="3px",
+                        height=f"{height}px",
+                        background=var("voice-ink"),
+                        border_radius=var("r-pill"),
+                        style={"--delay": f"{index * 80}ms"},
+                    )
+                    for index, height in enumerate((8, 14, 10))
+                ),
+                id=name,
+                class_name="allegro-level",
+                aria_hidden="true",
+                display="flex",
+                align_items="center",
+                flex_shrink="0",
+                height="14px",
+                gap=var("sp-2"),
+            ),
+        ),
+    )
 
 
 def typing_dots(status: str) -> rx.Component:

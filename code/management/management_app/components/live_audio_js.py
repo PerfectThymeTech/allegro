@@ -245,7 +245,7 @@ CONTROL_CODE = r"""
             "transcript.delta": ["speaker", "fragment", "start_ms", "end_ms"],
             "agent.changed": ["agentId", "communityId"], "generation.changed": ["reason"],
             "history.condensed": [], "conversation.started": ["conversationId"],
-            "turn.timing": ["timing"],
+            "turn.timing": ["timing"], "request.status": ["state"],
             "audio.credit": ["availableSamples", "acceptedAudioSequence"],
             "command.ack": ["acceptedSequence"], "ping": ["nonce"], "pong": ["nonce"],
             "error": ["code", "cleanupStatus", "correlationId"],
@@ -357,6 +357,10 @@ CONTROL_CODE = r"""
             this.append(value.speaker, value.fragment);
         } else if (value.type === "turn.timing") {
             this.timing(value.timing);
+        } else if (value.type === "request.status") {
+            if (this.mode !== "speech" || !["started", "ended"].includes(value.state))
+                throw Error("invalid_request_status");
+            this.requestStatus(value.state);
         } else if (value.type === "history.condensed") {
             // A status row only; it is never spoken (feature 007, FR-016).
             this.status("Older parts of this conversation were condensed.", "");
@@ -430,6 +434,7 @@ CONTROL_CODE = r"""
         if (container) container.scrollTop = container.scrollHeight;
     }
     timing() {} // Only the Test Lab shows the timing of a turn.
+    requestStatus() {} // Only the Test Lab shows that a request is being worked on.
     status(text, prefix = "Status: ") {
         // A progress update or a notice: its own row, kept in the log (FR-041).
         const count = new TextEncoder().encode(text).length + 8;

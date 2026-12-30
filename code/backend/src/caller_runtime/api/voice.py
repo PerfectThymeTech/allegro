@@ -231,6 +231,7 @@ def server_control(event: dict[str, Any]) -> dict[str, Any]:
         "history.condensed": (set(), set()),
         "progress": ({"state", "text"}, set()),
         "turn.timing": ({"timing"}, set()),
+        "request.status": ({"state"}, set()),
         "audio.credit": ({"availableSamples"}, {"acceptedAudioSequence"}),
         "command.ack": ({"acceptedSequence"}, set()),
         "pong": ({"nonce"}, set()),
@@ -248,6 +249,8 @@ def server_control(event: dict[str, Any]) -> dict[str, Any]:
     ):
         raise PermissionError("invalid_server_control")
     checked = dict(event)
+    if kind == "request.status" and checked["state"] not in ("started", "ended"):
+        raise PermissionError("invalid_server_control")
     if kind == "error":
         public = public_error(str(checked["code"]))
         checked["code"] = public.code
@@ -994,12 +997,31 @@ def create_router(
             ending = asyncio.create_task(ender())
             tasks.add(ending)
 
+            request_open = False
+
+            async def request_started() -> None:
+                """Tell a client that asked for it that a request is being worked on."""
+                nonlocal request_open
+                # The worker can be done before the acceptance is; then nothing starts.
+                if settings.request_status and session.working:
+                    request_open = True
+                    await wire.emit({"type": "request.status", "state": "started"})
+
+            async def request_ended() -> None:
+                """Tell the client that no accepted request is left, however the last one ended."""
+                nonlocal request_open
+                if request_open and not session.working:
+                    request_open = False
+                    await wire.emit({"type": "request.status", "state": "ended"})
+
             async def work() -> None:
                 while True:
                     await work_ready.wait()
                     work_ready.clear()
-                    while await session.process_next(emit=wire.emit):
-                        pass
+                    more = True
+                    while more:
+                        more = await session.process_next(emit=wire.emit)
+                        await request_ended()
                     if session.ended:
                         return
 
@@ -1252,6 +1274,7 @@ def create_router(
                         await session.send_timing(wire.emit)
                         if not accepted.duplicate:
                             awaiting_reply_audio = generation
+                            await request_started()
                         work_ready.set()
 
             if session.speech_segments is None:

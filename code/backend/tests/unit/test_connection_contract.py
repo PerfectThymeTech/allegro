@@ -42,6 +42,10 @@ def test_absent_or_empty_settings_are_accepted(value):
         {"turnTiming": None},
         {"turn_timing": True},
         {"turnTiming": True, "language": "en"},
+        {"requestStatus": 1},
+        {"requestStatus": "true"},
+        {"requestStatus": None},
+        {"request_status": True},
         [],
         ["x"],
         "settings",
@@ -58,6 +62,13 @@ def test_a_client_can_ask_for_turn_timing():
     assert connection.parse_settings({"turnTiming": True}).turn_timing is True
     assert connection.parse_settings({"turnTiming": False}).turn_timing is False
     assert connection.parse_settings({}).turn_timing is False
+
+
+def test_a_client_can_ask_for_the_status_of_requests():
+    assert connection.parse_settings({"requestStatus": True}).request_status is True
+    assert connection.parse_settings({"requestStatus": False}).request_status is False
+    assert connection.parse_settings({"turnTiming": True}).request_status is False
+    assert connection.parse_settings(None).request_status is False
 
 
 def test_each_public_code_has_one_status_and_one_distinct_close_code():

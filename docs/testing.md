@@ -402,6 +402,8 @@ responses and page-view telemetry. Neither suite is evidence of a live rollout.
 | `test_lab_recordings.py` | The **Session** tab's recordings: waiting, playing, incomplete, not found, deleting, after a reload and for another tester |
 | `test_test_page.py` | Text and voice console on `/test`, leaving during a test, role checks |
 | `test_test_lab.py`, `test_test_lab_replay.py`, `test_test_console_formatting.py` | [Test Lab page of Console v2](#test-lab-verification), its replay and comparison, published console controls, safe formatting, announcements and cleanup |
+| `test_lab_voice_status.py` | [Voice status](management-frontend.md#voice-status) of Test Lab, with the page's own code, a stopped clock and stand-ins for the sound: one voice test through every state with its announcements, and pauses, noise, silence, muted replies, a second request, an unknown event and every way a test ends |
+| `test_lab_voice_bars.py` | The status line of a voice test on the real page at 320 px: bars that follow the microphone and come to rest, nothing that moves with reduced motion, Axe in light and dark, and the controls next to it stay in their place |
 | `test_datasets.py` | Datasets page of the v2 console: a linked dataset after sign-in, a read-only tester, and an editor's keyboard journey through adding a case, a conflict, removing a case, the Coverage card and an older version. Another one downloads the template and imports a file: too large, nearly 1 MB with a bad line, a conflict and one saved version. A third one adds two audio clips after a refused file, plays both and jumps. A fourth one runs a single case, closes the dialog while the run goes on, reads the failed result and retries after an error. All four run in both themes and at 320 px |
 | `test_save_case.py` | Saving test cases: one keyboard journey in both themes and at 320 px, from a test session that goes on while its dialog is open to the case on the Datasets page, and from a recorded conversation to a second case in the same dataset; neither button for a tester or without the evaluation setting; turns that were spoken; and none of the text in the logs. `tests/unit/test_save_case.py` covers the save itself: first saves and changes at the same time, unclear answers and refusals |
 | `test_turn_judging.py` | Judging a turn: one keyboard journey in both themes and at 320 px, with no fitting judge, a pass, a fail and an error with **Retry**, another turn and back, a turn without an answer, and nothing left after a new session or a reload; no section for a tester or without the evaluation setting. `tests/integration/test_turn_judging.py` covers which judges are asked, the limits and refused requests |
@@ -613,6 +615,8 @@ fake stores, a local identity authority and a streamed model. One test publishes
 it as a tester application, requests a signed ticket, runs a text turn through the console socket and the
 runtime, and checks the stored history and the one correlation id in both apps' events. The suite also
 exercises voice and recording, including a recorded call of a simulated caller that its starter plays.
+With Console v2 on, `test_the_console_asks_the_runtime_when_a_voice_request_starts_and_ends` checks that
+the console's settings reach the runtime and that both `request.status` events come back.
 To reproduce the CI job from a clean checkout, run from the repository root:
 
 ```sh

@@ -259,6 +259,8 @@ class ConnectionSettings(Metadata):
     model_config = ConfigDict(validate_by_name=False, validate_by_alias=True)
     # Send one `turn.timing` event per turn.
     turn_timing: bool = Field(default=False, alias="turnTiming")
+    # Send one `request.status` event when a voice request starts and when it ends.
+    request_status: bool = Field(default=False, alias="requestStatus")
 
 
 def parse_settings(value: Any) -> ConnectionSettings:
