@@ -2103,6 +2103,22 @@ def test_the_sign_in_secret_needs_more_than_14_days(case, secrets, failure):
         assert f"{max(ends):%Y-%m-%d %H:%M} UTC" in result.detail
 
 
+def test_a_timeout_of_entra_fails_only_the_sign_in_secret(case, monkeypatch):
+    module, _world, _graph, build = case
+    context = build()
+    graph = context.access.graph
+
+    def read(path):
+        if "passwordCredentials" in path:
+            raise subprocess.TimeoutExpired(["az"], 120)
+        return graph(path)
+
+    monkeypatch.setattr(context.access, "graph", read)
+    failures = [item for item in module.run_checks(context)["checks"] if item["status"] == "fail"]
+    assert [item["id"] for item in failures] == ["secrets-present"]
+    assert "sign-in secret: no end date" in failures[0]["detail"]
+
+
 def test_the_sign_in_redirect_fails_until_it_is_registered(case):
     module, _world, graph, build = case
     assert module.signin_redirect_matches(build()).status == "pass"

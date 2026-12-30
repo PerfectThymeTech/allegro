@@ -11,10 +11,10 @@ analyze_passes: 3
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: done
-converge: pending
-converge_passes: 0
-converge_gap_passes: 0
+implement: in-progress
+converge: in-progress
+converge_passes: 1
+converge_gap_passes: 1
 updated: 2026-12-30
 ---
 
@@ -65,3 +65,7 @@ as a person's answer or approval.
 - 2026-12-30 — regression {"requirement":"specs/004-int-environment-setup/contracts/tooling-and-workflows.md#L84","test":"code/tools/tests/test_check_environment.py::test_the_sign_in_secret_needs_more_than_14_days","revision":"snapshot:7de890ad4f5171e97f1e3f3e6f2d9945ba13edd6f8670717f7fd01bea2a0c846","expected":"The check after a deployment fails when the console's sign-in secret has 14 days or fewer left, and passes when it has more.","actual":"The check after a deployment fails when the console's sign-in secret has 14 days or fewer left, and passes when it has more.","result":"pass"}
 - 2026-12-30 — T002: 221 tests of the check pass, the new test passed 10 times in a row beside other tests, the quick check passed with 1902 tests, the documentation check passed, and the runbook entry has the four points of the plan
 - 2026-12-30 — implementation complete
+- 2026-12-30 — converge pass 1 (full, code at a5f9aef1): 29 keys compared, 1 gap, next is repair; FR-002 (HIGH, partial): when Entra does not answer in time, the whole check stops without its report instead of failing with the message; T003 appended
+- 2026-12-30 — scope compared before T003: issue 621 and the approved design are unchanged; the task completes FR-002 in the same function and its tests, so the approval stays valid
+- 2026-12-30 — T003 added a test to the test file of the reproduction, so the gate no longer accepts the earlier runs; both ran again with the final file: the 9 cases of T001 that expect a failure fail on the check without the fix, and all cases pass with it
+- 2026-12-30 — reproduction {"requirement":"specs/004-int-environment-setup/contracts/tooling-and-workflows.md#L84","test":"code/tools/tests/test_check_environment.py::test_the_sign_in_secret_needs_more_than_14_days","revision":"snapshot:e36b38b5a1a9be4b5ef4c744d24a653e10add76e658fd7e975cbf94b0a39279b","expected":"The check after a deployment fails when the console's sign-in secret has 14 days or fewer left, and passes when it has more.","actual":"The check passes with a sign-in secret that ends in 10 days, and also with one that has already ended.","result":"fail"}
