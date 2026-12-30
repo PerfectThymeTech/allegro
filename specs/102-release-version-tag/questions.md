@@ -1,77 +1,30 @@
 ---
 feature: 102-release-version-tag
-gate: clarify
-round: 1
-status: answered
-presentation_id: P102C1
+gate: analyze
+round: 2
+status: open
 ---
 
-# Open questions: clarify round 1
+# Implementation approval
 
-Presentation ID: **P102C1**
+Add one comment to the pull request:
 
-[Answered by @marvinbuss](https://github.com/PerfectThymeTech/allegro/pull/631#issuecomment-8220066928) on 2026-12-30: Q1: A, Q2: A, Q3: A.
-The answers are in the [spec](spec.md#session-2026-12-30).
+- `@copilot approve` to approve, or
+- `@copilot Q9: B, <what to change>` to request changes.
 
-This follows from the issue, so it isn't a question: runs for different commits
-never wait for each other. If someone moves a version tag to another commit while
-its first release still runs, both could therefore write it. The guide will say
-not to move a release tag.
+This is about the [spec](spec.md), [plan](plan.md) and [tasks](tasks.md) after analyze pass 2, which
+found nothing. The answers to the first round are in the [spec](spec.md#session-2026-12-30) and the
+[ledger](gates.md).
 
-## Ready
+## Q9: Implementation approval
 
-## Q1: Release that is complete already
+**Question:** Do you approve the spec, plan, and tasks for implementation? Approving also confirms these agent decisions: Q4: a run that a person starts by hand on a release tag is a release (as today); Q5: if the registry gives an unclear answer to the job of only one image, the other image can still get the version, and running the release again adds the missing one (a shared check would need one more job); Q6: a third run for the same commit replaces the one that still waits, and a person runs that one again (keeping all waiting runs needs an exception in the actionlint configuration, which is outside the limits of the issue); Q7: the script task also runs the tests of the int copy script (it uses the changed function); Q8: the bring-up guide no longer advises to run the first publication again (that run fails because its tags exist).
 
-**Question:** What should a release do when both images already have the version with the right digest?
+Why it matters: implementation starts automatically once you approve.
 
-Why it matters: The issue says that an existing version tag fails the run. It also says that running a release again leaves a tag with the same digest as it is. Both rules apply here.
-
-**Recommended:** Option A. A release can then be run again at any time, and the tag is still never overwritten.
+**Recommended:** Option A. The change has four tasks and adds no workflow, action or permission. Nothing changes for int.
 
 | Option | Description |
 | --- | --- |
-| A | The run succeeds without writing a tag. It still checks the pull and reports the digests. Only a version tag with another digest fails. |
-| B | The run fails and says that the version is published already. Running a release again works only while one of the images misses the version. |
-| Short | A different short answer (at most 5 words) |
-
-Depends on: none. Covers: FR-003 and FR-004 in the [spec](spec.md).
-
-## Q2: Scan before the version is added
-
-**Question:** Should a release scan the published image again before it adds the version?
-
-Why it matters: Nothing is built, so the scan of today has no new image to check. The run for `main` scanned this image, but new vulnerabilities may have become known since then.
-
-**Recommended:** Option A. The scan keeps protecting each release, as today. In the closed first attempt you chose this too.
-
-| Option | Description |
-| --- | --- |
-| A | Yes, the same scan with the same rules, on exactly the published image. A new finding stops the release until a fixed commit is published. |
-| B | No, the scan by the run for main is enough. The release is faster, but it can give a version to an image with a vulnerability that is known by now. |
-| Short | A different short answer (at most 5 words) |
-
-Depends on: none. Covers: FR-007 in the [spec](spec.md).
-
-## Q3: Only one image is ready
-
-**Question:** If only one of the two images can get the version, should that one still get it?
-
-Why it matters: `main` may have published only one image, or one may have the version with another digest. Published tags stay, so a version that only one image has can remain for good.
-
-**Recommended:** Option A. It costs one more look at the registry and avoids most half releases. A failure while writing can still leave one, and running the release again completes it.
-
-| Option | Description |
-| --- | --- |
-| A | No. The release looks at both images first and writes nothing if one is missing or has the version with another digest. The scan still counts for each image alone. |
-| B | Yes. Each image is handled alone, as today. The run fails for the other one. |
-| Short | A different short answer (at most 5 words) |
-
-Depends on: none. Covers: FR-002 and FR-003 in the [spec](spec.md).
-
-## Blocked
-
-None.
-
-## Settled
-
-None.
+| A | Approve: start implementation |
+| B | Request changes (describe them, or name an agent decision to overturn) |

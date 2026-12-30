@@ -1,13 +1,13 @@
 ---
 feature: 102-release-version-tag
 issue: 102
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 1
 plan: done
 tasks: done
-analyze: in-progress
-analyze_passes: 1
+analyze: passed
+analyze_passes: 2
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -53,3 +53,8 @@ as a person's answer or approval.
 - 2026-12-30 — clarify passed again: a fresh scan of the corrected spec found no open question
 - 2026-12-30 — plan created or updated
 - 2026-12-30 — tasks created or updated
+- 2026-12-30 — analyze pass 1: 2 findings, one MEDIUM and one LOW, both settled by the agent
+- 2026-12-30 — agent decision Q7 (E1, MEDIUM): T002 also runs the tests of the copy script — that script uses the digest function that T002 changes
+- 2026-12-30 — agent decision Q8 (C1, LOW): T003 also corrects the advice to run the first publication again — that run fails because its tags exist, and the image guide says so
+- 2026-12-30 — analyze pass 2: no finding
+- 2026-12-30 — analyze passed after 2 pass(es); waiting for approval

@@ -63,7 +63,8 @@ in GitHub's container registry. No new language, framework or dependency.
    commits no longer wait for or replace each other either.
 5. **Documentation (FR-008)**: "Tags and immutability", "The workflow" and "First publication"
    in `docs/runbooks/image-publishing.md`, with what to do for each failure of a release, and
-   the sentence about `v*` tags in `docs/runbooks/environment-bring-up.md`.
+   the sentences about `v*` tags and about rerunning the first publication in
+   `docs/runbooks/environment-bring-up.md`.
 
 **Known limit**: the two images have separate jobs. Each looks at both images, so a missing
 commit or another digest stops both. If the registry fails for only one job, or the scan stops
