@@ -11,8 +11,8 @@ analyze_passes: 2
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: in-progress
-converge: pending
+implement: done
+converge: in-progress
 converge_passes: 3
 converge_gap_passes: 1
 updated: 2026-12-30
@@ -99,3 +99,7 @@ as a person's answer or approval.
 - 2026-12-30 — design gates reopened after review: marvinbuss ordered the addition to the plan. It says what the marks do not protect against, and it links the independent review of security and trust: https://github.com/PerfectThymeTech/allegro/pull/588#issuecomment-8213164027. Result of that review: acceptable with changes for the use in int by one person with made-up data, with one minor finding, which this addition fixes
 - 2026-12-30 — tasks and analyze checked again for the addition: it adds no requirement and no work, spec and tasks still fit without a change, no question is open and there is no finding
 - 2026-12-30 — approval by marvinbuss: he approved exactly this addition to the plan in https://github.com/PerfectThymeTech/allegro/pull/588#issuecomment-8213164591 and wrote that everything else of the approved design stays
+- 2026-12-30 — review fix in 41db96af: the runtime remembers every dropped turn of a call, so an older one never counts again after a second drop. The new endpoint test holds the first confirmation across two drops. Before the fix the rest of the first reply reached the voice, now neither dropped reply does and the next turn is answered
+- 2026-12-30 — tested here on that code, merged with main at 59f6780f: 45 tests of the caller voice, 147 management tests of voice calls and turn-taking, all 27 end to end tests with both apps newly installed, and the quick check. The full suites were not run here
+- 2026-12-30 — regression {"requirement":"specs/363-voice-callers/spec.md#FR-005","test":"code/management/tests/unit/test_voice_conversation.py::test_the_caller_listens_when_the_agent_goes_on_first","revision":"commit:41db96af61f0fd58171ccb2df463251067cd3cd9","expected":"A simulated caller interrupts only on purpose and says only the words given to it, and a short listening sound while the agent speaks breaks no turn-taking rule and is no turn that waits for an answer.","actual":"A simulated caller interrupts only on purpose and says only the words given to it, and a short listening sound while the agent speaks breaks no turn-taking rule and is no turn that waits for an answer.","result":"pass"}
+- 2026-12-30 — paused in converge after pass 3: a pending Project checks counts only with the number of a CI run for this code, and such a run exists only after the push. marvinbuss asked for one push, so the record of pass 4 needs a second one
