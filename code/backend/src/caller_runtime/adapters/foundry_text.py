@@ -60,12 +60,18 @@ CONDENSE_OUTPUT_TOKENS = 2048
 # A request still running when its work budget ends is left to finish in the background up to
 # this cap, so its outcome is known and the slot can be released; it is never sent again.
 MODEL_REQUEST_CAP_SECONDS = 60.0
+# A free connection stays open this long, which covers the pauses between most turns.
+IDLE_CONNECTION_SECONDS = 60.0
+# How long the end of a finished answer may take, before its connection is closed instead of reused.
+ANSWER_END_SECONDS = 1.0
+# How long the next request waits for that end, so that it can use the same connection.
+CONNECTION_WAIT_SECONDS = 0.05
 # Events after which the provider has finished the request.
 FINISHED_EVENTS = frozenset({"response.completed", "response.incomplete", "response.failed"})
 # Codes a model failure diagnostic may carry; anything else is replaced by the failing stage.
 FIXED_CODE = re.compile(r"[a-z][a-z0-9_]{0,63}")
 PROVIDER_CODE = re.compile(r"[a-z][a-z0-9_]{0,40}")
-# Detached request drains, held strongly until they finish.
+# Detached request drains and the ends of answers, held strongly until they finish.
 _DRAINS: set[asyncio.Task[None]] = set()
 
 
@@ -106,8 +112,11 @@ class _BoundedStream(httpx2.AsyncByteStream):
 
 
 class _BoundedTransport(httpx2.AsyncBaseTransport):
-    def __init__(self, delegate: httpx2.AsyncBaseTransport | None, limit: int) -> None:
-        self._limit = limit
+    def __init__(
+        self, delegate: httpx2.AsyncBaseTransport | None, limit: int, *, shared: bool = False
+    ) -> None:
+        self._limit, self._shared = limit, shared
+        self._streams: list[_BoundedStream] = []
         self._delegate = (
             delegate
             if delegate is not None
@@ -130,15 +139,33 @@ class _BoundedTransport(httpx2.AsyncBaseTransport):
         ):
             await response.aclose()
             raise ValueError("model_response_limit")
+        stream = _BoundedStream(response.stream, self._limit)
+        self._streams.append(stream)
         return httpx2.Response(
             response.status_code,
             headers=response.headers,
-            stream=_BoundedStream(response.stream, self._limit),
+            stream=stream,
             extensions=response.extensions,
         )
 
     async def aclose(self) -> None:
-        await self._delegate.aclose()
+        """End what this client still reads; connections of a shared pool stay open for others."""
+        try:
+            for stream in self._streams:
+                await stream.aclose()
+        finally:
+            if not self._shared:
+                await self._delegate.aclose()
+
+
+def connection_pool() -> httpx2.AsyncBaseTransport:
+    """The connections of one conversation; nothing is sent twice."""
+    return httpx2.AsyncHTTPTransport(
+        verify=True,
+        trust_env=False,
+        retries=0,
+        limits=httpx2.Limits(keepalive_expiry=IDLE_CONNECTION_SECONDS),
+    )
 
 
 def request_size(
@@ -179,9 +206,12 @@ def bounded_client(
     transport: httpx2.AsyncBaseTransport | None,
     seconds: float,
     limit: int = 256 * 1024,
+    *,
+    shared: bool = False,
 ) -> AsyncOpenAI:
+    """A client for one request; with `shared`, closing it leaves `transport` open."""
     http = httpx2.AsyncClient(
-        transport=_BoundedTransport(transport, limit),
+        transport=_BoundedTransport(transport, limit, shared=shared),
         verify=True,
         trust_env=False,
         follow_redirects=False,
@@ -269,7 +299,9 @@ class FoundryTextAdapter:
         self.fast_deployment = fast_deployment
         self.credential, self.admission, self.utc_now = credential, admission, utc_now
         self.max_input_tokens, self.max_output_tokens = max_input_tokens, max_output_tokens
-        self._transport, self._closed = transport, False
+        # Every request of the conversation uses these connections, to either model.
+        self._transport = connection_pool() if transport is None else transport
+        self._closed = False
         self._clients: set[AsyncOpenAI] = set()
         self._settlement_observer = settlement_observer
         self._call_observer = call_observer
@@ -283,6 +315,8 @@ class FoundryTextAdapter:
         self.reasoning_effort = reasoning_effort
         self._drains: set[asyncio.Task[None]] = set()
         self._detached: set[AsyncOpenAI] = set()
+        # Answers that are complete, but whose connection isn't free yet.
+        self._endings: set[asyncio.Task[None]] = set()
         # Attempts left running after their budget, until they settle: id -> (intent, settled).
         self._open: dict[str, tuple[AttemptIntent, asyncio.Event]] = {}
         self.binding_hash = self._binding_hash(deployment)
@@ -414,12 +448,63 @@ class FoundryTextAdapter:
             pass
 
     async def _dispose_client(self, client: AsyncOpenAI) -> None:
+        if client not in self._clients:
+            return  # Already closed, or `_end_answer` closes it.
         try:
             await client.close()
             self._clients.discard(client)
         except BaseException:
             self._disposal_unknown = True
             raise
+
+    async def _dispose_pool(self) -> None:
+        try:
+            await self._transport.aclose()
+        except BaseException:
+            self._disposal_unknown = True
+            raise
+
+    def _end_answer(
+        self, source: AsyncGenerator[TResponseStreamEvent], client: AsyncOpenAI
+    ) -> bool:
+        """Read a complete answer to its end in the background, which frees its connection.
+
+        The request is over for everybody else: it neither counts as running nor delays the close.
+        """
+        if self._closed or client not in self._clients:
+            return False
+        self._clients.discard(client)
+
+        async def finish() -> None:
+            try:
+                try:
+                    async with asyncio.timeout(ANSWER_END_SECONDS):
+                        async for _event in source:
+                            pass
+                finally:
+                    await source.aclose()
+            except Exception:
+                pass  # The answer is complete; only its connection is lost.
+            finally:
+                try:
+                    await client.close()
+                except Exception:
+                    self._disposal_unknown = True
+
+        ending = asyncio.create_task(finish())
+        for tasks in (self._endings, _DRAINS):
+            tasks.add(ending)
+            ending.add_done_callback(tasks.discard)
+        return True
+
+    async def _connection_free(self) -> None:
+        """Give the last answer a moment to end; otherwise the request opens a connection."""
+        if self._endings:
+            await asyncio.wait(
+                tuple(self._endings),
+                timeout=CONNECTION_WAIT_SECONDS,
+                return_when=asyncio.FIRST_COMPLETED,
+            )
 
     def _settings(
         self,
@@ -706,6 +791,7 @@ class FoundryTextAdapter:
                     or token.expires_on <= work.work_deadline_utc.timestamp()
                 ):
                     raise PermissionError("model_identity_unavailable")
+                await self._connection_free()
                 client = self._client(token.token)
                 opened = client
                 stage = "admission"
@@ -775,7 +861,11 @@ class FoundryTextAdapter:
 
     def _client(self, token: str) -> AsyncOpenAI:
         # The request may run in the background up to the cap, so the client timeout is the cap.
-        client = bounded_client(self.endpoint, token, self._transport, self._request_cap)
+        if self._closed:
+            raise PermissionError("model_unavailable")
+        client = bounded_client(
+            self.endpoint, token, self._transport, self._request_cap, shared=True
+        )
         self._clients.add(client)
         return client
 
@@ -841,7 +931,11 @@ class FoundryTextAdapter:
             raise
         finally:
             self._detached.discard(client)
-            self._active_operations -= 1
+            try:
+                if self._closed and not self._detached:
+                    await self._dispose_pool()
+            finally:
+                self._active_operations -= 1
             if settled.is_set():
                 self._open.pop(intent.attempt_id, None)
 
@@ -891,7 +985,9 @@ class FoundryTextAdapter:
                 token = await self.credential.get_token("https://ai.azure.com/.default")
                 if not token.token or token.expires_on <= work.work_deadline_utc.timestamp():
                     raise PermissionError("model_identity_unavailable")
+                await self._connection_free()
                 client = self._client(token.token)
+                opened = client
                 delegate = OpenAIResponsesModel(model=deployment, openai_client=client)
                 stage = "admission"
                 intent = await self.admission.begin_attempt(
@@ -920,7 +1016,7 @@ class FoundryTextAdapter:
                 async def pump() -> None:
                     # Reads the provider stream in its own task, so a consumer that stops early
                     # never cuts the request; a finished response settles the attempt here.
-                    observed = False
+                    observed = ending = False
                     try:
                         async for event in source:
                             if event.type in FINISHED_EVENTS:
@@ -928,6 +1024,7 @@ class FoundryTextAdapter:
                                 observed = True
                                 await self._settle(recorded)
                                 settled.set()
+                                ending = self._end_answer(source, opened)
                                 events.put_nowait(event)
                                 return
                             events.put_nowait(event)
@@ -945,7 +1042,8 @@ class FoundryTextAdapter:
                         if not observed:
                             self._observe_call(False)
                         try:
-                            await source.aclose()
+                            if not ending:
+                                await source.aclose()
                         except BaseException:
                             self._disposal_unknown = True
                             raise
@@ -1028,6 +1126,14 @@ class FoundryTextAdapter:
         clients = tuple(self._clients - self._detached)
         for client in clients:
             await self._dispose_client(client)
+        endings = tuple(self._endings)
+        for ending in endings:
+            ending.cancel()
+        if endings:
+            await asyncio.wait(endings)
+        # The last detached request closes the connections after itself.
+        if not self._detached:
+            await self._dispose_pool()
 
 
 class _FoundryModel(Model):

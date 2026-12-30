@@ -810,6 +810,13 @@ flowchart LR
   one of an environment that has a second (`CALLER_TEXT_FAST_DEPLOYMENT`). Without a second model,
   every agent uses the strong one. What else uses the strong model is in the
   [configuration guide](configuration-guide.md#text-model-of-an-agent-schema-240).
+- The requests to both text models share the open connections of their conversation
+  (`adapters/foundry_text.py`). No other conversation uses them, and each request still signs in for
+  itself. In a voice call, the check of the strong model before the call opens the first one, and in
+  text the greeting does. A free connection stays open for 60 seconds. After an answer, the runtime
+  reads its end in the background for at most one second, and the next request waits up to 50 ms
+  (`CONNECTION_WAIT_SECONDS`) for that end before it opens another connection. A request that is cut
+  closes its connection, nothing is sent twice, and the end of the conversation closes the rest.
 - The speaking model gets only the voice conversation instructions and the delegation scope: one
   line per community it may delegate for, either in its start instructions or as delegation
   updates. It never receives an agent's prompt, layers, additions or the shared history.
