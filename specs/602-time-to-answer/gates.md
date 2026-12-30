@@ -93,3 +93,5 @@ as a person's answer or approval.
 - 2026-12-30 — T011 quick check passed at 029e8167: 1720 tests and all static checks
 - 2026-12-30 — scope before and after T012 compared with issue 602, the approved spec, plan and data model and the whole diff: unchanged. The words are in state/answer_times.py and components/answer_times.py, where the rest of the block is
 - 2026-12-30 — T012 evidence: before the change the unit file could not import the comparison and the two integration cases failed because an overview had no earlier run. After it the browser file and the integration file pass with 97 tests, and the two unit files with 104. mypy and ruff are clean
+- 2026-12-30 — T012 quick check passed at 992d13ae: 1720 tests and all static checks
+- 2026-12-30 — paused after T012: session time budget
