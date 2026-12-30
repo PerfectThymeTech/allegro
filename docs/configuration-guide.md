@@ -692,7 +692,7 @@ This tab, too, exists only in the v2 shell. It lists the tools of the selected a
 
 | State | Meaning |
 |---|---|
-| **Blocked** | Calls are refused because of an earlier change or a security decision. One blocked action is enough; the open row names it |
+| **Blocked** | Calls are refused because of a security decision. One blocked action is enough; the open row names it. Publishing never adds or lifts a block, but publications before this rule stored blocks that remain |
 | **Not reviewed** | The tool, its constraints or its destination don't pass the runtime's checks: for example, the tool no longer matches its review. Calls are refused |
 | **Off** | The tool or its connection is turned off |
 | **Reviewed** | None of these. Each call still checks its input against the constraints |
@@ -713,10 +713,13 @@ again. You can still edit the tools.
   in this tab and in the inspector when nothing is selected. In narrow windows, **Tools** in the
   studio bar opens it too.
 
-Publishing can block calls for good, and the page warns where you make such a change. If an agent's
-published tool was removed from the agent or given other actions or constraints, its published actions
-are blocked for this agent. A tool or connection that is off or was removed in the dialog is blocked
-for every agent.
+Publishing decides what works from the next call on, also in conversations that started earlier. A
+tool that is off, removed or no longer permitted is refused. Publish it again, and it works again. A
+conversation makes only calls that both the revision it started with and the published one allow.
+
+**Off** isn't a security measure: any editor can publish the tool again, and so can restoring an older
+version. If a tool must stay refused for security reasons, a manager
+[blocks it](runbooks/capabilities.md). No publication lifts a block.
 
 Pre-defined agents can't use tools.
 
@@ -1009,9 +1012,10 @@ prohibited. Errors contain field paths/codes/rule/policy IDs, not submitted secr
 
 Existing stores with capabilities require independently reviewed approvals before exposure.
 Missing/mismatched approval must fail closed, not auto-approve, delete or silently fall back.
-Revocations conservatively accumulate disabled/removed capabilities and removed/changed exact
-assignment actions; re-enabling a definition does not silently clear current-policy denial.
-Reauthorization belongs to later explicit permission administration.
+Publishing stores no blocks: each call is also checked against the published revision, which refuses
+disabled or removed capabilities and changed assignments. The permission record holds only blocks from
+the security interface and those that earlier releases stored when publishing. Publishing keeps them,
+so re-enabling a definition never clears a block.
 
 ## Publish, Conflict and Recovery
 

@@ -72,3 +72,6 @@ as a person's answer or approval.
 - 2026-12-30 — approved for implementation by marvinbuss: spec, plan and tasks with exactly the two additions of commit 5c6f3009, including Q5 and Q7 to Q9, see https://github.com/PerfectThymeTech/allegro/pull/610#issuecomment-8216930193
 - 2026-12-30 — scope compared before T001: the issue, the approved design and the diff agree, and only feature documents have changed
 - 2026-12-30 — T001 done: 70 tests of the two files pass on the unchanged code. Each case is refused with empty lists, for a new and an earlier conversation, and a publication between check and admission makes the gateway check again, so the design holds
+- 2026-12-30 — scope compared before T002: the issue, the approved design and the diff match; no new impact
+- 2026-12-30 — T002 done: publishing keeps the stored blocks and adds none. The new tests first failed on the old code and pass now, 207 tests in the named non-browser files and the 7 browser tests about tools, and the quick check passes
+- 2026-12-30 — scope compared before T003: the issue, the approved design with its two additions and the diff match; no new impact

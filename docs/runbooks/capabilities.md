@@ -28,8 +28,12 @@ discovery or fallback in the client. Qualify actual Azure-issued claims before l
 
 `PUT /v1/security/revocations` uses existing manager authentication and browser CSRF protections,
 not runtime permissions. `If-Match` must name the current authority ETag. No tenant selector or
-permission-grant endpoint was added. Revocations are conservative unions; re-enablement is not
-an implicit removal of previous security decisions.
+permission-grant endpoint was added. Each request adds its blocks to those that are stored. No
+publication adds or removes one, so publishing a tool again doesn't lift a security decision.
+
+Turning a tool off, removing it or changing it stores no block. The published revision alone refuses
+its calls from the next one on, and publishing the tool again allows it again. **Off** is therefore not
+a security measure: any editor can undo it. A security decision needs a block.
 
 ## Request and Result Contracts
 
@@ -84,7 +88,9 @@ sequenceDiagram
 The authority has fixed ID `security-authority`, organization `default`, policy version,
 disabled tools/connections, revoked exact assignments, admission sequence, UTC actor/time and
 server ETag. It is capped at 128 KiB. Admission increments its sequence, not the policy version;
-revocation advances policy version. Neither changes the active configuration pointer.
+revocation advances policy version. Neither changes the active configuration pointer. A publication
+changes neither the blocks nor the policy version. It still replaces the authority, so its ETag changes
+and a call that was checked against the previous revision is checked again before it is admitted.
 
 Cosmos uses an explicitly injected management container, organization partition `default` and
 Strong point reads. One transactional batch conditionally replaces authority and creates safe
@@ -193,7 +199,8 @@ notifications are discarded. No arbitrary MCP server is attached directly to an 
 ## Failure Recovery
 
 - For 403, check pinned assignment, current enabled tool/connection, exact revocation and independent
-  review using opaque references only. Do not alter prompts to bypass a denial.
+  review using opaque references only. If the published revision refuses the call, publish the tool
+  again; a stored block remains. Do not alter prompts to bypass a denial.
 - For 412, reload current authority. A manager must review before resubmitting; the gateway may
   retry admission only after fresh authorization, within the original deadline.
 - For 422, check the approved input/constraint schema. Do not log submitted arguments.

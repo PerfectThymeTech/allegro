@@ -8,7 +8,7 @@ from reflex_base.utils.imports import ImportDict, ImportVar
 from management_app.components.controls import button, chip
 from management_app.components.display import row_group
 from management_app.components.icons import icon, icon_tile
-from management_app.components.states import error_state, inline_notice
+from management_app.components.states import error_state
 from management_app.pages.studio_inspector.manage_tools import manage_tools
 from management_app.pages.tools import INPUT
 from management_app.state.agent_tools import ADD_BUTTON, ADD_FILTER, CHECKING, PENDING
@@ -195,14 +195,6 @@ def _editor(row: Any) -> rx.Component:
             ),
             rx.el.span(Tools.action_message, role="status", color=var("danger-ink")),
             _constraints(row),
-            rx.cond(
-                row["published"].to(bool),
-                inline_notice(
-                    "warning",
-                    "After a change or removal, publishing blocks the published actions of this "
-                    "tool for this agent for good.",
-                ),
-            ),
             button(
                 "Remove from agent",
                 on_click=cast(Any, Tools.remove_tool)(row["id"].to(str)),
