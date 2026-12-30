@@ -384,8 +384,10 @@ ContainerAppConsoleLogs_CL
 
 - `request_seconds` runs from the moment the request is ready to the end of the answer, or to the
   moment when the runtime stopped waiting. A wait for a connection and opening a new one count too.
-- Compare `first` = `true` with `first` = `false`: a later request repeats all that the agent's
-  earlier one contained, so its `reused_share` should be higher.
+- Compare `first` = `true` with `first` = `false`: a later request repeats what the agent's
+  earlier one contained, so its `reused_share` should be higher. The request for the first answer
+  also asks the agent to say that it is an AI. That stands at the end of the instructions, so the
+  next request can reuse only what comes before it.
 - `cached_tokens` = `0` can mean that the request was shorter than 1,024 tokens (the service reuses
   nothing below that), that the service no longer had the beginning, or that it reports no number.
 
