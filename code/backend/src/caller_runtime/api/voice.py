@@ -51,6 +51,7 @@ from caller_runtime.services.admission import AdmissionError
 from caller_runtime.services.conversation import PROGRESS_STATES, ConversationExecutor
 from caller_runtime.services.greeting import VOICE_GREETING_SECONDS, GreetingState
 from caller_runtime.services.listening import ListeningState
+from caller_runtime.services.listening_sounds import CallerSounds
 from caller_runtime.services.record_writer import Observer
 from caller_runtime.services.recording import DISABLED, Decision, RecordingPolicy, Reservation
 from caller_runtime.services.session_end import Delivery, EndRecord, due, end_session
@@ -1062,6 +1063,7 @@ def create_router(
             tasks.add(watcher)
             forwarded: dict[int, tuple[float, float]] = {}
             speech_end: dict[int, float] = {}
+            caller_sounds: dict[int, CallerSounds] = {}
             unobserved_logged: set[bool] = set()
 
             def greeting_event(outcome: str, reason: str, seconds: float | None = None) -> None:
@@ -1211,7 +1213,12 @@ def create_router(
                             delivery.output()
                         elif input_speech and event["delta"].strip():
                             skip_greeting()
-                            if session.after_request(generation, event["end_ms"]):
+                            sounds = caller_sounds.setdefault(generation, CallerSounds())
+                            if session.after_request(
+                                generation, event["end_ms"]
+                            ) and not sounds.only_listens(
+                                event["delta"], event["start_ms"], event["end_ms"]
+                            ):
                                 session.interrupt_speech()
                             session.timing.caller_words(
                                 event["start_ms"], event["end_ms"], generation=generation

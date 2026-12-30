@@ -5,6 +5,7 @@ import base64
 import hashlib
 import json
 import struct
+from types import SimpleNamespace
 
 import pytest
 
@@ -12,7 +13,7 @@ from caller_runtime.api.voice import VoiceWire
 from caller_runtime.services import turn_timing
 from caller_runtime.services.conversation import CLARIFY_LINE, WORK_FAILED_LINE
 from caller_runtime.services.listening import ListeningState
-from caller_runtime.services.speech_parts import ANSWER_NOTE
+from caller_runtime.services.speech_parts import ANSWER_NOTE, FIRST_NOTE, REST_NOTE
 from tests.contract.test_text_endpoint import PATH, WORKLOAD
 from tests.contract.test_text_endpoint import endpoint as endpoint
 from tests.contract.test_voice_endpoint import endpoint as voice_endpoint
@@ -111,7 +112,7 @@ def clock(monkeypatch):
 
         monkeypatch.setattr(turn_timing.TurnTiming, name, record)
 
-    for name in ("delegated", "caller_words", "audio_received", "audio_sent"):
+    for name in ("delegated", "caller_words", "audio_received", "audio_sent", "written"):
         spy(name)
     step = ListeningState.step
 
@@ -745,3 +746,45 @@ def test_voice_turns_show_handovers_and_the_configured_time_limit(voice_endpoint
     used = {"usedMs": 0, "usedSteps": 0}
     assert undelegated["limits"] == used | {"allowedMs": 45_000, "allowedSteps": 8}
     assert delegated["limits"]["allowedMs"] == 45_000
+
+
+def test_an_early_answer_after_one_handover_is_timed_by_its_first_sentence(voice_endpoint, clock):
+    """Feature 587 (FR-012): the caller hears the first sentence while the agent writes."""
+    endpoint = voice_endpoint
+    first, rest = "Your order left the warehouse this morning. ", "It arrives tomorrow before noon."
+    pause = SimpleNamespace(
+        after=first + "It arrives", reached=asyncio.Event(), go=asyncio.Event(), fails=False
+    )
+    endpoint.controls |= {
+        "wire_actions": [("handover_1", {})],
+        "reply": first + rest,
+        "pause": pause,
+    }
+
+    def scenario(browser, provider):
+        words(endpoint, 0, 1000)
+        clock.recorded("delegated", delegate, endpoint, "delegation-1", 1000)
+        clock.advance(0.1)
+        release_model(endpoint)
+        wait_for(lambda: FIRST_NOTE + first in commentary(provider, "delegation-1"))
+        clock.advance(0.3)
+        clock.recorded("audio_sent", sound, endpoint)
+        wait_for(pause.reached.is_set)
+        clock.advance(1.0)
+        assert not turns(endpoint.client.app.state.telemetry)
+        clock.recorded("written", endpoint.client.portal.call, pause.go.set)
+        wait_for(lambda: REST_NOTE + rest in commentary(provider, "delegation-1"))
+        clock.advance(0.4)
+        clock.recorded("audio_sent", sound, endpoint)
+
+    events, (entry,) = voice_test(endpoint, scenario)
+    (timing,) = timings(events)
+    assert timing["handovers"] == [{"from": "routing", "to": "b-entry", "result": "applied"}]
+    assert (entry["reason_code"], entry["handover"], entry["early"]) == ("completed",) + (
+        "true",
+    ) * 2
+    heard = float(entry["value"])
+    assert timing["totalMs"] == round(heard * 1000)
+    assert heard == pytest.approx(0.4, abs=0.1)
+    assert float(entry["written_seconds"]) == pytest.approx(heard + 1.0, abs=0.1)
+    assert float(entry["pause_seconds"]) == pytest.approx(1.4, abs=0.1)

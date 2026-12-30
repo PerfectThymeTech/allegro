@@ -51,8 +51,8 @@ Moving between agents is not WebSocket migration, processing-owner recovery or t
 Every enabled ordinary agent receives its own instructions and every other enabled ordinary
 peer's ID, name and community ID within its community, regardless of relationship availability.
 Peer prompts and tool objects are absent. Disabled agents and communities cannot be targets.
-Routing receives only enabled community IDs, names, routing descriptions and eligible entry
-references. Welcome and Goodbye have no discovery directories. Shared lifecycle identities
+Routing is offered the enabled agents of the enabled, routable communities (see below), without
+their prompts or tools. Welcome and Goodbye have no discovery directories. Shared lifecycle identities
 are resolved by trusted code, not by unrestricted model discovery.
 
 Since feature 008 every community needs a routing description: saving or publishing a blank one
@@ -67,14 +67,17 @@ application handover tools. Each agent is offered one handoff per destination th
 allows: its colleagues along its links, the entry agent of every community its community
 connects to (a direct handover), Routing for another routable community, which it must name,
 and Goodbye. Routing is offered the entry agent of every enabled, routable community with an
-enabled entry, or only the pending destination during a cross-community transfer. The handoff
-descriptions are the colleague's description (or name) and the communities' routing
-descriptions; no directory is added to the instructions. The offer is
+enabled entry and, since feature 587, every other enabled agent of these communities, also without
+a link. During a cross-community transfer it is offered only the agents of the pending
+destination. To keep an agent away from callers, disable it. In a very large configuration, the
+agents that don't fit into the model request are left out; the entry agents always stay. The
+handoff descriptions are the agent's description (or name) and, for entry agents, the communities'
+routing descriptions, at Routing with the name of the community in front; no directory is added to the instructions. The offer is
 not authority: trusted code rechecks role, enabled state, community membership, entry identity
 and the pinned source-to-target path, the agent epoch, the work budget and the step limit when a
 handoff is applied, and records a refusal with its reason. Ordinary agents cannot directly
 target foreign ordinary agents. A transfer through Routing commits Routing first, then the
-selected enabled entry.
+selected enabled agent.
 
 ## Transfer Content
 

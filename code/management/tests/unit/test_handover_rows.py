@@ -33,6 +33,13 @@ def example(name: str = EVERY_KIND):
 def test_the_offered_rows_are_the_handovers_of_the_call_runtime(name):
     graph, agent, expected = EXAMPLES[name]
     offered = [row for row in handover_rows(graph, agent) if row["offered"]]
+    if agent == "routing":
+        # Routing has one row for each community; callers reach every enabled agent of it.
+        assert {(row["kind"], row["communityId"]) for row in offered} == {
+            (kind, community) for kind, _agent, community, _reaches in expected
+        }
+        assert {row["agentId"] for row in offered} <= {row[1] for row in expected}
+        return
     assert {
         (row["kind"], row["agentId"], row["communityId"], tuple(row["reaches"])) for row in offered
     } == expected

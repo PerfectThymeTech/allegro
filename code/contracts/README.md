@@ -177,6 +177,13 @@ its verifier accepts both tokens with one to four keys, which proves the overlap
 each with the exact body it was signed for. The private keys were discarded. Management's contract test
 signs the same claims, and the runtime's contract test accepts each permit once and refuses every other use.
 
+## Listening sounds
+
+[listening_vectors.py](listening_vectors.py) lists the sounds of a caller who only listens, such as "okay",
+with the largest number of words and the longest time, and examples of both kinds. The runtime doesn't drop
+the rest of an answer because of one, and the console's turn-taking check doesn't count it as an
+interruption. A contract test in each application compares its own list and limits with these.
+
 ## Test recording vectors
 
 Load [recording_vectors.py](recording_vectors.py) with `runpy.run_path` in tests only.

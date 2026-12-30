@@ -125,6 +125,7 @@ EXAMPLES = {
         "routing",
         {
             ("routing", "ana", "billing", ()),
+            ("routing", "ben", "billing", ()),
             ("routing", "sam", "sales", ()),
             ("routing", "tia", "travel", ()),
             _GOODBYE,
