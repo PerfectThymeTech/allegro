@@ -1,106 +1,43 @@
 ---
 feature: 584-ask-before-goodbye
-gate: clarify
-round: 1
-status: answered
-presentation_id: P584C1
+gate: analyze
+round: 2
+status: open
 ---
 
-# Open questions: clarify round 1
+# Implementation approval
 
-Answered on 2026-12-30 with option A for Q1 in
-[this comment](https://github.com/PerfectThymeTech/allegro/pull/593#issuecomment-8206859948).
+## Q4: Implementation approval
 
-Presentation ID: **P584C1**
+**Question:** Do you approve the spec, plan and tasks at `644beae7`, so that Copilot may write the tests and the change? Approving also confirms these agent decisions: Q2: the help text of the idle timeout on Channels and Settings is corrected, because it would be wrong for voice calls; Q3: the plan compares speaking times only within one connection of the voice model, and all documents about idle time are updated; visual decision: the help text stays in its place, without a diagram in the spec.
 
-Answer on the pull request with one comment that starts with `@copilot`. To
-accept the recommendation:
+**Recommended:** A, approve. The second analysis found nothing open, and the plan follows your answer to Q1.
 
-`@copilot P584C1 Q1: yes`
+Review the [spec](https://github.com/PerfectThymeTech/allegro/blob/644beae7d59a5b8db549956691861ba672edc741/specs/584-ask-before-goodbye/spec.md), [plan](https://github.com/PerfectThymeTech/allegro/blob/644beae7d59a5b8db549956691861ba672edc741/specs/584-ask-before-goodbye/plan.md) and [tasks](https://github.com/PerfectThymeTech/allegro/blob/644beae7d59a5b8db549956691861ba672edc741/specs/584-ask-before-goodbye/tasks.md) at `644beae7`.
 
-You can also name a letter, for example `Q1: B`. The answer doesn't approve the
-implementation; that is a separate question after the plan.
+Why it matters: after the approval, Copilot commits the failing test first, then
+the question before the goodbye, then the help text, and then the 60 seconds after
+a requested moment. Four things to know first:
 
-## Ready
+- **Silent calls last longer.** With an idle limit of 30 seconds, a silent call ends
+  after about 60 seconds instead of 30, or after about 90 if Allegro told the caller
+  to take their time. It keeps its place among the parallel calls until then.
+- **The phrases are a short list of word groups**, such as "take your time",
+  "no rush", "when you've got it", "keine Eile" and "in Ruhe". The whole list is in
+  the [plan](https://github.com/PerfectThymeTech/allegro/blob/644beae7d59a5b8db549956691861ba672edc741/specs/584-ask-before-goodbye/plan.md#the-list-of-phrases). "I'm here" and "No problem" alone
+  aren't on it, because Allegro also says them when nobody asked for a moment.
+- **`observed_speech` and its use stay as they are.** The change is in another
+  function of `api/voice.py`. If #589 is merged first, `main` is merged here.
+- **Tests can't show what is heard.** They prove that the question is sent. Whether
+  the voice says it, and in the right language, needs a call in `int`, once in English
+  and once in German.
 
-## Q1: Asked for a moment
-
-**Question:** How should Allegro notice that the caller asked for a moment?
-
-Why it matters: Such a caller gets at least 60 seconds before Allegro asks whether they are still there. In the call you saw, Allegro answered "No problem. Take your time.", but nothing in the application noticed it.
-
-**Recommended:** Option A: It is the signal that the issue suggests, and it covers the call you saw. If a phrase or language isn't on the list, the caller still gets the question at the normal idle limit and isn't cut off.
+Approval doesn't authorize a merge.
 
 | Option | Description |
 | --- | --- |
-| A | By Allegro's own answer: a short list of fixed phrases such as "Take your time", in English and German. |
-| B | By the caller's words as well, such as "One moment", also in English and German. This also works when Allegro words its answer differently, but it can misread the caller more often. |
-| C | Not at all for now. Every caller gets the question at the normal idle limit, without the 60 seconds. |
-| Short | A different short answer (at most 5 words) |
+| A | Approve: comment `@copilot Q4: A` on the pull request. |
+| B | Request changes: comment `@copilot Q4: B` and describe them, or name the agent decision to overturn. |
 
-Depends on: none. Covers: FR-004 and FR-005 in the [spec](spec.md).
-
-## Blocked
-
-None.
-
-## Settled
-
-None.
-
-## Superseded
-
-None.
-
-## Record for the agent
-
-The published list, kept unchanged until it is replaced.
-
-```json
-{
- "presentation": {
-  "gate": "clarify",
-  "revision": "commit:920bdd41fb361d32ba12e7784d4bbc5ce771849b",
-  "presentation_id": "P584C1",
-  "ready_ids": [
-   "Q1"
-  ],
-  "prior_ids": []
- },
- "choices": [
-  {
-   "feature": "584-ask-before-goodbye",
-   "id": "Q1",
-   "question": "How should Allegro notice that the caller asked for a moment?",
-   "decision": "moment-signal",
-   "scope": "Voice calls in which the caller asks for time.",
-   "premises": [
-    "The issue asks for the simplest reliable signal without an extra model call.",
-    "The voice model usually agrees on its own, and no separate signal for it is known.",
-    "The words of both sides are already available as text during the call."
-   ],
-   "consequences": "Decides which callers get at least 60 seconds before the question, and in which languages.",
-   "prerequisites": [],
-   "options": {
-    "A": "By Allegro's own answer: a short list of fixed phrases such as \"Take your time\", in English and German.",
-    "B": "By the caller's words as well, such as \"One moment\", also in English and German. This also works when Allegro words its answer differently, but it can misread the caller more often.",
-    "C": "Not at all for now. Every caller gets the question at the normal idle limit, without the 60 seconds.",
-    "Short": "A different short answer (at most 5 words)"
-   },
-   "recommendation": "A",
-   "rationale": "It is the signal that the issue suggests, and it covers the call you saw. If a phrase or language isn't on the list, the caller still gets the question at the normal idle limit and isn't cut off.",
-   "requirements": [
-    "spec.md#functional-requirements"
-   ],
-   "findings": [],
-   "evidence": [],
-   "presented": {
-    "gate": "clarify",
-    "revision": "commit:920bdd41fb361d32ba12e7784d4bbc5ce771849b",
-    "presentation_id": "P584C1",
-    "status": "ready"
-   }
-  }
- ]
-}
-```
+The first round, P584C1 with Q1, is answered: see
+[its question and answer](https://github.com/PerfectThymeTech/allegro/blob/05d7dc85d7920757793a80af1aab6dadebbb3cb6/specs/584-ask-before-goodbye/questions.md).

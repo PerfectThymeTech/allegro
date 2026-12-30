@@ -1,13 +1,13 @@
 ---
 feature: 584-ask-before-goodbye
 issue: 584
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 1
 plan: done
 tasks: done
-analyze: in-progress
-analyze_passes: 1
+analyze: passed
+analyze_passes: 2
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -53,3 +53,5 @@ as a person's answer or approval.
 - 2026-12-30 — analyze started
 - 2026-12-30 — agent decision Q3 (A1 and A2, LOW): the plan says that times are compared only within one connection of the voice model, with a test, and T004 names all documents about idle time — both close gaps and change no behavior of the spec
 - 2026-12-30 — plan and tasks updated after analyze pass 1
+- 2026-12-30 — analyze passed after 2 passes; waiting for approval
+- 2026-12-30 — approval question Q4 posted for the design at 644beae7
