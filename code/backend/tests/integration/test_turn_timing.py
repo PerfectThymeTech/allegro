@@ -333,7 +333,7 @@ def main_phases(timing):
 
 @pytest.mark.parametrize("asked", [True, False])
 def test_a_delegated_voice_turn_runs_from_caller_stops_to_the_first_audio_of_the_answer(
-    voice_endpoint, clock, asked
+    voice_endpoint, clock, monkeypatch, asked
 ):
     endpoint = voice_endpoint
 
@@ -345,10 +345,12 @@ def test_a_delegated_voice_turn_runs_from_caller_stops_to_the_first_audio_of_the
         clock.advance(0.1)
         # The rest of the sentence arrives after the delegation.
         clock.recorded("caller_words", words, endpoint, 1000, 1200)
-        # Not caller speech: far ahead of the audio this session forwarded.
-        words(endpoint, 50000, 60000)
-        # A remark while the agents work is not the answer.
-        clock.recorded("audio_sent", sound, endpoint)
+        # Not caller speech: no caller audio was forwarded recently.
+        with monkeypatch.context() as quiet:
+            quiet.setattr("caller_runtime.api.voice.SPEECH_RECENCY_SECONDS", -1)
+            words(endpoint, 50000, 60000)
+            # A remark while the agents work is not the answer.
+            clock.recorded("audio_sent", sound, endpoint)
         clock.advance(0.3)
         answered(endpoint, provider, clock, "delegation-1")
 

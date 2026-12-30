@@ -19,6 +19,7 @@ MANAGEMENT_DEFAULTS = (
 def test_runtime_copies_are_byte_equal_to_the_management_defaults():
     management = runpy.run_path(str(MANAGEMENT_DEFAULTS))
     for name in (
+        "LANGUAGE_RULE",
         "VOICE_INSTRUCTIONS",
         "VOICE_PLATFORM_RULES",
         "TEXT_PLATFORM_RULES",
@@ -46,7 +47,7 @@ def test_only_the_text_rules_ask_for_progress_reports():
     voice, text = modality_defaults.VOICE_PLATFORM_RULES, modality_defaults.TEXT_PLATFORM_RULES
     ending = "\n\n" + modality_defaults.HANDOVER_RULES
     assert text.endswith("\n\n" + modality_defaults.PROGRESS_RULES + ending)
-    assert voice.endswith(modality_defaults.LANGUAGE_RULE + ending)
+    assert voice.endswith("offer the best next step." + ending)
     assert "report_progress" in text and "progress" not in voice.lower()
 
 
@@ -75,10 +76,15 @@ def test_a_stored_text_that_asks_for_reports_is_answered_in_voice_only(mode, pla
     )
 
 
+# The voice rules as shipped before feature 582, which a published version can still store.
+SHIPPED_BEFORE = modality_defaults.VOICE_PLATFORM_RULES.replace(
+    modality_defaults.HANDOVER_RULES,
+    modality_defaults.PROGRESS_RULES + "\n\n" + modality_defaults.HANDOVER_RULES,
+)
 STORED = (
     {},
     {"announceAgentChanges": True},
-    {"voicePlatformRules": "Rules\n\n" + modality_defaults.PROGRESS_RULES},
+    {"voicePlatformRules": SHIPPED_BEFORE},
     {
         "voicePlatformRules": "Voice rules für alle",
         "voiceGlobalPrompt": " \n ",

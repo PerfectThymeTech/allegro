@@ -362,7 +362,9 @@ class QualityState(RunView, rx.State):
     def run_busy(self) -> bool:
         going_on = self._seen.going_on if self._seen else None
         ending = going_on is not None and going_on.state in {"cancelled", "stopped"}
-        return self._runs_doing != "" or ending or self._choosing()
+        # While this visit reads its own numbers, a question would show those of the last one.
+        old = self.run_action == "start" and self._awaits_read
+        return self._runs_doing != "" or ending or self._choosing() or old
 
     @rx.var
     def run_refused(self) -> str:
@@ -460,8 +462,13 @@ class QualityState(RunView, rx.State):
         self.can_edit, self.target = False, "draft"
         # The link in the dialog leaves the page, so coming back shows the list.
         self._reading, self.dialog, self.transcript, self.scores = None, {}, [], []
+        # A question that was left open would come back with the numbers of the last visit.
+        self.keep_waiting(False)
+        self.keep_run(False)
+        self.problems = []
         if self.status == "missing":
             return None
+        self._awaits_read = True
         try:
             session = self.router.session
             self.can_edit = evaluation_page.actor_of(state, session, mutation=False).editor

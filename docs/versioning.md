@@ -36,11 +36,13 @@
 > [2.5.0](https://github.com/PerfectThymeTech/agentic-engineering/releases/tag/v2.5.0)
 > on 2026-12-29 (diffed from `v2.4.0`), to
 > [2.6.0](https://github.com/PerfectThymeTech/agentic-engineering/releases/tag/v2.6.0)
-> on 2026-12-29 (diffed from `v2.5.0`), and to
+> on 2026-12-29 (diffed from `v2.5.0`), to
 > [2.6.1](https://github.com/PerfectThymeTech/agentic-engineering/releases/tag/v2.6.1)
-> on 2026-12-29 (diffed from `v2.6.0`).
-> `tooling/TEMPLATE_VERSION` is `2.6.1`, so the next upgrade diffs from the
-> `v2.6.1` tag as step 2 describes. "This repository uses …" in the upgrade
+> on 2026-12-29 (diffed from `v2.6.0`), and to
+> [2.7.0](https://github.com/PerfectThymeTech/agentic-engineering/releases/tag/v2.7.0)
+> on 2026-12-30 (diffed from `v2.6.1`).
+> `tooling/TEMPLATE_VERSION` is `2.7.0`, so the next upgrade diffs from the
+> `v2.7.0` tag as step 2 describes. "This repository uses …" in the upgrade
 > notes below means the template's repository; Allegro's choices for
 > `SDD_INTAKE_ASSIGN`, `SDD_AUTO_CONTINUE` and `SDD_TRIAGE` are the repository
 > variables that `tooling/repo/setup-repo.sh` sets. Allegro's own
@@ -99,7 +101,7 @@ changes in GitHub even if all workflow runs passed.
    # The template's tags go to their own namespace, so they never clash with yours.
    git fetch --no-tags template '+refs/tags/*:refs/template/tags/*'
    from="refs/template/tags/v$(cat tooling/TEMPLATE_VERSION)"
-   to=refs/template/tags/v2.6.1
+   to=refs/template/tags/v2.7.0
    paths=(.github tooling docs .specify REVIEW.md ':(exclude).specify/assessments')
    # Changed and new files. Conflicts make this command fail; that's expected.
    git diff --no-renames --diff-filter=d "$from" "$to" -- "${paths[@]}" | git apply --3way
@@ -156,6 +158,55 @@ changes in GitHub even if all workflow runs passed.
 ## Upgrade notes
 
 Upgrading across several releases? Follow every section from your version on.
+
+### 2.6.1 to 2.7.0
+
+A minor release. The merge queue no longer repeats tests that the pull request has just
+passed, and agents can finish while CI is still running.
+
+Follow the [upgrade steps](#upgrade-a-repository-created-from-the-template). You need no
+new repository setting, secret, label or token, so you can skip `setup-repo.sh`. You can
+also skip `gh aw compile`: no agentic workflow changed. The constitution didn't change.
+
+**In the upgrade pull request:**
+
+1. **`.github/workflows/ci.yml`, if you adapted it.** Check that both parts are there:
+   - the job *Changed files* as a whole. It now also runs in the merge queue, and it has
+     `actions: read`.
+   - the template's last two steps of `Project checks`, *Name the tested code* and
+     *Store the proof for the merge queue*, at the end of yours, with their condition
+     unchanged. Without them, the queue runs everything, as before.
+
+   If your `Project checks` only collects the results of other jobs, first read
+   [what its condition has to be](setup.md#skip-your-expensive-jobs-when-only-specs-changed).
+   A mistake there would count untested code as tested. If you wrote that condition
+   yourself, also check what it expects from *Changed files*: in the merge queue, its
+   result is now `success`, no longer `skipped`. With the old expectation, every run in
+   the queue fails, starting with the upgrade.
+2. **`.github/copilot-instructions.md`.** To let agents finish while CI is running,
+   name the check that runs all your tests under *This project's working rules*. Use
+   exactly these words, on a line or list item of its own and without bold text:
+
+   ```markdown
+   - Full suite: the check `Project checks`.
+   ```
+
+   It replaces your old entry for the full suite. Also remove what to run while CI isn't
+   finished. Without this line, agents still need a finished CI run, or run all tests
+   themselves. If CI fails after an agent has finished, see
+   [When CI fails after convergence](process.md#when-ci-fails-after-convergence).
+3. **The ruleset, if you added that line.**
+   [Compare it with GitHub once](setup.md#compare-required-ruleset-checks). Agents read
+   `tooling/repo/rulesets/main.json`, not GitHub, but only GitHub makes the merge wait.
+   The line has no effect if the file ties the check to a GitHub App
+   (`integration_id`), or if its ruleset isn't active for exactly the default branch.
+4. **`REVIEW.md`, if you adapted it.** Take over the last point under *SDD pull
+   requests*. Without it, reviews can report a check that is still running.
+5. **Spec Kit files.** The converge command changed. It needs the same care as in
+   [step 3 of 2.4.0 to 2.5.0](#240-to-250).
+
+**After the upgrade is merged:** merge the upgraded default branch into open pull
+requests. No gate reopens. Until then, the line has no effect there.
 
 ### 2.6.0 to 2.6.1
 

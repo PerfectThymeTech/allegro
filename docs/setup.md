@@ -419,11 +419,17 @@ line to add. Add it only if it's really one of your checks.
 In a pull request, `Project checks` is skipped if only files under `specs/`
 differ from the base, or from the newest commit with a green CI run that
 included it, among the pull request's last 100 commits. A skipped job counts as
-passed. In every other case it runs. The merge queue and manually started runs
-always run it.
+passed. In every other case it runs. Manually started runs always run it.
+
+The merge queue skips it if a green CI run of the same pull request has tested
+exactly the same files (without `specs/`). That is the case if `main` hasn't moved
+since that run and nothing is ahead in the queue. The log of *Changed files* links
+that run. As its last step, `Project checks` stores the proof for three days: a small
+artifact, `tested-<hash of the files>`. Pull requests from forks, and anything that
+can't be checked, run everything.
 
 A push to `main` skips it, too, if the merge queue has just tested exactly this
-commit: its CI run there passed and included `Project checks`. After a direct
+commit: its CI run there passed, with `Project checks` green or skipped as above. After a direct
 push, without a queue, or if that can't be checked, it runs.
 
 To skip your own expensive jobs too, make each one in `.github/workflows/ci.yml`
@@ -446,8 +452,8 @@ success for prerequisites that must pass. For example:
     if: ${{ !cancelled() && needs.build.result == 'success' && needs.changes.outputs.code != 'false' }}
 ```
 
-- Keep `!cancelled()`. Without it, the job is skipped in the merge queue, and
-  that counts as passed.
+- Keep `!cancelled()`. Without it, the job is skipped when *Changed files* is
+  skipped, and that counts as passed.
 - If `Project checks` only collects the results of other jobs, never skip it:
   a failed job that still ran would then block nothing. Let it always run, and
   accept a skipped project job only when `changes` said so. Require `changes`
@@ -473,6 +479,13 @@ success for prerequisites that must pass. For example:
             ' <<< "$JOBS"
   ```
 
+  Then add the last two steps of the template's `Project checks` to this job, after
+  the step above, with their condition unchanged:
+  `if: github.event_name == 'pull_request' && needs.changes.outputs.code == 'true'`.
+  The step above fails unless all your jobs passed, and `code == 'true'` says that
+  none of them was skipped. Anything weaker would let the queue count untested code
+  as tested. Without these two steps, the queue runs everything.
+
 - If a job reads `specs/`, let it skip only after the merge queue:
   `if: ${{ !cancelled() && (github.event_name != 'push' || needs.changes.outputs.code != 'false') }}`
 - Don't add the skip condition to a job that has to run on `main` after every
@@ -495,8 +508,9 @@ success for prerequisites that must pass. For example:
 > read `specs/` (secret scan, tooling and contract tests, documentation).
 > These all run in the native checks, which are never skipped, and so is the
 > candidate history. Only the browser tests, runtime tests, images, Terraform
-> and the end-to-end journey are skipped, in such a pull request and after the
-> merge queue, and `Project checks` accepts a skipped job for no other reason
+> and the end-to-end journey are skipped: in such a pull request, in the merge
+> queue if the pull request's CI has tested the same code, and on `main` after
+> the queue. `Project checks` accepts a skipped job for no other reason
 > ([Windows validation](testing.md#windows-validation)).
 
 ### Cloud agent model and effort

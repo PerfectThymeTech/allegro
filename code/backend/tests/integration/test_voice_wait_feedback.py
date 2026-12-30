@@ -146,6 +146,31 @@ def test_remarks_fill_the_wait_and_stop_at_the_answer(endpoint):
     assert not any(cue in str(endpoint.client.app.state.telemetry.events) for cue in REMARK_CUES)
 
 
+def test_the_callers_words_hold_back_a_remark_when_the_voice_clock_is_far_ahead(
+    endpoint, monkeypatch
+):
+    # Issue 580: the clock of GPT-Live runs ahead in longer calls, and these words still count.
+    from caller_runtime.services import wait_feedback
+
+    monkeypatch.setattr(wait_feedback, "FIRST_REMARK_SECONDS", 1.0)
+    monkeypatch.setattr(wait_feedback, "SPEAKING_SECONDS", 0.5)
+    endpoint.controls["stream_block"] = True
+    with endpoint.connect() as socket:
+        browser, provider = start(endpoint, socket)
+        asked(endpoint, browser, provider, "delegation-ahead")
+        for index in range(30):
+            spoken_until = time.monotonic()
+            caller_says(endpoint, f" And also this, {index}.", end_ms=60000 + 100 * index)
+            time.sleep(0.05)
+        assert not remarks(provider, "delegation-ahead")
+        wait_for(lambda: remarks(provider, "delegation-ahead"))
+        assert time.monotonic() - spoken_until >= wait_feedback.SPEAKING_SECONDS
+        release_model(endpoint)
+        wait_for(lambda: answers(provider, "delegation-ahead"))
+        speak(endpoint, ANSWER)
+        assert hang_up(browser)["code"] == "stopped"
+
+
 def test_open_requests_share_one_rotation_of_the_remarks(endpoint, monkeypatch):
     from caller_runtime.services import wait_feedback
     from caller_runtime.services.wait_feedback import REMARK_CUES

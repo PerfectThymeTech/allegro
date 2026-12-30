@@ -94,9 +94,10 @@ sequenceDiagram
   at most one in flight. The slot is released only after cleanup has been verified, so a refused
   or failed request never leaves capacity occupied. When all slots are in use the next request
   fails with `capacity_unavailable` and active sessions are untouched.
-- **Settings.** The optional `settings` field may be absent, `null` or `{}`. Its only setting is
-  the boolean `turnTiming` (see [turn timing](#turn-timing)). Any other key or value is refused
-  with `settings_not_supported` before a slot is taken.
+- **Settings.** The optional `settings` field may be absent, `null` or `{}`. Its settings are
+  the booleans `turnTiming` (see [turn timing](#turn-timing)) and `requestStatus` (see
+  [request status](#request-status)). Any other key or value is refused with
+  `settings_not_supported` before a slot is taken.
 - **Limits.** Control messages and the text request body are bounded (8 KiB control frames, a
   16 KiB text request, 4 KiB of user text), a reply is at most 64 KiB, and a conversation's
   retained context is at most 256 KiB. Voice audio frames are at most 1,920 bytes of PCM and flow
@@ -369,7 +370,7 @@ bounds and the audio format `pcm16le`, 24 kHz, mono) and starts sending `audio.c
 |-----------|----------|
 | Client to server (text frames, each with `sequence` and `sessionId`) | `audio.played`, `ping`, `pong`, `stop` |
 | Client to server (binary frames) | 9-byte header (version, generation, sequence) plus up to 1,920 bytes of PCM |
-| Server to client (text frames) | `ready`, `audio.credit`, `transcript.delta`, `agent.changed`, `history.condensed`, `progress`, `command.ack`, `ping`, `pong`, `error`, `ended` |
+| Server to client (text frames) | `ready`, `audio.credit`, `transcript.delta`, `agent.changed`, `history.condensed`, `progress`, `command.ack`, `ping`, `pong`, `error`, `ended`, and only when asked `turn.timing` and `request.status` |
 | Server to client (binary frames) | the same 9-byte header plus up to 960 bytes of PCM |
 
 A call has one GPT-Live session from `ready` to `ended`. An agent change keeps it and its
@@ -639,6 +640,24 @@ sequenceDiagram
 The runtime reports each server-side end as `test.session.end` with the reason, `goodbye`
 (`delivered`, `fallback` or `not_delivered`), `cancelled_wait` and `goodbye_seconds`, without
 content (see [monitoring](runbooks/monitoring.md)).
+
+## Request status
+
+A voice client can ask when the agents work on a request. The runtime then sends `request.status`
+with `state` `started` when it accepts a request, and `ended` when no accepted request is left:
+answered, failed or dropped. `state` is its only own field, so the event holds no words of the call
+and no ids of agents or requests. It isn't logged.
+
+**Asking.** `{"settings": {"requestStatus": true}}`, once in the voice session's `authenticate`
+message. A client that doesn't ask gets no such event. A text request accepts the setting and
+sends no event.
+
+**Order.** A second request during the first one sends another `started`, and one `ended` follows
+when both are over. A repeated message sends nothing. A call that ends during a request may skip
+`ended`: the call's own `ended` or `error` closes the request too.
+
+**Deployment order.** Deploy the runtime before Console v2. An older runtime refuses the setting
+with `settings_not_supported`, so a voice test wouldn't start.
 
 ## Turn timing
 

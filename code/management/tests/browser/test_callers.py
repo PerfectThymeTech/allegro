@@ -726,6 +726,10 @@ def test_an_editor_runs_all_callers_with_the_keyboard_and_a_tester_reads_the_res
         page.keyboard.press("Escape")
         expect(button("Cancel run")).to_be_focused()
         page.keyboard.press("Enter")
+        expect(question).to_be_visible()
+        page.reload()
+        # An open question would keep the button out of reach.
+        reach(page, button("Cancel run")).press("Enter")
         reach(page, question.get_by_role("button", name="Cancel run")).press("Enter")
         expect(latest.get_by_role("status")).to_contain_text("An editor cancelled this run")
         expect(latest).to_contain_text("3 cancelled")

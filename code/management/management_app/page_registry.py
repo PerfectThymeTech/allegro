@@ -177,9 +177,11 @@ def _channels(registry: Registry) -> Binding:
 
 def _callers(registry: Registry) -> Binding:
     from management_app.pages.callers import callers_content
+    from management_app.state.caller_runs import CallerRunsState
     from management_app.state.callers import CallersState
 
-    return callers_content, CallersState.load
+    # First close a question before a cancel that was left open on the last visit.
+    return callers_content, [CallerRunsState.keep_run, CallersState.load]
 
 
 def _callers_badge(principal: Principal) -> Badge | None:

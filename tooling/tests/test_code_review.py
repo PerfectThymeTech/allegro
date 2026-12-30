@@ -688,6 +688,25 @@ class NextReviewTest(LivePullRequest):
         self.assertEqual(self.steps(), (["label"], code_review.SPEC_ENDED))
         self.assertEqual((self.next(), self.hub.pr["labels"]), ([], []))
         self.assertEqual(self.steps(), ([], code_review.SPEC_ENDED), "the notice stays until a person acts")
+        # A person who answered every finding of that review has checked the fixes (#479).
+        latest = self.threads[-1]["comments"]
+
+        def answers(*bodies):
+            del latest[1:]
+            latest.extend({"databaseId": 90 + i, "author": {"login": "marvinbuss", "__typename": "User"}, "body": body,
+                           "createdAt": self.hub.now(), "url": f"https://github.com/o/r/pull/7#discussion_r{90 + i}",
+                           "lastEditedAt": None, "isMinimized": False} for i, body in enumerate(bodies))
+            return self.steps()[1]
+
+        for bodies in (["triage: fixed 1a2b3c4"], ["triage: reject It can't happen."],
+                       ["triage: fixed 1a2b3c4", "triage: explain Why?"]):
+            self.assertEqual(answers(*bodies), "", bodies)
+        for bodies in ([], ["Thanks."]):
+            self.assertEqual(answers(*bodies), code_review.SPEC_ENDED, bodies)
+        answers("triage: fixed 1a2b3c4")
+        self.opened("github-actions")
+        self.close_threads()
+        self.assertEqual(self.steps()[1], code_review.SPEC_ENDED, "triage settled another finding of that review")
         # A review that a person asks for neither counts nor is blocked.
         self.hub.event("labeled", "marvinbuss", label={"name": code_review.SPEC_REQUEST})
         self.hub.timeline[-1]["actor"]["type"] = "User"

@@ -8,6 +8,7 @@ import json
 import re
 import sys
 from collections import defaultdict
+from pathlib import Path
 
 
 INPUTS = {"spec", "plan", "tasks", "constitution", "implementation", "tests", "config"}
@@ -25,6 +26,8 @@ OPTIONAL_SOURCES = {"success", "constitution"}
 SEVERITIES = ("CRITICAL", "HIGH", "MEDIUM", "LOW")
 OUTCOMES = ("success", "failure", "skipped", "cancelled", "pending", "unavailable")
 CHECK_ID = {"environment", "run", "attempt"}
+RULESET = "tooling/repo/rulesets/main.json"
+WORKING_RULES = ".github/copilot-instructions.md"
 HASH_LABEL_RE = re.compile(r"\A(?:commit:(?=[0-9a-f]{40}\Z)|sha256:(?=[0-9a-f]{64}\Z))")
 
 
@@ -331,7 +334,35 @@ def _check_outcomes(request, selection):
     return outcomes
 
 
-def assess(request):
+def awaited_check(ruleset, instructions):
+    """Only the declared full suite can be deferred, and only when required for the default branch."""
+    text = re.sub(r"<!--.*?(?:-->|\Z)", "", instructions, flags=re.S)
+    text = re.sub(r"^ {0,3}(`{3,}|~{3,})[^\n]*\n.*?(?:^ {0,3}\1[~`]*[ \t]*$|\Z)",
+                  "", text, flags=re.M | re.S)
+    sections = re.split(r"(?m)^[ \t]{0,3}#{1,2}[ \t]+", text)
+    working = [section for section in sections[1:] if section.split("\n", 1)[0].rstrip() ==
+               "This project's working rules"]
+    if len(working) != 1:
+        return None
+    names = re.findall(r"(?m)^(?:[-*] )?Full suite: the check `([^`\r\n]+)`\.?[ \t]*$", working[0])
+    if len(names) != 1 or names[0] == "SDD gates":
+        return None
+    name = names[0]
+    try:
+        policy = json.loads(ruleset, object_pairs_hook=_unique_object)
+        target = {"ref_name": {"include": ["~DEFAULT_BRANCH"], "exclude": []}}
+        if (policy["target"] != "branch" or policy["enforcement"] != "active"
+                or policy["conditions"] != target):
+            return None
+        matching = [check for rule in policy["rules"] if rule["type"] == "required_status_checks"
+                    for check in rule["parameters"]["required_status_checks"] if check["context"] == name]
+    except (ValueError, KeyError, TypeError):
+        return None
+    # Pending evidence identifies the run and attempt, not the GitHub App.
+    return name if matching and not any("integration_id" in check for check in matching) else None
+
+
+def assess(request, awaited=None):
     """Recompute required coverage. Eligibility is not approval or a substitute for CI."""
     _record(request, {"operation", "selection", "ordinal", "current", "checked", "open_tasks",
                       "gaps", "matches", "applicable", "results"}, "assessment")
@@ -356,6 +387,8 @@ def assess(request):
     omitted = [key for key in inputs["inventory"] if key not in checked]
     outcomes = _check_outcomes(request, selection)
     failed = [name for name, outcome in outcomes.items() if outcome == "failure"]
+    unproven = [name for name, outcome in outcomes.items() if outcome != "success" and not (
+        outcome == "pending" and name == awaited and request["applicable"][name]["environment"] == "merge")]
     repairs = route_repairs(inputs["sources"], request["gaps"], request["matches"], request["open_tasks"])
 
     if repairs["action"] == "reopen_gates":
@@ -367,7 +400,7 @@ def assess(request):
         step = repairs["action"]
     elif failed:
         step = "investigate"
-    elif missing or any(outcome != "success" for outcome in outcomes.values()):
+    elif missing or unproven:
         step = "collect_evidence"
     elif request["open_tasks"]:
         step = "implement"
@@ -392,15 +425,20 @@ def _unique_object(pairs):
     return result
 
 
+def _local_configuration(name):
+    path = Path(name)
+    return path.read_text(encoding="utf-8") if path.resolve() == path.absolute() and path.is_file() else ""
+
+
 def main():
     try:
         request = json.load(sys.stdin.buffer, object_pairs_hook=_unique_object)
         if isinstance(request, dict) and request.get("operation") == "assess":
-            result = assess(request)
+            result = assess(request, awaited_check(_local_configuration(RULESET), _local_configuration(WORKING_RULES)))
         else:
             result = select(request)
-    except (ValueError, RecursionError):
-        print("Invalid convergence request: check JSON, snapshot and inventory", file=sys.stderr)
+    except (OSError, ValueError, RuntimeError):
+        print("Invalid convergence request or unreadable convergence configuration", file=sys.stderr)
         return 2
     print(json.dumps(result))
     return 0
