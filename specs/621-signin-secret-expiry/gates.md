@@ -1,13 +1,13 @@
 ---
 feature: 621-signin-secret-expiry
 issue: 621
-awaiting: none
+awaiting: human
 clarify: passed
 clarify_rounds: 1
 plan: done
 tasks: done
-analyze: in-progress
-analyze_passes: 2
+analyze: passed
+analyze_passes: 3
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -56,3 +56,5 @@ as a person's answer or approval.
 - 2026-12-30 — approval requested as Q4 for the design at commit 9c759de
 - 2026-12-30 — correction: analyze pass 1 found 2 findings, not 1; F2 was neither fixed nor logged, so analyze is reopened
 - 2026-12-30 — agent decision Q5 (F2, LOW): T002 also runs the documentation check of CI — it changes the runbook, and its checks left that one out
+- 2026-12-30 — analyze passed after 3 pass(es); waiting for approval
+- 2026-12-30 — approval request Q4 updated to the design at commit 81bbf48
