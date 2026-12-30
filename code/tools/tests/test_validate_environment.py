@@ -520,7 +520,7 @@ def test_open_range_warns_but_passes(base):
         ),
         (
             "app_environment.model.live.deployment",
-            "realtime",
+            "real time",
             "app_environment.model.live.deployment",
             "invalid_format",
         ),
@@ -874,6 +874,81 @@ def test_the_speech_model_is_optional_but_complete_with_a_name_of_its_own(base, 
     assert problems(base) == {
         ("app_environment.model.audio" + field, problem) for field, problem in expected
     }
+
+
+LIVE = {
+    "deployment": "gpt-live-1",
+    "model": "gpt-live-1",
+    "version": "2026-09-10",
+    "sku": "GlobalStandard",
+    "capacity": 10,
+}
+NEXT = {**LIVE, "deployment": "gpt-live-1.1", "model": "gpt-live-1.1", "version": "2026-11-19"}
+
+
+@pytest.mark.parametrize(
+    ("values", "expected"),
+    [
+        ({"live_alternate": NEXT}, set()),
+        ({"live_alternate": None, "live_in_use": None}, set()),
+        ({"live": {**LIVE, "deployment": "voice"}}, set()),
+        ({"live": {**NEXT, "deployment": "voice"}, "live_in_use": "voice"}, set()),
+        ({"live_alternate": NEXT, "live_in_use": "gpt-live-1.1"}, set()),
+        ({"live_alternate": NEXT, "live_in_use": "gpt-live-1"}, set()),
+        ({"live": KeyError, "live_alternate": NEXT, "live_in_use": "gpt-live-1.1"}, set()),
+        (
+            {"live_alternate": {**NEXT, "model": "gpt-live-1.2", "deployment": "gpt-live-1.2"}},
+            set(),
+        ),
+        ({"live_alternate": "gpt-live-1.1"}, {("live_alternate", "invalid_format")}),
+        (
+            {"live_alternate": {**NEXT, "voice": "marin"}},
+            {("live_alternate.voice", "unknown_key")},
+        ),
+        (
+            {"live_alternate": {k: v for k, v in NEXT.items() if k != "version"}},
+            {("live_alternate.version", "missing")},
+        ),
+        (
+            {"live_alternate": {**NEXT, "capacity": 0}},
+            {("live_alternate.capacity", "invalid_format")},
+        ),
+        (
+            {"live_alternate": {**NEXT, "sku": "Premium"}},
+            {("live_alternate.sku", "invalid_format")},
+        ),
+        (
+            {"live_alternate": {**NEXT, "model": "gpt-live-2"}},
+            {("live_alternate.model", "invalid_format")},
+        ),
+        ({"live": {**LIVE, "deployment": "gpt-6.2-sol"}}, {("live.deployment", "must_differ")}),
+        (
+            {"live_alternate": {**NEXT, "deployment": "gpt-live-1"}},
+            {("live_alternate.deployment", "must_differ")},
+        ),
+        (
+            {"live_alternate": {**NEXT, "deployment": "gpt-audio-1.5"}},
+            {("audio.deployment", "must_differ")},
+        ),
+        (
+            {
+                "live": {**LIVE, "deployment": "voice"},
+                "audio": {**AUDIO, "deployment": "gpt-live-1"},
+            },
+            {("audio.deployment", "must_differ")},
+        ),
+        ({"live_in_use": "gpt-live-1.1"}, {("live_in_use", "invalid_format")}),
+        ({"live_in_use": ""}, {("live_in_use", "invalid_format")}),
+        ({"live_in_use": 1}, {("live_in_use", "invalid_format")}),
+        ({"live": KeyError, "live_alternate": NEXT}, {("live_in_use", "missing")}),
+        ({"live": KeyError}, {("live", "missing")}),
+    ],
+)
+def test_two_voice_deployments_and_the_choice_between_them(base, values, expected):
+    assert read(base)["app_environment"]["model"]["live"] == LIVE
+    for key, value in values.items():
+        mutate(base, f"app_environment.model.{key}", value)
+    assert problems(base) == {("app_environment.model." + path, name) for path, name in expected}
 
 
 COSMOS_CONTAINERS = "module.data_store.azurerm_cosmosdb_sql_container.this"

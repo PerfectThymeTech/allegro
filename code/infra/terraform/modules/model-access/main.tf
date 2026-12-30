@@ -37,8 +37,11 @@ resource "azurerm_cognitive_deployment" "text" {
   }
 }
 
+# The two places for a voice deployment are equal, so either can be taken out when it isn't in use.
 # The account accepts one deployment change at a time.
 resource "azurerm_cognitive_deployment" "live" {
+  count = var.live == null ? 0 : 1
+
   name                   = var.live.deployment
   cognitive_account_id   = azurerm_cognitive_account.this.id
   version_upgrade_option = "NoAutoUpgrade"
@@ -57,7 +60,40 @@ resource "azurerm_cognitive_deployment" "live" {
   depends_on = [azurerm_cognitive_deployment.text]
 }
 
-# Only an environment that names a speech model gets it. It waits for the other two for the same reason.
+moved {
+  from = azurerm_cognitive_deployment.live
+  to   = azurerm_cognitive_deployment.live[0]
+}
+
+resource "azurerm_cognitive_deployment" "live_alternate" {
+  count = var.live_alternate == null ? 0 : 1
+
+  name                   = var.live_alternate.deployment
+  cognitive_account_id   = azurerm_cognitive_account.this.id
+  version_upgrade_option = "NoAutoUpgrade"
+
+  model {
+    format  = "OpenAI"
+    name    = var.live_alternate.model
+    version = var.live_alternate.version
+  }
+
+  sku {
+    name     = var.live_alternate.sku
+    capacity = var.live_alternate.capacity
+  }
+
+  depends_on = [azurerm_cognitive_deployment.live]
+}
+
+locals {
+  live_in_use = var.live_in_use == null ? try(var.live.deployment, null) : var.live_in_use
+  voice = try(one([
+    for place in [var.live, var.live_alternate] : place if try(place.deployment, null) == local.live_in_use
+  ]), null)
+}
+
+# Only an environment that names a speech model gets it. It waits for the others for the same reason.
 resource "azurerm_cognitive_deployment" "audio" {
   count = var.audio == null ? 0 : 1
 
@@ -76,7 +112,7 @@ resource "azurerm_cognitive_deployment" "audio" {
     capacity = var.audio.capacity
   }
 
-  depends_on = [azurerm_cognitive_deployment.live]
+  depends_on = [azurerm_cognitive_deployment.live_alternate]
 }
 
 resource "azurerm_role_assignment" "runtime" {

@@ -62,12 +62,12 @@ run "creates_both_deployments_pinned" {
   }
 
   assert {
-    condition     = azurerm_cognitive_deployment.live.name == "gpt-live-1" && azurerm_cognitive_deployment.live.model[0].version == "2026-09-10" && azurerm_cognitive_deployment.live.sku[0].capacity == 10
+    condition     = azurerm_cognitive_deployment.live[0].name == "gpt-live-1" && azurerm_cognitive_deployment.live[0].model[0].version == "2026-09-10" && azurerm_cognitive_deployment.live[0].sku[0].capacity == 10
     error_message = "The realtime deployment follows the variable file."
   }
 
   assert {
-    condition     = azurerm_cognitive_deployment.text.version_upgrade_option == "NoAutoUpgrade" && azurerm_cognitive_deployment.live.version_upgrade_option == "NoAutoUpgrade"
+    condition     = azurerm_cognitive_deployment.text.version_upgrade_option == "NoAutoUpgrade" && azurerm_cognitive_deployment.live[0].version_upgrade_option == "NoAutoUpgrade"
     error_message = "The reviewed model versions must not change underneath the runtime."
   }
 }
@@ -132,12 +132,12 @@ run "identical_deployments_are_rejected" {
   expect_failures = [var.text]
 }
 
-run "realtime_deployment_must_be_the_name_the_runtime_requests" {
+run "the_first_voice_deployment_needs_a_name_of_its_own" {
   command = plan
 
   variables {
     live = {
-      deployment = "realtime"
+      deployment = var.text.deployment
       model      = "gpt-live-1"
       version    = "2026-09-10"
       sku        = "GlobalStandard"
@@ -230,6 +230,212 @@ run "the_speech_model_needs_a_name_of_its_own" {
       version    = "2026-02-23"
       sku        = "GlobalStandard"
       capacity   = 1
+    }
+  }
+
+  expect_failures = [var.audio]
+}
+
+run "one_voice_deployment_without_the_new_values" {
+  command = plan
+
+  assert {
+    condition = (
+      length(azurerm_cognitive_deployment.live) == 1 &&
+      length(azurerm_cognitive_deployment.live_alternate) == 0 &&
+      output.live_deployment == "gpt-live-1" &&
+      output.live_model == "gpt-live-1"
+    )
+    error_message = "The values of today give one voice deployment, and it is the one in use."
+  }
+}
+
+run "adds_the_second_voice_deployment_pinned" {
+  command = plan
+
+  variables {
+    live_alternate = {
+      deployment = "voice-next"
+      model      = "gpt-live-1.1"
+      version    = "2026-11-19"
+      sku        = "GlobalStandard"
+      capacity   = 5
+    }
+  }
+
+  assert {
+    condition = (
+      azurerm_cognitive_deployment.live[0].name == "gpt-live-1" &&
+      azurerm_cognitive_deployment.live_alternate[0].name == "voice-next" &&
+      azurerm_cognitive_deployment.live_alternate[0].model[0].name == "gpt-live-1.1" &&
+      azurerm_cognitive_deployment.live_alternate[0].model[0].version == "2026-11-19" &&
+      azurerm_cognitive_deployment.live_alternate[0].sku[0].name == "GlobalStandard" &&
+      azurerm_cognitive_deployment.live_alternate[0].sku[0].capacity == 5 &&
+      azurerm_cognitive_deployment.live_alternate[0].version_upgrade_option == "NoAutoUpgrade" &&
+      output.live_deployment == "gpt-live-1"
+    )
+    error_message = "The second voice deployment follows the variable file and changes nothing about the first."
+  }
+}
+
+run "the_choice_names_the_voice_in_use" {
+  command = plan
+
+  variables {
+    live_alternate = {
+      deployment = "voice-next"
+      model      = "gpt-live-1.1"
+      version    = "2026-11-19"
+      sku        = "GlobalStandard"
+      capacity   = 10
+    }
+    live_in_use = "voice-next"
+  }
+
+  assert {
+    condition = (
+      azurerm_cognitive_deployment.live[0].name == "gpt-live-1" &&
+      output.live_deployment == "voice-next" &&
+      output.live_model == "gpt-live-1.1"
+    )
+    error_message = "The choice changes only the outputs."
+  }
+}
+
+run "the_first_voice_deployment_can_be_taken_out" {
+  command = plan
+
+  variables {
+    live = null
+    live_alternate = {
+      deployment = "gpt-live-1.2"
+      model      = "gpt-live-1.2"
+      version    = "2026-11-19"
+      sku        = "GlobalStandard"
+      capacity   = 10
+    }
+    live_in_use = "gpt-live-1.2"
+  }
+
+  assert {
+    condition = (
+      length(azurerm_cognitive_deployment.live) == 0 &&
+      length(azurerm_cognitive_deployment.live_alternate) == 1 &&
+      output.live_deployment == "gpt-live-1.2"
+    )
+    error_message = "Either place works alone."
+  }
+}
+
+run "an_unknown_voice_model_is_rejected" {
+  command = plan
+
+  variables {
+    live = {
+      deployment = "gpt-live-2"
+      model      = "gpt-live-2"
+      version    = "2026-11-19"
+      sku        = "GlobalStandard"
+      capacity   = 10
+    }
+  }
+
+  expect_failures = [var.live]
+}
+
+run "an_unknown_second_voice_model_is_rejected" {
+  command = plan
+
+  variables {
+    live_alternate = {
+      deployment = "gpt-realtime"
+      model      = "gpt-realtime"
+      version    = "2026-11-19"
+      sku        = "GlobalStandard"
+      capacity   = 10
+    }
+  }
+
+  expect_failures = [var.live_alternate]
+}
+
+run "the_second_voice_deployment_needs_a_name_of_its_own" {
+  command = plan
+
+  variables {
+    live_alternate = {
+      deployment = "gpt-live-1"
+      model      = "gpt-live-1.1"
+      version    = "2026-11-19"
+      sku        = "GlobalStandard"
+      capacity   = 10
+    }
+  }
+
+  expect_failures = [var.live_alternate]
+}
+
+run "the_voice_in_use_must_exist" {
+  command = plan
+
+  variables {
+    live_alternate = {
+      deployment = "gpt-live-1.1"
+      model      = "gpt-live-1.1"
+      version    = "2026-11-19"
+      sku        = "GlobalStandard"
+      capacity   = 10
+    }
+    live_in_use = "gpt-live-1.2"
+  }
+
+  expect_failures = [var.live_in_use]
+}
+
+run "the_second_place_alone_needs_the_choice" {
+  command = plan
+
+  variables {
+    live = null
+    live_alternate = {
+      deployment = "gpt-live-1.1"
+      model      = "gpt-live-1.1"
+      version    = "2026-11-19"
+      sku        = "GlobalStandard"
+      capacity   = 10
+    }
+  }
+
+  expect_failures = [var.live_in_use]
+}
+
+run "a_voice_deployment_is_required" {
+  command = plan
+
+  variables {
+    live = null
+  }
+
+  expect_failures = [var.live_in_use]
+}
+
+run "the_speech_model_cannot_have_the_reserved_name" {
+  command = plan
+
+  variables {
+    live = {
+      deployment = "voice"
+      model      = "gpt-live-1.1"
+      version    = "2026-11-19"
+      sku        = "GlobalStandard"
+      capacity   = 10
+    }
+    audio = {
+      deployment = "gpt-live-1"
+      model      = "gpt-audio-1.5"
+      version    = "2026-11-19"
+      sku        = "GlobalStandard"
+      capacity   = 10
     }
   }
 
