@@ -4,10 +4,10 @@ issue: 577
 awaiting: agent
 clarify: passed
 clarify_rounds: 1
-plan: pending
-tasks: pending
-analyze: pending
-analyze_passes: 0
+plan: done
+tasks: done
+analyze: passed
+analyze_passes: 2
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -52,3 +52,7 @@ as a person's answer or approval.
 - 2026-12-30 — design trial, discarded: the three tests failed without the repair and passed with it; the question was closed in 12 of 12 full page loads and 6 of 6 visits within the app; it was visible for 0.13 to 0.20 seconds, and the focus was then on the run button
 - 2026-12-30 — design trial, second finding: without its own reset the list of problems from a refused start stays for the next visit, so the repair clears it too; all 17 browser tests of both pages passed with the repair
 - 2026-12-30 — clarify passed after 1 round(s); fresh scan found no remaining questions
+- 2026-12-30 — plan done: existing events close the questions in the load event of both pages; one test for each question
+- 2026-12-30 — tasks done: 2 tasks, the first writes the three failing tests
+- 2026-12-30 — analyze pass 1: 4 of 4 requirements and both success criteria have a task and a test, and the constitution holds; one low finding, the trial table did not say that full page loads of Simulated callers used the other order of the two load events; corrected in the plan
+- 2026-12-30 — analyze pass 2: full rescan of the spec, plan, tasks, code and constitution found nothing open; 2 tasks in one phase, within the size limit
