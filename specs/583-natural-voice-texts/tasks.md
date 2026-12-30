@@ -27,7 +27,7 @@ commit, so that they stay equal.
 
 **Independent test**: The test of T003.
 
-- [ ] T003 [US2] Add the rules for answers, acknowledgements and promises (FR-003, FR-004, FR-009) to `VOICE_INSTRUCTIONS` and `VOICE_PLATFORM_RULES` in `code/management/management_app/services/default_prompts.py` and `code/backend/src/caller_runtime/services/modality_defaults.py`
+- [X] T003 [US2] Add the rules for answers, acknowledgements and promises (FR-003, FR-004, FR-009) to `VOICE_INSTRUCTIONS` and `VOICE_PLATFORM_RULES` in `code/management/management_app/services/default_prompts.py` and `code/backend/src/caller_runtime/services/modality_defaults.py`
   First write `test_the_voice_answers_first_and_promises_nothing_early` in `code/management/tests/unit/test_default_prompts.py`, which looks for these rules in both texts, and see it fail. In the same commit, add the behavior to `docs/configuration-guide.md` (FR-014).
   Check: the new test fails before the texts change because the rules are missing. Afterwards the three commands of T002 pass.
 

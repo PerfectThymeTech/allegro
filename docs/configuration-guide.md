@@ -848,6 +848,11 @@ the routing descriptions (see [Handovers](#handovers-schema-230)).
 - **Numbers.** The shipped voice texts ask for order, invoice and phone numbers digit by digit in
   small groups ("eight, one, five" for 815), and for amounts and dates as people say them. The
   agents write these numbers in digits, exactly as given.
+- **Answers.** The shipped voice texts ask for the answer first, in one or two short sentences. The
+  voice says a few varied words such as "Sure, one second." only before a lookup or an action,
+  never twice in a row and never before something it can answer itself. It never promises a
+  result, such as a transfer, before the result is known. When something isn't possible, it says
+  so once and offers the best next step.
 - **No waiting sound.** The shipped voice instructions do not ask GPT-Live for a background sound
   during waits; between the spoken remarks of a wait the caller hears silence (see
   [waits](conversation-endpoints.md#waits)). Feature 008 tried such a sentence on int and removed
