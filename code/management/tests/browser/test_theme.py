@@ -15,6 +15,7 @@ from playwright.sync_api import Browser, BrowserContext, Page, Request, Route, e
 
 from management_app.security import PAGE_ROUTES
 from management_app.theme import TEXT_PAIRS, THEME_TOKENS, ContrastPair
+from tests.conftest import EXPECT_TIMEOUT_MS
 
 pytestmark = pytest.mark.browser
 
@@ -415,7 +416,11 @@ def let_time_pass(page: Page) -> None:
     The test installs the clock before the page loads.
     """
     page.clock.run_for(500)
-    page.evaluate("path => fetch(path, {cache: 'no-store'}).then(answer => answer.text())", LATER)
+    page.wait_for_function(
+        "path => fetch(path, {cache: 'no-store'}).then(answer => answer.text()).then(() => true)",
+        arg=LATER,
+        timeout=EXPECT_TIMEOUT_MS,
+    )
 
 
 def stored_theme(page: Page) -> str | None:

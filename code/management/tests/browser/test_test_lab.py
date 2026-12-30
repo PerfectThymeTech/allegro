@@ -12,7 +12,11 @@ from tests.browser.test_configuration_editor import api_client, publish_graph
 from tests.browser.test_drafts import save
 from tests.browser.test_frame import DISPLAY, USERS, signed_in
 from tests.browser.test_theme import MOTION, expect_theme, new_context, tab_to
-from tests.conftest import capability_graph_document, configuration_graph_document
+from tests.conftest import (
+    EXPECT_TIMEOUT_MS,
+    capability_graph_document,
+    configuration_graph_document,
+)
 
 pytestmark = pytest.mark.browser
 PRIVATE_MARKER = "synthetic-lab-private-132"
@@ -1253,7 +1257,11 @@ def test_lab_server_end_after_replacement_stop_starts_once_after_cleanup(voice_p
     expect(message).to_have_value("")
     if cleanup == "pending":
         # A start asks for the session in the receipt's own task, long before this request.
-        page.evaluate("fetch('/v1/status', {cache: 'no-store'}).then(answer => answer.text())")
+        page.wait_for_function(
+            """() => fetch('/v1/status', {cache: 'no-store'})
+                .then(answer => answer.text()).then(() => true)""",
+            timeout=EXPECT_TIMEOUT_MS,
+        )
     else:
         # A second session would come before the answer to a message in the first one.
         say(page, "Later")

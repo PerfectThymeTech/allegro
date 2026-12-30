@@ -3,12 +3,12 @@
 import re
 
 import pytest
-from playwright.sync_api import Browser, Locator, Page, expect
+from playwright.sync_api import Browser, Locator, Page, Route, expect
 
 from management_app.services.configuration_validation import GRAPH_FIELDS as PUBLISHED_FIELDS
 from tests.browser.test_overview import HEALTHY, expect_states, health, refresh
 from tests.browser.test_settings_page import client, open_page
-from tests.browser.test_theme import contrast
+from tests.browser.test_theme import contrast, wait_until
 from tests.conftest import EXPECT_TIMEOUT_MS
 
 pytestmark = pytest.mark.browser
@@ -238,19 +238,26 @@ def test_samples_are_compared_by_keyboard(channels: Page, service, theme: str) -
     edit_is_kept()
 
     # The first clip still loads when the second one starts, and must stay silent.
-    fault(service, "marin", delay="1")
-    heard = page.evaluate("sounded.length")
-    tab_to(page, sample(page, "Play", "Marin"), "Shift+Tab")
+    # Brise hasn't played yet, so the browser has to ask for its audio.
+    held: list[Route] = []
+    clip = "**/v2/voices/brise/sample"
+    page.route(clip, lambda route: held.append(route))
+    tab_to(page, sample(page, "Play", "Brise"))
     page.keyboard.press("Enter")
-    tab_to(page, sample(page, "Play", "Quartz"))
+    wait_until(page, lambda: bool(held), attempts=EXPECT_TIMEOUT_MS // 100)
+    tab_to(page, sample(page, "Play", "Quartz"), "Shift+Tab")
     page.keyboard.press("Enter")
-    # The same clip, asked for later and held as long: its answer follows the one for the player.
-    page.evaluate(
-        "fetch('/v2/voices/marin/sample', {cache: 'no-store'}).then(answer => answer.blob())"
+    held[0].continue_()
+    page.unroute(clip)
+    # The player of Brise has dropped its clip for good, or it sounds.
+    page.wait_for_function(
+        """() => sounded.includes("brise") || players.some(({player, voice}) =>
+            voice === "brise" && player.networkState === HTMLMediaElement.NETWORK_EMPTY)""",
+        timeout=EXPECT_TIMEOUT_MS,
     )
-    fault(service, "marin")
+    assert "brise" not in page.evaluate("sounded")
     sounding(page, "quartz")
-    expect(sample(page, "Play", "Marin")).to_be_visible()
+    expect(sample(page, "Play", "Brise")).to_be_visible()
 
     german = group(page, "Filter voices by language").get_by_role("button", name="German")
     tab_to(page, german, "Shift+Tab")
@@ -277,9 +284,6 @@ def test_samples_are_compared_by_keyboard(channels: Page, service, theme: str) -
     page.get_by_test_id("nav-overview").press("Enter")
     expect(page.get_by_role("heading", name="Overview", exact=True)).to_be_visible()
     sounding(page)
-    # Marin may sound until Quartz starts, because the browser can still hold its audio.
-    after = page.evaluate("heard => sounded.slice(sounded.indexOf('quartz', heard))", heard)
-    assert after and "marin" not in after
 
 
 def test_a_sample_that_fails_can_be_played_again(channels: Page, service) -> None:

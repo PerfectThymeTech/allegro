@@ -18,6 +18,7 @@ from tests.browser.test_frame import DISPLAY, signed_in
 from tests.browser.test_releases import check_axe
 from tests.browser.test_studio import inspector, studio_graph
 from tests.browser.test_theme import expect_theme, wait_until
+from tests.conftest import EXPECT_TIMEOUT_MS
 
 pytestmark = pytest.mark.browser
 
@@ -651,8 +652,14 @@ def test_a_slow_history_holds_nothing_up_and_never_replaces_a_later_one(
         rows = open_tab(studio, "History").get_by_role("listitem")
         expect(rows.first).to_be_visible(timeout=3000)
         shown = rows.all_inner_texts()
-        wait_until(studio, lambda: sent_history_faults(inspector_host, "agent-peer") > sent)
-        # Each tab opens with an answer of the server, which follows the slow one.
+        wait_until(
+            studio,
+            lambda: sent_history_faults(inspector_host, "agent-peer") > sent,
+            attempts=EXPECT_TIMEOUT_MS // 100,
+        )
+        # This proves that the slow answer was sent, and that the server handled two later
+        # events of this session. It doesn't prove that the load behind the slow answer has
+        # ended, because a load that is no longer wanted sends the page nothing.
         open_tab(studio, "Instructions")
         open_tab(studio, "History")
         assert rows.all_inner_texts() == shown

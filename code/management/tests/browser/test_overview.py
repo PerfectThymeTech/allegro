@@ -11,6 +11,7 @@ from tests.browser.test_frame import DISPLAY, signed_in
 from tests.browser.test_overview_kpis import HIDDEN
 from tests.browser.test_status_page import fixture_call
 from tests.browser.test_theme import expect_ring, expect_theme, tab_to, wait_until
+from tests.conftest import EXPECT_TIMEOUT_MS
 
 pytestmark = pytest.mark.browser
 
@@ -175,7 +176,11 @@ def test_neither_role_gets_no_access_and_starts_no_load(browser: Browser, host):
                 dispatchEvent(new PopStateEvent("popstate"));
             }"""
         )
-        wait_until(page, lambda: any('"path":"/releases"' in message for message in received))
+        wait_until(
+            page,
+            lambda: any('"path":"/releases"' in message for message in received),
+            attempts=EXPECT_TIMEOUT_MS // 100,
+        )
         assert not [message for message in sent if LOAD.search(message)]
         assert reads(context, host) == before
     finally:

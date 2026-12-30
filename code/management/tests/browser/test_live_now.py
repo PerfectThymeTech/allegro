@@ -10,7 +10,7 @@ from playwright.sync_api import Browser, Locator, Page, expect
 from tests.browser.test_command_palette import wait_until
 from tests.browser.test_frame import DISPLAY, signed_in
 from tests.browser.test_theme import expect_theme, tab_to
-from tests.conftest import configuration_graph_document
+from tests.conftest import EXPECT_TIMEOUT_MS, configuration_graph_document
 
 pytestmark = pytest.mark.browser
 
@@ -326,7 +326,11 @@ def test_the_legacy_shell_has_no_card_and_does_not_ask(browser: Browser, editor_
             expect(navigation).not_to_contain_text("live")
             # The page sends its messages in order, so a request would come before this one.
             navigation.get_by_role("link", name="Status", exact=True).click()
-            wait_until(live.page, lambda: any('"/status"' in message for message in live.sent))
+            wait_until(
+                live.page,
+                lambda: any('"/status"' in message for message in live.sent),
+                attempts=EXPECT_TIMEOUT_MS // 100,
+            )
             assert live.asked() == 0
             assert live.runtime() == 0
         finally:

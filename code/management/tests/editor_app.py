@@ -24,7 +24,7 @@ from cryptography.hazmat.primitives.asymmetric import rsa
 from cryptography.x509.oid import NameOID
 from fastapi import HTTPException
 from reflex.config import get_config
-from starlette.background import BackgroundTask
+from starlette.background import BackgroundTasks
 from starlette.responses import JSONResponse, RedirectResponse
 
 import management_app.security as management_security
@@ -497,7 +497,9 @@ async def fixture_faults(request, call_next):
             graph["agents"] = [row for row in graph["agents"] if row["role"] != "routing"]
             return JSONResponse(graph, headers={"ETag": response.headers["ETag"]})
         response = await call_next(request)
-        response.background = BackgroundTask(sent_faults.append, request.url.path)
+        tasks = BackgroundTasks([response.background] if response.background else None)
+        tasks.add_task(sent_faults.append, request.url.path)
+        response.background = tasks
         return response
     return await call_next(request)
 
