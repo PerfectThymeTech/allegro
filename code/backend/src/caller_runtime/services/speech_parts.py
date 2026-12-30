@@ -19,6 +19,17 @@ ANSWER_NOTE: Final = (
     "Tell the caller the following. It is the complete answer to this request: do not mention "
     "waiting, checking or ongoing work afterwards.\n\n"
 )
+# The same for a first sentence that is spoken while the agent writes, and for what follows it.
+FIRST_NOTE: Final = (
+    "Tell the caller the following. It is the beginning of the answer to this request and more "
+    "follows: add nothing, and do not mention waiting, checking or ongoing work.\n\n"
+)
+REST_NOTE: Final = (
+    "Tell the caller the following. It continues the answer you have begun: do not repeat what "
+    "you have said, and do not mention waiting, checking or ongoing work afterwards.\n\n"
+)
+# For the next agent step, in front of a sentence the caller heard before a tool or a handover.
+HEARD_LINE: Final = "The caller has already heard this sentence. Do not repeat it: "
 DROPPED_PREFIX: Final = "The rest of the earlier answer was not spoken: "
 DROPPED_NOTE_BYTES: Final = 1500
 _SENTENCE_END = re.compile(r"[.!?…]['\")\]]*\s+|\n\s*")
@@ -61,9 +72,9 @@ def split_reply(text: str, limit: int = PART_BYTES) -> list[str]:
     return parts
 
 
-def answer_parts(reply: str) -> list[str]:
-    """The parts of a spoken answer; the first one leaves room for `ANSWER_NOTE`."""
-    first = split_reply(reply.lstrip(), PART_BYTES - len(ANSWER_NOTE.encode("utf-8")))[:1]
+def answer_parts(reply: str, note: str = ANSWER_NOTE) -> list[str]:
+    """The parts of a spoken answer; the first one leaves room for the note in front of it."""
+    first = split_reply(reply.lstrip(), PART_BYTES - len(note.encode("utf-8")))[:1]
     rest = split_reply(reply.lstrip()[len("".join(first)) :])
     return [part for part in (*first, *rest) if part.strip()]
 

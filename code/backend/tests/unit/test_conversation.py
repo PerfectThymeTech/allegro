@@ -8,7 +8,7 @@ from functools import partial
 import pytest
 
 from caller_runtime.services import modality_defaults
-from caller_runtime.services.speech_parts import ANSWER_NOTE
+from caller_runtime.services.speech_parts import ANSWER_NOTE, FIRST_NOTE, REST_NOTE
 from tests.doubles import model_capped, model_reply, model_stream
 from tests.unit.test_admission import admission_case as admission_case
 from tests.unit.test_admission import authority_store as authority_store
@@ -528,15 +528,23 @@ def text_execution_case(admission_case):
                 call = (handoff_to(requests[-1], "Synthetic beta routing"), {})
             elif controls.get("handover") and len(requests) == 1:
                 call = (handoff_to(requests[-1], "b-peer"), {})
-            for chunk in model_stream(
-                "Synthetic greeting that the live model streams before it routes"
-                if call and controls.get("text_with_call")
-                else None
-                if call
-                else text,
-                call,
-            ):
+            before_call = controls.get("text_with_call")
+            if before_call is True:
+                before_call = "Synthetic greeting that the live model streams before it routes"
+            written = ""
+            for chunk in model_stream((before_call or None) if call else text, call):
                 yield chunk
+                pause = controls.get("pause")
+                if pause is None:
+                    continue
+                # The model has written this far and goes on, or fails, only when a test says so.
+                written += json.loads(chunk.removeprefix(b"data: ")).get("delta", "")
+                if pause.after in written:
+                    del controls["pause"]
+                    pause.reached.set()
+                    await pause.go.wait()
+                    if pause.fails:
+                        raise httpx2.ReadError("synthetic-private-provider-response")
 
     async def dispatch(request):
         body = json.loads(request.content)
@@ -1308,13 +1316,13 @@ def test_long_speech_reply_is_delivered_in_paced_parts(
         event = json.loads(raw)
         if event["type"] != "session.commentary.append" or event.get("delegation_id") is None:
             return
-        if scenario_name == "acknowledged" and "event_id" in event:
+        if scenario_name in {"acknowledged", "spent"} and "event_id" in event:
             await socket.events.put(
                 json.dumps(
                     {"type": "session.commentary.appended", "client_event_id": event["event_id"]}
                 )
             )
-        if scenario_name == "spent":
+        if scenario_name == "spent" and event["content"].startswith(REST_NOTE):
             clock.advance(40)
 
     socket.send = send
@@ -1368,14 +1376,17 @@ def test_long_speech_reply_is_delivered_in_paced_parts(
         assert all(len(e["content"].encode("utf-8")) <= 500 for e in spoken + notes)
         assert WORK_FAILED_LINE not in json.dumps(spoken)
         if scenario_name in {"acknowledged", "unacknowledged"}:
-            assert "".join(e["content"] for e in spoken) == ANSWER_NOTE + LONG_SPOKEN_REPLY
+            sentence = LONG_SPOKEN_REPLY[: len(LONG_SPOKEN_REPLY) // 30]
+            assert spoken[0]["content"] == FIRST_NOTE + sentence
+            rest = "".join(e["content"] for e in spoken[1:])
+            assert rest == REST_NOTE + LONG_SPOKEN_REPLY[len(sentence) :]
             assert len(spoken) >= 5 and not notes
             assert all("event_id" in e for e in spoken[:-1]) and "event_id" not in spoken[-1]
         elif scenario_name == "interrupted":
             assert len(spoken) == 1 and 1 <= len(notes) <= 3
             assert notes[0]["content"].startswith("The rest of the earlier answer was not spoken: ")
         else:
-            assert len(spoken) == 1 and not notes
+            assert len(spoken) == 2 and not notes
         await segment.close()
         await adapter.close()
         return len(spoken)

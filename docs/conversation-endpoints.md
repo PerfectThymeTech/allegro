@@ -444,6 +444,23 @@ working agents get those (see [configuration guide](configuration-guide.md#setti
   starts with a fixed text: this is the complete answer, so waiting must not be mentioned
   afterwards. Both together stay within 500 bytes. The history, the transcript and the records
   hold the answer without that text.
+- **The first sentence at once.** As soon as the first sentence of an answer is complete, the
+  runtime gives it to GPT-Live while the agent writes the rest (feature 587). It starts with its
+  own fixed text: this is the beginning of the answer and more follows. The rest comes in one go
+  when the agent has finished, with a fixed text that says it continues the answer. An answer
+  without a second sentence, or whose first sentence still waits for GPT-Live's own words when the
+  agent has finished, is given as a whole, as above. No sentence is given twice as part of one
+  answer; only a first part that nobody heard is sent once more (see below).
+  - **A tool or a handover after the first sentence.** A sentence that isn't on its way yet is
+    withdrawn. One that is on its way is sent to its end before the tool or the handover starts.
+    The history keeps it as the result the caller heard, the next step is told that the caller
+    heard it, and a new [wait](#waits) begins.
+  - **An interruption.** When the caller speaks or a newer request arrives, the rest is dropped and
+    summarized in the quiet note, as for spoken parts.
+  - **A failure, the work budget or the end of the call.** Nothing more of the answer is sent. What
+    was heard stays in the history, and the failure line follows as usual.
+
+  Conversations by text aren't affected: they still show the answer while it is written.
 - **An answer that nobody heard.** GPT-Live drops an answer when the caller speaks just as it
   arrives. The first part therefore counts as spoken only when words of GPT-Live follow it. When
   the caller speaks first (late words of the request itself don't count) or no word comes within
@@ -453,7 +470,8 @@ working agents get those (see [configuration guide](configuration-guide.md#setti
   caller. These 4 seconds may last past the work budget, so a spoken answer isn't followed by
   the failure line; nothing else gets more time. The part isn't sent again after a newer
   delegation, once the call is ending or at the work budget. An answer that stays unheard is
-  recorded as `not_delivered`, so the agents see `[Not delivered]` in the shared history. Each
+  recorded as `not_delivered`, so the agents see `[Not delivered]` in the shared history. When the
+  first sentence stays unheard, the whole answer isn't given. Each
   case is reported as
   [`test.delivery`](runbooks/monitoring.md#greeting-spoken-parts-and-progress-events).
 - **Progress.** Agents in voice conversations don't have `report_progress`, so the caller hears
@@ -495,8 +513,10 @@ sequenceDiagram
     R-->>B: agent.changed
     R->>L: session.instructions.append (when the reachable communities changed)
     R->>A: entry agent step with the shared history
-    A-->>R: answer
-    R->>L: session.commentary.append (remarks, reply parts)
+    A-->>R: first sentence
+    R->>L: session.commentary.append (first sentence)
+    A-->>R: rest of the answer
+    R->>L: session.commentary.append (rest, in parts)
     alt words of GPT-Live follow
         L-->>B: answer audio (via runtime)
     else the caller speaks first, or no word within 4 s
@@ -528,10 +548,12 @@ While a delegated request is being worked on, the caller hears that the work goe
   here too, also for the length of the next pause, but not in `test.wait`.
 - **An answer never waits for a planned remark.** The answer ends the wait, so a remark that wasn't
   sent yet never comes: the runtime checks this again right before it sends one. A withheld remark
-  counts nowhere. A remark that was sent holds the answer as described below.
-- **End.** The wait ends at the answer's first output, when the work fails (the fixed failure line is
+  counts nowhere. A remark that was sent holds the answer as described below. From the first
+  sentence of an answer until its last part, no remark is sent, also none for another open request.
+- **End.** The wait ends at the answer's first output, which can be its first sentence, when the work fails (the fixed failure line is
   then spoken, never a remark after it), when it is cancelled, at the work budget (30 seconds) and
-  when a [server-side end](#server-side-end) begins.
+  when a [server-side end](#server-side-end) begins. If a tool or a handover follows a first
+  sentence, a new wait begins for the same request.
 - **An answer after other words.** GPT-Live drops an answer that arrives while it starts speaking
   a remark, or says both in one utterance. An answer therefore waits until each remark
   before it and GPT-Live's own words have ended (0.5 seconds without a transcript delta). For a
@@ -563,11 +585,13 @@ sequenceDiagram
     loop after 5, 6, 7, then 8 s without a word, while no answer
         W->>L: commentary(next remark cue) when nobody is speaking words
     end
-    T-->>R: result
-    R->>L: commentary(answer parts)
+    T-->>R: first sentence
+    W->>W: end (answer)
+    R->>L: commentary(first sentence)
     L-->>R: answer audio
     R-->>B: answer audio and transcript
-    W->>W: end (answer)
+    T-->>R: rest of the answer
+    R->>L: commentary(rest, in parts)
 ```
 
 The runtime reports each wait as `test.wait` with the end reason (`answer`, `failed`,
