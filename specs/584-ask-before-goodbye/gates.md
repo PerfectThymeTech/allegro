@@ -2,16 +2,16 @@
 feature: 584-ask-before-goodbye
 issue: 584
 awaiting: agent
-clarify: pending
+clarify: passed
 clarify_rounds: 1
-plan: pending
-tasks: pending
-analyze: pending
-analyze_passes: 2
+plan: done
+tasks: done
+analyze: passed
+analyze_passes: 3
 accepted_risks: 0
-approval: pending
-approved_by:
-implement: pending
+approval: approved
+approved_by: marvinbuss
+implement: done
 converge: pending
 converge_passes: 2
 converge_gap_passes: 1
@@ -78,3 +78,7 @@ as a person's answer or approval.
 - 2026-12-30 — converged after 2 pass(es); tests green
 - 2026-12-30 — review fixes: FR-010 and the help text in the plan change, as the maintainer decided in pull request comment 8211577162, so clarify and all later gates are open again; T006 and T007 are added; the rest of the approved design stays
 - 2026-12-30 — text console checked for FR-010 with both real applications and a stand-in model: with an idle limit of 30 seconds, a message sent 45 seconds after the greeting got a normal answer in the same conversation, so a text conversation does not end at the idle limit
+- 2026-12-30 — scope compared again: issue, the design approved at 47747832, pull request comment 8211577162 and the full diff; only FR-010 and its help text changed, no other new impact
+- 2026-12-30 — clarify and analyze checked again on the changed spec, plan and tasks: no question and no finding is open; every requirement has a task, and FR-010, plan step 5 and T007 say the same
+- 2026-12-30 — approved by marvinbuss in pull request comment 8211577162: the change of FR-010 and of the plan for the help text, with everything else of the approved design unchanged
+- 2026-12-30 — T006 and T007 checked: the new tests failed before the change; afterwards the 357 tests of nine affected backend files passed, including the load tests; two tests were then changed for the linter only, and the 99 tests of four files, the 2 help text tests and the quick check passed. The complete suite is left to CI
