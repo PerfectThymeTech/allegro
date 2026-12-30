@@ -813,7 +813,8 @@ times are the same.
   conversation.
 - Turns without a time are counted below the rows, for example because the caller spoke again before
   the answer. So are the times that the runtime could only estimate.
-- A call or a run from before the times were kept says **Not measured**. A run without calls has no block.
+- A call or a run from before the times were kept says **Not measured**, and so does a call in which no
+  answer has a time. A run without calls has no block.
 
 Below each value the page says how it differs from another run, for example "0.5 s slower" or "No change".
 It compares the times as the page shows them, and a note names the other run:

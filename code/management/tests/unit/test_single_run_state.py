@@ -329,7 +329,7 @@ def waited(turn, answer_ms, first_sound_ms, **about):
         ([waited(2, 8400, 900), waited(3, 3000, 3000)], "3.0 s", "8.4 s, in turn 2"),
         ([waited(1, 2000, 2000, estimated=True)], "2.0 s", "2.0 s, in turn 1, estimated"),
         ([waited(1, 2000, None)], "Not measured", "2.0 s, in turn 1"),
-        ([], "No answer has a time", "No answer has a time"),
+        ([], "Not measured", "Not measured"),
         (None, "Not measured", "Not measured"),
     ],
 )

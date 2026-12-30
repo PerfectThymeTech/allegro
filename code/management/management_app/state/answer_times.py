@@ -13,7 +13,6 @@ from management_app.targets import MIN_ANSWERS
 
 UNMEASURED: Final = "Not measured"
 TOO_FEW: Final = "Too few answers"
-UNTIMED: Final = "No answer has a time"
 # The list that a link to the slowest conversation of a group belongs to, and the name of the group.
 GROUPS: Final[dict[str, tuple[Literal["handover", "direct"], str]]] = {
     "slowest-handover": ("handover", "With a handover"),
@@ -24,8 +23,7 @@ GROUPS: Final[dict[str, tuple[Literal["handover", "direct"], str]]] = {
 def waits_of(answers: Sequence[AnswerTime] | None) -> dict[str, str]:
     """The slowest first sound and the slowest answer of a call, which can be in two turns."""
     if not answers:
-        none = UNMEASURED if answers is None else UNTIMED
-        return {"first_sound": none, "answer": none}
+        return {"first_sound": UNMEASURED, "answer": UNMEASURED}
     sounds = [answer.first_sound_ms for answer in answers if answer.first_sound_ms is not None]
     slowest = max(answers, key=lambda answer: answer.answer_ms)
     estimated = ", estimated" if slowest.estimated else ""
