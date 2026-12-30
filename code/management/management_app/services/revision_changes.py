@@ -34,6 +34,7 @@ LABELS: Final = {
     "idleTimeoutSeconds": "Idle timeout",
     "maxOutputTokens": "Reply length limit",
     "mcpConnectionId": "Connection",
+    "aiIntroduction": "Introduction as an AI",
 }
 DEFAULTS: Final = {"communities": {"routable": True}}
 CONTEXT_LINES: Final = 3

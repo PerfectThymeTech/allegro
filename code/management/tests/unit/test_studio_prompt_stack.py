@@ -15,6 +15,7 @@ from management_app.pages.studio_inspector.instructions import (
     PROMPT_LIMIT,
     PromptStackState,
 )
+from management_app.services.ai_introduction import AGENT_RULE
 from management_app.services.default_prompts import (
     ADDITION_LIMIT,
     ANNOUNCE_RULE,
@@ -22,6 +23,7 @@ from management_app.services.default_prompts import (
     TEXT_PLATFORM_RULES,
     VOICE_INSTRUCTIONS,
     compose,
+    composed_size,
 )
 from management_app.state.configuration_editor import ConfigurationEditorState
 from tests.browser.test_studio import studio_graph
@@ -87,7 +89,9 @@ def test_shared_layers_show_the_loaded_settings_and_the_announce_rule(stack, per
     state = stack(mode="text", graph=graph, personal=personal)
     assert layer(state, "globalPrompt")["size"] == size("Grüße 😀")
     EVENTS.toggle_layer.fn(state, "platformRules")
-    assert layer(state, "platformRules")["text"] == TEXT_PLATFORM_RULES + "\n" + ANNOUNCE_RULE
+    assert layer(state, "platformRules")["text"] == (
+        f"{TEXT_PLATFORM_RULES}\n{ANNOUNCE_RULE}\n{AGENT_RULE}"
+    )
 
 
 def test_a_layer_with_only_spaces_is_empty(stack):
@@ -183,7 +187,8 @@ def test_total_and_preview_are_the_composed_text_with_unsaved_edits(stack, mode)
     edit(state, "edit_agent", "agent-alpha", "prompt", "Unsaved — not published")
     text = composed(state, mode)
     assert "Unsaved — not published" in text
-    assert state.stack_total == f"{len(text.encode()):,} of 36,864 bytes"
+    assert state.stack_total == f"{composed_size(text):,} of 36,864 bytes"
+    assert AGENT_RULE in text and composed_size(text) == len(text.encode()) - len(AGENT_RULE) - 1
     assert state.preview_text == ""
     EVENTS.set_preview.fn(state, True)
     assert state.preview_text == text
@@ -201,7 +206,7 @@ def test_the_warning_starts_one_byte_over_the_limit_like_publishing(stack, valid
     rest = COMPOSED_LIMIT - 2 * 8192 - PROMPT_LIMIT - 3 * len("\n\n")
     for extra in (0, 1):
         edit(state, "edit_agent", "agent-peer", mode + "Addition", "a" * (rest + extra))
-        assert len(composed(state, mode).encode()) == COMPOSED_LIMIT + extra
+        assert composed_size(composed(state, mode)) == COMPOSED_LIMIT + extra
         draft = {**copy.deepcopy(state.parent_state._draft.graph), "conversationSettings": shared}
         assert [issue["rule_id"] for issue in validator.validate(draft)] == (
             ["composed_limit"] if extra else []
@@ -292,7 +297,7 @@ def test_the_bar_shows_the_model_the_voice_and_the_shared_texts(standard):
     state = standard(body=known, voice="quartz", textPlatformRules="ä" * 600, textGlobalPrompt="")
     assert values(state) == [
         "gpt-live-1 · voice Quartz",
-        "Rules 1,200 B · global prompt empty",
+        f"Rules {1200 + len('\n' + AGENT_RULE):,} B · global prompt empty",
     ]
     assert values(standard(body=known))[0] == "gpt-live-1 · voice Marin"
     state.parent_state.authorized = False

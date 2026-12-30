@@ -19,6 +19,12 @@ from typing import Annotated, Any, Literal
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, JsonValue, field_validator
 
+from caller_runtime.domain.ai_introduction import (
+    valid_words,
+    with_agent_rule,
+    without_agent_rule,
+    without_answer_request,
+)
 from caller_runtime.domain.visibility import CommunityVisibility
 from caller_runtime.domain.voices import voice_ids
 from caller_runtime.services import modality_defaults
@@ -69,6 +75,16 @@ Layer = Annotated[str | None, AfterValidator(_bounded(8 * 1024))]
 Addition = Annotated[str | None, AfterValidator(_bounded(4 * 1024))]
 # Schema 2.3.0 (feature 007, FR-029): how an agent is described as a handover destination.
 Description = Annotated[str | None, AfterValidator(_bounded(1024))]
+
+
+def _one_line(value: str) -> str:
+    if not valid_words(value):
+        raise ValueError("invalid_introduction")
+    return value
+
+
+# Schema 2.4.0 (feature 604): an editor's own words for "your digital assistant".
+Introduction = Annotated[str, AfterValidator(_one_line)]
 COMPOSED_LIMIT = 36 * 1024
 MODES: tuple[Literal["speech", "text"], ...] = ("speech", "text")
 
@@ -164,6 +180,7 @@ class _ConversationSettings(_Strict):
     textGlobalPrompt: Layer = None
     quietHandover: bool | None = None
     announceAgentChanges: bool | None = None
+    aiIntroduction: Introduction | None = None
 
     @field_validator("voice")
     @classmethod
@@ -176,7 +193,7 @@ class _ConversationSettings(_Strict):
 class _Revision(_Strict):
     id: Identifier
     organizationId: Literal["default"]
-    schemaVersion: Literal["2.0.0", "2.1.0", "2.2.0", "2.3.0"]
+    schemaVersion: Literal["2.0.0", "2.1.0", "2.2.0", "2.3.0", "2.4.0"]
     revisionNumber: int = Field(ge=1)
     createdAt: datetime
     createdBy: Identifier
@@ -204,7 +221,8 @@ def compose_instructions(
     parts: platform rules, global prompt, prompt, addition (FR-026). A projection from slice 1
     management carries no layers, so the runtime's shipped platform rules stand in. With
     `announceAgentChanges` the announce rule follows the platform rules (feature 007), and in voice
-    a line that there are no progress reports, when one of the texts asks for them (feature 582)."""
+    a line that there are no progress reports, when one of the texts asks for them (feature 582).
+    The fixed line about being an AI ends the platform rules, also empty ones (feature 604)."""
     settings = graph.get("conversationSettings") or {}
     prefix = "voice" if mode == "speech" else "text"
     rules = settings.get(prefix + "PlatformRules")
@@ -224,14 +242,17 @@ def compose_instructions(
     ]
     if mode == "speech" and any("report_progress" in part for part in parts):
         parts[0] += "\n" + modality_defaults.NO_PROGRESS_RULE
+    parts[0] = with_agent_rule(parts[0])
     return "\n\n".join(part for part in parts if part.strip())
 
 
 def instructions_fit(instructions: str) -> bool:
-    """Whether composed instructions are within the limit. The line about progress reports comes
-    on top, so a published version at the limit still loads."""
+    """Whether composed instructions are within the limit. The line about progress reports, the
+    fixed line and the request about being an AI come on top, so a published version at the limit
+    still works."""
     added = "\n" + modality_defaults.NO_PROGRESS_RULE
-    return len(instructions.replace(added, "", 1).encode()) <= COMPOSED_LIMIT
+    published = without_agent_rule(without_answer_request(instructions)).replace(added, "", 1)
+    return len(published.encode()) <= COMPOSED_LIMIT
 
 
 @dataclass(frozen=True, slots=True)

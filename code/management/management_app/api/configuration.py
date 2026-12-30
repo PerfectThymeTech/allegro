@@ -26,11 +26,16 @@ from management_app.models.configuration import (
     AGENT_ADDITIONS,
     AGENT_HANDOVER_FIELDS,
     HANDOVER_SETTINGS,
+    INTRODUCTION_SETTINGS,
     MODALITY_SETTINGS,
 )
 from management_app.observability import sanitize_correlation_id
 from management_app.services.audit import AuditRecord
-from management_app.services.configuration_validation import SNAPSHOT_LIMIT, encoded
+from management_app.services.configuration_validation import (
+    INTRODUCTION_UNCLEAR,
+    SNAPSHOT_LIMIT,
+    encoded,
+)
 from management_app.services.graph_view import unreachable
 from management_app.services.issue_wording import QUALITY
 from management_app.services.notifications import Sender, send_published
@@ -98,6 +103,7 @@ def problem(status: int, correlation: str, issues: list[Issue] | None = None) ->
         "configuration_text_too_large",
         "platform_rules_unconfirmed",
         "community_description_required",
+        INTRODUCTION_UNCLEAR,
         "approval_required",
         *QUALITY,
     }
@@ -151,10 +157,11 @@ def revision_response(
     revision = verified_revision(snapshot)
     if not editor:
         revision.pop("publication", None)
-        # Tester-only users never receive the modality texts (FR-036) or the 2.3.0 fields.
+        # Tester-only users never receive the modality texts (FR-036) or the 2.3.0 and
+        # 2.4.0 fields.
         settings = revision.get("conversationSettings")
         if isinstance(settings, dict):
-            for key in MODALITY_SETTINGS + HANDOVER_SETTINGS:
+            for key in MODALITY_SETTINGS + HANDOVER_SETTINGS + INTRODUCTION_SETTINGS:
                 settings.pop(key, None)
         for agent in revision.get("agents", []):
             for key in AGENT_ADDITIONS + AGENT_HANDOVER_FIELDS:

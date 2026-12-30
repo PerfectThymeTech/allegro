@@ -19,6 +19,7 @@ from management_app.models.capabilities import (
     Name,
     ToolDefinition,
 )
+from management_app.services.ai_introduction import WORDS_LIMIT, valid_words
 
 # Unicode characters, on the release card and on the server.
 NOTE_LIMIT: Final = 1000
@@ -47,6 +48,18 @@ def _no_nul(value: str | None) -> str | None:
 # Schema 2.2.0 text fields; an absent field means the shipped default (`default_prompts.py`).
 # Their byte limits are checked by the validator, which names the field (FR-033).
 OptionalText = Annotated[str | None, AfterValidator(_no_nul)]
+
+
+def _one_line(value: str) -> str:
+    if not valid_words(value):
+        raise ValueError("invalid_introduction")
+    return value
+
+
+# Schema 2.4.0: an editor's own words for "your digital assistant" (feature 604).
+IntroductionWords = Annotated[
+    str, StringConstraints(min_length=1, max_length=WORDS_LIMIT), AfterValidator(_one_line)
+]
 
 
 class Agent(ConfigurationModel):
@@ -151,12 +164,16 @@ class ConversationSettings(ConfigurationModel):
     announce_agent_changes: bool | None = Field(
         default=None, alias="announceAgentChanges", exclude_if=_absent
     )
+    ai_introduction: IntroductionWords | None = Field(
+        default=None, alias="aiIntroduction", exclude_if=_absent
+    )
 
 
 EMPTY_LAYOUT: Final[dict[str, Any]] = {"communities": [], "agentsByCommunity": {}}
 SCHEMA_VERSION: Final = "2.1.0"
 MODALITY_SCHEMA_VERSION: Final = "2.2.0"
 HANDOVER_SCHEMA_VERSION: Final = "2.3.0"
+INTRODUCTION_SCHEMA_VERSION: Final = "2.4.0"
 # The 2.2.0 fields: their presence alone makes a published revision 2.2.0.
 MODALITY_SETTINGS: Final = (
     "voiceInstructions",
@@ -170,6 +187,8 @@ AGENT_ADDITIONS: Final = ("voiceAddition", "textAddition")
 # The 2.3.0 fields (feature 007): editor-only, and their presence alone makes a revision 2.3.0.
 HANDOVER_SETTINGS: Final = ("announceAgentChanges",)
 AGENT_HANDOVER_FIELDS: Final = ("description",)
+# The 2.4.0 field (feature 604): editor-only, and its presence alone makes a revision 2.4.0.
+INTRODUCTION_SETTINGS: Final = ("aiIntroduction",)
 DESCRIPTION_LIMIT: Final = 1024
 
 
@@ -187,8 +206,15 @@ def uses_handover_fields(graph: dict[str, Any]) -> bool:
     )
 
 
+def uses_introduction(graph: dict[str, Any]) -> bool:
+    settings = graph.get("conversationSettings") or {}
+    return any(key in settings for key in INTRODUCTION_SETTINGS)
+
+
 class ConfigurationGraph(ConfigurationModel):
-    schema_version: Literal["2.0.0", "2.1.0", "2.2.0", "2.3.0"] = Field(alias="schemaVersion")
+    schema_version: Literal["2.0.0", "2.1.0", "2.2.0", "2.3.0", "2.4.0"] = Field(
+        alias="schemaVersion"
+    )
     agents: list[Agent] = Field(max_length=200)
     communities: list[Community] = Field(max_length=50)
     relationships: list[Relationship] = Field(max_length=1000)

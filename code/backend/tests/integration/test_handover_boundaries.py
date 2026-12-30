@@ -12,7 +12,8 @@ from types import SimpleNamespace
 
 import pytest
 
-from tests.contract.test_text_endpoint import REPLY
+from caller_runtime.domain.ai_introduction import answer_request
+from tests.contract.test_text_endpoint import FIRST_REPLY
 from tests.integration.test_handover_paths import hand
 from tests.integration.test_handover_paths import runtime_revision_v2 as runtime_revision_v2
 from tests.integration.test_voice_delegation_context import delegate, say, voice
@@ -203,12 +204,12 @@ async def test_a_stale_handover_is_refused_recorded_and_the_agent_answers(
         i["output"] for i in requests[-1]["input"] if i.get("type") == "function_call_output"
     ]
     assert outputs == ["applied", "refused: refused_stale"]
-    assert requests[-1]["instructions"].endswith("Synthetic prompt for bill-1")
+    assert "Synthetic prompt for bill-1" in requests[-1]["instructions"]
     if mode == "text":
         assert controller.history.entries[-1].kind == "agent_answer"
     else:
         assert controller.history.entries[-1].kind == "delegation_result"
-    assert controller.history.entries[-1].content == REPLY
+    assert controller.history.entries[-1].content == FIRST_REPLY
     assert not any(message["type"] == "error" for message in messages)
     await finish(session, adapter)
 
@@ -286,7 +287,7 @@ async def test_the_receiving_agent_gets_only_its_own_tools_and_handoffs(
     ]
     await ask(session, text_execution_case, "My line is down.")
     received = streamed(requests)[-1]
-    assert received["instructions"].endswith("Synthetic prompt for tech-1")
+    assert "Synthetic prompt for tech-1" in received["instructions"]
     expected = {item.name: item.description for item in destinations(snapshot, "tech-1")}
     assert handover_tools(received) == expected
     others = {tool["name"] for tool in received["tools"]} - set(expected)
@@ -315,7 +316,9 @@ async def test_an_injected_tool_result_changes_no_handoff_tool_or_instruction(
     await ask(session, text_execution_case, "And the due date?")
     after = streamed(requests)[-1]
     assert INJECTION in json.dumps(after["input"])
-    assert after["instructions"] == before["instructions"]
+    # Only the request to say once that this is an AI is gone (feature 604).
+    first = before["instructions"].removesuffix("\n\n" + answer_request())
+    assert after["instructions"] == first
     assert {tool["name"] for tool in after["tools"]} == {tool["name"] for tool in before["tools"]}
     assert handover_tools(after) == handover_tools(before)
     assert controller.policy.active_agent_id == "bill-1"

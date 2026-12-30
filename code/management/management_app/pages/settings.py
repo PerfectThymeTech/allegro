@@ -14,7 +14,16 @@ from reflex.event import EventHandler
 from management_app.components.configuration_graph import Interval
 from management_app.components.frame import frame, page_content, saved_changes
 from management_app.pages.community_agent import NOTICE_SECONDS
-from management_app.state.settings import IDLE_HELP, IDLE_RANGE, SettingsState
+from management_app.state.settings import (
+    IDLE_HELP,
+    IDLE_RANGE,
+    INTRODUCTION_DEFAULTS,
+    INTRODUCTION_FIXED,
+    INTRODUCTION_HELP,
+    INTRODUCTION_HONEST,
+    INTRODUCTION_OWN,
+    SettingsState,
+)
 from management_app.theme import var
 
 SET_TEXT = cast(EventHandler, SettingsState.set_text)
@@ -31,6 +40,7 @@ def _field_error(field: str) -> rx.Component:
                 color=var("danger-ink"),
                 size="2",
                 role="alert",
+                id=f"settings-{field}-error",
                 data_testid=f"settings-error-{field}",
             ),
         ),
@@ -137,6 +147,70 @@ def _text(field: str, label: str, help_text: str) -> rx.Component:
                 wrap="wrap",
             ),
             _field_error(field),
+            spacing="1",
+            width="100%",
+        ),
+    )
+
+
+def _introduction() -> rx.Component:
+    """The editor's own words for the introduction as an AI (feature 604)."""
+    return _section(
+        "Introduction",
+        rx.text(INTRODUCTION_FIXED, size="2", color=var("fg-muted")),
+        rx.text(INTRODUCTION_HONEST, size="2", color=var("fg-muted")),
+        rx.vstack(
+            rx.el.label(
+                "Introduction as an AI",
+                html_for="settings-aiIntroduction",
+                font_weight=var("fw-legacy-500"),
+            ),
+            rx.debounce_input(
+                rx.el.input(
+                    id="settings-aiIntroduction",
+                    type="text",
+                    value=SettingsState.introduction,
+                    on_change=SettingsState.set_introduction,
+                    read_only=SettingsState.read_only,
+                    aria_describedby="settings-aiIntroduction-help settings-aiIntroduction-error",
+                    class_name="caller-input",
+                ),
+                debounce_timeout=200,
+                force_notify_on_blur=True,
+            ),
+            rx.text(
+                INTRODUCTION_HELP,
+                id="settings-aiIntroduction-help",
+                size="2",
+                color=var("fg-muted"),
+            ),
+            rx.hstack(
+                rx.cond(
+                    SettingsState.introduction_default,
+                    rx.badge("Default", color_scheme="gray"),
+                ),
+                rx.text(
+                    rx.cond(
+                        SettingsState.introduction_default, INTRODUCTION_DEFAULTS, INTRODUCTION_OWN
+                    ),
+                    size="2",
+                    color=var("fg-muted"),
+                ),
+                rx.spacer(),
+                rx.button(
+                    "Restore default",
+                    type="button",
+                    variant="soft",
+                    size="1",
+                    aria_label="Restore default introduction as an AI",
+                    on_click=SettingsState.restore_introduction,
+                    disabled=SettingsState.read_only,
+                ),
+                align="center",
+                width="100%",
+                wrap="wrap",
+            ),
+            _field_error("aiIntroduction"),
             spacing="1",
             width="100%",
         ),
@@ -385,6 +459,7 @@ def settings_content(*, personal: bool = False) -> rx.Component:
                                 color=var("fg-muted"),
                             ),
                         ),
+                        _introduction(),
                         _section(
                             "Service (read-only)",
                             rx.el.dl(

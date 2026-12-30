@@ -161,7 +161,11 @@ def test_values_read_as_an_editor_sees_them(capability_graph):
 
     after["agents"][3]["enabled"] = False
     after["agents"][3]["communityId"] = None
-    after["conversationSettings"] = {"idleTimeoutSeconds": 45, "quietHandover": True}
+    after["conversationSettings"] = {
+        "idleTimeoutSeconds": 45,
+        "quietHandover": True,
+        "aiIntroduction": "your chatbot",
+    }
     texts = {
         item["title"]: [line["text"] for line in item["lines"]] for item in compare(before, after)
     }
@@ -170,6 +174,7 @@ def test_values_read_as_an_editor_sees_them(capability_graph):
         "agent-alpha · Enabled": ["Yes", "No"],
         "Idle timeout": ["Default", "45 s"],
         "Quiet handover": ["Default", "Yes"],
+        "Introduction as an AI": ["Default", "your chatbot"],
     }
 
 

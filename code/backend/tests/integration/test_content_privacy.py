@@ -452,7 +452,9 @@ def test_the_timing_of_a_voice_turn_holds_no_content(voice_endpoint, clock, monk
             {"type": "session.input_transcript.delta", "event_id": "event_planted"} | spoken,
         )
         delegate(endpoint, "delegation-1", 1000)
-        answered(endpoint, provider, clock, "delegation-1", PLANTED["reply"])
+        # The greeting fails here, so the first answer says that Allegro is an AI.
+        spoken_reply = "I'm your digital assistant \u2013 " + PLANTED["reply"]
+        answered(endpoint, provider, clock, "delegation-1", spoken_reply)
 
     events, _entries = voice_test(endpoint, scenario)
     (timing,) = timings(events)

@@ -735,6 +735,34 @@ def test_conversation_settings_outside_the_runtime_catalog_and_limits_are_refuse
     assert rules(errors) == {rule}
 
 
+@pytest.mark.parametrize(
+    ("words", "found"),
+    [
+        ("your digital assistant", set()),
+        ("a" * 109 + " AI chatbot", set()),
+        ("din AI-assistent", set()),
+        ("your chatbot for orders", set()),
+        ("an AI for orders", set()),
+        ("Ihr Chatbot f\u00fcr Bestellungen", set()),
+        ("votre chatbot pour les commandes", set()),
+        ("su chatbot para pedidos", set()),
+        ("il suo chatbot per gli ordini", set()),
+        ("uw chatbot voor bestellingen", set()),
+        ("botem dla klient\u00f3w", set()),
+        ("your assistant", {"introduction_unclear"}),
+        ("I can reset your chatbot password", {"introduction_unclear"}),
+        ("I can connect you to an AI for billing", {"introduction_unclear"}),
+        ("I can connect you with our digital assistant", {"introduction_unclear"}),
+        ("Ich verbinde Sie mit unserem digitalen Assistenten", {"introduction_unclear"}),
+        ("Ich kann Sie mit einer KI f\u00fcr Rechnungen verbinden", {"introduction_unclear"}),
+        ("your digital assistant" + "a" * 99, {"schema"}),
+    ],
+)
+def test_own_words_for_being_an_ai_have_to_say_it(validator, configuration_graph, words, found):
+    configuration_graph["conversationSettings"] = {"aiIntroduction": words}
+    assert rules(validator.validate(configuration_graph, publishing=True)) == found
+
+
 def test_without_the_runtime_catalog_only_an_unchanged_voice_is_accepted(
     validator, configuration_graph
 ):
