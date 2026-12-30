@@ -1,9 +1,9 @@
 ---
 feature: 102-release-version-tag
 issue: 102
-awaiting: agent
+awaiting: human
 clarify: in-progress
-clarify_rounds: 0
+clarify_rounds: 1
 plan: pending
 tasks: pending
 analyze: pending
@@ -43,3 +43,4 @@ as a person's answer or approval.
 ## History
 
 - 2026-12-30 — specified from the restarted issue text; the answers in the closed pull request 196 are background, not decisions, because the issue text was replaced
+- 2026-12-30 — clarify round 1: 3 questions asked as P102C1, waiting for answers
