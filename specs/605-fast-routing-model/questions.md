@@ -1,85 +1,55 @@
 ---
 feature: 605-fast-routing-model
-gate: clarify
-round: 1
-status: answered
-presentation_id: P605C1
+gate: analyze
+round: 3
+status: open
+presentation_id: P605A3
 ---
 
-# Open questions: clarify round 1
+# Open question: analyze round 3
 
-Answered by @marvinbuss on 2026-12-30 with option A for Q1, Q2 and Q3 in
-[this comment](https://github.com/PerfectThymeTech/allegro/pull/638#issuecomment-8229318517).
+The plan and the tasks are written. Checking them left one decision for you. Approving the implementation is a separate
+question after this one.
 
-Presentation ID: **P605C1**
+Presentation ID: **P605A3**
 
-Answer on the pull request with one comment that starts with `@copilot`. To
-accept all three recommendations:
+Answer in one pull request comment. To accept the recommendation:
 
-`@copilot P605C1 Q1: yes, Q2: yes, Q3: yes`
+`@copilot P605A3 Q7: A`
 
-You can also name a letter, for example `Q2: B`. Questions you leave out stay
-open. These answers don't approve the implementation; that is a separate question
-after the plan.
+### Analysis scan
 
-One decision about the look is already made, and you can overturn it in the same
-comment: the choice is a field "Model" below the name and community of an agent,
-in today's page and in the new Studio, with one sentence that says which one is
-suggested.
+```json
+{"revision": "commit:eb24d9afbc3e23a76445c843b95a0ffbb02b5533", "pass": 3, "finding_ids": ["F7"]}
+```
 
 ## Ready
 
-## Q1: Agents without a choice
+## Q7: Waiting for the open connection
 
-**Question:** Which model does an agent use as long as nobody has chosen one? (FR-008)
+**Question:** Should a request that directly follows another one wait briefly for the open connection? (F7, HIGH)
 
-Why it matters: No published version has a choice yet. So this decides whether adding the model alone already changes calls. The issue says that the second model is used only when somebody chooses it, and also that Routing and Welcome suggest "Fast".
+Why it matters: Today the client keeps no connection open, so this part needs work. A connection can be used again only after the whole answer was read, and in a handover the next request starts at once. The plan lets it open a second connection, but SC-003 allows only one in five turns. This finding came back after my own fix (Q6).
 
-**Recommended:** Option A: Thorough, until an editor chooses "Fast". Adding the model then changes no call, and you can compare both in the Test Lab before you publish. The price is one more step: choose "Fast" for two agents and publish.
+A trial with a local server and five requests in a row shows the difference. How quickly the real service ends an answer, and how long a new connection to it takes, isn't measured yet.
 
-| Option | Description |
-| --- | --- |
-| A | Thorough. Agent Studio marks "Fast" as suggested for Routing and Welcome, and it applies once an editor chooses it and publishes. |
-| B | Routing and Welcome use Fast as soon as the environment has a second model. All others use Thorough. |
-| Short | A different short answer (at most 5 words) |
+| The answer ends after | Connections without a wait | Connections with a wait of up to 50 ms |
+| --- | --- | --- |
+| 0 ms | 1 | 1 |
+| 5 ms | 4 | 1, waited 5 ms |
+| 50 ms | 5 | 1, waited 50 ms |
+| 500 ms | 5 | 5, waited 50 ms each time |
 
-Depends on: none. Covers: FR-008 in the [spec](spec.md).
-Scope, premises and consequences: Environments with a second text model. The issue says that the second model is used only when somebody chooses it. No published version has a choice yet. Decides whether adding the model alone changes calls.
-
-## Q2: A failed request to the fast model
-
-**Question:** What happens when a request to the fast model fails or takes too long? (FR-012)
-
-Why it matters: Today, a failed request isn't repeated. With two models, the strong one could step in, but the caller then waits for both attempts.
-
-**Recommended:** Option A: No second attempt, as today. Failures behave the same for both models, and no caller waits for two attempts. If the log shows that the fast model often fails, option B can follow in its own issue.
+**Recommended:** Option A: a handover is where the issue wants to save time, and reusing the connection there costs at most 50 ms. It keeps SC-003 as it is. If the service ends its answers slowly, each such request loses up to 50 ms and still opens a new connection.
 
 | Option | Description |
 | --- | --- |
-| A | The same as today when the present model fails. The log says that it was the fast model. |
-| B | The runtime asks the strong model once. The caller may still get an answer, but later, and some requests are paid for twice. |
-| Short | A different short answer (at most 5 words) |
+| A | The next request waits up to 50 ms for the open connection, and only then opens another one. SC-003 stays as it is. |
+| B | The next request never waits and may open another connection. SC-003 then counts only turns without a handover or a tool. |
+| Short | Your own resolution (10 words or fewer) |
 
-Depends on: none. Covers: FR-012 in the [spec](spec.md).
-Scope, premises and consequences: Requests of agents that are set to Fast. Today, the runtime does not repeat a failed request to the text model. Decides between the behavior of today and one more attempt.
-
-## Q3: Taking the fast model out
-
-**Question:** May the protected delivery delete the fast model once the environment file no longer names it? (FR-005)
-
-Why it matters: The delivery refuses to delete anything that isn't on its list. The speech model is on it and goes in one deployment. A voice model must first be out of use, so it takes two.
-
-**Recommended:** Option A: Yes, in one deployment, like the speech model. It is the simplest way, and nothing is lost for good. A conversation that runs at that moment can lose an answer. The guide will therefore say to choose "Thorough" and publish first.
-
-| Option | Description |
-| --- | --- |
-| A | Yes, in one deployment, like the speech model. Agents set to "Fast" then use the strong model. |
-| B | Yes, but in two deployments, like a voice model: the first stops its use, the second deletes it. |
-| C | No. The delivery refuses, and a person deletes it. |
-| Short | A different short answer (at most 5 words) |
-
-Depends on: none. Covers: FR-005 in the [spec](spec.md).
-Scope, premises and consequences: The protected delivery to an environment. The speech model may be deleted in one deployment (#520). A voice model may be deleted only when it is not in use (#586). Decides how many deployments it takes to remove the fast model.
+Depends on: none. Covers: FR-014 and SC-003 in the [spec](spec.md#measurable-outcomes); F7 (HIGH) in [Open connections](plan.md#open-connections-us3) of the plan.
+Scope, premises and consequences: A request of a conversation that starts right after the previous answer, as in a handover or after a tool. A connection is free only after the whole answer was read. In a local trial, an answer that ended 5 ms late led to 4 connections without a wait and to 1 with it. Agent decision Q6 chose not to wait. Decides whether a handover uses the open connection, and whether SC-003 stays as it is.
 
 ## Blocked
 
@@ -87,9 +57,8 @@ None.
 
 ## Settled
 
-- Q1: A, by @marvinbuss in [the reply](https://github.com/PerfectThymeTech/allegro/pull/638#issuecomment-8229318517), on the list of `27df803`. Covers: FR-008.
-- Q2: A, by @marvinbuss in [the reply](https://github.com/PerfectThymeTech/allegro/pull/638#issuecomment-8229318517), on the list of `27df803`. Covers: FR-012.
-- Q3: A, by @marvinbuss in [the reply](https://github.com/PerfectThymeTech/allegro/pull/638#issuecomment-8229318517), on the list of `27df803`. Covers: FR-005.
+- Q1, Q2 and Q3: A, by @marvinbuss in [the reply](https://github.com/PerfectThymeTech/allegro/pull/638#issuecomment-8229318517). The full list is in [round 1](https://github.com/PerfectThymeTech/allegro/blob/f33f458a2383944e08b28534ff3a2a1f7abf76bb/specs/605-fast-routing-model/questions.md).
+- Q4, Q5 and Q6 are agent decisions in the [ledger](gates.md). You confirm or overturn them with the approval. Q7 decides again about the connection part of Q6.
 
 ## Superseded
 
@@ -102,107 +71,58 @@ The published list, kept unchanged until it is replaced.
 ```json
 {
  "presentation": {
-  "gate": "clarify",
-  "revision": "commit:27df803a76278c3a7e3c946f34c2618d5373e024",
-  "presentation_id": "P605C1",
+  "gate": "analyze",
+  "revision": "commit:eb24d9afbc3e23a76445c843b95a0ffbb02b5533",
+  "presentation_id": "P605A3",
   "ready_ids": [
-   "Q1",
-   "Q2",
-   "Q3"
+   "Q7"
   ],
-  "prior_ids": []
+  "prior_ids": [
+   "P605C1"
+  ]
  },
  "choices": [
   {
    "feature": "605-fast-routing-model",
-   "id": "Q1",
-   "question": "Which model does an agent use as long as nobody has chosen one?",
-   "decision": "default-model",
-   "scope": "Environments with a second text model.",
+   "id": "Q7",
+   "question": "Should a request that directly follows another one wait briefly for the open connection?",
+   "decision": "wait-for-connection",
+   "scope": "A request of a conversation that starts right after the previous answer, as in a handover or after a tool.",
    "premises": [
-    "The issue says that the second model is used only when somebody chooses it.",
-    "No published version has a choice yet."
+    "A connection is free only after the whole answer was read.",
+    "In a local trial, an answer that ended 5 ms late led to 4 connections without a wait and to 1 with it.",
+    "Agent decision Q6 chose not to wait."
    ],
-   "consequences": "Decides whether adding the model alone changes calls.",
+   "consequences": "Decides whether a handover uses the open connection, and whether SC-003 stays as it is.",
    "prerequisites": [],
    "options": {
-    "A": "Thorough. Agent Studio marks \"Fast\" as suggested for Routing and Welcome, and it applies once an editor chooses it and publishes.",
-    "B": "Routing and Welcome use Fast as soon as the environment has a second model. All others use Thorough.",
-    "Short": "A different short answer (at most 5 words)"
+    "A": "The next request waits up to 50 ms for the open connection, and only then opens another one. SC-003 stays as it is.",
+    "B": "The next request never waits and may open another connection. SC-003 then counts only turns without a handover or a tool.",
+    "Short": "Your own resolution (10 words or fewer)"
    },
    "recommendation": "A",
-   "rationale": "Thorough, until an editor chooses \"Fast\". Adding the model then changes no call, and you can compare both in the Test Lab before you publish. The price is one more step: choose \"Fast\" for two agents and publish.",
+   "rationale": "Option A: a handover is where the issue wants to save time, and reusing the connection there costs at most 50 ms. It keeps SC-003 as it is. If the service ends its answers slowly, each such request loses up to 50 ms and still opens a new connection.",
    "requirements": [
-    "spec.md#functional-requirements"
+    "spec.md#functional-requirements",
+    "spec.md#measurable-outcomes"
    ],
-   "findings": [],
+   "findings": [
+    {
+     "revision": "commit:eb24d9afbc3e23a76445c843b95a0ffbb02b5533",
+     "pass": 3,
+     "id": "F7",
+     "severity": "HIGH",
+     "location": "plan.md, Open connections (US3); spec.md, SC-003",
+     "summary": "The plan accepts a second connection in a handover, but SC-003 allows one in five turns",
+     "source": "plan.md#open-connections-us3"
+    }
+   ],
    "evidence": [],
+   "escalation": "The finding came back after the fix of Q6 and concerns a success criterion.",
    "presented": {
-    "gate": "clarify",
-    "revision": "commit:27df803a76278c3a7e3c946f34c2618d5373e024",
-    "presentation_id": "P605C1",
-    "status": "ready"
-   }
-  },
-  {
-   "feature": "605-fast-routing-model",
-   "id": "Q2",
-   "question": "What happens when a request to the fast model fails or takes too long?",
-   "decision": "fast-failure",
-   "scope": "Requests of agents that are set to Fast.",
-   "premises": [
-    "Today, the runtime does not repeat a failed request to the text model."
-   ],
-   "consequences": "Decides between the behavior of today and one more attempt.",
-   "prerequisites": [],
-   "options": {
-    "A": "The same as today when the present model fails. The log says that it was the fast model.",
-    "B": "The runtime asks the strong model once. The caller may still get an answer, but later, and some requests are paid for twice.",
-    "Short": "A different short answer (at most 5 words)"
-   },
-   "recommendation": "A",
-   "rationale": "No second attempt, as today. Failures behave the same for both models, and no caller waits for two attempts. If the log shows that the fast model often fails, option B can follow in its own issue.",
-   "requirements": [
-    "spec.md#functional-requirements"
-   ],
-   "findings": [],
-   "evidence": [],
-   "presented": {
-    "gate": "clarify",
-    "revision": "commit:27df803a76278c3a7e3c946f34c2618d5373e024",
-    "presentation_id": "P605C1",
-    "status": "ready"
-   }
-  },
-  {
-   "feature": "605-fast-routing-model",
-   "id": "Q3",
-   "question": "May the protected delivery delete the fast model once the environment file no longer names it?",
-   "decision": "fast-deletion",
-   "scope": "The protected delivery to an environment.",
-   "premises": [
-    "The speech model may be deleted in one deployment (#520).",
-    "A voice model may be deleted only when it is not in use (#586)."
-   ],
-   "consequences": "Decides how many deployments it takes to remove the fast model.",
-   "prerequisites": [],
-   "options": {
-    "A": "Yes, in one deployment, like the speech model. Agents set to \"Fast\" then use the strong model.",
-    "B": "Yes, but in two deployments, like a voice model: the first stops its use, the second deletes it.",
-    "C": "No. The delivery refuses, and a person deletes it.",
-    "Short": "A different short answer (at most 5 words)"
-   },
-   "recommendation": "A",
-   "rationale": "Yes, in one deployment, like the speech model. It is the simplest way, and nothing is lost for good. A conversation that runs at that moment can lose an answer. The guide will therefore say to choose \"Thorough\" and publish first.",
-   "requirements": [
-    "spec.md#functional-requirements"
-   ],
-   "findings": [],
-   "evidence": [],
-   "presented": {
-    "gate": "clarify",
-    "revision": "commit:27df803a76278c3a7e3c946f34c2618d5373e024",
-    "presentation_id": "P605C1",
+    "gate": "analyze",
+    "revision": "commit:eb24d9afbc3e23a76445c843b95a0ffbb02b5533",
+    "presentation_id": "P605A3",
     "status": "ready"
    }
   }

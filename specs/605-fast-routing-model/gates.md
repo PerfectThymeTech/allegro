@@ -1,13 +1,13 @@
 ---
 feature: 605-fast-routing-model
 issue: 605
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 1
 plan: done
 tasks: done
 analyze: in-progress
-analyze_passes: 2
+analyze_passes: 3
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -55,3 +55,4 @@ as a person's answer or approval.
 - 2026-12-30 — analyze pass 2: 1 MEDIUM and 1 LOW finding, no CRITICAL or HIGH
 - 2026-12-30 — agent decision Q6 (F6, MEDIUM; F5, LOW): a request that follows at once does not wait for the connection and may open a second one, and one link is corrected — waiting would add time to a handover, and FR-014 asks for reuse only where a connection is available
 - 2026-12-30 — tasks updated after the correction of the plan
+- 2026-12-30 — analyze pass 3: 1 HIGH finding posted as Q7 in P605A3, about waiting for an open connection, because the fix of Q6 conflicts with SC-003
