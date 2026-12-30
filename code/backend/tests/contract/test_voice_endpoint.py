@@ -1222,6 +1222,8 @@ def test_a_delegation_gets_a_quiet_handover(endpoint):
 
 
 def test_a_progress_report_never_reaches_the_voice_model(endpoint):
+    from caller_runtime.services.conversation import WORK_FAILED_LINE
+
     report = "I'm passing your question to the deliveries team."
     endpoint.controls["wire_actions"] = [
         ("report_progress", {"state": "still_working", "message": report})
@@ -1262,8 +1264,49 @@ def test_a_progress_report_never_reaches_the_voice_model(endpoint):
         # The voice agent isn't offered the tool, so its request fails without a word of it.
         while not shown or (shown[-1]["type"] != "error" and shown[-1].get("text") != report):
             shown.append(socket.receive_json())
+        assert shown[-1]["cleanupStatus"] == "active"
+
+        def told(line, delegation_id):
+            return [
+                event
+                for event in provider.sent
+                if event["type"] == "session.commentary.append"
+                and event["delegation_id"] == delegation_id
+                and event["content"].endswith(line)
+            ]
+
+        def words(kind, text, end_ms):
+            provider_event(
+                endpoint,
+                {
+                    "type": f"session.{kind}_transcript.delta",
+                    "delta": text,
+                    "start_ms": end_ms - 20,
+                    "end_ms": end_ms,
+                    "event_id": f"event_{end_ms}",
+                },
+            )
+
+        wait_for(lambda: told(WORK_FAILED_LINE, "delegation-progress"))
+        words("output", WORK_FAILED_LINE, 80)
+        # The call goes on: the next request gets its answer.
+        words("input", "Synthetic next request", 120)
+        provider_event(
+            endpoint,
+            {
+                "type": "session.delegation.created",
+                "delegation": {"id": "delegation-next", "type": "delegation", "target": "client"},
+                "offset_ms": 140,
+            },
+        )
+        answer = "Synthetic shared streamed reply"
+        wait_for(lambda: told(answer, "delegation-next"))
+        words("output", answer, 180)
+        assert len(told(WORK_FAILED_LINE, "delegation-progress")) == 1
+        assert not told(WORK_FAILED_LINE, "delegation-next")
         assert report not in json.dumps(provider.sent)
         assert report not in json.dumps(shown)
+        stop(socket, ready)
 
 
 def test_a_voice_test_shows_the_working_agent_in_the_progress_message(endpoint):

@@ -450,9 +450,11 @@ working agents get those (see [configuration guide](configuration-guide.md#setti
 - **Progress.** Agents in voice conversations don't have `report_progress`, so the caller hears
   no internal steps and a question only once, as the answer (feature 582). When a stored text of
   the agent still asks for reports, the runtime adds one line to its platform rules that there are
-  none. The runtime itself sends the `progress` message (`state` is always `still_working`) with
+  none. If an agent calls the missing tool anyway, only that request fails: the caller hears the
+  fixed line below and the call goes on. The runtime itself sends the `progress` message (`state` is always `still_working`) with
   "<agent> is working on it" when an agent starts on a request, also after a handover, and
-  "<agent> is using <tool>" right before a tool call, where the tool is the name of the action.
+  "<agent> is using <tool>" right before a tool call, where the tool is the name of the action. A
+  line has at most 200 characters; only the name of the agent is shortened, never the tool.
   These lines are only for the console: they aren't spoken, kept in the history or logged, and
   don't move a remark. A request has at most 6, never the same one twice in a row.
   The fixed line "I could not finish that, please try again." is spoken once when the work
@@ -506,8 +508,9 @@ While a delegated request is being worked on, the caller hears that the work goe
 - **Remarks.** The runtime appends one cue from a closed list as `session.commentary.append` with
   the delegation id, and GPT-Live says it in the language of the conversation. Each cue asks for
   one short sentence, worded differently from earlier remarks, with no results and no promises
-  ("Let the caller know you are still working on their request. …"). The cues rotate and never
-  repeat back to back. No caller or model text goes into a cue.
+  ("Let the caller know you are still working on their request. …"). All open requests of
+  a call share one rotation of the cues, and only a remark that was sent moves it on, so the caller
+  never hears the same one twice in a row. No caller or model text goes into a cue.
 - **Never over words.** A remark that is due while the caller speaks or GPT-Live speaks words
   (a transcript delta in the last 0.5 seconds) waits until both are quiet. Output audio without a
   transcript does not hold it back.
@@ -515,7 +518,8 @@ While a delegated request is being worked on, the caller hears that the work goe
   on its own ("Sure, I'm on it") or between two remarks. A remark for another open request counts
   here too, also for the length of the next pause, but not in `test.wait`.
 - **An answer never waits for a planned remark.** The answer ends the wait, so a remark that wasn't
-  sent yet never comes. A remark that was sent holds the answer as described below.
+  sent yet never comes: the runtime checks this again right before it sends one. A withheld remark
+  counts nowhere. A remark that was sent holds the answer as described below.
 - **End.** The wait ends at the answer's first output, when the work fails (the fixed failure line is
   then spoken, never a remark after it), when it is cancelled, at the work budget (30 seconds) and
   when a [server-side end](#server-side-end) begins.

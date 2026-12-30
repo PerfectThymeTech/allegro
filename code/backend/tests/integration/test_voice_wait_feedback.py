@@ -146,6 +146,39 @@ def test_remarks_fill_the_wait_and_stop_at_the_answer(endpoint):
     assert not any(cue in str(endpoint.client.app.state.telemetry.events) for cue in REMARK_CUES)
 
 
+def test_open_requests_share_one_rotation_of_the_remarks(endpoint, monkeypatch):
+    from caller_runtime.services import wait_feedback
+    from caller_runtime.services.wait_feedback import REMARK_CUES
+
+    monkeypatch.setattr(wait_feedback, "REMARK_PAUSES_SECONDS", (30.0, 0.4, 30.0))
+    endpoint.controls["stream_block"] = True
+    with endpoint.connect() as socket:
+        browser, provider = start(endpoint, socket)
+        asked(endpoint, browser, provider, "delegation-first")
+        wait_for(lambda: remarks(provider, "delegation-first"))
+        delegate(endpoint, "delegation-second")
+
+        def said_cues():
+            return [
+                event["content"]
+                for event in provider.sent
+                if event["type"] == "session.commentary.append" and event["content"] in REMARK_CUES
+            ]
+
+        # The second request's own first remark, then the first request's second one.
+        wait_for(lambda: len(said_cues()) >= 3)
+        assert said_cues()[:3] == list(REMARK_CUES[:3])
+        assert remarks(provider, "delegation-second")[0] == REMARK_CUES[1]
+        release_model(endpoint)
+        wait_for(lambda: answers(provider, "delegation-first"))
+        speak(endpoint, ANSWER)
+        assert hang_up(browser)["code"] == "stopped"
+    # Each request reports only its own remarks.
+    assert [event["remarks"] for event in wait_events(endpoint)] == [
+        str(len(remarks(provider, name))) for name in ("delegation-first", "delegation-second")
+    ]
+
+
 def test_an_answer_right_after_a_remark_waits_until_the_remark_is_spoken(endpoint, monkeypatch):
     # On int an answer appended 0.34 s after a remark cue was never spoken (2026-12-03).
     from caller_runtime.services import wait_feedback

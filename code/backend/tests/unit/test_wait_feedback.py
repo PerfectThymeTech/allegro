@@ -7,6 +7,7 @@ one after 5, 6, 7 and 8 s without a word, never over the caller's or GPT-Live's 
 import asyncio
 import inspect
 import json
+from collections import deque
 
 import pytest
 
@@ -143,8 +144,17 @@ def test_cues_rotate_never_repeat_back_to_back_and_stop_after_ten():
     assert set(said) == set(REMARK_CUES)
     assert wait.ready_at() is None
     # The next wait of the session continues the rotation.
-    later = WaitFeedback(started=0.0, cue=wait.next_cue)
-    assert later.remark(2.5) != said[-1]
+    later = WaitFeedback(started=0.0, cues=wait.cues)
+    assert later.remark(2.5) == REMARK_CUES[MAX_REMARKS % len(REMARK_CUES)] != said[-1]
+
+
+def test_open_waits_share_the_rotation_and_only_a_sent_remark_moves_it_on():
+    cues = deque(REMARK_CUES)
+    first, second = (WaitFeedback(started=0.0, cues=cues) for _ in range(2))
+    assert first.due(2.5) and second.due(2.5)
+    assert first.remark(2.5) == REMARK_CUES[0]
+    assert second.remark(2.5) == REMARK_CUES[1]
+    assert (first.remarks, second.remarks) == (1, 1)
 
 
 @pytest.mark.parametrize("reason", END_REASONS)
@@ -203,7 +213,7 @@ def test_cue_texts_are_short_constants_without_conversation_text():
     # The scheduler takes times only, so no caller or model text can reach a cue.
     assert list(inspect.signature(WaitFeedback).parameters) == [
         "started",
-        "cue",
+        "cues",
         "telemetry",
         "correlation_id",
     ]
@@ -212,16 +222,13 @@ def test_cue_texts_are_short_constants_without_conversation_text():
 def test_the_runner_speaks_on_the_timetable_and_ends_at_the_budget():
     clock = Clock()
     said = []
+    wait = WaitFeedback(started=clock.now)
 
     async def say(cue):
+        assert wait.remark(clock.now) == cue
         said.append((round(clock.now - 100.0, 3), cue))
 
-    async def scenario():
-        wait = WaitFeedback(started=clock.now)
-        await wait.run(clock, say, sleep=clock.sleep, over=lambda: clock.now >= 130.0)
-        return wait
-
-    wait = asyncio.run(scenario())
+    asyncio.run(wait.run(clock, say, sleep=clock.sleep, over=lambda: clock.now >= 130.0))
     assert said == list(zip([2.5, 7.5, 13.5, 20.5, 28.5], REMARK_CUES, strict=False))
     assert wait.report is not None
     assert (wait.report.reason, wait.report.remarks) == ("budget", 5)
@@ -233,13 +240,28 @@ def test_the_runner_stops_at_the_end_and_survives_a_failed_remark():
     wait = WaitFeedback(started=clock.now)
 
     async def say(cue):
-        said.append(cue)
+        said.append((round(clock.now - 100.0, 3), cue))
         if len(said) == 1:
             raise PermissionError("live_context_unavailable")
+        assert wait.remark(clock.now) == cue
         # The answer arrives right after the second remark.
         wait.end("answer", clock.now + 0.5)
 
     asyncio.run(wait.run(clock, say, sleep=clock.sleep, over=lambda: False))
-    assert said == list(REMARK_CUES[:2])
+    # The pause passes, but the remark that wasn't sent neither counts nor moves the rotation on.
+    assert said == [(2.5, REMARK_CUES[0]), (7.5, REMARK_CUES[0])]
     assert wait.report is not None
-    assert (wait.report.reason, wait.report.remarks) == ("answer", 2)
+    assert (wait.report.reason, wait.report.remarks) == ("answer", 1)
+
+
+def test_the_runner_looks_again_after_a_withheld_remark():
+    clock = Clock()
+    offered = []
+    wait = WaitFeedback(started=clock.now)
+
+    async def say(cue):
+        offered.append(round(clock.now - 100.0, 3))
+
+    asyncio.run(wait.run(clock, say, sleep=clock.sleep, over=lambda: clock.now >= 103.0))
+    assert offered[:3] == [2.5, 2.6, 2.7] and len(offered) <= 6
+    assert (wait.report.reason, wait.report.remarks) == ("budget", 0)

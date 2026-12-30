@@ -15,6 +15,7 @@ import hashlib
 import json
 import math
 import time
+from collections import deque
 from collections.abc import Awaitable, Callable, Iterable, Mapping
 from dataclasses import dataclass
 from datetime import datetime, timedelta
@@ -23,6 +24,7 @@ from typing import Any, Literal, cast
 from uuid import uuid4
 
 from agents import Agent, FunctionTool, Handoff, RunConfig, RunContextWrapper, Runner
+from agents.exceptions import ModelBehaviorError
 from agents.result import RunResultStreaming
 from agents.run_config import ToolExecutionConfig
 from jsonschema import Draft202012Validator
@@ -137,8 +139,16 @@ ANSWER_START_SECONDS = 4.0
 # Failures bounded to one work item: the session continues and the item's entries are kept. The
 # step limit is one of them, so a refused handover at the limit stays recorded (feature 007).
 BOUNDED_WORK_FAILURES = frozenset(
-    {"model_unavailable", "work_deadline_exceeded", "work_busy", "work_step_limit"}
+    {
+        "model_unavailable",
+        "work_deadline_exceeded",
+        "work_busy",
+        "work_step_limit",
+        "progress_unavailable",
+    }
 )
+# How the SDK refuses a progress report of a voice agent, which has no tool for it (feature 582).
+_NO_PROGRESS_TOOL = "Tool report_progress not found in agent "
 # Cleanup retried once a detached model request has finished, held strongly until done.
 _LATE_CLEANUPS: set[asyncio.Task[None]] = set()
 # The close keeps this much of its 10 s for settling, observing and releasing; GPT-Live and
@@ -283,10 +293,10 @@ class ConversationExecutor:
         self.context_limit = False
         # What the close settled without the provider's confirmation (FR-016).
         self._unconfirmed: set[str] = set()
-        # Open voice waits by task id, their remark runners, and the next remark cue (R10).
+        # Open voice waits by task id, their remark runners, and the call's rotation of cues (R10).
         self._waits: dict[str, WaitFeedback] = {}
         self._wait_tasks: set[asyncio.Task[None]] = set()
-        self._next_cue = 0
+        self._cues = deque(wait_feedback.REMARK_CUES)
         # When GPT-Live's last words arrived (an output transcript delta), on the monotonic clock.
         self._assistant_words_at = -math.inf
         # The same for the caller's words that follow the newest request (feature 542).
@@ -708,7 +718,7 @@ class ConversationExecutor:
         """Remarks for this delegation until its answer, failure, budget or closing (R10)."""
         wait = WaitFeedback(
             started=time.monotonic(),
-            cue=self._next_cue,
+            cues=self._cues,
             telemetry=self._telemetry,
             correlation_id=self._cleanup_correlation,
         )
@@ -726,15 +736,22 @@ class ConversationExecutor:
                 or segment.intent.generation != self.policy.slot.generation
             ):
                 return
-            self.timing.other_line()
-            self._line_sent()
+
+            def still() -> bool:
+                # Asked right before the write: only a remark that is sent counts anywhere.
+                now = time.monotonic()
+                if self._failed or self._closing_started or wait.remark(now) is None:
+                    return False
+                # Another open wait counts this remark too, so remarks never pile up.
+                for other in self._waits.values():
+                    if other is not wait:
+                        other.other_remark(now)
+                self.timing.other_line()
+                self._line_sent()
+                return True
+
             async with asyncio.timeout(1):
-                await segment.append_context(delegation_id, cue)
-            # Another open wait counts this remark too, so remarks never pile up.
-            heard = time.monotonic()
-            for other in self._waits.values():
-                if other is not wait:
-                    other.other_remark(heard)
+                await segment.append_context(delegation_id, cue, still=still)
 
         task = asyncio.create_task(
             wait.run(time.monotonic, say, over=lambda: work.remaining(self.utc_now()) <= 0)
@@ -749,7 +766,6 @@ class ConversationExecutor:
             wait = self._waits.pop(key, None)
             if wait is not None:
                 wait.end(reason, now)
-                self._next_cue = wait.next_cue
 
     async def accept_transcript(
         self, event: dict[str, Any], *, generation: int, input_audio_accepted: bool
@@ -1037,7 +1053,10 @@ class ConversationExecutor:
                 raise PermissionError("capability_unavailable")
             call_id = getattr(context, "tool_call_id", None) or "call_" + uuid4().hex
             if emit is not None and source.mode == "speech":
-                await self._status_line(item, f"{agent_name} is using {action_id}", emit)
+                # The tool's name stays whole: names can differ only at their end.
+                using = f" is using {action_id}"
+                shown = agent_name[: STATUS_LINE_CHARACTERS - len(using)]
+                await self._status_line(item, shown + using, emit)
             started = self.timing.clock()
             try:
                 result = await self.policy.capability(
@@ -1555,6 +1574,12 @@ class ConversationExecutor:
                         own = [*own, *self._item_entries[-1].items()]
                         progress_round = False
                         continue
+                    except ModelBehaviorError as error:
+                        if slot.mode != "speech" or not str(error).startswith(_NO_PROGRESS_TOOL):
+                            raise
+                        # Only this request fails; the call goes on.
+                        run_completed = True
+                        raise PermissionError("progress_unavailable") from None
                     run_completed = True
                     await self._gate(item)
                     progress_round = actions.reported

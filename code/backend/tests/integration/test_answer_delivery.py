@@ -40,6 +40,7 @@ from tests.integration.test_voice_wait_feedback import (
     delegate,
     hang_up,
     remarks,
+    wait_events,
 )
 from tests.unit.test_admission import admission_case as admission_case
 from tests.unit.test_admission import authority_store as authority_store
@@ -509,6 +510,49 @@ def test_an_answer_does_not_wait_for_a_planned_remark(endpoint, monkeypatch):
         speak(endpoint, ANSWER)
         time.sleep(max(0.0, asked_at + 2.0 - time.monotonic()))
         assert commentary(provider, REQUEST) == [ANSWER_NOTE + ANSWER]
+        assert hang_up(browser)["code"] == "stopped"
+
+
+def test_a_remark_held_back_until_the_answer_is_never_sent(endpoint, monkeypatch):
+    from caller_runtime.adapters.gpt_live import GptLiveSession
+    from caller_runtime.services import conversation, wait_feedback
+    from caller_runtime.services.wait_feedback import REMARK_CUES
+
+    monkeypatch.setattr(wait_feedback, "FIRST_REMARK_SECONDS", 0.3)
+    monkeypatch.setattr(conversation, "ANSWER_START_SECONDS", 4.0)
+    # An answer that waits for the remark would now outlast the test.
+    monkeypatch.setattr(conversation, "REMARK_START_SECONDS", 60.0)
+    monkeypatch.setattr(conversation, "REMARK_HOLD_SECONDS", 60.0)
+    held, go_on = threading.Event(), threading.Event()
+    write = GptLiveSession._send
+
+    async def holding(self, event, **options):
+        if event.get("content") in REMARK_CUES:
+            held.set()
+            await asyncio.to_thread(go_on.wait, 5)
+        return await write(self, event, **options)
+
+    monkeypatch.setattr(GptLiveSession, "_send", holding)
+    endpoint.controls.update(stream_block=True)
+    with endpoint.connect() as socket:
+        browser, provider = start(endpoint, socket)
+        asked(endpoint, browser, provider, REQUEST)
+        wait_for(held.is_set)
+        monkeypatch.setattr(wait_feedback, "FIRST_REMARK_SECONDS", 30.0)
+        [session] = endpoint.runtime._sessions.values()
+        delegate(endpoint, "delegation-newer")
+        wait_for(lambda: len(session._waits) == 2)
+        other = list(session._waits.values())[-1]
+        release_model(endpoint)
+        wait_for(lambda: answers(provider, REQUEST), timeout=0.8)
+        go_on.set()
+        time.sleep(0.2)
+        assert commentary(provider, REQUEST) == [ANSWER_NOTE + ANSWER]
+        # The wait of the other request doesn't count it either.
+        assert other.ready_at() == other.started + 30.0
+        [event] = wait_events(endpoint)
+        assert (event["reason_code"], event["remarks"]) == ("answer", "0")
+        speak(endpoint, ANSWER)
         assert hang_up(browser)["code"] == "stopped"
 
 

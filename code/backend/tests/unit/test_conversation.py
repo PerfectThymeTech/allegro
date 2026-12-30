@@ -2971,6 +2971,79 @@ def test_status_lines_are_short_few_and_only_for_voice(text_execution_case, monk
     asyncio.run(scenario())
 
 
+def test_status_lines_keep_the_whole_name_of_the_tool(live_case, text_execution_case, monkeypatch):
+    from types import SimpleNamespace
+
+    from caller_runtime.services.conversation import (
+        STATUS_LINE_CHARACTERS,
+        ConversationExecutor,
+        ProgressState,
+        StepActions,
+    )
+    from caller_runtime.services.conversation_policy import ConversationPolicy
+
+    service, repository, clock, socket, opened = live_case
+    setup, emit, messages, requests, controls, entered, release, adapter = text_execution_case
+
+    async def capability(self, *args, **kwargs):
+        return {"name": "Synthetic public result"}
+
+    monkeypatch.setattr(ConversationPolicy, "capability", capability)
+    names = ["lookup-" + "x" * 120 + end for end in "ab"]
+    assert {len(name) for name in names} == {128}
+
+    async def scenario():
+        original, segment = await opened()
+        slot = await service.check_output(original.session_id, original.owner_epoch, generation=1)
+        controller = ConversationExecutor(
+            policy=ConversationPolicy(
+                slot=slot, snapshot=service.configuration.pin(), admission=service
+            ),
+            text_adapter=adapter,
+            utc_now=clock.utc_now,
+            capability_client=object(),
+        )
+        event = segment.protocol.accept(
+            json.dumps(
+                {
+                    "type": "session.delegation.created",
+                    "delegation": {
+                        "id": "delegation-long",
+                        "type": "delegation",
+                        "target": "client",
+                    },
+                    "offset_ms": 10,
+                }
+            )
+        )
+        await controller.submit_delegation(segment, event, task_text="Synthetic clear request")
+        item = controller.queue.take(now=clock.utc_now())
+        controller._progress[item.receipt.task_id] = ProgressState()
+        for name in names:
+            tool = controller._tool(
+                "public_lookup",
+                {"inputs": {"type": "object"}},
+                item,
+                slot,
+                StepActions(),
+                tool_id="public",
+                action_id=name,
+                agent_name="Agent " + "y" * 122,
+                emit=emit,
+            )
+            context = SimpleNamespace(tool_call_id="call_" + name[-1])
+            await tool.on_invoke_tool(context, json.dumps({"inputs": {}}))
+        shown = [message["text"] for message in messages if message["type"] == "progress"]
+        assert [text.rpartition(" is using ")[2] for text in shown] == names
+        assert all(text.startswith("Agent y") for text in shown)
+        assert all(len(text) <= STATUS_LINE_CHARACTERS for text in shown)
+        controller.queue.finish(item.receipt)
+        await segment.close()
+        await controller.close()
+
+    asyncio.run(scenario())
+
+
 def test_the_model_request_accepts_the_line_about_reports_on_top_of_the_limit(
     text_execution_case,
 ):
