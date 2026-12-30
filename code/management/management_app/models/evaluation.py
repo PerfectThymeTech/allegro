@@ -20,6 +20,7 @@ from pydantic import (
 from pydantic_core import ErrorDetails, PydanticCustomError
 
 from management_app.models.capabilities import ConfigurationModel, Name
+from management_app.models.test_session import Language
 
 Kind = Literal["caller", "dataset", "judge"]
 KINDS: tuple[Kind, ...] = get_args(Kind)
@@ -94,6 +95,15 @@ class Persona(ConfigurationModel):
     background: Short
     mood: Short
     interruptions: Short
+    # The expected language of a call; without it the settings of the workflow decide.
+    language: Language | None = Field(default=None, exclude_if=lambda value: value is None)
+
+    @field_validator("language")
+    @classmethod
+    def _named(cls, value: str | None) -> str:
+        if value is None:
+            raise PydanticCustomError("invalid", "invalid")
+        return value
 
 
 # Common answers for a persona. Any other text is fine too.

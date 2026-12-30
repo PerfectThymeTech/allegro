@@ -49,13 +49,17 @@ async def hold_call(
     """Hold a spoken conversation: the caller's side first, so a refusal greets nobody."""
     await go_on()
     text, described = caller_text(caller)
+    # Both sides name the language, so that the caller gets another voice than the one that answers.
+    language = caller.persona.language
+    named = {} if language is None else {"language": language}
+    talk.permit = talk.permit.model_copy(update=named)
     permit = talks.permit(
         CALLER_ACTOR,
         "simulated_caller",
         talk.permit.revision,
         mode="speech",
         described=described,
-    )
+    ).model_copy(update=named)
     async with voice.open(permit, text) as speaking, voice.open(talk.permit) as answering:
         talk.conversation, talk.opened_at = answering.session_id, clock()
         talk.recording = _recording(answering.recording, talk.permit)

@@ -577,6 +577,10 @@ An editor changes every value on one form:
   instructions up to 4,096 bytes with a size counter.
 - Language and accent, background, mood and interruptions suggest common answers and accept any
   other text.
+- **Expected language** is optional and offers the languages of the voice catalog, as on Channels. A
+  voice call then starts in this language and with its voice, and the caller speaks with another one.
+  With **As in the workflow** the settings of the version decide. A text conversation ignores it. If
+  the languages can't be read, the form says so and keeps the stored one.
 - Three backgrounds add a [sound to a voice call](architecture.md#evaluation-module): Train, light
   noise; Street; Busy office. Capital letters and spaces at the edges don't matter. "Quiet" and any
   other text, such as "Street, loud", add none. A line below the field says so.

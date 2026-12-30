@@ -364,6 +364,23 @@ def test_testers_only_read_a_call_and_others_are_refused():
     play(scenario)
 
 
+@pytest.mark.parametrize("named", [{}, {"language": "German"}])
+def test_both_sides_of_a_call_name_the_language_of_the_caller(named):
+    async def scenario():
+        calls = Calls([("goal_reached", "Thanks")] * 2)
+        await calls.add_voice(persona=CALLER["persona"] | named)
+        async with calls.working():
+            await calls.start()
+            await calls.over()
+            # The try took the first number.
+            await calls.service.start(EDITOR, calls=True)
+            assert await calls.ended(2) == ("finished", None)
+        permits = [json.loads(session.start["permit"]) for session in calls.voices.sessions]
+        assert [permit.get("language") for permit in permits] == [named.get("language")] * 4
+
+    play(scenario)
+
+
 def test_the_calls_of_a_run_follow_its_texts_one_at_a_time_and_keep_their_times():
     async def scenario():
         calls = Calls([("goal_reached", "Thanks")] * 2)

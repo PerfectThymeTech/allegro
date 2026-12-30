@@ -8,6 +8,7 @@ from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
+import httpx
 import pytest
 import reflex as rx
 from reflex.istate.data import ReflexURL, RouterData, SessionData
@@ -211,6 +212,7 @@ class Background:
 
     def __init__(self, page) -> None:
         self.router, self.live, self.locked = page.router, page.live, False
+        self.offered, self.languages_note = page.offered, page.languages_note
 
     async def __aenter__(self):
         self.locked = True
@@ -1019,3 +1021,53 @@ def test_the_panel_offers_to_delete_only_what_the_service_names(library):
         found[0] = replace(ended, deletable=named)
         asyncio.run(CallerTryState.open_panel.fn(panel, CARD_ID))
         assert panel.panel["deletable"] == (named or "")
+
+
+class Catalog:
+    """The runtime status with the languages of the voices, or an answer without them."""
+
+    def __init__(self, page, answer) -> None:
+        self.page, self.answer = page, answer
+
+    async def request(self, _sid, _token, method, *, path):
+        assert (method, path, self.page.locked) == ("GET", "/v1/status", False)
+        if isinstance(self.answer, Exception):
+            raise self.answer
+        voices = [{"voice": f"made-up-{one}", "language": one} for one in self.answer]
+        return httpx.Response(200, json={"status": {"supportedVoices": voices}})
+
+
+def read_languages(library, page, answer) -> None:
+    seen = Background(page)
+    library.app.editor_services = Catalog(seen, answer)
+    asyncio.run(CallersState.read_languages.fn(seen))
+    page.offered, page.languages_note = seen.offered, seen.languages_note
+
+
+def test_an_editor_picks_a_language_of_the_catalog_and_can_leave_it_to_the_workflow(library):
+    page = library.page(EDITOR, link=CARD_ID)
+    read_languages(library, page, ["English", "German", "German"])
+    assert (page.languages, page.languages_note) == (["English", "German"], "")
+    page.pick_language("Klingon")
+    assert not page.dirty
+    page.pick_language("German")
+    assert page.dirty and page.problems == {}
+    run(page.save())
+    assert library.stored(CARD_ID, 2) == CALLER | {
+        "persona": CALLER["persona"] | {"language": "German"}
+    }
+    page.pick_language("")
+    run(page.save())
+    assert library.stored(CARD_ID, 3) == CALLER
+
+
+def test_a_stored_language_stays_without_the_catalog_and_the_form_says_so(library):
+    german = CALLER | {"persona": CALLER["persona"] | {"language": "German"}}
+    library.store(CARD_ID, german, 1)
+    page = library.page(EDITOR, link=CARD_ID)
+    read_languages(library, page, TimeoutError(PRIVATE))
+    assert page.languages == ["German"] and "can't be read" in page.languages_note
+    assert PRIVATE not in page.languages_note
+    page.write("summary", "Changed", 1, page.reset_id)
+    run(page.save())
+    assert library.stored(CARD_ID, 2 + 1)["persona"]["language"] == "German"

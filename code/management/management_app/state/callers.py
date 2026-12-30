@@ -30,6 +30,8 @@ _app_state, _actor = app_state, actor_of
 CHANNELS = {"voice": "Voice", "text": "Text"}
 UNKNOWN_JUDGE = "Unknown judge"
 READING_LIVE = "Reading the live revision"
+CATALOG_SECONDS = 3
+NO_LANGUAGES = "The languages can't be read right now. Reload the page to choose one."
 FIELDS = {
     "name": "Name",
     "summary": "Summary",
@@ -39,6 +41,7 @@ FIELDS = {
     "background": "Background",
     "mood": "Mood",
     "interruptions": "Interruptions",
+    "language": "Expected language",
     "minutes": "Longest call",
     "turns": "Most turns",
     "successCriteria": "Success criteria",
@@ -132,6 +135,9 @@ class CallersState(rx.State):
     # What waits for an answer. The first two ask "discard my changes?" first.
     question: Literal["", "select", "current", "archive"] = ""
     live: str = READING_LIVE
+    # The languages of the voices, read for the form, and what to say when that failed.
+    offered: list[str] = []
+    languages_note: str = ""
     unknown_link: bool = False
     # A new value makes the page read the session again, so the navigation shows the new number.
     count: str = ""
@@ -173,6 +179,12 @@ class CallersState(rx.State):
         elif any(judge["problem"] for judge in self._judges_of(self.draft)):
             found["judges"] = "Remove the marked judges."
         return found
+
+    @rx.var
+    def languages(self) -> list[str]:
+        """The languages of the voices. The stored one can always be selected."""
+        chosen = self.draft["persona"].get("language") if self.draft else None
+        return list(dict.fromkeys([*self.offered, *([chosen] if chosen else [])]))
 
     @rx.var
     def total(self) -> str:
@@ -383,6 +395,24 @@ class CallersState(rx.State):
         async with self:
             self.live = live
 
+    @rx.event(background=True)
+    async def read_languages(self) -> None:
+        async with self:
+            session = self.router.session
+        offered, note = [], NO_LANGUAGES
+        try:
+            async with asyncio.timeout(CATALOG_SECONDS):
+                answer = await _app_state().editor_services.request(
+                    session.session_id, session.client_token, "GET", path="/v1/status"
+                )
+            if answer.status_code == 200:
+                voices = answer.json()["status"]["supportedVoices"]
+                offered, note = list(dict.fromkeys(voice["language"] for voice in voices)), ""
+        except Exception:
+            pass
+        async with self:
+            self.offered, self.languages_note = offered, note
+
     @rx.event
     def select(self, item_id: str) -> Any:
         if self.dirty and item_id != self._address():
@@ -487,6 +517,14 @@ class CallersState(rx.State):
     def pick_channel(self, channel: str) -> None:
         if channel in CHANNELS:
             self.draft["channel"] = channel
+
+    @rx.event
+    def pick_language(self, language: str) -> None:
+        """Without a language the workflow decides, and the caller stores none."""
+        if language and language not in self.languages:
+            return
+        persona = {key: value for key, value in self.draft["persona"].items() if key != "language"}
+        self.draft["persona"] = persona | ({"language": language} if language else {})
 
     @rx.event
     def write_criterion(self, index: int, reset: int, value: str) -> None:
