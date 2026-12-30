@@ -1,13 +1,13 @@
 ---
 feature: 604-say-ai-once
 issue: 604
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 1
 plan: done
-tasks: pending
-analyze: pending
-analyze_passes: 4
+tasks: done
+analyze: passed
+analyze_passes: 5
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -89,3 +89,4 @@ as a person's answer or approval.
 - 2026-12-30 — converged after 2 pass(es); Project checks pending in https://github.com/PerfectThymeTech/allegro/actions/runs/52766879892 (number 4705). The push of this ledger entry starts a newer run, which has the same code
 - 2026-12-30 — review fixes in 2870d318, 55143ca7 and fedc3aec, as the maintainer asked: text conversations keep the words before a tool call or a handover under the agent that wrote them, own words in the other language give way to the default words, and words with bot count only if no further noun follows. Each new test failed before its fix. Passed: the quick check with 1889 tests, 12 skipped, 1564 affected backend tests, 371 affected management tests and all 28 end-to-end tests
 - 2026-12-30 — reopened tasks, analyze, approval, implement and converge: the maintainer asked for one corrected sentence in the plan. The first thing that a caller hears from an agent says it, also when it is a question; only the fixed line of the application for an unclear request does not count. The data model and the contract follow. In tasks.md, the question back in the voice tests means this fixed line, so the tasks stay as they are
+- 2026-12-30 — analyze passed after 5 pass(es); waiting for approval
