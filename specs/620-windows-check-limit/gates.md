@@ -2,16 +2,16 @@
 feature: 620-windows-check-limit
 issue: 620
 awaiting: agent
-clarify: passed
+clarify: pending
 clarify_rounds: 1
-plan: done
-tasks: done
-analyze: passed
+plan: pending
+tasks: pending
+analyze: pending
 analyze_passes: 2
 accepted_risks: 0
-approval: approved
-approved_by: marvinbuss
-implement: in-progress
+approval: pending
+approved_by:
+implement: pending
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -65,3 +65,7 @@ as a person's answer or approval.
 - 2026-12-30 — the reproduction was repeated, because T003 changes the same test file: with the final tests and the Windows workflow of before T002, the same test fails again for the same reason
 - 2026-12-30 — reproduction {"requirement":"docs/testing.md#windows-validation","test":"code/tools/tests/test_static_checks.py::test_windows_validation_is_independent_and_runs_only_what_can_differ","revision":"snapshot:53601af9d6685386f71902de24b971eecde2f7ea8f55766186fa64844abc4136","expected":"The nightly Windows check runs preparation, the checks and the console tests without a browser, finishes within its limit, and one run started by hand is green.","actual":"The workflow still runs the frontend step, the complete test, the test of the failure handling, the documentation check and the audit.","result":"fail"}
 - 2026-12-30 — regression {"requirement":"docs/testing.md#windows-validation","test":"code/tools/tests/test_static_checks.py::test_windows_validation_is_independent_and_runs_only_what_can_differ","revision":"snapshot:2d11f6ba6f91e374038b1d90ea7b5bf6dafc8437faaa3be8469a10a267611c97","expected":"The nightly Windows check runs preparation, the checks and the console tests without a browser, finishes within its limit, and one run started by hand is green.","actual":"The nightly Windows check runs preparation, the checks and the console tests without a browser, finishes within its limit, and one run started by hand is green.","result":"pass"}
+- 2026-12-30 — T004: scope and approved design unchanged. Four guides corrected. All links in the guides are valid, and the static tests and the quick check pass; the diagrams were not rendered here because the browser is not prepared, so Project checks covers them
+- 2026-12-30 — correction: the regression entries above prove only the static test. Their wording comes from the scope and also names a green run started by hand, which has not happened yet. T005 proves it, and the final regression entry follows then
+- 2026-12-30 — waiting for the maintainer to start the Windows run on the commit of T004 and to send its link for T005. As the maintainer asked, converge starts only together with T005
+- 2026-12-30 — T004 rewrites the chapter of docs/testing.md that spec.md cites as its fixed requirement source, so the scope can no longer be verified. This is a mistake in the approved spec, not in the guides. The source moves to FR-013 of the approved spec 222, which this change does not touch. What is built stays the same, but the gates are reopened and need a new approval
