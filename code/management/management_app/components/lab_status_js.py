@@ -29,6 +29,7 @@ class LabStatus {
             this.reset();
             this.engine.write("voice-status", "");
             this.engine.write("voice-announcement", "");
+            delete this.engine.element("voice-bars")?.dataset.bars;
             return;
         }
         this.microphone = value === "Active";
@@ -71,16 +72,17 @@ class LabStatus {
         this.engine.write("voice-announcement", text);
     }
 
-    text(now) {
+    // What the bars show, and the text.
+    status(now) {
         const muted = this.microphone ? "" : ", muted";
-        if (this.voiceAt !== null) return "Speaking" + muted;
-        if (this.callerAt !== null) return "Hearing you";
+        if (this.voiceAt !== null) return ["speaking", "Speaking" + muted];
+        if (this.callerAt !== null) return ["level", "Hearing you"];
         if (this.requestAt !== null) {
             const time = now - this.requestAt;
-            return "Checking" + (time > LAB_SECONDS_AFTER_MS ?
-                " " + Math.floor(time / 1000) + " s" : "") + muted;
+            return ["checking", "Checking" + (time > LAB_SECONDS_AFTER_MS ?
+                " " + Math.floor(time / 1000) + " s" : "") + muted];
         }
-        return this.microphone ? "Listening" : "Muted";
+        return this.microphone ? ["level", "Listening"] : ["muted", "Muted"];
     }
 
     update() {
@@ -97,8 +99,15 @@ class LabStatus {
             this.announcedAt = null;
             this.engine.write("voice-announcement", "");
         }
-        const text = this.text(now), element = this.engine.element("voice-status");
+        const [shown, text] = this.status(now), element = this.engine.element("voice-status");
         if (element && element.textContent !== text) element.textContent = text;
+        const bars = this.engine.element("voice-bars");
+        if (bars) {
+            if (bars.dataset.bars !== shown) bars.dataset.bars = shown;
+            // The root also shows quiet sound. Without sound the bars are flat.
+            const level = Math.min(1, 1.2 * Math.sqrt(Math.max(0, ...this.levels)));
+            bars.style.setProperty("--level", (.2 + .8 * level).toFixed(2));
+        }
         // The next moment at which something can change without a new sound or event.
         const next = [[this.callerAt, LAB_PAUSE_MS], [this.voiceAt, LAB_PAUSE_MS],
             [this.endedAt, LAB_ANSWER_MS], [this.announcedAt, LAB_ANNOUNCED_MS]]

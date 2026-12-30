@@ -75,3 +75,6 @@ as a person's answer or approval.
 - 2026-12-30 — T003 checked: the 434 named tests passed, the 18 new tests passed 10 times in a row while other tests ran, and the quick check passed
 - 2026-12-30 — scope comparison for T004: the issue, the approved design and the pushed diff agree. The task only lets the console ask for the event, check it and pass it on. Scope unchanged
 - 2026-12-30 — T004 checked: three new expectations failed without the change and pass with it, the 171 named tests passed, and the quick check passed
+- 2026-12-30 — scope comparison for T005: the issue, the approved design and the pushed diff agree. The task only adds the three bars next to the word and their tests. Scope unchanged
+- 2026-12-30 — T005 checked: the new tests failed without the bars and pass with them, the 114 named tests passed, the 3 new tests passed 10 times in a row while other tests ran, and the quick check passed. The line was also looked at in dark at 320 pixels
+- 2026-12-30 — paused after T005: session time budget

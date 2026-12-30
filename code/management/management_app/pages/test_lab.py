@@ -4,7 +4,7 @@ from typing import Any, cast
 
 import reflex as rx
 
-from management_app.components.audio_visuals import clip_waveform
+from management_app.components.audio_visuals import clip_waveform, level_bars
 from management_app.components.configuration_graph import Interval
 from management_app.components.control_selection import Choice, tabs
 from management_app.components.control_toast import toast_region
@@ -271,12 +271,20 @@ def _composer() -> rx.Component:
             ),
             rx.el.div(_audio_devices(), grid_area="devices"),
             rx.el.span(
+                level_bars("test-voice-bars"),
                 rx.el.span(id="test-voice-status"),
                 id="test-capture",
                 grid_area="capture",
+                align_items="center",
+                gap=var("sp-6"),
+                min_width="0",
+                min_height="1.5em",
                 color=var("voice-ink"),
                 font_size=var("fs-12"),
                 font_weight=var("fw-600"),
+                font_variant_numeric="tabular-nums",
+                white_space="nowrap",
+                style={"&:not([hidden])": {"display": "flex"}},
             ),
             rx.el.textarea(
                 id="test-text",

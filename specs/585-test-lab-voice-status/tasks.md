@@ -35,7 +35,7 @@ No task changes `code/backend/src/caller_runtime/services/conversation.py`.
 
 **Independent test**: Speak, mute, and repeat with reduced motion.
 
-- [ ] T005 [US2] [US3] Add the three bars in `code/management/management_app/components/audio_visuals.py`, `code/management/management_app/components/lab_status_js.py` and `code/management/management_app/pages/test_lab.py`, *Page* in the plan (FR-005, FR-006)
+- [X] T005 [US2] [US3] Add the three bars in `code/management/management_app/components/audio_visuals.py`, `code/management/management_app/components/lab_status_js.py` and `code/management/management_app/pages/test_lab.py`, *Page* in the plan (FR-005, FR-006)
   Tests first, in `code/management/tests/browser/test_lab_voice_status.py`, on the real page with the made-up microphone: muting during Checking and Speaking keeps the text and the bars; the bars follow the level in Listening and Hearing you, are flat in Muted, and move for at most three rounds in Checking and Speaking. In light and dark and at 320 px: Axe finds nothing, the longest text ("Checking 125 s, muted") stays in one line, and the controls keep their place in every state. With reduced motion, nothing moves. Describe the bars in `docs/management-frontend.md`.
   Check: `<management> tests/browser/test_lab_voice_status.py tests/browser/test_test_lab.py` and `<ci> check` pass.
 

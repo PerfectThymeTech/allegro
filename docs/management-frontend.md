@@ -1911,6 +1911,12 @@ stateDiagram-v2
 
 V: the voice sounds. C: the caller speaks. R: a request is open. Each includes its time from the table.
 
+Three small bars come before the text (`level_bars` in `components/audio_visuals.py`). In
+**Listening** and **Hearing you** they follow the level of the microphone, and in **Muted** they
+are flat. In **Checking** and **Speaking** they move in a wave for three rounds, less than 5
+seconds, and then rest. With reduced motion they never move. They are decoration, so screen
+readers skip them.
+
 A screen reader hears only **Checking** once for each request, and **Listening** or **Muted** when the
 microphone goes on or off. These come from `#test-voice-announcement`, a separate polite live region,
 because the visible text changes every second. Every end of the test clears both and stops the timer.
