@@ -7,7 +7,7 @@ clarify_rounds: 1
 plan: done
 tasks: done
 analyze: in-progress
-analyze_passes: 1
+analyze_passes: 2
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -58,4 +58,8 @@ as a person's answer or approval.
 - 2026-12-30 — agent decision Q14 (F1, LOW): a run with a damaged conversation has no values — the plan says so already
 - 2026-12-30 — agent decision Q15 (F2, LOW): the plan lists every file that the tasks change — wording only
 - 2026-12-30 — agent decision Q16 (D1, LOW): a change of the limits has an audit record and no own log event — the same as for judges
+- 2026-12-30 — tasks created or updated
+- 2026-12-30 — analyze pass 2: 2 findings, both LOW, settled as agent decisions
+- 2026-12-30 — agent decision Q17 (E3, LOW): a test also covers the sentence of a failed run on the Simulated callers page — it uses the same words as Quality
+- 2026-12-30 — agent decision Q18 (F3, LOW): the plan does not list the single run state as changed — it uses the shared view and gets only a test
 - 2026-12-30 — tasks created or updated
