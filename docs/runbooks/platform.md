@@ -90,7 +90,10 @@ decides the [words of the instructions](../configuration-guide.md#explicit-brows
 5. The check after the deployment compares the settings and finds both deployments. The Status page then shows the
    new name and that the voice model is reachable.
 6. Before a release, hold a voice conversation in the Test Lab: numbers and letters that are read aloud, an
-   interruption, a question that needs a working agent, and the goodbye.
+   interruption, a question that needs a working agent, and the goodbye. Then repeat the 20 calls of the
+   simulated callers with the same callers as in the last round (the two rounds before the first switch are in
+   [#596](https://github.com/PerfectThymeTech/allegro/issues/596)). Compare the figures, and link the result in the
+   issue of the switch. If it is worse than before, switch back as below and don't release.
 
 ### Switching the voice model back
 

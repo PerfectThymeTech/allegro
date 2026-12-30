@@ -2,6 +2,7 @@
 
 import copy
 import json
+import re
 import shutil
 import sys
 from pathlib import Path
@@ -284,12 +285,12 @@ def test_evaluation_cannot_reuse_recording_or_state_storage(base):
         assert (setting, "must_differ") in problems(base)
 
 
-def mocked_plans(name, tmp_path_factory):
+def mocked_plans(name, tmp_path_factory, directory=terraform.BASE / "app_environment"):
     # Keep mock state in Terraform's test workspace; never print plan contents.
     result = terraform.execute(
         terraform.require_toolchain(),
         ["test", "-json", "-verbose", f"-filter={Path(f'tests/{name}.tftest.hcl')}"],
-        directory=terraform.BASE / "app_environment",
+        directory=directory,
         values=terraform.verification_environment(tmp_path_factory.mktemp(name)),
     )
     terraform.native_test_count(result.stdout)
@@ -301,7 +302,11 @@ def mocked_plans(name, tmp_path_factory):
         run = event["@testrun"]
         plan = event["test_plan"]
         graphs[run] = {
-            item["address"]: {"mode": item.get("mode"), **item["change"]}
+            item["address"]: {
+                "mode": item.get("mode"),
+                "moved_from": item.get("previous_address"),
+                **item["change"],
+            }
             for item in plan["resource_changes"]
         }
         outputs[run] = plan["output_changes"]
@@ -347,6 +352,131 @@ def test_switching_recording_after_an_apply_updates_only_the_runtime(record_plan
     }
     assert changed == {RUNTIME_APP: ["update"]}
     assert RECORD_STORAGE <= graphs[run].keys()
+    assert all(change["actions"] == ["no-op"] for change in outputs[run].values())
+
+
+# The one voice deployment as it was before the second one (#586). The state is made from it.
+VOICE_BEFORE = """\
+resource "azurerm_cognitive_deployment" "live" {
+  name                   = var.live.deployment
+  cognitive_account_id   = azurerm_cognitive_account.this.id
+  version_upgrade_option = "NoAutoUpgrade"
+
+  model {
+    format  = "OpenAI"
+    name    = var.live.model
+    version = var.live.version
+  }
+
+  sku {
+    name     = var.live.sku
+    capacity = var.live.capacity
+  }
+
+  depends_on = [azurerm_cognitive_deployment.text]
+}
+
+"""
+VOICE_UPGRADE = """
+run "before" {
+  command   = apply
+  state_key = "voice"
+  module {
+    source = "../../before/app_environment"
+  }
+}
+
+run "unchanged_file" {
+  command   = plan
+  state_key = "voice"
+}
+
+run "second_voice" {
+  command   = plan
+  state_key = "voice"
+  variables {
+    app_environment = merge(var.app_environment, {
+      model = merge(var.app_environment.model, {
+        live_alternate = merge(var.app_environment.model.live, {
+          deployment = "gpt-live-1.1"
+          model      = "gpt-live-1.1"
+        })
+      })
+    })
+  }
+}
+"""
+
+
+@pytest.fixture(scope="module")
+def voice_upgrade_plans(tmp_path_factory):
+    infra = tmp_path_factory.mktemp("infra")
+    shutil.copytree(validator.ENVIRONMENTS, infra / "environments")
+    for copy_name in ("terraform", "before"):
+        shutil.copytree(
+            terraform.BASE, infra / copy_name, ignore=shutil.ignore_patterns(".terraform")
+        )
+    module = infra / "before/modules/model-access/main.tf"
+    text = module.read_text(encoding="utf-8")
+    start = text.index("# The two places for a voice deployment")
+    text = text[:start] + VOICE_BEFORE + text[text.index("locals {", start) :]
+    text = text.replace(", azurerm_cognitive_deployment.live_alternate]", "]")
+    assert "deployment.live_alternate" not in text and "moved {" not in text
+    module.write_text(text, encoding="utf-8")
+    # The runtime got neither of the two settings.
+    apps = infra / "before/app_environment/container_apps.tf"
+    text, found = re.subn(
+        r"\n +module\.model_access\.live_deployment == .+ \? \{\} : \{",
+        "\n    true ? {} : {",
+        apps.read_text(encoding="utf-8"),
+    )
+    assert found == 1
+    apps.write_text(text, encoding="utf-8")
+    directory = infra / "terraform/app_environment"
+    records = (directory / "tests/records.tftest.hcl").read_text(encoding="utf-8")
+    mocks, _, _ = records.partition('run "')
+    (directory / "tests/voice_upgrade.tftest.hcl").write_text(
+        mocks + VOICE_UPGRADE, encoding="utf-8"
+    )
+    terraform.execute(
+        terraform.require_toolchain(),
+        [
+            "init",
+            "-backend=false",
+            "-input=false",
+            "-lockfile=readonly",
+            f"-plugin-dir={terraform.BASE / 'app_environment/.terraform/providers'}",
+        ],
+        directory=directory,
+        values=terraform.verification_environment(infra),
+    )
+    return mocked_plans("voice_upgrade", tmp_path_factory, directory)
+
+
+@pytest.mark.parametrize(
+    ("run", "expected"),
+    [
+        ("unchanged_file", {}),
+        (
+            "second_voice",
+            {"module.model_access.azurerm_cognitive_deployment.live_alternate[0]": ["create"]},
+        ),
+    ],
+)
+def test_a_state_from_before_the_second_voice_keeps_everything(voice_upgrade_plans, run, expected):
+    graphs, outputs = voice_upgrade_plans
+    managed = {
+        address: change for address, change in graphs[run].items() if change["mode"] == "managed"
+    }
+    assert {
+        address: change["actions"]
+        for address, change in managed.items()
+        if change["actions"] != ["no-op"]
+    } == expected
+    voice = "module.model_access.azurerm_cognitive_deployment.live"
+    assert {
+        address: change["moved_from"] for address, change in managed.items() if change["moved_from"]
+    } == {f"{voice}[0]": voice}
     assert all(change["actions"] == ["no-op"] for change in outputs[run].values())
 
 

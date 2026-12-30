@@ -318,8 +318,8 @@ VOICE_PLACES = tuple(
     f"module.model_access.azurerm_cognitive_deployment.{name}[0]"
     for name in ("live", "live_alternate")
 )
-VOICE_SETTING = "CALLER_LIVE_DEPLOYMENT"
-# The setting of the runtime isn't there, so it uses gpt-live-1.
+DEPLOYMENT, MODEL = "CALLER_LIVE_DEPLOYMENT", "CALLER_LIVE_MODEL"
+# Neither setting of the runtime is there, so it uses gpt-live-1.
 NO_SETTING = object()
 OLD, NEW = "gpt-live-1", "gpt-live-1.1"
 
@@ -329,14 +329,25 @@ def runtime_env(*entries):
     return {"template": [{"container": [{"env": env}]}]}
 
 
+def setting(name, value):
+    return {"name": name, "secret_name": None, "value": value}
+
+
+VOICE_PAIR = (setting(DEPLOYMENT, NEW), setting(MODEL, NEW))
+
+
+def voice_settings(deployment, model=NEW):
+    return runtime_env(setting(DEPLOYMENT, deployment), setting(MODEL, model))
+
+
 def runtime_app(before, after, actions=("update",)):
-    """The runtime in a plan, with a setting, without it, or with any other content."""
+    """The runtime in a plan, with both settings, without them, or with any other content."""
     states = {}
     for moment, value in (("before", before), ("after", after)):
         if value is NO_SETTING:
             value = runtime_env()
         elif isinstance(value, str):
-            value = runtime_env({"name": VOICE_SETTING, "secret_name": None, "value": value})
+            value = voice_settings(value)
         states[moment] = value
     return {
         "address": "module.runtime_app.azurerm_container_app.this",
@@ -356,6 +367,7 @@ def voice_change(place, deployment, *actions):
         (NEW, OLD, OLD, True),
         (NEW, NO_SETTING, NO_SETTING, True),
         ("voice-3", OLD, NEW, True),
+        (OLD, voice_settings("voice-3", OLD), NEW, True),
         (OLD, NEW, OLD, False),
         (OLD, OLD, NEW, False),
         (OLD, NEW, NO_SETTING, False),
@@ -374,11 +386,24 @@ def voice_change(place, deployment, *actions):
                 {"template": [{"container": [{"env": ["CALLER_MODE"]}]}]},
                 {"template": runtime_env()["template"] * 2},
                 {"template": [{"container": runtime_env()["template"][0]["container"] * 2}]},
-                # Terraform leaves out a value that it doesn't know yet.
-                runtime_env({"name": VOICE_SETTING, "secret_name": None}),
-                runtime_env({"name": VOICE_SETTING, "secret_name": VOICE_SETTING, "value": ""}),
-                runtime_env({"name": VOICE_SETTING, "value": 1}),
-                runtime_env(*[{"name": VOICE_SETTING, "value": NEW}] * 2),
+                # Each of the two settings alone, twice, and with a value that names nothing.
+                *[
+                    runtime_env(*entries)
+                    for one, other in (VOICE_PAIR, VOICE_PAIR[::-1])
+                    for entries in (
+                        [one],
+                        [one, one],
+                        [one, one, other],
+                        [{**one, "value": ""}, other],
+                        [{**one, "value": None}, other],
+                        [{**one, "value": 1}, other],
+                        [{**one, "value": "gpt live"}, other],
+                        # Terraform leaves out a value that it doesn't know yet.
+                        [{"name": one["name"], "secret_name": None}, other],
+                        [{"name": one["name"], "secret_name": "voice", "value": ""}, other],
+                    )
+                ],
+                voice_settings(NEW, "gpt-live-2"),
             )
             for case in ((OLD, unreadable, NEW, False), (OLD, NEW, unreadable, False))
         ],

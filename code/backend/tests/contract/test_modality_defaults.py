@@ -17,6 +17,11 @@ MANAGEMENT_DEFAULTS = (
     / "services"
     / "default_prompts.py"
 )
+# The earlier shipped voice texts as they were, named after their day. Never correct them.
+EARLIER_VOICE_TEXTS = tuple(
+    path.read_text(encoding="utf-8").removesuffix("\n")
+    for path in sorted((Path(__file__).parents[1] / "fixtures/shipped_voice_texts").glob("*.txt"))
+)
 
 
 def test_runtime_copies_are_byte_equal_to_the_management_defaults():
@@ -36,11 +41,14 @@ def test_runtime_copies_are_byte_equal_to_the_management_defaults():
         ), name
 
 
-def test_the_current_voice_text_counts_as_shipped():
-    # Add the hash of a new text and keep the old ones: a published version keeps its text.
-    current = hashlib.sha256(modality_defaults.VOICE_INSTRUCTIONS.encode("utf-8")).hexdigest()
-    assert current in modality_defaults.SHIPPED_VOICE_HASHES
-    assert len(modality_defaults.SHIPPED_VOICE_HASHES) >= 4
+def test_exactly_the_shipped_voice_texts_count_as_shipped():
+    # A published version keeps its text, so a new one needs its hash here and the replaced one as
+    # a fixture.
+    texts = (*EARLIER_VOICE_TEXTS, modality_defaults.VOICE_INSTRUCTIONS)
+    assert len(texts) >= 4
+    assert modality_defaults.SHIPPED_VOICE_HASHES == tuple(
+        hashlib.sha256(text.encode("utf-8")).hexdigest() for text in texts
+    )
 
 
 def test_no_text_of_the_runtime_keeps_the_command_with_a_later_model():

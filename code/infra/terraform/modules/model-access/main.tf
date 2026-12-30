@@ -112,7 +112,7 @@ resource "azurerm_cognitive_deployment" "audio" {
     capacity = var.audio.capacity
   }
 
-  depends_on = [azurerm_cognitive_deployment.live_alternate]
+  depends_on = [azurerm_cognitive_deployment.live, azurerm_cognitive_deployment.live_alternate]
 }
 
 resource "azurerm_role_assignment" "runtime" {

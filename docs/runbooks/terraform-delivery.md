@@ -48,10 +48,10 @@ flowchart TD
     also next to creates and updates. Replacing it stays blocked;
   - the deletion of a [voice deployment](platform.md#voice-model) that isn't in use
     (`module.model_access.azurerm_cognitive_deployment.live[0]` or `.live_alternate[0]`), also next to creates and
-    updates. The check reads `CALLER_LIVE_DEPLOYMENT` of the runtime from the plan, before and after; without it,
-    `gpt-live-1` is in use. A deployment that is in use before or after stays blocked, and so does every deletion if
-    the plan doesn't show the setting. Replacing one stays blocked too. A new address in the state, such as the
-    move to `live[0]`, is no change;
+    updates. The check reads `CALLER_LIVE_DEPLOYMENT` and `CALLER_LIVE_MODEL` of the runtime from the plan, before and
+    after; without both, `gpt-live-1` is in use. A deployment that is in use before or after stays blocked, and so
+    does every deletion if only one of the two is there, or one is doubled, empty or unknown. Replacing one stays
+    blocked too. A new address in the state, such as the move to `live[0]`, is no change;
   - the [evaluation services teardown](../environments.md#private-evaluation-services): a plan that deletes
     exactly the six evaluation addresses (`terraform_data.synthetic_evidence[0]`, both
     `azurerm_cognitive_account.synthetic` accounts, `azurerm_cognitive_deployment.synthetic[0]` and both

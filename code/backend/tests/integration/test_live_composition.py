@@ -1,7 +1,6 @@
 """Live composition: settings become the reviewed runtime, failures give fixed reason codes."""
 
 import asyncio
-import hashlib
 import json
 import time
 from types import SimpleNamespace
@@ -30,6 +29,7 @@ from caller_runtime.settings import Settings, StartupError
 from tests.contract.test_caller_voice_endpoint import asked as asked
 from tests.contract.test_caller_voice_endpoint import connect as connect_caller
 from tests.contract.test_caller_voice_endpoint import opened
+from tests.contract.test_modality_defaults import EARLIER_VOICE_TEXTS
 from tests.contract.test_voice_endpoint import endpoint as endpoint
 from tests.integration.test_conversation import reviewed_runtime_options as reviewed_runtime_options
 from tests.unit.test_admission import admission_case as admission_case
@@ -263,27 +263,20 @@ def test_readiness_reports_not_ready_when_the_identity_is_unavailable(monkeypatc
     assert "synthetic-private-detail" not in response.text
 
 
-EARLIER = "Synthetic earlier text. Generate <|SpawnThinking|> for facts."
-
-
 @pytest.mark.parametrize(
     ("stored", "adapted"),
     [
         (None, True),
         (VOICE_INSTRUCTIONS, True),
-        (EARLIER, True),
+        *[(text, True) for text in EARLIER_VOICE_TEXTS],
         ("Synthetic own text. Generate <|SpawnThinking|> for facts.", False),
         (VOICE_INSTRUCTIONS + " ", False),
-        (EARLIER.replace("Synthetic", "synthetic"), False),
+        *[(text.replace("You are", "you are", 1), False) for text in EARLIER_VOICE_TEXTS],
     ],
 )
 def test_only_a_shipped_voice_text_gets_the_words_for_the_model(
-    monkeypatch, runtime_revision_v2, stored, adapted
+    runtime_revision_v2, stored, adapted
 ) -> None:
-    monkeypatch.setattr(
-        "caller_runtime.services.modality_defaults.SHIPPED_VOICE_HASHES",
-        tuple(hashlib.sha256(text.encode()).hexdigest() for text in (VOICE_INSTRUCTIONS, EARLIER)),
-    )
     document = runtime_revision_v2()
     if stored is not None:
         document = layered(document, voiceInstructions=stored)

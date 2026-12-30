@@ -26,6 +26,7 @@ from uuid import UUID
 
 import httpx
 from ci import ROOT
+from validate_environment import DEPLOYMENT_NAME, LIVE_DEPLOYMENT, LIVE_MODELS
 from validate_environment import validate as validate_environment_files
 from verify_terraform import require_toolchain
 
@@ -88,9 +89,8 @@ VOICE_DEPLOYMENTS = frozenset(
     for name in ("live", "live_alternate")
 )
 RUNTIME_APP = "module.runtime_app.azurerm_container_app.this"
-VOICE_SETTING = "CALLER_LIVE_DEPLOYMENT"
-# The runtime uses this voice deployment without the setting.
-DEFAULT_VOICE = "gpt-live-1"
+# Terraform sets both or neither; without them, the runtime uses `LIVE_DEPLOYMENT`.
+VOICE_SETTINGS = ("CALLER_LIVE_DEPLOYMENT", "CALLER_LIVE_MODEL")
 
 
 def unique_object(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
@@ -359,9 +359,13 @@ def voice_in_use(state: Any) -> str:
         settings = [(entry["name"], entry.get("value")) for entry in container["env"]]
         if not all(isinstance(name, str) for name, _ in settings):
             raise ValueError
-        voices = [value for name, value in settings if name == VOICE_SETTING] or [DEFAULT_VOICE]
-        [voice] = voices
-        if not isinstance(voice, str) or not voice:
+        voices, models = (
+            [value for name, value in settings if name == setting] for setting in VOICE_SETTINGS
+        )
+        if not voices and not models:
+            return LIVE_DEPLOYMENT
+        [voice], [model] = voices, models
+        if DEPLOYMENT_NAME.fullmatch(voice) is None or model not in LIVE_MODELS:
             raise ValueError
     except ValueError, TypeError, KeyError, AttributeError:
         raise ValueError("terraform_destructive_plan_blocked") from None
