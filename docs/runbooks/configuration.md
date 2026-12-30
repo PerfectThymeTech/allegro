@@ -143,16 +143,22 @@ Versions without own words need no step: their content, version and hash are unc
 ## Schema 2.5.0 Rollout and Rollback Order
 
 Management writes schema `2.5.0` only when a revision carries `expectedLanguage` or
-`languageVoices` (feature 606). A runtime from before feature 606 refuses such a revision and keeps
-serving the last one it loaded. Deploy the runtime first, then management.
+`languageVoices` (feature 606). A runtime from before feature 606 refuses such a revision: running
+sessions go on, but **every new call and text conversation is refused** with
+`configuration_unavailable`, because a start needs the live revision. Deploy the runtime first, then
+management.
 
 To roll back:
 
 1. With the current management, publish the content again without both settings: on Channels, set
    "Expected language" to English and every voice for a single language to "Same as otherwise".
    Confirm `schemaVersion` is no longer `2.5.0` and that the runtime loads the revision.
-2. Roll management back.
-3. Roll the runtime back.
+2. Set "Expected language" of every simulated caller to "As in the workflow" and save. Publish or
+   discard drafts that have one of the settings.
+3. Roll management back. It can't open earlier revisions and earlier versions of simulated callers
+   that keep a language; they stay stored.
+4. Roll the runtime back, but not while stored conversations have a voice: an older runtime answers
+   503 for them. Follow the [steps for records](conversation-records.md#roll-back-or-restore).
 
 ## Conditional Store Recovery
 
