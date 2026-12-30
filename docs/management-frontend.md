@@ -2028,10 +2028,12 @@ no chips. Without a name, an agent reads “Agent” and a tool “Tool”. The 
 text outside the announcements, so they don't interrupt a reply being read. See the
 [measured moments](conversation-endpoints.md#turn-timing) for what the numbers mean.
 
-Console v2 asks for the timing in every test, so it needs a runtime that knows the
-`turnTiming` setting (#125). An older runtime refuses the test with
-`settings_not_supported`. Deploy the runtime before switching v2 on, and switch v2 off
-before going back to an older runtime. The endpoint that gives the runtime the content of
+Console v2 asks for the timing in every test, and in a voice test also when a request
+starts and ends ([request status](conversation-endpoints.md#request-status)). So it needs a
+runtime that knows the settings `turnTiming` (#125) and `requestStatus` (#585). An older
+runtime refuses the test with `settings_not_supported`. Deploy the runtime first, then the
+console, also when v2 is already on. Before going back to an older runtime, switch v2 off or
+go back to the older console. The endpoint that gives the runtime the content of
 a tested revision exists only with v2; with v2 off it answers 404.
 
 The **Trace** tab is `components/lab_trace.py`, filled by `components/lab_trace_js.py` in

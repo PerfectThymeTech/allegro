@@ -73,3 +73,5 @@ as a person's answer or approval.
 - 2026-12-30 — T002 checked: the four named test files passed with 177 tests, the new file passed 10 times in a row while other work ran, and the quick check passed
 - 2026-12-30 — scope comparison for T003: the issue, the approved design with the 1.5 second change and the full diff including uncommitted work agree. Only the setting and the event of the approved contract were added in the runtime, and the conversation service is untouched. Scope unchanged
 - 2026-12-30 — T003 checked: the 434 named tests passed, the 18 new tests passed 10 times in a row while other tests ran, and the quick check passed
+- 2026-12-30 — scope comparison for T004: the issue, the approved design and the pushed diff agree. The task only lets the console ask for the event, check it and pass it on. Scope unchanged
+- 2026-12-30 — T004 checked: three new expectations failed without the change and pass with it, the 171 named tests passed, and the quick check passed
