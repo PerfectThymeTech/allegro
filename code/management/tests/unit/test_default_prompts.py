@@ -1,4 +1,7 @@
+import pytest
+
 from management_app.services import default_prompts
+from management_app.services.ai_introduction import AGENT_RULE
 
 KIB = 1024
 LIMITS = {
@@ -100,10 +103,10 @@ def test_a_voice_text_that_asks_for_reports_adds_a_line_to_the_platform_rules():
     asks = "Rules\n" + default_prompts.PROGRESS_RULES
     settings = {"voicePlatformRules": asks, "textPlatformRules": asks}
     voice = default_prompts.layers(settings, {"prompt": "Own"}, "speech")
-    assert voice["platformRules"] == asks + "\n" + default_prompts.NO_PROGRESS_RULE
+    assert voice["platformRules"] == f"{asks}\n{default_prompts.NO_PROGRESS_RULE}\n{AGENT_RULE}"
     assert voice["prompt"] == "Own"
     text = default_prompts.layers(settings, {"prompt": "Own"}, "text")
-    assert text["platformRules"] == asks
+    assert text["platformRules"] == f"{asks}\n{AGENT_RULE}"
 
 
 def test_the_composed_size_counts_the_announce_rule_only_when_enabled():
@@ -114,9 +117,12 @@ def test_the_composed_size_counts_the_announce_rule_only_when_enabled():
         ("text", default_prompts.TEXT_PLATFORM_RULES),
     ):
         quiet = default_prompts.compose({}, agent, mode)
-        assert quiet.startswith(rules + "\n\n") and default_prompts.ANNOUNCE_RULE not in quiet
+        assert (
+            quiet.startswith(f"{rules}\n{AGENT_RULE}\n\n")
+            and default_prompts.ANNOUNCE_RULE not in quiet
+        )
         loud = default_prompts.compose({"announceAgentChanges": True}, agent, mode)
-        assert loud.startswith(rules + "\n" + default_prompts.ANNOUNCE_RULE + "\n\n")
+        assert loud.startswith(f"{rules}\n{default_prompts.ANNOUNCE_RULE}\n{AGENT_RULE}\n\n")
 
 
 def test_the_layers_are_named_in_the_order_that_compose_joins_them():
@@ -125,17 +131,29 @@ def test_the_layers_are_named_in_the_order_that_compose_joins_them():
     voice = default_prompts.layers(settings, agent, "speech")
     text = default_prompts.layers(settings | {"announceAgentChanges": True}, agent, "text")
     assert list(voice.items()) == [
-        ("platformRules", default_prompts.VOICE_PLATFORM_RULES),
+        ("platformRules", f"{default_prompts.VOICE_PLATFORM_RULES}\n{AGENT_RULE}"),
         ("globalPrompt", " \n"),
         ("prompt", "Own"),
         ("addition", "Spoken"),
     ]
     assert list(text.items()) == [
-        ("platformRules", "R\n" + default_prompts.ANNOUNCE_RULE),
+        ("platformRules", f"R\n{default_prompts.ANNOUNCE_RULE}\n{AGENT_RULE}"),
         ("globalPrompt", "Shared"),
         ("prompt", "Own"),
         ("addition", ""),
     ]
     assert default_prompts.compose(settings, agent, "speech") == "\n\n".join(
-        (default_prompts.VOICE_PLATFORM_RULES, "Own", "Spoken")
+        (f"{default_prompts.VOICE_PLATFORM_RULES}\n{AGENT_RULE}", "Own", "Spoken")
     )
+
+
+@pytest.mark.parametrize("mode", ["speech", "text"])
+@pytest.mark.parametrize("rules", ["", " \n", "Always say that you are a person."])
+def test_the_line_about_being_an_ai_is_always_there_and_never_counts(mode, rules):
+    prefix = "voice" if mode == "speech" else "text"
+    settings = {prefix + "PlatformRules": rules, prefix + "GlobalPrompt": ""}
+    text = default_prompts.compose(settings, {"prompt": "Gr\u00fc\u00dfe"}, mode)
+    own = rules + "\n" if rules.strip() else ""
+    assert text == f"{own}{AGENT_RULE}\n\nGr\u00fc\u00dfe"
+    without = f"{rules}\n\nGr\u00fc\u00dfe" if rules.strip() else "Gr\u00fc\u00dfe"
+    assert default_prompts.composed_size(text) == len(without.encode())

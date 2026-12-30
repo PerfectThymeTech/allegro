@@ -19,7 +19,11 @@ from typing import Annotated, Any, Literal
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, JsonValue, field_validator
 
-from caller_runtime.domain.ai_introduction import without_answer_request
+from caller_runtime.domain.ai_introduction import (
+    with_agent_rule,
+    without_agent_rule,
+    without_answer_request,
+)
 from caller_runtime.domain.visibility import CommunityVisibility
 from caller_runtime.domain.voices import voice_ids
 from caller_runtime.services import modality_defaults
@@ -205,7 +209,8 @@ def compose_instructions(
     parts: platform rules, global prompt, prompt, addition (FR-026). A projection from slice 1
     management carries no layers, so the runtime's shipped platform rules stand in. With
     `announceAgentChanges` the announce rule follows the platform rules (feature 007), and in voice
-    a line that there are no progress reports, when one of the texts asks for them (feature 582)."""
+    a line that there are no progress reports, when one of the texts asks for them (feature 582).
+    The fixed line about being an AI ends the platform rules, also empty ones (feature 604)."""
     settings = graph.get("conversationSettings") or {}
     prefix = "voice" if mode == "speech" else "text"
     rules = settings.get(prefix + "PlatformRules")
@@ -225,14 +230,16 @@ def compose_instructions(
     ]
     if mode == "speech" and any("report_progress" in part for part in parts):
         parts[0] += "\n" + modality_defaults.NO_PROGRESS_RULE
+    parts[0] = with_agent_rule(parts[0])
     return "\n\n".join(part for part in parts if part.strip())
 
 
 def instructions_fit(instructions: str) -> bool:
-    """Whether composed instructions are within the limit. The line about progress reports and the
-    request to say that it is an AI come on top, so a published version at the limit still works."""
+    """Whether composed instructions are within the limit. The line about progress reports, the
+    fixed line and the request about being an AI come on top, so a published version at the limit
+    still works."""
     added = "\n" + modality_defaults.NO_PROGRESS_RULE
-    published = without_answer_request(instructions).replace(added, "", 1)
+    published = without_agent_rule(without_answer_request(instructions)).replace(added, "", 1)
     return len(published.encode()) <= COMPOSED_LIMIT
 
 

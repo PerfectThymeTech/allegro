@@ -82,6 +82,18 @@ def says_ai(text: str) -> bool:
     )
 
 
+def with_agent_rule(rules: str) -> str:
+    """The platform rules with the fixed line for every agent, also when they are empty."""
+    return f"{rules}\n{AGENT_RULE}" if rules.strip() else AGENT_RULE
+
+
+def without_agent_rule(instructions: str) -> str:
+    """Composed instructions without the fixed line, which doesn't count towards their limit."""
+    if instructions.startswith(AGENT_RULE):
+        return instructions.removeprefix(AGENT_RULE).removeprefix("\n\n")
+    return instructions.replace("\n" + AGENT_RULE, "", 1)
+
+
 def valid_words(words: str) -> bool:
     """One line of 1 to 120 characters, without marks or control characters."""
     return (

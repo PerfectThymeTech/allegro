@@ -339,6 +339,7 @@ def test_composed_instructions_over_36_kib_are_refused_on_load(cache, runtime_re
 
 
 def test_a_full_voice_text_still_loads_with_the_line_about_reports(cache, runtime_revision_v2):
+    from caller_runtime.domain.ai_introduction import AGENT_RULE
     from caller_runtime.domain.configuration import COMPOSED_LIMIT, compose_instructions
     from caller_runtime.services.modality_defaults import NO_PROGRESS_RULE
 
@@ -352,7 +353,7 @@ def test_a_full_voice_text_still_loads_with_the_line_about_reports(cache, runtim
     document["agents"][0]["voiceAddition"] = "a" * (4 * 1024 - 6)
     snapshot = cache.install(rehashed(document), etag='"line-on-top"')
     composed = compose_instructions(snapshot.for_runtime(), document["agents"][0], "speech")
-    assert len(composed) == COMPOSED_LIMIT + len("\n" + NO_PROGRESS_RULE)
+    assert len(composed) == COMPOSED_LIMIT + len(f"\n{NO_PROGRESS_RULE}\n{AGENT_RULE}")
     document["agents"][0]["voiceAddition"] += "a"
     with pytest.raises(ValueError, match="invalid_configuration_snapshot"):
         cache.install(rehashed(document), etag='"too-long"')

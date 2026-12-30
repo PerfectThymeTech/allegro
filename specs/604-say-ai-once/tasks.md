@@ -65,7 +65,7 @@ fixed before the next task is ticked.
 
 **Independent test**: The composed instructions of every agent and of the voice contain it.
 
-- [ ] T005 [US2] Add the fixed lines in `code/backend/src/caller_runtime/domain/configuration.py`, `code/backend/src/caller_runtime/composition.py`, the new `code/management/management_app/services/ai_introduction.py` and `code/management/management_app/services/default_prompts.py` (FR-005, FR-006, FR-010)
+- [X] T005 [US2] Add the fixed lines in `code/backend/src/caller_runtime/domain/configuration.py`, `code/backend/src/caller_runtime/composition.py`, the new `code/management/management_app/services/ai_introduction.py` and `code/management/management_app/services/default_prompts.py` (FR-005, FR-006, FR-010)
   `VOICE_INSTRUCTIONS` and the other default texts stay unchanged. In the same commit:
   - `code/backend/tests/unit/test_agent_composition.py`: the line follows the platform rules in voice and text, also with empty and with own platform rules, and with an own text that asks Allegro to pose as a person. The voice gets its line with own instructions, too. Texts at today's size limits still load, and the start instructions of the voice stay within 16 KiB;
   - `code/management/tests/unit/test_default_prompts.py` and `code/management/tests/unit/test_studio_prompt_stack.py`: the Studio view shows the line, and it doesn't count towards the size limit in `code/management/management_app/services/configuration_validation.py`;

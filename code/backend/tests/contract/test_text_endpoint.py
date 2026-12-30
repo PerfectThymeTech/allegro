@@ -202,11 +202,11 @@ def test_turn_streams_conversation_then_deltas_then_completion(endpoint):
     assert events[0][1]["conversationId"]
     assert "".join(data["text"] for kind, data in events if kind == "text.delta") == FIRST_REPLY
     assert events[-1][1]["text"] == ""
-    from caller_runtime.domain.ai_introduction import answer_request
+    from caller_runtime.domain.ai_introduction import AGENT_RULE, answer_request
     from caller_runtime.services.modality_defaults import TEXT_PLATFORM_RULES
 
     # Welcome never runs a request: it hands over to Routing first (FR-030).
-    expected = TEXT_PLATFORM_RULES + "\n\nSynthetic routing prompt"
+    expected = f"{TEXT_PLATFORM_RULES}\n{AGENT_RULE}\n\nSynthetic routing prompt"
     assert endpoint.requests[0]["instructions"] == expected + "\n\n" + answer_request()
 
 

@@ -7,7 +7,7 @@ from functools import partial
 
 import pytest
 
-from caller_runtime.domain.ai_introduction import answer_request
+from caller_runtime.domain.ai_introduction import AGENT_RULE, answer_request
 from caller_runtime.services import modality_defaults
 from caller_runtime.services.speech_parts import ANSWER_NOTE
 from tests.doubles import model_capped, model_reply, model_stream
@@ -666,7 +666,12 @@ def test_text_executor_streams_real_sdk_reply_without_live_and_bounds_complete_r
         assert accepted.receipt.work.work_deadline_utc == clock.utc_now() + timedelta(seconds=20)
         await controller.process_next(emit=emit)
         assert len(requests) == 1
-        expected = modality_defaults.TEXT_PLATFORM_RULES + "\n\nSynthetic prompt for b-entry"
+        expected = (
+            modality_defaults.TEXT_PLATFORM_RULES
+            + "\n"
+            + AGENT_RULE
+            + "\n\nSynthetic prompt for b-entry"
+        )
         assert requests[0]["instructions"] == expected + "\n\n" + answer_request()
         observed = (
             await repository.read(deadline=asyncio.get_running_loop().time() + 1)
@@ -817,7 +822,12 @@ def test_text_executor_applies_an_sdk_handoff_and_the_destination_sees_everythin
         await controller.process_next(emit=emit)
         assert controller.policy.active_agent_id == "b-peer"
         assert controller.policy.agent_epoch == original_epoch + 1 and len(requests) == 2
-        expected = modality_defaults.TEXT_PLATFORM_RULES + "\n\nSynthetic prompt for b-peer"
+        expected = (
+            modality_defaults.TEXT_PLATFORM_RULES
+            + "\n"
+            + AGENT_RULE
+            + "\n\nSynthetic prompt for b-peer"
+        )
         assert requests[1]["instructions"] == expected + "\n\n" + answer_request()
         # No reset and no context filter: the destination continues with the full input (FR-007).
         target = requests[1]["input"]
@@ -875,7 +885,12 @@ def test_a_refused_handoff_is_recorded_and_the_requesting_agent_hears_why(
         assert controller.policy.active_agent_id == "b-entry"
         assert controller.policy.agent_epoch == epoch and len(requests) == 2
         # The requesting agent runs again with the handoff output `refused: <reason>`.
-        expected = modality_defaults.TEXT_PLATFORM_RULES + "\n\nSynthetic prompt for b-entry"
+        expected = (
+            modality_defaults.TEXT_PLATFORM_RULES
+            + "\n"
+            + AGENT_RULE
+            + "\n\nSynthetic prompt for b-entry"
+        )
         assert requests[1]["instructions"] == expected + "\n\n" + answer_request()
         outputs = [
             item["output"]
@@ -1148,7 +1163,11 @@ def test_speech_delegation_uses_shared_executor_and_exact_id_without_guessing(
             )
             assert (
                 requests[0]["instructions"]
-                == VOICE_PLATFORM_RULES + "\n\nSynthetic routing prompt\n\n" + answer_request()
+                == VOICE_PLATFORM_RULES
+                + "\n"
+                + AGENT_RULE
+                + "\n\nSynthetic routing prompt\n\n"
+                + answer_request()
             )
         else:
             assert "clarify" in appended[0]["content"].lower()
@@ -1360,7 +1379,7 @@ def test_text_executor_runs_initial_welcome_routing_and_exact_entry_on_one_budge
         # Welcome hands over without a model step (FR-030); Routing hands off to beta's entry.
         assert controller.policy.active_agent_id == "b-entry" and len(requests) == 2
         assert [request["instructions"] for request in requests] == [
-            f"{modality_defaults.TEXT_PLATFORM_RULES}\n\n{prompt}\n\n{answer_request()}"
+            f"{modality_defaults.TEXT_PLATFORM_RULES}\n{AGENT_RULE}\n\n{prompt}\n\n{answer_request()}"
             for prompt in ("Synthetic routing prompt", "Synthetic prompt for b-entry")
         ]
         # Routing's choices are its handoffs, described by the communities' routing descriptions.
@@ -2245,7 +2264,7 @@ def test_correlated_fragments_go_to_the_active_agent_within_the_speech_budget(
         await controller.process_next(emit=emit)
         assert [request["stream"] for request in requests] == [True]
         # Welcome never runs a request: the move to Routing comes first (FR-030).
-        expected = VOICE_PLATFORM_RULES + "\n\nSynthetic routing prompt"
+        expected = VOICE_PLATFORM_RULES + "\n" + AGENT_RULE + "\n\nSynthetic routing prompt"
         assert requests[0]["instructions"] == expected + "\n\n" + answer_request()
         assert requests[0]["input"][-1] == {
             "role": "user",
@@ -3205,7 +3224,7 @@ def test_greeting_request_uses_welcome_with_mode_rules_low_effort_and_no_tools(
             if mode == "speech"
             else modality_defaults.TEXT_PLATFORM_RULES
         )
-        assert body["instructions"] == rules + "\n\nSynthetic welcome prompt"
+        assert body["instructions"] == f"{rules}\n{AGENT_RULE}\n\nSynthetic welcome prompt"
         assert body["input"] == greeting_input(mode)
         assert body["reasoning"] == {"effort": "low"}
         assert body["max_output_tokens"] == 256 and body["store"] is False
@@ -3421,7 +3440,9 @@ def test_configured_agent_registry_reuses_pinned_publication_and_reviewed_tools(
     for agent in configured:
         sdk = agents[agent["agentId"]]
         assert sdk.name == agent["name"]
-        assert sdk.instructions == TEXT_PLATFORM_RULES + "\n\n" + agent["prompt"]
+        assert (
+            sdk.instructions == TEXT_PLATFORM_RULES + "\n" + AGENT_RULE + "\n\n" + agent["prompt"]
+        )
         assert sdk.model is model and sdk.handoffs == []
         assert sdk.model_settings.store is False and sdk.model_settings.parallel_tool_calls is False
         assert sdk.model_settings.retry.max_retries == 0
@@ -3432,7 +3453,7 @@ def test_configured_agent_registry_reuses_pinned_publication_and_reviewed_tools(
     )
     for agent in configured:
         assert speech[agent["agentId"]].instructions == (
-            VOICE_PLATFORM_RULES + "\n\n" + agent["prompt"]
+            VOICE_PLATFORM_RULES + "\n" + AGENT_RULE + "\n\n" + agent["prompt"]
         )
 
 

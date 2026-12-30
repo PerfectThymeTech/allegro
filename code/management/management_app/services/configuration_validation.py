@@ -247,7 +247,9 @@ class ConfigurationValidator:
                 reject(f"agents[{index}].description", "configuration_text_too_large", "text_limit")
             document = agent.model_dump(by_alias=True)
             if any(
-                len(default_prompts.compose(stored_settings, document, mode).encode("utf-8"))
+                default_prompts.composed_size(
+                    default_prompts.compose(stored_settings, document, mode)
+                )
                 > default_prompts.COMPOSED_LIMIT
                 for mode in ("speech", "text")
             ):

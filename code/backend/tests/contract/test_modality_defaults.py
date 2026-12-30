@@ -4,16 +4,31 @@ from pathlib import Path
 
 import pytest
 
+from caller_runtime.domain import ai_introduction
 from caller_runtime.domain.configuration import compose_instructions
 from caller_runtime.services import modality_defaults
 
-MANAGEMENT_DEFAULTS = (
-    Path(__file__).resolve().parents[3]
-    / "management"
-    / "management_app"
-    / "services"
-    / "default_prompts.py"
-)
+MANAGEMENT = Path(__file__).resolve().parents[3] / "management"
+MANAGEMENT_DEFAULTS = MANAGEMENT / "management_app" / "services" / "default_prompts.py"
+
+
+@pytest.fixture(autouse=True)
+def management_imports(monkeypatch):
+    # The defaults import the shared part about being an AI from their own application.
+    monkeypatch.syspath_prepend(str(MANAGEMENT))
+
+
+def test_the_words_the_check_and_the_line_about_being_an_ai_are_the_same_in_both_applications():
+    def shared(path):
+        start, end = (f"# --- shared with management: {edge} ---\n" for edge in ("start", "end"))
+        before, found, rest = path.read_text(encoding="utf-8").partition(start)
+        part, closed, _after = rest.partition(end)
+        assert found and closed, path
+        return part
+
+    runtime = shared(Path(ai_introduction.__file__))
+    assert "AGENT_RULE" in runtime and "def says_ai" in runtime
+    assert shared(MANAGEMENT_DEFAULTS.with_name("ai_introduction.py")) == runtime
 
 
 def test_runtime_copies_are_byte_equal_to_the_management_defaults():
@@ -70,6 +85,7 @@ def test_a_stored_text_that_asks_for_reports_is_answered_in_voice_only(mode, pla
     rules = settings[prefix + "PlatformRules"] + "\n" + modality_defaults.ANNOUNCE_RULE
     if mode == "speech" and place is not None:
         rules += "\n" + modality_defaults.NO_PROGRESS_RULE
+    rules += "\n" + ai_introduction.AGENT_RULE
     assert composed.startswith(rules + "\n\n")
     assert composed.count(modality_defaults.NO_PROGRESS_RULE) == rules.count(
         modality_defaults.NO_PROGRESS_RULE

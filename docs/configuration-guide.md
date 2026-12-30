@@ -660,7 +660,7 @@ open it.
 | Layer | Where you change it |
 |---|---|
 | Voice frontend (Voice only) | Channels. It speaks with the caller, passes each request to the agent and never sees the agent's texts |
-| Platform rules, with the rule added by **Announce agent changes** and, in voice, a line that there are no progress reports when a text asks for `report_progress` | Channels |
+| Platform rules, with the rule added by **Announce agent changes** and, in voice, a line that there are no progress reports when a text asks for `report_progress`. They always end with the fixed line about being an AI | Channels, except the fixed line |
 | Global prompt | Channels |
 | Agent prompt | Here. **Restore default** resets a pre-defined agent |
 | Voice or text addition | Here, with **Add** and **Remove** |
@@ -671,8 +671,8 @@ open it.
 - A text over its own limit says so. It stays in the draft, but publishing refuses it.
 - Shared layers show the version the Studio has loaded, not unsaved changes in Channels.
 - The total below the stack is the full text with your unsaved changes and the blank lines between
-  the layers. The voice frontend doesn't count. If voice or text is over 36 KiB, a warning names it,
-  also when the other mode is selected.
+  the layers. The voice frontend and the fixed line about being an AI don't count. If voice or
+  text is over 36 KiB, a warning names it, also when the other mode is selected.
 - **Preview full prompt** shows that text for the selected mode, read-only, with **Copy**.
 - **Try in Test Lab** opens the Test page. It needs the tester role and tests the published version.
 - **Handover description** isn't part of the instructions. Colleagues in the same community read it
@@ -821,7 +821,8 @@ counter and **Restore default**; a text that is not stored shows the shipped def
 A working agent's instructions are composed per modality in this order, separated by a blank
 line, with empty parts left out:
 
-1. the modality's platform rules,
+1. the modality's platform rules, always followed by the fixed line about being an AI (see
+   [Introduction as an AI](#introduction-as-an-ai)), also when the rules are empty,
 2. the modality's global prompt,
 3. the agent's prompt,
 4. the agent's addition for that modality.
@@ -829,10 +830,10 @@ line, with empty parts left out:
 Voice agents don't have the `report_progress` tool. When one of the four voice texts still asks for
 it, one line that there are no progress reports follows the platform rules.
 
-The composed text is at most 36 KiB in either modality. The speaking model never receives
-platform rules, global prompts, agent prompts or additions: it gets the voice conversation
-instructions and the delegation scope, one line per community it may delegate for, taken from
-the routing descriptions (see [Handovers](#handovers-schema-230)).
+The composed text is at most 36 KiB in either modality, without the fixed line. The speaking model
+never receives platform rules, global prompts, agent prompts or additions: it gets the voice
+conversation instructions, its own fixed line about being an AI and the delegation scope, one
+line per community it may delegate for, taken from the routing descriptions (see [Handovers](#handovers-schema-230)).
 
 - **Absent means default.** **Restore default** removes the stored value, and an empty agent
   addition is not stored. A revision is written as schema `2.2.0` only when it carries at least one
@@ -886,6 +887,9 @@ the language of the greeting.
   virtual or automated assistant, also in German, French, Spanish, Italian, Dutch and Polish.
   "Assistant" alone doesn't count, because a person can be one, too.
 - **Language.** A greeting is in English unless your Welcome prompt asks for another language.
+- **Honest answers.** When somebody asks whether they talk to a person or a machine, Allegro says
+  in one sentence that it is an AI and goes on with the request. A fixed line in the instructions
+  of the voice and of every agent asks for it, whatever your own texts say.
 - **It can't be switched off.** In the EU, people have to be told that they talk to an AI (AI Act,
   Article 50, since August 2026), and the better a voice sounds, the less they notice it.
 - **Not legal advice.** This rule covers only the introduction. Check with your own advisers which
