@@ -39,6 +39,12 @@ from caller_runtime.domain import ai_introduction as intro
         "Sono il suo chatbot per gli ordini.",
         "Ik ben uw chatbot voor bestellingen.",
         "Jestem botem dla klient\u00f3w.",
+        "You're connected to our digital assistant.",
+        "I'm your digital assistant and can connect you to an expert.",
+        "I look forward to being your digital assistant.",
+        "Ich bin eine KI und kann Sie mit einem Menschen verbinden.",
+        "Sie sprechen mit einer KI und ich kann Sie weiterleiten.",
+        "Sie sind mit unserem digitalen Assistenten verbunden.",
     ],
 )
 def test_clear_words_for_a_machine_say_it(text):
@@ -73,6 +79,22 @@ def test_clear_words_for_a_machine_say_it(text):
         "We have your robot parts.",
         "I'm not a bot for orders.",
         "your chatbot format",
+        # Passing somebody on to another AI.
+        "I can connect you to an AI for billing.",
+        "I can connect you with our digital assistant.",
+        "I'll transfer your call to one of our digital assistants.",
+        "I can forward your request to our AI assistant.",
+        "I'll hand you over to our chatbot.",
+        "I can pass your question on to a bot.",
+        "I'll put you through to our virtual assistant.",
+        "You will be connected to our digital assistant.",
+        "Ich verbinde Sie gerne mit unserem digitalen Assistenten.",
+        "Ich kann Sie mit einer KI f\u00fcr Rechnungen verbinden.",
+        "Ich leite Sie an eine KI weiter.",
+        "Ich kann Sie an unseren Chatbot weiterleiten.",
+        "Ich gebe Ihre Frage an unseren digitalen Assistenten weiter.",
+        "Ich \u00fcbergebe Sie an eine KI f\u00fcr Rechnungen.",
+        "Sie werden mit unserem digitalen Assistenten verbunden.",
     ],
 )
 def test_names_products_and_other_assistants_do_not_say_it(text):
@@ -141,6 +163,17 @@ GREETINGS = [
         "Welcome to Contoso. I can reset your chatbot password.",
         None,
         f"Welcome to Contoso, {EN}. I can reset your chatbot password.",
+    ),
+    # Another AI doesn't say it either.
+    (
+        "Hello! I can connect you to an AI for billing.",
+        None,
+        f"Hello, {EN}! I can connect you to an AI for billing.",
+    ),
+    (
+        "Hallo! Ich kann Sie mit einer KI f\u00fcr Rechnungen verbinden.",
+        None,
+        f"Hallo, {DE}! Ich kann Sie mit einer KI f\u00fcr Rechnungen verbinden.",
     ),
     # Own words.
     ("Hello! How can I help you?", "your chatbot", "Hello, I'm your chatbot! How can I help you?"),

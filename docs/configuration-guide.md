@@ -927,7 +927,8 @@ the language of the greeting.
   virtual or automated assistant, also in German, French, Spanish, Italian, Dutch and Polish.
   "Assistant" alone doesn't count, because a person can be one, too. "AI" and words with "bot"
   don't count if they belong to another word, as in "your chatbot password"; "your chatbot for
-  orders" counts.
+  orders" counts. Passing somebody on to another AI doesn't count either, as in "I can connect you
+  to an AI for billing" or "Ich verbinde Sie mit unserem digitalen Assistenten".
 - **Language.** A greeting is in English unless your Welcome prompt asks for another language.
 - **Honest answers.** When somebody asks whether they talk to a person or a machine, Allegro says
   in one sentence that it is an AI and goes on with the request. A fixed line in the instructions

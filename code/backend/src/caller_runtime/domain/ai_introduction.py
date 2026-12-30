@@ -65,11 +65,23 @@ _SAYS = re.compile(
     ),
     re.IGNORECASE,
 )
-# "I'm not a bot" and "We repair digital assistants" don't say it.
+# "I'm not a bot", "We repair digital assistants" and "I can connect you to an AI" don't say it.
 _NOT_SAID = re.compile(
     r"\b(?:not|never|no|kein\w*|nicht|pas|non|nie|niet|geen|about|\u00fcber|fragen zu|repair\w*"
     r"|sell\w*|explain\w*|install\w*|buy|help(?: you)? with|reparier\w*|verkauf\w*|erkl\u00e4r\w*"
-    r"|r\u00e9par\w*|repar\w*|ripar\w*|napraw\w*)\s+(?:\w+\s+){0,3}$",
+    r"|r\u00e9par\w*|repar\w*|ripar\w*|napraw\w*)\s+(?:\w+\s+){0,3}$"
+    r"|\b(?:(?:connect|transfer|(?<!look )(?<!looking )forward|hand|pass|put)(?:s|es|r?ing|ting)?"
+    r"|be (?:connected|transferred|forwarded|handed|passed))\s+(?:\w+\s+){0,5}?(?:to|with)\s+"
+    r"(?:one of\s+)?(?:\w+\s+){0,2}$"
+    r"|\b(?:verbinde\w*|leiten?|geben?|weiter(?:zu)?(?:leit|geb)\w*|\u00fcbergeb\w*|werden)\s+"
+    r"(?:\w+\s+){0,5}?(?:mit|an)\s+(?:\w+\s+){0,2}$",
+    re.IGNORECASE,
+)
+# In German, the verb can also come last: "Ich kann Sie mit einer KI verbinden".
+_WITH_OTHER = re.compile(r"\b(?:mit|an)\s+(?:\w+\s+){0,2}$", re.IGNORECASE)
+_PASSED_ON = re.compile(
+    r"(?:(?!\b(?:und|oder)\b)[^.,;:!?\n]){0,80}?"
+    r"\b(?:verbinden|weiter(?:zu)?(?:leiten|geben)|\u00fcbergeben)\b",
     re.IGNORECASE,
 )
 
@@ -77,10 +89,12 @@ _NOT_SAID = re.compile(
 def says_ai(text: str) -> bool:
     """Whether clear words say that the speaker is a machine: "AI", "bot", or a digital, virtual
     or automated assistant, also in German, French, Spanish, Italian, Dutch and Polish."""
-    return any(
-        not _NOT_SAID.search(text[max(0, match.start() - 80) : match.start()])
-        for match in _SAYS.finditer(text)
-    )
+    for match in _SAYS.finditer(text):
+        before = text[max(0, match.start() - 80) : match.start()]
+        passed_on = _WITH_OTHER.search(before) and _PASSED_ON.match(text, match.start())
+        if not _NOT_SAID.search(before) and not passed_on:
+            return True
+    return False
 
 
 def with_agent_rule(rules: str) -> str:
