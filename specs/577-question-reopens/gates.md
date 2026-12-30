@@ -1,7 +1,7 @@
 ---
 feature: 577-question-reopens
 issue: 577
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 1
 plan: done
@@ -9,8 +9,8 @@ tasks: done
 analyze: passed
 analyze_passes: 2
 accepted_risks: 0
-approval: pending
-approved_by:
+approval: approved
+approved_by: marvinbuss
 implement: pending
 converge: pending
 converge_passes: 0
@@ -57,3 +57,6 @@ as a person's answer or approval.
 - 2026-12-30 — analyze pass 1: 4 of 4 requirements and both success criteria have a task and a test, and the constitution holds; one low finding, the trial table did not say that full page loads of Simulated callers used the other order of the two load events; corrected in the plan
 - 2026-12-30 — analyze pass 2: full rescan of the spec, plan, tasks, code and constitution found nothing open; 2 tasks in one phase, within the size limit
 - 2026-12-30 — approval requested as Q3 for the design commit, with the one agent decision; nothing is implemented yet
+- 2026-12-30 — approved for implementation by @marvinbuss
+- 2026-12-30 — approval source: comment 8205481944 on pull request 578, for the design at e92eedc9, including the decision about the short moment
+- 2026-12-30 — scope comparison before the tasks: issue, approved design and diff compared; design unchanged since e92eedc9, no new impact

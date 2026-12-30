@@ -2,7 +2,7 @@
 feature: 577-question-reopens
 gate: analyze
 round: 2
-status: open
+status: answered
 ---
 
 # Implementation approval
@@ -40,4 +40,5 @@ merge.
 The first round, C577-1 with Q1, is answered: see
 [its question and answer](https://github.com/PerfectThymeTech/allegro/blob/e92eedc9c0ec0db1b2076ef26e0568e128757e0b/specs/577-question-reopens/questions.md).
 
-**Answer:** _pending_
+**Answer:** A, approved at `e92eedc9`, including the decision about the short moment, by
+@marvinbuss on 2026-12-30 ([comment](https://github.com/PerfectThymeTech/allegro/pull/578#issuecomment-8205481944)).
