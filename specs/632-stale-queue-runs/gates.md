@@ -1,9 +1,9 @@
 ---
 feature: 632-stale-queue-runs
 issue: 632
-awaiting: agent
+awaiting: human
 clarify: in-progress
-clarify_rounds: 0
+clarify_rounds: 1
 plan: pending
 tasks: pending
 analyze: pending
@@ -43,3 +43,4 @@ as a person's answer or approval.
 ## History
 
 - 2026-12-30 — scope compared with the issue, its comment and spec 226: new behavior that changes an approved rule, permissions and security, so nothing is called a repair
+- 2026-12-30 — clarify round 1: 3 question(s) posted
