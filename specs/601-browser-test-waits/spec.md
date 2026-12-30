@@ -13,10 +13,10 @@ come by then, or uses a clock that it controls.
 ```sdd-scope
 {
   "repair": false,
-  "expected": "The browser tests that wait for a fixed time today wait for a condition with an upper limit, a later event or a clock that they control, and pass ten times in a row with all CPUs busy, with no check weaker and no change to the application.",
+  "expected": "The browser tests that wait for a fixed time today wait for a condition with an upper limit, a later event or a clock that they control, and pass three times in a row with all CPUs busy, with no check weaker and no change to the application.",
   "source": null,
   "impact": {
-    "internalOnly": {"value": "yes", "fact": "Only tests of the management application change, with their documentation."},
+    "internalOnly": {"value": "yes", "fact": "Only tests of the management application change, with one check of these tests and their documentation."},
     "intentChanged": {"value": "no", "fact": "Each test keeps proving the same behavior of the application."},
     "interaction": {"value": "no", "fact": "No page, text, control or look changes."},
     "interface": {"value": "no", "fact": "No request, answer or contract changes."},
@@ -70,6 +70,19 @@ the 21 places that are left:
 The 17 have a second weakness. On a busy runner, the unwanted event can come after the
 fixed time. The test then passes although the application is wrong.
 
+## Clarifications
+
+### Session 2026-12-30
+
+All answers are from [this comment](https://github.com/PerfectThymeTech/allegro/pull/609#issuecomment-8216488849).
+
+- Q1: Which tests must pass ten times in a row with all CPUs busy? → A: The changed tests,
+  three times instead of ten, in parts if a session is too short. This replaces the ten times
+  of the issue.
+- Q2: May a short pause stay inside a loop that checks a condition until an upper limit? → A:
+  Yes, in one shared helper with one sentence that says why.
+- Q3: Should a check in CI reject new fixed waits that give no reason? → A: Yes, one small test.
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - A busy runner doesn't fail a test (Priority: P1)
@@ -80,7 +93,7 @@ however busy the runner is, as long as the application is right.
 **Why this priority**: Each random failure costs about 40 minutes and puts a finished
 pull request back.
 
-**Independent Test**: Run the changed tests ten times in a row with all CPUs busy.
+**Independent Test**: Run the changed tests three times in a row with all CPUs busy.
 
 **Acceptance Scenarios**:
 
@@ -88,7 +101,7 @@ pull request back.
    upper limit, **Then** the test goes on as soon as it is there and passes.
 2. **Given** a test waits for something to happen, **When** it doesn't come within the
    upper limit, **Then** the test fails.
-3. **Given** all CPUs are busy, **When** the changed tests run ten times in a row,
+3. **Given** all CPUs are busy, **When** the changed tests run three times in a row,
    **Then** they pass every time.
 
 ---
@@ -131,23 +144,30 @@ unwanted thing happen once and see the test fail.
   event that must have come by then, or let a clock that it controls pass the moment in
   question.
 - **FR-003 Exceptions**: A fixed time MUST stay only where FR-001 and FR-002 aren't possible,
-  with one sentence next to it that says why.
+  with one sentence next to it that says why. A short pause inside a loop that checks a
+  condition until an upper limit is such a case. The three loops of today share one helper
+  with one such sentence, and each keeps its limit.
 - **FR-004 Same strength**: Every check that exists today MUST stay, with the same or a
   stricter condition. No existing upper limit gets longer.
-- **FR-005 Tests only**: The application MUST NOT change, and neither may other test suites.
-  Failed tests are not repeated automatically.
+- **FR-005 Tests only**: The application MUST NOT change, and neither may other test suites,
+  except for the one check of FR-007. Failed tests are not repeated automatically.
 - **FR-006 Documentation**: The testing guide MUST say how a browser test waits and when a
   fixed time is allowed.
+- **FR-007 Check**: CI MUST fail when a browser test of the management application has a fixed
+  time without a sentence next to it.
 
 ## Success Criteria *(mandatory)*
 
 ### Measurable Outcomes
 
 - **SC-001**: Each of the 21 places is replaced or has its one sentence.
-- **SC-002**: The changed tests pass ten times in a row with all CPUs busy.
+- **SC-002**: The changed tests pass three times in a row with all CPUs busy, in parts if a
+  session is too short. Every later run of CI and of the merge queue adds to this proof. A test
+  that still fails at random is reopened with its name.
 - **SC-003**: Each changed test that proves that nothing happens fails when the unwanted
   thing is made to happen.
 - **SC-004**: The change contains no file of the application.
+- **SC-005**: The check of FR-007 fails on the 21 places of today and passes after the change.
 
 ## Assumptions
 

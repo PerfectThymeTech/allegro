@@ -14,7 +14,7 @@
 ## Requirement Completeness
 
 - [x] No [NEEDS CLARIFICATION] markers remain
-- [ ] Requirements are testable and unambiguous
+- [x] Requirements are testable and unambiguous
 - [x] Success criteria are measurable
 - [x] Success criteria are technology-agnostic (no implementation details)
 - [x] All acceptance scenarios are defined
@@ -32,4 +32,4 @@
 ## Notes
 
 - This feature changes tests only, so the spec names test files as the place of the fault. It doesn't say how a test waits.
-- Three choices are open in clarify round 1, see [questions.md](../questions.md). They concern FR-001, SC-002 and FR-003.
+- The three choices of clarify round 1 are answered, see [questions.md](../questions.md). They changed SC-002 and FR-003 and added FR-007.

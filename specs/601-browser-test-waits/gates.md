@@ -1,9 +1,9 @@
 ---
 feature: 601-browser-test-waits
 issue: 601
-awaiting: human
-clarify: in-progress
-clarify_rounds: 0
+awaiting: agent
+clarify: passed
+clarify_rounds: 1
 plan: pending
 tasks: pending
 analyze: pending
@@ -45,3 +45,5 @@ as a person's answer or approval.
 - 2026-12-30 — agent decision (visual): no visual change and no diagram, because only tests change
 - 2026-12-30 — measured before any change: with all 4 CPUs busy, 24 of the 59 cases that contain a fixed wait passed in 390 seconds, then the run was cut off by its time limit
 - 2026-12-30 — clarify round 1: 3 question(s) posted
+- 2026-12-30 — clarify round 1: 3 answered, 0 deferred, in https://github.com/PerfectThymeTech/allegro/pull/609#issuecomment-8216488849. Q1 changes the proof from ten rounds to three
+- 2026-12-30 — clarify passed after 1 round(s); fresh scan found no remaining questions

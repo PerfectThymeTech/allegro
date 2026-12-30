@@ -2,11 +2,14 @@
 feature: 601-browser-test-waits
 gate: clarify
 round: 1
-status: open
+status: answered
 presentation_id: P601C1
 ---
 
 # Open questions: clarify round 1
+
+Answered on 2026-12-30 in [this comment](https://github.com/PerfectThymeTech/allegro/pull/609#issuecomment-8216488849):
+Q1 with "Changed tests, three rounds", Q2 and Q3 with option A.
 
 Presentation ID: **P601C1**
 
@@ -75,7 +78,9 @@ None.
 
 ## Settled
 
-None.
+- Q1: the changed tests, three rounds in a row with all CPUs busy, in parts if a session is too short. [marvinbuss](https://github.com/PerfectThymeTech/allegro/pull/609#issuecomment-8216488849), for P601C1. Covers: SC-002.
+- Q2: A, one shared helper for the three loops. [marvinbuss](https://github.com/PerfectThymeTech/allegro/pull/609#issuecomment-8216488849), for P601C1. Covers: FR-001, FR-003.
+- Q3: A, a check in CI. [marvinbuss](https://github.com/PerfectThymeTech/allegro/pull/609#issuecomment-8216488849), for P601C1. Covers: FR-003, FR-007.
 
 ## Superseded
 
