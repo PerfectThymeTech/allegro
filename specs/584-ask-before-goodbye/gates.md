@@ -11,8 +11,8 @@ analyze_passes: 2
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: in-progress
-converge: pending
+implement: done
+converge: in-progress
 converge_passes: 0
 converge_gap_passes: 0
 updated: 2026-12-30
@@ -67,3 +67,5 @@ as a person's answer or approval.
 - 2026-12-30 — regression {"requirement":"specs/584-ask-before-goodbye/spec.md#requirements","test":"code/backend/tests/integration/test_idle_question.py::test_a_silent_caller_is_asked_before_the_goodbye","revision":"snapshot:6831aac72144adfa80539d67f575253fd6e13466a62e323748035d688bb47175","expected":"one question at the first idle limit, the goodbye after another","actual":"one question at the first idle limit, the goodbye after another","result":"pass"}
 - 2026-12-30 — T004 checked: the full test scope of the task had 2115 passed and 1 failed; after a one-line fix the 151 tests of the affected files and the quick check passed; the full scope was not run again and is left to CI; the new call test passed 10 times under load
 - 2026-12-30 — paused after T004: session time budget; next are the implementation gate and converge with green Project checks
+- 2026-12-30 — resumed: implementation gate and converge pass 1; main merged with pull request 579; issue, approved design at 47747832 and full diff compared, scope and impacts unchanged
+- 2026-12-30 — implementation complete
