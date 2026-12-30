@@ -473,10 +473,19 @@ def test_the_choice_to_record_is_off_each_time_the_question_opens(opened):
         # Left open with a problem, and one more voice caller on the next visit.
         state.choose_recording(True)
         state.problems = ["Made-up problem"]
-        opened.answers["draft"] = replace(seen(), parts=replace(parts, voices=callers(2)))
-        await opened.open()
+        more = replace(parts, estimate=Estimate(2, 720, 0), voices=callers(2))
+        opened.answers["draft"] = replace(seen(), parts=more)
+        opened.slow = asyncio.Event()
+        visit = asyncio.create_task(opened.open())
+        await asyncio.sleep(0)
         assert (state.asks_to_start, state.problems) == (False, [])
+        # Until this visit has its own numbers, nobody can ask.
+        state.act_on_run("start")
+        assert state.run_busy and not state.asks_to_start
+        opened.slow.set()
+        await visit
         await ask(state)
+        assert state.start["total"].startswith("2 conversations")
         assert state.start["calls"].startswith("2 calls")
 
     asyncio.run(scenario())

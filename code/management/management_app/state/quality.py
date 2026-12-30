@@ -362,7 +362,9 @@ class QualityState(RunView, rx.State):
     def run_busy(self) -> bool:
         going_on = self._seen.going_on if self._seen else None
         ending = going_on is not None and going_on.state in {"cancelled", "stopped"}
-        return self._runs_doing != "" or ending or self._choosing()
+        # While this visit reads its own numbers, a question would show those of the last one.
+        old = self.run_action == "start" and not self._runs_answered
+        return self._runs_doing != "" or ending or self._choosing() or old
 
     @rx.var
     def run_refused(self) -> str:
@@ -457,6 +459,7 @@ class QualityState(RunView, rx.State):
         self.status = "ready" if getattr(state, "quality_runs", None) else "missing"
         self._runs_unread = self._runs_refused = self._runs_doing = ""
         self._visit += 1
+        self._runs_answered = 0  # No read of this visit has answered yet.
         self.can_edit, self.target = False, "draft"
         # The link in the dialog leaves the page, so coming back shows the list.
         self._reading, self.dialog, self.transcript, self.scores = None, {}, [], []

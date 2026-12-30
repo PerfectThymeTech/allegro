@@ -725,7 +725,8 @@ module](architecture.md#evaluation-module) runs, scores and decides.
   and counts for this run only. Its note says that the recordings are deleted after 30 days.
 - **Cancel run** ends a call at once and written conversations after their current turn.
 - A new visit or a reload closes the questions before a start and before a cancel, so none comes back with
-  old numbers. While the page loads, the old question can still be seen for a moment.
+  old numbers. While the page loads, the old question can still be seen for a moment. The button that
+  asks for a run is off while the visit reads the numbers of now.
 - A run on a draft uses a frozen copy. Later changes don't affect the run but make its result **out of
   date**, until the draft has the same content again. A new or discarded draft starts as **Not run**, and
   so does a run that was cancelled or stopped.
