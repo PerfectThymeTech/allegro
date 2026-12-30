@@ -9,8 +9,8 @@ tasks: done
 analyze: passed
 analyze_passes: 2
 accepted_risks: 0
-approval: pending
-approved_by:
+approval: approved
+approved_by: marvinbuss
 implement: pending
 converge: pending
 converge_passes: 1
@@ -64,3 +64,4 @@ as a person's answer or approval.
 - 2026-12-30 — plan and task are unchanged from the approved design at commit 2c94043, apart from the tick at T001; both still fit the spec
 - 2026-12-30 — analyze pass 2 on the merge with main: every requirement is covered by T001, no findings, size within the limits. The pull request that main added changes no rollback guide and no rollback test
 - 2026-12-30 — analyze passed after 2 pass(es); the approval of the changed spec is in the comment that asked for the change
+- 2026-12-30 — approved for implementation by marvinbuss: the changed spec at commit c6be4ba, with the plan and the task as approved at commit 2c94043: https://github.com/PerfectThymeTech/allegro/pull/626#issuecomment-8222004083
