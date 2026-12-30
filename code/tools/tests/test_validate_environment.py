@@ -561,6 +561,12 @@ def test_open_range_warns_but_passes(base):
             "unknown_key",
         ),
         (
+            "app_environment.monitoring.montly_model_budget",
+            50,
+            "app_environment.monitoring.montly_model_budget",
+            "unknown_key",
+        ),
+        (
             "app_environment.identity.user_group_id",
             KeyError,
             "app_environment.identity.user_group_id",
@@ -610,6 +616,11 @@ def test_image_needs_exactly_one_of_tag_or_digest(base):
     assert ("app_environment.container_apps.runtime.image.digest", "invalid_format") in problems(
         base
     )
+
+
+def test_monthly_model_budget_is_accepted(base):
+    mutate(base, "app_environment.monitoring.monthly_model_budget", 50)
+    assert problems(base) == set()
 
 
 def test_semver_tag_is_accepted(base):

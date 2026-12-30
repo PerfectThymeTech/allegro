@@ -450,6 +450,8 @@ flowchart LR
     Metrics --> Platform["Metric alerts"]
     Query --> Group["Action group"]
     Platform --> Group
+    Models["Cost of the models"] --> Budget["Optional monthly budget"]
+    Budget -->|"80 % and 100 %"| Group
     Group --> Owner["Alert owner and runbook"]
 ```
 
@@ -463,6 +465,7 @@ flowchart LR
 | `latency` | Log query over `latency_ms` in the structured events | More than five events slower than `alerts.latency_ms` | Compare with model latency; the deployment has no measured capacity target ([capacity](../capacity.md)) |
 | `handover-failures` | Log query over `test.handover` | More than 20 % of at least 10 handovers refused | Follow [Handover failures](#handover-failures) |
 | `record-drops` | Runtime `conversation_record.write` with `reason_code=dropped` | More than one affected five-minute bin in 15 minutes | Follow [Conversation record drops](#conversation-record-drops) |
+| `budget-models` (optional) | Azure budget on the actual cost of the account with the models | The cost of the month reaches 80 % and 100 % of `monthly_model_budget` | Look at the cost of the account in Azure and decide whether to switch [evaluation](evaluation.md) off; nothing stops by itself |
 
 The log-query alerts match the structured event fields the applications write. A change to those fields needs
 a change to the queries. For `dependency failures`, a test in each application applies the deployed query to a
@@ -472,6 +475,28 @@ Alerts evaluate on the platform. Nothing here proves that a notification reached
 deployment the owner fires the check's `alert-test` (`check_environment.py --test-alert`), confirms receipt and
 records it in the [acceptance record](../acceptance/int-environment.md). Until then the alerts are configured, not
 shown to deliver.
+
+### Cost warning for the models
+
+The budget counts only the account with the models. **It doesn't watch any other cost**, such as the container
+apps, the logs or the storage of evaluation. It only informs and stops nothing. Azure updates the cost with a
+delay of hours to a day, so an e-mail can arrive after the limit is passed.
+
+**Switch on:**
+
+1. Check once that Azure bills the subscription in euros. The amount is in the billing currency.
+2. Check that the identity of the deployment may write budgets (`Microsoft.Consumption/budgets/write`;
+   Contributor includes it). Without the right, the apply fails.
+3. Add the amount to `app_environment.monitoring` in the environment file, for example
+   `"monthly_model_budget": 50`, and deploy as in [Terraform delivery](terraform-delivery.md).
+4. Look for one budget to add in the job summary of the plan. If it isn't there, the setting didn't arrive.
+5. A few days after the models were used, compare the budget in Azure with the cost of the account. If the budget
+   stays at 0, its filter doesn't match how Azure books the models.
+
+A plan from the last day of a month may be refused when it is applied in the next one: plan again.
+
+**Change or switch off:** Change the amount, or take the setting out, and deploy. Without the setting, the
+deployment deletes the budget. Do this before you go back to a version that doesn't know the setting.
 
 ## Metric Contract
 

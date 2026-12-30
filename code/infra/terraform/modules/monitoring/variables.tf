@@ -60,6 +60,27 @@ variable "alerts" {
   }
 }
 
+variable "monthly_model_budget" {
+  description = "Monthly cost of the account with the models that the action group hears of at 80 % and 100 %, in the billing currency. Without it, no budget is planned."
+  type        = number
+  default     = null
+
+  validation {
+    condition     = var.monthly_model_budget == null ? true : var.monthly_model_budget > 0
+    error_message = "monitoring.monthly_model_budget must be more than 0. Leave it out for no budget."
+  }
+}
+
+variable "resource_group_id" {
+  description = "Resource ID of the resource group that the budget belongs to."
+  type        = string
+}
+
+variable "model_account_id" {
+  description = "Resource ID of the account with the models, the only cost that the budget counts."
+  type        = string
+}
+
 variable "records_enabled" {
   description = "Create the conversation metadata drop alert, together with the storage and independent of test audio."
   type        = bool

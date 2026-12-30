@@ -88,6 +88,45 @@ resource "azurerm_monitor_action_group" "this" {
   }
 }
 
+# Azure has no budget for a single resource, so it belongs to the group and counts one account.
+# It only informs: it stops nothing.
+resource "azurerm_consumption_budget_resource_group" "models" {
+  count = var.monthly_model_budget == null ? 0 : 1
+
+  name              = "budget-models"
+  resource_group_id = var.resource_group_id
+  amount            = var.monthly_model_budget
+  time_grain        = "Monthly"
+
+  time_period {
+    start_date = formatdate("YYYY-MM-01'T'00:00:00'Z'", plantimestamp())
+  }
+
+  filter {
+    dimension {
+      name   = "ResourceId"
+      values = [var.model_account_id]
+    }
+  }
+
+  dynamic "notification" {
+    for_each = [80, 100]
+
+    content {
+      enabled        = true
+      threshold      = notification.value
+      threshold_type = "Actual"
+      operator       = "GreaterThanOrEqualTo"
+      contact_groups = [azurerm_monitor_action_group.this.id]
+    }
+  }
+
+  lifecycle {
+    # The start is the month in which the budget was created. A later month must not replace it.
+    ignore_changes = [time_period]
+  }
+}
+
 resource "azurerm_monitor_metric_alert" "this" {
   for_each = local.metric_alerts
 

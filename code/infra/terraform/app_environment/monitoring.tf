@@ -11,6 +11,10 @@ module "monitoring" {
   records_enabled     = var.app_environment.data_store.records_storage_enabled
   tags                = local.tags
 
+  monthly_model_budget = var.app_environment.monitoring.monthly_model_budget
+  resource_group_id    = azurerm_resource_group.apps.id
+  model_account_id     = module.model_access.account_id
+
   app_ids = {
     runtime    = module.runtime_app.id
     management = module.management_app.id
