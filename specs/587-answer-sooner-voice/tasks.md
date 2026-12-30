@@ -61,7 +61,7 @@ text.
 - [X] T010 [US1] Start no first sentence once an action was called in `code/backend/src/caller_runtime/services/conversation.py`, step 17 of the plan (FR-002, FR-006)
   Tests first, in `integration/test_early_answer.py`: text that arrives after the tool or the handover was called starts no sentence, and the next step begins with nothing left of it.
   Check: `<pytest> tests/integration/test_early_answer.py` and `<check>` pass.
-- [ ] T011 [US1] Let listening sounds not drop the rest in `code/backend/src/caller_runtime/services/listening_sounds.py`, step 18 of the plan (FR-006)
+- [X] T011 [US1] Let listening sounds not drop the rest in `code/backend/src/caller_runtime/services/listening_sounds.py`, step 18 of the plan (FR-006)
   Tests first. In `contract/test_listening_vectors.py` of both applications, with the new `code/contracts/listening_vectors.py`: the list, both limits and the examples are the same. In `integration/test_early_answer.py`: "Okay" and "Mm-hmm" keep the rest, "Stop", "No", "Okay, stop" in two pieces, three sounds, a sound longer than 1 s and a new request drop it. Then change `services/conversation.py` and `api/voice.py`, and `docs/conversation-endpoints.md`.
   Check: `<pytest> tests/unit tests/contract tests/integration/test_early_answer.py`, `uv run --directory code/management --no-sync python -m pytest -q tests/contract/test_listening_vectors.py` and `<check>` pass.
 - [ ] T012 [US1] Check that the rest of an answer is spoken in `code/backend/src/caller_runtime/services/conversation.py`, step 19 of the plan (FR-002, FR-006)

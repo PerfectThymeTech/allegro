@@ -21,10 +21,17 @@ from caller_runtime.services.speech_parts import (
     REST_NOTE,
 )
 from caller_runtime.services.wait_feedback import REMARK_CUES
-from tests.integration.test_voice_delegation_context import delegate, say, voice
+from tests.contract.test_voice_endpoint import endpoint as endpoint
+from tests.contract.test_voice_endpoint import provider_event, release_model, wait_for
+from tests.integration import test_voice_delegation_context as direct
+from tests.integration.test_conversation import reviewed_runtime_options as reviewed_runtime_options
+from tests.integration.test_voice_delegation_context import say, voice
+from tests.integration.test_voice_session_end import speak, start
+from tests.integration.test_voice_wait_feedback import asked, commentary, delegate, hang_up
 from tests.unit.test_admission import admission_case as admission_case
 from tests.unit.test_admission import authority_store as authority_store
 from tests.unit.test_admission import live_case as live_case
+from tests.unit.test_admission import signed_test_permit as signed_test_permit
 from tests.unit.test_conversation import handoff_to
 from tests.unit.test_conversation import text_execution_case as text_execution_case
 
@@ -136,7 +143,7 @@ class Call:
     async def ask(self, text="Where is my order?"):
         self.at += 100
         await say(self.controller, "caller", text, self.at, self.at + 50)
-        await delegate(self.controller, self.segment, self.socket, self.at + 50, text)
+        await direct.delegate(self.controller, self.segment, self.socket, self.at + 50, text)
 
     def write(self, after=FIRST + REST[:4], *, fails=False):
         """The model stops when it has written this, by default with its second sentence begun."""
@@ -456,6 +463,64 @@ async def test_no_first_sentence_starts_once_an_action_was_called(
     assert call.given == [ANSWER_NOTE + NEXT]
     assert call.results() == [(False, NEXT)]
     await call.finish(before)
+
+
+@pytest.mark.parametrize(
+    ("pieces", "kept"),
+    [
+        ([(" Okay.", 1000, 1300)], True),
+        ([(" Mm", 1000, 1200), ("-hmm.", 1200, 1500)], True),
+        # Two stretches: each only listens.
+        ([(" Oh, okay.", 1000, 1300), (" Mm-hmm.", 2500, 2800)], True),
+        ([(" Stop.", 1000, 1300)], False),
+        ([(" No.", 1000, 1300)], False),
+        ([(" Okay,", 1000, 1300), (" stop.", 1400, 1700)], False),
+        ([(" Okay", 1000, 1200), (" okay", 1200, 1400), (" okay.", 1400, 1600)], False),
+        ([(" Mmm.", 1000, 2100)], False),
+        ([(" Okay.", 1000, 1300), "new request"], False),
+    ],
+)
+async def test_a_caller_who_only_listens_gets_the_rest(endpoint, pieces, kept):
+    """The composed runtime hears the caller while the agent still writes the rest."""
+
+    def scenario():
+        pause = SimpleNamespace(
+            after=FIRST + REST[:4], reached=asyncio.Event(), go=asyncio.Event(), fails=False
+        )
+        endpoint.controls.update(reply=FIRST + REST, pause=pause, stream_block=True)
+        with endpoint.connect() as socket:
+            browser, provider = start(endpoint, socket)
+            asked(endpoint, browser, provider, "delegation-early")
+            release_model(endpoint)
+            wait_for(lambda: commentary(provider, "delegation-early") == [FIRST_NOTE + FIRST])
+            speak(endpoint, FIRST)
+            wait_for(pause.reached.is_set)
+            for piece in pieces:
+                if piece == "new request":
+                    delegate(endpoint, "delegation-newer")
+                    continue
+                text, start_ms, end_ms = piece
+                provider_event(
+                    endpoint,
+                    {
+                        "type": "session.input_transcript.delta",
+                        "delta": text,
+                        "start_ms": start_ms,
+                        "end_ms": end_ms,
+                        "event_id": f"event_caller_{end_ms}",
+                    },
+                )
+            time.sleep(0.1)
+            endpoint.client.portal.call(pause.go.set)
+            if kept:
+                wait_for(lambda: len(commentary(provider, "delegation-early")) == 2)
+                speak(endpoint, REST)
+            time.sleep(0.2)
+            given = commentary(provider, "delegation-early")
+            assert given == [FIRST_NOTE + FIRST] + ([REST_NOTE + REST] if kept else [])
+            assert hang_up(browser)["code"] == "stopped"
+
+    await asyncio.to_thread(scenario)
 
 
 async def test_a_first_sentence_that_nobody_hears_is_sent_once_more_and_then_all_is_dropped(

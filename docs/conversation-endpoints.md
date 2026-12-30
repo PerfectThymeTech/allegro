@@ -444,7 +444,9 @@ working agents get those (see [configuration guide](configuration-guide.md#setti
 - **Spoken parts.** A spoken reply is sent in parts of at most 500 bytes, each after the
   previous part's `.appended` acknowledgement or 2 seconds. When the caller speaks (late words of
   the request itself don't count) or a new delegation arrives, the parts not yet sent are dropped
-  and summarized in one quiet note (at most 1,500 bytes, at most three parts). The first part
+  and summarized in one quiet note (at most 1,500 bytes, at most three parts). A sound of a caller
+  who only listens, such as "okay" or "mm-hmm", drops nothing: one or two words from the
+  [shared list](../code/contracts/listening_vectors.py) within one second. The first part
   starts with a fixed text: this is the complete answer, so waiting must not be mentioned
   afterwards. Both together stay within 500 bytes. The history, the transcript and the records
   hold the answer without that text.
@@ -461,7 +463,8 @@ working agents get those (see [configuration guide](configuration-guide.md#setti
     step gets the sentence as an `assistant` item, followed by a `developer` message with fixed
     text: the caller has heard it, so don't repeat it, and correct it if it turns out to be wrong.
   - **An interruption.** When the caller speaks or a newer request arrives, the rest is dropped and
-    summarized in the quiet note, as for spoken parts.
+    summarized in the quiet note, as for spoken parts. After "okay" or "mm-hmm" the rest still
+    comes; "stop", "no" and every other word drop it.
   - **A failure, the work budget or the end of the call.** Nothing more of the answer is sent. What
     was heard stays in the history, and the failure line follows as usual.
 
