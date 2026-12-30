@@ -11,8 +11,8 @@ analyze_passes: 1
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: in-progress
-converge: pending
+implement: done
+converge: in-progress
 converge_passes: 0
 converge_gap_passes: 0
 updated: 2026-12-30
@@ -54,3 +54,5 @@ as a person's answer or approval.
 - 2026-12-30 — The final test file against the source without the fix: 5 failed, 17 passed. Both regression cases fail with failure and failed, both cases of the slow goodbye close with 4502, and the case of the runtime shutdown gives disconnected
 - 2026-12-30 — regression {"requirement":"specs/363-voice-callers/contracts/caller-voice.md#ws-v1evaluationcaller-voice-runtime","test":"code/backend/tests/contract/test_caller_voice_endpoint.py::test_a_regular_ending_stays_when_the_console_is_gone_before_ended","revision":"snapshot:843e7d9c6790b122147132fe0775c350a6fe59c60f2f91d4e6d0e2a0c9dd1c72","expected":"When the console ended the call with stop or the time limit was reached, the event of the caller's side is success with the reason stopped or time_limit, also if the connection is gone before ended was sent. Every other ending stays a failure.","actual":"When the console ended the call with stop or the time limit was reached, the event of the caller's side is success with the reason stopped or time_limit, also if the connection is gone before ended was sent. Every other ending stays a failure.","result":"pass"}
 - 2026-12-30 — T002 checks on the final code: both regression cases and all edge cases pass, 22 passes in the test file, also in 16 repeats with 6 running at once. The quick check is green. Removing the guard of the cancellation or of the close makes the matching tests fail
+- 2026-12-30 — scope reassessed after T002 and before converge: against main the diff changes the planned source file, the planned test file and this feature directory. Issue 576 and the approved design are unchanged. Scope unchanged
+- 2026-12-30 — implementation complete
