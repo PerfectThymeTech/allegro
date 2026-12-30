@@ -896,8 +896,9 @@ def test_frontend_pins_react_router_past_the_high_advisories() -> None:
 @pytest.mark.parametrize(
     "package,fixed",
     [
-        # GHSA-37g9-w4hg-h9qr (HIGH) affects ws 8 below 8.23.0; engine.io-client requires ~8.21.0.
-        ("ws", "8.23.0"),
+        # GHSA-rx28-c24h-x234 and GHSA-w7p6-25gg-jppr (HIGH) affect ws 8 below 8.23.2;
+        # engine.io-client requires ~8.21.0.
+        ("ws", "8.23.2"),
         # GHSA-67xj-gfww-g738 (Moderate) affects postcss-selector-parser 7 below 7.1.8.
         ("postcss-selector-parser", "7.1.8"),
     ],

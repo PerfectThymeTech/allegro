@@ -47,6 +47,11 @@ a newly pinned base already contains `sqlite-libs` 3.54.1-r0 or later. A local T
 runtime image, the management image and the management `build` target reports 0 HIGH or CRITICAL findings,
 with no new exception.
 
+On 2026-12-30 two HIGH advisories for `ws` 8 below 8.23.2 were published: GHSA-rx28-c24h-x234 (memory
+exhaustion) and GHSA-w7p6-25gg-jppr (a crash while parsing frames). The override of the management
+frontend goes from 8.23.0 to 8.23.4. The browser bundle doesn't contain `ws`; it is used only while the
+frontend is built (see [library decisions](library-decisions.md#versions-pinned-above-reflex)).
+
 **Exceptions**: two, both on `minimatch` 10.2.6. GHSA-g3hv-75wg-m249 (Moderate) stays because
 `@react-router/fs-routes` 8.4.0 to 8.5.2, required by Reflex 0.11.0, still needs `^10.2.5`,
 and the fixed 11.0.1 drops the `makeRe` export it imports. GHSA-c859-jr93-m5j4 (Moderate) has the same

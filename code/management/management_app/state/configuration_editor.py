@@ -54,6 +54,15 @@ DESCRIPTION_PATH = re.compile(r"communities\[(\d+)\]\.routingDescription")
 DEFAULT_PROMPTS = {"welcome": WELCOME_PROMPT, "routing": ROUTING_PROMPT, "goodbye": GOODBYE_PROMPT}
 
 
+def model_hint(role: str) -> str:
+    """What the two text models mean, and the one that suits the role. It is never stored."""
+    suggested = "Fast" if role in {"welcome", "routing"} else "Thorough"
+    return (
+        f"Fast answers sooner, and Thorough suits harder tasks; {suggested} is suggested for "
+        "this agent."
+    )
+
+
 def node_id(kind: str, identifier: str) -> str:
     return ("c-" if kind == "community" else "a-") + identifier
 
@@ -77,6 +86,8 @@ class ConfigurationEditorState(rx.State):
     loaded_revision: int = 0
     notice_revision: int = 0
     loading: bool = False
+    has_fast_model: bool = False
+    _models_request: int = 0
     _draft: EditorDraft | None = None
     _stamps: dict[str, Document] = {}
     _loaded: Document = {}
@@ -126,6 +137,8 @@ class ConfigurationEditorState(rx.State):
                 "groupLabel": self._draft.labels.get(agent["agentId"], agent["name"]),
                 "protected": agent["role"] != "ordinary",
                 "communityOptions": customs,
+                "model": agent.get("model", "thorough"),
+                "modelHint": model_hint(agent["role"]),
                 "lastChanged": self._stamp_text(agent["agentId"]),
                 **{
                     field: agent.get(field, "")
@@ -698,6 +711,26 @@ class ConfigurationEditorState(rx.State):
         self.selected_community_id = self.selected_agent_id = ""
         cast(EventHandler, ConfigurationEditorState.pick).fn(self, "a-" + agent)
         yield forget_parameter("/studio", "agent", agent)
+
+    # In the background, so that a slow answer can't hold up the editor.
+    @rx.event(background=True)
+    async def read_models(self) -> None:
+        """Read whether the environment has a fast text model; a failure hides the choice."""
+        number, found = 0, False
+        try:
+            async with self:
+                self._models_request += 1
+                number = self._models_request
+                services = self._services()
+                session = self.router.session
+                sid, token = session.session_id, session.client_token
+            response = await services.request(sid, token, "GET", path="/v1/status")
+            found = response.status_code == 200 and bool(response.json()["status"].get("fastText"))
+        except Exception:
+            found = False
+        async with self:
+            if number == self._models_request:
+                self.has_fast_model = found
 
     def _refuse(self, refusal: graph_view.Refusal | None, item_kind: str) -> bool:
         """Show and record a refused rule; True means the edit must not happen."""

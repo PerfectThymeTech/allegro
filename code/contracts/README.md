@@ -40,9 +40,12 @@ is present, and tester projections carry neither. Schema `2.4.0` (feature 604) a
 `conversationSettings.aiIntroduction`, an editor's own words for saying that Allegro is an AI: one
 line of 1 to 120 characters without `⟦` or `⟧`. Management writes `2.4.0` only when it is present,
 refuses words that don't say it with `introduction_unclear`, and leaves the field out of tester
-projections. `allowedContextFields` stays in relationships
+projections. Schema `2.5.0` (feature 605) adds the optional
+agent field `model` with the only value `fast`: the agent uses the fast text model of the
+environment, if there is one. Every other value is refused, also `null`; management writes `2.5.0`
+only when an agent has the field, and tester projections don't carry it. `allowedContextFields` stays in relationships
 and community connections as stored but filters nothing. Both services accept `2.0.0`, `2.1.0`,
-`2.2.0`, `2.3.0` and `2.4.0`; unknown fields are refused. The optional `publication.releaseNote` (1 to
+`2.2.0`, `2.3.0`, `2.4.0` and `2.5.0`; unknown fields are refused. The optional `publication.releaseNote` (1 to
 1,000 characters) says why a revision was published. It is written only when there is a note,
 doesn't change `schemaVersion` or either hash, and never reaches the runtime or testers. An
 earlier console refuses a revision that has it: see

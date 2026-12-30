@@ -113,6 +113,15 @@ def test_the_status_names_a_speech_model_only_when_there_is_one() -> None:
         assert client.get("/v1/status", headers=AUTH).json().get("audio") == expected
 
 
+def test_the_status_names_a_fast_text_model_only_when_there_is_one() -> None:
+    today = build(counting()[0])[0].get("/v1/status", headers=AUTH).json()
+    assert "fastText" not in today
+    bindings = replace(BINDINGS, text_fast_deployment="gpt-6-luna")
+    body = build(counting()[0], bindings=bindings)[0].get("/v1/status", headers=AUTH).json()
+    assert body.pop("fastText") == {"deployment": "gpt-6-luna"}
+    assert body == today
+
+
 @pytest.mark.parametrize("deployment", [None, "gpt-live-1.1", "voice-next"])
 def test_the_status_names_the_voice_deployment_in_use(deployment) -> None:
     today = build(counting()[0])[0].get("/v1/status", headers=AUTH).json()

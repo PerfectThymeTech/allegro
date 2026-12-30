@@ -87,6 +87,12 @@
           ],
           "default": null,
           "title": "Description"
+        },
+        "model": {
+          "const": "fast",
+          "default": null,
+          "title": "Model",
+          "type": "string"
         }
       },
       "required": [
@@ -750,7 +756,8 @@
         "2.1.0",
         "2.2.0",
         "2.3.0",
-        "2.4.0"
+        "2.4.0",
+        "2.5.0"
       ],
       "title": "Schemaversion",
       "type": "string"

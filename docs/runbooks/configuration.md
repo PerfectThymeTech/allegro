@@ -140,6 +140,17 @@ To go back:
 
 Versions without own words need no step: their content, version and hash are unchanged.
 
+## Schema 2.5.0 Rollback Order
+
+Management writes schema `2.5.0` only when an agent has the model "Fast" (feature 605). An earlier
+runtime and an earlier console both refuse such a revision. To go back:
+
+1. With the current management, set every agent to "Thorough" and publish. If the environment has no
+   fast model, Agent Studio doesn't show the choice: restore a revision without it instead. Confirm
+   `schemaVersion` is no longer `2.5.0` and that the runtime loads the revision.
+2. Roll the runtime back.
+3. Roll management back.
+
 ## Conditional Store Recovery
 
 The Cosmos adapter requests Strong reads in the exact organization partition. The owner must

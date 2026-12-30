@@ -174,8 +174,10 @@ async def end_session(
             written,
             min(written + timedelta(seconds=GOODBYE_WRITE_SECONDS), closing.close_by),
         )
-        async with asyncio.timeout(GOODBYE_WRITE_SECONDS):
-            text = await session.goodbye_text(reason, work, cancelled_request=cancelled)
+        async with asyncio.timeout(GOODBYE_WRITE_SECONDS) as limit:
+            text = await session.goodbye_text(
+                reason, work, cancelled_request=cancelled, limit=limit
+            )
     except Exception:
         text = None
     finally:

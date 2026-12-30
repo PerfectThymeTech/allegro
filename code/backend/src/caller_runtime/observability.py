@@ -72,6 +72,7 @@ TEST_OPERATIONS = frozenset(
         "test.wait",
         "test.idle.question",
         "test.turn",
+        "test.model.request",
         "test.routing.offer",
     }
 )
@@ -176,6 +177,13 @@ TEST_REASONS = frozenset(
     }
 )
 ROLES = frozenset({"welcome", "routing", "goodbye", "ordinary"})
+# How a request of an agent to its text model ended, and whether that counts as a success.
+MODEL_REQUEST_ENDS = {
+    "ready": "success",
+    "interrupted": "success",
+    "unavailable": "failure",
+    "deadline": "failure",
+}
 HANDOVER_PATHS = frozenset({"peer", "direct", "routing", "lifecycle"})
 HISTORY_RANGES = frozenset({"<16", "16-64", "64-128", "128-192", ">=192"})
 # Why a test's slot had to be released (feature 008, FR-029) and who released it.
@@ -196,9 +204,9 @@ SLOT_RELEASERS = frozenset({"close", "sweep_fenced", "sweep_owner"})
 UNCONFIRMED_SETS = frozenset({"live", "model", "live+model"})
 GOODBYES = frozenset({"delivered", "fallback", "not_delivered"})
 WAIT_REMARKS = frozenset(str(count) for count in range(11))
-# Closed, content-free fields per event; `bool` marks a yes/no field and `float` a number of
-# seconds from 0 to 600 (FR-018).
-TEST_FIELDS: dict[str, dict[str, frozenset[str] | type[bool] | type[float]]] = {
+# Closed, content-free fields per event; `bool` marks a yes/no field, `float` a number of
+# seconds from 0 to 600 (FR-018) and `int` a whole number of tokens.
+TEST_FIELDS: dict[str, dict[str, frozenset[str] | type[bool] | type[float] | type[int]]] = {
     "evaluation.caller_voice": {"turns": float},
     "test.handover": {"source_role": ROLES, "destination_role": ROLES, "path": HANDOVER_PATHS},
     "test.delegation": {
@@ -226,6 +234,15 @@ TEST_FIELDS: dict[str, dict[str, frozenset[str] | type[bool] | type[float]]] = {
         "early": bool,
         "written_seconds": float,
         "pause_seconds": float,
+    },
+    "test.model.request": {
+        "role": ROLES,
+        "model": frozenset({"strong", "fast", "strong_for_fast"}),
+        "first": bool,
+        "connection_reused": bool,
+        "request_seconds": float,
+        "input_tokens": int,
+        "cached_tokens": int,
     },
 }
 OPERATIONS = (
@@ -550,6 +567,8 @@ class Telemetry:
                 or reason is None
                 or mode not in TEST_MODES
                 or reason not in TEST_REASONS
+                or name == "test.model.request"
+                and MODEL_REQUEST_ENDS.get(reason) != outcome
             ):
                 raise ValueError("unsafe_test_metadata")
         elif mode is not None or reason is not None:
@@ -576,6 +595,8 @@ class Telemetry:
                 raise ValueError("unsafe_test_field")
             if accepted is bool:
                 safe = type(item) is bool
+            elif accepted is int:
+                safe = type(item) is int and 0 <= item <= 2**31
             elif accepted is float:
                 safe = (
                     isinstance(item, (int, float))

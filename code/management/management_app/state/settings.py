@@ -652,7 +652,7 @@ class SettingsState(rx.State):
             for key, value in self._revision.items()
             if key in GRAPH_FIELDS and key != "conversationSettings"
         }
-        # The server writes 2.2.0, 2.3.0 or 2.4.0 only when such a field remains; otherwise the
+        # The server writes 2.2.0 or later only when such a field remains; otherwise the
         # stored version.
         graph["schemaVersion"] = self._revision.get("schemaVersion", "2.1.0")
         others = {

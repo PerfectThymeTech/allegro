@@ -314,6 +314,56 @@ def test_taking_the_speech_model_out_may_delete_its_deployment(delivery_case):
         assert module.plan_changes(plan) == 1 + len(others)
 
 
+TEXT_MODEL = "module.model_access.azurerm_cognitive_deployment.text"
+FAST_TEXT_MODEL = "module.model_access.azurerm_cognitive_deployment.text_fast[0]"
+GONE = {"app_environment": {"value": {"model": {"text": {"deployment": "gpt-6.2-sol"}}}}}
+EMPTY = {"app_environment": {"value": {"model": {"text_fast": None}}}}
+NAMED = {"app_environment": {"value": {"model": {"text_fast": {"deployment": "gpt-6-luna"}}}}}
+
+
+@pytest.mark.parametrize(
+    ("address", "actions", "variables", "accepted"),
+    [
+        (FAST_TEXT_MODEL, ["create"], NAMED, True),
+        (FAST_TEXT_MODEL, ["delete"], GONE, True),
+        (FAST_TEXT_MODEL, ["delete"], EMPTY, True),
+        (FAST_TEXT_MODEL, ["delete"], NAMED, False),
+        # A plan that doesn't show the file proves nothing.
+        *(
+            (FAST_TEXT_MODEL, ["delete"], unreadable, False)
+            for unreadable in (
+                None,
+                {},
+                {"app_environment": None},
+                {"app_environment": {"value": None}},
+                {"app_environment": {"value": {"model": None}}},
+            )
+        ),
+        (FAST_TEXT_MODEL, ["delete", "create"], GONE, False),
+        (FAST_TEXT_MODEL, ["delete", "create"], NAMED, False),
+        (FAST_TEXT_MODEL, ["create", "delete"], NAMED, False),
+        (FAST_TEXT_MODEL.replace("[0]", "[1]"), ["delete"], GONE, False),
+        (TEXT_MODEL, ["delete"], GONE, False),
+        (TEXT_MODEL, ["delete"], NAMED, False),
+        # A model change replaces it, as before this feature.
+        (TEXT_MODEL, ["delete", "create"], GONE, True),
+    ],
+)
+def test_only_a_fast_text_model_that_the_file_no_longer_names_may_be_deleted(
+    delivery_case, address, actions, variables, accepted
+):
+    module, _directory, _backend, _variables = delivery_case
+    change = {"address": address, "change": {"actions": actions}}
+    runtime = {"address": module.RUNTIME_APP, "change": {"actions": ["update"]}}
+    for changes in ([change], [change, runtime], [runtime, change]):
+        plan = {"resource_changes": changes, "variables": variables}
+        if accepted:
+            assert module.plan_changes(plan) == len(changes)
+        else:
+            with pytest.raises(ValueError, match="terraform_destructive_plan_blocked"):
+                module.plan_changes(plan)
+
+
 VOICE_PLACES = tuple(
     f"module.model_access.azurerm_cognitive_deployment.{name}[0]"
     for name in ("live", "live_alternate")

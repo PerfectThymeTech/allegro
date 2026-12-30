@@ -114,9 +114,11 @@ dependency). Remove the pin when a Reflex release pins 8.5.1 or newer.
 On 2026-12-01 OSV also published GHSA-37g9-w4hg-h9qr (HIGH, memory exhaustion through unbounded
 automatic pong responses) for `ws` below 8.23.0. `engine.io-client` 6.6.8, the newest release (through
 `socket.io-client` 4.8.4, which Reflex pins), still requires `ws ~8.21.0`, so `rxconfig.py` adds a
-framework override `ws: 8.23.0` (`PackageJson.OVERRIDES`; `ws` is not a direct dependency). The
+framework override (`PackageJson.OVERRIDES`; `ws` is not a direct dependency). On 2026-12-30 two more
+HIGH advisories followed (GHSA-rx28-c24h-x234, memory exhaustion, and GHSA-w7p6-25gg-jppr, a crash
+while parsing frames; both fixed in 8.23.2), so the override is now `ws: 8.23.4`, the newest release. The
 browser bundle uses the native `WebSocket`; `ws` serves only the Node side. Remove the override when
-`engine.io-client` accepts `ws` 8.23.0.
+`engine.io-client` accepts `ws` 8.23.2 or newer.
 
 On 2026-12-22 GHSA-67xj-gfww-g738 (Moderate, CPU exhaustion while parsing selectors) was published for
 `postcss-selector-parser` 7 below 7.1.8. `@tailwindcss/typography` 0.5.20 pins 6.0.10, which an earlier
