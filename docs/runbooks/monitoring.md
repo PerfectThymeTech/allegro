@@ -395,21 +395,25 @@ ContainerAppConsoleLogs_CL
 
 **Is the wait for an open connection worth it?** A request that directly follows another one waits
 up to 50 ms for its connection (`CONNECTION_WAIT_SECONDS` in `adapters/foundry_text.py`). Only the
-first handover of a conversation shows whether that helps:
+first handover of a conversation shows whether that helps, so the query takes the first request of
+the agent that Routing hands over to, and leaves out every later agent:
 
 ```kusto
 ContainerAppConsoleLogs_CL
 | where Log_s has "test.model.request"
 | extend entry = parse_json(Log_s)
 | where tostring(entry["event"]) == "test.model.request" and tostring(entry["first"]) == "true"
-    and tostring(entry["role"]) in ("routing", "ordinary")
-| summarize conversations = dcount(tostring(entry["correlation_id"])),
-    opened = countif(tostring(entry["connection_reused"]) == "false")
-    by mode = tostring(entry["kind"])
+    and tostring(entry["role"]) == "ordinary"
+| extend at = todatetime(entry["timestamp"]), connection_reused = tostring(entry["connection_reused"])
+| summarize arg_min(at, connection_reused)
+    by conversation = tostring(entry["correlation_id"]), mode = tostring(entry["kind"])
+| summarize conversations = count(), opened = countif(connection_reused == "false") by mode
 ```
 
 - If `opened` is close to 0, the wait can stay. If it is about one for each conversation, the wait
   is in vain and can go.
+- `first` is per agent, so it is also `true` for Routing and for every further agent. Routing's own
+  first request follows the caller's words and not another request.
 - Don't judge by later handovers. After a wait in vain a second connection is open, so they show
   `true` although they lost the 50 ms as well. For the same reason, `true` alone proves nothing.
 - `false` is normal for the greeting of a text conversation, after an interruption and after more
