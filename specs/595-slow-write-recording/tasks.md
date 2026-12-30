@@ -26,7 +26,21 @@ here.
   In the same commit, test in `code/backend/tests/unit/test_recording_store.py` that one fault gives one line with its duration and reason, that a write without a fault gives none, and that a failing log doesn't end the recording. Test in `code/backend/tests/unit/test_recording_events.py` that the event accepts only its two reasons and hashes the ID. Describe the event in `docs/runbooks/monitoring.md`, and say that `caller.recording.store.duration` includes repeated attempts (FR-009).
   Check: `uv run --directory code/backend --no-sync python -m pytest -q tests/unit/test_recording_store.py tests/unit/test_recording_events.py tests/integration/test_recording_failures.py` and `uv run --project code/tools --locked python code/tools/scripts/ci.py check` pass before the push.
 
+## Phase 2: Findings of the review
+
+- [ ] T004 [US1] [US2] Test the time limits and five recordings at once in `code/backend/tests/integration/test_recording_failures.py` and `code/backend/tests/load/test_recording_capacity.py` (FR-002, FR-007, SC-002 to SC-004)
+  - After the call, with a clock that the test controls: a write that recovers between 13 and 15 seconds after the call gives a complete recording; one that doesn't is cancelled at 15 seconds. If a closing block could be written, the recording ends with it at 13 seconds, as today.
+  - The 30 seconds, with the same clock: measured from the first failed attempt, the last attempt is cut at the deadline, and the part stored before stays intact.
+  - Extend the five-slot scenario with one short fault through the real store: all five recordings are complete, the queues stay within the limit, and the delay of the sound stays within the tolerance of that scenario.
+
+  Check: `uv run --directory code/backend --no-sync python -m pytest -q tests/integration/test_recording_failures.py tests/load/test_recording_capacity.py` fails only in the case of the write that recovers late and in the one that is cancelled at 15 seconds.
+- [ ] T005 [US2] Let a write under way use the time up to 15 seconds after the call in `code/backend/src/caller_runtime/services/recording.py`, and correct `docs/capacity.md` (FR-004, FR-007, FR-009)
+  In `docs/capacity.md`, name the memory with its objects, call the 122 writes logical writes, and say that repeated attempts come on top for requests, throttling and cost.
+  Check: the command of T004 passes together with `tests/unit/test_recording_store.py`, and `uv run --project code/tools --locked python code/tools/scripts/ci.py check` passes before the push.
+
 ## Dependencies and execution order
+
+T004 and T005 follow T003. T005 needs the failing test of T004, and both are pushed together.
 
 T001, T002, T003. T002 needs the failing test of T001, and both commits are pushed together.
 T003 needs the repeat of T002. Project checks must be green before merge.

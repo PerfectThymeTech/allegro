@@ -46,6 +46,9 @@ the last row.
 | A lasting fault, without an answer or with 503 | `recording.failed` at the first one | `recording.failed` at the end of the allowed time, with the storage as reason |
 | The call ends and the fault lasts | not tried | `recording.failed` 13 seconds after the call, with the storage as reason |
 
+The last row shows the trial. Since the review of the code, such a write may use all of the
+15 seconds after the call.
+
 Of the existing recording tests, 24 passed and 4 failed. The four expect the old limits of the
 queue or that one failed attempt ends the recording; T002 adapts them.
 

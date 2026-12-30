@@ -27,7 +27,7 @@
     "data": {"value": "no", "fact": "The stored recording keeps its content, format, owner and expiry"},
     "access": {"value": "no", "fact": "Who can record, play and delete recordings stays the same"},
     "security": {"value": "no", "fact": "The runtime keeps its right to add to recordings and gets no right to read them"},
-    "privacy": {"value": "no", "fact": "No additional sound is recorded or stored; unwritten sound of a recorded call waits in memory for a bounded time and is then written or dropped"},
+    "privacy": {"value": "yes", "fact": "The handling of raw sound changes: more of it waits in memory, and for longer, up to 3 MiB for each recording, for the call and up to 15 seconds after it. No additional sound is recorded or stored"},
     "breaking": {"value": "no", "fact": "Stored recordings stay playable, and a recording without a fault is written as before"},
     "destructive": {"value": "no", "fact": "Nothing stored is changed or deleted"},
     "irreversible": {"value": "no", "fact": "The change can be rolled back without converting stored recordings"}
@@ -49,6 +49,9 @@ Diagram decision: not required
 - Q: How long may the runtime keep writing the remaining sound after the call has ended? → A: 15 seconds, as today. A longer fault at the end of a call leaves the recording incomplete. (Q2, covers FR-007; [@marvinbuss](https://github.com/PerfectThymeTech/allegro/pull/597#issuecomment-8208033255))
 - Q: Should a fault that the recording survived be visible to Operations? → A: Yes, as one line in the existing log, with its duration and reason. No new alert, page or setting. (Q3, covers FR-008; [@marvinbuss](https://github.com/PerfectThymeTech/allegro/pull/597#issuecomment-8208033255))
 - Q: How large may the change be? → A: Small: one place repeats a write with its position as the condition, with the tests of SC-001 and SC-002. (covers FR-001, FR-003; [@marvinbuss](https://github.com/PerfectThymeTech/allegro/pull/597#issuecomment-8208033255))
+
+- Q: What happens to a write that is still under way shortly before the 15 seconds after the call are over? → A: It may use all of the 15 seconds and is cancelled then. (covers FR-007; [@marvinbuss](https://github.com/PerfectThymeTech/allegro/pull/597#issuecomment-8212697277))
+- Q: Does the longer time of the sound in memory change how sensitive data is handled? → A: Yes, so the track is Enhanced and the plan names exposure, failure, cost and recovery. ([@marvinbuss](https://github.com/PerfectThymeTech/allegro/pull/597#issuecomment-8212697277))
 
 ## User Scenarios & Testing *(mandatory)*
 

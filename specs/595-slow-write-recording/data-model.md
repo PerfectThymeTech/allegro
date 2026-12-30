@@ -21,8 +21,9 @@ runtime and the log change.
 | One attempt | 2 s | 2 s |
 | One fault | – | 30 s from the first failed attempt |
 | Waiting sound of one recording | 512 frames, 256 KiB | 6,144 frames, 3 MiB |
-| Waiting sound of a replica (five recordings) | 1.25 MiB | 15 MiB |
+| Waiting sound of a replica (five recordings) | 1.25 MiB | 15 MiB, about 19 MiB with its objects |
 | Time after the call | 15 s | 15 s |
+| Cut before the closing block | 13 s after the call | 13 s if a closing block could be written, otherwise 15 s |
 
 ## Log event `recording.recovered`
 
