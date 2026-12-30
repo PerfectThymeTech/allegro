@@ -24,14 +24,15 @@ gives the containers (see [Application live mode](application-live-mode.md)).
 Every published image has the immutable tag `sha-<40 hex>` (the commit) and, for a release tag `v<major>.<minor>.<patch>`,
 the tag `v<semver>`. A tag is published once and never overwritten. Before building, the workflow checks that
 the tag is free with `verify_published_images.py --operation tag-free`; an existing tag stops the run.
+A release adds its version to the image that `main` published, so both tags have the same digest.
+Never move a release tag to another commit: publish a new version instead.
 Operators must prevent overlapping publishers for the same tag: the check and push are not atomic, and `main`
-and release runs can overlap. Publishing an already-published commit as a release and coordinating overlapping
-runs are tracked in [#102](https://github.com/PerfectThymeTech/allegro/issues/102).
+and release runs can overlap.
 
 ## The workflow
 
 The [images workflow](../../.github/workflows/images.yml) runs on a push to `main`, on a `v*` tag and manually.
-For each image it:
+A tag `v<major>.<minor>.<patch>` is a [release](#release-a-version). In every other run, for each image it:
 
 1. checks that the tags are free;
 2. builds the image from the repository's Dockerfile;
@@ -42,6 +43,29 @@ For each image it:
 6. prints the digest of every tag in the job summary (`--operation digest`).
 
 All actions are pinned by commit. The workflow has no delete or prune step.
+
+## Release a version
+
+Push the tag `v<major>.<minor>.<patch>` on a commit of `main` whose images are published. The release builds
+nothing. For each image it:
+
+1. looks up both images with `--operation release-check` and stops before writing if one of them can't get the
+   version;
+2. pulls the published image by its digest and scans it with the same rules as above;
+3. adds the version to that digest;
+4. repeats the anonymous pull and the digest report for both tags, and fails if their digests differ.
+
+An image that already has the version with the right digest stays as it is, without a new scan. So a release
+can be run again at any time.
+
+| A release fails with | What to do |
+|----------------------|------------|
+| `published_image_commit_missing` | Publish the commit from `main` first, then run the release again |
+| `published_image_tag_exists` | The version belongs to another image. Leave it and release a new version |
+| `published_image_lookup_failed` | The registry gave no clear answer. Run the release again |
+| A finding of the scan | Fix it on `main` and release that commit as a new version |
+| Any other error, or only one image has the version | Run the release again: it adds only what is missing |
+| `published_image_digest_mismatch` | Don't deploy the version. Find out who changed a tag, then release a new version |
 
 ## First publication
 
