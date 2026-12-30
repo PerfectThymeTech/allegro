@@ -1,8 +1,8 @@
 ---
 feature: 603-quiet-when-caller-speaks
 issue: 603
-awaiting: agent
-clarify: pending
+awaiting: human
+clarify: in-progress
 clarify_rounds: 0
 plan: pending
 tasks: pending
@@ -41,3 +41,6 @@ as a person's answer or approval.
 <!-- One bullet per accepted finding: `- <ID> (<SEVERITY>) <summary> — accepted by @user on YYYY-MM-DD: <reason>` -->
 
 ## History
+
+- 2026-12-30 — agent decision (visual): nothing visible changes and the status words of issue 585 stay — the feature changes only the volume
+- 2026-12-30 — clarify round 1: 4 question(s) posted
