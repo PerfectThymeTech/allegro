@@ -1,7 +1,7 @@
 ---
 feature: 616-audit-blocks-high
 issue: 616
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 1
 plan: done
@@ -9,9 +9,9 @@ tasks: done
 analyze: passed
 analyze_passes: 1
 accepted_risks: 0
-approval: pending
-approved_by:
-implement: pending
+approval: approved
+approved_by: marvinbuss
+implement: in-progress
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -48,3 +48,5 @@ as a person's answer or approval.
 - 2026-12-30 — plan and tasks written: two tasks. The trial in a scratch copy showed that the Python audit also reports unrated CVE records, so the rating of the GitHub record counts for them too, as answer Q1 says
 - 2026-12-30 — analyze passed after 1 pass; waiting for approval. No finding, 2 tasks, no size limit exceeded
 - 2026-12-30 — approval asked as Q3. It names three details that the issue does not name. The clarify list with Q1 and Q2 is kept at https://github.com/PerfectThymeTech/allegro/blob/a0b6aac/specs/616-audit-blocks-high/questions.md
+- 2026-12-30 — approved for implementation by @marvinbuss at c618b5f8 with the three named details, in https://github.com/PerfectThymeTech/allegro/pull/625#issuecomment-8219187244
+- 2026-12-30 — scope compared before implementation: the issue, the answers, the spec, the plan, the tasks and the diff are unchanged since the approved revision, so no gate reopens. The default branch has no new commit
