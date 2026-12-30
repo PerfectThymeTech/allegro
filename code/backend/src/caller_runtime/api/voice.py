@@ -90,24 +90,26 @@ def audible(pcm: bytes) -> bool:
     return bool(samples) and max(max(samples), -min(samples)) >= AUDIBLE_PEAK
 
 
-# Live's transcript clock is not the forwarded audio: with the microphone paused for 25 s it ran 4 s
-# past it on int, and the browser drops capture whenever its credit arrives late. Against time since
-# the first forwarded frame it ran up to 2.4 s ahead within 75 s and 3.7 s after 294 s on int, and
-# it starts at admission, about a second before the browser's first frame.
-TRANSCRIPT_DRIFT_RATIO = 1.02
-TRANSCRIPT_DRIFT_MS = 10000
 # Live transcribed within about 3 s of the audio on int.
 SPEECH_RECENCY_SECONDS = 10.0
+# Live's session clock also moves forward with every text the runtime appends, so it runs further
+# ahead of the time since the first forwarded frame the longer a call lasts: 13.9 s after 148 s on
+# int. It can't tell whether the caller spoke. A clock beyond this is only logged.
+CLOCK_AHEAD_RATIO = 1.02
+CLOCK_AHEAD_MS = 10000
 
 
-def observed_speech(end_ms: float, frames: tuple[float, float] | None, now: float) -> bool:
-    """Whether a provider transcript belongs to audio this session forwarded.
+def observed_speech(frames: tuple[float, float] | None, now: float) -> bool:
+    """Whether a provider transcript can belong to audio this session forwarded.
 
     `frames` holds the loop times of the first and the latest forwarded frame.
     """
-    if frames is None or now - frames[1] > SPEECH_RECENCY_SECONDS:
-        return False
-    return end_ms <= (now - frames[0]) * 1000 * TRANSCRIPT_DRIFT_RATIO + TRANSCRIPT_DRIFT_MS
+    return frames is not None and now - frames[1] <= SPEECH_RECENCY_SECONDS
+
+
+def clock_far_ahead(end_ms: float, frames: tuple[float, float], now: float) -> bool:
+    """Whether Live's clock is unusually far ahead of the time since the first forwarded frame."""
+    return end_ms > (now - frames[0]) * 1000 * CLOCK_AHEAD_RATIO + CLOCK_AHEAD_MS
 
 
 class OversizedFrame(PermissionError):
@@ -1017,7 +1019,7 @@ def create_router(
             tasks.add(watcher)
             forwarded: dict[int, tuple[float, float]] = {}
             speech_end: dict[int, float] = {}
-            unobserved_logged: set[int] = set()
+            unobserved_logged: set[bool] = set()
 
             def greeting_event(outcome: str, reason: str, seconds: float | None = None) -> None:
                 activity.event(
@@ -1157,7 +1159,7 @@ def create_router(
                         now = asyncio.get_running_loop().time()
                         frames = forwarded.get(generation)
                         observed = kind == "session.input_transcript.delta" and observed_speech(
-                            event["end_ms"], frames, now
+                            frames, now
                         )
                         input_speech = observed and event["end_ms"] > speech_end.get(generation, -1)
                         if kind == "session.output_transcript.delta":
@@ -1181,11 +1183,16 @@ def create_router(
                                 interrupted_generation = generation
                         if (
                             kind == "session.input_transcript.delta"
-                            and not observed
-                            and generation not in unobserved_logged
+                            and (
+                                not observed
+                                or frames is not None
+                                and clock_far_ahead(event["end_ms"], frames, now)
+                            )
+                            and observed not in unobserved_logged
                         ):
-                            # Timing only, never content, so the next unrenewed idle can be named.
-                            unobserved_logged.add(generation)
+                            # Timing only, never content: once for speech that didn't count and
+                            # once for a clock far ahead, which drops nothing.
+                            unobserved_logged.add(observed)
                             activity.diagnostic(
                                 "test.speech.unobserved",
                                 mode="speech",
