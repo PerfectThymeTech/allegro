@@ -49,6 +49,33 @@ Visual decision: one corrected sentence in the Handovers tab of Routing, above i
 
 Diagram decision: not required
 
+## Clarifications
+
+### Session 2026-12-30
+
+All answers are from @marvinbuss in [this comment](https://github.com/PerfectThymeTech/allegro/pull/608#issuecomment-8216180388).
+
+- Q: When should the voice get the first sentence, given that the agent may still hand over
+  or use a tool? (Q1, FR-003) → A: As soon as the next sentence begins. What was already
+  spoken stays in the history and isn't repeated.
+- Q: How is a very short first sentence handled? (Q2, FR-004) → A: With fewer than five
+  words, it is spoken together with the next sentence.
+- Q: How does the rest follow? (Q3, FR-005) → A: In one piece when the answer is complete,
+  split by size as today. If the log of the next calls shows a gap after the first
+  sentence, sentence by sentence becomes a follow-up. Nothing is prepared for it now.
+- Q: What if there are more agents than Routing can be offered? (Q4, FR-011) → A: Goodbye
+  and the first agent of every community always fit in. The others follow in a fixed order
+  until the limit, and the log says when some are left out.
+- Q: Does Routing also reach an agent without a link? (Q5, FR-008, FR-014) → A: Yes, every
+  enabled agent of the community. The Handovers tab and the release notes say it clearly.
+- Added in the same comment: a remark that waits to be sent doesn't come after the first
+  sentence (FR-006). The logged fields can be used for #602 too: the answer begins with its
+  first spoken word, and a remark isn't an answer (FR-012). Direct handovers come first,
+  then the first sentence, and each works on its own.
+- Q: What does the caller hear when a sentence was spoken and the agent then uses a tool or
+  hands over? (Q6, FR-006) → A: A new wait begins, with the same pauses and remarks as any
+  other wait. (agent decision Q6)
+
 ## User Scenarios & Testing
 
 ### User Story 1 - The first sentence comes at once (Priority: P1)
@@ -74,6 +101,10 @@ when the voice gets the first one and what is said in total.
    hears today's sentence for a failure, and the history keeps what was heard.
 5. **Given** an agent wrote something and then hands over or uses a tool, **When** the
    final answer comes, **Then** nothing that was already spoken is said again.
+6. **Given** an agent wrote only one sentence and then hands over or uses a tool, **Then**
+   the caller doesn't hear that sentence, as today.
+7. **Given** a remark waits to be sent, **When** the first sentence is ready, **Then** the
+   remark is never sent.
 
 ### User Story 2 - One handover to the right agent (Priority: P1)
 
@@ -100,6 +131,11 @@ count the handovers, in voice and in text.
 ### Edge Cases
 
 - The answer has only one sentence: it is spoken as today.
+- The whole answer is ready before the first sentence can be sent: it is spoken as today.
+- The first sentence is "Sure.": it is spoken together with the next one.
+- A sentence was spoken and the agent then uses a slow tool: remarks can come again.
+- A configuration has more agents than fit: the ones left out are reached through the first
+  agent of their community.
 - The answer has no sentence end, for example a list: it is spoken when it is complete.
 - A full stop that doesn't end a sentence ("3. Januar", "Dr. Weber", "No. 12"): the split
   loses, repeats and reorders no words.
@@ -118,32 +154,44 @@ count the handovers, in voice and in text.
   while the agent still writes the rest.
 - **FR-002**: The rest MUST follow in order. No part of an answer may be said twice or
   left out, unless the answer is interrupted, replaced or fails.
-- **FR-003**: How long the first sentence is held back, and what happens with a sentence
-  already spoken when the agent then hands over or uses a tool, is [open: Q1](questions.md).
-- **FR-004**: How a very short first sentence is handled is [open: Q2](questions.md).
-- **FR-005**: How the rest is given to the voice is [open: Q3](questions.md).
+- **FR-003**: The voice MUST get the first sentence as soon as the next sentence begins. A
+  single sentence before a handover or a tool MUST stay unheard, as today. A sentence that
+  was already spoken MUST stay in the history, and the next agent MUST see that the caller
+  has heard it.
+- **FR-004**: A first sentence with fewer than five words MUST be given to the voice
+  together with the next one.
+- **FR-005**: The rest MUST be given to the voice in one piece when the answer is complete,
+  split by size as today.
 - **FR-006**: An interruption, a new request, a failure and the end of a call MUST be
   handled as today. The history MUST show what was given to the voice and what was not
-  delivered.
+  delivered. A remark that waits to be sent MUST NOT come after the first sentence, and no
+  remark MUST come between the first sentence and the rest. If the agent uses a tool or
+  hands over after a spoken sentence, a new wait MUST begin.
 - **FR-007**: The voice MUST NOT treat the first sentence as the complete answer while
   more follows.
 - **FR-008**: Routing MUST be offered every enabled agent of each enabled community that it
   can reach, with the agent's description, or its name without one. This applies in voice
   and text, and also when another agent passes a request through Routing to one community.
-  Whether this includes an agent that no link reaches today is [open: Q5](questions.md).
+  This includes agents that no link reaches.
 - **FR-009**: Routing MUST hand over to the best-fitting agent, and to the first agent of
   the community when none fits better. It MUST still ask one short question instead of
   guessing between two that fit equally well.
 - **FR-010**: Every handover MUST be checked against the published configuration when it is
   applied. What other agents may hand over to MUST stay unchanged.
-- **FR-011**: What happens when a configuration has more agents than Routing can be offered
-  is [open: Q4](questions.md).
+- **FR-011**: Goodbye and the first agent of every community MUST always be offered to
+  Routing. The other agents MUST follow in a fixed order until the limit. No request may
+  fail because of the number of agents. The log MUST say when some are left out, and how
+  many.
 - **FR-012**: For each answered voice request, the log MUST hold the time from the caller's
-  last words to the first spoken sentence, and the times at which the voice got the first
-  sentence and the agent finished writing. It MUST NOT hold words of the call.
+  last words to the first spoken word of the answer, and the times at which the voice got
+  the first sentence and the agent finished writing. It MUST show a silence between the
+  first sentence and the rest, and whether the request was handed over. Greetings, remarks
+  and failure sentences aren't answers. The names and meanings MUST fit #602, and the log
+  MUST NOT hold words of the call.
 - **FR-013**: Text conversations MUST stay unchanged, except for FR-008 to FR-011.
 - **FR-014**: The Handovers tab of Routing MUST say that callers can be handed to every
-  enabled agent of the listed communities.
+  enabled agent of the listed communities, also without a link. The release notes MUST say
+  the same.
 
 ## Success Criteria
 
@@ -155,8 +203,11 @@ count the handovers, in voice and in text.
   community reaches it with one handover. This fails before the change.
 - **SC-003**: In automated tests with interruptions, failures and handovers, no sentence is
   given to the voice twice.
-- **SC-004**: The log of a voice call shows the time to the first spoken sentence, so that
-  the next 20 simulated calls can be compared with those of 30 December.
+- **SC-004**: The log of a voice call shows the time to the first spoken word of the
+  answer, which is the start of its first sentence, so that the next 20 simulated calls can
+  be compared with those of 30 December.
+- **SC-005**: In an automated test with 200 agents in 50 communities, a request at Routing
+  succeeds, every community stays reachable, and the log says how many agents are left out.
 
 ## Assumptions
 
@@ -176,3 +227,4 @@ count the handovers, in voice and in text.
 - Starting work before the caller has finished.
 - Direct handovers from other agents to every agent of another community.
 - A setting for any of this.
+- Speaking the rest sentence by sentence. It is a possible follow-up if the log shows gaps.

@@ -1,9 +1,9 @@
 ---
 feature: 587-answer-sooner-voice
 issue: 587
-awaiting: human
-clarify: in-progress
-clarify_rounds: 0
+awaiting: agent
+clarify: passed
+clarify_rounds: 1
 plan: pending
 tasks: pending
 analyze: pending
@@ -44,3 +44,7 @@ as a person's answer or approval.
 
 - 2026-12-30 — agent decision (visual): one corrected sentence in the Handovers tab of Routing, without a diagram — the list and its layout stay right, only the reach changes
 - 2026-12-30 — clarify round 1: 5 question(s) posted
+- 2026-12-30 — resumed: merged main with issue 590 without conflicts, and compared the issue, the specification and the diff. Scope and impacts are unchanged
+- 2026-12-30 — clarify round 1: 5 answered, 0 deferred. The reply names no presentation ID; P587-C1 is the only list ever posted, the reply came after it and answers every question by its number
+- 2026-12-30 — agent decision Q6 (clarify): after a spoken sentence, a tool or a handover starts a new wait with the usual remarks — a slow tool would otherwise leave the caller in silence
+- 2026-12-30 — clarify passed after 1 round(s); fresh scan found no remaining questions

@@ -2,11 +2,15 @@
 feature: 587-answer-sooner-voice
 gate: clarify
 round: 1
-status: open
+status: answered
 presentation_id: P587-C1
 ---
 
 # Clarify round 1
+
+**Answered** by @marvinbuss on 2026-12-30 in [this comment](https://github.com/PerfectThymeTech/allegro/pull/608#issuecomment-8216180388):
+Q1: A, Q2: A, Q3: A, Q4: A, Q5: A. See *Settled*. The questions below stay as they were
+presented.
 
 Presentation ID: **P587-C1**. The questions are about the [specification](spec.md) at
 `65d5110d`. Answer in one comment on the pull request, for example
@@ -104,7 +108,15 @@ None.
 
 ## Settled
 
-None by a person yet. One choice of Copilot, which the later approval confirms: the
+- Q1: A, Q2: A and Q4: A ([@marvinbuss](https://github.com/PerfectThymeTech/allegro/pull/608#issuecomment-8216180388)).
+- Q3: A. Sentence by sentence becomes a follow-up if the log shows a gap. Nothing is
+  prepared for it now ([@marvinbuss](https://github.com/PerfectThymeTech/allegro/pull/608#issuecomment-8216180388)).
+- Q5: A. The Handovers tab and the release notes say it clearly ([@marvinbuss](https://github.com/PerfectThymeTech/allegro/pull/608#issuecomment-8216180388)).
+
+The reply names no presentation ID. P587-C1 is the only list ever posted, the reply came
+after it and answers every question by its number.
+
+One choice of Copilot, which the later approval confirms: the
 Handovers tab of Routing gets one corrected sentence, without a diagram. To change it,
 say so in the same comment.
 
