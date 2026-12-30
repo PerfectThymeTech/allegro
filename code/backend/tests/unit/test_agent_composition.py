@@ -2,8 +2,12 @@
 
 import pytest
 
+from tests.unit.test_admission import admission_case as admission_case
+from tests.unit.test_admission import authority_store as authority_store
+from tests.unit.test_admission import signed_test_permit as signed_test_permit
 from tests.unit.test_configuration_cache import cache as cache
 from tests.unit.test_configuration_cache import rehashed, schema_two_one
+from tests.unit.test_conversation import text_execution_case as text_execution_case
 
 SETTINGS = {
     "voiceInstructions": "Synthetic voice instructions",
@@ -128,3 +132,30 @@ def test_a_running_session_keeps_its_pinned_layers_after_a_new_publication(
     assert agents_for(newer, "speech")[agent_id].instructions.startswith(
         "Synthetic newer voice rules"
     )
+
+
+def test_a_later_request_begins_with_all_that_the_model_has_already_read(
+    text_execution_case, admission_case, runtime_revision_v2
+):
+    """The model can reuse only an unchanged beginning (feature 605, FR-016)."""
+    import asyncio
+
+    setup, emit, _, requests, _, _, _, adapter = text_execution_case
+    admission_case[-1].install(
+        layered(runtime_revision_v2(2), textGlobalPrompt="Synthetic text global"), etag='"order"'
+    )
+
+    async def scenario():
+        controller = await setup()
+        for number in range(2):
+            await controller.submit_text(f"text-{number}", f"Synthetic question {number}")
+            await controller.process_next(emit=emit)
+        await adapter.close()
+
+    asyncio.run(scenario())
+    earlier, later = requests
+    assert earlier["instructions"] == later["instructions"]
+    assert earlier["instructions"].startswith("Synthetic text rules\n\nSynthetic text global\n\n")
+    assert earlier.get("tools") == later.get("tools")
+    assert len(later["input"]) > len(earlier["input"])
+    assert later["input"][: len(earlier["input"])] == earlier["input"]

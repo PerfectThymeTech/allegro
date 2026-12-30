@@ -406,7 +406,7 @@ class VoiceSession:
         if records:
             return records.begin(start(self.store, key), new=new)
 
-    async def greeting_text(self, mode, budget):
+    async def greeting_text(self, mode, budget, *, limit=None):
         self.calls.append("greeting")
         return "Welcome."
 

@@ -1235,7 +1235,9 @@ Both endpoints emit the same event names with a `kind` attribute (`text` or `voi
 outcome, fixed reason and bounded measurements only: never content, credentials or provider
 bodies. The history store emits `history.store` with outcome and `store_seconds`. Each model call
 logs `test.usage` with `input_tokens`, `output_tokens` and `reasoning_tokens`, and each work item
-logs `test.latency` with `backend_first_text_seconds` and `work_seconds`. Handovers, voice
+logs `test.latency` with `backend_first_text_seconds` and `work_seconds`. Each request of an agent
+logs `test.model.request`: which of the two text models answered, how long it took, how much of the
+request the model reused and whether the connection was already open. Handovers, voice
 delegations and the history size are reported by `test.handover`, `test.delegation`,
 `test.history` and `test.latency` (`handover_seconds`, `transcription_wait_seconds`); see
 [monitoring](runbooks/monitoring.md#handover-delegation-and-history-events).

@@ -13,10 +13,17 @@ import json
 import logging
 import math
 import re
-from collections.abc import AsyncGenerator, AsyncIterator, Awaitable, Callable, Sequence
-from dataclasses import replace
+from collections.abc import (
+    AsyncGenerator,
+    AsyncIterator,
+    Awaitable,
+    Callable,
+    Mapping,
+    Sequence,
+)
+from dataclasses import dataclass, replace
 from datetime import datetime
-from typing import Any, Protocol, TypeVar, cast
+from typing import Any, Literal, Protocol, Self, TypeVar, cast
 from urllib.parse import urlsplit
 from uuid import uuid4
 
@@ -70,6 +77,17 @@ CONNECTION_WAIT_SECONDS = 0.05
 FINISHED_EVENTS = frozenset({"response.completed", "response.incomplete", "response.failed"})
 # Codes a model failure diagnostic may carry; anything else is replaced by the failing stage.
 FIXED_CODE = re.compile(r"[a-z][a-z0-9_]{0,63}")
+# Codes of a request that the runtime cut, since the caller went on or the conversation ended.
+CUT_CODES = frozenset(
+    {
+        "stale_owner",
+        "stale_generation",
+        "stale_agent_epoch",
+        "session_closing",
+        "session_expired",
+        "terminal",
+    }
+)
 PROVIDER_CODE = re.compile(r"[a-z][a-z0-9_]{0,40}")
 # Detached request drains and the ends of answers, held strongly until they finish.
 _DRAINS: set[asyncio.Task[None]] = set()
@@ -87,6 +105,83 @@ def _answered(response: Response) -> bool:
 def _reasoning_tokens(usage: object) -> int | None:
     tokens = getattr(getattr(usage, "output_tokens_details", None), "reasoning_tokens", None)
     return tokens if type(tokens) is int else None
+
+
+@dataclass(frozen=True, slots=True)
+class RequestReport:
+    """How one sent request went, without content. The tokens are missing without an answer."""
+
+    reason: Literal["ready", "unavailable", "deadline", "interrupted"]
+    seconds: float
+    connection_reused: bool
+    input_tokens: int | None
+    cached_tokens: int | None
+
+
+RequestObserver = Callable[[RequestReport], None]
+
+
+class _RequestWatch:
+    """Reports one request to its observer when the runtime no longer waits for the answer."""
+
+    def __init__(self, observer: RequestObserver | None) -> None:
+        self._observer = observer
+        self._started = 0.0
+        self._ended: float | None = None
+        self._sent = self._answered = self._connected = self._transmitted = False
+        self._tokens: tuple[int | None, int | None] = (None, None)
+
+    def start(self) -> None:
+        """The request is ready; what it waits for from here on counts."""
+        self._started = asyncio.get_running_loop().time()
+
+    def sent(self) -> None:
+        self._sent = True
+
+    def answer(self, usage: object, *, complete: bool) -> None:
+        self._ended, self._answered = asyncio.get_running_loop().time(), complete
+        read = getattr(usage, "input_tokens", None)
+        if type(read) is int:
+            reused = getattr(getattr(usage, "input_tokens_details", None), "cached_tokens", None)
+            self._tokens = read, reused if type(reused) is int else 0
+
+    async def trace(self, name: str, _info: Mapping[str, Any]) -> None:
+        """Steps of the connection: only a new one connects before it sends the request."""
+        if name == "connection.connect_tcp.started":
+            self._connected = True
+        elif name.endswith(".send_request_headers.started"):
+            self._transmitted = True
+
+    def _reason(
+        self, error: BaseException | None
+    ) -> Literal["ready", "unavailable", "deadline", "interrupted"]:
+        code = str(error) if isinstance(error, (AdmissionError, PermissionError)) else ""
+        if isinstance(error, TimeoutError) or code == "work_deadline_exceeded":
+            return "deadline"
+        if self._answered:
+            return "ready"
+        if isinstance(error, (asyncio.CancelledError, GeneratorExit)) or code in CUT_CODES:
+            return "interrupted"
+        return "unavailable"
+
+    async def __aenter__(self) -> Self:
+        return self
+
+    async def __aexit__(self, _kind: object, error: BaseException | None, _trace: object) -> None:
+        if self._observer is None or not self._sent:
+            return
+        ended = asyncio.get_running_loop().time() if self._ended is None else self._ended
+        try:
+            self._observer(
+                RequestReport(
+                    self._reason(error),
+                    max(0.0, ended - self._started),
+                    self._transmitted and not self._connected,
+                    *self._tokens,
+                )
+            )
+        except Exception:
+            pass  # A log entry never decides over an answer.
 
 
 class FoundryCredential(Protocol):
@@ -113,9 +208,14 @@ class _BoundedStream(httpx2.AsyncByteStream):
 
 class _BoundedTransport(httpx2.AsyncBaseTransport):
     def __init__(
-        self, delegate: httpx2.AsyncBaseTransport | None, limit: int, *, shared: bool = False
+        self,
+        delegate: httpx2.AsyncBaseTransport | None,
+        limit: int,
+        *,
+        shared: bool = False,
+        watch: _RequestWatch | None = None,
     ) -> None:
-        self._limit, self._shared = limit, shared
+        self._limit, self._shared, self._watch = limit, shared, watch
         self._streams: list[_BoundedStream] = []
         self._delegate = (
             delegate
@@ -130,6 +230,8 @@ class _BoundedTransport(httpx2.AsyncBaseTransport):
     async def handle_async_request(self, request: httpx2.Request) -> httpx2.Response:
         # Compressed bodies could expand past the size bound after the limit check.
         request.headers["Accept-Encoding"] = "identity"
+        if self._watch is not None:
+            request.extensions = {**request.extensions, "trace": self._watch.trace}
         response = await self._delegate.handle_async_request(request)
         length = response.headers.get("content-length")
         if (
@@ -208,10 +310,11 @@ def bounded_client(
     limit: int = 256 * 1024,
     *,
     shared: bool = False,
+    watch: _RequestWatch | None = None,
 ) -> AsyncOpenAI:
     """A client for one request; with `shared`, closing it leaves `transport` open."""
     http = httpx2.AsyncClient(
-        transport=_BoundedTransport(transport, limit, shared=shared),
+        transport=_BoundedTransport(transport, limit, shared=shared, watch=watch),
         verify=True,
         trust_env=False,
         follow_redirects=False,
@@ -335,10 +438,17 @@ class FoundryTextAdapter:
         """The deployment of one request; without a second model, "Fast" uses the strong one."""
         return self.fast_deployment if fast and self.fast_deployment else self.deployment
 
-    def model_for(self, slot: TestSlot, work: WorkBudget, *, fast: bool = False) -> Model:
+    def model_for(
+        self,
+        slot: TestSlot,
+        work: WorkBudget,
+        *,
+        fast: bool = False,
+        observer: RequestObserver | None = None,
+    ) -> Model:
         if self._closed:
             raise PermissionError("model_unavailable")
-        return _FoundryModel(self, slot, work, self._deployment(fast))
+        return _FoundryModel(self, slot, work, self._deployment(fast), observer)
 
     @property
     def disposed(self) -> bool:
@@ -577,6 +687,7 @@ class FoundryTextAdapter:
         conversation_id: str | None,
         prompt: ResponsePromptParam | None,
         deployment: str,
+        observer: RequestObserver | None,
     ) -> ModelResponse:
         if self._closed:
             raise PermissionError("model_unavailable")
@@ -604,7 +715,7 @@ class FoundryTextAdapter:
                 tracing=ModelTracing.DISABLED,
             )
 
-        result = await self._attempt(slot, work, request, deployment=deployment)
+        result = await self._attempt(slot, work, request, deployment=deployment, observer=observer)
         if self._telemetry is not None:
             self._telemetry.model_usage(
                 mode=slot.mode,
@@ -655,6 +766,7 @@ class FoundryTextAdapter:
         instructions: str,
         prompt: str,
         fast: bool = False,
+        observer: RequestObserver | None = None,
     ) -> str:
         """Ask for a short, tool-free greeting; cancelling the caller abandons the request."""
         if self._closed:
@@ -673,7 +785,9 @@ class FoundryTextAdapter:
             )
 
         self._greeting_over = over = asyncio.Event()
-        response = await self._attempt(slot, work, request, settled=over, deployment=deployment)
+        response = await self._attempt(
+            slot, work, request, settled=over, deployment=deployment, observer=observer
+        )
         if self._telemetry is not None and response.usage is not None:
             self._telemetry.model_usage(
                 mode=slot.mode,
@@ -694,6 +808,7 @@ class FoundryTextAdapter:
         instructions: str,
         inputs: list[TResponseInputItem],
         fast: bool = False,
+        observer: RequestObserver | None = None,
     ) -> str:
         """Ask the Goodbye agent for a short, tool-free goodbye from the shared history (R9)."""
         if self._closed:
@@ -711,7 +826,9 @@ class FoundryTextAdapter:
                 max_output_tokens=GREETING_OUTPUT_TOKENS,
             )
 
-        response = await self._attempt(slot, work, request, deployment=deployment)
+        response = await self._attempt(
+            slot, work, request, deployment=deployment, observer=observer
+        )
         if self._telemetry is not None and response.usage is not None:
             self._telemetry.model_usage(
                 mode=slot.mode,
@@ -768,7 +885,9 @@ class FoundryTextAdapter:
         *,
         settled: asyncio.Event | None = None,
         deployment: str | None = None,
+        observer: RequestObserver | None = None,
     ) -> Reply:
+        watch = _RequestWatch(observer)
         client: AsyncOpenAI | None = None
         intent: AttemptIntent | None = None
         dispatched: list[asyncio.Task[Reply]] = []
@@ -782,7 +901,7 @@ class FoundryTextAdapter:
             )
             remaining = work.remaining(utc(self.utc_now()))
             work.require(utc(self.utc_now()))
-            async with asyncio.timeout(remaining):
+            async with watch, asyncio.timeout(remaining):
                 stage = "identity"
                 token = await self.credential.get_token("https://ai.azure.com/.default")
                 if (
@@ -791,8 +910,9 @@ class FoundryTextAdapter:
                     or token.expires_on <= work.work_deadline_utc.timestamp()
                 ):
                     raise PermissionError("model_identity_unavailable")
+                watch.start()
                 await self._connection_free()
-                client = self._client(token.token)
+                client = self._client(token.token, watch)
                 opened = client
                 stage = "admission"
                 intent = await self.admission.begin_attempt(
@@ -818,12 +938,19 @@ class FoundryTextAdapter:
                         self._observe_call(False)
                         raise
                     self._observe_call(not isinstance(result, Response) or _answered(result))
+                    if isinstance(result, (Response, ModelResponse)):
+                        watch.answer(
+                            result.usage,
+                            complete=not isinstance(result, Response)
+                            or result.status == "completed",
+                        )
                     await self._settle(recorded)
                     settled.set()
                     return result
 
                 async def dispatch() -> asyncio.Task[Reply]:
                     dispatched.append(asyncio.create_task(request()))
+                    watch.sent()
                     return dispatched[0]
 
                 pending = await self.admission.perform(intent, dispatch, work=work)
@@ -859,12 +986,12 @@ class FoundryTextAdapter:
             finally:
                 self._active_operations -= 1
 
-    def _client(self, token: str) -> AsyncOpenAI:
+    def _client(self, token: str, watch: _RequestWatch) -> AsyncOpenAI:
         # The request may run in the background up to the cap, so the client timeout is the cap.
         if self._closed:
             raise PermissionError("model_unavailable")
         client = bounded_client(
-            self.endpoint, token, self._transport, self._request_cap, shared=True
+            self.endpoint, token, self._transport, self._request_cap, shared=True, watch=watch
         )
         self._clients.add(client)
         return client
@@ -953,6 +1080,7 @@ class FoundryTextAdapter:
         conversation_id: str | None,
         prompt: ResponsePromptParam | None,
         deployment: str,
+        observer: RequestObserver | None,
     ) -> AsyncIterator[TResponseStreamEvent]:
         if self._closed:
             raise PermissionError("model_unavailable")
@@ -966,6 +1094,7 @@ class FoundryTextAdapter:
             conversation_id,
             prompt,
         )
+        watch = _RequestWatch(observer)
         client: AsyncOpenAI | None = None
         iterator: AsyncGenerator[TResponseStreamEvent] | None = None
         intent: AttemptIntent | None = None
@@ -980,13 +1109,14 @@ class FoundryTextAdapter:
             )
             remaining = work.remaining(utc(self.utc_now()))
             work.require(utc(self.utc_now()))
-            async with asyncio.timeout(remaining):
+            async with watch, asyncio.timeout(remaining):
                 stage = "identity"
                 token = await self.credential.get_token("https://ai.azure.com/.default")
                 if not token.token or token.expires_on <= work.work_deadline_utc.timestamp():
                     raise PermissionError("model_identity_unavailable")
+                watch.start()
                 await self._connection_free()
-                client = self._client(token.token)
+                client = self._client(token.token, watch)
                 opened = client
                 delegate = OpenAIResponsesModel(model=deployment, openai_client=client)
                 stage = "admission"
@@ -1020,7 +1150,12 @@ class FoundryTextAdapter:
                     try:
                         async for event in source:
                             if event.type in FINISHED_EVENTS:
-                                self._observe_call(event.type == "response.completed")
+                                complete = event.type == "response.completed"
+                                self._observe_call(complete)
+                                watch.answer(
+                                    getattr(getattr(event, "response", None), "usage", None),
+                                    complete=complete,
+                                )
                                 observed = True
                                 await self._settle(recorded)
                                 settled.set()
@@ -1050,6 +1185,7 @@ class FoundryTextAdapter:
 
                 async def dispatch() -> asyncio.Task[None]:
                     dispatched.append(asyncio.create_task(pump()))
+                    watch.sent()
                     return dispatched[0]
 
                 await self.admission.perform(intent, dispatch, work=work)
@@ -1138,10 +1274,15 @@ class FoundryTextAdapter:
 
 class _FoundryModel(Model):
     def __init__(
-        self, adapter: FoundryTextAdapter, slot: TestSlot, work: WorkBudget, deployment: str
+        self,
+        adapter: FoundryTextAdapter,
+        slot: TestSlot,
+        work: WorkBudget,
+        deployment: str,
+        observer: RequestObserver | None,
     ) -> None:
         self._adapter, self._slot, self._work = adapter, slot, work
-        self._deployment = deployment
+        self._deployment, self._observer = deployment, observer
 
     async def get_response(
         self,
@@ -1169,6 +1310,7 @@ class _FoundryModel(Model):
             conversation_id,
             prompt,
             self._deployment,
+            self._observer,
         )
 
     def stream_response(
@@ -1197,4 +1339,5 @@ class _FoundryModel(Model):
             conversation_id,
             prompt,
             self._deployment,
+            self._observer,
         )

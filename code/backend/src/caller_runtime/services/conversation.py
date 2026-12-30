@@ -32,7 +32,12 @@ from agents.run_config import ToolExecutionConfig
 from jsonschema import Draft202012Validator
 
 from caller_runtime.adapters.capability_client import ConversationCapabilityClient
-from caller_runtime.adapters.foundry_text import FoundryTextAdapter, request_size
+from caller_runtime.adapters.foundry_text import (
+    FoundryTextAdapter,
+    RequestObserver,
+    RequestReport,
+    request_size,
+)
 from caller_runtime.adapters.gpt_live import GptLiveAdapter, GptLiveSession
 from caller_runtime.adapters.strict_json import unique_object
 from caller_runtime.domain.conversation import (
@@ -332,6 +337,8 @@ class ConversationExecutor:
         self._first_role: str | None = None
         self._handed_on = False
         self._handover_started: tuple[datetime, str] | None = None
+        # The agents that already sent a request to their text model.
+        self._requested: set[str] = set()
         # Accepted voice delegations whose words are there, reported when their item ends.
         self._delegation_ready: dict[str, bool] = {}
         # Where the time of each turn goes; the endpoint says whether the client asked for it.
@@ -430,8 +437,13 @@ class ConversationExecutor:
             finally:
                 self._processing_task = None
 
-    async def greeting_text(self, mode: Mode, work: WorkBudget) -> str:
-        """Ask the pinned Welcome agent for this modality's greeting; cancelling abandons it."""
+    async def greeting_text(
+        self, mode: Mode, work: WorkBudget, *, limit: asyncio.Timeout | None = None
+    ) -> str:
+        """Ask the pinned Welcome agent for this modality's greeting; cancelling abandons it.
+
+        `limit` is the time limit around this call, so that the log can tell it from a cut.
+        """
         slot = self.policy.slot
         if self._failed or mode != slot.mode:
             raise PermissionError("mode_mismatch")
@@ -446,6 +458,7 @@ class ConversationExecutor:
             instructions=agent_instructions(welcome, mode, self.policy.snapshot.for_runtime()),
             prompt=VOICE_GREETING_INPUT if mode == "speech" else TEXT_GREETING_INPUT,
             fast=uses_fast_model(welcome),
+            observer=self._model_request(welcome, limit),
         )
 
     async def open_text(
@@ -473,8 +486,8 @@ class ConversationExecutor:
         )
         reason = "ready"
         try:
-            async with asyncio.timeout_at(started + TEXT_GREETING_SECONDS):
-                greeting = await self.greeting_text("text", work)
+            async with asyncio.timeout_at(started + TEXT_GREETING_SECONDS) as limit:
+                greeting = await self.greeting_text("text", work, limit=limit)
         except Exception:
             greeting, reason = TEXT_FALLBACK_GREETING, "fallback"
         await self.policy.admission.check_output(
@@ -610,6 +623,39 @@ class ConversationExecutor:
                 fields=fields,
             )
 
+    def _model_request(
+        self, agent: dict[str, Any], limit: asyncio.Timeout | None
+    ) -> RequestObserver:
+        """The log entry of one request of this agent, without its name (feature 605)."""
+        model = "strong"
+        if uses_fast_model(agent):
+            model = "fast" if self.text_adapter.fast_deployment else "strong_for_fast"
+
+        def observe(report: RequestReport) -> None:
+            reason = report.reason
+            if reason == "interrupted" and limit is not None and limit.expired():
+                # The adapter sees only the cancellation, not that the time was up.
+                reason = "deadline"
+            fields: dict[str, str | bool | float] = {
+                "role": str(agent["role"]),
+                "model": model,
+                "first": agent["agentId"] not in self._requested,
+                "connection_reused": report.connection_reused,
+                "request_seconds": report.seconds,
+            }
+            self._requested.add(agent["agentId"])
+            if report.input_tokens is not None and report.cached_tokens is not None:
+                fields["input_tokens"] = report.input_tokens
+                fields["cached_tokens"] = report.cached_tokens
+            self._event(
+                "test.model.request",
+                "success" if reason in {"ready", "interrupted"} else "failure",
+                reason=reason,
+                fields=fields,
+            )
+
+        return observe
+
     def _turn_event(self, outcome: str, reason: str, **values: bool | float) -> None:
         self._event(
             "test.turn",
@@ -635,6 +681,10 @@ class ConversationExecutor:
                     "generation": self.policy.slot.generation,
                 }
             )
+
+    def _agent(self, agent_id: str) -> dict[str, Any]:
+        agents = self.policy.snapshot.for_runtime()["agents"]
+        return next(agent for agent in agents if agent["agentId"] == agent_id)
 
     def _role(self, agent_id: str) -> str:
         for agent in self.policy.snapshot.for_runtime()["agents"]:
@@ -1005,11 +1055,19 @@ class ConversationExecutor:
         self.queue.close()
         return cancelled
 
-    async def goodbye_text(self, reason: str, work: WorkBudget, *, cancelled_request: bool) -> str:
+    async def goodbye_text(
+        self,
+        reason: str,
+        work: WorkBudget,
+        *,
+        cancelled_request: bool,
+        limit: asyncio.Timeout | None = None,
+    ) -> str:
         """Have the published Goodbye agent write a short goodbye (R9, FR-021).
 
         The agent gets the shared history, its own instructions, no tools and an application
-        note with the reason. A quiet `lifecycle` handover to Goodbye is applied first.
+        note with the reason. A quiet `lifecycle` handover to Goodbye is applied first. `limit` is
+        the time limit around this call, as for the greeting.
         """
         slot = self.policy.slot
         if slot.mode != "speech":
@@ -1036,6 +1094,7 @@ class ConversationExecutor:
             instructions=agent_instructions(goodbye, "speech", self.policy.snapshot.for_runtime()),
             inputs=cast(Any, inputs),
             fast=uses_fast_model(goodbye),
+            observer=self._model_request(goodbye, limit),
         )
 
     async def _await_transcript(self, item: WorkItem) -> None:
@@ -1574,8 +1633,6 @@ class ConversationExecutor:
                     item.step(self.utc_now())
                 self.timing.step(item.receipt.task_id, slot.active_agent_id)
                 self.timing.used(item.receipt.task_id, item.steps)
-                model = self.text_adapter.model_for(slot, item.receipt.work)
-                fast_model = self.text_adapter.model_for(slot, item.receipt.work, fast=True)
                 actions = StepActions()
                 # The running item's own model input, beyond the shared history (R11).
                 pending = [*self._rendered_item_entries(), *own]
@@ -1596,10 +1653,17 @@ class ConversationExecutor:
                 inputs = [*base, *own]
                 if self._context_bytes(inputs) > HISTORY_LIMIT:
                     raise PermissionError("conversation_context_limit")
+                # Each step is one request, of the agent that is responsible now.
+                model_for = partial(
+                    self.text_adapter.model_for,
+                    slot,
+                    item.receipt.work,
+                    observer=self._model_request(self._agent(slot.active_agent_id), limit),
+                )
                 registry = build_agents(
                     self.policy.snapshot,
-                    model=model,
-                    fast_model=fast_model,
+                    model=model_for(),
+                    fast_model=model_for(fast=True),
                     mode=slot.mode,
                     capabilities=partial(
                         self._tools,
