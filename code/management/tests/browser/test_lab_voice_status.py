@@ -219,6 +219,7 @@ def test_the_voice_status_follows_the_call(call):
     call.voice(PACKET_MS)
     call.shows("Speaking, muted")
     call.request("ended")
+    call.voice(PACKET_MS)
     call.shows_after(PAUSE_MS, "Speaking, muted", "Muted")
     call.press()
     call.shows("Listening")
@@ -310,6 +311,24 @@ def end_while_someone_speaks(call):
         call.shows("Listening")
 
 
+def end_shortly_after_someone_spoke(call):
+    for speak, before in ((call.caller, "Hearing you"), (call.voice, "Speaking")):
+        call.request("started")
+        call.wait(1000)
+        speak(400)
+        call.wait(200)
+        call.request("ended")
+        call.shows(before)
+        # Nobody speaks until the answer, 1 second later.
+        shown = []
+        for _ in range(50):
+            call.wait(20)
+            shown.append(call.page.evaluate("() => lab.element('voice-status').textContent"))
+        assert list(dict.fromkeys(shown)) == [before, "Checking"]
+        call.voice(PACKET_MS)
+        call.shows_after(PAUSE_MS, "Speaking", "Listening")
+
+
 def unmuting_during_a_request(call):
     call.press()
     call.request("started")
@@ -331,6 +350,7 @@ def unmuting_during_a_request(call):
         second_request,
         end_without_an_answer,
         end_while_someone_speaks,
+        end_shortly_after_someone_spoke,
         unmuting_during_a_request,
         "() => receive('request.status', {state: 'unknown'})",
         "() => lab.stop()",

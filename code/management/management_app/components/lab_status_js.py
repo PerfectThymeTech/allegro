@@ -43,8 +43,10 @@ class LabStatus {
         if (!this.microphone) return;
         this.levels = [...this.levels.slice(-4), peak];
         if (peak >= LAB_CALLER_LEVEL && (this.callerAt !== null ||
-            this.levels.filter(level => level >= LAB_CALLER_LEVEL).length >= 3))
+            this.levels.filter(level => level >= LAB_CALLER_LEVEL).length >= 3)) {
             this.callerAt = performance.now();
+            this.spoken();
+        }
         this.update();
     }
 
@@ -52,7 +54,14 @@ class LabStatus {
     voice() {
         if (this.microphone === null) return;
         this.voiceAt = performance.now();
+        this.spoken();
         this.update();
+    }
+
+    // Only new sound ends the wait for the answer. Sound from before the end of the request
+    // doesn't, also while its pause still runs.
+    spoken() {
+        if (this.endedAt !== null) this.requestAt = this.endedAt = null;
     }
 
     request(state) {
@@ -92,9 +101,7 @@ class LabStatus {
         const over = (since, time) => since !== null && now - since >= time;
         if (over(this.callerAt, LAB_PAUSE_MS)) this.callerAt = null;
         if (over(this.voiceAt, LAB_PAUSE_MS)) this.voiceAt = null;
-        if (over(this.endedAt, LAB_ANSWER_MS) ||
-            this.endedAt !== null && (this.callerAt !== null || this.voiceAt !== null))
-            this.requestAt = this.endedAt = null;
+        if (over(this.endedAt, LAB_ANSWER_MS)) this.requestAt = this.endedAt = null;
         if (over(this.announcedAt, LAB_ANNOUNCED_MS)) {
             this.announcedAt = null;
             this.engine.write("voice-announcement", "");
