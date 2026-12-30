@@ -2,7 +2,7 @@
 feature: 632-stale-queue-runs
 issue: 632
 awaiting: agent
-clarify: in-progress
+clarify: passed
 clarify_rounds: 1
 plan: pending
 tasks: pending
@@ -47,3 +47,4 @@ as a person's answer or approval.
 - 2026-12-30 — resumed with the answers to round 1; issue, linked rule, artifacts and diff compared: the scope is unchanged and the answers stay inside it
 - 2026-12-30 — clarify round 1: 3 answered, 0 deferred
 - 2026-12-30 — agent decision Q4: stopped means that an old run holds no runner; no forced second request — on 30 December the runners were free within seconds and only the last short job still waited
+- 2026-12-30 — clarify passed after 1 round(s); fresh scan found no remaining questions
