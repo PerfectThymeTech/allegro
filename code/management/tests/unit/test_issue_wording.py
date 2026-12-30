@@ -162,3 +162,16 @@ def test_a_graph_that_fails_its_schema_still_gives_sentences(validator, graph):
     texts = sentences(validator.validate(graph), graph)
     assert "An agent: the name is missing or not valid. Correct it." in texts
     assert "The list of tools is missing or not valid. Correct it." in texts
+
+
+@pytest.mark.parametrize(
+    ("path", "name"),
+    [
+        ("conversationSettings.languageVoices.German", "Voice for German"),
+        ("conversationSettings.expectedLanguage", "Expected language"),
+    ],
+)
+def test_a_missing_voice_names_its_language(path, name):
+    assert sentences([{"path": path, "rule_id": "conversation_voice"}]) == [
+        f'The setting "{name}" isn\'t available. Choose another one in Channels.'
+    ]

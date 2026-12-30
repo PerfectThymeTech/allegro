@@ -59,13 +59,14 @@ def description_message(name: str) -> str:
 class ConversationLimits:
     """The runtime's voice catalog and reply limit, from its status response."""
 
-    voices: frozenset[str]
+    # The language of each voice, by the id of the voice.
+    voices: Mapping[str, str]
     max_output_tokens: int
 
     @classmethod
     def from_status(cls, status: Mapping[str, Any]) -> ConversationLimits:
         return cls(
-            frozenset(str(voice["id"]) for voice in status["supportedVoices"]),
+            {str(voice["id"]): str(voice["language"]) for voice in status["supportedVoices"]},
             int(status["limits"]["maxOutputTokens"]),
         )
 
@@ -205,11 +206,25 @@ class ConfigurationValidator:
         if settings is not None:
             limits = self.conversation_limits()
             before = (previous_revision or {}).get("conversationSettings")
-            unchanged = isinstance(before, dict) and before.get("voice") == settings.voice
+            if not isinstance(before, dict):
+                before = {}
+            unchanged = before.get("voice") == settings.voice
             if settings.voice is not None and not (
                 settings.voice in limits.voices if limits is not None else unchanged
             ):
                 reject("conversationSettings.voice", rule="conversation_voice")
+            # What is already published stays valid when the catalog no longer has it (feature 606).
+            languages = limits.voices if limits is not None else {}
+            published = before.get("languageVoices") or {}
+            for language, voice in (settings.language_voices or {}).items():
+                if published.get(language) != voice and languages.get(voice) != language:
+                    path = f"conversationSettings.languageVoices.{language}"
+                    reject(path, rule="conversation_voice")
+            if (
+                settings.expected_language not in (None, before.get("expectedLanguage"))
+                and settings.expected_language not in languages.values()
+            ):
+                reject("conversationSettings.expectedLanguage", rule="conversation_voice")
             if (
                 settings.max_output_tokens is not None
                 and limits is not None

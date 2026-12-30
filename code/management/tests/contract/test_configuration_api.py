@@ -666,7 +666,7 @@ def test_2_3_0_is_written_only_when_a_description_or_the_announce_setting_is_pre
     assert all("description" not in agent for agent in snapshot["agents"][:3])
 
 
-def test_tester_only_users_never_receive_the_description_or_the_announce_setting(
+def test_tester_only_users_never_receive_the_description_or_the_settings_of_editors(
     configuration_graph,
 ) -> None:
     from management_app.api.configuration import create_router
@@ -676,7 +676,12 @@ def test_tester_only_users_never_receive_the_description_or_the_announce_setting
             return "tester-application"
 
     graph = copy.deepcopy(configuration_graph)
-    graph["conversationSettings"] = {"voice": "marin", "announceAgentChanges": True}
+    graph["conversationSettings"] = {
+        "voice": "marin",
+        "announceAgentChanges": True,
+        "expectedLanguage": "German",
+        "languageVoices": {"German": "nuri"},
+    }
     graph["agents"][3]["description"] = "Synthetic private description"
     repository = RepositoryDouble(revision(graph, 1, "bootstrap-fixture"))
     app = FastAPI()

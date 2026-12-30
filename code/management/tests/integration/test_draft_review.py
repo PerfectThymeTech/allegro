@@ -256,7 +256,7 @@ def test_a_revision_that_fails_todays_validation_is_not_loaded(draft_api, valida
     old = release(client, access, auth, maxOutputTokens=2000)
     release(client, access, auth, maxOutputTokens=500)
     save(client, auth, maxOutputTokens=600)
-    validator.conversation_limits = lambda: ConversationLimits(frozenset(), 1000)
+    validator.conversation_limits = lambda: ConversationLimits({}, 1000)
     current = view(client, auth)
     before = copy.deepcopy(access.authority.container.items)
     response = load(client, auth, old, current, replacing=True)

@@ -172,7 +172,10 @@ def _sentence(issue: Mapping[str, Any], graph: Document, names: dict[str, list[s
     else:
         item = OTHERS.get(section, WHOLE)
         if section == "conversationSettings" and field and field != "unknown":
-            item, field = f'The setting "{_label(field)}"', None
+            label = _label(field)
+            if rule == "conversation_voice" and field == "languageVoices":
+                label = "Voice for " + str(issue["path"]).rpartition(".")[2]
+            item, field = f'The setting "{label}"', None
     where = item
     if section in KINDS and field and field != "unknown":
         where += f": the {FIELDS.get(field) or _label(field).lower()}"

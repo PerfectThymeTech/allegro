@@ -134,6 +134,16 @@ def edited(graph, path, value):
             {"voiceInstructions": "Speak slowly"},
             ("Channel", "Voice instructions", "Changed"),
         ),
+        (
+            ("conversationSettings",),
+            {"expectedLanguage": "German"},
+            ("Channel", "Expected language", "Changed"),
+        ),
+        (
+            ("conversationSettings",),
+            {"languageVoices": {"German": "nuri"}},
+            ("Channel", "Voices for single languages", "Changed"),
+        ),
     ],
 )
 def test_every_kind_of_edit_is_one_change(capability_graph, path, value, expected):
@@ -161,7 +171,11 @@ def test_values_read_as_an_editor_sees_them(capability_graph):
 
     after["agents"][3]["enabled"] = False
     after["agents"][3]["communityId"] = None
-    after["conversationSettings"] = {"idleTimeoutSeconds": 45, "quietHandover": True}
+    after["conversationSettings"] = {
+        "idleTimeoutSeconds": 45,
+        "quietHandover": True,
+        "languageVoices": {"German": "nuri", "French": "brise"},
+    }
     texts = {
         item["title"]: [line["text"] for line in item["lines"]] for item in compare(before, after)
     }
@@ -170,6 +184,7 @@ def test_values_read_as_an_editor_sees_them(capability_graph):
         "agent-alpha · Enabled": ["Yes", "No"],
         "Idle timeout": ["Default", "45 s"],
         "Quiet handover": ["Default", "Yes"],
+        "Voices for single languages": ["Default", "French: brise", "German: nuri"],
     }
 
 

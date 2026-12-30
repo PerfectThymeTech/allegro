@@ -880,6 +880,14 @@ the routing descriptions (see [Handovers](#handovers-schema-230)).
   only a text that a release shipped changes, and only while it is unchanged. In an own voice
   text, write the start language yourself: if it still says "Start in English.", the speaking
   model gets two different instructions.
+- **Expected language and voices for single languages (schema 2.4.0, feature 606).**
+  `conversationSettings.expectedLanguage` is the English name of the language that calls start in;
+  without it, that is English. `conversationSettings.languageVoices` has one voice for each language
+  that needs its own, such as `{"German": "nuri"}`. `voice` stays the voice that is used otherwise.
+  Publishing refuses a new language without a voice in the catalog, and a new voice that the catalog
+  doesn't list for its language. What is already published stays valid: if the catalog no longer has
+  the voice, calls use the one that is used otherwise. A revision is written as `2.4.0` only with one
+  of the two fields, and users with only the tester role receive neither.
 - **Numbers.** The shipped voice texts ask for order, invoice and phone numbers digit by digit in
   small groups ("eight, one, five" for 815), and for amounts and dates as people say them. The
   agents write these numbers in digits, exactly as given.

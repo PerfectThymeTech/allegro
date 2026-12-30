@@ -32,6 +32,7 @@ REFERENCES: Final = (
 )
 LABELS: Final = {
     "idleTimeoutSeconds": "Idle timeout",
+    "languageVoices": "Voices for single languages",
     "maxOutputTokens": "Reply length limit",
     "mcpConnectionId": "Connection",
 }
@@ -216,6 +217,8 @@ def _lines(key: str, value: Any, names: Document) -> list[str]:
         return ["None"]
     if isinstance(value, bool):
         return ["Yes" if value else "No"]
+    if key == "languageVoices":
+        return [f"{language}: {voice}" for language, voice in sorted(value.items())]
     value = _named(key, value, names)
     if isinstance(value, dict | list):
         value = json.dumps(value, ensure_ascii=False, indent=2)
