@@ -57,8 +57,7 @@ spend/device scope before T062/T086/T087. Default startup discovers no credentia
 no ambient runtime test endpoint. Pending cleanup remains occupied until independently verified.
 
 Current feature-specific local results and remaining gates are maintained in
-[feature 002 tasks](../specs/002-multimodal-agent-management/tasks.md). The earlier profiles below
-retain their original measurements and do not recertify this worktree or live acceptance.
+[feature 002 tasks](../specs/002-multimodal-agent-management/tasks.md).
 
 ### Device and Endurance Scope Validation
 
@@ -264,18 +263,8 @@ approved execution. Failed/unknown metadata is never retried or upgraded to qual
 
 ## Current Verification Profiles
 
-```powershell
-uv run --project code/tools --locked --no-sync python code/tools/scripts/verify_release.py --profile local
-uv run --project code/tools --locked --no-sync python code/tools/scripts/verify_release.py --profile live
-python code/tools/scripts/release_checks.py --preflight
-```
-
-The local profile runs complete runtime/management/tools test directories and reports real
-JUnit counts, not selected-test success. The current combined local profile passes runtime
-384, management 407 and tools 149 cases with zero failures/errors/skips. Live profile
-and protected preflight refuse with exit 2, no credential discovery/cloud operation/publication.
-No local report or valid manifest grants release approval. See [release gates](acceptance/release-gates.md)
-and [runbooks](runbooks/README.md). Default apps still keep business/live routes disabled.
+See [release gates](acceptance/release-gates.md) and [runbooks](runbooks/README.md). Default apps
+still keep business/live routes disabled.
 
 The user approved `types-psutil` for the independent tools environment only; its locked
 typeshed stubs match psutil 7.2.2. No selected-editor interpreter or application lock was changed.
