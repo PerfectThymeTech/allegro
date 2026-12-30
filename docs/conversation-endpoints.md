@@ -1283,7 +1283,7 @@ sequenceDiagram
         C->>T: the caller's description, and the conversation as data
         T-->>C: words, next, interruptNext
         C-->>M: turn (next, interruptNext)
-        C->>V: the words
+        C->>V: the words, as text to read exactly
         V-->>C: sound and transcript
         C-->>M: sound and transcript.delta
         opt Allegro goes on before the caller is heard
@@ -1306,6 +1306,10 @@ sequenceDiagram
   `goal_reached`, `gave_up` or `wait`) and `interruptNext`. Sound, `transcript.delta`, `pong`, `error`
   and `ended` are as in a voice session, but silence isn't sent, apart from the first two seconds after
   sound that can be heard.
+- **Only the given words.** The voice gets the words as an instruction to read exactly the text between
+  `<say>` and `</say>`, in parts of at most 500 bytes that follow each other. Such marks, control marks
+  like `<|…|>` and every other `<` and `>` are removed from the words first. The voice is told never to
+  answer the words and never to hand over work.
 - **Words that nobody heard.** With `drop` the app takes back the words of the last turn, because Allegro
   went on before the caller was heard. The voice gets no more of these words, and they leave the
   conversation that the text model sees. What the caller heard stays. The `turn` of the runtime still

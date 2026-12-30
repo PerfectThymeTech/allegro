@@ -24,7 +24,7 @@ here. Each check comes from [quickstart.md](quickstart.md).
 
 **Independent test**: The caller's side of the runtime with a stand-in for the voice model.
 
-- [ ] T003 [US2] Give the words to the voice as text to read exactly, in `code/backend/src/caller_runtime/api/caller_voice.py` and `code/backend/src/caller_runtime/domain/caller_voice.py` (FR-004, FR-005)
+- [X] T003 [US2] Give the words to the voice as text to read exactly, in `code/backend/src/caller_runtime/api/caller_voice.py` and `code/backend/src/caller_runtime/domain/caller_voice.py` (FR-004, FR-005)
   First change the tests that expect context: in `code/backend/tests/contract/test_caller_voice_endpoint.py`, the voice gets `session.instructions.append` with the exact form, long words in several parts of at most 500 bytes, in order and complete, and no context. A delegation still does no work. In `code/backend/tests/unit/test_caller_voice.py`, marks in the words are removed, also when they are nested, and the voice's instructions contain `Do not generate <|SpawnThinking|>`. Then change the code as the plan describes, and `docs/conversation-endpoints.md` with it (FR-008).
   Check: `uv run --directory code/backend --no-sync python -m pytest -q tests/contract/test_caller_voice_endpoint.py tests/unit/test_caller_voice.py` passes; the new expectations fail without the change. `ci.py check` passes as in T002.
 

@@ -41,11 +41,14 @@ from caller_runtime.api.voice import (
     server_control,
 )
 from caller_runtime.domain.caller_voice import (
+    READ_END,
+    READ_START,
     Caller,
     CallerConversation,
     CallerTurn,
     check_words,
     parse_caller,
+    readable,
     words_format,
 )
 from caller_runtime.domain.conversation import Metadata, StartPermit
@@ -53,7 +56,7 @@ from caller_runtime.domain.judging import JudgeRefused
 from caller_runtime.observability import Telemetry, slot_failure
 from caller_runtime.services.admission import AdmissionError
 from caller_runtime.services.conversation import ConversationExecutor
-from caller_runtime.services.speech_parts import split_reply
+from caller_runtime.services.speech_parts import PART_BYTES, split_reply
 
 PATH = "/v1/evaluation/caller-voice"
 SUBPROTOCOL = "caller.simulated.v1"
@@ -75,6 +78,8 @@ PAUSE_BYTES = 2 * 48000
 # The voice can't be stopped. After a drop, the next turn waits until it has been quiet for this
 # long, and at least this long after it got the dropped words.
 DROPPED_PAUSE_SECONDS, DROPPED_BEGIN_SECONDS = 1.0, 3.0
+# One append takes 500 bytes, and the order to read takes some of them.
+READ_BYTES = PART_BYTES - len(READ_START + READ_END)
 # Closes of sessions whose handler was cancelled, held strongly until they finish.
 _CLOSES: set[asyncio.Future[bool]] = set()
 
@@ -248,15 +253,21 @@ def create_router(
                             "interruptNext": words.interrupt_next,
                         }
                     )
-                    if words.next != "wait" and words.message and dropped != turn.id:
+                    message = readable(words.message)
+                    if words.next != "wait" and message.strip() and dropped != turn.id:
                         given = turn.id
-                        conversation.said(words.message)
-                        for part in split_reply(words.message):
+                        conversation.said(message)
+                        for part in split_reply(message, READ_BYTES):
                             if dropped == turn.id:
                                 break
                             if part.strip():
-                                await segments.current.append_context(None, part)
+                                segment = segments.current
+                                event_id = await segment.append_instructions(
+                                    f"{READ_START}{part}{READ_END}"
+                                )
                                 given_at = time.monotonic()
+                                # Keeps the parts in order; a late confirmation ends nothing.
+                                await segment.acknowledged(event_id)
 
             async def hear() -> None:
                 """Pass the voice on; every other event of the voice model means nothing here."""
