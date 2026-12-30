@@ -410,6 +410,54 @@ async def test_each_way_out_says_nothing_twice(live_case, call, monkeypatch, way
     await call.finish(before)
 
 
+@pytest.mark.parametrize("way", ["tool", "handover"])
+async def test_no_first_sentence_starts_once_an_action_was_called(
+    live_case, call, monkeypatch, way
+):
+    """The agent's text is read late, after its tool or its handover has started."""
+    before = asyncio.all_tasks()
+    await call.open(live_case)
+    controller, controls = call.controller, call.controls
+    controls["text_with_call"], controls["reply"] = FIRST + CHECK, NEXT
+    controls["route"] = lambda body: (
+        None
+        if len(call.requests) > 1
+        else (LOOKUP, {"inputs": {}})
+        if way == "tool"
+        else (handoff_to(body, "b-peer"), {})
+    )
+    called, gate, ended, started = asyncio.Event(), controller._gate, [], []
+    speech_before_action, start_early = controller._speech_before_action, controller._start_early
+
+    async def late(item, **options):
+        slot = await gate(item, **options)
+        if asyncio.current_task() is work and controller._runs:
+            await asyncio.wait_for(called.wait(), 3)
+        return slot
+
+    async def before_action(item):
+        await speech_before_action(item)
+        ended.append(controller._early)
+        called.set()
+
+    def start(item, sentence):
+        started.append(sentence)
+        return start_early(item, sentence)
+
+    monkeypatch.setattr(controller, "_gate", late)
+    monkeypatch.setattr(controller, "_speech_before_action", before_action)
+    monkeypatch.setattr(controller, "_start_early", start)
+    await call.ask()
+    call.read()
+    call.words.set()
+    work = asyncio.create_task(controller.process_next(emit=call.emit))
+    await asyncio.wait_for(work, 4)
+    assert started == [] and set(ended) == {None}
+    assert call.given == [ANSWER_NOTE + NEXT]
+    assert call.results() == [(False, NEXT)]
+    await call.finish(before)
+
+
 async def test_a_first_sentence_that_nobody_hears_is_sent_once_more_and_then_all_is_dropped(
     live_case, call, monkeypatch
 ):

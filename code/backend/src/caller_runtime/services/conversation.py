@@ -1685,7 +1685,12 @@ class ConversationExecutor:
                                 raise PermissionError("conversation_context_limit")
                             reply.append(delta)
                             if slot.mode == "speech":
-                                if early is None and (first := first_sentence("".join(reply))):
+                                # Text that is read after its action has started comes too late.
+                                if (
+                                    early is None
+                                    and not actions.called
+                                    and (first := first_sentence("".join(reply)))
+                                ):
                                     early = self._start_early(item, first)
                                 continue
                             if delta:
@@ -1725,6 +1730,9 @@ class ConversationExecutor:
                     run_completed = True
                     await self._gate(item)
                     progress_round = actions.reported
+                    if actions.called:
+                        # Usually settled when the action started.
+                        await self._speech_before_action(item)
                     if actions.applied is not None:
                         destination, record, arguments = actions.applied
                         call_id = calls.get(destination.name) or "call_" + uuid4().hex

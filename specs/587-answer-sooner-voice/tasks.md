@@ -58,7 +58,7 @@ text.
 - [ ] T009 [US2] Name the community of each agent and leave out what isn't enabled in `code/backend/src/caller_runtime/services/handover_rules.py` and `services/conversation.py`, steps 15 and 16 of the plan (FR-008, FR-011)
   Tests first. In `unit/test_handover_rules.py`: two agents with the same name and description in two communities differ, the text stays within 1,000 characters with a long description, and without further agents the texts are the ones of today. In `integration/test_handover_boundaries.py`: a transfer into one community goes on although the configuration has more than 128 destinations. Update the handover tables in `docs/conversation-endpoints.md` and `docs/configuration-guide.md`.
   Check: `<pytest> tests/unit tests/integration/test_handover_paths.py tests/integration/test_handover_boundaries.py tests/load/test_handover_capacity.py` and `<check>` pass.
-- [ ] T010 [US1] Start no first sentence once an action was called in `code/backend/src/caller_runtime/services/conversation.py`, step 17 of the plan (FR-002, FR-006)
+- [X] T010 [US1] Start no first sentence once an action was called in `code/backend/src/caller_runtime/services/conversation.py`, step 17 of the plan (FR-002, FR-006)
   Tests first, in `integration/test_early_answer.py`: text that arrives after the tool or the handover was called starts no sentence, and the next step begins with nothing left of it.
   Check: `<pytest> tests/integration/test_early_answer.py` and `<check>` pass.
 - [ ] T011 [US1] Let listening sounds not drop the rest in `code/backend/src/caller_runtime/services/listening_sounds.py`, step 18 of the plan (FR-006)
