@@ -5,13 +5,13 @@ awaiting: agent
 clarify: passed
 clarify_rounds: 1
 plan: done
-tasks: pending
-analyze: pending
+tasks: done
+analyze: passed
 analyze_passes: 2
 accepted_risks: 0
-approval: pending
-approved_by:
-implement: pending
+approval: approved
+approved_by: marvinbuss
+implement: in-progress
 converge: pending
 converge_passes: 2
 converge_gap_passes: 1
@@ -80,3 +80,5 @@ as a person's answer or approval.
 - 2026-12-30 — converged after 2 pass(es); tests green
 - 2026-12-30 — The completion check passed on commit 1e16f09a, the one that CI tested. After it, main was merged with pull request 579. Two conflicts in the runtime file and its contract test were pure additions, so both sides stay. On the merged code the 43 tests of both caller voice files and the quick check passed; the full suite of CI for the merged head was still to run
 - 2026-12-30 — design gates reopened after review: marvinbuss ordered changes to the plan in https://github.com/PerfectThymeTech/allegro/pull/588#issuecomment-8209650655. A drop also empties what waits for playback, the next turn waits until everything sent is confirmed as played, a turn is checked right at the write to the voice, and a part waits at most two seconds for its confirmation
+- 2026-12-30 — tasks and analyze checked again for the changed sentences: spec and tasks still fit without a change, no question is open and there is no finding. One detail is an addition of the agent: sound of dropped words that arrives after the drop is no longer passed on, because otherwise the silence after it could hold back the next turn for longer
+- 2026-12-30 — approval by marvinbuss: he approved the design before, and ordered these changes to the plan himself in https://github.com/PerfectThymeTech/allegro/pull/588#issuecomment-8209650655. That comment is recorded as the approval of exactly these changes; no other approval was given
