@@ -9,9 +9,9 @@ tasks: done
 analyze: passed
 analyze_passes: 3
 accepted_risks: 0
-approval: pending
-approved_by:
-implement: pending
+approval: approved
+approved_by: marvinbuss
+implement: in-progress
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -74,3 +74,9 @@ as a person's answer or approval.
 - 2026-12-30 — plan rechecked and unchanged; in the tasks only the cited requirement of T001 and T002 changed
 - 2026-12-30 — analyze passed after 3 pass(es); waiting for approval
 - 2026-12-30 — approval requested as Q5 for the design at c6242a1b. T001 to T004 are done under the approval Q3. After the new approval, the reproduction and the regression are repeated with the new citation, then T005 and converge follow
+- 2026-12-30 — approved for implementation by @marvinbuss
+- 2026-12-30 — Q5 answered A for the design at c6242a1b, with agent decisions Q2 and Q4: https://github.com/PerfectThymeTech/allegro/pull/629#issuecomment-8220329547
+- 2026-12-30 — resumed after approval: issue 620, the approved design and the full diff were compared; scope and design are unchanged. The one new commit on main causes no conflict and was not merged
+- 2026-12-30 — waiting for the result of the Windows run on dfe1e0e5, which the maintainer started: https://github.com/PerfectThymeTech/allegro/actions/runs/52746499240. Then the regression with the new citation, T005 and converge follow
+- 2026-12-30 — the failing test was repeated with the new citation at 71763f9b, which has the old Windows workflow and the final test file. The same test passes on the current code; its regression entry waits for the green Windows run, because its wording names that run
+- 2026-12-30 — reproduction {"requirement":"specs/222-faster-mermaid-validation/spec.md#FR-013","test":"code/tools/tests/test_static_checks.py::test_windows_validation_is_independent_and_runs_only_what_can_differ","revision":"commit:71763f9bcebf4e5cc6acbbcea894ad5945907309","expected":"The nightly Windows check runs preparation, the checks and the console tests without a browser, finishes within its limit, and one run started by hand is green.","actual":"The workflow still runs the frontend step, the complete test, the test of the failure handling, the documentation check and the audit.","result":"fail"}
