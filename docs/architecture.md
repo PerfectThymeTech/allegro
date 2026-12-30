@@ -194,7 +194,7 @@ flowchart LR
   runtime and without a model. It reads the optional `stretches` of a stored part: when each side was
   heard, and how many words came before. They hold no words and no sound. A call without them is **Not
   applicable**. The slowest answer is worked out from the same times when a page shows the result. Both
-  leave out [listening sounds](management-frontend.md#judges) of the caller while the agent speaks.
+  leave out [listening sounds](management-frontend.md#judges): of each side while the other one speaks.
   Every new voice call keeps `stretches`, also without such a judge, so an older image can't read any of
   these calls. It can't read a judge of this type or its results either. See
   [Choose limits for Turn-taking](runbooks/evaluation.md#choose-limits-for-turn-taking).
@@ -623,9 +623,12 @@ flowchart LR
     F -->|last eight runs| L[Small lines]
 ```
 
-- The wait of a turn goes from the end of the caller's last part to the start of the agent's first part.
+- The wait of a turn goes from the end of the caller's last words to the start of the agent's first words.
   It counts also if the caller then cuts in. The greeting, a turn without an answer and an answer
   that starts before the caller has stopped don't count, and neither do calls that end as errors.
+- [Listening sounds](management-frontend.md#judges) of either side are left out by the same rule as in
+  Turn-taking (`spoken` in `services/turn_taking.py`), so a sound across the end of the turn is no
+  answer. A call from before `stretches` existed counts every part.
 - A call stores times only for parts with understood words. If the agent's first sound has none, the
   turn counts with the next stored part, or not at all.
 - The response time is the shortest wait that at least 95 % of the turns don't exceed. It needs 20 turns.

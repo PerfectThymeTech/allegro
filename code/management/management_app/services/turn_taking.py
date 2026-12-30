@@ -11,12 +11,12 @@ from datetime import datetime, timedelta
 from itertools import pairwise
 
 from management_app.models.evaluation import TurnTakingJudge
-from management_app.models.evaluation_runs import Message
+from management_app.models.evaluation_runs import Message, Stretch
 from management_app.models.judging import Finding
 
 # So many first words of a sentence tell whether it starts again.
 FIRST_WORDS = 4
-# Sounds of a caller who only listens, for the languages of the voices. None answers a question.
+# Sounds of a side that only listens, for the languages of the voices. None answers a question.
 LISTENING_SOUNDS = (
     "mm mmm hm hmm hmmm mhm mhmm mm-hm mm-hmm uh-huh ah ahh aha oh ohh ok okay "
     "uhum aham hum mmh हम्म ओके ふーん へえ オーケー オッケー 음 아 오케이"
@@ -44,12 +44,21 @@ class _Wait:
     answered: bool
 
 
+def _whole(message: Message) -> list[Stretch]:
+    """A part of an older call as one stretch, if it has times."""
+    if message.started_at is None or message.stopped_at is None:
+        return []
+    return [Stretch(started_at=message.started_at, stopped_at=message.stopped_at, words=0)]
+
+
 def _heard(messages: Sequence[Message], speaker: str) -> list[_Heard]:
     found = []
     for message in messages:
         if message.speaker != speaker:
             continue
-        words, stretches = message.text.split(), message.stretches or []
+        words, stretches = message.text.split(), message.stretches or _whole(message)
+        if not stretches:
+            continue
         ends = [stretch.words for stretch in stretches[1:]] + [len(words)]
         found += [
             _Heard(
@@ -103,13 +112,13 @@ def _words(text: str) -> list[str]:
 _LISTENING = frozenset(_words(LISTENING_SOUNDS))
 
 
-def _callers(messages: Sequence[Message]) -> list[_Heard]:
-    """What the caller said, without the sounds of listening while the agent spoke."""
-    # A short pause within a part doesn't end it, so the agent still speaks then.
+def spoken(messages: Sequence[Message], speaker: str) -> list[_Heard]:
+    """What one side said, without its sounds of listening while the other side spoke."""
+    # A short pause within a part doesn't end it, so the other side still speaks then.
     parts = [
         (message.stretches[0].started_at, message.stretches[-1].stopped_at)
         for message in messages
-        if message.speaker == "agent" and message.stretches
+        if message.speaker != speaker and message.stretches
     ]
 
     def only_listens(said: _Heard) -> bool:
@@ -123,7 +132,7 @@ def _callers(messages: Sequence[Message]) -> list[_Heard]:
             and any(start < said.start < stop for start, stop in parts)
         )
 
-    return [said for said in _heard(messages, "caller") if not only_listens(said)]
+    return [said for said in _heard(messages, speaker) if not only_listens(said)]
 
 
 def _starts_again(before: _Heard, after: _Heard) -> bool:
@@ -184,7 +193,7 @@ def longest_wait(messages: Sequence[Message]) -> int | None:
     """The slowest answer of a call in milliseconds, if it was measured and has one."""
     if not _measured(messages):
         return None
-    waits = _waits(_callers(messages), _heard(messages, "agent"))
+    waits = _waits(spoken(messages, "caller"), spoken(messages, "agent"))
     return max((wait.milliseconds for wait in waits), default=None)
 
 
@@ -192,7 +201,7 @@ def taken(judge: TurnTakingJudge, messages: Sequence[Message]) -> Finding:
     """Pass or Fail for the parts of a call. A fail names the first turn that broke a rule."""
     if not _measured(messages):
         return Finding(outcome="not_applicable", cause="no_times")
-    broken = _broken(judge, _callers(messages), _heard(messages, "agent"))
+    broken = _broken(judge, spoken(messages, "caller"), spoken(messages, "agent"))
     if first := min(broken, default=None):
         return Finding(outcome="fail", turn=first[0], reason=first[2])
     last = max(message.turn for message in messages)

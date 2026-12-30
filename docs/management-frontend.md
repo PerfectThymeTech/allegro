@@ -521,12 +521,16 @@ turn broke several rules, it names the one that was broken first: a limit counts
 was passed. The dialog of a conversation shows the slowest answer of the call next to the result, also
 after a pass.
 
-A **listening sound** of the caller, such as "Mm-hm" or "Okay", is no interruption, no talking at the
-same time and no turn that waits for an answer, also for the slowest answer. It has one or two words of
-a fixed list for the languages of the voices, lasts at most one second and begins while the agent
-speaks, a pause of less than one second included. "Yes", "right" and "stop" aren't in the list. If
-the caller pauses between two sounds and the transcript gives one of them no words, all words of that
-part decide about it. After the end of an answer, "Okay" is a turn like any other.
+A **listening sound**, such as "Mm-hm" or "Okay", counts the same for the agent and the caller: it is
+no interruption, no talking at the same time, no answer and no turn that waits for an answer. That also
+applies to the slowest answer and to the response time of a run. It has one or two words of a fixed
+list for the languages of the voices, lasts at most one second and begins while the other side speaks, a
+pause of less than one second included. "Yes", "right" and "stop" aren't in the list. If a side
+pauses between two sounds and the transcript gives one of them no words, all words of that part decide
+about it. After the end of an answer, "Okay" of the caller is a turn like any other.
+
+If the agent's sound begins just before the caller stops and ends just after, the wait for the answer goes
+on. An agent that says only "Okay" there has not answered.
 
 **New judge** asks for a type and a name and opens an advisory judge. While there are no judges,
 **Add starter set** adds Task success, Correct handover, Tool use, Grounded answer, and Privacy and
@@ -745,7 +749,8 @@ module](architecture.md#evaluation-module) runs, scores and decides.
   Without such a judge there is no verdict and no pass rate, and its conversations are counted as
   "without a verdict", not as failed. Errors never count as passed.
 - A run with calls also has a **Response time**: from the end of the caller's turn until the agent is
-  heard, and 95 % of the voice turns are faster. A short text below it explains the number. The page says
+  heard, and 95 % of the voice turns are faster. [Listening sounds](#judges) of either side don't count.
+  A short text below it explains the number. The page says
   **Too few voice turns** with fewer than 20 that count and **Not measured** for a run that was scored
   before the number existed. [How it is calculated](architecture.md#response-time-and-the-last-runs).
 - The pass rate and the response time each have a small line of the last eight finished runs that

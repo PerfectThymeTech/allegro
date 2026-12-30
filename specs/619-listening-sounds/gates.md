@@ -11,7 +11,7 @@ analyze_passes: 2
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: in-progress
+implement: done
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -59,3 +59,7 @@ as a person's answer or approval.
 - 2026-12-30 — scope compared before T001: issue 619, FR-006 and FR-007 of spec 581, the approved design at 8ec08039 and the diff against main are unchanged; the sentence about the runtime belongs to FR-006 and adds no requirement; pull request 612 is still open
 - 2026-12-30 — reproduction {"requirement":"specs/581-caller-talks-over/spec.md#FR-007","test":"code/management/tests/unit/test_run_figures.py::test_listening_sounds_are_neither_answers_nor_turns","revision":"snapshot:86f295afa26f215b5277180e0680e2751ca96ecc27dc987557d5261940749cfe","expected":"A listening sound of Allegro or of the caller, begun while the other side speaks, changes neither the result of the turn-taking judge nor the slowest answer nor the response time on Quality.","actual":"The sound of the caller over an answer adds a wait of 7400 ms to the 500 ms, and the sound of Allegro over the caller removes the wait of 1000, 5000 or 500 ms.","result":"fail"}
 - 2026-12-30 — T001: 10 of the 16 new cases fail before the fix, 4 for the response time and 6 for the judge, each for the reason its row names; the 6 cases that stay as today and all 53 existing cases pass
+- 2026-12-30 — regression {"requirement":"specs/581-caller-talks-over/spec.md#FR-007","test":"code/management/tests/unit/test_run_figures.py::test_listening_sounds_are_neither_answers_nor_turns","revision":"snapshot:3415e262230a1264bd5af2bcd75507c640411622f2b6ccf40a9f6231bb3176d2","expected":"A listening sound of Allegro or of the caller, begun while the other side speaks, changes neither the result of the turn-taking judge nor the slowest answer nor the response time on Quality.","actual":"A listening sound of Allegro or of the caller, begun while the other side speaks, changes neither the result of the turn-taking judge nor the slowest answer nor the response time on Quality.","result":"pass"}
+- 2026-12-30 — T002: all 69 cases of the two test files pass, with the 10 that failed before; 70 more cases of the simulated voice calls pass; the quick check passes with 1720 tests, 12 skipped
+- 2026-12-30 — scope compared after T002: the issue, its linked authority and the design at 8ec08039 are unchanged; the diff changes the two services, their two test files and the two documents, as planned; no stored field, runtime file or shared asset changes; main has not moved and pull request 612 is not merged
+- 2026-12-30 — implementation complete
