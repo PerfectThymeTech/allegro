@@ -55,9 +55,9 @@ what the shipped voice texts ask for.
 ## Check in `int` (SC-003)
 
 After the merge and the deployment, and before the release, the maintainer repeats the 20
-calls of runs 20 and 21 and records the result (constitution, Principle XVIII). It isn't a
-task, because it needs the merged change. If the result falls short, the release waits or the
-change is reverted.
+calls of runs 20 and 21 and links the result in this pull request or the release record
+(constitution, Principle XVIII). It isn't a task, because it needs the merged change. If the
+result falls short, the release waits or the change is reverted.
 
 ## Constitution Check
 

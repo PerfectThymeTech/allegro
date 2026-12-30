@@ -5,9 +5,9 @@ awaiting: agent
 clarify: passed
 clarify_rounds: 1
 plan: done
-tasks: pending
-analyze: pending
-analyze_passes: 0
+tasks: done
+analyze: in-progress
+analyze_passes: 1
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -46,3 +46,7 @@ as a person's answer or approval.
 - 2026-12-30 — clarify round 1: 4 answered, 0 deferred; answers by marvinbuss in https://github.com/PerfectThymeTech/allegro/pull/592#issuecomment-8207073807
 - 2026-12-30 — clarify passed after 1 round(s); fresh scan found no remaining questions
 - 2026-12-30 — plan created or updated
+- 2026-12-30 — tasks created or updated
+- 2026-12-30 — analyze pass 1: one LOW finding, F1, the place for the result of the repeated calls was missing
+- 2026-12-30 — agent decision Q5 (F1, LOW): link the result of the repeated calls in this pull request or the release record — constitution XVIII names these two places
+- 2026-12-30 — plan updated for F1; the tasks still fit and stay as they are

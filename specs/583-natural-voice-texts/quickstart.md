@@ -55,5 +55,5 @@ data.
    ```
 
 5. After the deployment to `int`, and before the release: repeat the 20 calls of runs 20 and
-   21 and compare them with SC-003 of the [spec](spec.md). Note whether the change of
-   issue #582 was deployed too.
+   21 and compare them with SC-003 of the [spec](spec.md). Link the result in the pull
+   request or the release record, and note whether the change of issue #582 was deployed too.
