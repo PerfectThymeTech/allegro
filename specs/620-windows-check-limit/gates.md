@@ -2,12 +2,12 @@
 feature: 620-windows-check-limit
 issue: 620
 awaiting: agent
-clarify: in-progress
+clarify: passed
 clarify_rounds: 1
-plan: pending
-tasks: pending
-analyze: pending
-analyze_passes: 0
+plan: done
+tasks: done
+analyze: in-progress
+analyze_passes: 1
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -46,3 +46,7 @@ as a person's answer or approval.
 - 2026-12-30 — clarify round 1: 1 question(s) posted
 - 2026-12-30 — the spec changes with the answer to Q1: it replaces an older rule about CI on ready
 - 2026-12-30 — clarify round 1: 1 answered, 0 deferred
+- 2026-12-30 — clarify passed after 1 round(s); fresh scan found no remaining questions
+- 2026-12-30 — plan created or updated
+- 2026-12-30 — checked for the plan: the console tests without a browser pass on Linux in 4:12 minutes without the frontend step
+- 2026-12-30 — tasks created or updated
