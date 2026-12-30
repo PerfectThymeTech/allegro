@@ -692,6 +692,7 @@ class ConversationExecutor:
                 offset_ms=offset_ms,
             )
             if not accepted.duplicate:
+                self.idle_question.request()
                 self.timing.delegated(
                     task_id,
                     offset_ms=offset_ms,
@@ -766,12 +767,13 @@ class ConversationExecutor:
         """Have GPT-Live ask a silent caller whether they are still there (feature 584)."""
 
         def counts() -> bool:
-            # Not when the call is ending, or when the caller spoke in the meantime.
+            # Not when the call is ending, or when the caller or a request came in the meantime.
             return not self._failed and not self._closing_started and self.idle_question.asked
 
         def still() -> bool:
             if not counts():
                 return False
+            self.idle_question.sent = True
             self.timing.other_line()
             self._line_sent()
             return True

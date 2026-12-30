@@ -6,6 +6,8 @@ shortened (first remark after 0.3 s, then every 0.4 s), so a wait of about a sec
 
 import asyncio
 import base64
+import struct
+import threading
 import time
 from datetime import timedelta
 
@@ -25,8 +27,10 @@ from tests.integration.test_voice_session_end import (
     end_events,
     forwarded,
     said,
+    settle,
     speak,
     start,
+    to_idle_limit,
 )
 from tests.unit.test_admission import admission_case as admission_case
 from tests.unit.test_admission import authority_store as authority_store
@@ -87,6 +91,14 @@ def wait_events(endpoint):
         for event in endpoint.client.app.state.telemetry.events
         if event["event"] == "test.wait"
     ]
+
+
+def play(browser):
+    """Play the next audio frame, so the call listens again."""
+    while (frame := browser.socket.receive()).get("bytes") is None:
+        pass
+    _protocol, generation, sequence = struct.unpack(">BII", frame["bytes"][:9])
+    browser.command({"type": "audio.played", "generation": generation, "audioSequence": sequence})
 
 
 def hang_up(browser):
@@ -282,6 +294,109 @@ def test_a_failed_request_ends_the_remarks_and_the_failure_line_is_spoken(endpoi
     [event] = wait_events(endpoint)
     assert (event["outcome"], event["reason_code"]) == ("failure", "failed")
     assert int(event["remarks"]) == len(spoken) - 1
+
+
+def test_the_question_to_a_silent_caller_comes_only_without_an_open_request(
+    endpoint, admission_case, monkeypatch
+):
+    """Feature 584: the idle limit brings no question while remarks fill a wait."""
+    from caller_runtime.domain.configuration import RevisionSnapshot
+    from caller_runtime.services.idle_question import QUESTION
+
+    settings = RevisionSnapshot.conversation_settings
+    monkeypatch.setattr(
+        RevisionSnapshot,
+        "conversation_settings",
+        lambda self: settings(self) | {"idleTimeoutSeconds": 30},
+    )
+    clock = admission_case[3]
+    endpoint.controls["stream_block"] = True
+    with endpoint.connect() as socket:
+        browser, provider = start(endpoint, socket)
+        settle(endpoint)
+        asked(endpoint, browser, provider, "delegation-wait")
+        wait_for(lambda: remarks(provider, "delegation-wait"))
+        # The question is due 3 s before the idle limit; the request's 30 s aren't over yet.
+        limit = authority_slots(endpoint)[0].idle_expires_at
+        clock.advance((limit - clock.utc_now()).total_seconds() - 2)
+        before = len(remarks(provider, "delegation-wait"))
+        wait_for(lambda: len(remarks(provider, "delegation-wait")) >= before + 3)
+        assert not said(provider, QUESTION)
+        release_model(endpoint)
+        wait_for(lambda: answers(provider, "delegation-wait"))
+        speak(endpoint, ANSWER)
+        play(browser)
+        wait_for(lambda: wait_events(endpoint))
+        wait_for(lambda: not endpoint.runtime._sessions[browser.ready["sessionId"]].working)
+        time.sleep(1)
+        spoken = remarks(provider, "delegation-wait")
+        assert not said(provider, QUESTION)
+        to_idle_limit(endpoint, clock)
+        wait_for(lambda: said(provider, QUESTION))
+        time.sleep(0.9)
+        assert len(said(provider, QUESTION)) == 1
+        assert remarks(provider, "delegation-wait") == spoken
+        assert hang_up(browser)["code"] == "stopped"
+
+
+@pytest.mark.parametrize("words", ["late", "none"])
+def test_a_question_that_waits_to_be_sent_gives_way_to_a_request(
+    endpoint, admission_case, monkeypatch, words
+):
+    """GPT-Live's request can come before the caller's words, or without them."""
+    from caller_runtime.adapters.gpt_live import GptLiveSession
+    from caller_runtime.services import conversation
+    from caller_runtime.services.conversation import CLARIFY_LINE
+    from caller_runtime.services.idle_question import QUESTION
+
+    clock = admission_case[3]
+    waiting, go, decided = threading.Event(), threading.Event(), threading.Event()
+    send = GptLiveSession._send
+
+    async def slow(self, event, **options):
+        if event.get("content") != QUESTION or decided.is_set():
+            return await send(self, event, **options)
+        waiting.set()
+        await asyncio.to_thread(go.wait, 30)
+        try:
+            return await send(self, event, **options)
+        finally:
+            decided.set()
+
+    monkeypatch.setattr(GptLiveSession, "_send", slow)
+    monkeypatch.setattr(conversation, "QUESTION_SEND_SECONDS", 30)
+    endpoint.controls["stream_block"] = True
+    with endpoint.connect() as socket:
+        browser, provider = start(endpoint, socket)
+        endpoint.controls["prepare"] = False
+        session = endpoint.runtime._sessions[browser.ready["sessionId"]]
+        browser.capture()
+        wait_for(lambda: forwarded(provider) == 1)
+        settle(endpoint)
+        to_idle_limit(endpoint, clock)
+        wait_for(waiting.is_set)
+        delegate(endpoint, "delegation-early")
+        wait_for(lambda: session.working)
+        go.set()
+        wait_for(decided.is_set)
+        assert not said(provider, QUESTION)
+        if words == "late":
+            caller_says(endpoint, "Synthetic caller request")
+            wait_for(endpoint.entered.is_set)
+            wait_for(lambda: len(remarks(provider, "delegation-early")) >= 2)
+            release_model(endpoint)
+        answer = ANSWER if words == "late" else CLARIFY_LINE
+        wait_for(lambda: answers(provider, "delegation-early", answer))
+        speak(endpoint, answer)
+        play(browser)
+        wait_for(lambda: not session.working)
+        time.sleep(1)
+        assert not said(provider, QUESTION)
+        # The next silence gets a question of its own, not the goodbye.
+        to_idle_limit(endpoint, clock)
+        wait_for(lambda: said(provider, QUESTION))
+        assert authority_slots(endpoint)[0].phase == "active"
+        assert hang_up(browser)["code"] == "stopped"
 
 
 def test_a_server_side_end_cancels_the_remarks(endpoint, admission_case):

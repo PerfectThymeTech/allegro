@@ -584,6 +584,9 @@ caller is still there. The call stays open and goes on listening:
 
 - **The caller speaks:** the call goes on, and a later silence gets a question of its own. A
   question that still waits to be sent is withheld and not reported.
+- **A request is open:** only its [remarks](#waits) are spoken. A question that
+  still waits to be sent is withheld, also if the caller's words haven't arrived yet, and a later
+  silence gets a question of its own.
 - **The caller stays silent for another idle limit,** counted from the end of the question: the
   goodbye follows (see [server-side end](#server-side-end)).
 
