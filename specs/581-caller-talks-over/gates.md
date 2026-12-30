@@ -11,8 +11,8 @@ analyze_passes: 2
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: in-progress
-converge: pending
+implement: done
+converge: in-progress
 converge_passes: 2
 converge_gap_passes: 1
 updated: 2026-12-30
@@ -82,3 +82,8 @@ as a person's answer or approval.
 - 2026-12-30 — design gates reopened after review: marvinbuss ordered changes to the plan in https://github.com/PerfectThymeTech/allegro/pull/588#issuecomment-8209650655. A drop also empties what waits for playback, the next turn waits until everything sent is confirmed as played, a turn is checked right at the write to the voice, and a part waits at most two seconds for its confirmation
 - 2026-12-30 — tasks and analyze checked again for the changed sentences: spec and tasks still fit without a change, no question is open and there is no finding. One detail is an addition of the agent: sound of dropped words that arrives after the drop is no longer passed on, because otherwise the silence after it could hold back the next turn for longer
 - 2026-12-30 — approval by marvinbuss: he approved the design before, and ordered these changes to the plan himself in https://github.com/PerfectThymeTech/allegro/pull/588#issuecomment-8209650655. That comment is recorded as the approval of exactly these changes; no other approval was given
+- 2026-12-30 — review fixes in d8d6ac8b: a drop empties what waits for playback, the next turn waits until the console has confirmed everything that was sent, and a dropped turn is stopped right at the write to the voice. Both new tests failed before the change. The journey through both apps also fails if only one half of the fix for the old sound is there
+- 2026-12-30 — tested here on that code: 2041 unit and contract tests of the runtime, 147 management tests of voice calls and turn-taking, all 25 end to end tests with both apps newly installed, and the quick check. The full management suite was not run here
+- 2026-12-30 — regression {"requirement":"specs/363-voice-callers/spec.md#FR-005","test":"code/management/tests/unit/test_voice_conversation.py::test_the_caller_listens_when_the_agent_goes_on_first","revision":"commit:d8d6ac8bc4e53838ebb2f67b292ab41e0df2ad04","expected":"A simulated caller interrupts only on purpose and says only the words given to it, and a short listening sound while the agent speaks breaks no turn-taking rule and is no turn that waits for an answer.","actual":"A simulated caller interrupts only on purpose and says only the words given to it, and a short listening sound while the agent speaks breaks no turn-taking rule and is no turn that waits for an answer.","result":"pass"}
+- 2026-12-30 — converge reopened, because the plan changed and the final comparison is bound to the plan. The changed plan sentences were compared with the code of d8d6ac8b one by one and all are built, but this is no counted pass: the final full pass needs finished green Harness checks and Project checks for the pushed commit. A run takes about 25 minutes, longer than the time left before the reserve, and its result needs another push
+- 2026-12-30 — paused after the review fixes, before converge pass 3: session time budget
