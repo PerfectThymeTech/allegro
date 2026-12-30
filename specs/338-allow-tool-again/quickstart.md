@@ -9,7 +9,8 @@ uv run --directory code/management --no-sync python -m pytest -q \
   tests/integration/test_mcp_policy.py tests/integration/test_configuration_publication.py \
   tests/integration/test_configuration_persistence.py tests/unit/test_permission_ordering.py \
   tests/unit/test_configuration_bootstrap_audit.py tests/unit/test_agent_tools.py \
-  tests/contract/test_capability_gateway.py tests/integration/test_management_composition.py
+  tests/contract/test_capability_gateway.py tests/integration/test_management_composition.py \
+  tests/integration/test_live_composition.py
 uv run --directory code/management --no-sync python -m pytest -q tests/browser/test_studio_inspector.py
 uv run --project code/tools --locked python code/tools/scripts/ci.py check
 ```
@@ -27,6 +28,7 @@ uv run --project code/tools --locked python code/tools/scripts/ci.py check
 | Each lift has one record `security.lift`, also when its delivery is late | FR-007, SC-003 |
 | Known words from constraints are in no log and no record | FR-010 |
 | A tool outside the reviewed catalog, or a missing permission record: refused after a lift too | FR-009 |
+| The application as it is deployed: a tool can't be published, and its calls are refused, also after a lift | FR-009, constitution X |
 | The Studio has neither warning, and still shows **Blocked** for a security block | SC-004 |
 
 ## In `int`, after the deployment

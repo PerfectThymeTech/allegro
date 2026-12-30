@@ -6,8 +6,8 @@ clarify: passed
 clarify_rounds: 1
 plan: done
 tasks: done
-analyze: pending
-analyze_passes: 0
+analyze: in-progress
+analyze_passes: 1
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -53,3 +53,9 @@ as a person's answer or approval.
 - 2026-12-30 — plan written with research, data model, contract, quickstart and threat analysis; the owner chose in Q4 that an independent review agent reviews the design for security before the approval, see https://github.com/PerfectThymeTech/allegro/pull/610#issuecomment-8216364063
 - 2026-12-30 — constitution X: Enhanced track; rationale is a changed security rule, planned proof is T001 before any code change, the review by people is deferred with owner marvinbuss and issue #297, and it is due before others get access, before tools run on real data and before any other environment
 - 2026-12-30 — tasks written: 3 tasks, the proof comes first
+- 2026-12-30 — scope compared before the analysis: the issue, the spec, the plan and the diff agree, and only feature documents have changed
+- 2026-12-30 — analyze pass 1: 4 findings (F1 MEDIUM, F2 LOW, F3 LOW, F4 LOW), no size limit exceeded, on commit 9dcb03f4
+- 2026-12-30 — agent decision Q7 (F1, MEDIUM): T003 also tests that the application as deployed refuses to publish a tool and refuses its calls after a lift - constitution X asks for this proof before the merge
+- 2026-12-30 — agent decision Q8 (F2 LOW, F3 LOW): T001 also tests another connection or destination, and T002 a conversation that started while the tool was off - both are in the spec and had no test
+- 2026-12-30 — agent decision Q9 (F4, LOW): the plan names the image tags pinned for int as the checkpoint for the activation - merging deploys nothing
+- 2026-12-30 — tasks checked against the changed plan: still 3 tasks, each with one more test
