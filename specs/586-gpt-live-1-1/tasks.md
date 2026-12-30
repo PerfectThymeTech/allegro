@@ -43,7 +43,7 @@ no setup and nothing shared to build first.
   - Documents: the exception in `docs/runbooks/terraform-delivery.md`, and taking a voice model out, in a deployment of its own, in `docs/runbooks/platform.md`.
   - Tests first in `code/tools/tests/test_terraform_delivery.py`, as one table for both addresses: unused before and after; in use before, after, or both; without the setting; a missing runtime, an unknown or malformed setting; replaced in both orders. A new address in the state counts as no change.
   - Check: this file and `ci.py check` pass.
-- [ ] T005 [US1] Let the scripts that open a voice session use the deployment of the settings: `code/tools/scripts/probes/common.py`, `probes/live_instructions_append.py`, `probes/wait_feedback_timing.py` and `code/tools/scripts/create_voice_samples.py` (FR-020)
+- [X] T005 [US1] Let the scripts that open a voice session use the deployment of the settings: `code/tools/scripts/probes/common.py`, `probes/live_instructions_append.py`, `probes/wait_feedback_timing.py` and `code/tools/scripts/create_voice_samples.py` (FR-020)
   - Scripts: the two settings with the default `gpt-live-1`, and the words for the model from `voice_commands.py` in the probes. No new clip is created.
   - Documents: the introduction of each script names the settings.
   - Tests first in `code/tools/tests/test_probes.py`: without the settings, the start is the one of today; with them, it has the deployment and no `<|SpawnThinking|>`. The same start for the voice samples in `code/backend/tests/unit/test_create_voice_samples.py`.

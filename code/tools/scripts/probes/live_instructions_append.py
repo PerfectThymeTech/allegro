@@ -1,13 +1,14 @@
 """Probe P1: does `session.instructions.append` interrupt GPT-Live speech in progress?
 
-Each run starts a `gpt-live-1` session with client delegation and the shipped voice conversation
-instructions, feeds silent caller audio like an open microphone, has the model speak a long
-synthetic commentary, and sends a synthetic delegation update 1.5 s into the speech. A run counts
-as cut when the spoken transcript covers less than 40 % of the commentary; `--control` runs, which
-send no update, speak about 60 % because the model paraphrases. The transcript can run ahead of
-the audio, so its timing alone does not show a cut. The summary decides the default of
-`CALLER_VOICE_DELEGATION_UPDATES` (R5): true only if no run was cut; any failed run leaves it
-undecided.
+Each run starts a session with the voice deployment of the settings (`CALLER_LIVE_DEPLOYMENT` and
+`CALLER_LIVE_MODEL`, `gpt-live-1` without them), client delegation and the shipped voice
+conversation instructions in the words of that model, feeds silent caller audio like an open
+microphone, has the model speak a long synthetic commentary, and sends a synthetic delegation update
+1.5 s into the speech. A run counts as cut when the spoken transcript covers less than 40 % of the
+commentary; `--control` runs, which send no update, speak about 60 % because the model paraphrases.
+The transcript can run ahead of the audio, so its timing alone does not show a cut. The summary
+decides the default of `CALLER_VOICE_DELEGATION_UPDATES` (R5): true only if no run was cut; any
+failed run leaves it undecided.
 """
 
 import asyncio
@@ -35,13 +36,13 @@ CALLS = (
 )
 
 
-def start_event(instructions: str, voice: str) -> dict[str, Any]:
+def start_event(instructions: str, settings: common.ProbeSettings) -> dict[str, Any]:
     return {
         "type": "session.start",
         "session": {
-            "model": "gpt-live-1",
-            "instructions": instructions,
-            "audio": {"output": {"voice": voice}},
+            "model": settings.live_deployment,
+            "instructions": common.words_for(instructions, settings.live_model),
+            "audio": {"output": {"voice": settings.live_voice}},
             "delegation": {"type": "client"},
         },
     }
@@ -55,11 +56,11 @@ def commentary_event() -> dict[str, Any]:
     }
 
 
-def update_event(run: int) -> dict[str, Any]:
+def update_event(run: int, model: str = common.LIVE_MODEL) -> dict[str, Any]:
     return {
         "type": "session.instructions.append",
         "delegation_id": None,
-        "content": common.DELEGATION_UPDATE,
+        "content": common.words_for(common.DELEGATION_UPDATE, model),
         "event_id": f"probe-update-{run}",
     }
 
@@ -133,15 +134,13 @@ async def run_once(
     try:
         connection = await client.live.connect().enter()
         try:
-            await connection.send_raw(
-                json.dumps(start_event(shipped_instructions(), settings.live_voice))
-            )
+            await connection.send_raw(json.dumps(start_event(shipped_instructions(), settings)))
             started = await _receive(connection, 10)
             if started is None or started.get("type") != "session.started":
                 raise RuntimeError("live_not_started")
             microphone = asyncio.create_task(silence(connection))
             try:
-                return await speak_and_update(connection, run, control)
+                return await speak_and_update(connection, run, control, settings.live_model)
             finally:
                 microphone.cancel()
         finally:
@@ -150,7 +149,7 @@ async def run_once(
         await client.close()
 
 
-async def speak_and_update(connection: Any, run: int, control: bool) -> dict[str, Any]:
+async def speak_and_update(connection: Any, run: int, control: bool, model: str) -> dict[str, Any]:
     await connection.send_raw(json.dumps(commentary_event()))
     output_times: list[float] = []
     spoken_characters = 0
@@ -164,7 +163,7 @@ async def speak_and_update(connection: Any, run: int, control: bool) -> dict[str
             wait = output_times[0] + SPEECH_BEFORE_UPDATE_SECONDS - now
             if wait <= 0:
                 if not control:
-                    await connection.send_raw(json.dumps(update_event(run)))
+                    await connection.send_raw(json.dumps(update_event(run, model)))
                 update_at = time.monotonic()
                 continue
         elif update_at is None:

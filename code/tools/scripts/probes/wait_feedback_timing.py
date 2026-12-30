@@ -1,7 +1,9 @@
 """Probe P3 (feature 008): remark timing and wording, and goodbye time, against GPT-Live.
 
-Each run starts a `gpt-live-1` session with client delegation and the shipped voice conversation
-instructions, feeds silent caller audio like an open microphone, and then:
+Each run starts a session with the voice deployment of the settings (`CALLER_LIVE_DEPLOYMENT` and
+`CALLER_LIVE_MODEL`, `gpt-live-1` without them), client delegation and the shipped voice
+conversation instructions in the words of that model, feeds silent caller audio like an open
+microphone, and then:
 
 - `--delays 5,15,25`: for each delay, sends the runtime's remark cues on the runtime's timetable
   (first at `FIRST_REMARK_SECONDS`, then every `REMARK_EVERY_SECONDS` until the delay) as
@@ -67,13 +69,13 @@ def shipped_instructions() -> str:
     return VOICE_INSTRUCTIONS + LIVE_DELEGATION_SUFFIX
 
 
-def start_event(instructions: str, voice: str) -> dict[str, Any]:
+def start_event(instructions: str, settings: common.ProbeSettings) -> dict[str, Any]:
     return {
         "type": "session.start",
         "session": {
-            "model": "gpt-live-1",
-            "instructions": instructions,
-            "audio": {"output": {"voice": voice}},
+            "model": settings.live_deployment,
+            "instructions": common.words_for(instructions, settings.live_model),
+            "audio": {"output": {"voice": settings.live_voice}},
             "delegation": {"type": "client"},
         },
     }
@@ -200,9 +202,7 @@ async def with_session(settings: common.ProbeSettings, credential: Any, work: An
     try:
         connection = await client.live.connect().enter()
         try:
-            await connection.send_raw(
-                json.dumps(start_event(shipped_instructions(), settings.live_voice))
-            )
+            await connection.send_raw(json.dumps(start_event(shipped_instructions(), settings)))
             session = Session(connection)
             started = await session.receive(10)
             if started is None or started.get("type") != "session.started":
