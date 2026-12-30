@@ -60,3 +60,6 @@ as a person's answer or approval.
 - 2026-12-30 — scope compared before T003: the design files have no change since the approval besides ticks, and the diff has only the files of the plan
 - 2026-12-30 — T003: the 64 tests of the three named files pass; 10 repeats of the store tests passed, 6 of them with every CPU busy; removing the line, its duration or its protection fails a test each time; the repository check passes
 - 2026-12-30 — implementation complete: 3 of 3 tasks
+- 2026-12-30 — converge comparison: all 48 keys of the spec, plan, tasks and constitution compared with the code, no gap; not declared converged because Project checks had not finished
+- 2026-12-30 — local results on the head before this entry: static checks 1701 passed and 12 skipped, end-to-end 24 passed, recording tests 66 passed; the backend suite was stopped for time after 827 passes and no failure, about 30 percent; the management tests were not run; in CI Harness checks passed and the runtime, browser, image and Terraform jobs were still queued
+- 2026-12-30 — paused after converge comparison: session time budget
