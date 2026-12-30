@@ -1,13 +1,13 @@
 ---
 feature: 585-test-lab-voice-status
 issue: 585
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 1
 plan: done
 tasks: done
-analyze: in-progress
-analyze_passes: 2
+analyze: passed
+analyze_passes: 3
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -61,3 +61,4 @@ as a person's answer or approval.
 - 2026-12-30 — clarify passed after 1 round(s); fresh scan of the changed spec found no remaining questions. Plan and tasks brought in line with it.
 - 2026-12-30 — analyze pass 2 at commit e41720a: 3 findings, all MEDIUM (F7 to F9). The logic of the start and end flag was checked again and holds.
 - 2026-12-30 — agent decision Q10 (F7 F8 F9, MEDIUM): a stopped call needs no end of its request, the diagram gets conditions that exclude each other, and the browser test also checks storage and console — each document now says what the design already means
+- 2026-12-30 — analyze passed after 3 pass(es); waiting for approval. Pass 3 read the design at commit 7a7d6b2 and found nothing. The approval question is Q11.
