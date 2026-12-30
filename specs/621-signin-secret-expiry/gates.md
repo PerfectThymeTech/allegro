@@ -1,13 +1,13 @@
 ---
 feature: 621-signin-secret-expiry
 issue: 621
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 1
 plan: done
 tasks: done
-analyze: in-progress
-analyze_passes: 1
+analyze: passed
+analyze_passes: 2
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -52,3 +52,5 @@ as a person's answer or approval.
 - 2026-12-30 — tasks created or updated; two tasks, because the evidence rules for a repair require a reproducer that names a separate fix task
 - 2026-12-30 — agent decision Q3 (F1, LOW): also test a secret without an end date next to one with a date (quickstart, used by T001) — the plan promises this result and no case tested it
 - 2026-12-30 — quickstart updated for Q3; analyze pass 1 found 1 finding, F1, fixed
+- 2026-12-30 — analyze passed after 2 pass(es); waiting for approval
+- 2026-12-30 — approval requested as Q4 for the design at commit 9c759de
