@@ -1,7 +1,7 @@
 ---
 feature: 602-time-to-answer
 issue: 602
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 1
 plan: done
@@ -9,9 +9,9 @@ tasks: done
 analyze: passed
 analyze_passes: 3
 accepted_risks: 0
-approval: pending
-approved_by:
-implement: pending
+approval: approved
+approved_by: marvinbuss
+implement: in-progress
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -65,3 +65,7 @@ as a person's answer or approval.
 - 2026-12-30 — tasks created or updated
 - 2026-12-30 — analyze passed after 3 pass(es); waiting for approval
 - 2026-12-30 — approval question Q19 posted
+- 2026-12-30 — approved for implementation by @marvinbuss
+- 2026-12-30 — approval Q19 A covers the design at 973f8c63 and all agent decisions: https://github.com/PerfectThymeTech/allegro/pull/612#issuecomment-8216788833
+- 2026-12-30 — deferred review: an independent review agent reads the finished code before the image tags for int change, result in issue 273; reviews by people stay due before other access or environments, issue 297
+- 2026-12-30 — scope compared before implementation: the issue, the approved design and main are unchanged, the diff has only feature documents
