@@ -57,8 +57,10 @@ Acceptance scenarios: User Story 1 has the question, the answer and the goodbye,
 - Q: Should the help text of the idle timeout in the console say what a voice call now does?
   → A: Yes. "A conversation ends after this long" would be wrong for voice calls, so the
   sentence is corrected in both places (agent decision Q2).
+- Q: Does a text conversation end at the idle limit? → A: No, so the help text speaks only of
+  voice calls (FR-010, [decided by the maintainer](https://github.com/PerfectThymeTech/allegro/pull/593#issuecomment-8211577162)).
 
-Visual decision: the same help text in the same place on Channels and Settings, read in this order: the allowed range, what a text conversation does, what a voice call does
+Visual decision: the same help text in the same place on Channels and Settings, read in this order: the allowed range, that the setting is for voice calls, what a voice call does
 
 Diagram decision: not required
 
@@ -149,9 +151,10 @@ the question comes.
 - **FR-008**: A log event MUST say that the question was asked and whether the caller had
   asked for a moment. It MUST NOT contain words of the call.
 - **FR-009**: Text conversations MUST stay unchanged.
-- **FR-010**: The help text of the idle timeout on Channels and Settings MUST say that a
-  text conversation ends after this time, and that a voice call first gets a question and
-  ends after the same time again.
+- **FR-010**: The help text of the idle timeout on Channels and Settings MUST speak only
+  of voice calls: after this time without a word, Allegro asks whether the caller is still
+  there, and it ends the call after the same time again. It MUST NOT say that a text
+  conversation ends after this time, because it doesn't.
 
 ## Success Criteria
 

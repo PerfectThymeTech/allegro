@@ -14,11 +14,11 @@ Rationale: Everything needed is there: the idle limit and its renewal, fixed cue
 
 Checks: The test for the missing question fails without the change and passes with it. Each task adds its tests first. `ci.py check` runs the linters, type checks and repository checks, and Project checks run the complete suite in CI. See [quickstart](quickstart.md).
 
-Flow: A person opens Channels or Settings, reads at the idle timeout what the value means for text and for voice, and sets it as today.
+Flow: A person opens Channels or Settings, reads at the idle timeout what the value means for a voice call, and sets it as today.
 
 Layout: No change. The help text stays where it is, below the name of the setting, and may take one more line.
 
-Reading order: The allowed range, then what a text conversation does, then what a voice call does.
+Reading order: The allowed range, then that the setting is for voice calls, then what a voice call does.
 
 Accessible use: No new control. The text stays connected with its field in the same way as today, and wraps at 320 px like the other help texts.
 
@@ -67,9 +67,8 @@ The paths of steps 1 to 4 are below `code/backend/src/caller_runtime/`.
    reason `asked` or `failure` with `unavailable`, and `moment` as yes or no. No words.
 5. **Help text (FR-010)**, `code/management/management_app`: one constant in
    `state/settings.py`, used by `pages/channels.py` and `pages/settings.py` after the range:
-   "A text conversation ends after this long without the caller writing. In a voice call,
-   Allegro asks whether the caller is still there, and ends the call after the same time
-   again."
+   "For voice calls. After this long without a word, Allegro asks whether the caller is still
+   there. It ends the call after the same time again."
 6. **Documentation**: "Idle time" and "Server-side end" with its diagram in
    `docs/conversation-endpoints.md`, the state diagrams and texts in `docs/architecture.md`
    and `docs/runbooks/scaling.md`, the renewals in `docs/capacity.md`, the idle timeout in

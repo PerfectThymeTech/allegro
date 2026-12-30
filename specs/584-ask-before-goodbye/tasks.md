@@ -47,3 +47,12 @@ with T002, so both are in this pull request. After T002 the hang-up of the issue
 
 - [X] T005 Give the double of a voice call in `code/backend/tests/load/test_record_capacity.py` the real `IdleQuestion`, so that the load tests of the voice endpoint pass with the question before the goodbye, per Constitution IX (partial)
   Check: `<pytest> tests/load/test_record_capacity.py` and `<check>` pass. Record the results in the ledger.
+
+## Phase 4: Review
+
+- [X] T006 Withhold the question when the caller speaks before it is sent, keep Allegro's words that began after the caller's late words ended, and forget them at the end of the call, in `code/backend/src/caller_runtime/services/idle_question.py` and `code/backend/src/caller_runtime/services/conversation.py` (FR-002, FR-004, FR-008)
+  Tests first: words of the caller that arrive while the send waits, in `integration/test_voice_session_end.py`; the question, a new "Take your time" and the late "One moment", in `unit/test_idle_question.py`; the cleanup in `integration/test_content_privacy.py`.
+  Check: `<pytest>` with these three files and `tests/load/test_record_capacity.py`, and `<check>` pass. Record the results in the ledger.
+- [X] T007 Let the help text of the idle timeout speak only of voice calls, in `code/management/management_app/state/settings.py` and `docs/configuration-guide.md`, step 5 of the plan (FR-010, SC-004)
+  Test first, in `code/management/tests/unit/test_idle_timeout_help.py`: both pages show the new sentences, and neither says that a conversation ends after this time.
+  Check: `uv run --directory code/management --no-sync python -m pytest -q tests/unit/test_idle_timeout_help.py` and `<check>` pass. Record the results in the ledger.

@@ -21,8 +21,7 @@ def test_both_pages_say_that_a_silent_caller_is_asked_first(
 ) -> None:
     page = str(content())
     assert (
-        allowed + "A text conversation ends after this long without the caller writing. In a voice "
-        "call, Allegro asks whether the caller is still there, and ends the call after the same "
-        "time again." in page
+        allowed + "For voice calls. After this long without a word, Allegro asks whether the "
+        "caller is still there. It ends the call after the same time again." in page
     )
-    assert "A conversation ends after this long" not in page
+    assert "conversation ends after this long" not in page
