@@ -8,7 +8,7 @@
   "expected": "During a voice test, a screen reader names the microphone button Mute the microphone while the microphone is on and Unmute the microphone while it is off.",
   "source": {
     "kind": "spec",
-    "revision": "commit:59f6780f453ed483bb06b37c8fb2a7f082b329b2",
+    "revision": "59f6780f453ed483bb06b37c8fb2a7f082b329b2",
     "reference": "specs/585-test-lab-voice-status/spec.md#functional-requirements",
     "authority": "Approved spec of the voice status. FR-001 asks for exactly one status and FR-002 says that Listening means that nothing else is true. The button says Listening in every state."
   },
