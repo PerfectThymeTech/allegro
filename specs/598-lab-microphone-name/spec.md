@@ -8,9 +8,9 @@
   "expected": "During a voice test, a screen reader names the microphone button Mute the microphone while the microphone is on and Unmute the microphone while it is off.",
   "source": {
     "kind": "spec",
-    "revision": "59f6780f453ed483bb06b37c8fb2a7f082b329b2",
-    "reference": "specs/585-test-lab-voice-status/spec.md#functional-requirements",
-    "authority": "Approved spec of the voice status. FR-001 asks for exactly one status and FR-002 says that Listening means that nothing else is true. The button says Listening in every state."
+    "revision": "3f9c96aeacab990b3d52a070664f01bd1283d205",
+    "reference": "specs/132-test-lab-conversation/spec.md#FR-004",
+    "authority": "Approved spec of the conversation in Test Lab. FR-004 defines the microphone button and the small mute control, which reflect one listening state. The name of the button says Listening also when the microphone is off."
   },
   "impact": {
     "internalOnly": {"value": "no", "fact": "Testers with a screen reader hear a different name for the button."},
@@ -32,7 +32,8 @@
 
 **Created**: 2026-12-30
 
-**Restores**: FR-001 and FR-002 of `specs/585-test-lab-voice-status`, and changes FR-004 of `specs/132-test-lab-conversation` for the microphone button
+**Restores**: FR-004 of `specs/132-test-lab-conversation`: the button follows whether the
+microphone is on. It changes how: the name says the action instead of the state
 
 **Status**: Draft
 
