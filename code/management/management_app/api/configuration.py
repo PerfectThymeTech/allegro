@@ -59,7 +59,13 @@ class IdentityPort(Protocol):
 
 
 class ValidationPort(Protocol):
-    def validate(self, payload: Document, *, publishing: bool = False) -> list[Issue]: ...
+    def validate(
+        self,
+        payload: Document,
+        *,
+        previous_revision: Document | None = None,
+        publishing: bool = False,
+    ) -> list[Issue]: ...
 
     def confirmation_issues(self, payload: Document, previous: Document | None) -> list[Issue]: ...
 
@@ -202,7 +208,10 @@ def create_router(
                 if request.query_params:
                     raise HTTPException(422, "unsupported_configuration_parameters")
                 current = await repository.read_active()
-                if current is None or validator.validate(graph_document(current[0])):
+                # What is published stays readable when the catalog no longer has its voices.
+                if current is None or validator.validate(
+                    graph_document(current[0]), previous_revision=current[0]
+                ):
                     raise ValueError("configuration_unavailable")
                 return revision_response(current, correlation, editor=editor)
         except HTTPException as error:
@@ -228,16 +237,15 @@ def create_router(
                     raise HTTPException(422, "unsupported_configuration_parameters")
                 if_match = publication_condition(request)
                 payload = await read_graph(request)
-                issues = validator.validate(payload, publishing=True)
+                current = await repository.read_active()
+                previous = current[0] if current is not None else None
+                issues = validator.validate(payload, previous_revision=previous, publishing=True)
                 if issues:
                     raise ConfigurationRejected(issues)
                 # Platform rules and voice instructions change only with the Settings page's
                 # explicit confirmation (FR-030, FR-037).
                 if request.headers.get(CONFIRMATION_HEADER) != "confirmed":
-                    current = await repository.read_active()
-                    unconfirmed = validator.confirmation_issues(
-                        payload, current[0] if current is not None else None
-                    )
+                    unconfirmed = validator.confirmation_issues(payload, previous)
                     if unconfirmed:
                         raise ConfigurationRejected(unconfirmed)
                 name = getattr(identity, "display_name", lambda _request: "")(request)

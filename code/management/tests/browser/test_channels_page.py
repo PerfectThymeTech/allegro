@@ -12,7 +12,7 @@ from tests.browser.test_theme import contrast
 
 pytestmark = pytest.mark.browser
 
-USERS = tuple(f"channels-{number}" for number in range(1, 22))
+USERS = tuple(f"channels-{number}" for number in range(1, 23))
 DISPLAY = {
     "code": "INT",
     "name": "Synthetic test",
@@ -649,6 +649,69 @@ def test_a_voice_for_a_language_is_chosen_played_and_published_by_keyboard(
     published(page)
     expect(changes(page)).to_have_count(0)
     assert settings(service) == before | {"idleTimeoutSeconds": 30}
+
+
+def test_a_voice_that_is_no_longer_offered_is_named_until_it_is_removed(
+    channels: Page, service
+) -> None:
+    page = channels
+    # Earlier tests may have published another voice for the other languages.
+    page.locator("label", has=page.get_by_role("radio", name="Marin")).click()
+    voices = group(page, "Voices for single languages")
+    expected = page.get_by_role("combobox", name="Expected language", exact=True)
+    english, german = language_voice(page, "English"), language_voice(page, "German")
+    english.select_option("vesper")
+    german.select_option("nuri")
+    expected.select_option("German")
+    publish(page)
+    published(page)
+    choices = {
+        "expectedLanguage": "German",
+        "languageVoices": {"English": "vesper", "German": "nuri"},
+    }
+    before = settings(service)
+    assert before.items() >= choices.items()
+    notes = page.get_by_role("note", name="Warning", exact=True)
+    expect(notes).to_have_count(0)
+
+    status(service, "voices-gone")
+    page.reload()
+    rows = voices.get_by_role("listitem")
+    for language, voice in choices["languageVoices"].items():
+        # German has no voice left, and its row stays because of the choice.
+        note = rows.filter(has=language_voice(page, language)).get_by_role("note")
+        expect(note).to_have_text(
+            f"The voice {voice} for {language} is no longer offered. "
+            f"Calls that start in {language} use Marin instead."
+        )
+    expect(group(page, "Expected language").get_by_role("note")).to_have_text(
+        "The voice catalog no longer has German. Calls still greet in German, with the voice Marin."
+    )
+    expect(notes).to_have_count(3)
+    page.set_viewport_size({"width": 320, "height": 900})
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+
+    # The missing voices don't stand in the way of another change.
+    page.get_by_role("slider", name="Idle timeout").press("End")
+    page.get_by_role("slider", name="Idle timeout").press("ArrowLeft")
+    publish(page)
+    published(page)
+    kept = settings(service)
+    assert {key: kept[key] for key in choices} == choices
+    assert kept["idleTimeoutSeconds"] != before.get("idleTimeoutSeconds")
+    expect(notes).to_have_count(3)
+
+    german.focus()
+    page.keyboard.press("Home")
+    expect(german).to_have_value("")
+    expect(german).to_be_focused()
+    english.select_option("")
+    expected.select_option("English")
+    expect(notes).to_have_count(0)
+    publish(page)
+    published(page)
+    expect(german).to_have_count(0)
+    assert not choices.keys() & settings(service).keys()
 
 
 def test_one_publication_covers_the_changes_of_every_section(channels: Page, service) -> None:

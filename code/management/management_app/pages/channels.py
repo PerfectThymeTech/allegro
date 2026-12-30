@@ -297,6 +297,14 @@ def _select(label: Any, value: Any, on_change: Any, *options: Any) -> rx.Compone
     )
 
 
+def _missing(message: Any) -> rx.Component:
+    """What calls do instead of a choice that the catalog no longer has, below its control."""
+    return cast(
+        rx.Component,
+        rx.cond(message != "", rx.el.div(inline_notice("warning", message), flex="1 0 100%")),
+    )
+
+
 def _language_voice(row: Any) -> rx.Component:
     """One language: its name, its voice and the play button of that voice."""
     language, choice = row["language"].to(str), row["choice"].to(str)
@@ -328,6 +336,7 @@ def _language_voice(row: Any) -> rx.Component:
                     style=ROW | SAMPLE,
                 ),
             ),
+            _missing(row["notice"].to(str)),
             style=ROW,
         ),
     )
@@ -350,6 +359,7 @@ def _languages() -> rx.Component:
                         rx.foreach(STATE.languages, lambda name: rx.el.option(name, value=name)),
                     ),
                     _marks("expectedLanguage"),
+                    _missing(STATE.language_notice),
                     style=ROW,
                 ),
             ),

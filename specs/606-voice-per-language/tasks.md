@@ -81,7 +81,7 @@ publishing still works is part of T004.
 **Independent test**: Publish a German voice, take it out of the catalog, start a call expected in
 German and open Channels.
 
-- [ ] T009 [US4] Name a missing voice on Channels (FR-005, FR-015) in `code/management/management_app/pages/channels.py` and `state/settings.py`
+- [X] T009 [US4] Name a missing voice on Channels (FR-005, FR-015) in `code/management/management_app/pages/channels.py` and `state/settings.py`
   The notice stands in the row of the language, also if the catalog no longer has the language. It names the voice, the language and the voice that is used instead, and goes away with another choice. An expected language that the catalog no longer has gets the same notice at "Expected language": calls still greet in it.
   First write all three cases in `code/management/tests/unit/test_settings_state.py`, and in `code/management/tests/browser/test_channels_page.py` the notice, an unrelated change that still publishes, and removing the voice. Expected failure: no notice is shown.
   Documents: `docs/configuration-guide.md`, *Voice and text behavior*, next to the choice.

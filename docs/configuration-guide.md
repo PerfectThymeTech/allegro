@@ -889,8 +889,10 @@ the routing descriptions (see [Handovers](#handovers-schema-230)).
   that needs its own, such as `{"German": "nuri"}`. `voice` stays the voice that is used otherwise.
   Publishing refuses a new language without a voice in the catalog, and a new voice that the catalog
   doesn't list for its language. What is already published stays valid: if the catalog no longer has
-  the voice, calls use the one that is used otherwise. A revision is written as `2.4.0` only with one
-  of the two fields, and users with only the tester role receive neither.
+  the voice, calls use the one that is used otherwise. Channels then names the missing voice, its
+  language and the voice used instead, until you choose another one. If the catalog no longer has the
+  expected language, Channels says that too, and calls still greet in it. A revision is written as
+  `2.4.0` only with one of the two fields, and users with only the tester role receive neither.
 - **Numbers.** The shipped voice texts ask for order, invoice and phone numbers digit by digit in
   small groups ("eight, one, five" for 815), and for amounts and dates as people say them. The
   agents write these numbers in digits, exactly as given.

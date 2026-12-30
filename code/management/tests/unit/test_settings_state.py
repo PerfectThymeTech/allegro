@@ -513,6 +513,63 @@ def test_choices_stay_and_are_named_while_the_catalog_cannot_be_read(monkeypatch
     asyncio.run(scenario())
 
 
+def test_channels_names_a_missing_voice_until_another_choice(monkeypatch) -> None:
+    """A gone voice, one whose language is gone too, and an expected language that is gone."""
+    stored = {
+        "expectedLanguage": "French",
+        "languageVoices": {"English": "vesper", "German": "nuri", "French": "brise"},
+    }
+    status = mock_settings_load(monkeypatch, stored)
+    runtime, status["status"] = status["status"], None
+    state = SettingsState(_reflex_internal_init=True)
+
+    def notices() -> dict[str, str]:
+        return {row["language"]: row["notice"] for row in state.language_rows if row["notice"]}
+
+    def gone(voice: str, language: str, instead: str) -> str:
+        return (
+            f"The voice {voice} for {language} is no longer offered. "
+            f"Calls that start in {language} use {instead} instead."
+        )
+
+    async def scenario() -> None:
+        # A catalog that can't be read doesn't say that a voice is gone.
+        await drain(SettingsState.enter_channels.fn(state))
+        assert notices() == {} and state.language_notice == ""
+        status["status"] = runtime
+        await drain(SettingsState.enter_channels.fn(state))
+        assert notices() == {
+            "English": gone("vesper", "English", "Marin"),
+            "French": gone("brise", "French", "Marin"),
+        }
+        assert state.language_notice == (
+            "The voice catalog no longer has French. "
+            "Calls still greet in French, with the voice Marin."
+        )
+        assert not state.dirty and not any(state.changed.values())
+
+        SettingsState.set_voice.fn(state, "quartz")
+        assert notices()["English"] == gone("vesper", "English", "Quartz")
+        SettingsState.set_language_voice.fn(state, "English", "marin")
+        SettingsState.set_language_voice.fn(state, "French", "")
+        assert notices() == {}
+        # The row stays until the change is published, so that the keyboard keeps its place.
+        assert [row["language"] for row in state.language_rows] == ["English", "German", "French"]
+        for language in ("German", "English"):
+            SettingsState.set_expected_language.fn(state, language)
+            assert state.language_notice == ""
+
+    asyncio.run(scenario())
+
+
+def test_the_default_language_has_no_notice_when_the_catalog_lacks_it(monkeypatch) -> None:
+    status = mock_settings_load(monkeypatch, {})
+    status["status"] = status["status"] | {"supportedVoices": VOICES[2:]}
+    state = SettingsState(_reflex_internal_init=True)
+    asyncio.run(drain(SettingsState.enter_channels.fn(state)))
+    assert state.shown_language == "English" and state.language_notice == ""
+
+
 def test_a_refused_voice_for_a_language_is_shown_at_its_setting(monkeypatch) -> None:
     mock_settings_load(monkeypatch, {})
 

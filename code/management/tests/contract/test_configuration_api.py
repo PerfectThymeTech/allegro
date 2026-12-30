@@ -76,7 +76,9 @@ class ValidatorDouble:
     errors: list[dict] = field(default_factory=list)
     calls: int = 0
 
-    def validate(self, payload: dict, *, publishing: bool = False) -> list[dict]:
+    def validate(
+        self, payload: dict, *, previous_revision: dict | None = None, publishing: bool = False
+    ) -> list[dict]:
         self.calls += 1
         return copy.deepcopy(self.errors)
 
@@ -664,6 +666,49 @@ def test_2_3_0_is_written_only_when_a_description_or_the_announce_setting_is_pre
     # Absent fields are never written.
     assert ("description" in snapshot["agents"][3]) == (description is not None)
     assert all("description" not in agent for agent in snapshot["agents"][:3])
+
+
+def test_a_published_voice_that_is_no_longer_offered_blocks_neither_reading_nor_publishing(
+    validator, configuration_graph
+) -> None:
+    from management_app.api.configuration import create_router
+    from management_app.services.configuration_validation import ConversationLimits
+
+    published = {
+        "voice": "marin",
+        "expectedLanguage": "German",
+        "languageVoices": {"German": "gone"},
+    }
+    live = copy.deepcopy(configuration_graph) | {"conversationSettings": published}
+    repository = RepositoryDouble(revision(live, 1, "bootstrap-fixture"))
+    validator.conversation_limits = lambda: ConversationLimits({"marin": "English"}, 1024)
+    app = FastAPI()
+    app.include_router(
+        create_router(
+            repository=repository,
+            identity=IdentityDouble(),
+            validator=validator,
+            audit=repository.audit,
+        )
+    )
+
+    def publish(**changes):
+        return client.put(
+            PATH,
+            json=live | {"conversationSettings": published | changes},
+            headers={"If-Match": repository.etag},
+        )
+
+    with TestClient(app) as client:
+        assert client.get(PATH).status_code == 200
+        assert publish(idleTimeoutSeconds=30).status_code == 200
+        assert client.get(PATH).json()["conversationSettings"] == published | {
+            "idleTimeoutSeconds": 30
+        }
+        refused = problem(publish(languageVoices={"German": "gone", "French": "gone"}), 422)
+    assert [error["path"] for error in refused["errors"]] == [
+        "conversationSettings.languageVoices.French"
+    ]
 
 
 def test_tester_only_users_never_receive_the_description_or_the_settings_of_editors(

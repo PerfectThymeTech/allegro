@@ -8,7 +8,7 @@ the runtime cannot be reached the values are shown read-only.
 
 import asyncio
 import copy
-from collections.abc import AsyncIterator, Container
+from collections.abc import AsyncIterator, Container, Iterable
 from typing import Any, cast
 
 import reflex as rx
@@ -197,13 +197,18 @@ def stored_languages(stored: Document) -> tuple[str, dict[str, str]]:
     )
 
 
-def language_rows(catalog: list[Document], choices: dict[str, str]) -> list[Document]:
-    """One row per language, in catalog order, then the chosen ones that the catalog doesn't have.
+def language_rows(
+    catalog: list[Document], choices: dict[str, str], live: Iterable[str], otherwise: str
+) -> list[Document]:
+    """One row per language, in catalog order, then those that only `live` or `choices` has.
 
-    A chosen voice that isn't offered for its language stays in the list, so that it is named.
+    A chosen voice that isn't offered for its language stays in the list, so that it is named, and
+    a notice says that calls use the voice `otherwise`. The languages with a `live` choice stay
+    until the next publication, so that removing a choice doesn't remove its row at once.
     """
     rows = []
-    for language in dict.fromkeys([*(str(voice["language"]) for voice in catalog), *choices]):
+    languages = (str(voice["language"]) for voice in catalog)
+    for language in dict.fromkeys([*languages, *live, *choices]):
         choice, own = choices.get(language, ""), own_voice(choices, language, catalog)
         voices = [
             {
@@ -223,6 +228,12 @@ def language_rows(catalog: list[Document], choices: dict[str, str]) -> list[Docu
                 "voices": voices,
                 "name": name,
                 "offered": own is not None,
+                "notice": (
+                    f"The voice {choice} for {language} is no longer offered. "
+                    f"Calls that start in {language} use {otherwise} instead."
+                    if catalog and choice and own is None
+                    else ""
+                ),
                 "sample": own is not None and own["sample"],
             }
         )
@@ -425,7 +436,21 @@ class SettingsState(rx.State):
 
     @rx.var
     def language_rows(self) -> list[Document]:
-        return language_rows(self.voices, self._languages()[1])
+        live = stored_languages(self._revision.get("conversationSettings") or {})[1]
+        return language_rows(self.voices, self._languages()[1], live, self.voice_name)
+
+    @rx.var
+    def language_notice(self) -> str:
+        """Says that the catalog no longer has the expected language."""
+        language, choices = self._languages()
+        offered = {voice["language"] for voice in self.voices}
+        if not offered or language in offered or language == DEFAULT_LANGUAGE:
+            return ""
+        own = own_voice(choices, language, self.voices)
+        return (
+            f"The voice catalog no longer has {language}. Calls still greet in {language}, "
+            f"with the voice {own['name'] if own else self.voice_name}."
+        )
 
     @rx.var
     def idle_seconds(self) -> int:
