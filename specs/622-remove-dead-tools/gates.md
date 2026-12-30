@@ -4,7 +4,7 @@ issue: 622
 awaiting: agent
 clarify: passed
 clarify_rounds: 1
-plan: pending
+plan: done
 tasks: pending
 analyze: pending
 analyze_passes: 0
@@ -47,3 +47,5 @@ as a person's answer or approval.
 - 2026-12-30 — scope reassessed on resume: issue, approved history, artifacts and diff agree; main moved by one commit that touches two guides we also change, without a conflict
 - 2026-12-30 — clarify round 1: 4 answered, 0 deferred, all as recommended, by marvinbuss in https://github.com/PerfectThymeTech/allegro/pull/636#issuecomment-8228192841
 - 2026-12-30 — clarify passed after 1 round(s); fresh scan found no remaining questions
+- 2026-12-30 — plan created or updated
+- 2026-12-30 — measured which behavior only the removed tests protect: only the recording that goes too, plus one untested branch that gets a new test
