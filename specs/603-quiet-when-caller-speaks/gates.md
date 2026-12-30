@@ -44,3 +44,5 @@ as a person's answer or approval.
 
 - 2026-12-30 — agent decision (visual): nothing visible changes and the status words of issue 585 stay — the feature changes only the volume
 - 2026-12-30 — clarify round 1: 4 question(s) posted
+- 2026-12-30 — clarify round 1: the reply of marvinbuss (Q1 A, Q2 B, Q3 A, Q4 A) names no presentation ID, so the reconciliation returned all four as reply issues and nothing was applied; presentation P603-1 is unchanged and waits for a confirmation with its ID (https://github.com/PerfectThymeTech/allegro/pull/611#issuecomment-8216207275)
+- 2026-12-30 — plan input from the same comment, kept for the plan: a ramp of a few hundredths of a second down and a slower smooth one up, without a click; the level and the times as named constants in one place; the maintainer tests with real loudspeakers after the next deployment to int, which does not block the merge; pull request 607 stays untouched; after the clarification go on with plan, tasks and analysis, then wait for the approval
