@@ -11,7 +11,7 @@ analyze_passes: 2
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: in-progress
+implement: done
 converge: in-progress
 converge_passes: 1
 converge_gap_passes: 1
@@ -72,3 +72,5 @@ as a person's answer or approval.
 - 2026-12-30 — implementation complete. Final diff compared with the issue and the approved design: only the workflow, its check script, their tests, two guides and this directory changed. Scope unchanged.
 - 2026-12-30 — converge pass 1, full, on commit f5a52510, all 45 keys compared: one gap, HIGH, for SC-001. No test runs the step that recognizes a release tag: with its version output removed, all 171 tests still passed and a release would behave as before the fix. Next: repair with the new task T005. The other keys have no gap. The check line of the workflow ran read-only against the real registry: the published commit passed, the unpublished one failed with the sentence of the spec.
 - 2026-12-30 — scope compared before adding T005: it only adds a test that SC-001 already asks for, no approved text or behavior changes. The test goes to the file of the CI policy tests, because the pattern for running a workflow step is there. The test file of the recorded reproduction also stays as it is.
+- 2026-12-30 — regression {"requirement":"specs/098-fix-image-publish-path/spec.md#FR-002","test":"code/tools/tests/test_verify_published_images.py::test_a_release_of_a_published_commit_only_adds_its_version","revision":"snapshot:146496a11d3710645d8aa2d117d6a1adc20ff970150b4898f525a6eb6ad91a44","expected":"Releasing a commit that main has published adds the version tag to both images with the digest they already have, and runs for the same commit never write at the same time.","actual":"Releasing a commit that main has published adds the version tag to both images with the digest they already have, and runs for the same commit never write at the same time.","result":"pass"}
+- 2026-12-30 — T005: the new test fails in all five cases without the version output of the step and passes with the unchanged workflow. The complete quick check passes, with 1763 tools tests. Scope compared with the approved design and unchanged.

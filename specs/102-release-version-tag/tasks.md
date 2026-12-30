@@ -45,6 +45,6 @@ possible. T004 closes the second gap.
 
 ## Phase 3: Convergence
 
-- [ ] T005 Run the step "Work out the immutable tags" of `.github/workflows/images.yml` in a test per SC-001 (partial)
+- [X] T005 Run the step "Work out the immutable tags" of `.github/workflows/images.yml` in a test per SC-001 (partial)
   In `code/tools/tests/test_ci_policy.py`, next to the test that already runs a workflow step with Bash: a branch, a release tag, and tags that are no version, such as `v1.2` and `v1.2.3-rc.1`. The step's outputs `tags` and `version` are compared exactly. No change to the workflow.
   Check: the new test fails when the line that writes `version` is removed from the workflow, and passes with the unchanged workflow. `ci.py check` passes. Record the result with `gates.py log`.
