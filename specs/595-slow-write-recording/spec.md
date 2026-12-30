@@ -67,6 +67,7 @@ Someone records a test call. The storage is slow or fails for a moment. Afterwar
 3. **Given** a write that arrived although its answer didn't, **When** the runtime repeats it, **Then** its sound is in the recording once.
 4. **Given** a short fault while the recording is being created, **When** the storage works again within 30 seconds, **Then** the recording holds the call from its beginning.
 5. **Given** several short faults in one call with working storage between them, **When** the call ends, **Then** the recording is complete.
+6. **Given** a fault that the recording survived, **When** Operations reads the log, **Then** one line names its duration and reason, and no alert is raised.
 
 ---
 
@@ -84,7 +85,6 @@ The storage stays away. The recording ends as incomplete, and the call goes on.
 2. **Given** any fault of the storage, **When** the caller and the agent talk, **Then** the timing of the call is the same as without a recording.
 3. **Given** a fault that repeating can't cure, such as a refused right or a deleted recording, **When** a write fails with it, **Then** the recording ends at once.
 4. **Given** the call ends during a fault, **When** the storage works again soon enough to write the rest within 15 seconds after the call, **Then** the recording is complete; otherwise it is incomplete.
-5. **Given** a fault that the recording survived, **When** Operations reads the log, **Then** one line names its duration and reason, and no alert is raised.
 
 ### Edge Cases
 
