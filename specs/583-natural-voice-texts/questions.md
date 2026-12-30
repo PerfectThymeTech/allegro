@@ -33,4 +33,5 @@ and in the clarifications of the [spec](spec.md).
 
 Q6: A, approved at `70dd8848`, including the exact texts and Q5, in
 [@marvinbuss's comment](https://github.com/PerfectThymeTech/allegro/pull/592#issuecomment-8207501198).
-The result of the repeated calls is linked in this pull request.
+The repeated calls are still open. Their result will be linked in this pull request after the
+deployment to `int`.

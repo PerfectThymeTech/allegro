@@ -14,7 +14,7 @@ data.
 2. All rules of the default texts, and the equal copies:
 
    ```bash
-   uv run --directory code/management --no-sync python -m pytest -q tests/unit/test_default_prompts.py
+   uv run --directory code/management --no-sync python -m pytest -q tests/unit/test_default_prompts.py tests/unit/test_default_voice_rules.py
    uv run --directory code/backend --no-sync python -m pytest -q tests/contract/test_modality_defaults.py
    ```
 
