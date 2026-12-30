@@ -4,8 +4,8 @@ issue: 617
 awaiting: agent
 clarify: passed
 clarify_rounds: 1
-plan: pending
-tasks: pending
+plan: done
+tasks: done
 analyze: pending
 analyze_passes: 0
 accepted_risks: 0
@@ -47,3 +47,5 @@ as a person's answer or approval.
 - 2026-12-30 — clarify round 1: 1 answered, 0 deferred. Q1 is A by marvinbuss: https://github.com/PerfectThymeTech/allegro/pull/626#issuecomment-8218719428
 - 2026-12-30 — scope changed from repair to change of intent: the issue replaces what the guide documents and no approved requirement is restored, so the failing test and the text fit in the one task that marvinbuss asked for
 - 2026-12-30 — clarify passed after 1 round; fresh scan found no remaining questions
+- 2026-12-30 — plan created: three guides and one test file, no diagram
+- 2026-12-30 — tasks created: one task with the test first, as the maintainer asked
