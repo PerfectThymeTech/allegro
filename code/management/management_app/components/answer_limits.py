@@ -22,7 +22,7 @@ def _group(legend: str, half: str, most: str) -> rx.Component:
     return cast(
         rx.Component,
         rx.el.fieldset(
-            rx.el.legend(legend, font_weight="600", padding="0"),
+            rx.el.legend(legend, font_weight=var("fw-600"), padding="0"),
             _FORM.text(half, "Half of the answers within", _HINT),
             _FORM.text(most, "90 % of the answers within", _HINT),
             border="0",
