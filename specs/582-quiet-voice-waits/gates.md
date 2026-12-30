@@ -2,7 +2,7 @@
 feature: 582-quiet-voice-waits
 issue: 582
 awaiting: agent
-clarify: in-progress
+clarify: passed
 clarify_rounds: 1
 plan: pending
 tasks: pending
@@ -48,3 +48,5 @@ as a person's answer or approval.
 - 2026-12-30 — agent decision Q5: a remark has started once it was sent to the voice; a planned one never holds back an answer — keeps the order rules of issue 542, without which answers were lost
 - 2026-12-30 — agent decision Q6: a pause counts from the last word of the voice — that is the silence the caller hears
 - 2026-12-30 — agent decision Q7: at most 6 status lines per request — as many as agents could report until now, and the console has a row limit
+- 2026-12-30 — clarify passed after 1 round(s); fresh scan found no remaining questions
+- 2026-12-30 — scope comparison: the answers stay within the issue; standard track, only spec files changed so far
