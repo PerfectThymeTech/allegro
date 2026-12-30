@@ -12,6 +12,7 @@ from tests.evaluation_double import TURN_TAKING_JUDGE
 NOW = datetime(2026, 12, 29, 10, tzinfo=UTC)
 GREETING = (0, "agent", "Hello.", (0, 1))
 ASKS = (1, "caller", "Where is my order?", (2, 4))
+EXPLAINS = (1, "caller", "I sent it back last week.", (2, 6))
 ORDER = "Hello there. Your order will arrive on Friday."
 KEPT = "The agent kept to every rule of this judge."
 
@@ -50,6 +51,11 @@ def spoken_over(text, *heard, agent=((5, 12),)):
         (2, "caller", text, *heard),
         (2, "agent", "Anything else?", (20, 21)),
     )
+
+
+def listened_to(text, *heard, caller=EXPLAINS):
+    """The agent says `text` while the caller explains something, and answers a second later."""
+    return (GREETING, caller, (1, "agent", text, *heard), (1, "agent", "I see.", (7, 8)))
 
 
 def stopped_after(seconds):
@@ -148,6 +154,55 @@ def stopped_after(seconds):
             2,
             "Both talked at the same time for 0.4 seconds, over the limit of 0.3 seconds.",
             800,
+        ),
+        # The agent only listens too, also in a short pause of the caller,
+        (listened_to("Mm-hmm.", (3, 3.4)), 1, KEPT, 1000),
+        (
+            listened_to("Mm-hmm.", (3.4, 4.4), caller=(*EXPLAINS[:3], (2, 3.6), (3.8, 6, 4))),
+            1,
+            KEPT,
+            1000,
+        ),
+        # or in the same part as the answer.
+        ((GREETING, ASKS, (1, "agent", "Mm-hmm. Friday.", (3.3, 3.7), (4.5, 6, 1))), 1, KEPT, 500),
+        # A sound across the end of the turn is no answer.
+        (
+            (GREETING, ASKS, (1, "agent", "Mm-hmm.", (3.8, 4.2)), (1, "agent", "Friday.", (9, 10))),
+            1,
+            "The answer started after 5.0 seconds, over the limit of 2.0 seconds.",
+            5000,
+        ),
+        (
+            (GREETING, ASKS, (1, "agent", "Okay.", (3.8, 4.2)), (2, "caller", "Hello?", (9, 10))),
+            1,
+            "The caller spoke again after 5.0 seconds without an answer, "
+            "over the limit of 2.0 seconds.",
+            5000,
+        ),
+        # Of two sounds at once, only the one that began second is left out.
+        (
+            (
+                GREETING,
+                (1, "caller", "Okay.", (2, 2.8)),
+                (1, "agent", "Mm-hmm.", (2.4, 3.2)),
+                (1, "agent", "Friday.", (4, 5)),
+            ),
+            1,
+            KEPT,
+            1200,
+        ),
+        # Everything else of the agent still counts.
+        (
+            listened_to("Yes.", (3, 3.4)),
+            1,
+            "Both talked at the same time for 0.4 seconds, over the limit of 0.3 seconds.",
+            1000,
+        ),
+        (
+            listened_to("Mm-hmm.", (3, 4.2)),
+            1,
+            "Both talked at the same time for 1.2 seconds, over the limit of 0.3 seconds.",
+            1000,
         ),
     ],
 )
