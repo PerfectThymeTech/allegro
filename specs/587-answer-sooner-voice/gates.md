@@ -1,7 +1,7 @@
 ---
 feature: 587-answer-sooner-voice
 issue: 587
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 1
 plan: done
@@ -9,9 +9,9 @@ tasks: done
 analyze: passed
 analyze_passes: 3
 accepted_risks: 0
-approval: pending
-approved_by:
-implement: pending
+approval: approved
+approved_by: marvinbuss
+implement: in-progress
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -69,3 +69,6 @@ as a person's answer or approval.
 - 2026-12-30 — analyze pass 3: a complete scan of my own and of the independent review agent found nothing open
 - 2026-12-30 — analyze passed after 3 pass(es); waiting for approval
 - 2026-12-30 — approval question Q15 posted
+- 2026-12-30 — approved for implementation by @marvinbuss: Q15 approve, design at 684e66bb with the decisions named in Q15, https://github.com/PerfectThymeTech/allegro/pull/608#issuecomment-8217057286
+- 2026-12-30 — resumed: T001. Compared the issue, the approved design and the full diff with main, which has nothing new. Only files of this feature differ, scope and impacts are unchanged
+- 2026-12-30 — deferred reviews (constitution X, Enhanced, disabled increment), as marvinbuss decided with the approval in https://github.com/PerfectThymeTech/allegro/pull/608#issuecomment-8217057286. Why: callers can reach more agents, the change can be reverted, and one person uses int with made-up data. Merging activates nothing: int runs the images whose tags are pinned in code/infra/environments/int/int.tfvars.json, this pull request does not change that file or anything else in code/infra, and the deployment workflows start only by hand, by the maintainer. These repository facts were checked on 2026-12-30. Undo before activation: revert this pull request. Activation checkpoint: the separate change of these image tags. Deferred review for it: access and voice behavior of the finished code, by an independent review agent that had no part in the design or the code (One person in int). Its result is recorded against the revision in https://github.com/PerfectThymeTech/allegro/issues/273. Planned proof before the merge: the tests of T001 to T006 and the unchanged pins. Owner: marvinbuss. The reviews by people, before anybody else gets access, before real callers and before any other environment, are tracked in https://github.com/PerfectThymeTech/allegro/issues/297

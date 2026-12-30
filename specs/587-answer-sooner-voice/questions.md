@@ -2,7 +2,7 @@
 feature: 587-answer-sooner-voice
 gate: analyze
 round: 3
-status: open
+status: answered
 ---
 
 # Approval: analyze round 3
