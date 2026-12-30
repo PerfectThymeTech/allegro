@@ -38,11 +38,13 @@
 > [2.6.0](https://github.com/PerfectThymeTech/agentic-engineering/releases/tag/v2.6.0)
 > on 2026-12-29 (diffed from `v2.5.0`), to
 > [2.6.1](https://github.com/PerfectThymeTech/agentic-engineering/releases/tag/v2.6.1)
-> on 2026-12-29 (diffed from `v2.6.0`), and to
+> on 2026-12-29 (diffed from `v2.6.0`), to
 > [2.7.0](https://github.com/PerfectThymeTech/agentic-engineering/releases/tag/v2.7.0)
-> on 2026-12-30 (diffed from `v2.6.1`).
-> `tooling/TEMPLATE_VERSION` is `2.7.0`, so the next upgrade diffs from the
-> `v2.7.0` tag as step 2 describes. "This repository uses …" in the upgrade
+> on 2026-12-30 (diffed from `v2.6.1`), and to
+> [2.8.0](https://github.com/PerfectThymeTech/agentic-engineering/releases/tag/v2.8.0)
+> on 2026-12-30 (diffed from `v2.7.0`).
+> `tooling/TEMPLATE_VERSION` is `2.8.0`, so the next upgrade diffs from the
+> `v2.8.0` tag as step 2 describes. "This repository uses …" in the upgrade
 > notes below means the template's repository; Allegro's choices for
 > `SDD_INTAKE_ASSIGN`, `SDD_AUTO_CONTINUE` and `SDD_TRIAGE` are the repository
 > variables that `tooling/repo/setup-repo.sh` sets. Allegro's own
@@ -101,7 +103,7 @@ changes in GitHub even if all workflow runs passed.
    # The template's tags go to their own namespace, so they never clash with yours.
    git fetch --no-tags template '+refs/tags/*:refs/template/tags/*'
    from="refs/template/tags/v$(cat tooling/TEMPLATE_VERSION)"
-   to=refs/template/tags/v2.7.0
+   to=refs/template/tags/v2.8.0
    paths=(.github tooling docs .specify REVIEW.md ':(exclude).specify/assessments')
    # Changed and new files. Conflicts make this command fail; that's expected.
    git diff --no-renames --diff-filter=d "$from" "$to" -- "${paths[@]}" | git apply --3way
@@ -158,6 +160,38 @@ changes in GitHub even if all workflow runs passed.
 ## Upgrade notes
 
 Upgrading across several releases? Follow every section from your version on.
+
+### 2.7.0 to 2.8.0
+
+A minor release. Agents merge the default branch only when there is a reason, so they
+cancel fewer test runs. There is also a start for projects in Azure, switched off.
+
+Follow the [upgrade steps](#upgrade-a-repository-created-from-the-template). You need no
+new repository setting, secret, label or token, so you can skip `setup-repo.sh`. You can
+also skip `gh aw compile`: no agentic workflow changed. The constitution didn't change.
+
+**In the upgrade pull request:**
+
+1. **`REVIEW.md`, if you adapted it.** Take over the new point *Infrastructure*.
+2. **Spec Kit files.** The commands for start, clarify, analyze, implement and converge
+   changed. They need the same care as in [step 3 of 2.4.0 to 2.5.0](#240-to-250).
+
+**After the upgrade is merged:** you don't have to update open pull requests. An agent
+merges the default branch the next time it resumes there, and follows the new rule from
+then on. No gate reopens.
+
+**Azure:**
+
+- **Without Azure,** you have nothing to do. The upgrade brings `docs/azure.md` and two
+  workflows. `azure-check.yml` starts only when `infra/` changes. `azure.yml` appears as a grey,
+  skipped entry in the list of runs after each CI run, because GitHub can't hide it. It uses
+  no machine and adds no check to pull requests.
+- **With Azure,** read the [Azure guide](azure.md) first, also
+  [what isn't tested](azure.md#what-isnt-tested): nobody has tried it in Azure yet. Bring in
+  the Terraform once, after step 2 of the upgrade: `git checkout "$to" -- infra`. If you
+  already have a folder `infra/` with other content, rename one of the two first. If your
+  CI workflow isn't called `CI`, enter its name under `workflows` in `azure.yml`. Then
+  [turn on](azure.md#turn-it-on) the deployment.
 
 ### 2.6.1 to 2.7.0
 
