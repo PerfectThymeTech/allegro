@@ -1,0 +1,46 @@
+---
+feature: 585-test-lab-voice-status
+issue: 585
+awaiting: agent
+clarify: in-progress
+clarify_rounds: 0
+plan: pending
+tasks: pending
+analyze: pending
+analyze_passes: 0
+accepted_risks: 0
+approval: pending
+approved_by:
+implement: pending
+converge: pending
+converge_passes: 0
+converge_gap_passes: 0
+updated: 2026-12-30
+---
+
+# Gate ledger: 585-test-lab-voice-status
+
+This file records the human-gated loops for this feature. Agents update the
+front matter with `.specify/extensions/agentic/scripts/python/gates.py`, and
+the `SDD gates` CI check reads it before merge. Mark a gate as passed only
+after its requirements are met. *Who decided* in `REVIEW.md` says what counts
+as a person's answer or approval.
+
+| Key | Meaning |
+| --- | --- |
+| `awaiting` | Who must act next: `human` (open questions), `agent`, or `none` |
+| `clarify` | `passed` only when a fresh clarify scan finds **no** remaining questions |
+| `analyze` | `passed` only when a fresh analyze pass reports **no** unresolved findings |
+| `accepted_risks` | LOW/MEDIUM analyze findings that the human explicitly accepted (listed below) |
+| `approval` | The human approved the plan and tasks for implementation |
+| `converge` | `/speckit-converge` reported `Converged` |
+| `converge_gap_passes` | Nonconverging passes since the last explicit answer to the converge gate, across sessions |
+
+## Accepted risks
+
+<!-- One bullet per accepted finding: `- <ID> (<SEVERITY>) <summary> — accepted by @user on YYYY-MM-DD: <reason>` -->
+
+## History
+
+- 2026-12-30 — Specified the voice status of Test Lab for issue 585. The page is not told when a request starts or ends, so the issue's request-handed-over signal is missing.
+- 2026-12-30 — agent decision (visual): three small level bars and the status word in the place of the old text, because the word alone cannot show that the microphone picks up sound
