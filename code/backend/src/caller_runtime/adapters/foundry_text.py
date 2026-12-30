@@ -67,8 +67,8 @@ CONDENSE_OUTPUT_TOKENS = 2048
 # A request still running when its work budget ends is left to finish in the background up to
 # this cap, so its outcome is known and the slot can be released; it is never sent again.
 MODEL_REQUEST_CAP_SECONDS = 60.0
-# A free connection stays open this long, which covers the pauses between most turns.
-IDLE_CONNECTION_SECONDS = 60.0
+# After this time without use, a connection isn't used again, since the service may be closing it.
+IDLE_CONNECTION_SECONDS = 45.0
 # How long the end of a finished answer may take, before its connection is closed instead of reused.
 ANSWER_END_SECONDS = 1.0
 # How long the next request waits for that end, so that it can use the same connection.
@@ -494,8 +494,9 @@ class FoundryTextAdapter:
             settled = True
         return settled
 
-    def _observe_call(self, success: bool) -> None:
-        if self._call_observer is not None:
+    def _observe_call(self, success: bool, deployment: str | None) -> None:
+        # The status names the strong model, so it tells only how that one's last call went.
+        if self._call_observer is not None and deployment in {None, self.deployment}:
             try:
                 self._call_observer(success)
             except Exception:
@@ -930,14 +931,16 @@ class FoundryTextAdapter:
                     try:
                         result = await call(opened)
                     except APIStatusError as error:
-                        self._observe_call(False)
+                        self._observe_call(False, deployment)
                         if await self._settle_refusal(recorded, error):
                             settled.set()
                         raise
                     except BaseException:
-                        self._observe_call(False)
+                        self._observe_call(False, deployment)
                         raise
-                    self._observe_call(not isinstance(result, Response) or _answered(result))
+                    self._observe_call(
+                        not isinstance(result, Response) or _answered(result), deployment
+                    )
                     if isinstance(result, (Response, ModelResponse)):
                         watch.answer(
                             result.usage,
@@ -1151,7 +1154,7 @@ class FoundryTextAdapter:
                         async for event in source:
                             if event.type in FINISHED_EVENTS:
                                 complete = event.type == "response.completed"
-                                self._observe_call(complete)
+                                self._observe_call(complete, deployment)
                                 watch.answer(
                                     getattr(getattr(event, "response", None), "usage", None),
                                     complete=complete,
@@ -1166,7 +1169,7 @@ class FoundryTextAdapter:
                         events.put_nowait(None)
                     except APIStatusError as error:
                         if not observed:
-                            self._observe_call(False)
+                            self._observe_call(False, deployment)
                             observed = True
                         if await self._settle_refusal(recorded, error):
                             settled.set()
@@ -1175,7 +1178,7 @@ class FoundryTextAdapter:
                         events.put_nowait(error)
                     finally:
                         if not observed:
-                            self._observe_call(False)
+                            self._observe_call(False, deployment)
                         try:
                             if not ending:
                                 await source.aclose()

@@ -61,4 +61,5 @@ Worked out when the page is shown and never stored: "Fast" for the roles `welcom
 | in use | free | The whole answer was read |
 | in use | closed | The request was cut or failed on the way, or its answer broke the size limit |
 | free | in use | The next request of the same conversation, to either model |
-| free | closed | 60 seconds without use, closed by the service, or the conversation ended |
+| free | not used again | 45 seconds without use |
+| free or not used again | closed | Closed by the service, or the conversation ended. One that isn't used again is also closed by the next request |

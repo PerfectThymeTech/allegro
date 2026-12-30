@@ -179,8 +179,8 @@ async def test_a_connection_that_the_service_closed_is_replaced(conversation, se
     assert server.used == [1, 2]
 
 
-async def test_a_connection_is_closed_after_its_time_without_use(conversation, server, monkeypatch):
-    assert foundry_text.IDLE_CONNECTION_SECONDS == 60
+async def test_a_connection_is_not_used_again_after_its_time(conversation, server, monkeypatch):
+    assert foundry_text.IDLE_CONNECTION_SECONDS == 45
     monkeypatch.setattr(foundry_text, "IDLE_CONNECTION_SECONDS", 0)
     call = conversation()
     await call.ask()

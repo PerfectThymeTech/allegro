@@ -213,7 +213,9 @@ you go back to such an image.
    strong model. Wait until the running ones have ended: a request to a model that is deleted fails, so a caller could
    lose an answer.
 2. Remove the value, merge and deploy. The plan deletes only this deployment, which holds no data, and removes the
-   setting. The [delivery](terraform-delivery.md) accepts that only once the file no longer names the model.
+   setting. The [delivery](terraform-delivery.md) accepts that only once the file no longer names the model. The model is
+   deleted **before** the runtime gets its new setting. So start no new calls until the deployment has ended: an agent
+   that still has "Fast" would ask a model that is gone.
 
 An agent that still has "Fast" uses the strong model afterwards. **Changing the deployment name** replaces the
 deployment, and a replacement stays blocked: take it out, deploy, then add it with the new name and deploy again.

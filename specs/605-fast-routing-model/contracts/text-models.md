@@ -32,7 +32,7 @@ This is an example. This change adds no value to any file.
 | Delete, and the file still names it | Blocked |
 | Replace, in either order | Blocked |
 
-Deleting or replacing `text` stays blocked.
+Nothing changes for `text`: replacing it is accepted, as before, because a new name needs it, and deleting it stays blocked.
 
 ## Status
 
@@ -70,7 +70,7 @@ the time of the entry, the service and `kind` (`text` or `voice`). Its own field
 | `outcome` | `success` with `ready` and `interrupted`, as for a turn; `failure` with the other two |
 | `reason_code` | `ready`, `unavailable` (failed), `deadline` (too slow), `interrupted` (cut because the caller went on or the conversation ended) |
 | `connection_reused` | `true` if the request used a connection that was already open, `false` if it had to open one |
-| `request_seconds` | From the moment the request is ready to the end of the answer, or to the moment when the runtime stopped waiting. A wait for the connection and opening a new one count too |
+| `request_seconds` | From the moment the request is ready to the end of the answer, or to the moment when the runtime stopped waiting. A wait for the connection, opening a new one and the write of the admission count too |
 | `input_tokens` | After an answer: tokens the model read |
 | `cached_tokens` | After an answer: how many of them it reused. 0 also when the service reports none |
 

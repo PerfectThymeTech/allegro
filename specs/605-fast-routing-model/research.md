@@ -94,11 +94,14 @@ Read in the code of `main` with #608, unless a source is linked. No open questio
 - **Rationale**: read in `httpcore2` 2.16.2: before it uses an idle connection, it checks whether that one expired or
   was closed by the other side. If a request was sent, an error is passed on and not repeated.
 
-## How long a quiet connection stays open
+## How long a quiet connection can be used again
 
-- **Decision**: 60 seconds.
+- **Decision**: 45 seconds. After that, a connection isn't used again. The library closes it with the next request or at
+  the end of the conversation.
 - **Rationale**: the default of 5 seconds is shorter than many pauses between two turns. How long the service waits
-  isn't documented where we looked; the check before each use covers a shorter time.
+  isn't documented where we looked; the check before each use covers a shorter time. It can't cover a connection that the
+  service closes in the moment in which a request is sent. 60 seconds is a common limit of servers, so the time stays
+  below it (independent review of the pull request, 2026-12-30).
 - **Alternatives considered**: no limit. The conversation's end closes everything anyway, but a quiet conversation
   would hold connections for no use.
 

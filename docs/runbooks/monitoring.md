@@ -383,7 +383,9 @@ ContainerAppConsoleLogs_CL
 ```
 
 - `request_seconds` runs from the moment the request is ready to the end of the answer, or to the
-  moment when the runtime stopped waiting. A wait for a connection and opening a new one count too.
+  moment when the runtime stopped waiting. It also contains a wait for a connection, opening a new
+  one, and the write of the admission: the runtime records each request in its shared state before
+  it sends it.
 - Compare `first` = `true` with `first` = `false`: a later request repeats what the agent's
   earlier one contained, so its `reused_share` should be higher. The request for the first answer
   also asks the agent to say that it is an AI. That stands at the end of the instructions, so the
@@ -411,7 +413,10 @@ ContainerAppConsoleLogs_CL
 - Don't judge by later handovers. After a wait in vain a second connection is open, so they show
   `true` although they lost the 50 ms as well. For the same reason, `true` alone proves nothing.
 - `false` is normal for the greeting of a text conversation, after an interruption and after more
-  than 60 seconds without a request.
+  than 45 seconds without a request.
+- `connection_reused` = `true` together with `reason_code` = `unavailable` can mean that the service
+  closed a quiet connection just as the request was sent. If that happens often, shorten
+  `IDLE_CONNECTION_SECONDS` in the same file.
 
 ### Handover failures
 

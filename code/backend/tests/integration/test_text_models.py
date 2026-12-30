@@ -239,6 +239,21 @@ async def test_a_faulty_fast_request_ends_as_with_the_strong_model(talk, mode, f
     await talk.end()
 
 
+@pytest.mark.parametrize("fast", [True, False])
+async def test_the_last_call_in_the_status_is_one_of_the_strong_model(talk, fast):
+    calls = []
+    talk.adapter._call_observer = calls.append
+    await talk.start("text", *(["welcome", "routing"] if fast else []))
+    talk.controls["greeting"] = "Synthetic hello"
+    await talk.controller.greeting_text("text", talk.work())
+    assert calls == ([] if fast else [True])
+    talk.controls["stream_status"] = 503
+    await talk.ask("Synthetic beta request")
+    assert models(talk.requests) == [FAST if fast else STRONG]
+    assert calls == ([] if fast else [True, False])
+    await talk.end()
+
+
 async def test_shortening_and_the_check_before_a_call_stay_strong(talk):
     await talk.start("text", "welcome", "routing", "goodbye", "b-entry")
     talk.controls["prepare"] = True

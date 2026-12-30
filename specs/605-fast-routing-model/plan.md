@@ -131,7 +131,7 @@ request and closes it afterwards, so each request sets up a new encrypted connec
   that.
 - **Nothing is sent twice**: no retries, as today. Before a connection is used again, the library checks whether the
   other side has closed it.
-- **Kept open for 60 seconds** without use. The library's default of 5 seconds is shorter than many pauses between two
+- **Not used again after 45 seconds** without use. The library's default of 5 seconds is shorter than many pauses between two
   turns.
 - **Judges and generated speech** keep a connection for each request. They belong to no agent.
 
@@ -181,7 +181,7 @@ then. Look at the entries with `first` as `true` and the role `routing` or `ordi
 - **About one in each conversation has `false`**: the wait is in vain and goes.
 - **Don't count later handovers.** By then a second connection can be open. They show `true` even if they waited in vain
   ([trial](research.md#wait-for-the-connection)).
-- `false` is normal for the greeting of a text conversation, after an interruption, and after more than 60 seconds
+- `false` is normal for the greeting of a text conversation, after an interruption, and after more than 45 seconds
   without a request.
 - `true` alone doesn't say that the wait was needed. `request_seconds` includes the wait.
 
@@ -216,7 +216,7 @@ then. Look at the entries with `first` as `true` and the role `routing` or `ordi
 | --- | --- |
 | The fast model sends callers to the wrong agent | Nobody gets it without a choice. The comparison of SC-005 comes before a release. Choose "Thorough" again |
 | A shared connection carries an old answer | A cut or unfinished request closes its connection. Tests interrupt in each phase and count the requests |
-| The service closes a quiet connection sooner than 60 seconds | The library notices it before sending and opens a new one. A test closes it from the other side |
+| The service closes a quiet connection sooner than 45 seconds | The library notices it before sending and opens a new one. A test closes it from the other side |
 | It closes in the same moment as the request is sent | The request fails as it does today and isn't sent again. The log shows how often. Then a shorter time helps |
 | #613 or #634 merges first with schema 2.4.0 | The field takes the next free number: one constant and one accepted version in each application |
 | The service ends its answers slowly, so the wait is in vain | Such a request loses at most 50 ms. The log shows it, and removing the wait is one line |

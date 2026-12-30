@@ -1235,7 +1235,8 @@ the existing codes, or `503 status_unavailable`. The full body is in the
 - `text` and `voice` name the model host (never a URL, key or token), the text deployment, the
   voice region and, in `voice.model`, the voice deployment in use (`gpt-live-1` without a setting), with `reachable`, `checkedAt` and the outcome
   and time of the last real model call. `lastCallOutcome` (`success` or `failure`) and
-  `lastCallAt` (UTC) are a pair, both null if no call is known. A voice connection alone does
+  `lastCallAt` (UTC) are a pair, both null if no call is known. For `text`, only calls of the strong
+  model count, not those of `fastText`. A voice connection alone does
   not count as success: the runtime observes the session's terminal result or a failed start.
   Only `close_requested` and `expired` count as successful voice closures. A provider-initiated
   `remote_hangup` counts as failure even when the runtime receives a valid closure receipt.

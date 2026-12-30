@@ -848,7 +848,7 @@ flowchart LR
 - The requests to both text models share the open connections of their conversation
   (`adapters/foundry_text.py`). No other conversation uses them, and each request still signs in for
   itself. In a voice call, the check of the strong model before the call opens the first one, and in
-  text the greeting does. A free connection stays open for 60 seconds. After an answer, the runtime
+  text the greeting does. A free connection isn't used again after 45 seconds. After an answer, the runtime
   reads its end in the background for at most one second, and the next request waits up to 50 ms
   (`CONNECTION_WAIT_SECONDS`) for that end before it opens another connection. A request that is cut
   closes its connection, nothing is sent twice, and the end of the conversation closes the rest.
