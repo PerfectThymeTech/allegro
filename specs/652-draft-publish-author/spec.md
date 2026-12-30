@@ -54,6 +54,12 @@ Visual decision: no new visuals. The existing places show the name instead of "A
 
 Diagram decision: not required
 
+## Clarifications
+
+### Session 2026-12-30
+
+- Q1: Should a revision published from a draft keep the publisher's name for good? → A: [Yes](https://github.com/PerfectThymeTech/allegro/pull/653#issuecomment-8238151269), as a publish without a draft does. This replaces Q20 of #481. The security document says that both ways are the same, that only editors can read the name and that it can't be removed later. The change stays small.
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - See who published a draft (Priority: P1)
@@ -106,17 +112,22 @@ An editor returns to earlier content without changing who published what before.
 
 - **FR-001**: A revision published from a draft MUST record the name of the
   signed-in person who publishes it, for the revision and for each agent it
-  changes. [NEEDS CLARIFICATION: Q1, this replaces an earlier decision not to keep the name]
+  changes. It
+  stays with the revision for good, as after a publish without a draft.
 - **FR-002**: The name MUST come from the publisher's own sign-in, never from
   the request, the approver or the draft's content.
 - **FR-003**: Publishing, restoring and loading MUST NOT change the name in any
   existing revision, or for an agent that the new revision doesn't change.
-- **FR-004**: Without a name in the sign-in, the existing places MUST say
-  "Author not recorded" and MUST NOT show an account ID.
+- **FR-004**: Without a name in the sign-in, Releases, the history of an agent
+  and "Last published" MUST say that the author isn't recorded, as they do
+  today, and MUST NOT show an account ID.
 - **FR-005**: The name MUST NOT enter audit records, receipts, logs or the
   configuration that the call service receives.
-- **FR-006**: The guides that say that the name is deleted with the draft MUST
-  say what is kept, where, for how long and who can read it.
+- **FR-006**: The security document MUST say that publishing with and without a
+  draft keeps the name in the same way, that only editors can read it in a
+  revision, and that it can't be removed later. The other guides that say that
+  the name is deleted with the draft MUST say that the revision keeps the
+  publisher's name.
 
 ### Key Entities
 
@@ -136,6 +147,9 @@ An editor returns to earlier content without changing who published what before.
 - "Keep the names of the earlier revisions" in the issue means that existing
   revisions stay as they are. The new revision has its publisher's name, as the
   first criterion of the issue asks for every draft.
+- "Only editors can read the name" is about the revision. The notification about
+  a published revision shows the name to editors and testers for up to 30 days.
+  It does so today, with and without a draft, and this feature doesn't change it.
 - Publishing from a draft always needs a signed-in session, so no access token is involved.
 - The privacy effect needs an independent review of the design before the
   implementation is approved (constitution, principle X).

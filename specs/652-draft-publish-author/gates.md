@@ -1,9 +1,9 @@
 ---
 feature: 652-draft-publish-author
 issue: 652
-awaiting: human
+awaiting: agent
 clarify: in-progress
-clarify_rounds: 0
+clarify_rounds: 1
 plan: pending
 tasks: pending
 analyze: pending
@@ -44,3 +44,5 @@ as a person's answer or approval.
 
 - 2026-12-30 — scope: the issue asks to keep the name of the publisher, which reverses Q20 of feature 481; data, privacy and irreversible effects apply, so the evidence is high-risk
 - 2026-12-30 — clarify round 1: 1 question posted, with the revision of the spec in questions.md
+- 2026-12-30 — clarify round 1: 1 answered, 0 deferred: marvinbuss chose option A, the name is kept for good, which replaces Q20 of feature 481, in https://github.com/PerfectThymeTech/allegro/pull/653#issuecomment-8238151269
+- 2026-12-30 — scope compared on resume: the issue is unchanged, the answer confirms the recorded change of intent, and only the feature directory differs from the base; no impact is added

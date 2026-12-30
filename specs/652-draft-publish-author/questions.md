@@ -2,11 +2,13 @@
 feature: 652-draft-publish-author
 gate: clarify
 round: 1
-status: open
+status: answered
 presentation_id: P652C1
 ---
 
-# Open questions: clarify round 1
+# Questions: clarify round 1
+
+**Answered:** Q1: A, by marvinbuss in [this comment](https://github.com/PerfectThymeTech/allegro/pull/653#issuecomment-8238151269).
 
 Presentation ID: **P652C1**
 
