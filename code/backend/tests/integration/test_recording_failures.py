@@ -5,6 +5,7 @@ import base64
 import json
 import struct
 import threading
+import time
 import zlib
 from datetime import UTC, datetime
 from unittest.mock import AsyncMock, Mock, patch
@@ -71,7 +72,7 @@ def test_live_call_exchanges_audio_and_frees_slot_despite_failure(
     if fault == "storage_timeout":
         # The fault outlasts the call, and the recording ends 2 seconds after its release.
         store, blob = store_with_faults(dict.fromkeys(range(1, 999), "lost"), monkeypatch, FAULT=30)
-        monkeypatch.setattr(recording, "DRAIN_SECONDS", 4)
+        monkeypatch.setattr(recording, "DRAIN_SECONDS", 2)
     pool = capture_pool(store, endpoint.runtime._telemetry, lambda: 0)
     endpoint.recorder.reserve.side_effect = pool.reserve
     if fault == "storage_unavailable":
@@ -471,9 +472,9 @@ def store_with_faults(faults, monkeypatch, **seconds):
         return RecordingStore("https://synthetic.blob.core.windows.net", Mock(), Mock()), blob
 
 
-def record_with_faults(faults, monkeypatch):
+def record_with_faults(faults, monkeypatch, **seconds):
     """Start a recording of three windows and offer all its sound."""
-    store, blob = store_with_faults(faults, monkeypatch)
+    store, blob = store_with_faults(faults, monkeypatch, **seconds)
     telemetry, clock = Mock(), Mock(return_value=0)
     pool = capture_pool(store, telemetry, clock)
     worker = pool.reserve(ITEM, metrics=None)
@@ -512,25 +513,114 @@ async def test_a_short_storage_fault_leaves_the_recording_complete(faults, monke
     assert stored == silence.join(sound)
 
 
+REAL = {"ATTEMPT": 2, "PAUSE": 1, "FAULT": 30}
+
+
+@pytest.fixture
+async def seconds(monkeypatch):
+    """Stop the time of the loop, so that only the test moves it."""
+    loop, now = asyncio.get_running_loop(), [0.0]
+    monkeypatch.setattr(loop, "time", lambda: now[0])
+
+    async def until(end, task):
+        """Go on in quarters of a second; return when the task ended, or None."""
+        while not task.done() and now[0] < end:
+            now[0] += 0.25
+            for _ in range(20):
+                await asyncio.sleep(0)
+        return now[0] if task.done() else None
+
+    return until
+
+
+async def reached(blob, request):
+    """Wait for the encoder's thread, which needs real time."""
+    for _ in range(5000):
+        if blob.requests >= request:
+            return
+        await asyncio.to_thread(time.sleep, 0.001)
+    raise AssertionError(f"request {request} missing")
+
+
 @pytest.mark.anyio
 @pytest.mark.parametrize(
-    ("fault", "reason"), [("lost", "storage_timeout"), ("503", "storage_unavailable")]
+    ("faults", "reason", "ended"),
+    [
+        pytest.param(dict.fromkeys(range(3, 999), "lost"), "storage_timeout", 32, id="lost"),
+        pytest.param(dict.fromkeys(range(3, 999), "503"), "storage_unavailable", 29, id="refused"),
+        # The attempt at 29 seconds would get no answer until 31.
+        pytest.param(
+            dict.fromkeys(range(3, 32), "503") | dict.fromkeys(range(32, 999), "lost"),
+            "storage_timeout",
+            30,
+            id="last-attempt-cut",
+        ),
+    ],
 )
 async def test_a_lasting_storage_fault_ends_the_recording_with_its_stored_part(
-    fault, reason, monkeypatch
+    faults, reason, ended, monkeypatch, seconds
 ):
-    loop = asyncio.get_running_loop()
-    began = loop.time()
-    pool, worker, blob, telemetry, sound = record_with_faults(
-        dict.fromkeys(range(3, 999), fault), monkeypatch
-    )
-    async with asyncio.timeout(5):
-        await asyncio.wait({worker.task})  # the call itself goes on
-    # The first attempt, the time of a fault, and some time for a slow machine.
-    assert loop.time() - began < 0.05 + 0.4 + 0.5
+    pool, worker, blob, telemetry, sound = record_with_faults(faults, monkeypatch, **REAL)
+    await reached(blob, 3)
+    # The time counts from the first failed attempt: at 2 seconds without an answer, at 0 with 503.
+    assert await seconds(40, worker.task) == ended  # the call itself goes on
     await pool.close()
     assert_ended(pool, worker, telemetry, reason)
-    assert blob.requests > 4
     (block,) = blob.blocks
     assert window(block)["caller"]["pcm"].startswith(sound[0])
     assert index(block)["samples"] == recording_media.WINDOW
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("recovers", [True, False])
+async def test_a_write_under_way_may_use_all_the_time_after_the_call(
+    recovers, monkeypatch, seconds
+):
+    # One attempt each second from 0. Request 17, at 14 seconds after the call, is stored or
+    # gets no answer.
+    faults = dict.fromkeys(range(3, 17), "503") | ({} if recovers else {17: "lost"})
+    pool, worker, blob, telemetry, sound = record_with_faults(faults, monkeypatch, **REAL)
+    worker.release()
+    await reached(blob, 3)
+    assert await seconds(13.75, worker.task) is None
+    if recovers:
+        assert await seconds(14, worker.task) is None
+        await reached(blob, 19)
+        await asyncio.wait({worker.task})
+        await pool.close()
+        assert telemetry.event.call_args.args == ("recording.finished", "success")
+        *data, seal = blob.blocks
+        assert index(seal)["state"] == "complete"
+        stored = b"".join(window(block)["caller"]["pcm"] for block in data)
+        assert stored == bytes(6 * 48_000 - len(PCM)).join(sound)
+    else:
+        assert await seconds(20, worker.task) == 15
+        await pool.close()
+        assert_ended(pool, worker, telemetry, "storage_unavailable")
+        (block,) = blob.blocks
+        assert window(block)["caller"]["pcm"].startswith(sound[0])
+
+
+@pytest.mark.anyio
+async def test_a_closing_block_that_can_be_written_ends_the_recording_at_13_seconds(
+    capture, monkeypatch, seconds
+):
+    pool, worker, _, store, telemetry = capture
+    encoding, resume = threading.Event(), threading.Event()
+
+    def stalled(*_):
+        encoding.set()
+        assert resume.wait(5)
+        yield from ()
+
+    monkeypatch.setattr(recording_media.Encoder, "push", stalled)
+    worker.offer("caller", PCM)
+    worker.release()
+    try:
+        assert await asyncio.to_thread(encoding.wait, 3)
+        assert await seconds(20, worker.task) == 13
+        assert_ended(pool, worker, telemetry, "drain")
+        (seal,) = store.create.return_value.append.await_args_list
+        assert index(seal.args[0])["state"] == "failed"  # no sound was stored
+    finally:
+        resume.set()

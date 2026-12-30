@@ -23,7 +23,15 @@ from tests.contract.test_voice_endpoint import live_case as live_case
 from tests.contract.test_voice_endpoint import reviewed_runtime_options as reviewed_runtime_options
 from tests.contract.test_voice_endpoint import signed_test_permit as signed_test_permit
 from tests.contract.test_voice_endpoint import text_execution_case as text_execution_case
-from tests.integration.test_recording_failures import ITEM, PCM, capture_pool, recording_events
+from tests.integration.test_recording_failures import (
+    ITEM,
+    PCM,
+    REAL,
+    AppendBlob,
+    capture_pool,
+    recording_events,
+    store_with_faults,
+)
 from tests.integration.test_voice_session_end import forwarded
 from tests.load.test_greeting_capacity import LATENCIES, SLOTS, provider_event
 
@@ -97,7 +105,7 @@ def batch(endpoint, first, *, requested, active, measure=False):
 
 
 @pytest.mark.parametrize("endpoint", [(True, "int", "test")], indirect=True)
-def test_five_slots_keep_audio_and_recover_while_recorders_are_finalizing(endpoint):
+def test_five_slots_keep_audio_and_recover_while_recorders_are_finalizing(endpoint, monkeypatch):
     store, resume = AsyncMock(), asyncio.Event()
     pool = capture_pool(store, endpoint.runtime._telemetry, time.monotonic_ns)
     endpoint.recorder.reserve.side_effect = pool.reserve
@@ -110,6 +118,18 @@ def test_five_slots_keep_audio_and_recover_while_recorders_are_finalizing(endpoi
         return writer
 
     store.create.side_effect = create
+    # Storage that gives none of the five recordings an answer for longer than every greeting.
+    faulty_store, _ = store_with_faults({}, monkeypatch, **REAL)
+    blobs = [AppendBlob({1: "lost", 2: "lost"}) for _ in range(SLOTS)]
+    faulty_store._container.get_blob_client.side_effect = blobs
+    faulty = capture_pool(faulty_store, endpoint.runtime._telemetry, time.monotonic_ns)
+    waiting = []
+    offer = recording._Capture.offer
+
+    def watched(worker, direction, pcm):
+        offer(worker, direction, pcm)
+        waiting.append((len(worker._frames), worker._queued))
+
     portal = endpoint.client.portal
     try:
         portal.call(resume.set)
@@ -145,9 +165,20 @@ def test_five_slots_keep_audio_and_recover_while_recorders_are_finalizing(endpoi
         assert len(writers) == 3 * SLOTS
         for writer in writers:
             assert index(writer.append.await_args.args[0])["state"] == "complete"
+        endpoint.recorder.reserve.side_effect = faulty.reserve
+        monkeypatch.setattr(recording._Capture, "offer", watched)
+        repeated, repeated_loss = batch(endpoint, 36, requested=True, active=True, measure=True)
+        assert abs(repeated / baseline - 1) <= 0.10
+        assert all(abs(a - b) <= 0.001 for a, b in zip(loss, repeated_loss, strict=True))
+        frames, size = map(max, zip(*waiting, strict=True))
+        assert frames == 2 * FRAMES <= 6144 and size == frames * len(PCM) <= 3 * 1024**2
+        wait_for(lambda: not faulty._workers)
+        for blob in blobs:
+            assert blob.requests > 2 and index(blob.blocks[-1])["state"] == "complete"
     finally:
         portal.call(resume.set)
         portal.call(pool.close)
+        portal.call(faulty.close)
 
 
 def test_stuck_encoders_cannot_build_an_unbounded_executor_backlog(monkeypatch):

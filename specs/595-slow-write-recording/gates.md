@@ -79,3 +79,5 @@ as a person's answer or approval.
 - 2026-12-30 — clarify round 2: the maintainer answered both points in the same comment; the fresh scan of the spec found nothing left to ask
 - 2026-12-30 — analyze pass 3: 0 findings; the spec, the plan, the tasks and the text about the sound in memory were compared with each other and with the code; two blank lines corrected
 - 2026-12-30 — approved for implementation by @marvinbuss, who described and approved these changes of the spec and the plan: https://github.com/PerfectThymeTech/allegro/pull/597#issuecomment-8212697277. Worked out from that description: the known limit of a late write near the end, and the rollout, checks and recovery that the Enhanced track asks for
+- 2026-12-30 — scope compared before T004: the changes of the spec, plan and tasks are the ones the maintainer described; main has no conflict and was not merged, as asked
+- 2026-12-30 — T004: before the fix only the two cases of the late write fail, because the recording ends 13 seconds after the call; the other 32 tests of the two files pass, among them the deadline of 30 seconds and the five calls at once

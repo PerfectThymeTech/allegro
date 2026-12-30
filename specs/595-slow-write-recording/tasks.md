@@ -28,7 +28,7 @@ here.
 
 ## Phase 2: Findings of the review
 
-- [ ] T004 [US1] [US2] Test the time limits and five recordings at once in `code/backend/tests/integration/test_recording_failures.py` and `code/backend/tests/load/test_recording_capacity.py` (FR-002, FR-007, SC-002 to SC-004)
+- [X] T004 [US1] [US2] Test the time limits and five recordings at once in `code/backend/tests/integration/test_recording_failures.py` and `code/backend/tests/load/test_recording_capacity.py` (FR-002, FR-007, SC-002 to SC-004)
   - After the call, with a clock that the test controls: a write that recovers between 13 and 15 seconds after the call gives a complete recording; one that doesn't is cancelled at 15 seconds. If a closing block could be written, the recording ends with it at 13 seconds, as today.
   - The 30 seconds, with the same clock: measured from the first failed attempt, the last attempt is cut at the deadline, and the part stored before stays intact.
   - Extend the five-slot scenario with one short fault through the real store: all five recordings are complete, the queues stay within the limit, and the delay of the sound stays within the tolerance of that scenario.
