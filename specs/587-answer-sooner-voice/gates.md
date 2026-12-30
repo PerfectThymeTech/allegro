@@ -5,7 +5,7 @@ awaiting: agent
 clarify: passed
 clarify_rounds: 1
 plan: done
-tasks: pending
+tasks: done
 analyze: pending
 analyze_passes: 0
 accepted_risks: 0
@@ -52,3 +52,4 @@ as a person's answer or approval.
 - 2026-12-30 — agent decision Q7 (clarify): the logged time ends at the answer after a tool or a handover, not at a sentence spoken before it — a remark is not an answer, and the time never looks shorter than it is
 - 2026-12-30 — clarify passed; fresh scan after decision Q7 found no remaining questions
 - 2026-12-30 — plan created or updated
+- 2026-12-30 — tasks created or updated
