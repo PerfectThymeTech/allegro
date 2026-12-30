@@ -20,6 +20,7 @@ noted: a tool or a handover takes it back, and it counts once the agent has fini
 
 import asyncio
 import json
+from collections import deque
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any, Literal, Protocol
@@ -30,6 +31,8 @@ MAX_PHASES = 32
 MAX_BYTES = 4096
 MAX_MS = 3_600_000
 MAX_LOG_SECONDS = 600.0
+# Far more lines than one wait can have. Older ones began before the caller's last words.
+MAX_SOUNDS = 64
 
 Reason = Literal["completed", "interrupted", "failed"]
 
@@ -144,6 +147,9 @@ class TurnTiming:
         # Interrupted turns: only their answers can still come late.
         self._interrupted: set[str] = set()
         self._audible_at = float("-inf")
+        # Every line that started, a remark too: the first one that is sent after the caller
+        # stopped is the first sound of the turn.
+        self._sounds: deque[PossibleAnswer] = deque(maxlen=MAX_SOUNDS)
 
     def take(self) -> list[dict[str, Any]]:
         """The content of the events due now, oldest first."""
@@ -340,6 +346,8 @@ class TurnTiming:
         turn = self._turn
         if self._closed:
             return now
+        if paused:
+            self._sounds.append(PossibleAnswer(now))
         if self._other_line == "next_audio" or (self._other_line is not None and paused):
             self._other_line = None
         elif turn is not None:
@@ -362,16 +370,16 @@ class TurnTiming:
     def audio_sent(self, received: float) -> None:
         """The audible frame that arrived at `received` goes to the client."""
         turn = self._turn
-        heard = [self._answer, self._speech]
+        heard = [self._answer, self._speech, *self._sounds]
         if turn is not None:
             heard += [turn.playing, turn.remark[0] if turn.remark is not None else None]
-            if turn.first == received:
-                turn.ended = self.clock()
-                if not turn.early or turn.pause is not None:
-                    self._answered(turn)
         for speech in heard:
             if speech is not None and speech.received == received and speech.sent is None:
                 speech.sent = self.clock()
+        if turn is not None and turn.first == received:
+            turn.ended = self.clock()
+            if not turn.early or turn.pause is not None:
+                self._answered(turn)
 
     def _answered(self, turn: Turn) -> bool:
         """Complete a turn whose answer was written and heard. If the answer followed other speech
@@ -415,6 +423,7 @@ class TurnTiming:
             if answer.sent is not None:
                 self._undelegated(answer, self._caller)
         self._caller = self._answer = self._speech = None
+        self._sounds.clear()
 
     # Reporting.
 
@@ -438,6 +447,15 @@ class TurnTiming:
             turn.started = limit if turn.delegated or words is None else words.arrived
         if turn.started > limit:
             turn.started, turn.estimated = limit, True
+
+    def _first_sound(self, turn: Turn, end: float) -> float:
+        """When the caller heard something first, which is the answer if nothing came before it."""
+        sent = [sound.sent for sound in self._sounds if sound.sent is not None]
+        # Sounds after this turn can already belong to the next one.
+        self._sounds = deque(
+            (sound for sound in self._sounds if sound.received > end), maxlen=MAX_SOUNDS
+        )
+        return min((moment for moment in sent if turn.started <= moment <= end), default=end)
 
     def _report(self, turn: Turn, reason: Reason) -> None:
         end = self.clock() if turn.ended is None else turn.ended
@@ -519,6 +537,10 @@ class TurnTiming:
         )
         if self._timed and reason == "completed":
             self._timed(total, turn.estimated)
+        spoken: dict[str, int | None] = {}
+        if self.mode == "speech":
+            heard = at(self._first_sound(turn, end)) if done else None
+            spoken = {"firstSoundMs": heard}
         if not self.asked or reason == "failed":
             return
         self._events.append(
@@ -531,6 +553,7 @@ class TurnTiming:
                     "estimated": turn.estimated,
                     "truncated": False,
                     "totalMs": None if turn.interrupted else total,
+                    **spoken,
                     "phases": phases,
                     "handovers": turn.handovers,
                     "limits": {

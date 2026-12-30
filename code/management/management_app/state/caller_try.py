@@ -16,6 +16,7 @@ from management_app.models.evaluation_runs import Message
 from management_app.services.caller_tries import Conversation
 from management_app.services.formatted_text import to_tree
 from management_app.state import callers
+from management_app.state.answer_times import waits_of
 from management_app.state.callers import SECONDS, CallersState
 
 # The greeting takes at most a minute. The service then says so itself.
@@ -114,7 +115,7 @@ def _shown(talk: Conversation, *, editor: bool) -> dict[str, Any]:
         "deletable": talk.deletable or "",
         "left": storing(talk.ended_at),
         "messages": shown_messages(talk.messages, spoken=talk.spoken),
-    }
+    } | (waits_of(talk.answers) if talk.spoken and talk.ended_at else {})
 
 
 class CallerTryState(CallersState):

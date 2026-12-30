@@ -59,7 +59,8 @@ The management app contains one module that stores callers, datasets and judges 
 agents, runs the text cases of datasets from a queue, lets judges score the finished conversations,
 makes spoken cases from text ones and lets simulated callers write to the live version or speak with it. It has no public API or service of its own. The Datasets, [Judges](management-frontend.md#judges) and
 [Simulated callers](management-frontend.md#simulated-callers) pages call it directly, and later
-pages will too.
+pages will too. It also keeps the limits for the [time to the answer](management-frontend.md#time-to-the-answer)
+as one record beside the items, with the same roles, versions and audit records.
 
 ```mermaid
 flowchart LR
@@ -193,7 +194,7 @@ flowchart LR
 - **Turn-taking** checks the voice calls of simulated callers in `services/turn_taking.py`, without the
   runtime and without a model. It reads the optional `stretches` of a stored part: when each side was
   heard, and how many words came before. They hold no words and no sound. A call without them is **Not
-  applicable**. The slowest answer is worked out from the same times when a page shows the result. Both
+  applicable**. The longest wait for a sound is worked out from the same times when a page shows the result. Both
   leave out [listening sounds](management-frontend.md#judges): of each side while the other one speaks.
   Every new voice call keeps `stretches`, also without such a judge, so an older image can't read any of
   these calls. It can't read a judge of this type or its results either. See
@@ -393,6 +394,12 @@ flowchart LR
     doesn't apply to.
   - A run fails when a judge that can block a release is below its threshold. A cancelled or stopped
     run has no verdict, and its finished results stay.
+  - A run of **Quality** also fails when its answers miss a
+    [limit for the time to the answer](management-frontend.md#time-to-the-answer) and the editor
+    switched on that a missed limit blocks a release. The run keeps the limits from its start, so later
+    changes don't affect it. A limit that couldn't be checked, for example after fewer than 10 answers,
+    doesn't fail a run. Limits that are kept don't replace a judge: without one that can block a
+    release, the run still has no verdict.
 - Messages, reasons and results [expire after 30 days](runbooks/evaluation.md#what-expires). Logs and
   audit records hold none of them.
 
@@ -602,8 +609,10 @@ flowchart LR
 - The same conversation is the same case in the same version of a dataset, or the same version of a
   caller. The judge is the one that the row names, in the same version. Texts are never compared.
 - `passes` in `services/run_summary.py` decides what passed, as it does for the gate.
-- The live run is read together with the draft's result and kept while both runs stay the same. Until
-  a finished run with all its scores is there, it is read again with each update of the page.
+- The live run is read together with the draft's result. Each update of the page checks the number of
+  the newest finished run of the live version and reads that run only if the page doesn't have it yet.
+  Until a finished run with all its scores is there, it is read again with each update. If the check
+  fails, the page keeps the run that it has.
 - Reading it takes at most 5 seconds. A slow, damaged or missing live run counts as no run to compare
   with, and the rest of the page works. The judges' reasons in it are dropped.
 - Single runs, and runs that were cancelled or stopped, are never compared.
@@ -637,6 +646,28 @@ flowchart LR
 - The difference compares the values as the page shows them, in whole percent and tenths of a second.
 - Runs that were scored before this, or whose stored calls are damaged, have no numbers and are never
   calculated later.
+
+### Time to the answer
+
+The response time ends with the agent's first sound, also if that is only "One moment". So each ended
+call also keeps the times that the runtime reports in `turn.timing`: the time to the first sound and the
+time to the first word of the real answer. The console measures neither of them itself.
+[What the Quality page shows](management-frontend.md#time-to-the-answer).
+
+```mermaid
+flowchart LR
+    T[turn.timing of<br/>the runtime] -->|services/voice_conversation.py<br/>gives each its turn| C[(answers and untimed<br/>of the call)]
+    C -->|services/answer_times.py| F[(figures.answers<br/>of the run)]
+```
+
+- `figures.answers` has one group for answers with an applied handover (`handover`) and one for the others
+  (`direct`). It is stored in the same write as the other figures and never changes.
+- The times of a group are the shortest ones that at least 50 % and 90 % of its answers don't exceed. They
+  need 10 answers. The slowest answer and its conversation are kept from the first answer on.
+- Only finished calls count. `untimed` counts the turns without a time, for example because the caller spoke
+  again before the answer, and `estimated` the times whose start the runtime could only estimate.
+- A run without calls has no such block. Neither has a run in which a finished call was made before the times
+  were kept: it is "not measured".
 
 ### Quality result before publishing
 

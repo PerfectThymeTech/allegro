@@ -40,6 +40,7 @@ from management_app.models.evaluation_runs import (
 )
 from management_app.models.judging import CaseRef, Finding, Result, misfit
 from management_app.services.agent_sound import Key
+from management_app.services.answer_times import answers_of
 from management_app.services.evaluation import Actor
 from management_app.services.evaluation_runs import IDLE_SECONDS, EvaluationRuns, is_call
 from management_app.services.evaluation_talk import pause_seconds
@@ -587,16 +588,22 @@ class JudgingTask:
         if not run.quality or run.state != "finished":
             return None
         store, scored = self._runs.store, run.changed(judged_at=self._runs.clock())
+        talked = [
+            item
+            for item in run.items
+            if isinstance(item, CallerItem) and is_call(item) and item.state == "finished"
+        ]
         try:
             latest = await until_stored(partial(latest_of, self._runs, scored, None))
             calls = [
                 await until_stored(partial(store.messages, run.number, item.position))
-                for item in run.items
-                if is_call(item) and item.state == "finished"
+                for item in talked
             ]
         except EvaluationDamaged:
             return None
-        return figures(latest.summary.share, calls) if latest.summary else None
+        if latest.summary is None:
+            return None
+        return figures(latest.summary.share, calls, answers_of(talked))
 
     async def _worker(self, run: Run, waiting: Iterator[RunItem | CallerItem]) -> None:
         for item in waiting:

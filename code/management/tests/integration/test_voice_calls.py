@@ -26,6 +26,7 @@ from tests.integration.test_evaluation_runs import (
     refused,
 )
 from tests.integration.test_judging import Bench
+from tests.unit.test_turn_timing import spoken
 from tests.unit.test_voice_conversation import long as stops_when_interrupted
 from tests.voice_double import LOUD, Voices, written
 
@@ -148,6 +149,43 @@ def test_a_call_is_kept_with_its_times_and_requests_no_recording(caplog):
         heard = (start for pcm in calls.voices.allegro.received for start in written(pcm))
         for private in (*said, *written(LOUD), *heard):
             assert private not in noted
+
+    play(scenario)
+
+
+def answer(text, *handovers, **fields):
+    """Allegro says it after these results of its handovers, and the runtime tells its times."""
+    found = [{"from": "welcome", "to": "cards", "result": result} for result in handovers]
+
+    async def said(allegro):
+        allegro.sound()
+        allegro.put("turn.timing", timing=spoken(handovers=found, **fields))
+        await allegro.say(text)
+
+    return said
+
+
+def test_a_call_of_a_run_keeps_the_times_to_its_answers():
+    async def twice(allegro):
+        await answer("One", "refused_graph", "applied", totalMs=8400, firstSoundMs=1900)(allegro)
+        await answer("More", totalMs=500, firstSoundMs=500, estimated=True)(allegro)
+
+    async def scenario():
+        lines = [("go_on", "A"), ("go_on", "B"), ("go_on", "C"), ("goal_reached", "Bye")]
+        # The last answer has no time.
+        calls = Calls(lines, [twice, answer("Two", "refused_budget", totalMs=900), "Three"])
+        await calls.begun(texts=[1], voices=1)
+        async with calls.working():
+            await calls.ended()
+        text, call = calls.run()["items"]
+        assert call["state"] == "finished" and call["untimed"] == 1
+        names = ("turn", "answerMs", "firstSoundMs", "handover", "estimated")
+        assert [tuple(time[name] for name in names) for time in call["answers"]] == [
+            (1, 8400, 1900, True, False),
+            (1, 500, 500, False, True),
+            (2, 900, None, False, False),
+        ]
+        assert not {"answers", "untimed"} & text.keys()
 
     play(scenario)
 

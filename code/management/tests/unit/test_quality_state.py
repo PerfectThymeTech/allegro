@@ -8,14 +8,22 @@ import pytest
 import reflex as rx
 from reflex.istate.data import RouterData
 
-from management_app.models.evaluation_runs import CallerItem, RunCaller, RunFigures
+from management_app.models.answer_limits import SUGGESTED
+from management_app.models.evaluation_runs import (
+    AnswerGroup,
+    CallerItem,
+    RunAnswers,
+    RunCaller,
+    RunFigures,
+)
 from management_app.page_registry import V2
+from management_app.services.answer_times import judged_by
 from management_app.services.caller_runs import Estimate
 from management_app.services.evaluation_runs import PlannedCaller
-from management_app.services.quality_comparison import Comparison, LiveRun
+from management_app.services.quality_comparison import Comparison, EarlierTimes, LiveRun
 from management_app.services.quality_runs import Parts, QualityOverview, Trend
 from management_app.services.run_reading import CallerConversation, Latest
-from management_app.services.run_summary import ConversationSummary, RunSummary
+from management_app.services.run_summary import ConversationSummary, JudgeSummary, RunSummary
 from management_app.services.run_target import Target
 from management_app.state import evaluation_page
 from management_app.state.quality import QualityState
@@ -104,8 +112,8 @@ class Page:
         await QualityState.read_runs.fn(self.state)
 
 
-def connect_to(app, root) -> None:
-    sid, token = connect(app, EDITOR)
+def connect_to(app, root, user=EDITOR) -> None:
+    sid, token = connect(app, user)
     headers = {"origin": "https://made-up.example"}
     address = {"pathname": "/quality", "asPath": "/quality"}
     root.router = RouterData.from_router_data(
@@ -369,6 +377,100 @@ def test_a_run_without_calls_has_no_response_time(opened):
     assert opened.state.banner["response"] == ""
 
 
+def timed(handover, direct, untimed=0, estimated=0):
+    """A run with calls that kept the times of both groups."""
+    latest = called(80, 1200)
+    answers = RunAnswers(handover=handover, direct=direct, untimed=untimed, estimated=estimated)
+    figures = latest.figures.model_copy(update={"answers": answers})
+    return replace(latest, figures=figures, callers=[callers(1)[0].entry])
+
+
+def test_the_page_shows_the_times_to_the_answer_of_both_groups(opened):
+    async def scenario():
+        slow = AnswerGroup(count=12, half_ms=4149, most_ms=8400, slowest=0, slowest_ms=9000)
+        few = AnswerGroup(count=9, slowest=0, slowest_ms=2500)
+        opened.answers["draft"] = seen(latest=timed(slow, few, untimed=1, estimated=2))
+        await opened.open()
+        state = opened.state
+        handover, direct = state.answer_rows
+        assert [handover[name] for name in ("name", "half", "most", "count")] == [
+            "With a handover",
+            "4.1 s",
+            "8.4 s",
+            "12",
+        ]
+        few_answers = "Too few answers"
+        assert [direct[name] for name in ("half", "most", "count")] == [few_answers] * 2 + ["9"]
+        assert handover["slowest"] == "Slowest with a handover: Caller 1, 9.0 s"
+        assert direct["slowest"] == "Slowest without a handover: Caller 1, 2.5 s"
+        missing, estimated = state.answer_notes
+        assert missing.startswith("1 turn has no time") and "2 of the times" in estimated
+        await QualityState.open_conversation.fn(state, "0", "slowest-handover")
+        assert state.dialog["opener"] == "run-slowest-handover-0"
+        state.dialog = {}
+        await QualityState.open_conversation.fn(state, "1", "slowest-direct")
+        assert not state.dialog
+
+    asyncio.run(scenario())
+
+
+def test_the_page_names_the_run_that_the_times_are_compared_with(opened):
+    slow = AnswerGroup(count=12, half_ms=4149, most_ms=8400, slowest=0, slowest_ms=9000)
+    fast = slow.model_copy(update={"half_ms": 3600})
+    shown = seen(latest=timed(slow, AnswerGroup(count=0)))
+    answers = RunAnswers(handover=fast, direct=AnswerGroup(count=0), untimed=0, estimated=0)
+    compared = replace(shown, earlier=EarlierTimes(5, answers))
+    waiting = replace(shown, comparison=Comparison("scoring"))
+
+    async def scenario():
+        await opened.open()
+        words = []
+        for overview in (compared, shown, waiting, seen(latest=called(80, 1200))):
+            opened.state._seen = overview
+            words.append(opened.state.answers_compared)
+            if overview is compared:
+                handover, _ = opened.state.answer_rows
+                assert (handover["half_change"], handover["most_change"]) == (
+                    "0.5 s slower",
+                    "No change",
+                )
+        # A run without times has nothing to compare, so the page says nothing about it.
+        assert words == [
+            "Compared with run 5 on R13.",
+            "Not compared: no finished run on R13 can be shown.",
+            "The comparison with Live R13 follows when its run is scored.",
+            "",
+        ]
+
+    asyncio.run(scenario())
+
+
+def test_a_group_without_an_answer_has_no_slowest_conversation(opened):
+    none = AnswerGroup(count=0)
+    opened.answers["draft"] = seen(latest=timed(none, none))
+    asyncio.run(opened.open())
+    assert [(row["count"], row["half"], row["slowest"]) for row in opened.state.answer_rows] == [
+        ("0", "Too few answers", "")
+    ] * 2
+    assert opened.state.answer_notes == []
+
+
+@pytest.mark.parametrize(
+    ("latest", "state"),
+    [
+        (called(80, 1200), "unmeasured"),
+        (called(80, None, stored=False), "unmeasured"),
+        (called(80, None, 0, calls=False), ""),
+        (result("passed", scored=False), ""),
+        (None, ""),
+    ],
+)
+def test_a_run_without_the_times_says_so_and_a_text_run_has_no_block(opened, latest, state):
+    opened.answers["draft"] = seen(latest=latest)
+    asyncio.run(opened.open())
+    assert (opened.state.answers_state, opened.state.answer_rows) == (state, [])
+
+
 def test_a_line_needs_two_runs(opened):
     shown = seen(latest=called(80, 1240))
     opened.answers["draft"] = replace(shown, trend=Trend([70, 90, 80], [1240]))
@@ -572,3 +674,140 @@ def test_a_recorded_call_in_which_nobody_spoke_has_its_times(opened):
         assert 35 <= int(dialog["left"]) <= 40
 
     asyncio.run(scenario())
+
+
+def judged(handover, *, blocks=False, below=False, direct=None, version=1):
+    """The suggested limits applied to a run whose judges passed it, or one of them didn't."""
+    latest = timed(handover, direct or AnswerGroup(count=0))
+    limits = SUGGESTED.model_copy(update={"blocks": blocks, "version": version})
+    gate = JudgeSummary("judge", 1, "Judge", True, 90, 0 if below else 1, 0, 1)
+    found = judged_by(limits, latest.figures.answers)
+    late = blocks and any(one.state == "missed" for one in found)
+    summary = replace(
+        latest.summary,
+        verdict="failed" if late or below else "passed",
+        judges=[gate],
+        limits=found,
+        applied=limits,
+    )
+    return replace(latest, summary=summary)
+
+
+SLOW = AnswerGroup(count=12, half_ms=4100, most_ms=8400, slowest=0, slowest_ms=9000)
+LATE = AnswerGroup(count=12, half_ms=3900, most_ms=8400, slowest=0, slowest_ms=9000)
+FAST = AnswerGroup(count=12, half_ms=3000, most_ms=6000, slowest=0, slowest_ms=9000)
+JUDGE_BELOW = "A judge that can block a release is below its threshold."
+
+
+@pytest.mark.parametrize(
+    ("latest", "sentence"),
+    [
+        (judged(FAST, blocks=True, below=True), JUDGE_BELOW),
+        (judged(LATE, below=True), JUDGE_BELOW),
+        (
+            judged(LATE, blocks=True),
+            "The answers miss a limit that blocks a release: 90 % with a handover.",
+        ),
+        (
+            judged(SLOW, blocks=True, below=True),
+            f"{JUDGE_BELOW} The answers miss limits that block a release: half with a handover, "
+            "90 % with a handover.",
+        ),
+    ],
+)
+def test_a_failed_run_says_whether_a_judge_or_a_limit_failed_it(opened, latest, sentence):
+    opened.answers["draft"] = seen(latest=latest)
+    asyncio.run(opened.open())
+    banner = opened.state.banner
+    assert (banner["title"], banner["detail"]) == ("Draft R14 fails the gate", sentence)
+
+
+NONE = AnswerGroup(count=0)
+FEW = "because there were fewer than 10 such answers."
+
+
+def exactly(half, most):
+    return AnswerGroup(count=12, half_ms=half, most_ms=most, slowest=0, slowest_ms=9000)
+
+
+KEPT = exactly(1000, 2000)
+
+
+@pytest.mark.parametrize(
+    ("latest", "sentence"),
+    [
+        (judged(FAST, direct=KEPT), "Fast enough: the run keeps its limits."),
+        (
+            judged(LATE, direct=KEPT),
+            "Too slow: 90 % of the answers with a handover came within 8.4 s, the limit is 6 s.",
+        ),
+        (
+            judged(SLOW, direct=exactly(2600, 4000), blocks=True),
+            "Too slow: half of the answers with a handover came within 4.1 s, the limit is 4 s; "
+            "90 % of the answers with a handover came within 8.4 s, the limit is 6 s; "
+            "half of the answers without a handover came within 2.6 s, the limit is 2.5 s. "
+            "This blocks a release.",
+        ),
+        # A value that rounds to its limit has two decimals, rounded up, so that it is above it.
+        (
+            judged(exactly(4001, 6049), direct=KEPT),
+            "Too slow: half of the answers with a handover came within 4.01 s, the limit is 4 s; "
+            "90 % of the answers with a handover came within 6.05 s, the limit is 6 s.",
+        ),
+        (
+            judged(FAST, blocks=True),
+            "Fast enough: the run keeps the limits that could be checked. "
+            f"The limits without a handover weren't checked, {FEW}",
+        ),
+        (
+            judged(NONE, direct=exactly(1000, 5000)),
+            "Too slow: 90 % of the answers without a handover came within 5.0 s, the limit is 4 s. "
+            f"The limits with a handover weren't checked, {FEW}",
+        ),
+        (
+            judged(NONE),
+            "The limits weren't checked, because there were fewer than 10 answers with a handover "
+            "and fewer than 10 without.",
+        ),
+        (timed(FAST, NONE), "No limits applied to this run."),
+        (called(80, 1200), "Time to the answer: not measured."),
+        (result("passed", scored=False), ""),
+        (None, ""),
+    ],
+)
+def test_one_sentence_says_whether_a_run_keeps_its_limits(opened, latest, sentence):
+    opened.answers["draft"] = seen(latest=latest)
+    asyncio.run(opened.open())
+    assert opened.state.answers_verdict["text"] == sentence
+
+
+def test_missing_times_leave_the_limits_unchecked(opened):
+    latest = judged(FAST)
+    unchecked = replace(latest.summary, limits=judged_by(latest.summary.applied, None))
+    figures = latest.figures.model_copy(update={"answers": None})
+    opened.answers["draft"] = seen(latest=replace(latest, summary=unchecked, figures=figures))
+    asyncio.run(opened.open())
+    assert opened.state.answers_verdict["text"] == (
+        "Time to the answer: not measured. The limits weren't checked, because times of this run "
+        "are missing or damaged."
+    )
+
+
+@pytest.mark.parametrize(
+    ("version", "blocks", "ending"),
+    [
+        (0, False, "These are the suggested limits. A missed limit is only advice."),
+        (3, True, "A missed limit blocks a release."),
+    ],
+)
+def test_the_page_says_which_limits_applied_and_which_group_missed_them(
+    opened, version, blocks, ending
+):
+    latest = judged(LATE, direct=KEPT, version=version, blocks=blocks)
+    opened.answers["draft"] = seen(latest=latest)
+    asyncio.run(opened.open())
+    assert opened.state.answers_verdict["rule"] == (
+        "with a handover, half within 4 s and 90 % within 6 s; without a handover, half within "
+        f"2.5 s and 90 % within 4 s. {ending}"
+    )
+    assert [row["missed"] for row in opened.state.answer_rows] == ["true", ""]

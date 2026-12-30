@@ -10,7 +10,7 @@ import secrets
 from collections import deque
 from collections.abc import AsyncGenerator, Awaitable, Callable, Iterator
 from contextlib import aclosing
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from typing import TYPE_CHECKING, Any, Final, Literal, Protocol
 
@@ -99,6 +99,8 @@ class Talk:
     sound: AgentSound | None = None
     # The recording of this call, if its starter chose one and the runtime makes it.
     recording: str | None = None
+    # The times to the answers of a call that is over, and its turns without one.
+    timed: dict[str, Any] = field(default_factory=dict)
 
     @property
     def left(self) -> float:

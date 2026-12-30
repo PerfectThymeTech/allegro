@@ -4,7 +4,7 @@ from typing import Any, cast
 
 import reflex as rx
 
-from management_app.components.caller_try import NOTE, STACK, message_bubble
+from management_app.components.caller_try import NOTE, STACK, call_waits, message_bubble
 from management_app.components.configuration_graph import Interval
 from management_app.components.control_selection import Choice, segmented
 from management_app.components.controls import button, chip
@@ -279,6 +279,7 @@ def conversation_dialog(
                                     left=shown["left"].to(str),
                                 ),
                             ),
+                            call_waits(shown),
                             rx.el.ol(
                                 rx.foreach(state.transcript, message_bubble),
                                 aria_label="Messages",

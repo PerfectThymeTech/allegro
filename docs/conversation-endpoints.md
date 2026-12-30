@@ -759,7 +759,10 @@ session's `authenticate` message. A client that doesn't ask gets no such event.
 
 **Deployment order.** Deploy the runtime before switching Console v2 on. Only Console v2 asks, and
 an older runtime refuses the setting with `settings_not_supported`, so a test wouldn't start.
-Today's console doesn't ask, so it works with either runtime.
+Today's console doesn't ask, so it works with either runtime. For `firstSoundMs` it is the other
+way round: deploy the console first, because an older one drops an event with this field. The
+console accepts events without it. Quality shows both times of a call, with a [time line of one
+turn](management-frontend.md#time-to-the-answer).
 
 | `timing` | Meaning |
 |----------|---------|
@@ -767,6 +770,7 @@ Today's console doesn't ask, so it works with either runtime.
 | `delegated` | Whether the agents worked on the turn |
 | `interrupted`, `estimated` | See [below](#interrupted-and-estimated-turns) |
 | `totalMs` | Text: from the request to `text.completed`. Voice: from caller stops to the first audio of the answer. `null` for an interrupted turn |
+| `firstSoundMs` | Voice only: from caller stops to the first sound that the caller hears, a remark or the answer. Never above `totalMs`, equal to it if nothing came before the answer, and `null` exactly when `totalMs` is `null` |
 | `phases` | `kind`, `id` (agent or tool), `startMs`, `durationMs` and, for a tool, `ok`. The `agent` entries are the agents in order |
 | `handovers` | `from`, `to` and `result`: `applied`, `refused_graph`, `refused_stale`, `refused_budget` or `refused_step_limit` |
 | `limits` | `usedMs` of `allowedMs` and `usedSteps` of `allowedSteps` |
@@ -809,7 +813,9 @@ sequenceDiagram
     R-->>C: turn.timing
 ```
 
-A filler phrase or a [wait remark](#waits) isn't the answer.
+A filler phrase or a [wait remark](#waits) isn't the answer. It ends `firstSoundMs`, but not
+`totalMs`. Only a sound that was sent to the caller counts, and only one that began after the
+caller stopped.
 
 ### Voice turn answered without the agents
 
