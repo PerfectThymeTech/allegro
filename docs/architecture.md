@@ -319,6 +319,10 @@ flowchart LR
 - The caller interrupts by its setting: never, once at the first number in digits (or else in the
   third answer), or in every second answer. For any other text the text model decides. An
   interruption shows in the times: the caller's part starts before Allegro's part stops.
+- Otherwise the caller doesn't talk over Allegro. After one second of silence it prepares its next words
+  or its goodbye. If Allegro is heard again before the caller is, the app drops them. The caller listens
+  to the end and decides again with everything it heard. Dropped words are neither stored nor counted
+  as a turn.
 - A caller with the background "Train, light noise", "Street" or "Busy office" calls with that noise,
   also while it is silent. Allegro and listeners hear it; during the caller's last words Allegro
   hears only the noise. With "Quiet" or any other text the sound is passed on unchanged.

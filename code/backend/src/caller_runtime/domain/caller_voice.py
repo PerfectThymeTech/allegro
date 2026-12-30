@@ -129,6 +129,10 @@ class CallerConversation:
     def said(self, words: str) -> None:
         self._conversation.append({"speaker": "caller", "text": words})
 
+    def unsaid(self) -> None:
+        """Take back the last words of the caller, which nobody heard."""
+        self._conversation.pop()
+
 
 def words_format() -> dict[str, Any]:
     """The strict structure that the model has to answer in."""

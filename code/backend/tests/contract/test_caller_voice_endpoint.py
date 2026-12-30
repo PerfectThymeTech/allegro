@@ -218,6 +218,70 @@ def test_a_delegation_does_no_agent_work(endpoint, asked, updates, monkeypatch):
         until(socket, "ended")
 
 
+def test_words_that_are_dropped_before_the_voice_gets_them_stay_unsaid(endpoint, asked):
+    requests, answer = asked
+    answer["delay"] = 0.3
+    with connect(endpoint) as socket:
+        ready = opened(endpoint, socket)
+        turn(socket, ready)
+        for sequence in (2, 3):  # The second one changes nothing.
+            send(socket, ready, sequence, "drop", id="turn-1")
+        assert until(socket, "turn")["id"] == "turn-1"
+        turn(socket, ready, 4, heard=["And more"])
+        assert until(socket, "turn")["id"] == "turn-4"
+        (provider,) = endpoint.provider_sockets
+        wait_for(lambda: general_commentary(provider))
+        send(socket, ready, 5, "stop")
+        until(socket, "ended")
+    assert str(provider.sent).count(WORDS) == 1
+    assert "And more" in str(requests[1]) and WORDS not in str(requests[1])
+
+
+@pytest.mark.parametrize("begins", [True, False])
+def test_the_next_words_wait_until_the_voice_has_finished_dropped_ones(
+    endpoint, asked, begins, monkeypatch
+):
+    limit = "DROPPED_PAUSE_SECONDS" if begins else "DROPPED_BEGIN_SECONDS"
+    for name in ("DROPPED_PAUSE_SECONDS", "DROPPED_BEGIN_SECONDS"):
+        monkeypatch.setattr(caller_voice, name, 0.7 if name == limit else 0)
+    with connect(endpoint) as socket:
+        ready = opened(endpoint, socket)
+        since = time.monotonic()
+        turn(socket, ready)
+        until(socket, "turn")
+        wait_for(lambda: general_commentary(endpoint.provider_sockets[0]))
+        send(socket, ready, 2, "drop", id="turn-1")
+        if begins:
+            since = time.monotonic()
+            delta = base64.b64encode(b"\0\x10" * 480).decode()
+            provider_event(endpoint, {"type": "session.output_audio.delta", "delta": delta})
+            while not socket.receive().get("bytes"):
+                pass
+        turn(socket, ready, 3)
+        assert until(socket, "turn")["id"] == "turn-3"
+        assert time.monotonic() - since >= 0.7
+        send(socket, ready, 4, "stop")
+        until(socket, "ended")
+    assert WORDS not in str(asked[0][1])
+
+
+def test_a_drop_without_words_changes_nothing_and_another_turn_is_refused(endpoint, asked):
+    with connect(endpoint) as socket:
+        ready = opened(endpoint, socket)
+        turn(socket, ready)
+        until(socket, "turn")
+        asked[1].update(message="", next="wait")
+        turn(socket, ready, 2)
+        until(socket, "turn")
+        send(socket, ready, 3, "drop", id="turn-2")
+        turn(socket, ready, 4)
+        until(socket, "turn")
+        assert WORDS in str(asked[0][2])  # What the caller said before stays.
+        send(socket, ready, 5, "drop", id="turn-2")
+        assert until(socket, "error")["code"] == "invalid_request"
+    released(endpoint)
+
+
 def test_each_permit_works_only_on_its_own_path(endpoint):
     with endpoint.connect() as socket:
         socket.send_json(endpoint.message(1, permit=CONTRACT["CALLER_SIDE"]))

@@ -125,6 +125,8 @@ class Side:
         self.choices: asyncio.Queue[Choice] = asyncio.Queue()
         # The caller has decided to go, so what it says from now on are its last words.
         self.leaving = False
+        # The turn whose words nobody hears any more, until the next one is answered.
+        self._dropped: str | None = None
 
     @property
     def sound_left(self) -> bool:
@@ -173,7 +175,9 @@ class Side:
             elif kind == "ping":
                 await self.send("pong", nonce=value["nonce"])
             elif kind == "turn":
-                self.leaving = value["next"] in {"goal_reached", "gave_up"}
+                if value["id"] != self._dropped:
+                    self._dropped = None
+                    self.leaving = value["next"] in {"goal_reached", "gave_up"}
                 self.choices.put_nowait(Choice(value["next"], value["interruptNext"] is True))
 
     def play(self) -> tuple[list[tuple[str, str]], bytes, int | None]:
@@ -182,6 +186,11 @@ class Side:
         sound, played = bytearray(), None
         while self._arrived:
             kind, value = self._arrived[0]
+            if self._dropped is not None and kind != "agent":
+                self._arrived.popleft()
+                # The runtime sends only as far ahead as it knows the sound was taken.
+                played = value[0] if kind == "sound" else played
+                continue
             if kind != "sound":
                 found.append((kind, value))
                 self._arrived.popleft()
@@ -220,12 +229,17 @@ class Side:
     async def played(self, sequence: int) -> None:
         await self.send("audio.played", audioSequence=sequence, generation=self._frames.generation)
 
+    async def drop(self, turn: str) -> None:
+        """Take back the words of the last turn: what the voice still says of them is not played."""
+        self._dropped, self.leaving = turn, False
+        await self.send("drop", id=turn)
+
     async def send(self, kind: str, **fields: Any) -> None:
         async with asyncio.timeout(SEND_SECONDS), self._sending:
             sequence = self._frames.client_sequence + 1
             message = {"type": kind, "sessionId": self.session_id, "sequence": sequence} | fields
             raw = json.dumps(message, ensure_ascii=False, separators=(",", ":"))
-            if kind == "turn":
+            if kind in {"turn", "drop"}:
                 self._frames.client_sequence = sequence
             else:
                 self._frames.from_browser(raw)
