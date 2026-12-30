@@ -1,9 +1,9 @@
 ---
 feature: 654-silent-voice-callers
 issue: 654
-awaiting: human
-clarify: in-progress
-clarify_rounds: 0
+awaiting: agent
+clarify: passed
+clarify_rounds: 1
 plan: pending
 tasks: pending
 analyze: pending
@@ -44,3 +44,8 @@ as a person's answer or approval.
 
 - 2026-12-30 — agent decision (visual): no new visual and no diagram; the pages keep their structure
 - 2026-12-30 — clarify round 1: 4 question(s) posted
+- 2026-12-30 — clarify round 1: 4 answered, 0 deferred
+- 2026-12-30 — resumed: scope compared with the issue and the reply of marvinbuss; the reply adds one number to the log entry, and the page gets one sentence, so interaction becomes yes; the track stays high-risk
+- 2026-12-30 — agent decision Q5: the longest time runs from the first attempt, also when the second one is heard, and is left out without any sound — only so it shows voices that start later than 4 seconds
+- 2026-12-30 — agent decision Q6: a turn that is dropped only after both attempts had no sound stays silent in the count, and so does one whose voice starts still later — both attempts failed as Q2 describes
+- 2026-12-30 — clarify passed after 1 round; fresh scan found no remaining questions

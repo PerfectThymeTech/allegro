@@ -2,7 +2,7 @@
 feature: 654-silent-voice-callers
 gate: clarify
 round: 1
-status: open
+status: answered
 presentation_id: P654-C1
 ---
 
@@ -97,4 +97,6 @@ None.
 
 ## Settled
 
-None.
+All four: Q1: A, Q2: A, Q3: A, Q4: A, answered by @marvinbuss in
+[this comment](https://github.com/PerfectThymeTech/allegro/pull/656#issuecomment-8238414108)
+on 2026-12-30. The answers are in the spec under Clarifications.
