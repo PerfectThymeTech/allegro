@@ -1,7 +1,7 @@
 ---
 feature: 605-fast-routing-model
 issue: 605
-awaiting: agent
+awaiting: human
 clarify: in-progress
 clarify_rounds: 0
 plan: pending
@@ -43,3 +43,4 @@ as a person's answer or approval.
 ## History
 
 - 2026-12-30 — agent decision (visual): one labeled choice below the name and community of an agent, in both Studio pages, no mockup because it uses existing controls
+- 2026-12-30 — clarify round 1: 3 questions posted as P605C1, about the default, a failed request and the deletion
