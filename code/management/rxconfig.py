@@ -12,9 +12,9 @@ PackageJson.DEV_DEPENDENCIES["@react-router/dev"] = REACT_ROUTER_VERSION
 PackageJson.DEV_DEPENDENCIES["@react-router/fs-routes"] = REACT_ROUTER_VERSION
 # Reflex 0.11.0 pins Vite 8.3.4; GHSA-p4f5-76q4-ffq7 is fixed in 8.3.7.
 PackageJson.DEV_DEPENDENCIES["vite"] = "8.3.7"
-# engine.io-client 6.6.8 (through socket.io-client) still requires ws ~8.21.0, which has a HIGH
-# advisory fixed in 8.23.0.
-PackageJson.OVERRIDES["ws"] = "8.23.0"
+# engine.io-client 6.6.8 (through socket.io-client) still requires ws ~8.21.0, which has HIGH
+# advisories fixed in 8.23.2.
+PackageJson.OVERRIDES["ws"] = "8.23.4"
 # @tailwindcss/typography 0.5.20 pins postcss-selector-parser 6.0.10; GHSA-67xj-gfww-g738 is
 # fixed in 7.1.8.
 PackageJson.OVERRIDES["postcss-selector-parser"] = "7.1.8"
