@@ -2,11 +2,11 @@
 feature: 618-alarms-and-budget
 issue: 618
 awaiting: agent
-clarify: in-progress
+clarify: passed
 clarify_rounds: 1
-plan: pending
-tasks: pending
-analyze: pending
+plan: done
+tasks: done
+analyze: in-progress
 analyze_passes: 0
 accepted_risks: 0
 approval: pending
@@ -45,3 +45,7 @@ as a person's answer or approval.
 - 2026-12-30 — clarify round 1: 3 questions asked, presentation P618C1
 - 2026-12-30 — resumed, scope reassessment: the maintainer answered round 1 on 2026-12-30 and narrowed the budget to the account with the models, https://github.com/PerfectThymeTech/allegro/pull/628#issuecomment-8218975194. The issue now says the same. Nothing was approved or built before, so no later gate reopens. Impacts stay high-risk
 - 2026-12-30 — clarify round 1: 3 answered by marvinbuss, 0 deferred, presentation P618C1, https://github.com/PerfectThymeTech/allegro/pull/628#issuecomment-8218975194. The same comment set the scope of the budget, its amount without a default and the separate exception
+- 2026-12-30 — clarify passed after 1 round; fresh scan found no remaining questions
+- 2026-12-30 — plan created or updated
+- 2026-12-30 — tasks created or updated
+- 2026-12-30 — analyze started
