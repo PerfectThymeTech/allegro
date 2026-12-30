@@ -55,6 +55,7 @@ from management_app.api.voice_samples import clips
 from management_app.api.voice_samples import create_router as voice_samples_router
 from management_app.health import create_health_api
 from management_app.management_app import create_app, editor_asgi
+from management_app.models.answer_limits import SUGGESTED
 from management_app.models.capabilities import ApprovedCapabilities
 from management_app.models.evaluation import EvaluationRefused, TurnTakingJudge, parse
 from management_app.models.evaluation_runs import (
@@ -84,6 +85,7 @@ from management_app.security import (
     TokenVerifier,
     create_auth_router,
 )
+from management_app.services.answer_times import judged_by
 from management_app.services.audit import AuditService
 from management_app.services.caller_runs import CallerConversation, Latest, Overview, Score
 from management_app.services.caller_tries import Conversation
@@ -940,6 +942,8 @@ class MadeUpQuality(MadeUpRuns):
     changed = failing = passing = False
     # Whether the calls kept the times of their answers.
     timed = False
+    # The limits with which the run started.
+    limits = None
     live_run = None
 
     def __init__(self) -> None:
@@ -1002,6 +1006,11 @@ class MadeUpQuality(MadeUpRuns):
         seen = await super().overview(actor)
         draft = Target("draft", "", 14) if actor.editor else None
         live = Target("live", "made-up", 13)
+        latest = seen.latest and replace(seen.latest, figures=self.figures())
+        if latest and self.limits:
+            found = judged_by(self.limits, latest.figures.answers)
+            summary = replace(latest.summary, applied=self.limits, limits=found)
+            latest = replace(latest, summary=summary)
         if draft and self.wish == "live":
             return QualityOverview(
                 target=live,
@@ -1024,7 +1033,7 @@ class MadeUpQuality(MadeUpRuns):
             parts=self.parts(seen.callers),
             going_on=seen.going_on,
             busy="quality" if seen.going_on else None,
-            latest=seen.latest and replace(seen.latest, figures=self.figures()),
+            latest=latest,
             outdated=self.changed,
             limited=[],
             comparison=comparison,
@@ -1095,12 +1104,20 @@ class MadeUpQuality(MadeUpRuns):
         )
 
 
+async def _set_limits(**changed: int) -> None:
+    service = api.state.evaluation
+    stored = await service.limits(SOMEONE)
+    content = SUGGESTED.model_copy(update=changed).model_dump(by_alias=True, exclude={"version"})
+    await service.save_limits(SOMEONE, content, stored.version)
+
+
 @api.get("/_test/quality/{step}")
 async def fixture_quality(step: str):
     """Set the page up, let its run go on or end, change the draft, or let reading fail or work."""
     if step == "new":
         double = MadeUpQuality()
         api.state.quality_runs = lambda _digest, wish="draft": double.wishing(wish)
+        await _set_limits()
         return {"step": step}
     runs, now = api.state.quality_runs(""), datetime.now(UTC)
     if step == "next":
@@ -1117,6 +1134,11 @@ async def fixture_quality(step: str):
         runs.passing = True
     elif step == "times":
         runs.timed = True
+    elif step == "limited":
+        runs.limits = SUGGESTED
+    elif step == "limits":
+        # Somebody else saves other limits.
+        await _set_limits(direct_most_ms=5000)
     elif step == "advise":
         advising = {"gate": False}
         runs.judges = {ref: judge.model_copy(update=advising) for ref, judge in runs.judges.items()}

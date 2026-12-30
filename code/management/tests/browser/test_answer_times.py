@@ -1,5 +1,7 @@
 """The time to the answer on the Quality page in a real browser."""
 
+import re
+
 import pytest
 from playwright.sync_api import Browser, Page, expect
 
@@ -75,5 +77,74 @@ def test_a_run_from_before_the_times_were_kept_says_not_measured(browser: Browse
         block = part(page, "Time to the answer")
         expect(block).to_contain_text("Time to the answer: not measured.")
         expect(block.get_by_role("button")).to_have_count(0)
+    finally:
+        context.close()
+
+
+@pytest.mark.parametrize("width", [1440, 320])
+@pytest.mark.parametrize("theme", ["light", "dark"])
+def test_an_editor_sets_limits_with_the_keyboard(browser: Browser, callers_host, theme, width):
+    prepare(callers_host, "quality/new")
+    look = {"color_scheme": theme, "viewport": {"width": width, "height": 900}}
+    context, page = open_quality(browser, callers_host, **look)
+    try:
+        end_a_run(page, callers_host, "times", "limited")
+        block = part(page, "Time to the answer")
+        expect(block).to_contain_text(
+            "Too slow: half of the answers with a handover came within 4.1 s, the limit is 4 s; "
+            "90 % of the answers with a handover came within 8.4 s, the limit is 6 s. "
+            "The limits without a handover weren't checked"
+        )
+        expect(block).to_contain_text("Limits of this run: with a handover, half within 4 s")
+        # The slowest conversation of the missed limit follows the sentence, before the values.
+        said = block.inner_text()
+        assert said.index("Too slow") < said.index("Slowest with a handover")
+        assert said.index("Slowest with a handover") < said.index("Slowest without a handover")
+
+        limits = part(page, "Limits for the time to the answer")
+        opener = limits.get_by_role("button", name="Set limits", exact=True)
+        page.evaluate("scrollTo(0, 0)")
+        reach(page, opener).press("Enter")
+        form = page.get_by_role("dialog", name="Set limits")
+        with_handover = form.get_by_role("group", name="With a handover", exact=True)
+        most = with_handover.get_by_role("textbox", name="90 % of the answers within")
+        reach(page, most).fill("61")
+        reach(page, form.get_by_role("button", name="Save", exact=True)).press("Enter")
+        expect(most).to_have_attribute("aria-invalid", "true")
+        expect(most).to_have_accessible_description(re.compile("Use 0.5 to 60 seconds"))
+        expect(most).to_be_focused()
+        check_accessible(page, "[role=dialog]")
+        assert form.evaluate("found => found.scrollWidth <= found.clientWidth")
+
+        # Somebody else was faster: the entered values stay, and the others are shown.
+        prepare(callers_host, "quality/limits")
+        most.fill("7,5")
+        blocks = form.get_by_role("switch", name="A missed limit blocks a release")
+        reach(page, blocks).press("Space")
+        expect(blocks).to_be_checked()
+        reach(page, form.get_by_role("button", name="Save", exact=True)).press("Enter")
+        expect(form.get_by_role("alert")).to_contain_text("half within 2.5 s and 90 % within 5 s")
+        expect(most).to_have_value("7,5")
+        check_accessible(page, "[role=dialog]")
+        reach(page, form.get_by_role("button", name="Save", exact=True)).press("Enter")
+        expect(form).to_have_count(0)
+        expect(opener).to_be_focused()
+        saved = limits.locator("[aria-live=polite]")
+        expect(saved).to_have_text("Saved. The limits apply from the next run.")
+        expect(limits).to_contain_text("half within 4 s and 90 % within 7.5 s")
+        expect(limits).to_contain_text("A missed limit blocks a release.")
+        # The run keeps the limits with which it started.
+        expect(block).to_contain_text("the limit is 6 s")
+
+        page.evaluate("scrollTo(0, 0)")
+        check_accessible(page)
+        _check_visual_contrast(page.locator("#caller-content"))
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+
+        reading, tester = open_quality(browser, callers_host, roles="tester", **look)
+        read = part(tester, "Limits for the time to the answer")
+        expect(read).to_contain_text("90 % within 7.5 s")
+        expect(read.get_by_role("button")).to_have_count(0)
+        reading.close()
     finally:
         context.close()

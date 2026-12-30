@@ -818,6 +818,38 @@ times are the same.
 [Where the times come from](architecture.md#time-to-the-answer) and
 [what the runtime reports](conversation-endpoints.md#turn-timing).
 
+#### Limits for the time to the answer
+
+A limit is the longest time within which half or 90 % of the answers may come. Until an editor changes
+them, these suggestions apply:
+
+| Answers | Half within | 90 % within |
+|---|---|---|
+| With a handover | 4 s | 6 s |
+| Without a handover | 2.5 s | 4 s |
+
+The block **Time to the answer** starts with one sentence:
+
+| Sentence | Meaning |
+|---|---|
+| **Fast enough** | The run keeps its limits, or at least those that could be checked |
+| **Too slow** | It missed the named limits. The link to the slowest conversation follows |
+| **The limits weren't checked** | Both groups have fewer than 10 answers, or times of the run are missing |
+| **No limits applied to this run** | It started before the limits existed |
+
+A run keeps the limits with which it started, and the block names them. Later changes apply from the next
+run. A measured time that would look the same as its limit has two decimals.
+
+**Set limits** below the block opens the form, for editors only. Testers read the limits.
+
+- Each limit is from 0.5 to 60 seconds with at most one decimal. The limit for 90 % can't be lower than the
+  one for half of the answers. After a mistake nothing is saved, and the focus moves to the first field with
+  a problem.
+- If somebody else has changed the limits, the form says so, shows them and keeps what you entered.
+  **Save** then replaces theirs.
+- **A missed limit blocks a release** is off at first, so a limit is only advice. When it's on, a run that
+  misses a limit [doesn't pass](#quality). A limit that couldn't be checked never blocks.
+
 ### Overview
 
 The header names the live revision, says **Nothing is live yet** when nothing was published or no

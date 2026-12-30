@@ -29,7 +29,14 @@ from management_app.services.run_reading import Latest
 from management_app.services.run_summary import RunSummary
 from management_app.services.run_target import Target
 from management_app.state import evaluation_page
-from management_app.state.answer_times import GROUPS, answer_notes, answer_rows
+from management_app.state.answer_limits import AnswerLimitsState
+from management_app.state.answer_times import (
+    GROUPS,
+    answer_notes,
+    answer_rows,
+    limits_rule,
+    limits_sentence,
+)
 from management_app.state.run_view import (
     FAILED_START,
     SECONDS,
@@ -337,7 +344,25 @@ class QualityState(RunView, rx.State):
         measured = self._measured() if self.answers_state else None
         if measured is None or self._seen is None or self._seen.latest is None:
             return []
-        return answer_rows(measured, caller_names(self._seen.latest))
+        latest = self._seen.latest
+        limits = latest.summary.limits if latest.summary else []
+        missed = {limit.group for limit in limits if limit.state == "missed"}
+        return [
+            row | {"missed": "true" if GROUPS[row["listed"]][0] in missed else ""}
+            for row in answer_rows(measured, caller_names(latest))
+        ]
+
+    @rx.var
+    def answers_verdict(self) -> dict[str, str]:
+        """Whether the shown run keeps its limits, and which limits these are."""
+        latest = self._seen.latest if self._seen else None
+        if latest is None or latest.summary is None or not self.answers_state:
+            return {"text": "", "rule": ""}
+        applied = latest.summary.applied
+        return {
+            "text": limits_sentence(latest.summary, self._measured()),
+            "rule": limits_rule(applied) if applied else "",
+        }
 
     @rx.var
     def answer_notes(self) -> list[str]:
@@ -513,7 +538,7 @@ class QualityState(RunView, rx.State):
             self.can_edit = evaluation_page.actor_of(state, session, mutation=False).editor
         except Exception:
             self.can_edit = False  # The read below says why.
-        return type(self).read_runs
+        return [type(self).read_runs, AnswerLimitsState.load]
 
     @rx.event
     def choose(self, target: Literal["draft", "live"]) -> Any:

@@ -112,8 +112,8 @@ class Page:
         await QualityState.read_runs.fn(self.state)
 
 
-def connect_to(app, root) -> None:
-    sid, token = connect(app, EDITOR)
+def connect_to(app, root, user=EDITOR) -> None:
+    sid, token = connect(app, user)
     headers = {"origin": "https://made-up.example"}
     address = {"pathname": "/quality", "asPath": "/quality"}
     root.router = RouterData.from_router_data(
@@ -689,3 +689,94 @@ def test_a_failed_run_says_whether_a_judge_or_a_limit_failed_it(opened, latest, 
     asyncio.run(opened.open())
     banner = opened.state.banner
     assert (banner["title"], banner["detail"]) == ("Draft R14 fails the gate", sentence)
+
+
+NONE = AnswerGroup(count=0)
+FEW = "because there were fewer than 10 such answers."
+
+
+def exactly(half, most):
+    return AnswerGroup(count=12, half_ms=half, most_ms=most, slowest=0, slowest_ms=9000)
+
+
+KEPT = exactly(1000, 2000)
+
+
+@pytest.mark.parametrize(
+    ("latest", "sentence"),
+    [
+        (judged(FAST, direct=KEPT), "Fast enough: the run keeps its limits."),
+        (
+            judged(LATE, direct=KEPT),
+            "Too slow: 90 % of the answers with a handover came within 8.4 s, the limit is 6 s.",
+        ),
+        (
+            judged(SLOW, direct=exactly(2600, 4000), blocks=True),
+            "Too slow: half of the answers with a handover came within 4.1 s, the limit is 4 s; "
+            "90 % of the answers with a handover came within 8.4 s, the limit is 6 s; "
+            "half of the answers without a handover came within 2.6 s, the limit is 2.5 s. "
+            "This blocks a release.",
+        ),
+        # A value that rounds to its limit has two decimals, rounded up, so that it is above it.
+        (
+            judged(exactly(4001, 6049), direct=KEPT),
+            "Too slow: half of the answers with a handover came within 4.01 s, the limit is 4 s; "
+            "90 % of the answers with a handover came within 6.05 s, the limit is 6 s.",
+        ),
+        (
+            judged(FAST, blocks=True),
+            "Fast enough: the run keeps the limits that could be checked. "
+            f"The limits without a handover weren't checked, {FEW}",
+        ),
+        (
+            judged(NONE, direct=exactly(1000, 5000)),
+            "Too slow: 90 % of the answers without a handover came within 5.0 s, the limit is 4 s. "
+            f"The limits with a handover weren't checked, {FEW}",
+        ),
+        (
+            judged(NONE),
+            "The limits weren't checked, because there were fewer than 10 answers with a handover "
+            "and fewer than 10 without.",
+        ),
+        (timed(FAST, NONE), "No limits applied to this run."),
+        (called(80, 1200), "Time to the answer: not measured."),
+        (result("passed", scored=False), ""),
+        (None, ""),
+    ],
+)
+def test_one_sentence_says_whether_a_run_keeps_its_limits(opened, latest, sentence):
+    opened.answers["draft"] = seen(latest=latest)
+    asyncio.run(opened.open())
+    assert opened.state.answers_verdict["text"] == sentence
+
+
+def test_missing_times_leave_the_limits_unchecked(opened):
+    latest = judged(FAST)
+    unchecked = replace(latest.summary, limits=judged_by(latest.summary.applied, None))
+    figures = latest.figures.model_copy(update={"answers": None})
+    opened.answers["draft"] = seen(latest=replace(latest, summary=unchecked, figures=figures))
+    asyncio.run(opened.open())
+    assert opened.state.answers_verdict["text"] == (
+        "Time to the answer: not measured. The limits weren't checked, because times of this run "
+        "are missing or damaged."
+    )
+
+
+@pytest.mark.parametrize(
+    ("version", "blocks", "ending"),
+    [
+        (0, False, "These are the suggested limits. A missed limit is only advice."),
+        (3, True, "A missed limit blocks a release."),
+    ],
+)
+def test_the_page_says_which_limits_applied_and_which_group_missed_them(
+    opened, version, blocks, ending
+):
+    latest = judged(LATE, direct=KEPT, version=version, blocks=blocks)
+    opened.answers["draft"] = seen(latest=latest)
+    asyncio.run(opened.open())
+    assert opened.state.answers_verdict["rule"] == (
+        "with a handover, half within 4 s and 90 % within 6 s; without a handover, half within "
+        f"2.5 s and 90 % within 4 s. {ending}"
+    )
+    assert [row["missed"] for row in opened.state.answer_rows] == ["true", ""]

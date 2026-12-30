@@ -3,9 +3,12 @@
 from collections.abc import Sequence
 from typing import Final, Literal
 
+from management_app.models.answer_limits import AnswerLimits
 from management_app.models.evaluation_runs import AnswerGroup, AnswerTime, RunAnswers
 from management_app.services.answer_times import LimitResult
-from management_app.services.audible_latency import seconds
+from management_app.services.audible_latency import seconds, tenths
+from management_app.services.run_summary import RunSummary
+from management_app.targets import MIN_ANSWERS
 
 UNMEASURED: Final = "Not measured"
 TOO_FEW: Final = "Too few answers"
@@ -58,6 +61,78 @@ def answer_rows(answers: RunAnswers, names: Sequence[str]) -> list[dict[str, str
 def limit_name(limit: LimitResult) -> str:
     share = "half" if limit.share == 50 else f"{limit.share} %"
     return f"{share} {'with' if limit.group == 'handover' else 'without'} a handover"
+
+
+def plain_seconds(ms: int) -> str:
+    """A limit without a needless zero: 6 s, 2.5 s."""
+    return f"{ms / 1000:g} s"
+
+
+def limits_rule(limits: AnswerLimits) -> str:
+    half, most, direct_half, direct_most = (
+        plain_seconds(ms)
+        for ms in (
+            limits.handover_half_ms,
+            limits.handover_most_ms,
+            limits.direct_half_ms,
+            limits.direct_most_ms,
+        )
+    )
+    suggested = "" if limits.version else "These are the suggested limits. "
+    return (
+        f"with a handover, half within {half} and 90 % within {most}; without a handover, half "
+        f"within {direct_half} and 90 % within {direct_most}. {suggested}A missed limit "
+        f"{'blocks a release' if limits.blocks else 'is only advice'}."
+    )
+
+
+def _missed(limit: LimitResult) -> str:
+    share = "half" if limit.share == 50 else f"{limit.share} %"
+    measured = limit.measured_ms or 0
+    came = seconds(measured)
+    if tenths(measured) == tenths(limit.limit_ms):
+        # Both would look the same. Rounded up, the measured time is above the limit.
+        came = f"{-(-measured // 10) / 100:.2f} s"
+    group = "with" if limit.group == "handover" else "without"
+    return (
+        f"{share} of the answers {group} a handover came within {came}, "
+        f"the limit is {plain_seconds(limit.limit_ms)}"
+    )
+
+
+def limits_sentence(summary: RunSummary, answers: RunAnswers | None) -> str:
+    """Whether the run keeps its limits, and what couldn't be checked."""
+    if answers is None:
+        unmeasured = "Time to the answer: not measured."
+        if summary.applied is None:
+            return unmeasured
+        return (
+            f"{unmeasured} The limits weren't checked, because times of this run are missing or "
+            "damaged."
+        )
+    if summary.applied is None:
+        return "No limits applied to this run."
+    missed = [limit for limit in summary.limits if limit.state == "missed"]
+    unchecked = {limit.group for limit in summary.limits if limit.measured_ms is None}
+    if len(unchecked) == len(GROUPS):
+        return (
+            f"The limits weren't checked, because there were fewer than {MIN_ANSWERS} answers with "
+            f"a handover and fewer than {MIN_ANSWERS} without."
+        )
+    if missed:
+        sentence = f"Too slow: {'; '.join(_missed(limit) for limit in missed)}."
+        if summary.applied.blocks:
+            sentence += " This blocks a release."
+    elif unchecked:
+        sentence = "Fast enough: the run keeps the limits that could be checked."
+    else:
+        sentence = "Fast enough: the run keeps its limits."
+    for group in unchecked:
+        sentence += (
+            f" The limits {'with' if group == 'handover' else 'without'} a handover weren't "
+            f"checked, because there were fewer than {MIN_ANSWERS} such answers."
+        )
+    return sentence
 
 
 def answer_notes(answers: RunAnswers) -> list[str]:

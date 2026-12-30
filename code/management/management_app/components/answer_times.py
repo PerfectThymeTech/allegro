@@ -65,8 +65,22 @@ def _slowest(state: Any, row: Any) -> rx.Component:
     )
 
 
+def _slowest_of(state: Any, *, missed: bool) -> rx.Component:
+    """The links of the groups that missed a limit, or of the other ones."""
+    return cast(
+        rx.Component,
+        rx.foreach(
+            state.answer_rows,
+            lambda row: rx.cond(
+                row["missed"] if missed else ~row["missed"].bool(), _slowest(state, row)
+            ),
+        ),
+    )
+
+
 def run_answers(state: Any) -> rx.Component:
-    """Both groups of the shown run, or that it has no times. A run without calls has nothing."""
+    """Whether the run keeps its limits, and its times below. A run without calls has nothing."""
+    verdict = state.answers_verdict
     columns = [TableColumn("Answers of a call")]
     columns += [TableColumn(name, numeric=True) for name in (_HALF, _MOST, _COUNT)]
     plain = {**STACK, "margin": "0", "padding": "0", "list_style": "none"}
@@ -76,7 +90,7 @@ def run_answers(state: Any) -> rx.Component:
         rx.el.ul(
             rx.foreach(state.answer_rows, _entry), aria_label=_NAME, style={**plain, **_NARROW}
         ),
-        rx.foreach(state.answer_rows, lambda row: _slowest(state, row)),
+        _slowest_of(state, missed=False),
         rx.foreach(state.answer_notes, lambda note: rx.el.p(note, style=NOTE)),
     )
     return cast(
@@ -85,10 +99,12 @@ def run_answers(state: Any) -> rx.Component:
             state.answers_state,
             rx.el.section(
                 rx.el.h3(_NAME, margin="0", font_size=var("fs-13")),
+                rx.el.p(verdict["text"].to(str), margin="0", overflow_wrap="anywhere"),
+                _slowest_of(state, missed=True),
+                rx.cond(state.answers_state == "measured", measured),
                 rx.cond(
-                    state.answers_state == "measured",
-                    measured,
-                    rx.el.p("Time to the answer: not measured.", margin="0"),
+                    verdict["rule"],
+                    rx.el.p("Limits of this run: ", verdict["rule"].to(str), style=NOTE),
                 ),
                 rx.el.p(_EXPLAINED, style=NOTE),
                 aria_label=_NAME,

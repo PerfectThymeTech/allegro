@@ -4,6 +4,7 @@ from typing import Any, cast
 
 import reflex as rx
 
+from management_app.components.answer_limits import next_limits
 from management_app.components.answer_times import run_answers
 from management_app.components.caller_try import NOTE, STACK, record_choice
 from management_app.components.charts import sparkline
@@ -166,6 +167,7 @@ def _banner() -> rx.Component:
                     ),
                     _numbers(shown),
                     run_answers(QualityState),
+                    next_limits(cast(Any, QualityState.answers_verdict)["rule"]),
                     target_choice(QualityState),
                     _run_button(),
                     rx.cond(~QualityState.asks_to_start, refusal(QualityState)),
