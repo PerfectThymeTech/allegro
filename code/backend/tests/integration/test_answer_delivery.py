@@ -494,6 +494,24 @@ def test_an_answer_waits_until_a_remark_before_it_was_spoken(endpoint, results, 
         assert hang_up(browser)["code"] == "stopped"
 
 
+def test_an_answer_does_not_wait_for_a_planned_remark(endpoint, monkeypatch):
+    from caller_runtime.services import wait_feedback
+
+    monkeypatch.setattr(wait_feedback, "FIRST_REMARK_SECONDS", 1.5)
+    endpoint.controls.update(stream_block=True)
+    with endpoint.connect() as socket:
+        browser, provider = start(endpoint, socket)
+        asked(endpoint, browser, provider, REQUEST)
+        asked_at = time.monotonic()
+        release_model(endpoint)
+        wait_for(lambda: answers(provider, REQUEST))
+        assert time.monotonic() - asked_at < 1.5
+        speak(endpoint, ANSWER)
+        time.sleep(max(0.0, asked_at + 2.0 - time.monotonic()))
+        assert commentary(provider, REQUEST) == [ANSWER_NOTE + ANSWER]
+        assert hang_up(browser)["code"] == "stopped"
+
+
 def test_an_answer_waits_for_words_of_the_voice_model(endpoint):
     endpoint.controls.update(stream_block=True)
     with endpoint.connect() as socket:
@@ -516,7 +534,7 @@ def test_only_words_after_the_caller_replace_the_first_remark(endpoint, monkeypa
     from caller_runtime.services import wait_feedback
 
     monkeypatch.setattr(wait_feedback, "FIRST_REMARK_SECONDS", 0.3)
-    monkeypatch.setattr(wait_feedback, "REMARK_EVERY_SECONDS", 3.0)
+    monkeypatch.setattr(wait_feedback, "AFTER_WORDS_SECONDS", 3.0)
     endpoint.controls.update(stream_block=True)
     with endpoint.connect() as socket:
         browser, provider = start(endpoint, socket)

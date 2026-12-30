@@ -725,11 +725,11 @@ class ConversationExecutor:
             self._line_sent()
             async with asyncio.timeout(1):
                 await segment.append_context(delegation_id, cue)
-            # Another open wait counts this remark as progress, so remarks never pile up.
+            # Another open wait counts this remark too, so remarks never pile up.
             heard = time.monotonic()
             for other in self._waits.values():
                 if other is not wait:
-                    other.progress(heard)
+                    other.other_remark(heard)
 
         task = asyncio.create_task(
             wait.run(time.monotonic, say, over=lambda: work.remaining(self.utc_now()) <= 0)

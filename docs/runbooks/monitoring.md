@@ -118,9 +118,9 @@ Every voice delegation records how its wait ended (feature 008, see
 There is no waiting sound: the instruction was removed after the listening check of feature 008
 (research R11), so the caller hears silence between remarks.
 
-**SC-004 (the caller hears that the work goes on).** The first remark comes within 5 seconds (or,
-when GPT-Live said something itself after the request, 10 seconds after those words) and a
-new one every 10 seconds:
+**SC-004 (the caller hears that the work goes on).** The first remark comes after 2.5 seconds (or,
+when GPT-Live said something itself after the request, 4 seconds after those words) and later
+ones after 5, 6, 7 and then 8 seconds without a word:
 
 ```kusto
 ContainerAppConsoleLogs_CL
@@ -131,7 +131,7 @@ ContainerAppConsoleLogs_CL
     remarks = avg(todouble(entry["remarks"])) by reason = tostring(entry["reason_code"])
 ```
 
-`p90_first_remark` at about 10 seconds is normal when GPT-Live often says something itself first.
+`p90_first_remark` at about 6 seconds is normal when GPT-Live often says something itself first.
 Clearly higher values mean remarks are held back by speech (long caller turns or long GPT-Live
 sentences) or the runtime is overloaded. Many `budget` ends point at slow agents or
 tools (compare `test.latency` `work_seconds`); many `failed` ends at the model or the

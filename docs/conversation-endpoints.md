@@ -495,8 +495,8 @@ While a delegated request is being worked on, the caller hears that the work goe
 | Time since the delegation | If no answer output yet |
 |---------------------------|-------------------------|
 | 0 s | the quiet update (thinking, see above) |
-| 2.5 s | the first spoken remark, unless GPT-Live has said something itself since the request |
-| every 10 s after the last remark, or after GPT-Live's own first words | another remark, at most 10 per wait |
+| 2.5 s, or 4 s after the last word that GPT-Live said itself, whichever is later | the first spoken remark |
+| 5, 6 and 7 s, then always 8 s after the last remark or GPT-Live's last word, whichever is later | another remark, at most 10 per wait |
 
 - **Remarks.** The runtime appends one cue from a closed list as `session.commentary.append` with
   the delegation id, and GPT-Live says it in the language of the conversation. Each cue asks for
@@ -506,9 +506,11 @@ While a delegated request is being worked on, the caller hears that the work goe
 - **Never over words.** A remark that is due while the caller speaks or GPT-Live speaks words
   (a transcript delta in the last 0.5 seconds) waits until both are quiet. Output audio without a
   transcript does not hold it back.
-- **Own words count.** Words that GPT-Live says itself after the caller's request and before the
-  first remark, such as "Sure, I'm on it", count as the first remark: the next one comes 10 seconds
-  after the last of them. Words after a remark do not move the next one.
+- **Words move the next remark.** Each pause starts after GPT-Live's last word, also when it speaks
+  on its own ("Sure, I'm on it") or between two remarks. A remark for another open request counts
+  here too, also for the length of the next pause, but not in `test.wait`.
+- **An answer never waits for a planned remark.** The answer ends the wait, so a remark that wasn't
+  sent yet never comes. A remark that was sent holds the answer as described below.
 - **End.** The wait ends at the answer's first output, when the work fails (the fixed failure line is
   then spoken, never a remark after it), when it is cancelled, at the work budget (30 seconds) and
   when a [server-side end](#server-side-end) begins.
@@ -522,7 +524,7 @@ While a delegated request is being worked on, the caller hears that the work goe
   still runs waits until that request has ended, within its own work budget and with the same
   remarks, and is then answered. If the budget runs out first, the caller hears the failure line
   and the call goes on. A greeting request that was not sent yet gives its place back at once.
-- **No waiting sound.** Between remarks the caller hears silence, at most 10 seconds. A sentence in
+- **No waiting sound.** Between remarks the caller hears silence, for at most about 8 seconds. A sentence in
   the voice instructions asking GPT-Live for a background sound was tried on int in feature 008
   and removed: GPT-Live made no audible sound, and a more specific version stopped it from hearing
   the caller. There is no audio file, setting or runtime cue for a sound either.
@@ -539,8 +541,8 @@ sequenceDiagram
     R->>T: work (budget 30 s)
     R->>L: thinking.append(quiet note)
     R->>W: start(delegation)
-    W->>L: +2.5 s, or 10 s after its own words: commentary(remark cue 1)
-    loop every 10 s while no answer
+    W->>L: +2.5 s, or 4 s after its own words: commentary(remark cue 1)
+    loop after 5, 6, 7, then 8 s without a word, while no answer
         W->>L: commentary(next remark cue) when nobody is speaking words
     end
     T-->>R: result

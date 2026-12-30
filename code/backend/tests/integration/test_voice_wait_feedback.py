@@ -42,7 +42,8 @@ def quick_remarks(monkeypatch):
     from caller_runtime.services import conversation, wait_feedback
 
     monkeypatch.setattr(wait_feedback, "FIRST_REMARK_SECONDS", 0.3)
-    monkeypatch.setattr(wait_feedback, "REMARK_EVERY_SECONDS", 0.4)
+    monkeypatch.setattr(wait_feedback, "AFTER_WORDS_SECONDS", 0.4)
+    monkeypatch.setattr(wait_feedback, "REMARK_PAUSES_SECONDS", (0.4,))
     monkeypatch.setattr(wait_feedback, "SPEAKING_SECONDS", 0.1)
     # A remark GPT-Live never speaks holds the answer only briefly.
     monkeypatch.setattr(conversation, "REMARK_START_SECONDS", 0.5)
@@ -149,7 +150,7 @@ def test_an_answer_right_after_a_remark_waits_until_the_remark_is_spoken(endpoin
     # On int an answer appended 0.34 s after a remark cue was never spoken (2026-12-03).
     from caller_runtime.services import wait_feedback
 
-    monkeypatch.setattr(wait_feedback, "REMARK_EVERY_SECONDS", 30.0)
+    monkeypatch.setattr(wait_feedback, "REMARK_PAUSES_SECONDS", (30.0,))
     endpoint.controls["stream_block"] = True
     with endpoint.connect() as socket:
         browser, provider = start(endpoint, socket)
