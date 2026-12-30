@@ -841,6 +841,13 @@ the routing descriptions (see [Handovers](#handovers-schema-230)).
   empty" (or text).
 - **Quiet update on delegation** (stored key `quietHandover`) is on by default. Switched off, the
   speaking model gets no quiet note when it hands a request to the agents.
+- **Language.** The shipped texts, voice and text alike, start in English and change the language
+  only for a whole sentence in another language, when the user asks for it or, at the start of the
+  conversation, for two or more clear words. A name, a number, an accent or a single word never
+  changes it.
+- **Numbers.** The shipped voice texts ask for order, invoice and phone numbers digit by digit in
+  small groups ("eight, one, five" for 815), and for amounts and dates as people say them. The
+  agents write these numbers in digits, exactly as given.
 - **No waiting sound.** The shipped voice instructions do not ask GPT-Live for a background sound
   during waits; between the spoken remarks of a wait the caller hears silence (see
   [waits](conversation-endpoints.md#waits)). Feature 008 tried such a sentence on int and removed

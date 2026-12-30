@@ -9,8 +9,8 @@ copies are byte-equal.
 from typing import Final
 
 LANGUAGE_RULE: Final = (
-    "Start in English. As soon as the user speaks or writes in another language, "
-    "continue in that language."
+    "Start in English. Change only for a whole sentence in another language, a request for it or, "
+    "at the start, two or more clear words. Names, numbers, accents and single words never count."
 )
 
 PROGRESS_RULES: Final = """Progress updates:
@@ -45,6 +45,8 @@ respond.
 - """
     + LANGUAGE_RULE
     + """
+- Say order, invoice and phone numbers digit by digit in small groups ("eight, one, five" for \
+815), letters singly, amounts and dates as people do.
 
 Backchannel policy:
 - While the caller is talking, stay quiet. Do not add filler such as "mm-hmm" or "okay" in the \
@@ -82,7 +84,10 @@ give more.
 - Ask at most one question at a time.
 - """
     + LANGUAGE_RULE
-    + "\n\n"
+    + """
+- Write order, invoice and phone numbers in digits, exactly as given.
+
+"""
     + PROGRESS_RULES
     + "\n\n"
     + HANDOVER_RULES
