@@ -1,13 +1,13 @@
 ---
 feature: 606-voice-per-language
 issue: 606
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 1
 plan: done
 tasks: done
-analyze: in-progress
-analyze_passes: 2
+analyze: passed
+analyze_passes: 3
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -57,3 +57,7 @@ as a person's answer or approval.
 - 2026-12-30 — analyze pass 2: 3 finding(s), 2 MEDIUM and 1 LOW; all settled as agent decisions
 - 2026-12-30 — agent decision Q8 (U4, MEDIUM): a conversation takes the name of its voice from the catalog in the runtime status and shows the id if that cannot be read — the status already has the names, and the record stays small
 - 2026-12-30 — agent decision Q9 (C4, U5; MEDIUM and LOW): the tasks name the two missing files of Test Lab, and people who only test still see Published voice — they do not receive voice settings today
+- 2026-12-30 — agent decision (shown texts): Studio and Channels keep showing the stored text with its English start sentence, and the help text of the expected language explains it — no stored text changes
+- 2026-12-30 — analyze pass 3: no findings, no size limit exceeded
+- 2026-12-30 — analyze passed after 3 pass(es); waiting for approval
+- 2026-12-30 — approval question Q10 posted for the design at commit ea7f9fea
