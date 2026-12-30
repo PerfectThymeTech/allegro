@@ -1,7 +1,7 @@
 ---
 feature: 587-answer-sooner-voice
 issue: 587
-awaiting: agent
+awaiting: human
 clarify: in-progress
 clarify_rounds: 0
 plan: pending
@@ -43,3 +43,4 @@ as a person's answer or approval.
 ## History
 
 - 2026-12-30 — agent decision (visual): one corrected sentence in the Handovers tab of Routing, without a diagram — the list and its layout stay right, only the reach changes
+- 2026-12-30 — clarify round 1: 5 question(s) posted
