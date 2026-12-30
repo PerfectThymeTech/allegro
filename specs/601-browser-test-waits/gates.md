@@ -4,8 +4,8 @@ issue: 601
 awaiting: agent
 clarify: passed
 clarify_rounds: 1
-plan: pending
-tasks: pending
+plan: done
+tasks: done
 analyze: pending
 analyze_passes: 0
 accepted_risks: 0
@@ -47,3 +47,5 @@ as a person's answer or approval.
 - 2026-12-30 — clarify round 1: 3 question(s) posted
 - 2026-12-30 — clarify round 1: 3 answered, 0 deferred, in https://github.com/PerfectThymeTech/allegro/pull/609#issuecomment-8216488849. Q1 changes the proof from ten rounds to three
 - 2026-12-30 — clarify passed after 1 round(s); fresh scan found no remaining questions
+- 2026-12-30 — plan created: one approach for each of the 21 places, the check, the guide and the proof
+- 2026-12-30 — tasks created: 8 tasks, the failing check first and the proof under load last
