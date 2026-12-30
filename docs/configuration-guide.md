@@ -926,7 +926,8 @@ the language of the greeting.
 - **Words that count.** Clear words for a machine: "AI", "bot", "chatbot", "robot", or a digital,
   virtual or automated assistant, also in German, French, Spanish, Italian, Dutch and Polish.
   "Assistant" alone doesn't count, because a person can be one, too. "AI" and words with "bot"
-  don't count if they belong to another word, as in "your chatbot password".
+  don't count if they belong to another word, as in "your chatbot password"; "your chatbot for
+  orders" counts.
 - **Language.** A greeting is in English unless your Welcome prompt asks for another language.
 - **Honest answers.** When somebody asks whether they talk to a person or a machine, Allegro says
   in one sentence that it is an AI and goes on with the request. A fixed line in the instructions

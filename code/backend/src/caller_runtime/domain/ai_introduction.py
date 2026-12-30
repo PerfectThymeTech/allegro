@@ -46,7 +46,8 @@ _BEFORE_AI = (
 )
 _AFTER_AI = (
     r"(?![-\w]|\s+\w)|\s+(?:and|that|who|from|of|here|und|von|der|die|et|qui|de|y|que|e|che|di|en"
-    r"|van|i|od|a)\b|[-\s](?:system|voice|model|program|stimme|modell|programm)\b"
+    r"|van|i|od|a|for|f\u00fcr|pour|para|per|voor|dla)\b"
+    r"|[-\s](?:system|voice|model|program|stimme|modell|programm)\b"
 )
 _SAYS = re.compile(
     "|".join(

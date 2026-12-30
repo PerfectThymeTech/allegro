@@ -30,6 +30,15 @@ from caller_runtime.domain import ai_introduction as intro
         "Jestem asystentem AI.",
         "v\u00e1\u0161 digit\u00e1ln\u00ed asistent",
         "din AI-assistent",
+        "your chatbot for orders",
+        "I'm an AI for orders.",
+        "Ich bin Ihr Chatbot f\u00fcr Bestellungen.",
+        "Ich bin eine KI f\u00fcr Bestellungen.",
+        "Je suis votre chatbot pour les commandes.",
+        "Soy su chatbot para pedidos.",
+        "Sono il suo chatbot per gli ordini.",
+        "Ik ben uw chatbot voor bestellingen.",
+        "Jestem botem dla klient\u00f3w.",
     ],
 )
 def test_clear_words_for_a_machine_say_it(text):
@@ -62,6 +71,8 @@ def test_clear_words_for_a_machine_say_it(text):
         "I can reset your chatbot password.",
         "Ich habe Ihr Chatbot Passwort.",
         "We have your robot parts.",
+        "I'm not a bot for orders.",
+        "your chatbot format",
     ],
 )
 def test_names_products_and_other_assistants_do_not_say_it(text):
@@ -145,6 +156,11 @@ GREETINGS = [
     ),
     ("Hello! How can I help?", "I'm a bot", "Hello, I'm a bot! How can I help?"),
     ("Hello! How can I help?", "your friendly helper", f"Hello, {EN}! How can I help?"),
+    (
+        "Hello! How can I help you?",
+        "your chatbot for orders",
+        "Hello, I'm your chatbot for orders! How can I help you?",
+    ),
     # Own words in the other supported language: the default words in the greeting's language.
     ("Hallo! Wie kann ich helfen?", "your chatbot", f"Hallo, {DE}! Wie kann ich helfen?"),
     ("Hallo! Wie kann ich helfen?", "I'm a bot", f"Hallo, {DE}! Wie kann ich helfen?"),
