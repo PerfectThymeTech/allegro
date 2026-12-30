@@ -14,7 +14,7 @@ commit, so that they stay equal.
 
 **Independent test**: The regression of T001.
 
-- [ ] T001 [US1] Reproduce `r2-what-the-speaking-model-is-told` (FR-001, FR-002, FR-008) with `code/management/tests/unit/test_default_prompts.py::test_the_voice_keeps_the_callers_language_and_reads_numbers_digit_by_digit`; expected failure: the voice instructions don't contain the new language rule; fix task T002
+- [X] T001 [US1] Reproduce `r2-what-the-speaking-model-is-told` (FR-001, FR-002, FR-008) with `code/management/tests/unit/test_default_prompts.py::test_the_voice_keeps_the_callers_language_and_reads_numbers_digit_by_digit`; expected failure: the voice instructions don't contain the new language rule; fix task T002
   The test looks for the new language rule in the voice instructions and in both platform rules, for the number rule in the voice instructions, and for the rule to write numbers in digits in the voice platform rules.
   Check: `uv run --directory code/management --no-sync python -m pytest -q tests/unit/test_default_prompts.py -k keeps_the_callers_language` fails because the new language rule is missing.
 - [ ] T002 [US1] Fix `r2-what-the-speaking-model-is-told` (FR-001, FR-002, FR-008, FR-011) in `code/management/management_app/services/default_prompts.py` and `code/backend/src/caller_runtime/services/modality_defaults.py`; rerun `code/management/tests/unit/test_default_prompts.py::test_the_voice_keeps_the_callers_language_and_reads_numbers_digit_by_digit`
