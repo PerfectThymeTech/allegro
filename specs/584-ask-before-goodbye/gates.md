@@ -62,3 +62,4 @@ as a person's answer or approval.
 - 2026-12-30 — scope compared before T002: issue, approved design at 47747832 and diff agree, no new impact
 - 2026-12-30 — T002 checked: 2077 backend tests passed, the new tests passed 10 times while other tests ran, the quick check passed
 - 2026-12-30 — scope compared before T003: issue, approved design at 47747832 and diff agree, no new impact; the two new tests failed on the old help text and pass with the new one
+- 2026-12-30 — regression {"requirement":"specs/584-ask-before-goodbye/spec.md#requirements","test":"code/backend/tests/integration/test_idle_question.py::test_a_silent_caller_is_asked_before_the_goodbye","revision":"commit:4bcec750a89a7601b1b678e816eaef4e6ba7cc55","expected":"one question at the first idle limit, the goodbye after another","actual":"one question at the first idle limit, the goodbye after another","result":"pass"}
