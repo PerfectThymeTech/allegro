@@ -681,7 +681,8 @@ module](architecture.md#evaluation-module) runs and scores the conversations and
   conversations that is, the longest time it should take and how many voice callers are left out.
   The button is off with a reason when there is no text caller or more than 200 conversations.
 - While a run goes on, the card shows how many conversations are done and the button says **Cancel
-  run**, which asks first. What has finished stays. The run goes on without the page.
+  run**, which asks first. What has finished stays. The run goes on without the page. A new visit or a
+  reload closes a question that was left open.
 - **Latest run** shows the last run that ended, also while a new one goes on: its number, the tested
   version, the time, how many conversations passed, and each judge with its pass rate and threshold.
   Errors, cancelled conversations and those without a verdict are counted beside it. Only
@@ -729,6 +730,9 @@ module](architecture.md#evaluation-module) runs, scores and decides.
   [can be recorded](architecture.md#recording-a-simulated-call). It is off each time the dialog opens
   and counts for this run only. Its note says that the recordings are deleted after 30 days.
 - **Cancel run** ends a call at once and written conversations after their current turn.
+- A new visit or a reload closes the questions before a start and before a cancel, so none comes back with
+  old numbers. While the page loads, the old question can still be seen for a moment. The button that
+  asks for a run is off while the visit reads the numbers of now.
 - A run on a draft uses a frozen copy. Later changes don't affect the run but make its result **out of
   date**, until the draft has the same content again. A new or discarded draft starts as **Not run**, and
   so does a run that was cancelled or stopped.
@@ -1876,6 +1880,57 @@ flowchart TD
     Stop -->|Missing receipt| Pending[No automatic restart]
 ```
 
+#### Voice status
+
+During a voice test, one line next to the microphone says what is going on now. `LabStatus` in
+`components/lab_status_js.py` works it out in the browser and keeps nothing. It uses the level of
+the microphone, the sound that has finished playing, and `request.status`, the event for the start
+and the end of a request.
+
+| Text | When |
+| --- | --- |
+| **Listening** | The microphone is on and nothing else is true |
+| **Hearing you** | The caller speaks: three of the last five 20 ms pieces reach a level of 0.03. It stays for pauses of up to 600 ms |
+| **Checking** | A request is being worked on. After 3 seconds the seconds follow, as in **Checking 7 s**. It stays for up to 1.5 seconds after the end, until the answer sounds or someone speaks |
+| **Speaking** | The voice is heard, also while the caller speaks. It stays for pauses of up to 600 ms |
+| **Muted** | The microphone is off. While a request is open or the voice is heard, the text is **Checking, muted** or **Speaking, muted** |
+
+```mermaid
+stateDiagram-v2
+    [*] --> Listening: microphone on
+    Listening --> Speaking: V
+    Hearing --> Speaking: V
+    Checking --> Speaking: V
+    Muted --> Speaking: V
+    Listening --> Hearing: C, not V
+    Checking --> Hearing: C, not V
+    Speaking --> Hearing: C, not V
+    Listening --> Checking: R, not V, not C
+    Hearing --> Checking: R, not V, not C
+    Speaking --> Checking: R, not V, not C
+    Muted --> Checking: R, not V
+    Hearing --> Listening: not V, not C, not R, microphone on
+    Speaking --> Listening: not V, not C, not R, microphone on
+    Checking --> Listening: not V, not C, not R, microphone on
+    Muted --> Listening: microphone on, not V, not R
+    Listening --> Muted: microphone off, not V, not R
+    Hearing --> Muted: microphone off, not V, not R
+    Speaking --> Muted: microphone off, not V, not R
+    Checking --> Muted: microphone off, not V, not R
+```
+
+V: the voice sounds. C: the caller speaks. R: a request is open. Each includes its time from the table.
+
+Three small bars come before the text (`level_bars` in `components/audio_visuals.py`). In
+**Listening** and **Hearing you** they follow the level of the microphone, and in **Muted** they
+are flat. In **Checking** and **Speaking** they move in a wave for three rounds, less than 5
+seconds, and then rest. With reduced motion they never move. They are decoration, so screen
+readers skip them.
+
+A screen reader hears only **Checking** once for each request, and **Listening** or **Muted** when the
+microphone goes on or off. These come from `#test-voice-announcement`, a separate polite live region,
+because the visible text changes every second. Every end of the test clears both and stops the timer.
+
 **Voice** in the header is `components/lab_voice.py` with the state in
 `state/test_session.py`. `LabServices` reads the published revision and the voice
 catalog on the server when the page opens, when a test begins and after it ends. It
@@ -1989,10 +2044,12 @@ no chips. Without a name, an agent reads “Agent” and a tool “Tool”. The 
 text outside the announcements, so they don't interrupt a reply being read. See the
 [measured moments](conversation-endpoints.md#turn-timing) for what the numbers mean.
 
-Console v2 asks for the timing in every test, so it needs a runtime that knows the
-`turnTiming` setting (#125). An older runtime refuses the test with
-`settings_not_supported`. Deploy the runtime before switching v2 on, and switch v2 off
-before going back to an older runtime. The endpoint that gives the runtime the content of
+Console v2 asks for the timing in every test, and in a voice test also when a request
+starts and ends ([request status](conversation-endpoints.md#request-status)). So it needs a
+runtime that knows the settings `turnTiming` (#125) and `requestStatus` (#585). An older
+runtime refuses the test with `settings_not_supported`. Deploy the runtime first, then the
+console, also when v2 is already on. Before going back to an older runtime, switch v2 off or
+go back to the older console. The endpoint that gives the runtime the content of
 a tested revision exists only with v2; with v2 off it answers 404.
 
 The **Trace** tab is `components/lab_trace.py`, filled by `components/lab_trace_js.py` in

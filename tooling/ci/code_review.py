@@ -411,7 +411,11 @@ def due(api: GitHub, number: int) -> tuple[list[str], str, dict, list[dict]]:
         if not manual_spec_pending(timeline, max(last_review, latest_run), decides):
             follow_up = spec_follow_up(reviews, timeline, base, head["sha"]) if all_closed else ""
             if follow_up == "ended":
-                person.append(SPEC_ENDED)
+                # GitHub dates a review's findings at its submission or a second later. Whoever answered all of them
+                # has checked the fixes.
+                found = [t for t in started_by(sweep.TRIAGE_AUTHORS) if t["comments"][0]["createdAt"] >= last_review]
+                if not found or not all(sweep.answered_by_person(t, decides) for t in found):
+                    person.append(SPEC_ENDED)
             elif follow_up == "review" or first:
                 if latest_run and latest_run >= last_review:
                     person.append(SPEC_FAILED)

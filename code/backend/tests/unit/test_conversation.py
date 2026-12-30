@@ -2878,32 +2878,37 @@ def test_speech_progress_is_spoken_with_the_delegation_and_shown_in_the_browser(
 
 
 @pytest.mark.parametrize(
-    ("end_ms", "since_first_s", "since_last_s", "verified"),
+    ("end_ms", "since_first_s", "since_last_s", "counts", "far_ahead"),
     [
         # Recorded on int: Live transcript time against time since the first forwarded frame.
-        (8400, 8.86, 0.4, True),
-        (75800, 73.38, 0.4, True),
-        (297600, 293.88, 0.4, True),
+        (8400, 8.86, 0.4, True, False),
+        (75800, 73.38, 0.4, True, False),
+        (297600, 293.88, 0.4, True, False),
         # Microphone paused for 25 s: Live ran 4 s past the 21.4 s actually forwarded.
-        (25400, 46.35, 0.4, True),
+        (25400, 46.35, 0.4, True, False),
         # A first utterance shortly after ready, with the Live clock a second ahead.
-        (4600, 2.0, 0.4, True),
+        (4600, 2.0, 0.4, True, False),
         # About ten minutes with Live's clock 12 s ahead.
-        (612000, 600.0, 0.4, True),
-        # Speech after the microphone stopped forwarding, and speech past the forwarded time.
-        (8000, 20.0, 10.5, False),
-        (14000, 3.0, 0.4, False),
-        (700000, 600.0, 0.4, False),
+        (612000, 600.0, 0.4, True, False),
+        # Issue 580: the clock 13.9 s ahead after 147.7 s, and further ahead early and late.
+        (161600, 147.749, 0.4, True, True),
+        (14000, 3.0, 0.4, True, True),
+        (700000, 600.0, 0.4, True, True),
+        # Speech after the microphone stopped forwarding, whatever the clock says.
+        (8000, 20.0, 10.5, False, False),
+        (80000, 20.0, 10.5, False, True),
     ],
 )
-def test_input_speech_counts_while_audio_is_forwarded_and_within_the_live_clock_drift(
-    end_ms, since_first_s, since_last_s, verified
+def test_input_speech_counts_while_audio_is_forwarded_however_far_the_live_clock_is_ahead(
+    end_ms, since_first_s, since_last_s, counts, far_ahead
 ):
-    from caller_runtime.api.voice import observed_speech
+    from caller_runtime.api.voice import clock_far_ahead, observed_speech
 
     # Counting forwarded samples rejected speech once capture had gaps, so idle expired mid-answer.
-    assert observed_speech(end_ms, (100.0 - since_first_s, 100.0 - since_last_s), 100.0) is verified
-    assert observed_speech(end_ms, None, 100.0) is False
+    frames = (100.0 - since_first_s, 100.0 - since_last_s)
+    assert observed_speech(frames, 100.0) is counts
+    assert clock_far_ahead(end_ms, frames, 100.0) is far_ahead
+    assert observed_speech(None, 100.0) is False
 
 
 def test_shared_model_readiness_uses_pinned_welcome_before_initial_ready_without_tools(

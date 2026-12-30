@@ -380,7 +380,8 @@ def waiting_body(people: list[str], reasons: list[str], label: str, round_key: s
 def done_body(people: list[str]) -> str:
     return "\n".join([f"🔔 {mention_line(people)}: Copilot finished, and every gate in the ledger passed.",
                       "Select **Ready for review** (one tap in GitHub Mobile) to start Copilot code review "
-                      "and the spec-conformance review.", "", marker("done")])
+                      "and the spec-conformance review. If CI still fails for this commit, comment "
+                      "`@copilot repair CI` with a link to the failed job.", "", marker("done")])
 
 
 def conflict_body(people: list[str], base: str, head_sha: str) -> str:

@@ -144,6 +144,17 @@ def check_link(key: str, body: str, url: str, source: str) -> None:
         raise ValueError(f"{key} must carry the supplied link line for {'its decision' if source else 'no decision'}.")
 
 
+def use_replied_threads(guards: list[dict], items: list[dict]) -> list[dict]:
+    """A resolution names the reply it waits for. Take the thread from that reply's finding, not from the ID that the
+    agent typed: one wrong character would discard the whole round. check_inline_outputs refuses what is still wrong."""
+    threads = {str(g["root"]): g["thread"] for g in guards}
+    replied = {i["output_id"]: threads[str(i.get("comment_id"))] for i in items
+               if i["type"] == "reply_to_pull_request_review_comment" and i.get("output_id")
+               and str(i.get("comment_id")) in threads}
+    return [dict(i, thread_id=replied[i["depends-on"]])
+            if i["type"] == "resolve_pull_request_review_thread" and i.get("depends-on") in replied else i for i in items]
+
+
 def leave_out(guards: list[dict], changed: list[dict], items: list[dict], url: str) -> tuple[list[dict], list[dict]]:
     """The guards and outputs to publish without the `changed` threads. A round pushes all its fixes together, so if
     one of them is for a changed thread, or that can't be told, no fix is published."""

@@ -1215,7 +1215,9 @@ def test_only_the_v2_shell_asks_for_turn_timing(monkeypatch):
         )
         run_relay(client, socket, permit)
         start = json.loads(sent[0])
-        assert start.get("settings") == settings and ("settings" in start) is bool(settings)
+        # Only a voice test also asks when a request starts and ends.
+        voice = settings and settings | {"requestStatus": True}
+        assert start.get("settings") == voice and ("settings" in start) is bool(voice)
 
 
 @pytest.mark.parametrize("v2", [False, True])

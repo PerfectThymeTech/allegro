@@ -246,7 +246,7 @@ class SpecOnlyChangesTests(unittest.TestCase):
                      "GITHUB_REPOSITORY": "octo/repo", "GITHUB_OUTPUT": output.as_posix(),
                      "RESPONSE": Path(tmp, "response.json").as_posix()})
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-            return output.read_text(encoding="utf-8").strip()
+            return output.read_text(encoding="utf-8").split()[0]
 
     def test_pull_request_that_changes_only_specs_skips(self):
         self.commit("spec", {"specs/002-b/spec.md": "1\n"})
@@ -301,7 +301,9 @@ class SpecOnlyChangesTests(unittest.TestCase):
             ("failed", [(queue, "failure", "failure")], "", "true"),
             ("another job failed", [(queue, "failure", "success")], "", "true"),
             ("still running", [(queue, None, "success")], "", "true"),
-            ("not included", [(queue, "success", "skipped"), ("main", "success", "success")], "", "true"),
+            ("the pull request's run tested it", [(queue, "success", "skipped")], "", "false"),
+            ("skipped in a failed run", [(queue, "failure", "skipped")], "", "true"),
+            ("not included", [(queue, "success", None), ("main", "success", "success")], "", "true"),
             ("no result", [], "", "true"),
             ("suites unavailable", [green], "check-suites", "true"),
             ("checks unavailable", [green], "check-runs", "true"),
@@ -315,19 +317,88 @@ class SpecOnlyChangesTests(unittest.TestCase):
                 ):
                     if name != missing:
                         Path(tmp, name).write_text(json.dumps(answer), encoding="utf-8")
-                gh = Path(tmp, "gh")
-                gh.write_text(f'#!/bin/bash\npath="${{2%%\\?*}}"\ncat "{Path(tmp).as_posix()}/'
-                              f'${{path#repos/octo/repo/commits/{commit}/}}"\n', encoding="utf-8", newline="\n")
-                gh.chmod(0o755)
-                script, output = Path(tmp, "step.sh"), Path(tmp, "output")
-                script.write_text(run_script(step_block(self.job, "Compare with the base and the last green commit")),
-                                  encoding="utf-8", newline="\n")
-                result = subprocess.run(
-                    [shutil.which("bash"), "-e", script.as_posix()], cwd=self.origin, capture_output=True, text=True,
-                    timeout=60, env={**os.environ, "PATH": f"{tmp}{os.pathsep}{os.environ['PATH']}", "GITHUB_EVENT_NAME": "push",
-                                     "GITHUB_SHA": commit, "GITHUB_REPOSITORY": "octo/repo", "GITHUB_OUTPUT": output.as_posix()})
-                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-                self.assertEqual(output.read_text(encoding="utf-8").strip(), f"code={code}")
+                self.assertEqual(self.answered(tmp, f"repos/octo/repo/commits/{commit}/", GITHUB_EVENT_NAME="push",
+                                               GITHUB_SHA=commit)[0], f"code={code}")
+
+    def answered(self, folder, prefix, **env):
+        """Run the step on the checked-out commit; `gh api` returns the file in `folder` that is named like the path
+        after `prefix`, with `-` for `/`."""
+        gh = Path(folder, "gh")
+        gh.write_text(f'#!/bin/bash\npath="${{2%%\\?*}}"\npath="${{path#{prefix}}}"\n'
+                      f'cat "{Path(folder).as_posix()}/${{path//\\//-}}"\n', encoding="utf-8", newline="\n")
+        gh.chmod(0o755)
+        script, output = Path(folder, "step.sh"), Path(folder, "output")
+        script.write_text(run_script(step_block(self.job, "Compare with the base and the last green commit")),
+                          encoding="utf-8", newline="\n")
+        output.write_text("", encoding="utf-8")
+        result = subprocess.run(
+            [shutil.which("bash"), "-e", script.as_posix()], cwd=self.origin, capture_output=True, text=True, timeout=60,
+            env={**os.environ, "PATH": f"{folder}{os.pathsep}{os.environ['PATH']}", "GITHUB_REPOSITORY": "octo/repo",
+                 "GITHUB_SERVER_URL": "https://github.com", "GITHUB_OUTPUT": output.as_posix(), **env})
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        return (*output.read_text(encoding="utf-8").split(), result.stdout)
+
+    def test_the_queue_skips_only_what_a_green_run_of_the_pull_request_tested(self):
+        """#481: the queue ran everything again, although `main` hadn't moved since the pull request's run."""
+        pull = {"head": {"ref": "feature", "repo": {"id": 1}}, "base": {"repo": {"id": 1}}}
+        fork = {**pull, "head": {"ref": "feature", "repo": {"id": 2}}}
+        origin = {"id": 5, "head_branch": "feature", "repository_id": 1, "head_repository_id": 1}
+        run = {"event": "pull_request", "path": ".github/workflows/ci.yml", "conclusion": "success"}
+        ref = "refs/heads/gh-readonly-queue/main/pr-7-" + "a" * 40
+        for why, change, code in (
+            ("tested", {}, "false"),
+            ("an older run with the same files", {"artifacts": [{**origin, "id": 4}, origin], "runs-4": {**run, "event": "push"}},
+             "false"),
+            ("no proof for these files", {"artifacts": []}, "true"),
+            ("proof expired", {"expired": True}, "true"),
+            ("another pull request", {"artifacts": [{**origin, "head_branch": "other"}]}, "true"),
+            ("a fork's branch of the same name", {"artifacts": [{**origin, "head_repository_id": 2}]}, "true"),
+            ("the pull request is from a fork", {"pulls-7": fork}, "true"),
+            ("another workflow", {"runs-5": {**run, "path": ".github/workflows/other.yml"}}, "true"),
+            ("another event", {"runs-5": {**run, "event": "workflow_dispatch"}}, "true"),
+            ("another job failed", {"runs-5": {**run, "conclusion": "failure"}}, "true"),
+            ("canceled", {"runs-5": {**run, "conclusion": "cancelled"}}, "true"),
+            ("rerun not finished", {"runs-5": {**run, "conclusion": None}}, "true"),
+            ("no pull request in the ref", {"ref": "refs/heads/main"}, "true"),
+            ("pull request unavailable", {"pulls-7": None}, "true"),
+            ("artifacts unavailable", {"artifacts": None}, "true"),
+            ("run unavailable", {"runs-5": None}, "true"),
+        ):
+            with self.subTest(why), tempfile.TemporaryDirectory(dir=self.tmp) as tmp:
+                case = {"ref": ref, "pulls-7": pull, "artifacts": [origin], "runs-5": run, "expired": False, **change}
+                found = case["artifacts"]
+                for name, answer in {
+                    "pulls-7": case["pulls-7"], "actions-runs-4": case.get("runs-4"), "actions-runs-5": case["runs-5"],
+                    "actions-artifacts": None if found is None else {
+                        "artifacts": [{"expired": case["expired"], "workflow_run": r} for r in found]},
+                }.items():
+                    if answer is not None:
+                        Path(tmp, name).write_text(json.dumps(answer), encoding="utf-8")
+                got, _, log = self.answered(tmp, "repos/octo/repo/", GITHUB_EVENT_NAME="merge_group", GITHUB_REF=case["ref"])
+                self.assertEqual(got, f"code={code}")
+                self.assertEqual("https://github.com/octo/repo/actions/runs/5" in log, code == "false")
+
+    def test_the_key_names_every_tested_file_but_not_specs(self):
+        def key(message, files):
+            self.commit(message, files)
+            with tempfile.TemporaryDirectory(dir=self.tmp) as tmp:
+                return self.answered(tmp, "", GITHUB_EVENT_NAME="merge_group", GITHUB_REF="")[1]
+
+        first = key("code", {"src/app.py": "2\n"})
+        self.assertRegex(first, r"^key=[0-9a-f]{64}$")
+        self.assertEqual(key("ledger", {"specs/001-a/gates.md": "1\n", "specs/001-a/\u00e4.md": "1\n"}), first)
+        keys = [first, key("edit", {"src/app.py": "3\n"}), key("workflow", {".github/workflows/ci.yml": "x\n"}),
+                key("similar name", {"specs.py": "1\n"}), key("nested", {"src/specs/a.py": "1\n"})]
+        self.assertEqual(len(set(keys)), len(keys))
+        self.assertEqual(key("back", {"specs.py": None, "src/specs/a.py": None, ".github/workflows/ci.yml": None,
+                                      "src/app.py": "2\n"}), first)
+
+    def test_the_proof_is_stored_last_and_only_after_real_tests(self):
+        steps = re.findall(r"^      - name: .*\n(?:        .*\n|\n)*", job_block("Project checks"), re.M)
+        for step in steps[-2:]:
+            self.assertIn("if: github.event_name == 'pull_request' && needs.changes.outputs.code == 'true'\n", step)
+        self.assertIn("name: tested-${{ needs.changes.outputs.key }}\n", steps[-1])
+        self.assertFalse([step for step in steps[:-2] if "tested-" in step or "continue-on-error" in step])
 
     def test_the_documented_collecting_job_accepts_a_skip_only_when_changes_said_so(self):
         guide = (ROOT / "docs/setup.md").read_text(encoding="utf-8")
@@ -346,7 +417,7 @@ class SpecOnlyChangesTests(unittest.TestCase):
                 self.assertEqual(result.returncode == 0, passes, result.stderr)
 
     def test_dependent_jobs_run_when_the_decision_is_missing(self):
-        self.assertIn("\n    if: github.event_name == 'pull_request' || github.event_name == 'push'\n", self.job)
+        self.assertIn("\n    if: github.event_name != 'workflow_dispatch'\n", self.job)
         jobs = re.findall(r"^  [\w-]+:\n(?:    .*\n|\n)+", CI.split("\njobs:\n", 1)[1], re.M)
         users = [job for job in jobs if "needs.changes." in job]
         self.assertTrue(users, "no job uses the decision")
@@ -354,6 +425,9 @@ class SpecOnlyChangesTests(unittest.TestCase):
             with self.subTest(job.splitlines()[0].strip()):
                 condition = re.search(r"^    if: (.*)$", job, re.M)
                 self.assertIsNotNone(condition)
+                # An always-running job may use the decision in its steps to collect results.
+                if condition.group(1) in ("always()", "${{ always() }}"):
+                    continue
                 self.assertRegex(condition.group(1), r"!cancelled\(\)|always\(\)")
                 self.assertIn("needs.changes.outputs.code != 'false'", condition.group(1))
 

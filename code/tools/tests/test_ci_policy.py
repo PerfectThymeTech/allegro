@@ -13,7 +13,8 @@ import yaml
 ROOT = Path(__file__).resolve().parents[3]
 WORKFLOWS = ROOT / ".github/workflows"
 # These don't read specs/, so a pull request that changes only specs/ may skip them.
-# A push to main skips them if the merge queue has just tested the same commit.
+# The merge queue skips them if the pull request's CI has tested the same code, and a
+# push to main if the queue has just tested the same commit.
 SKIPPABLE = ("browser", "runtime", "images", "terraform", "e2e")
 SKIP = "${{ !cancelled() && needs.changes.outputs.code != 'false' }}"
 
@@ -92,9 +93,23 @@ def test_checks_that_read_specs_run_in_a_job_that_is_never_skipped():
         assert users == ["native"]
 
 
+def test_proof_for_the_merge_queue_comes_last_and_only_after_a_full_run():
+    """A weaker condition would let the merge queue count untested code as tested."""
+    jobs = yaml.load((WORKFLOWS / "ci.yml").read_text(encoding="utf-8"), Loader=yaml.BaseLoader)[
+        "jobs"
+    ]
+    collect, *proof = jobs["project"]["steps"]
+    assert "if" not in collect and "continue-on-error" not in collect
+    assert [step["if"] for step in proof] == [
+        "github.event_name == 'pull_request' && needs.changes.outputs.code == 'true'"
+    ] * 2
+    assert proof[1]["with"]["name"] == "tested-${{ needs.changes.outputs.key }}"
+    assert jobs["changes"]["permissions"]["actions"] == "read"
+
+
 SKIPPED = dict.fromkeys(SKIPPABLE, "skipped")
-DECIDED_EVENTS = ("pull_request", "push")
-OTHER_EVENTS = ("merge_group", "workflow_dispatch")
+DECIDED_EVENTS = ("pull_request", "merge_group", "push")
+OTHER_EVENTS = ("workflow_dispatch",)
 
 
 @pytest.mark.parametrize(
@@ -131,7 +146,7 @@ OTHER_EVENTS = ("merge_group", "workflow_dispatch")
             for result in ("failure", "cancelled", None)
         ),
         *(
-            ("merge_group", None, {"changes": "skipped", name: result}, False)
+            ("merge_group", "true", {name: result}, False)
             for name in ("native", *SKIPPABLE, "candidate-history")
             for result in ("skipped", "failure", "cancelled", None)
         ),
@@ -146,7 +161,7 @@ def test_project_checks_accepts_only_allowed_skips(tmp_path, event, code, result
         pytest.skip("bash or jq is not installed")
     config = yaml.load((WORKFLOWS / "ci.yml").read_text(encoding="utf-8"), Loader=yaml.BaseLoader)
     project = config["jobs"]["project"]
-    (step,) = project["steps"]
+    step = project["steps"][0]
     assert step["env"] == {"EVENT": "${{ github.event_name }}", "JOBS": "${{ toJSON(needs) }}"}
     results = {**dict.fromkeys(project["needs"], "success"), **results}
     jobs = {name: {"result": result, "outputs": {}} for name, result in results.items() if result}

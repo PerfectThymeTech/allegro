@@ -754,6 +754,42 @@ class StageTest(ScopeHistory):
         self.git("merge", "-q", "--no-edit", side)
         self.check("--require", "merge", missing="current scope")
 
+    def test_a_pending_check_uses_the_full_suite_and_ruleset_of_the_tested_commit(self):
+        self.private_count()
+        ruleset = self.root / "tooling/repo/rulesets/main.json"
+        ci = {"environment": "merge", "run": 7, "attempt": 1}
+
+        def pending_proof():
+            request = assess_request(self.feature)
+            request["applicable"]["unit tests"] = ci
+            request["results"]["unit tests"].update(ci, outcome="pending")
+            return proof_entry(self.feature, "Compared all.", request)
+
+        with self.assertRaises(SystemExit, msg="nothing says that the merge waits for the check"):
+            run("log", "--feature-dir", str(self.feature), pending_proof())
+
+        ruleset.parent.mkdir(parents=True)
+        ruleset.write_text(json.dumps({"target": "branch", "enforcement": "active",
+            "conditions": {"ref_name": {"include": ["~DEFAULT_BRANCH"], "exclude": []}}, "rules": [{
+            "type": "required_status_checks", "parameters": {"required_status_checks": [{"context": "unit tests"}]}}]}))
+        self.git("add", ruleset)
+        self.commit("Require the unit tests")
+        with self.assertRaises(SystemExit, msg="the required check is not the declared full suite"):
+            run("log", "--feature-dir", str(self.feature), pending_proof())
+
+        instructions = self.root / ".github/copilot-instructions.md"
+        instructions.parent.mkdir()
+        instructions.write_text("## This project's working rules\n\nFull suite: the check `unit tests`.\n")
+        self.git("add", instructions)
+        self.commit("Declare the full suite")
+        self.gates("log", pending_proof())
+        self.gates("set", "converge=converged", "converge_passes=1")
+        self.commit("Converge")
+        self.check("--require", "merge")
+        self.git("rm", "-q", ruleset, instructions)
+        self.commit("Rename the checks later")
+        self.check("--require", "merge")
+
     def test_final_proof_requires_the_eligible_full_pass_result(self):
         self.private_count("- **FR-001**: Count privately.\n- **SC-001**: No shared counts.\n")
         older = assess_request(self.feature)
