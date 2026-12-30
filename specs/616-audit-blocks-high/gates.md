@@ -11,7 +11,7 @@ analyze_passes: 1
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: in-progress
+implement: done
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -52,3 +52,5 @@ as a person's answer or approval.
 - 2026-12-30 — scope compared before implementation: the issue, the answers, the spec, the plan, the tasks and the diff are unchanged since the approved revision, so no gate reopens. The default branch has no new commit
 - 2026-12-30 — T001 done. Before the change of the script the five cases without blocking failed with the two expected errors; afterwards the 22 tests of quickstart step 1 passed. The real audit passed without exceptions: no Python finding in 78, 104 and 68 packages, and both minimatch findings of the 315 frontend packages listed as MODERATE. The repository check, which the audit starts first, passed with 1714 tests and 12 skipped. The image scan did not run locally; CI runs it
 - 2026-12-30 — T002 done. The file with the exceptions is gone and the three documents are changed. The repository check with its link check passed, and neither the security page nor the library page names the old expiry date
+- 2026-12-30 — scope compared after implementation: the diff changes only the audit script, its tests, the removed file, the three documents and this directory, as approved. No new impact and no gate reopens
+- 2026-12-30 — implementation complete
