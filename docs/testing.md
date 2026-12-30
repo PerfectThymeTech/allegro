@@ -157,7 +157,19 @@ preserve the concurrent edit and inspect it before retrying; use ordinary valida
 without `profile` to disable recording. Share only validated reports, not diagnostics.
 
 Browser assertions wait 5 s on a workstation and 15 s when `CI` is set, because CI runners are
-slower; the assertions themselves are the same. Each console case (text and speech) runs as its own
+slower; the assertions themselves are the same.
+
+A browser test never waits for a fixed time to let something happen:
+
+- **Something happens:** wait for that condition with an upper limit, for example with `expect`,
+  `page.wait_for_function` or `wait_until`.
+- **Nothing happens:** wait for a later event that must have come by then, such as the answer to a
+  request sent afterwards, or move the clock of the page with `page.clock`. Then check that the
+  unwanted thing is absent.
+- **Neither is possible:** a fixed time may stay, with a comment directly above it that starts with
+  `# Fixed time:` and says why. The static checks reject `wait_for_timeout` and `sleep` without it.
+
+Each console case (text and speech) runs as its own
 manager identity, so a test session left in `cleanup pending` holds only that case's slot and does
 not fail the cases after it. The speech cases use "Mute input" and "Mute output", which act only in the browser; there is no Interrupt button.
 
