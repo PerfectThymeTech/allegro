@@ -2,7 +2,7 @@
 feature: 617-same-commit-rollback
 gate: clarify
 round: 1
-status: open
+status: answered
 presentation_id: P617C1
 ---
 
@@ -52,4 +52,4 @@ None.
 
 ## Settled
 
-None.
+- Q1: A, by @marvinbuss: https://github.com/PerfectThymeTech/allegro/pull/626#issuecomment-8218719428. Covers FR-004, FR-008 and SC-003.

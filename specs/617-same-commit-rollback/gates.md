@@ -1,9 +1,9 @@
 ---
 feature: 617-same-commit-rollback
 issue: 617
-awaiting: human
-clarify: in-progress
-clarify_rounds: 0
+awaiting: agent
+clarify: passed
+clarify_rounds: 1
 plan: pending
 tasks: pending
 analyze: pending
@@ -44,3 +44,6 @@ as a person's answer or approval.
 
 - 2026-12-30 — agent decision (visual): text only, no diagram - the change is one rule and one link
 - 2026-12-30 — clarify round 1: 1 question posted
+- 2026-12-30 — clarify round 1: 1 answered, 0 deferred. Q1 is A by marvinbuss: https://github.com/PerfectThymeTech/allegro/pull/626#issuecomment-8218719428
+- 2026-12-30 — scope changed from repair to change of intent: the issue replaces what the guide documents and no approved requirement is restored, so the failing test and the text fit in the one task that marvinbuss asked for
+- 2026-12-30 — clarify passed after 1 round; fresh scan found no remaining questions

@@ -16,7 +16,7 @@
 
 ```sdd-scope
 {
-  "repair": true,
+  "repair": false,
   "expected": "A maintainer who follows the rollback guide puts both apps back to the same commit in one deployment, so voice tests in Test Lab start",
   "source": {
     "kind": "manual",
@@ -45,6 +45,12 @@ Acceptance scenarios: both apps go back together; the short section leads to the
 Visual decision: text only. The rule is the first thing below the heading *Roll back*; the limits and the steps follow.
 
 Diagram decision: not required
+
+## Clarifications
+
+### Session 2026-12-30
+
+- Q: What should happen to the three sentences that still treat the two apps separately when going back? → A: Remove the two in *Roll back* and correct the one in `docs/runbooks/recordings.md`, so that it says both apps go back together. The rest of the two paragraphs stays, and the rule holds without exceptions (Q1, FR-004, FR-008, [@marvinbuss](https://github.com/PerfectThymeTech/allegro/pull/626#issuecomment-8218719428))
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -75,6 +81,7 @@ The maintainer looks for the way back in the guide for setting up an environment
 **Acceptance Scenarios**:
 
 1. **Given** *Rollback* in `docs/runbooks/environment-bring-up.md`, **When** the maintainer reads it, **Then** it only links to *Roll back* in `docs/runbooks/image-publishing.md` and has no instructions of its own.
+2. **Given** the order for recorded calls in `docs/runbooks/recordings.md`, **When** the maintainer reads about the way back, **Then** it says that both apps go back together and links to *Roll back*.
 
 ### Edge Cases
 
@@ -89,10 +96,11 @@ The maintainer looks for the way back in the guide for setting up an environment
 - **FR-001**: *Roll back* MUST start with the rule that both apps go back to the same commit, in one deployment. The two runbooks MUST state the rule only there.
 - **FR-002**: Step 1 MUST ask for both images of that commit and MUST NOT contain the word "independently".
 - **FR-003**: *Rollback* in `docs/runbooks/environment-bring-up.md` MUST be only a link to *Roll back*.
-- **FR-004**: No sentence in *Roll back* may ask for or allow going back with one app alone. [NEEDS CLARIFICATION: what happens to the two sentences that do, and to the matching one in `docs/runbooks/recordings.md`? See Q1]
+- **FR-004**: No sentence in *Roll back* may ask for or allow going back with one app alone. The two that do MUST go: "Then deploy the runtime first and the console second." and "The runtime image can go back at any time: the judge's results then become **Error**." The rest of their paragraphs MUST stay.
 - **FR-005**: The other limits, the choice of address, the checks of the images and the heading *Roll back* MUST stay.
 - **FR-006**: The part about the finished copy MUST stay unchanged. #622 removes it.
 - **FR-007**: An automated check MUST fail when the rule is missing from the top of *Roll back* or the word "independently" comes back.
+- **FR-008**: In `docs/runbooks/recordings.md`, the sentence about the way back MUST say that both apps go back together and link to *Roll back*. Nothing else in that guide changes.
 
 ## Success Criteria *(mandatory)*
 
@@ -104,7 +112,7 @@ The maintainer looks for the way back in the guide for setting up an environment
 
 ## Assumptions
 
-- "Only the two runbooks change" is about the guides. One existing test, `test_int_copy_and_rollback_share_anonymous_pulls`, requires the word "independently" in *Roll back*. It has to change with the text, otherwise the project checks fail.
+- "Only the two runbooks change" is about the guides, and Q1 adds one sentence in `docs/runbooks/recordings.md`. One existing test, `test_int_copy_and_rollback_share_anonymous_pulls`, requires the word "independently" in *Roll back*. It has to change with the text, otherwise the project checks fail.
 - Every change of `int` so far has set both apps to the same commit, so the rule describes what already happens.
 
 ## Out of scope
