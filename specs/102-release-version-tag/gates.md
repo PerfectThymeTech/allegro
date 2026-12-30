@@ -4,8 +4,8 @@ issue: 102
 awaiting: agent
 clarify: passed
 clarify_rounds: 1
-plan: pending
-tasks: pending
+plan: done
+tasks: done
 analyze: pending
 analyze_passes: 0
 accepted_risks: 0
@@ -47,3 +47,9 @@ as a person's answer or approval.
 - 2026-12-30 — clarify round 1 answered by marvinbuss: Q1 A, Q2 A, Q3 A (https://github.com/PerfectThymeTech/allegro/pull/631#issuecomment-8220066928); a release tag is never moved, no new workflow or action, int keeps the commit tags
 - 2026-12-30 — agent decision Q4: a run that a person starts by hand on a release tag is a release — the tag decides today as well, so this keeps the behavior
 - 2026-12-30 — clarify passed: a fresh scan of the updated spec found no open question
+- 2026-12-30 — clarify reopened while planning: FR-005 and FR-006 promised more than the issue asks and than two jobs can keep
+- 2026-12-30 — agent decision Q5: an unclear registry answer stops only the job that gets it — a shared check job would add a stage to the workflow, and the issue already lets a new run complete a half release
+- 2026-12-30 — agent decision Q6: a third run for the same commit replaces the waiting one — keeping all waiting runs needs an exception in the actionlint configuration, which is outside the limits of the issue
+- 2026-12-30 — clarify passed again: a fresh scan of the corrected spec found no open question
+- 2026-12-30 — plan created or updated
+- 2026-12-30 — tasks created or updated

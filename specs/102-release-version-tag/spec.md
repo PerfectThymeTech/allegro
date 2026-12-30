@@ -61,6 +61,12 @@ Acceptance scenarios: stories 1 and 2 below, in particular the release of an unp
   it? → A: No. The release looks at both first. The scan counts for each image alone.
 - Q: Is a run that a person starts by hand on a release tag a release? → A: Yes. The
   tag decides, as today (agent decision Q4).
+- Q: What if the registry gives an unclear answer to the job of only one image? → A:
+  This job fails without writing. The other image can get the version, and running
+  the release again adds the missing one (agent decision Q5).
+- Q: What happens to a third run for the same commit? → A: GitHub's default stays: it
+  replaces the run that still waits, which can be run again. Keeping every waiting
+  run needs a change outside the limits of the issue (agent decision Q6).
 
 ## User Scenarios & Testing
 
@@ -109,8 +115,8 @@ commits are grouped.
 
 **Acceptance Scenarios**:
 
-1. **Given** two or more runs for the same commit, **When** they overlap, **Then**
-   they run one after the other, and none is canceled.
+1. **Given** two runs for the same commit, **When** they overlap, **Then** they run
+   one after the other, and neither is canceled.
 2. **Given** runs for different commits, **When** they overlap, **Then** they
    neither block nor cancel each other.
 
@@ -123,8 +129,12 @@ commits are grouped.
   release tag is never moved.
 - `main` published only one image: run the failed job for `main` again, then run
   the release again.
-- The registry can't be reached or gives an unexpected answer: the run fails
-  without writing. It doesn't claim that the commit is unpublished.
+- The registry can't be reached or gives an unexpected answer: the job fails without
+  writing. It doesn't claim that the commit is unpublished. If the job of the other
+  image got clear answers, that image can have the version already. Running the
+  release again adds the missing one.
+- A third run for the same commit starts while the second one still waits: GitHub
+  cancels the waiting one, which hasn't written anything. A person runs it again.
 - The release run starts before the run for `main`: it fails with the sentence of
   scenario 2, and running it again later succeeds.
 
@@ -145,16 +155,17 @@ commits are grouped.
 - **FR-004**: A release that runs again MUST leave a version tag with the right
   digest as it is, and add the version to an image that misses it. If neither
   misses it, the run MUST succeed without writing.
-- **FR-005**: Runs for the same commit MUST run one after the other, without a
-  waiting or running one being canceled. Runs for different commits MUST NOT
-  block or cancel each other.
-- **FR-006**: An unclear answer of the registry MUST fail the run without writing.
+- **FR-005**: Two runs for the same commit MUST run one after the other, without
+  either being canceled. A run that has started MUST never be canceled by another
+  one. Runs for different commits MUST NOT block or cancel each other.
+- **FR-006**: When the job of an image gets an unclear answer of the registry, for
+  either image, it MUST fail without writing.
 - **FR-007**: The check that both tags can be pulled without signing in and the
   report of the digests MUST stay as they are, also for a release. All runs that
   aren't a release MUST build, scan and publish as today.
 - **FR-008**: The guide for image publishing MUST describe the release, what to do
-  when it fails, and how overlapping runs behave. It MUST say that a release tag is
-  never moved.
+  when it fails, and how overlapping runs behave, including a waiting run that a
+  third one replaces. It MUST say that a release tag is never moved.
 - **FR-009**: Before a release adds the version to an image, it MUST scan exactly
   the published image with the rules of today. A finding MUST stop the version for
   this image. An image that has the version already needs no new scan.
@@ -165,8 +176,8 @@ commits are grouped.
 
 - **SC-001**: Automated tests cover every scenario of story 1 and the unclear
   answer of the registry. Those for the reported failure fail without the change.
-- **SC-002**: An automated test shows that runs are grouped by commit, that none
-  is canceled, and that the permissions haven't changed.
+- **SC-002**: An automated test shows that runs are grouped by commit, that a
+  running one is never canceled, and that the permissions haven't changed.
 - **SC-003**: In the first real release, both images show the version with the
   same digest as `sha-<commit>` in the run's digest report.
 
