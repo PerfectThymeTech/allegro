@@ -736,6 +736,8 @@ Open **Settings** (`/settings`); it needs the editor role. It groups the service
   prompt are described below.
 - **Handovers**: the **Announce agent changes** checkbox, described in
   [Handovers](#handovers-schema-230).
+- **Introduction**: your own words for the half sentence that says that Allegro is an AI, described
+  in [Introduction as an AI](#introduction-as-an-ai).
 - **Service (read-only)**: the Foundry service host, the text and voice model deployments and the
   voice region.
 
@@ -749,8 +751,8 @@ and offers **Reload** to publish them on top of it. When the runtime cannot be r
 catalog and limits are unknown, so the settings are read-only with an explanation.
 
 In the v2 console the same settings are on the **Channels** page (`/channels`), one section at a
-time: **Voice**, **Text**, **Handovers** and **Service**. **Telephony** is listed too, but is planned
-and not available yet. **Service** has no settings: it shows whether the conversation service and
+time: **Voice**, **Text**, **Handovers**, **Introduction** and **Service**. **Telephony** is listed
+too, but is planned and not available yet. **Service** has no settings: it shows whether the conversation service and
 both models answer. A menu marks the sections with unpublished changes, the voices are cards, the
 idle timeout is a slider, and **Publish settings** covers the changes of all sections. A refused
 value opens its section. During a conversation service outage, Channels shows stored values for the
@@ -883,8 +885,10 @@ the language of the greeting.
 - **Your own greeting.** If your Welcome prompt already says it, nothing is added. Otherwise the
   application adds the default words: "your digital assistant", or "Ihr digitaler Assistent" in a
   German greeting.
-- **Your own words.** `conversationSettings.aiIntroduction` (schema 2.4.0) replaces the default
-  words, for example "your virtual concierge assistant". It is one line of 1 to 120 characters for
+- **Your own words.** Enter them in **Channels**, **Introduction** (on the older page: **Settings**,
+  **Introduction**). The section shows the default words and whether yours apply. **Restore default**
+  goes back to the default words. The words are stored as `conversationSettings.aiIntroduction`
+  (schema 2.4.0), for example "your virtual concierge assistant". It is one line of 1 to 120 characters for
   all languages; in a conversation in another language, Allegro is asked to say the same in that
   language. Without it, the default words apply. A new version applies to conversations that start
   after it is published.

@@ -7,12 +7,13 @@ from playwright.sync_api import Browser, Locator, Page, expect
 
 from management_app.services.configuration_validation import GRAPH_FIELDS as PUBLISHED_FIELDS
 from tests.browser.test_overview import HEALTHY, expect_states, health, refresh
+from tests.browser.test_releases import check_axe
 from tests.browser.test_settings_page import client, open_page
 from tests.browser.test_theme import contrast
 
 pytestmark = pytest.mark.browser
 
-USERS = tuple(f"channels-{number}" for number in range(1, 21))
+USERS = tuple(f"channels-{number}" for number in range(1, 26))
 DISPLAY = {
     "code": "INT",
     "name": "Synthetic test",
@@ -339,7 +340,7 @@ def test_voice_and_text_explain_the_order_of_the_instruction_layers(channels: Pa
     ):
         expect(layer).to_contain_text(part)
         expect(layer).to_contain_text(place)
-    for name in ("Handovers", "Service"):
+    for name in ("Handovers", "Introduction", "Service"):
         section(page, name).click()
         expect(section(page, name)).to_have_attribute("aria-current", "true")
         expect(page.get_by_role("heading", name="How a")).to_have_count(0)
@@ -457,6 +458,7 @@ def test_every_section_is_operated_by_keyboard(channels: Page, service, theme: s
     for name, control in (
         ("Text", page.get_by_label("Reply length limit (tokens)", exact=True)),
         ("Handovers", page.get_by_role("switch", name="Announce agent changes")),
+        ("Introduction", page.get_by_role("textbox", name="Introduction as an AI")),
         ("Service", None),
     ):
         tab_to(page, section(page, name))
@@ -564,8 +566,71 @@ def test_a_failed_check_is_retried_without_losing_edits(channels: Page, service)
     expect(limit).to_have_value("512")
 
 
+@pytest.mark.parametrize("theme", ["dark", "light"])
+def test_the_introduction_is_explained_changed_and_restored_by_keyboard(
+    channels: Page, service, theme: str
+) -> None:
+    """Feature 604: the editor chooses the words, and sees that they can't be switched off."""
+    page = channels
+    use_theme(page, theme)
+    expect(page.get_by_role("slider", name="Idle timeout")).to_be_enabled()
+    tab_to(page, section(page, "Introduction"))
+    page.keyboard.press("Enter")
+    setting = group(page, "Introduction as an AI")
+    words = setting.get_by_role("textbox", name="Introduction as an AI")
+    restore = setting.get_by_role("button", name="Restore default")
+    default = setting.get_by_text("Default", exact=True)
+    for text in (
+        "says once at the start that Allegro is an AI. It can't be switched off.",
+        "A rule for honest answers is always added",
+        '"your digital assistant" in English, "Ihr digitaler Assistent" in German',
+    ):
+        expect(setting).to_contain_text(text)
+    expect(words).to_have_value("")
+    expect(words).to_have_accessible_description(re.compile("^Your own words, in one line"))
+    expect(default).to_be_visible()
+    check_axe(page)
+
+    tab_to(page, words)
+    page.keyboard.type("your friendly helper")
+    expect(changes(setting)).to_be_visible()
+    expect(default).to_have_count(0)
+    before = active(service)["revisionNumber"]
+    tab_to(page, page.get_by_role("button", name="Publish settings", exact=True), "Shift+Tab")
+    page.keyboard.press("Enter")
+    expect(words).to_have_attribute("aria-invalid", "true")
+    expect(words).to_have_accessible_description(re.compile("Say clearly that it is an AI"))
+    expect(words).to_have_value("your friendly helper")
+    assert active(service)["revisionNumber"] == before
+    check_axe(page)
+    for width in (1180, 320):
+        page.set_viewport_size({"width": width, "height": 900})
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), width
+        for part in (words, restore):
+            box = part.bounding_box()
+            assert box and box["x"] >= 0 and box["x"] + box["width"] <= width
+
+    words.fill("your virtual concierge assistant")
+    publish(page)
+    published(page)
+    expect(changes(page)).to_have_count(0)
+    assert settings(service)["aiIntroduction"] == "your virtual concierge assistant"
+    own = setting.get_by_text("Own words, in place of the defaults.")
+    expect(own).to_be_visible()
+    tab_to(page, restore)
+    page.keyboard.press("Enter")
+    expect(words).to_have_value("")
+    expect(default).to_be_visible()
+    expect(own).to_have_count(0)
+    expect(changes(setting)).to_be_visible()
+    publish(page)
+    published(page)
+    expect(changes(page)).to_have_count(0)
+    assert "aiIntroduction" not in settings(service)
+
+
 def test_one_publication_covers_the_changes_of_every_section(channels: Page, service) -> None:
-    """SC-002: all ten settings can be changed here and are published together."""
+    """SC-002: all eleven settings can be changed here and are published together."""
     page = channels
     texts = {
         "Voice": ("Frontend model instructions", "Voice platform rules", "Voice global prompt"),
@@ -587,7 +652,9 @@ def test_one_publication_covers_the_changes_of_every_section(channels: Page, ser
     page.get_by_label("Reply length limit (tokens)", exact=True).fill("512")
     section(page, "Handovers").click()
     page.get_by_role("switch", name="Announce agent changes").click()
-    for name in ("Voice", "Text", "Handovers"):
+    section(page, "Introduction").click()
+    page.get_by_role("textbox", name="Introduction as an AI").fill("your chatbot")
+    for name in ("Voice", "Text", "Handovers", "Introduction"):
         expect(section(page, name)).to_have_accessible_name(f"{name} Changed")
     publish(page)
     page.get_by_role("alertdialog").get_by_role("button", name="Publish anyway").click()
@@ -604,6 +671,7 @@ def test_one_publication_covers_the_changes_of_every_section(channels: Page, ser
         "textPlatformRules": "Synthetic Text platform rules",
         "textGlobalPrompt": "Synthetic Text global prompt",
         "announceAgentChanges": True,
+        "aiIntroduction": "your chatbot",
     }
     expect(changes(page)).to_have_count(0)
 
@@ -684,7 +752,7 @@ def test_every_section_is_readable_and_fits_in_both_themes(channels: Page, theme
     assert contrast(*card.evaluate(PAINTED, "borderTopColor")) >= 3
     for width in (1180, 360):
         page.set_viewport_size({"width": width, "height": 900})
-        for name in ("Voice", "Text", "Handovers", "Service"):
+        for name in ("Voice", "Text", "Handovers", "Introduction", "Service"):
             section(page, name).click()
             expect(section(page, name)).to_have_attribute("aria-current", "true")
             if name == "Service":

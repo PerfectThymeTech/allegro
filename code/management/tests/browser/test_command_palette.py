@@ -159,8 +159,8 @@ def test_pages_by_keyboard(browser: Browser, palette_host, theme):
         origin.focus()
         dialog, field = open_dialog(page)
         options = dialog.get_by_role("option")
-        # The pages, then five agents, four sections and ten settings, in one list.
-        count = len(names) + 19
+        # The pages, then five agents, five sections and eleven settings, in one list.
+        count = len(names) + 21
         expect(options).to_have_count(count)
         expect(dialog.get_by_role("status")).to_have_text(f"{count} results")
         pages = options.filter(has=page.get_by_text("Page", exact=True))

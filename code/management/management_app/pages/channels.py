@@ -26,6 +26,11 @@ from management_app.services.default_prompts import TEXT_LIMITS
 from management_app.state.settings import (
     ALL_LANGUAGES,
     IDLE_HELP,
+    INTRODUCTION_DEFAULTS,
+    INTRODUCTION_FIXED,
+    INTRODUCTION_HELP,
+    INTRODUCTION_HONEST,
+    INTRODUCTION_OWN,
     SECTION_LABELS,
     SETTING_LABELS,
     SettingsState,
@@ -505,6 +510,42 @@ def _handovers_section() -> rx.Component:
     )
 
 
+def _introduction_section() -> rx.Component:
+    name = "aiIntroduction"
+    default = STATE.introduction_default
+    return card(
+        rx.el.div(
+            rx.el.p(INTRODUCTION_FIXED, style=MUTED),
+            rx.el.p(INTRODUCTION_HONEST, style=MUTED),
+            text_field(
+                f"channels-{name}",
+                SETTING_LABELS[name],
+                text_input(
+                    STATE.introduction,
+                    on_change=lambda value, _edit, _reset: STATE.set_introduction(value),
+                    reset_id=STATE.reset_id,
+                    read_only=STATE.read_only,
+                ),
+                hint=INTRODUCTION_HELP,
+                error=_error_text(name),
+            ),
+            rx.el.div(
+                _marks(name, default),
+                rx.el.span(
+                    rx.cond(default, INTRODUCTION_DEFAULTS, INTRODUCTION_OWN), min_width="0"
+                ),
+                _restore(STATE.restore_introduction, default),
+                style=ROW,
+            ),
+            role="group",
+            aria_label=SETTING_LABELS[name],
+            display="grid",
+            gap=f"{var('v-10')} {var('sp-10')}",
+        ),
+        title=SECTION_LABELS["introduction"],
+    )
+
+
 def _menu_item(key: str, label: str, symbol: IconName) -> rx.Component:
     planned = key == "telephony"
     props: dict[str, Any] = (
@@ -525,7 +566,7 @@ def _menu_item(key: str, label: str, symbol: IconName) -> rx.Component:
         rx.Component,
         rx.el.button(
             icon(symbol, size=18),
-            rx.el.span(label, flex="1", text_align="start"),
+            rx.el.span(label, flex="1", text_align="start", overflow_wrap="normal"),
             chip("Planned", size="sm")
             if planned
             else rx.cond(STATE.changed_sections[key], chip("Changed", variant="draft", size="sm")),
@@ -533,10 +574,11 @@ def _menu_item(key: str, label: str, symbol: IconName) -> rx.Component:
             style={
                 "font": "inherit",
                 "display": "flex",
+                "flex_wrap": "wrap",
                 "align_items": "center",
-                "gap": f"{var('v-10')} {var('sp-10')}",
+                "gap": f"{var('v-4')} {var('sp-10')}",
                 "min_height": "36px",
-                "padding": f"0 {var('sp-10')}",
+                "padding": f"{var('v-4')} {var('sp-10')}",
                 "border": "none",
                 "border_radius": var("r-8"),
                 "background": "none",
@@ -561,10 +603,11 @@ def _menu() -> rx.Component:
             _menu_item("text", SECTION_LABELS["text"], "i-chat"),
             _menu_item("telephony", "Telephony", "i-phone"),
             _menu_item("handovers", SECTION_LABELS["handovers"], "i-handover"),
+            _menu_item("introduction", SECTION_LABELS["introduction"], "i-bot"),
             _menu_item("service", SECTION_LABELS["service"], "i-status"),
             aria_label="Channel sections",
             display="grid",
-            grid_template_columns="repeat(auto-fit, minmax(min(100%, 170px), 1fr))",
+            grid_template_columns="repeat(auto-fit, minmax(min(100%, 210px), 1fr))",
             gap=f"{var('v-4')} {var('sp-4')}",
         ),
         rx.el.p(
@@ -690,6 +733,7 @@ def _sections() -> rx.Component:
                     STATE.section,
                     ("text", _text_section()),
                     ("handovers", _handovers_section()),
+                    ("introduction", _introduction_section()),
                     ("service", service_health(details=True)),
                     _voice_section(),
                 ),

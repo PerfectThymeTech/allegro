@@ -90,7 +90,7 @@ fixed before the next task is ticked.
   - `code/contracts/configuration.schema.json`, `code/contracts/README.md`, `docs/architecture.md`, `docs/configuration-guide.md` and `docs/runbooks/configuration.md`: the field, the version, and the order of deployment and of going back.
 
   Check: the affected backend tests, `uv run --directory code/management --no-sync python -m pytest -q tests/contract/test_configuration_api.py tests/contract/test_runtime_configuration.py tests/unit/test_configuration_validation.py tests/unit/test_issue_wording.py` and `uv run --project code/tools --locked python code/tools/scripts/ci.py e2e` pass.
-- [ ] T007 [US3] Add the section *Introduction* in `code/management/management_app/state/settings.py`, `code/management/management_app/pages/channels.py` and `code/management/management_app/pages/settings.py` (FR-006, FR-008, FR-009, SC-003)
+- [X] T007 [US3] Add the section *Introduction* in `code/management/management_app/state/settings.py`, `code/management/management_app/pages/channels.py` and `code/management/management_app/pages/settings.py` (FR-006, FR-008, FR-009, SC-003)
   In the same commit:
   - `code/management/tests/unit/test_settings_state.py`: empty text and the default words are saved as no own words, **Restore default** removes them, and drafts, versions and the review dialog name the change;
   - `code/management/tests/browser/test_channels_page.py`: the default words, *Default* and *Changed*, both fixed sentences, the refusal linked to the field, use by keyboard, the accessibility check, and no overflow at 320 px;
