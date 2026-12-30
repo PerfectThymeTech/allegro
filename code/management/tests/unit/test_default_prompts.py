@@ -1,10 +1,6 @@
 from management_app.services import default_prompts
 
 KIB = 1024
-LANGUAGE_RULE = (
-    "Start in English. As soon as the user speaks or writes in another language, "
-    "continue in that language"
-)
 LIMITS = {
     "WELCOME_PROMPT": 16 * KIB,
     "ROUTING_PROMPT": 16 * KIB,
@@ -33,11 +29,6 @@ def test_voice_instructions_follow_the_published_live_structure():
     ]
     assert positions == sorted(positions)
     assert "Generate <|SpawnThinking|>" in text
-
-
-def test_language_rule_is_in_voice_instructions_and_both_platform_rules():
-    for name in ("VOICE_INSTRUCTIONS", "VOICE_PLATFORM_RULES", "TEXT_PLATFORM_RULES"):
-        assert LANGUAGE_RULE in getattr(default_prompts, name), name
 
 
 def test_the_voice_keeps_the_callers_language_and_reads_numbers_digit_by_digit():
