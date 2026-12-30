@@ -4,7 +4,7 @@ issue: 605
 awaiting: agent
 clarify: passed
 clarify_rounds: 1
-plan: pending
+plan: done
 tasks: pending
 analyze: pending
 analyze_passes: 0
@@ -47,3 +47,4 @@ as a person's answer or approval.
 - 2026-12-30 — scope reassessed on resume: the issue is unchanged, only specs were pushed, and the reply adds the reuse number to the log, which is recorded in FR-018 before any plan
 - 2026-12-30 — clarify round 1: 3 answered, 0 deferred, option A for Q1, Q2 and Q3 by marvinbuss in https://github.com/PerfectThymeTech/allegro/pull/638#issuecomment-8229318517
 - 2026-12-30 — clarify passed: a fresh scan of the whole spec with the three answers found no open question and no marker
+- 2026-12-30 — plan created or updated
