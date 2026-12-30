@@ -42,4 +42,4 @@ have none.
 
 Integrity: Management checks every new choice against the catalog before it stores it, and publishes it together with the other settings in one version. A version, a version of a caller and the voice in a record are never changed afterwards. The names have a strict form, so no free text reaches a model or a log.
 
-Transition: Nothing is migrated. Every field is optional and is only written when it has a value, so today's versions, callers and records stay byte for byte the same. The next free schema version is written only with one of the two new settings: 2.4.0 on today's main, or 2.5.0 if #613 merges first. The way back is in the plan under Release and rollback.
+Transition: Nothing is migrated. Every field is optional and is only written when it has a value, so today's versions, callers and records stay byte for byte the same. The next free schema version is written only with one of the two new settings: 2.6.0, because #613 has 2.4.0 and #638 has 2.5.0. The way back is in the plan under Release and rollback.
