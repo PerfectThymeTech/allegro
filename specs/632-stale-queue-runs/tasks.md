@@ -43,7 +43,7 @@ The commands are in [quickstart.md](quickstart.md).
 
 **Independent test**: read both chapters.
 
-- [ ] T004 [US3] Correct `docs/testing.md`, `docs/process.md` and `CHANGELOG.md` as listed in the plan (`FR-009`, `FR-010`)
+- [X] T004 [US3] Correct `docs/testing.md`, `docs/process.md` and `CHANGELOG.md` as listed in the plan (`FR-009`, `FR-010`)
   Check: `verify_docs.py` passes, and no text in `docs/` says that nothing starts the test
   of the failure handling on Windows.
 

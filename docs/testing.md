@@ -305,8 +305,9 @@ cancelling, satisfying or blocking required checks.
 
 The job runs only what can differ on Windows, with the same locked steps as `native`: the
 preparation, the checks (`ci.py check`) and the console tests without the browser tests. Nothing
-runs the runtime tests, the browser tests, the documentation check, the dependency audit or the
-test of the failure handling on Windows, so there is no Windows evidence for them.
+runs the runtime tests, the browser tests, the documentation check or the dependency audit on
+Windows, so there is no Windows evidence for them. The test of the failure handling has no step of
+its own there, but the tests of the tools in `ci.py check` start `verify_failure_gate.py` once.
 
 CI maintainers own missing runs and failures. Look at a failure first, then report it in a new
 issue with the run, attempt, SHA, first failing step and matching Ubuntu result.

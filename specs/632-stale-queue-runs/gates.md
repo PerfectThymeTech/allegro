@@ -11,7 +11,7 @@ analyze_passes: 1
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: in-progress
+implement: done
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -61,3 +61,6 @@ as a person's answer or approval.
 - 2026-12-30 — T002: one test listed a run that the renamed workflow may rightly stop, so its workflow ID was corrected; then all 133 tests of the file and the quick check passed
 - 2026-12-30 — T002: each of 18 single changes to the conditions, errors and rights of the workflow makes a test fail; with the real list of queue runs and a stand-in for GitHub, the step chose exactly the two older runs of pull request 630 and not the two newer ones
 - 2026-12-30 — T003: the new test failed while the ruleset still said 60 and passes with 180. The documentation check passes. Of 652 harness tests 648 pass, 2 are skipped and 2 cannot run here, because they need the dependency review action and PSScriptAnalyzer that only the CI job installs.
+- 2026-12-30 — T004: the three guides are corrected. The documentation check passes, and no text in the guides says any more that nothing starts the test of the failure handling on Windows. The quick check passes with 1950 tests and 12 skipped.
+- 2026-12-30 — scope compared after the last task: the issue, the approved design and the full diff agree. The diff holds the new workflow, its tests, the ruleset value, the guides and this directory. Track and evidence stay unchanged, and spec 226 is untouched.
+- 2026-12-30 — implementation complete
