@@ -2,7 +2,7 @@
 feature: 584-ask-before-goodbye
 issue: 584
 awaiting: agent
-clarify: in-progress
+clarify: passed
 clarify_rounds: 1
 plan: pending
 tasks: pending
@@ -47,3 +47,4 @@ as a person's answer or approval.
 - 2026-12-30 — resumed: issue, open pull request 589 and the branch compared with the spec; scope and impacts unchanged, no approval exists yet
 - 2026-12-30 — agent decision Q2 (help text): the help text of the idle timeout is corrected on Channels and Settings — it would be wrong for voice calls after this change
 - 2026-12-30 — agent decision (visual): the same help text in the same place, with one more sentence, and no diagram in the spec — only wording changes
+- 2026-12-30 — clarify passed after 1 round(s); fresh scan found no remaining questions
