@@ -2,7 +2,7 @@
 feature: 603-quiet-when-caller-speaks
 gate: analyze
 round: 2
-status: open
+status: answered
 ---
 
 # Approval: analyze round 2
@@ -30,6 +30,8 @@ Why it matters: implementation starts automatically once you approve. How loud t
 | B | Request changes (describe them, or name an agent decision to overturn) |
 
 To approve, comment `@copilot approve` on the pull request.
+
+**Answer:** approved by [@marvinbuss](https://github.com/PerfectThymeTech/allegro/pull/611#issuecomment-8216690493), with the decisions Q5 to Q8.
 
 ## Settled
 

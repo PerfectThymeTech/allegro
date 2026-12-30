@@ -1,7 +1,7 @@
 ---
 feature: 603-quiet-when-caller-speaks
 issue: 603
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 1
 plan: done
@@ -9,8 +9,8 @@ tasks: done
 analyze: passed
 analyze_passes: 2
 accepted_risks: 0
-approval: pending
-approved_by:
+approval: approved
+approved_by: marvinbuss
 implement: pending
 converge: pending
 converge_passes: 0
@@ -59,3 +59,6 @@ as a person's answer or approval.
 - 2026-12-30 — plan and tasks updated for Q8
 - 2026-12-30 — analyze passed after 2 pass(es); waiting for approval
 - 2026-12-30 — approval requested as Q9 in round 2
+- 2026-12-30 — approved for implementation by @marvinbuss
+- 2026-12-30 — source of the approval: https://github.com/PerfectThymeTech/allegro/pull/611#issuecomment-8216690493, for the plan and the tasks at commit 6c0f0162 with the agent decisions Q5 to Q8; Project checks is recorded as pending with its run at the end of converge, and the pull request stays a draft
+- 2026-12-30 — scope compared before T001: issue 603, the approved design and the branch match, main has nothing new, only feature artifacts changed so far
