@@ -17,7 +17,7 @@ from tests.browser.test_display import _check_visual_contrast
 from tests.browser.test_frame import DISPLAY, signed_in
 from tests.browser.test_releases import check_axe
 from tests.browser.test_studio import inspector, studio_graph
-from tests.browser.test_theme import expect_theme
+from tests.browser.test_theme import expect_theme, wait_until
 
 pytestmark = pytest.mark.browser
 
@@ -548,6 +548,13 @@ def set_history_fault(host: dict, agent_id: str, read: str = "revisions", **faul
         assert client.get("/_test/fault", params={"path": path, **fault}).is_success
 
 
+def sent_history_faults(host: dict, agent_id: str) -> int:
+    """How many delayed answers for the agent the server has sent."""
+    with api_client(host, EDITOR) as client:
+        path = f"/v2/agents/{agent_id}/revisions"
+        return client.get("/_test/sent-faults", params={"path": path}).json()["count"]
+
+
 def last_published(page: Page) -> Locator:
     return inspector(page).get_by_test_id("agent-last-published")
 
@@ -634,6 +641,7 @@ def test_a_slow_history_holds_nothing_up_and_never_replaces_a_later_one(
     studio: Page, inspector_host
 ):
     set_history_fault(inspector_host, "agent-peer", delay=4)
+    sent = sent_history_faults(inspector_host, "agent-peer")
     try:
         node(studio, "a-agent-peer").click()
         history = open_tab(studio, "History")
@@ -643,7 +651,10 @@ def test_a_slow_history_holds_nothing_up_and_never_replaces_a_later_one(
         rows = open_tab(studio, "History").get_by_role("listitem")
         expect(rows.first).to_be_visible(timeout=3000)
         shown = rows.all_inner_texts()
-        studio.wait_for_timeout(5000)
+        wait_until(studio, lambda: sent_history_faults(inspector_host, "agent-peer") > sent)
+        # Each tab opens with an answer of the server, which follows the slow one.
+        open_tab(studio, "Instructions")
+        open_tab(studio, "History")
         assert rows.all_inner_texts() == shown
         expect(last_published(studio)).to_contain_text(shown[0].split()[0])
     finally:

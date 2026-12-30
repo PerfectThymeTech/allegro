@@ -151,10 +151,13 @@ def test_voice_cards_filter_by_language_and_mark_changes(channels: Page) -> None
 # Keeps every player the page creates, so that a test can tell which ones sound.
 RECORD_PLAYERS = """
 window.players = [];
+window.sounded = [];
 const Original = window.Audio;
 window.Audio = function (url) {
   const player = new Original(url);
-  window.players.push({player, voice: url.split('/').at(-2)});
+  const voice = url.split('/').at(-2);
+  window.players.push({player, voice});
+  player.addEventListener('playing', () => window.sounded.push(voice));
   return player;
 };
 """
@@ -236,11 +239,15 @@ def test_samples_are_compared_by_keyboard(channels: Page, service, theme: str) -
 
     # The first clip still loads when the second one starts, and must stay silent.
     fault(service, "marin", delay="1")
+    heard = page.evaluate("sounded.length")
     tab_to(page, sample(page, "Play", "Marin"), "Shift+Tab")
     page.keyboard.press("Enter")
     tab_to(page, sample(page, "Play", "Quartz"))
     page.keyboard.press("Enter")
-    page.wait_for_timeout(1300)
+    # The same clip, asked for later and held as long: its answer follows the one for the player.
+    page.evaluate(
+        "fetch('/v2/voices/marin/sample', {cache: 'no-store'}).then(answer => answer.blob())"
+    )
     fault(service, "marin")
     sounding(page, "quartz")
     expect(sample(page, "Play", "Marin")).to_be_visible()
@@ -270,6 +277,9 @@ def test_samples_are_compared_by_keyboard(channels: Page, service, theme: str) -
     page.get_by_test_id("nav-overview").press("Enter")
     expect(page.get_by_role("heading", name="Overview", exact=True)).to_be_visible()
     sounding(page)
+    # Marin may sound until Quartz starts, because the browser can still hold its audio.
+    after = page.evaluate("heard => sounded.slice(sounded.indexOf('quartz', heard))", heard)
+    assert after and "marin" not in after
 
 
 def test_a_sample_that_fails_can_be_played_again(channels: Page, service) -> None:
