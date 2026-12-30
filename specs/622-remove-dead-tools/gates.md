@@ -11,8 +11,8 @@ analyze_passes: 2
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: in-progress
-converge: pending
+implement: done
+converge: in-progress
 converge_passes: 0
 converge_gap_passes: 0
 updated: 2026-12-30
@@ -67,3 +67,6 @@ as a person's answer or approval.
 - 2026-12-30 — T003 done, after merging main as the approval asked. Scope comparison: issue, approved design and diff agree, nothing added. The new test for the listed reason passed on the old code, failed when the condition in serving_detail was forced to true, and passes after the removal. No other remaining test changed. The quick check passes with 1776 tests and the link part of the docs check is unchanged.
 - 2026-12-30 — T004 done. Scope comparison: issue, approved design and diff agree, nothing added. The configuration persistence tests pass with 64, the quick check passes with 1758 tests, and the link part of the docs check prints the expected sixth note, for the release workflow in spec 192.
 - 2026-12-30 — T005 done. Scope comparison: issue, approved design and diff agree, nothing added. In the two acceptance records only links became plain text. The quick check passes with 1629 tests, the link part of the docs check prints the six expected notes, and the search for the old names finds only four files in docs/acceptance.
+- 2026-12-30 — T006 done. Quickstart steps 1 to 5: the names are left only in specs and four old acceptance records. 26 files changed with 109 lines added and 6711 removed. The files that must not change have no difference. The full docs check passed with all diagrams and exactly six notes, for specs 113 and 192. Roll back reads complete, and both images that int uses now were pulled with an empty Docker configuration.
+- 2026-12-30 — implementation complete
+- 2026-12-30 — Scope compared before pass 1: the issue, the answers, the approved design and the full diff agree. main has not moved since the merge before T003, so a second merge had nothing to bring in. Nothing was added to the scope.

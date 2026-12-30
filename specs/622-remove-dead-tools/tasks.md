@@ -49,7 +49,7 @@ T004 and T005 both edit `docs/development-setup.md`, and the checks need the mac
 
 ## Phase 4: Final check
 
-- [ ] T006 Follow steps 1 to 5 of quickstart.md on the finished change, and correct what they find in the files of T001 to T005 (FR-006, FR-008, SC-001, SC-002, SC-004). Step 6 needs CI and belongs to converge (SC-003).
+- [X] T006 Follow steps 1 to 5 of quickstart.md on the finished change, and correct what they find in the files of T001 to T005 (FR-006, FR-008, SC-001, SC-002, SC-004). Step 6 needs CI and belongs to converge (SC-003).
   - Check: the results that quickstart.md names, among them six notes and at least 5,000 fewer lines.
   - Log the results with `gates.py log`.
 
