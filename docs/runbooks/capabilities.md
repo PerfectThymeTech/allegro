@@ -121,11 +121,24 @@ An image from before this change can neither lift blocks nor read the audit reco
 blocks again when somebody publishes. No call is allowed by that, but tools can be blocked again.
 
 1. Stop lifting blocks.
-2. Deliver the pending audit records while this version still runs. They are the items
-   `audit-security-<policyVersion>` with `ttl=-1` in the configuration container. There is no command for
-   this: see [Recoverable Security Audit](#recoverable-security-audit). If one stays pending, the earlier image
-   refuses to read it and leaves it as it is. It can be delivered when this version runs again.
-3. Go back. Until this version runs again, blocks can't be lifted. Afterwards read the blocks and lift those
+2. Check that no audit record is pending. An answer with audit `pending` shows one, but after a 503 or 504
+   there can be one as well. Only the store tells for sure. Somebody with read access to the data of the container
+   `configuration` runs this query in its partition `default`, in the Data Explorer of the Azure portal and from a
+   host that reaches the private endpoint:
+
+   ```sql
+   SELECT c.id, c.record.action, c.record.timestamp FROM c
+   WHERE c.recordType = 'security-audit-outbox-v1' AND c.ttl = -1
+   ```
+
+   No result means that every record is delivered.
+3. **If the query finds a record, or can't be run, stop here and don't go back.** Ask the owner of security, who
+   decides how to go on. The console tries to deliver a record only once, right after its change. The next change
+   delivers only its own record, a restart delivers none, and there is no command for it. Don't repeat the change,
+   and don't edit or delete the record. It stays stored: see
+   [Recoverable Security Audit](#recoverable-security-audit). An earlier image can't read the record of a lift and
+   leaves it as it is.
+4. Go back. Until this version runs again, blocks can't be lifted. Afterwards read the blocks and lift those
    that only came from publishing.
 
 ## Request and Result Contracts

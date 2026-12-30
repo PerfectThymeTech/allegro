@@ -1966,7 +1966,12 @@ def serve():
     return editor_asgi(
         app,
         additional_paths=frozenset(
-            {"/v1/console/tickets", "/v1/evaluation/clips", "/v1/security/revocations"}
+            {
+                "/v1/console/tickets",
+                "/v1/evaluation/clips",
+                "/v1/security/revocations",
+                "/v1/security/revocations/lift",
+            }
         ),
     )
 
