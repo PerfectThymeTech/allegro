@@ -88,6 +88,11 @@ All answers are from @marvinbuss in [this comment](https://github.com/PerfectThy
 - Q: Which time counts if the caller interrupts while the agent still writes? (Q11, FR-012)
   → A: None. The turn counts as interrupted, because the sentence could still turn out to be
   a remark. (agent decision Q11)
+- Q: What becomes of a first sentence that is withdrawn? (Q13, FR-002, FR-005) → A: Nothing
+  waits for it, and the whole answer is spoken as today. (agent decision Q13)
+- Q: Where do the further agents stand in Routing's list? (Q14, FR-011) → A: After today's
+  list, in the order of their names, so that nothing of today's request changes. (agent
+  decision Q14)
 
 ## User Scenarios & Testing
 
@@ -200,14 +205,14 @@ count the handovers, in voice and in text.
   Routing. The other agents MUST follow in a fixed order as long as the request fits. No
   request that works today may fail because other agents are offered. The log MUST say when
   some are left out, and how many.
-- **FR-012**: For each answered voice request, the log MUST hold the time from the caller's
-  last words to the first spoken word of the answer, and the times at which the voice got
-  the first sentence and the agent finished writing. It MUST show a silence between the
-  first sentence and the rest, and whether the request was handed over. Greetings, remarks,
-  failure sentences and what was spoken before a tool or a handover aren't answers. If the
-  caller interrupts while the agent still writes, the request counts as interrupted and not
-  as answered. The names and meanings MUST fit #602, and the log MUST NOT hold words of the
-  call.
+- **FR-012**: For each answered voice request, the log MUST hold the time from the
+  caller's last words to the first spoken word of the answer, and the times at which the
+  voice got the first sentence and the agent finished writing. It MUST show a silence
+  between the first sentence and the rest, and whether the request was handed over.
+  Greetings, remarks, failure sentences and what was spoken before a tool or a handover
+  aren't answers. If the caller interrupts while the agent still writes, or before a word
+  of the answer was spoken, the request counts as interrupted and not as answered. The
+  names and meanings MUST fit #602, and the log MUST NOT hold words of the call.
 - **FR-013**: Text conversations MUST stay unchanged, except for FR-008 to FR-011.
 - **FR-014**: The Handovers tab of Routing MUST say that callers can be handed to every
   enabled agent of the listed communities, also without a link. The release notes MUST say

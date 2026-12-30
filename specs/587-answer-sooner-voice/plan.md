@@ -28,9 +28,10 @@ folder are below `code/backend/src/caller_runtime/`.
 
 1. **Allowed (FR-008, FR-010).** `services/handover_rules.py`: for Routing, `destinations` also
    returns the other enabled agents of each routable community, with the path `routing`, their
-   community and `optional`. The order by name and the names `handover_<n>` stay. A transfer to
-   one community already allows only destinations of that community, so all its agents are
-   offered then. `ConversationPolicy.handover` checks against this complete list and needs no
+   community and `optional`. They come after today's list, by name, and are numbered on, so
+   today's destinations keep their order and their names `handover_<n>`. A transfer to one
+   community already allows only destinations of that community, so all its agents are offered
+   then. `ConversationPolicy.handover` checks against this complete list and needs no
    change. What other agents may do stays as it is.
 2. **Fallback (FR-009).** The first agent's description gets the sentence from the research if
    further agents of its community are offered in this step. The rules for asking one short
@@ -59,7 +60,8 @@ folder are below `code/backend/src/caller_runtime/`.
 8. **Settle it (FR-002, FR-005, FR-006).** One method ends this task and is called on every way
    out. It withdraws a sentence only at the last check before the write to the voice
    (`still` of `append_context`), which also ends the waits before it. A write that has begun is
-   never cancelled: the sentence counts as sent, and its result is awaited.
+   never cancelled: the sentence counts as sent, and its result is awaited. A withdrawn sentence
+   ends its delivery at once, without the wait for its first word and without a second attempt.
    - *The answer is complete*: if it was withdrawn, the whole answer is spoken as today.
      Otherwise the rest follows as a later part does today: after the acknowledgement of the
      first sentence or 2 seconds, and without the wait for silence.
@@ -78,9 +80,9 @@ folder are below `code/backend/src/caller_runtime/`.
     builds on the waits of #590.
 11. **Times (FR-012).** `services/turn_timing.py`: `test.turn` gets the fields of the contract.
     For an early sentence the end of the turn is only noted. A tool or a handover takes it back.
-    It counts once the agent has finished the answer, and is reported when the rest begins or
-    the turn ends in another way. Until the agent has finished, the turn has no answer: an
-    interruption, a failure or the end of the call ends it as today. The live `turn.timing` of
+    It counts once the agent has finished the answer and the first word was spoken, and is
+    reported when the rest begins or the turn ends in another way. Until both are true, the turn
+    has no answer: an interruption, a failure or the end of the call ends it as today. The live `turn.timing` of
     the Studio comes at the same moment and always before the next turn, as the Studio needs.
     `observability.py` allows the new names.
 

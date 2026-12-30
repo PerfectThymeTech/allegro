@@ -8,7 +8,7 @@ the memory of a running conversation.
 | | Before | After |
 | --- | --- | --- |
 | Routing, for each routable community | the first agent | the first agent and every other enabled agent |
-| Who may be left out | nobody | only the other agents, from the end of the order by name |
+| Who may be left out | nobody | only the other agents, which come after today's list by name, from the end |
 | Description of a first agent | the community's routing description | the same, plus one sentence if this step offers further agents of the community |
 | Description of another agent | not offered | its description, or its name |
 | All other agents | unchanged | unchanged |
@@ -35,8 +35,10 @@ Rules:
 - An interruption after the first sentence drops the rest, as it drops later parts today.
 - The turn time of a sentence that is followed by a tool or a handover is taken back. The turn
   goes on until the answer.
-- A sentence counts as the answer once the agent has finished writing. Until then an
-  interruption, a failure or the end of the call ends the turn as one without an answer.
+- A withdrawn sentence isn't waited for and isn't sent a second time.
+- A sentence counts as the answer once the agent has finished writing and its first word was
+  spoken. Until then an interruption, a failure or the end of the call ends the turn as one
+  without an answer.
 
 ## History
 

@@ -12,9 +12,11 @@
   agents each would need more than 200,000. Above this limit the request is refused with
   `model_context_limit`, and that ends the session. How much room is left depends on the
   instructions and on the length of the conversation, so only a check at each step makes
-  sure that no request fails that works today. An agent that is left out is reached over links as
-  today, or not at all if it has none. A handover is checked against
-  the complete list, so an offer is never refused because the room changed.
+  sure that no request fails that works today. An agent that is left out is reached over links
+  as today, or not at all if it has none. A handover is checked against the complete list, so an
+  offer is never refused because the room changed. The other agents come after today's list:
+  sorted in between, they would give today's handovers higher numbers and so longer names, and
+  the request would be larger than today even without them.
 - **Alternatives considered**: A fixed number of agents is simpler, but it is too high for a
   long conversation and needlessly low for a short one. A fixed share of the limit has the
   same weakness. A search tool for agents would add a step, which costs the time that this
@@ -22,9 +24,9 @@
 
 ## How does Routing know who is the fallback?
 
-- **Decision**: If a step offers further agents of a community, the description of its first agent gets
-  one more sentence: it is the choice when no other agent of this community fits better.
-  Further agents are described by their own description, or by their name.
+- **Decision**: If a step offers further agents of a community, the description of its first
+  agent gets one more sentence: it is the choice when no other agent of this community fits
+  better. Further agents are described by their own description, or by their name.
 - **Rationale**: The runtime writes the description at each call. Published versions carry
   their own copy of the prompts, so a changed prompt would not reach them.
 - **Alternatives considered**: A new sentence in the default prompt of Routing. It would need
@@ -34,9 +36,10 @@
 
 - **Decision**: At `.`, `!`, `?` or `…`, with closing quotes and brackets, followed by white
   space and the first character of the next sentence. If the first sentence has fewer than five
-  words, it goes together with the second one, whatever their length ("Yes. It is."). It doesn't count as an end if the full stop follows only digits or a single
-  letter ("3. Januar", "z. B."), or if the next character is a lower-case letter. A line break
-  alone is no end.
+  words, it goes together with the second one, whatever their length ("Yes. It is."). It
+  doesn't count as an end if the full stop follows only digits or a single letter
+  ("3. Januar", "z. B."), or if the next character is a lower-case letter. A line break alone is
+  no end.
 - **Rationale**: This follows Q1 and Q2 and needs no language setting. A wrong split only
   causes a pause: both pieces together are always the exact text of the agent.
 - **Alternatives considered**: A list of abbreviations for each language. It is never complete,
@@ -83,7 +86,8 @@
 - **Decision**: `test.turn` gets new fields, listed in
   [the contract](contracts/turn-log-fields.md). Its existing fields keep name and meaning. For
   an answer that began early, the event is written when the rest begins or the turn ends. A
-  sentence counts as the answer only when the agent has finished writing.
+  sentence counts as the answer only when the agent has finished writing and its first word
+  was spoken.
 - **Rationale**: `turn_seconds` already ends at the first spoken word of the answer and leaves
   out remarks, which is the meaning that #602 uses. One event for each turn needs no joining.
   An interruption doesn't stop the agent, which may still use a tool. The sentence was then a

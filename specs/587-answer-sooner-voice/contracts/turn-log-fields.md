@@ -32,11 +32,11 @@ Compatibility: The existing fields keep their names, units and meaning, and the 
 - Greetings, remarks during a wait, progress updates and lines that say something failed aren't
   answers.
 - A sentence that was spoken before a tool or a handover isn't the answer. The time runs on.
-- An early sentence counts as the answer once the agent has finished writing. If the caller
-  interrupts before, the turn is `interrupted` and has no time to the answer; if the request
-  fails or the call ends before, it is `failed`. This is what happens today to a turn without an
-  answer.
-- If the caller interrupts, or the request fails, after that, the turn is `completed`. A missing
+- An early sentence counts as the answer once the agent has finished writing and its first word
+  was spoken. If the caller interrupts before both are true, the turn is `interrupted` and has no
+  time to the answer; if the request fails or the call ends before, it is `failed`. This is what
+  happens today to a turn without an answer.
+- If the caller interrupts, or the request fails, after both, the turn is `completed`. A missing
   `pause_seconds` shows that the rest wasn't spoken.
 
 ## Agents left out

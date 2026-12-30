@@ -7,7 +7,7 @@ clarify_rounds: 1
 plan: done
 tasks: done
 analyze: in-progress
-analyze_passes: 1
+analyze_passes: 2
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -61,3 +61,8 @@ as a person's answer or approval.
 - 2026-12-30 — agent decision Q12 (F6, F7, LOW): the contract names the live timing event that 602 reads, and one overlong line in the specification is wrapped — the event keeps its fields and their meaning
 - 2026-12-30 — analyze finding F5: a short first sentence goes out with the next one, whatever their length together, as the answer to clarify question 2 says. The research asked for five words in total
 - 2026-12-30 — clarify passed; fresh scan after decisions Q8 to Q11 found no remaining questions. Plan and tasks updated to match
+- 2026-12-30 — analyze pass 2: the same independent review agent confirmed that the five findings of pass 1 are settled and reported three gaps in how the design carries out those fixes, two of them rated HIGH. All three hold in the code. They are recorded as MEDIUM: each has one small fix that carries out an existing decision, and no decision changes. None is an earlier finding that came back
+- 2026-12-30 — agent decision Q13 (F8, MEDIUM): a withdrawn first sentence ends its delivery at once, without waiting for its first word and without a second attempt — the delivery of today would wait about four seconds for words that can not come
+- 2026-12-30 — agent decision Q14 (F9, MEDIUM): the further agents come after the list of today and are numbered on — sorted in between, they would lengthen the names of the handovers of today, and a request that fits today could become too large
+- 2026-12-30 — analyze finding F10 (MEDIUM): a turn counts as answered only if the agent has finished and the first word was spoken. This follows the answer of the maintainer in comment 8216180388 that the answer begins with its first spoken word; the contract named only the first condition
+- 2026-12-30 — clarify passed; fresh scan after decisions Q13 and Q14 found no remaining questions. Plan and tasks updated to match
