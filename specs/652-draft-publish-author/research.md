@@ -31,6 +31,9 @@ Checked in the code on 2026-12-30:
 | Call service | Not in its configuration. `runtime_projection` copies named fields only, without `publication` |
 | Audit records, receipts, logs | No. They get the account ID at most |
 
+In the database, an operator with a time-limited grant can read it too. The
+identity of the call service has no role on this container.
+
 One more place shows the name, but not from the revision: the notification
 "published" goes to editors and testers and is deleted after 30 days. It already
 has the name after a publish from a draft. `docs/security.md` describes it under

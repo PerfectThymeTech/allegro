@@ -3,7 +3,7 @@
 Run from the repository root. In a new environment, run
 `uv run --project code/tools --locked python code/tools/scripts/ci.py prepare` once first.
 
-1. `uv run --directory code/management --no-sync python -m pytest -q tests/integration/test_draft_review.py tests/integration/test_draft_recovery.py tests/integration/test_release_approval.py` passes.
+1. `uv run --directory code/management --no-sync python -m pytest -q tests/integration/test_draft_review.py tests/integration/test_draft_recovery.py tests/integration/test_draft_partition.py tests/integration/test_release_approval.py` passes.
 2. `uv run --project code/tools --locked python code/tools/scripts/ci.py check` passes.
 
 After the deployment to `int`, with made-up data:

@@ -7,7 +7,7 @@ clarify_rounds: 1
 plan: done
 tasks: done
 analyze: in-progress
-analyze_passes: 0
+analyze_passes: 1
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -48,3 +48,8 @@ as a person's answer or approval.
 - 2026-12-30 — scope compared on resume: the issue is unchanged, the answer confirms the recorded change of intent, and only the feature directory differs from the base; no impact is added
 - 2026-12-30 — clarify passed after 1 round; fresh scan found no remaining questions
 - 2026-12-30 — plan and tasks written: two arguments pass the publisher name to the existing publish function; 2 tasks, reproducer first; size check found nothing over the limit
+- 2026-12-30 — independent privacy review by a separate review agent with no part in the design, of commit 0c30b53a: safe to implement, nothing above LOW, 3 LOW findings; not checked were the real role assignments and backup settings in int
+- 2026-12-30 — analyze pass 1 on commit 0c30b53a: 3 LOW findings, all from the privacy review; plan and tasks reopened to apply them
+- 2026-12-30 — agent decision Q2 (F1, LOW): the security document also names operators with a database grant, the repeated name in later revisions and the notification — without them, only editors can read it is not exact
+- 2026-12-30 — agent decision Q3 (F2, LOW): the test for places without the name also covers a changed agent, debug logs and a lost answer of the store — the planned test could miss a leak
+- 2026-12-30 — agent decision Q4 (F3, LOW): two code comments name the published revision, and two places in the security document say account ID instead of author — they would be ambiguous now

@@ -18,12 +18,17 @@ Documents (FR-006):
 
 - `docs/security.md`, the paragraph on drafts: the sentence that the name is
   deleted with the draft now adds that the published revision keeps the
-  publisher's name, in the same way with and without a draft, that only editors
-  can read it there, and that it can't be removed later. It links
-  *Notifications*, because testers see the name there. The open privacy review
-  in the same document names this too.
+  publisher's name, in the same way with and without a draft, that in the
+  console only editors can read it there, and that it can't be removed later. It
+  adds what makes this exact: an operator with a grant on the database can read
+  it too, later revisions repeat it for agents that they don't change, and
+  testers see it in *Notifications*. The open privacy review in the same
+  document names this too. Where the document says that the recovery reads the
+  "author" of a revision, it now says account ID, because that is what it reads.
 - `docs/configuration-guide.md` and `docs/runbooks/platform.md`: one sentence
   each, that the published revision keeps the name.
+- Two comments in `code/management/management_app/security.py` that say where
+  the name is kept also name the published revision.
 
 Tests: see [tasks.md](tasks.md). The existing test that finds the name nowhere
 after a publish changes: only the revision has it (FR-005).
@@ -46,6 +51,6 @@ Checked before and after the design: no violations.
 | III | The documents change with the behavior. |
 | VII | Audit records and logs stay without the name, and a test checks it. |
 | IX | The failing test comes first. |
-| X | High-risk because of the privacy effect. An independent review agent checks the design before the approval. |
-| XIII | Only this feature's directory, two files of the console, their tests and three documents. |
+| X | High-risk because of the privacy effect. An independent review agent checked the design before the approval; the ledger has the result. |
+| XIII | Only this feature's directory, two files of the console, two comments in a third, their tests and three documents. |
 | XVI | No new field, setting, endpoint or dependency. |
