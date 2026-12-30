@@ -38,7 +38,7 @@ T004 and T005 both edit `docs/development-setup.md`, and the checks need the mac
 
 **Independent Test**: Steps 1 to 4 of [quickstart.md](quickstart.md).
 
-- [ ] T003 [US2] Delete code/tools/scripts/rollout_report.py, code/tools/tests/test_rollout_report.py and the section about the report in docs/environments.md, and remove the recording (data-model.md, *Recording in check_environment.py*) from code/tools/scripts/check_environment.py and its four tests from code/tools/tests/test_check_environment.py, as in plan.md, step 3 (FR-001, FR-004, FR-005, FR-007).
+- [X] T003 [US2] Delete code/tools/scripts/rollout_report.py, code/tools/tests/test_rollout_report.py and the section about the report in docs/environments.md, and remove the recording (data-model.md, *Recording in check_environment.py*) from code/tools/scripts/check_environment.py and its four tests from code/tools/tests/test_check_environment.py, as in plan.md, step 3 (FR-001, FR-004, FR-005, FR-007).
   - First add the test that a failing revision keeps its listed reason, and see it pass on the old code. To see that it protects the line, force the condition in line 578 to true: the test must fail. Then undo that.
   - Check: `uv run --directory code/tools --no-sync python -m pytest -q tests/test_check_environment.py` and the quick check pass. No other existing test in that file changes.
 - [ ] T004 [US2] Delete code/tools/scripts/release_checks.py, code/tools/scripts/verify_release.py, code/tools/tests/test_release.py and .github/workflows/release.yml, and change docs/development-setup.md and code/management/tests/integration/test_configuration_persistence.py as in plan.md, step 4 (FR-001, FR-004, FR-005).
