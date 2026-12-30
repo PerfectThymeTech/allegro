@@ -74,7 +74,9 @@ Paths without a folder are below `code/backend/src/caller_runtime/`.
 7. **Probe**: `code/tools/scripts/probes/wait_feedback_timing.py` uses the new times.
 8. **Documentation (FR-010)**: progress, waits and their diagram in
    `docs/conversation-endpoints.md`, the numbers in `docs/capacity.md` and
-   `docs/runbooks/monitoring.md`, and the sentence about progress in `docs/architecture.md`.
+   `docs/runbooks/monitoring.md`, the sentence about progress and the arrow from the agents
+   to the voice model in `docs/architecture.md`, and the added line in the two descriptions
+   of an agent's instructions in `docs/configuration-guide.md`.
 
 Flow: The caller asks, and the voice may say a few words. An agent starts to work and later uses a tool, and the console shows one line for each. If the answer takes longer, the caller hears remarks. The answer ends the wait.
 
@@ -101,4 +103,4 @@ Before design: no violation. After design: no violation.
 ## Project Structure
 
 Changed: the modules named above, their existing tests in `code/backend/tests`,
-`code/management/tests` and `code/tools/tests`, and four documents. No new module.
+`code/management/tests` and `code/tools/tests`, and five documents. No new module.

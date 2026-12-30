@@ -5,9 +5,9 @@ awaiting: agent
 clarify: passed
 clarify_rounds: 1
 plan: done
-tasks: pending
-analyze: pending
-analyze_passes: 0
+tasks: done
+analyze: in-progress
+analyze_passes: 1
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -51,3 +51,6 @@ as a person's answer or approval.
 - 2026-12-30 — clarify passed after 1 round(s); fresh scan found no remaining questions
 - 2026-12-30 — scope comparison: the answers stay within the issue; standard track, only spec files changed so far
 - 2026-12-30 — plan created or updated
+- 2026-12-30 — tasks created or updated
+- 2026-12-30 — agent decision Q8 (D1, MEDIUM): the configuration guide and the arrow in the architecture diagram change with the first fix — both describe what an agent gets and what the voice speaks
+- 2026-12-30 — agent decision Q9 (T1, MEDIUM): the first fix also runs three management test files, and the new times also change and run one load test — they use what these tasks change
