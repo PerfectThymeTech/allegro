@@ -147,7 +147,8 @@ def test_five_waiting_voice_tests_say_goodbye_together_and_free_every_slot(
     monkeypatch.setattr(listening, "RENEW_EVERY_SECONDS", 0.1)
     monkeypatch.setattr(session_end, "GOODBYE_WRITE_SECONDS", 0.3)
     monkeypatch.setattr(wait_feedback, "FIRST_REMARK_SECONDS", 0.3)
-    monkeypatch.setattr(wait_feedback, "REMARK_EVERY_SECONDS", 0.4)
+    monkeypatch.setattr(wait_feedback, "AFTER_WORDS_SECONDS", 0.4)
+    monkeypatch.setattr(wait_feedback, "REMARK_PAUSES_SECONDS", (0.4,))
     clock = admission_case[3]
     endpoint.controls["stream_block"] = True
     # 25 s before the sign-in expires every call ends with a goodbye (`other`), while each
