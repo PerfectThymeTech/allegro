@@ -1,9 +1,9 @@
 ---
 feature: 577-question-reopens
 issue: 577
-awaiting: human
-clarify: in-progress
-clarify_rounds: 0
+awaiting: agent
+clarify: passed
+clarify_rounds: 1
 plan: pending
 tasks: pending
 analyze: pending
@@ -46,3 +46,9 @@ as a person's answer or approval.
 - 2026-12-30 — reproduction in the browser: after a reload and after another page, the question before a run on Quality and the questions before a cancel on Quality and Simulated callers were open again, in all 6 cases
 - 2026-12-30 — trial of a repair for Quality, discarded: both questions there were closed after a reload and after another page; Simulated callers was not changed and kept its question
 - 2026-12-30 — clarify round 1: 1 question(s) posted as C577-1
+- 2026-12-30 — scope comparison on resume: issue, linked specs 549, 169 and 167, artifacts and diff compared; the answer to Q1 adds the question before a cancel on both pages; still a repair, no other impact
+- 2026-12-30 — clarify round 1: 1 answered, 0 deferred; Q1 is A, by marvinbuss in comment 8204969257 on pull request 578
+- 2026-12-30 — agent decision Q2 (visual): the old question may be seen for a moment while the page loads, because it closes by itself and hiding it earlier would change how every one of these questions opens
+- 2026-12-30 — design trial, discarded: the three tests failed without the repair and passed with it; the question was closed in 12 of 12 full page loads and 6 of 6 visits within the app; it was visible for 0.13 to 0.20 seconds, and the focus was then on the run button
+- 2026-12-30 — design trial, second finding: without its own reset the list of problems from a refused start stays for the next visit, so the repair clears it too; all 17 browser tests of both pages passed with the repair
+- 2026-12-30 — clarify passed after 1 round(s); fresh scan found no remaining questions

@@ -2,15 +2,13 @@
 feature: 577-question-reopens
 gate: clarify
 round: 1
-status: open
+status: answered
 presentation_id: C577-1
 ---
 
 # Open questions: clarify round 1
 
-One decision is needed before planning. Answer with one comment on the pull
-request, for example `@copilot C577-1 Q1: A`. `Q1: yes` accepts the
-recommendation.
+The one question of this round is answered.
 
 ## Ready
 
@@ -34,13 +32,16 @@ step of [#577](https://github.com/PerfectThymeTech/allegro/issues/577).
 Scope, premises and consequences: the question before a run is repaired in every
 case. B and C leave a known gap for a separate issue.
 
+**Answer:** A, on both pages, with one test for each question, by @marvinbuss on
+2026-12-30 ([comment](https://github.com/PerfectThymeTech/allegro/pull/578#issuecomment-8204969257)).
+
 ## Blocked
 
 None.
 
 ## Settled
 
-None.
+- Q1: A, see the answer above. Covers: [FR-004](spec.md#functional-requirements).
 
 ## Record
 
