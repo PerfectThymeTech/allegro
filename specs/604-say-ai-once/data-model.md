@@ -25,7 +25,7 @@ Transition: nothing is migrated. Existing versions, drafts and stored conversati
 | State | Event | Next |
 | --- | --- | --- |
 | Not said | greeting or first answer with the half sentence goes out | said |
-| Not said | wait remark, question back, handover without words, words that never reached the voice | not said |
+| Not said | wait remark, the fixed line for an unclear request, handover without words, words that never reached the voice | not said |
 | Said | interruption, another agent, another language, a new request | said |
 
 A voice call lives in one replica from start to end, so its state needs no storage.

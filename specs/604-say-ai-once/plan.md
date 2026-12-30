@@ -64,11 +64,12 @@ same function. Its time limits stay.
 
 **First answer (`services/conversation.py`).** While a conversation hasn't said it, the
 instructions of a step also ask for it. The start of the answer is held until the half sentence
-or the first sentence is complete, at most 200 characters. Then the text streams as today. A
-question back, a wait remark or a goodbye isn't an answer. In text, words that an agent writes
-before a tool call or a handover are already visible, so they say it and count as said. In
-voice, only the complete answer counts, because earlier words never reach the voice. The history
-gets the text that went out, without marks.
+or the first sentence is complete, at most 200 characters. Then the text streams as today. The
+first thing that a caller hears from an agent says it, also when it is a question. Only the
+application's own fixed line for an unclear request, a wait remark or a goodbye doesn't count.
+In text, words that an agent writes before a tool call or a handover are already visible, so
+they say it and count as said. In voice, only the complete answer counts, because earlier words
+never reach the voice. The history gets the text that went out, without marks.
 
 **Said or not.** Text reads it from the stored history. A call keeps it in memory: said when
 sound of a greeting was sent, when a first answer reached the voice, or when the transcript of

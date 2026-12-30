@@ -513,8 +513,8 @@ Every conversation says once at the start that it is an AI, in voice and text (f
 - **In the first answer, if there was no greeting.** This is a conversation that starts with a
   question, or a call whose greeting was skipped, late or failed. The first agent gets the same
   request, and the runtime adds missing words directly before the answer, in the same sentence.
-  Text before a tool call or handover counts as the first answer. A wait remark and a question
-  back from the voice assistant don't.
+  It also does so when the first agent asks a question. Text before a tool call or handover counts
+  as the first answer. A wait remark and the runtime's fixed line for an unclear request don't.
 - **Never again.** Once a greeting was heard, even in part, or the voice assistant said it in clear
   words, no agent is asked for it. An answer that the caller never heard doesn't count.
 - **Languages.** The runtime adds the words in English or German, matching the greeting. If it
