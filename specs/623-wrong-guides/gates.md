@@ -5,7 +5,7 @@ awaiting: agent
 clarify: passed
 clarify_rounds: 1
 plan: done
-tasks: pending
+tasks: done
 analyze: pending
 analyze_passes: 0
 accepted_risks: 0
@@ -47,3 +47,4 @@ as a person's answer or approval.
 - 2026-12-30 — agent decision Q4: not a repair, so one task without a separate failing test — nothing that runs is broken, no requirement is restored, and the maintainer asked for one task
 - 2026-12-30 — clarify passed after 1 round; a fresh scan found nothing left to ask
 - 2026-12-30 — plan created or updated
+- 2026-12-30 — tasks created or updated
