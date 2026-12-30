@@ -2,7 +2,7 @@
 feature: 621-signin-secret-expiry
 gate: analyze
 round: 2
-status: open
+status: answered
 ---
 
 # Open questions: approval to implement
@@ -29,3 +29,5 @@ Design to approve, at commit `81bbf48`:
 [plan](https://github.com/PerfectThymeTech/allegro/blob/81bbf48e141600557eb18942523dc809e5a6d0eb/specs/621-signin-secret-expiry/plan.md) and
 [tasks](https://github.com/PerfectThymeTech/allegro/blob/81bbf48e141600557eb18942523dc809e5a6d0eb/specs/621-signin-secret-expiry/tasks.md).
 The answered questions Q1 and Q2 are in the [earlier list](https://github.com/PerfectThymeTech/allegro/blob/9c759de15ded493f1477eaaebe452ca3253972d1/specs/621-signin-secret-expiry/questions.md).
+
+**Answer:** A, approved by @marvinbuss on 2026-12-30, with the agent decisions Q3 and Q5 and the two tasks ([comment](https://github.com/PerfectThymeTech/allegro/pull/635#issuecomment-8225732037)).

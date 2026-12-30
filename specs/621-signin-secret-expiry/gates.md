@@ -1,7 +1,7 @@
 ---
 feature: 621-signin-secret-expiry
 issue: 621
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 1
 plan: done
@@ -9,8 +9,8 @@ tasks: done
 analyze: passed
 analyze_passes: 3
 accepted_risks: 0
-approval: pending
-approved_by:
+approval: approved
+approved_by: marvinbuss
 implement: pending
 converge: pending
 converge_passes: 0
@@ -58,3 +58,5 @@ as a person's answer or approval.
 - 2026-12-30 — agent decision Q5 (F2, LOW): T002 also runs the documentation check of CI — it changes the runbook, and its checks left that one out
 - 2026-12-30 — analyze passed after 3 pass(es); waiting for approval
 - 2026-12-30 — approval request Q4 updated to the design at commit 81bbf48
+- 2026-12-30 — approved for implementation by @marvinbuss
+- 2026-12-30 — scope compared before implementation: issue 621 and the contract line are unchanged, the design is the approved one at commit 81bbf48, and only feature documents differ from main
