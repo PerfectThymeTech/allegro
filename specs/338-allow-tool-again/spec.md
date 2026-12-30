@@ -50,7 +50,8 @@ Diagram decision: required. The documentation of tool permissions shows how publ
 - Q: Should this issue remove the two Studio warnings that say publishing blocks a tool for good? → A: Yes. Only the two sentences go away. The display of blocks stays as it is. (Q3, covers SC-004; [@marvinbuss](https://github.com/PerfectThymeTech/allegro/pull/610#issuecomment-8216364063))
 - Q: Who reviews the design for security? → A: An independent review agent that has no part in the design or the code, before the plan is approved. @marvinbuss starts that review and records the result on the pull request. It isn't a review by the owner. The review by people stays due before anybody else gets access, before tools are switched on for real data and before any other environment. (Q4, covers Assumptions; [@marvinbuss](https://github.com/PerfectThymeTech/allegro/pull/610#issuecomment-8216364063))
 - Q: How long is the audit record of a lift kept? → A: As long as that of setting a block. The draft of this spec said "permanent", but audit records have a reviewed retention period. (agent decision Q5)
-- Q: Does the audit record say which blocks were lifted? → A: No. Like the record of setting a block, it says who, when and with which outcome. Naming the blocks would need new fields in the audit records of both actions. (agent decision Q6)
+- Q: Does the audit record say which blocks were lifted? → A: Yes. It names the lifted tools, connections and assignments by their identifiers, in the same three lists as the request. This overturns the agent decision Q6 after the [independent security review](https://github.com/PerfectThymeTech/allegro/pull/610#issuecomment-8216907976). (Q6, covers FR-007; [@marvinbuss](https://github.com/PerfectThymeTech/allegro/pull/610#issuecomment-8216930193))
+- Q: What has to hold while an earlier version runs beside this one, or after going back to it? → A: Tests show that no call gets through because of it and that no block or record is lost. The runbook says what to do before going back. (Q10, covers FR-008, FR-011 and SC-005; [@marvinbuss](https://github.com/PerfectThymeTech/allegro/pull/610#issuecomment-8216930193))
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -101,7 +102,7 @@ A manager blocks a tool for security reasons. Publishing never undoes it, and a 
 **Acceptance Scenarios**:
 
 1. **Given** a security block on a tool, a connection or an action of an agent, **When** an editor publishes any revision, **Then** the block stays and every call that it covers is refused.
-2. **Given** a security block, **When** a manager lifts it, **Then** the calls that the published revision allows work, and an audit record names who lifted a block, when and with which outcome.
+2. **Given** a security block, **When** a manager lifts it, **Then** the calls that the published revision allows work, and an audit record names who lifted which blocks, when and with which outcome.
 3. **Given** a security block on a tool that is off in the published revision, **When** a manager lifts the block, **Then** the tool stays refused until it is published as on.
 4. **Given** a block stored before this change, **When** it is read after the change, **Then** it counts as a security block and a manager can lift it.
 5. **Given** a person who isn't a manager, or an outdated version of the blocks, **When** a block is to be lifted, **Then** nothing changes and the attempt is refused and audited, as for setting a block today.
@@ -116,7 +117,7 @@ A manager blocks a tool for security reasons. Publishing never undoes it, and a 
 - Two managers change blocks at the same time: the second one is refused and has to look at the current blocks first.
 - A lift names something that isn't blocked: the whole request is refused and nothing changes, so that a typing error can't look like a success.
 - A lift succeeds but its audit copy is late: the record is kept safely and delivered later, as for setting a block.
-- Going back to the version before this change: stored records stay readable, and that version starts to store blocks again when somebody publishes.
+- Going back to the version before this change, or running it beside this one: stored blocks stay readable, and that version stores blocks again when somebody publishes. It can't read the audit record of a lift and leaves it as it is. More calls are refused then, never fewer.
 
 ## Requirements *(mandatory)*
 
@@ -128,11 +129,11 @@ A manager blocks a tool for security reasons. Publishing never undoes it, and a 
 - **FR-004 Changed settings**: A conversation that starts after a change of constraints or actions MUST follow the new settings. A conversation that started before MUST be able to make only calls that fit both the settings at its start and the published ones.
 - **FR-005 Security blocks stay**: Only the security interface MAY set a block that outlasts publishing.
 - **FR-006 Lifting**: A manager MUST be able to lift chosen blocks on tools, connections and actions of agents with one separate action. It MUST ask for the same sign-in and the same proof of the current version as setting a block. No other action lifts a block. A manager, and nobody else, MUST be able to read all current blocks together with their version through the security interface. An editor still sees in the Studio what is blocked for an agent, as today.
-- **FR-007 Audit**: Every lift MUST leave an audit record that nobody can change, that can be told apart from setting a block and that is kept as long. The lift and its record MUST be stored together or not at all. Refused attempts MUST be audited too.
+- **FR-007 Audit**: Every lift MUST leave an audit record that nobody can change, that can be told apart from setting a block, that names the lifted tools, connections and assignments by their identifiers, and that is kept as long. The lift and its record MUST be stored together or not at all. Refused attempts MUST be audited too.
 - **FR-008 Older blocks**: Blocks stored before this change MUST count as security blocks. No stored record is converted.
 - **FR-009 Limits stay**: Only tools from the reviewed catalog can be allowed. A missing or unreadable permission record MUST refuse every call. Every decision stays on the server.
 - **FR-010 Content of records**: Logs and audit records MUST hold identifiers and outcomes, never constraints, schemas or credential references.
-- **FR-011 Documentation**: The configuration guide and the runbooks MUST describe the new rule and how to lift a block.
+- **FR-011 Documentation**: The configuration guide and the runbooks MUST describe the new rule, how to lift a block, and what to do before going back to an earlier version.
 
 ## Success Criteria *(mandatory)*
 
@@ -140,6 +141,7 @@ A manager blocks a tool for security reasons. Publishing never undoes it, and a 
 - **SC-002**: In tests, each case in FR-003 is refused with no stored block, both for a new conversation and for one that started before.
 - **SC-003**: In tests, no publication changes a security block, and every lift has exactly one audit record.
 - **SC-004**: The page texts and the documentation no longer say that publishing blocks a tool for good.
+- **SC-005**: In tests, a permission record from before this change, a block that an earlier version stores next to a new one, and an audit record that a version doesn't know never let a refused call through, and none of them is lost.
 
 ## Assumptions
 

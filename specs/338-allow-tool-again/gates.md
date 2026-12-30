@@ -1,12 +1,12 @@
 ---
 feature: 338-allow-tool-again
 issue: 338
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 1
 plan: done
 tasks: done
-analyze: passed
+analyze: pending
 analyze_passes: 2
 accepted_risks: 0
 approval: pending
@@ -62,3 +62,8 @@ as a person's answer or approval.
 - 2026-12-30 — analyze pass 2: no finding, 3 tasks, all requirements covered, on commit f5b7dc55
 - 2026-12-30 — analyze passed after 2 pass(es); waiting for approval
 - 2026-12-30 — approval asked as Q10; before it, the independent review agent that the owner starts reviews the design for security (Q4). The list of clarify round 1 stays in commit 9dcb03f4
+- 2026-12-30 — independent security review of the design at commit 86fdc8eb: acceptable with changes, 2 MINOR findings (T11, mixed versions), nothing blocks, see https://github.com/PerfectThymeTech/allegro/pull/610#issuecomment-8216907976
+- 2026-12-30 — human decision Q6 by marvinbuss on the design at commit 86fdc8eb: the audit record of a lift names the lifted tools, connections and assignments - this replaces the agent decision Q6 above, see https://github.com/PerfectThymeTech/allegro/pull/610#issuecomment-8216930193
+- 2026-12-30 — answer to Q10 by marvinbuss: B, two additions (Q6 and tests with a runbook step for mixed versions), with the approval of the design once they are in, see https://github.com/PerfectThymeTech/allegro/pull/610#issuecomment-8216930193
+- 2026-12-30 — scope compared after the reply: the issue is unchanged, the additions change FR-007, FR-011 and SC-005 only, and the recorded scope facts and evidence stay the same
+- 2026-12-30 — clarify rescan after the additions: nothing left to ask

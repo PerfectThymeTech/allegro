@@ -25,7 +25,9 @@ uv run --project code/tools --locked python code/tools/scripts/ci.py check
 | A lift removes only the named entries, and the call works if the published revision allows it | FR-002, FR-006 |
 | Blocks stored before the change can be read and lifted | FR-008 |
 | Old version, missing version, unknown entry, empty request, tester, runtime and application token: refused, and nothing changes | FR-006, FR-007 |
-| Each lift has one record `security.lift`, also when its delivery is late | FR-007, SC-003 |
+| Each lift has one record `security.lift` that names exactly the lifted entries, also when its delivery is late | FR-007, SC-003 |
+| A permission record from before the change, and a block that an older image stores next to a new one: both blocks stay, refuse and can be lifted | FR-008, SC-005 |
+| A record with an action that the reader doesn't know: refused, not changed, and still there for later | FR-008, SC-005 |
 | Known words from constraints are in no log and no record | FR-010 |
 | A tool outside the reviewed catalog, or a missing permission record: refused after a lift too | FR-009 |
 | The application as it is deployed: a tool can't be published, and its calls are refused, also after a lift | FR-009, constitution X |

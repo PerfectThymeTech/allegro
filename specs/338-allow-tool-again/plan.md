@@ -23,9 +23,9 @@ Impact: editors can allow a tool again by publishing. Turning a tool off is no l
 
 Rollout: merging deploys nothing, because `int` runs the images whose tags are pinned in `code/infra/environments/int/int.tfvars.json`, and the deployment starts by hand. The separate change of these tags is the checkpoint, and it names the reviews of this feature. The read and the lift work as soon as the image runs, because they have no switch. Tools stay inactive in every environment, because `live.py` starts with an empty reviewed catalog. A test proves that this application refuses to publish a tool and refuses its calls, also after a block was lifted. Before tools are switched on for real data, before anybody else gets access and before any other environment, people review this change (#297).
 
-Success and failure checks: tests prove that one publication allows each case again, that no publication changes a block, that a lift needs the manager, the current version and the browser proof, that a refused lift changes nothing, that every lift has exactly one audit record, and that a missing or unreadable record refuses every call.
+Success and failure checks: tests prove that one publication allows each case again, that no publication changes a block, that a lift needs the manager, the current version and the browser proof, that a refused lift changes nothing, that every lift has exactly one audit record, that a missing or unreadable record refuses every call, and that an older image beside this one loses no block and no record.
 
-Recovery: set the block again with the existing `PUT`, which works at once. To undo the change, deploy the earlier image. It reads the permission record, whose form stays the same, and it stores blocks again at the next publication. It doesn't know the audit record of a lift, so deliver pending ones before going back (*Recoverable Security Audit* in `docs/runbooks/capabilities.md`). Never edit stored records by hand.
+Recovery: set the block again with the existing `PUT`, which works at once. To undo the change, deploy the earlier image. It reads the permission record, whose form stays the same, and it stores blocks again at the next publication. It doesn't know the audit record of a lift. So first stop lifting, then deliver the pending records, and only then go back (*Recoverable Security Audit* in `docs/runbooks/capabilities.md`). Never edit stored records by hand.
 
 ## Technical Context
 
@@ -94,7 +94,8 @@ Both are in `api/capabilities.py` beside the `PUT`, with the sign-in `require_ma
 `authority_change` in `adapters/configuration_repository.py` gets the removal as a third kind of change. It
 raises `policyVersion`, like setting a block, so the ID `audit-security-<policyVersion>` stays unique. The
 audit record has the action `security.lift` and the reason `block_lifted`, and it is written in the same batch
-as the permission record. The new path is added to the two lists of allowed paths (`composition.py`,
+as the permission record. It names the lifted entries in the optional field `lifted_blocks`, with the three lists
+of the request, whose body is limited to 64 KiB. The new path is added to the two lists of allowed paths (`composition.py`,
 `reflex_security.py`) and to the metric route `revocations`.
 
 ### Studio
@@ -136,11 +137,12 @@ decision lasts. Trust boundaries: browser to console, runtime to gateway, consol
 | T8 | A typing error looks like a success | An entry that isn't blocked refuses the whole request | The answer doesn't name the entry; the runbook says to read first |
 | T9 | Lifting allows more than the published revision does | Lifting only removes entries. The check and the reviewed catalog still decide | None known |
 | T10 | A tool ID is used again for another tool | The reviewed catalog must permit the new definition, and a running conversation also needs the same connection and destination | None known |
-| T11 | Lifting can't be traced | The audit record is written in the same batch or the lift fails. Late delivery shows as `pending` and is recoverable. Refused attempts are audited | The record names who, when and the outcome, but not which blocks, as for setting one. **For the reviewer** |
+| T11 | Lifting can't be traced | The audit record is written in the same batch or the lift fails. Late delivery shows as `pending` and is recoverable. Refused attempts are audited | None known. The record names the lifted entries, as the security review asked |
 | T12 | The permission record is missing or damaged | Every call, read and lift is refused, nothing is written | Calls stay refused until it is repaired |
 | T13 | People rely on **Off** as a security measure | The guide and the runbook say that a security decision needs a block | A later publication, also of a restored older version, can turn the tool on again. **For the reviewer** |
 | T14 | Blocks leak through logs or the read | The read returns identifiers to managers only, with `no-store`. Logs have route and outcome | Managers see the identifiers of all agents, which they can already edit |
 | T15 | A conversation regains a tool | Only if its own revision and the published one both allow it, and nothing blocks it | Accepted in the issue |
+| T16 | An older image runs beside this one, or again after going back | It reads the permission record and stores blocks again when it publishes, so it refuses more, never less. It can't read the record of a lift and leaves it as it is. Tested with a record from before the change, with a block of an older publisher next to a new one, and with an unknown audit action | Tools can be blocked again until a manager lifts them. Records of lifts wait until this version runs again, so the runbook says to stop lifting and to deliver them before going back |
 
 Failures: if Cosmos DB can't be reached, the answer is 503. After an error or a time limit the change may
 still have been stored, so the runbook says to read the blocks before trying again. A second lift with the
@@ -150,14 +152,15 @@ old version then gets 412 and does nothing.
 
 - **Before the approval (Q4).** An independent review agent that has no part in the design or the code
   reviews this design for security. @marvinbuss starts it and records the result on the pull request. The
-  approval waits for it, and findings are handled before that.
+  approval waits for it, and findings are handled before that. The [result](https://github.com/PerfectThymeTech/allegro/pull/610#issuecomment-8216907976):
+  acceptable with two additions, which are in this plan (T11 and T16).
 - **What constitution X allows.** *One person in `int`* lets a review agent do deferred reviews. It
   belongs to the exception for increments that stay inactive. Tools stay inactive everywhere, but the read
   and the lift can be reached in `int` as soon as the image runs, and publishing stops storing blocks there.
   With an empty catalog neither can allow a call. The approval has to accept this openly.
 - **What stays due.** The review by people before anybody else gets access, before tools are switched on for
   real data and before any other environment. It goes on the list in #297.
-- **T4, T11 and T13** are the points where the design accepts a risk.
+- **T4 and T13** are the points where the design accepts a risk. The review accepted both.
 
 ## Project Structure
 

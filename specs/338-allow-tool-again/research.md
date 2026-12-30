@@ -7,7 +7,7 @@
 | 3 | `policyVersion` rises only when a block is set or lifted | It then counts security decisions, and each has one audit ID | Raising it at each publication: audit IDs would have gaps, without a benefit |
 | 4 | Lifting is `POST …/revocations/lift` with the body of the `PUT` | One model, one handler, one set of rules | `DELETE` with a body: proxies may drop the body. `PUT` with the complete new list: the `PUT` adds today, and changing its meaning would break callers |
 | 5 | An entry that isn't blocked refuses the whole request (422) | A typing error would otherwise look like a success (edge case in the spec) | Ignoring it. Naming it in the answer: the problem format has fixed texts only |
-| 6 | The audit record has a new action and reason, and no list of entries (Q6) | It can be told apart from setting a block, and its form stays | Entries in the record: new fields in the records of both actions |
+| 6 | The audit record of a lift has a new action and reason, and names the lifted entries in one optional field (Q6, overturned by the owner after the security review) | Later changes would otherwise make it impossible to tell what was lifted. Records of other actions keep their form | Only who, when and the outcome. The same field for setting a block: not asked for, and those entries stay readable in the permission record until they are lifted |
 | 7 | Old blocks aren't changed | They can't be told apart from security blocks. A manager reads and lifts them once | Clearing them at the update: it could remove a security block |
 | 8 | No switch for the read and the lift | Without a reviewed catalog they can't allow a call. Setting a block has no switch either | A setting that is off by default: one more state to test and to explain |
 

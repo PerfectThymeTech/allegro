@@ -46,4 +46,12 @@ manager, otherwise with `authorization.check`.
 ## Audit record of a lift
 
 `id` is `audit-security-<policyVersion>`, `action` is `security.lift`, `outcome` is `success`, `reason_code` is
-`block_lifted`, and `actor_ref` and `timestamp` say who and when. It doesn't name the entries.
+`block_lifted`, and `actor_ref` and `timestamp` say who and when. `lifted_blocks` names the lifted entries, in the
+same three lists as the request:
+
+```json
+{"lifted_blocks": {"disabledToolIds": ["order-lookup"], "disabledConnectionIds": [], "revokedAssignments": []}}
+```
+
+The body of the request is limited to 64 KiB, and so is this list. No other record has the field: neither that of
+setting a block, nor that of a refused lift.
