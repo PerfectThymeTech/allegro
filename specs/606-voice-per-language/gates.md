@@ -1,9 +1,9 @@
 ---
 feature: 606-voice-per-language
 issue: 606
-awaiting: human
+awaiting: agent
 clarify: in-progress
-clarify_rounds: 0
+clarify_rounds: 1
 plan: pending
 tasks: pending
 analyze: pending
@@ -44,3 +44,5 @@ as a person's answer or approval.
 
 - 2026-12-30 — agent decision (visual): a list with one row per language below the voice cards of Channels, and no diagram in the spec — the first voice stays the main choice, and the rule is one sentence
 - 2026-12-30 — clarify round 1: 4 question(s) posted
+- 2026-12-30 — resumed with the answers of clarify round 1: issue 606, its linked plan and the default branch are unchanged since the spec, so the scope stays standard and nothing reopens
+- 2026-12-30 — clarify round 1: 4 answered, 0 deferred

@@ -43,7 +43,16 @@ Diagram decision: not required
 
 ## Clarifications
 
-Clarify round 1 is open in [questions.md](questions.md). Requirements marked *proposed* follow the recommendation there until a person answers.
+### Session 2026-12-30
+
+Answers of @marvinbuss to `P606C1`, all in [this comment](https://github.com/PerfectThymeTech/allegro/pull/634#issuecomment-8224967513).
+
+- Q: Where does the expected language of a call come from? → A: Q1, option A: one setting "Expected language" next to the voice on Channels. Whoever starts a call may name a language; otherwise the setting counts. Nothing else is prepared for telephone lines. (FR-006, FR-011)
+- Q: Should the call also greet in its expected language? → A: Q2, option A: yes. Only the sentence about the start language changes in the shipped text. Older shipped texts are still recognized and replaced (#594), and the words that say it is an AI (#613) must fit the greeting. (FR-009)
+- Q: How does a call from a simulated caller get its expected language? → A: Q3, option A: the caller can have a language, from the same list as on Channels. (FR-012)
+- Q: Which voices can an editor choose for a language? → A: Q4, option A: those that the catalog lists for it. A language without a voice of its own in the catalog isn't offered. (FR-001, FR-002)
+
+The same comment settles two more points: a voice without a recorded sample can be chosen, and the page says that there is no sample (FR-003); and the change stays the smallest version that meets the issue's "Done when".
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -58,7 +67,7 @@ An editor opens Channels, listens to the German voices, chooses one for German a
 **Acceptance Scenarios**:
 
 1. **Given** a workflow without voices for single languages, **When** the editor opens Channels, **Then** today's voice is shown as the one used otherwise, and every language says "Same as otherwise".
-2. **Given** the row for German, **When** the editor plays a voice there, **Then** its sample is heard in German, and nothing is chosen by that.
+2. **Given** the row for German, **When** the editor plays a voice there, **Then** its sample is heard in German, and nothing is chosen by that. If no sample is recorded, the page says so, and the voice can still be chosen.
 3. **Given** a chosen German voice, **When** the editor publishes, **Then** the new version has this voice for German, and all its other settings are unchanged.
 4. **Given** a published German voice, **When** the editor sets German back to "Same as otherwise" and publishes, **Then** the workflow is again as it was without the choice.
 
@@ -78,7 +87,7 @@ A caller who is expected to speak German hears a German voice from the first wor
 2. **Given** a German voice, **When** a call expected in German starts, **Then** it uses that voice.
 3. **Given** a German voice, **When** a call expected in English starts, **Then** it uses the voice for English or, without one, the voice used otherwise.
 4. **Given** a call that started with the German voice, **When** the caller changes to English, **Then** the same voice goes on in English.
-5. **Given** a call expected in German and the shipped voice text, **When** the call starts, **Then** the voice greets in German (*proposed*, Q2).
+5. **Given** a call expected in German and the shipped voice text, **When** the call starts, **Then** the voice greets in German.
 
 ---
 
@@ -120,7 +129,8 @@ The German voice disappears from the catalog. Calls go on, and the editor learns
 - An expected language has no voice of its own: the voice used otherwise speaks, also when that voice was made for another language.
 - The catalog can't be read: Channels keeps the choices and says so, and none of them is lost by publishing.
 - A test runs on an earlier version or on a draft: the voices of that version or draft count.
-- Two languages have the same voice, or a language has the same voice as the one used otherwise: this follows Q4.
+- The expected language is no longer in the catalog, for example because its only voice is gone: the call is still expected in that language and greets in it, the voice used otherwise speaks, and Channels says so.
+- A language has the same voice as the one used otherwise: this is allowed. Two languages can't share a voice, because each voice of the catalog belongs to one language.
 - The settings change during a call: the call keeps the voice it started with.
 - A simulated caller speaks with a voice of its own: it still differs from the voice that answers.
 
@@ -131,23 +141,23 @@ The German voice disappears from the catalog. Calls go on, and the editor learns
 **Choice on Channels**
 
 - **FR-001**: An editor MUST be able to choose, change and remove a voice for each language of the voice catalog, next to the voice that is used otherwise.
-- **FR-002**: The voices offered for a language MUST be those that the catalog lists for it (*proposed*, Q4).
-- **FR-003**: Each voice offered for a language MUST be playable in that language, with the play button that Channels has today.
+- **FR-002**: The voices offered for a language MUST be those that the catalog lists for it (Q4). A language without a voice in the catalog MUST NOT be offered.
+- **FR-003**: Each voice offered for a language MUST be playable in that language, with the play button that Channels has today. A voice without a recorded sample MUST stay selectable, and the page MUST say that there is no sample.
 - **FR-004**: The choices MUST be saved, compared, published and restored together with the other settings of Channels.
 - **FR-005**: The new controls MUST work with the keyboard and a screen reader and meet WCAG 2.2 AA.
 
 **Start of a call**
 
-- **FR-006**: The workflow MUST have an expected language that an editor can set, with English as the default (*proposed*, Q1).
+- **FR-006**: The workflow MUST have an expected language that an editor can set, with English as the default (Q1). A language named by whoever starts the call MUST win over the setting for that call.
 - **FR-007**: A call MUST start with the voice chosen for its expected language. Without one, it MUST start with the voice used otherwise.
 - **FR-008**: The voice MUST NOT change during a call, also when the language does.
-- **FR-009**: With the shipped voice text, the call MUST greet in the expected language. A workflow's own voice text MUST be sent unchanged (*proposed*, Q2).
+- **FR-009**: With the shipped texts, also older shipped ones, the call MUST greet in the expected language, and only their sentence about the start language may change. A workflow's own texts MUST be sent unchanged (Q2).
 - **FR-010**: Without a voice for a single language and without an expected language, the start of a call MUST be identical to today's.
 
 **Tests**
 
-- **FR-011**: A tester MUST be able to choose the expected language of a voice test in Test Lab for that test only (*proposed*, Q1). A voice that the tester picks MUST win over the rule, as today.
-- **FR-012**: A simulated caller MUST be able to have a language that decides the expected language of its calls. Without one, the calls use that of the workflow (*proposed*, Q3).
+- **FR-011**: A tester MUST be able to choose the expected language of a voice test in Test Lab for that test only (Q1). A voice that the tester picks MUST win over the rule, as today.
+- **FR-012**: A simulated caller MUST be able to have a language, from the same list as on Channels, that decides the expected language of its calls. Without one, the calls use that of the workflow (Q3).
 - **FR-013**: Every voice conversation MUST store the voice that spoke for Allegro and show it where the conversation's details are shown. Conversations without this information MUST stay readable and show none.
 
 **A voice that is no longer offered**
@@ -183,7 +193,7 @@ The German voice disappears from the catalog. Calls go on, and the editor learns
 - Changing the voice during a call.
 - New languages, and new voices in the catalog.
 - Detecting the language before the first word.
-- Telephone lines. They aren't connected yet, and can name the expected language of a call later.
+- Telephone lines. They aren't connected yet, and nothing is prepared for them.
 - The language in which text conversations start.
 - The voice with which a simulated caller itself speaks.
 
@@ -191,5 +201,5 @@ The German voice disappears from the catalog. Calls go on, and the editor learns
 
 - The languages are those of today's catalog: English, Portuguese, German, French, Hindi, Japanese and Korean.
 - Voice calls today come only from Test Lab and simulated callers, because telephony isn't connected.
-- The repository contains no recorded voice samples yet, so every play button says "Sample unavailable". A maintainer with access to the voice deployment creates them with the existing script; its greeting for each voice is in the voice's own language. This feature doesn't need new samples as long as FR-002 holds.
+- The repository contains no recorded voice samples yet, so the play buttons say "Sample unavailable" (#152). The existing script records each voice in its own language, so this feature needs no other samples.
 - The runtime refuses settings that it doesn't know. The plan therefore decides the order in which the applications are updated.

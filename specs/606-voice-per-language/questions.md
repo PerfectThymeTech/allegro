@@ -2,7 +2,7 @@
 feature: 606-voice-per-language
 gate: clarify
 round: 1
-status: open
+status: answered
 presentation_id: P606C1
 ---
 
@@ -18,6 +18,12 @@ accept all four recommendations:
 To choose something else, name the letter or give a short answer, for example
 `Q3: C`. Questions that you leave out stay open. This doesn't approve the
 implementation; that question comes after the plan.
+
+## Answers
+
+Q1: A, Q2: A, Q3: A, Q4: A, each with extra conditions, in
+[@marvinbuss's comment](https://github.com/PerfectThymeTech/allegro/pull/634#issuecomment-8224967513).
+They are integrated in the clarifications of the [spec](spec.md#clarifications).
 
 ## Ready
 
