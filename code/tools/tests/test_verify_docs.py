@@ -90,6 +90,37 @@ def test_invalid_document_fails_even_after_a_valid_diagram(verify_docs, tmp_path
         assert str(error.value).endswith("broken.md:3")
 
 
+@pytest.mark.parametrize(
+    ("document", "link", "category"),
+    [
+        ("specs/1/spec.md", "../../docs/gone.md", None),
+        ("specs/1/spec.md", "../../docs/guide.md#gone", None),
+        ("specs/1/spec.md", "../2/gone.md", "invalid_local_document_link"),
+        ("specs/1/spec.md", "#gone", "invalid_local_document_fragment"),
+        ("specs/1/spec.md", "../../../gone.md", "invalid_local_document_link"),
+        ("docs/first.md", "gone.md", "invalid_local_document_link"),
+        ("docs/first.md", "guide.md#gone", "invalid_local_document_fragment"),
+        ("docs/first.md", "../specs/gone.md", "invalid_local_document_link"),
+    ],
+)
+def test_only_a_spec_can_keep_a_link_to_something_gone_outside_the_specs(
+    verify_docs, tmp_path, capsys, document, link, category
+):
+    path = tmp_path / document
+    path.parent.mkdir(parents=True)
+    path.write_text(f"# Title\n\n[link]({link})\n", encoding="utf-8")
+    (tmp_path / "docs").mkdir(exist_ok=True)
+    (tmp_path / "docs/guide.md").write_text("# Guide\n", encoding="utf-8")
+    if category:
+        with pytest.raises(ValueError, match=category):
+            verify_docs.validate_documents([path], tmp_path)
+        assert events(capsys) == []
+        return
+
+    assert verify_docs.validate_documents([path], tmp_path) == []
+    assert events(capsys) == [{"event": "spec_link_gone", "document": document, "link": link}]
+
+
 def test_empty_diagram_reports_safe_relative_location(verify_docs, tmp_path, capsys, monkeypatch):
     monkeypatch.setenv("MERMAID_DIAGNOSTICS", "1")
     monkeypatch.setattr(verify_docs, "ROOT", tmp_path)
