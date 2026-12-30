@@ -200,7 +200,7 @@ def test_the_callers_words_count_when_the_voice_clock_is_far_ahead(endpoint, ren
         delegate(endpoint, "clock-ahead")
         wait_for(lambda: commentary(provider, "clock-ahead"))
         assert commentary(provider, "clock-ahead") == [
-            ANSWER_NOTE + "Synthetic shared streamed reply"
+            ANSWER_NOTE + "I'm your digital assistant \u2013 Synthetic shared streamed reply"
         ]
         assert renewals and set(renewals) == {"renewed"}
         wait_for(lambda: not endpoint.runtime._sessions[browser.ready["sessionId"]].working)
@@ -282,7 +282,8 @@ def test_interrupt_each_delegated_reply_despite_pending_playback(
         def answer(name):
             endpoint.controls["reply"] = name
             delegate(endpoint, name)
-            wait_for(lambda: ANSWER_NOTE + name in commentary(provider, name))
+            said = "I'm your digital assistant \u2013 " if name == "first" else ""
+            wait_for(lambda: ANSWER_NOTE + said + name in commentary(provider, name))
             wait_for(lambda: not endpoint.runtime._sessions[key].working)
 
         def audio(sample):

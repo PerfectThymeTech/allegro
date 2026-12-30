@@ -25,6 +25,8 @@ from tests.unit.test_conversation import text_execution_case as text_execution_c
 PATH = "/v1/conversations/text"
 WORKLOAD = {"Authorization": "Bearer synthetic-management-workload"}
 REPLY = "Synthetic shared streamed reply"
+# The first answer of a conversation without a greeting says once that it is an AI (feature 604).
+FIRST_REPLY = f"I'm your digital assistant \u2013 {REPLY}"
 
 
 def text_runtime(
@@ -198,13 +200,14 @@ def test_turn_streams_conversation_then_deltas_then_completion(endpoint):
     assert kinds[0] == "conversation" and kinds[-1] == "text.completed"
     assert set(kinds) <= {"conversation", "agent.changed", "text.delta", "text.completed"}
     assert events[0][1]["conversationId"]
-    assert "".join(data["text"] for kind, data in events if kind == "text.delta") == REPLY
+    assert "".join(data["text"] for kind, data in events if kind == "text.delta") == FIRST_REPLY
     assert events[-1][1]["text"] == ""
+    from caller_runtime.domain.ai_introduction import answer_request
     from caller_runtime.services.modality_defaults import TEXT_PLATFORM_RULES
 
     # Welcome never runs a request: it hands over to Routing first (FR-030).
     expected = TEXT_PLATFORM_RULES + "\n\nSynthetic routing prompt"
-    assert endpoint.requests[0]["instructions"] == expected
+    assert endpoint.requests[0]["instructions"] == expected + "\n\n" + answer_request()
 
 
 def test_progress_events_stream_during_a_turn_that_still_ends_with_completion(endpoint):
@@ -788,8 +791,38 @@ def test_slow_greeting_falls_back_to_the_fixed_greeting(endpoint, monkeypatch):
 def test_text_without_a_conversation_starts_without_a_greeting(endpoint):
     endpoint.controls["greeting"] = "Unused greeting"
     events = parse_sse(endpoint.post(1).text)
-    assert "".join(data["text"] for kind, data in events if kind == "text.delta") == REPLY
+    assert "".join(data["text"] for kind, data in events if kind == "text.delta") == FIRST_REPLY
     assert not endpoint.controls.get("greeting_requests") and not greeting_events(endpoint)
+
+
+def shown(response):
+    return "".join(data["text"] for kind, data in parse_sse(response.text) if kind == "text.delta")
+
+
+@pytest.mark.parametrize("second", ["Dobr\u00fd den, faktura je zaplacena.", REPLY])
+def test_only_the_first_answer_says_that_it_is_an_ai(endpoint, second):
+    from caller_runtime.domain.ai_introduction import answer_request
+
+    endpoint.controls["reply"] = "I'm \u27e6your digital assistant\u27e7, and the invoice is paid."
+    first = endpoint.post(1)
+    said = "I'm your digital assistant, and the invoice is paid."
+    assert shown(first) == said
+    identifier = parse_sse(first.text)[0][1]["conversationId"]
+    assert endpoint.history.records[identifier]["entries"][-1]["content"] == said
+    # Another agent answers next, in another language.
+    endpoint.controls["wire_actions"] = [("handover_1", {})]
+    endpoint.controls["reply"] = second
+    assert shown(endpoint.post(2, conversationId=identifier, text="And now?")) == second
+    asked = [answer_request() in request["instructions"] for request in endpoint.requests]
+    assert asked == [True, False, False]
+
+
+def test_text_before_a_handover_says_it_and_the_answer_after_it_does_not(endpoint):
+    endpoint.controls["text_with_call"] = True
+    endpoint.controls["wire_actions"] = [("handover_1", {})]
+    text = shown(endpoint.post(1))
+    assert text.count("digital assistant") == 1
+    assert text.startswith("I'm your digital assistant") and text.endswith(REPLY)
 
 
 def test_a_conversation_id_without_text_is_invalid(endpoint):

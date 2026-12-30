@@ -205,3 +205,23 @@ def test_the_requests_name_the_words_in_use():
 @pytest.mark.parametrize("words", ["", " ", "a" * 121, "an AI\nbot", "an \u27e6AI\u27e7", "AI\x07"])
 def test_words_are_one_short_line_without_marks(words):
     assert not intro.valid_words(words)
+
+
+def test_a_models_own_items_lose_their_marks_at_every_depth():
+    item = {"type": "message", "content": [{"text": "I'm \u27e6an AI\u27e7.", "index": 1}]}
+    assert intro.unmarked([item]) == [
+        {"type": "message", "content": [{"text": "I'm an AI.", "index": 1}]}
+    ]
+
+
+@pytest.mark.parametrize(
+    "answer,left",
+    [
+        ("\u27e6I'm your digital assistant\u27e7 \u2013 the bill is paid.", "The bill is paid."),
+        ("The bill, \u27e6I'm an AI\u27e7, is paid.", "The bill, I'm an AI, is paid."),
+        ("\u27e6I'm your digital assistant\u27e7.", "I'm your digital assistant."),
+        ("The bill is paid.", "The bill is paid."),
+    ],
+)
+def test_an_answer_leaves_out_what_the_voice_said_meanwhile(answer, left):
+    assert intro.without_introduction(answer) == left

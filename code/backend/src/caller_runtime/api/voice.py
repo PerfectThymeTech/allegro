@@ -1077,6 +1077,7 @@ def create_router(
             def greeting_output() -> None:
                 seconds = greeting.output(asyncio.get_running_loop().time())
                 if seconds is not None:
+                    session.introduced = True
                     greeting_event("success", "ready", seconds)
 
             def skip_greeting() -> None:

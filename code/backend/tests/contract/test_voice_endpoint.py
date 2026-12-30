@@ -1479,7 +1479,7 @@ def test_a_request_during_the_greeting_waits_for_its_place(endpoint, monkeypatch
     from caller_runtime.adapters.foundry_text import FoundryTextAdapter
     from caller_runtime.services import conversation, wait_feedback
 
-    answer = "Synthetic shared streamed reply"
+    answer = "I'm your digital assistant \u2013 Synthetic shared streamed reply"
     held = greeting in {"ends_in_time", "outlasts_the_budget"}
     hold_confirmation = greeting in {"not_confirmed", "stopped"}
     unsent, confirm = [], asyncio.Event()
@@ -1644,4 +1644,85 @@ def test_a_request_during_the_greeting_waits_for_its_place(endpoint, monkeypatch
         assert failures() == (["work_deadline_exceeded"] if "outlasts" in greeting else [])
         assert bool(general_commentary(provider)) is (greeting == "spoken")
         assert bool(endpoint.controls.get("greeting_requests")) is (not unsent)
+        stop(socket, ready)
+
+
+@pytest.mark.parametrize(
+    "start,says_it",
+    [("failed greeting", True), ("heard greeting", False), ("said by the voice", False)],
+)
+def test_the_first_answer_says_that_it_is_an_ai_unless_the_caller_heard_it(
+    endpoint, start, says_it
+):
+    from caller_runtime.domain.ai_introduction import answer_request
+
+    if start == "heard greeting":
+        endpoint.controls["greeting"] = "Welcome to Contoso."
+    with endpoint.connect() as socket:
+        socket.send_json(endpoint.message(1))
+        ready = socket.receive_json()
+        endpoint.controls["prepare"] = False
+        provider = endpoint.provider_sockets[0]
+        controller = endpoint.runtime._sessions[ready["sessionId"]]
+        if start == "heard greeting":
+            wait_for(lambda: general_commentary(provider))
+            # The first sound is enough: a caller who interrupts now has heard the greeting.
+            provider_event(
+                endpoint,
+                {
+                    "type": "session.output_audio.delta",
+                    "delta": base64.b64encode(b"\0\x10" * 480).decode(),
+                },
+            )
+            while socket.receive().get("bytes") is None:
+                pass
+            assert controller.introduced
+        else:
+            wait_for(lambda: greeting_events(endpoint))
+        socket.send_bytes(struct.pack(">BII", 1, ready["generation"], 1) + b"\x05\0" * 480)
+        wait_for(lambda: any(e["type"] == "session.input_audio.append" for e in provider.sent))
+        if start == "said by the voice":
+            for number, words in enumerate(("Hi, I'm your digital ", "assistant.")):
+                provider_event(
+                    endpoint,
+                    {
+                        "type": "session.output_transcript.delta",
+                        "delta": words,
+                        "start_ms": number * 10,
+                        "end_ms": number * 10 + 10,
+                        "event_id": f"event_output_{number}",
+                    },
+                )
+            wait_for(lambda: controller.introduced)
+        provider_event(
+            endpoint,
+            {
+                "type": "session.input_transcript.delta",
+                "delta": "Synthetic caller request",
+                "start_ms": 20,
+                "end_ms": 60,
+                "event_id": "event_input",
+            },
+        )
+        provider_event(
+            endpoint,
+            {
+                "type": "session.delegation.created",
+                "delegation": {"id": "delegation-1", "type": "delegation", "target": "client"},
+                "offset_ms": 60,
+            },
+        )
+
+        def answers():
+            return [
+                event["content"]
+                for event in provider.sent
+                if event["type"] == "session.commentary.append"
+                and event["delegation_id"] == "delegation-1"
+                and "Synthetic shared streamed reply" in event["content"]
+            ]
+
+        wait_for(answers)
+        assert ("your digital assistant" in answers()[0]) is says_it
+        assert (answer_request() in endpoint.requests[-1]["instructions"]) is says_it
         stop(socket, ready)

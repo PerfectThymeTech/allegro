@@ -33,7 +33,15 @@ from caller_runtime.adapters.capability_client import ConversationCapabilityClie
 from caller_runtime.adapters.foundry_text import FoundryTextAdapter
 from caller_runtime.adapters.gpt_live import GptLiveAdapter, GptLiveSession
 from caller_runtime.adapters.strict_json import unique_object
-from caller_runtime.domain.ai_introduction import complete_greeting
+from caller_runtime.domain.ai_introduction import (
+    FirstAnswer,
+    answer_request,
+    complete_answer,
+    complete_greeting,
+    says_ai,
+    unmarked,
+    without_introduction,
+)
 from caller_runtime.domain.conversation import (
     SPEECH_WORK_SECONDS,
     TEXT_WORK_SECONDS,
@@ -247,6 +255,8 @@ class ConversationExecutor:
         self.history = SharedHistory(timeline=policy.slot.mode == "speech")
         # The running work item's entries; they join the history when the item ends.
         self._item_entries: list[HistoryEntry] = []
+        # Whether somebody was told that this is an AI (feature 604); text also reads its history.
+        self.introduced = False
         # Transcript deltas of the turn or response in progress: (speaker, first start_ms, text).
         self._open_speech: tuple[str, float, list[str]] | None = None
         # How far the caller's transcript has come, for the transcription wait (FR-024).
@@ -879,6 +889,8 @@ class ConversationExecutor:
         if self._open_speech is None:
             self._open_speech = (speaker, float(event["start_ms"]), [])
         self._open_speech[2].append(event["delta"])
+        if speaker == "assistant" and not self.introduced:
+            self.introduced = says_ai("".join(self._open_speech[2]))
         if speaker == "caller":
             self._caller_end_ms = max(self._caller_end_ms, float(event["end_ms"]))
             self._caller_heard.set()
@@ -1013,6 +1025,14 @@ class ConversationExecutor:
             self._request_speech.append(self.history.record_caller_speech(content, at_ms=at_ms))
         else:
             self.history.record_assistant_speech(content, at_ms=at_ms)
+
+    def _introduced(self) -> bool:
+        """Whether this conversation has said that it is an AI: a text greeting or answer has."""
+        if not self.introduced and self.policy.slot.mode == "text":
+            self.introduced = any(
+                entry.kind in {"agent_answer", "condensed"} for entry in self.history.entries
+            )
+        return self.introduced
 
     def record_greeting(self, text: str, *, at_ms: float = 0.0) -> None:
         """Keep the greeting text given to the voice assistant before its transcript (FR-002)."""
@@ -1452,6 +1472,22 @@ class ConversationExecutor:
         progress_round = False
         working: str | None = None
         deadline = asyncio.get_running_loop().time() + item.receipt.work.remaining(self.utc_now())
+
+        async def show(text: str, slot: TestSlot) -> None:
+            if text:
+                self.timing.reply(item.receipt.task_id)
+                if text.strip():
+                    self.introduced = True
+            for offset in range(0, len(text), 512):
+                await emit(
+                    {
+                        "type": "text.delta",
+                        "messageId": item.receipt.task_id,
+                        "text": text[offset : offset + 512],
+                        "generation": slot.generation,
+                    }
+                )
+
         async with asyncio.timeout_at(deadline) as limit:
             while True:
                 slot = await self._gate(item)
@@ -1504,6 +1540,9 @@ class ConversationExecutor:
                 )
                 agent = registry[slot.active_agent_id]
                 agent.tool_use_behavior = "stop_on_first_tool"
+                first = None if self._introduced() else FirstAnswer()
+                if first is not None:
+                    agent.instructions = f"{agent.instructions}\n\n{answer_request()}"
                 base = [*self.history.render(), *self._rendered_item_entries()]
                 inputs = [*base, *own]
                 if self._context_bytes(inputs) > HISTORY_LIMIT:
@@ -1562,6 +1601,10 @@ class ConversationExecutor:
                                     fields={"path": path},
                                 )
                             if data.type == "response.output_item.done":
+                                if first is not None and slot.mode == "text":
+                                    # Held words go out before the call or handover after them.
+                                    reply.append(first.finish())
+                                    await show(reply[-1], slot)
                                 done = getattr(data, "item", None)
                                 if (
                                     done is not None
@@ -1589,20 +1632,14 @@ class ConversationExecutor:
                                 raise PermissionError("text_reply_limit")
                             if self._context_bytes(inputs) + reply_bytes + 256 > HISTORY_LIMIT:
                                 raise PermissionError("conversation_context_limit")
-                            reply.append(delta)
                             if slot.mode == "speech":
+                                reply.append(delta)
                                 continue
-                            if delta:
-                                self.timing.reply(item.receipt.task_id)
-                            for offset in range(0, len(delta), 512):
-                                await emit(
-                                    {
-                                        "type": "text.delta",
-                                        "messageId": item.receipt.task_id,
-                                        "text": delta[offset : offset + 512],
-                                        "generation": slot.generation,
-                                    }
-                                )
+                            reply.append(delta if first is None else first.feed(delta))
+                            await show(reply[-1], slot)
+                        if first is not None and slot.mode == "text":
+                            reply.append(first.finish())
+                            await show(reply[-1], slot)
                     except HandoverRefused as refusal:
                         # The requesting agent stays active and hears why (FR-008).
                         run_completed = True
@@ -1648,18 +1685,25 @@ class ConversationExecutor:
                             and entry.get("type") == "function_call_output"
                             and entry.get("call_id") == call_id
                             else entry
-                            for entry in model_items(run.to_input_list())[len(base) :]
+                            for entry in unmarked(model_items(run.to_input_list())[len(base) :])
                         ]
                         await self._agent_changed(emit)
                         continue
                     if actions.called:
-                        own = model_items(run.to_input_list())[len(base) :]
+                        own = unmarked(model_items(run.to_input_list())[len(base) :])
                         continue
                     answer = "".join(reply)
                     if slot.mode == "speech":
                         segment = self._speech.get(item.receipt.task_id)
                         if segment is None:
                             raise PermissionError("stale_generation")
+                        if first is not None:
+                            # The voice can have said it itself while the agent worked.
+                            answer = (
+                                without_introduction(answer)
+                                if self.introduced
+                                else complete_answer(answer)
+                            )
                         delivered, dropped = await self._speak(
                             item,
                             segment,
@@ -1669,6 +1713,7 @@ class ConversationExecutor:
                             more_time=partial(limit.reschedule, deadline + ANSWER_START_SECONDS),
                         )
                         if delivered.strip():
+                            self.introduced = True
                             self.policy.answered(slot.active_agent_id)
                             self._record_item(item, "delegation_result", delivered)
                         if dropped.strip():

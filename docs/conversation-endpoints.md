@@ -163,6 +163,7 @@ sequenceDiagram
     M-->>B: conversation.started (Console v2 only), text.delta, text.completed
     B->>M: text.submit
     M->>R: POST text + conversationId
+    R->>R: first answer without a greeting: check it or add the words
     R-->>M: progress*, text.delta*, text.completed
 ```
 
@@ -492,6 +493,7 @@ sequenceDiagram
     R->>L: session.instructions.append (when the reachable communities changed)
     R->>A: entry agent step with the shared history
     A-->>R: answer
+    R->>R: first answer without a greeting: check it or add the words
     R->>L: session.commentary.append (remarks, reply parts)
     alt words of GPT-Live follow
         L-->>B: answer audio (via runtime)
@@ -508,6 +510,13 @@ Every conversation says once at the start that it is an AI, in voice and text (f
 - **In the greeting.** The request to the Welcome agent asks for half a sentence and for a mark
   around it. The runtime then checks the text without another model request, removes the marks
   and adds the default words if they are missing. The fixed text fallback has them, too.
+- **In the first answer, if there was no greeting.** This is a conversation that starts with a
+  question, or a call whose greeting was skipped, late or failed. The first agent gets the same
+  request, and the runtime adds missing words directly before the answer, in the same sentence.
+  Text before a tool call or handover counts as the first answer. A wait remark and a question
+  back from the voice assistant don't.
+- **Never again.** Once a greeting was heard, even in part, or the voice assistant said it in clear
+  words, no agent is asked for it. An answer that the caller never heard doesn't count.
 - **Languages.** The runtime adds the words in English or German, matching the greeting. If it
   can't tell the language, it adds the English words.
 - **Same rule everywhere.** Simulated calls and Test Lab use these endpoints, so they get the same

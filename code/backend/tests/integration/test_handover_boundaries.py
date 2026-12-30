@@ -160,7 +160,7 @@ async def test_a_stale_handover_is_refused_recorded_and_the_agent_answers(
         i["output"] for i in requests[-1]["input"] if i.get("type") == "function_call_output"
     ]
     assert outputs == ["applied", "refused: refused_stale"]
-    assert requests[-1]["instructions"].endswith("Synthetic prompt for bill-1")
+    assert "Synthetic prompt for bill-1" in requests[-1]["instructions"]
     if mode == "text":
         assert controller.history.entries[-1].kind == "agent_answer"
     else:
@@ -243,7 +243,7 @@ async def test_the_receiving_agent_gets_only_its_own_tools_and_handoffs(
     ]
     await ask(session, text_execution_case, "My line is down.")
     received = streamed(requests)[-1]
-    assert received["instructions"].endswith("Synthetic prompt for tech-1")
+    assert "Synthetic prompt for tech-1" in received["instructions"]
     expected = {item.name: item.description for item in destinations(snapshot, "tech-1")}
     assert handover_tools(received) == expected
     others = {tool["name"] for tool in received["tools"]} - set(expected)

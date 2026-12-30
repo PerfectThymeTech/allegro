@@ -1653,7 +1653,7 @@ def test_a_voice_request_reaches_routing_unless_it_has_no_words(
         client.portal.call(watch_commentary)
         assert [request.get("stream") for request in requests] == [True] * calls
         for request in requests:
-            assert request["instructions"].endswith("Synthetic routing prompt")
+            assert "Synthetic routing prompt" in request["instructions"]
             assert request["input"][-1]["content"] == "[Caller, spoken] " + words
         appended = [
             event
@@ -1662,7 +1662,9 @@ def test_a_voice_request_reaches_routing_unless_it_has_no_words(
         ]
         assert appended[-1]["delegation_id"] == "delegation-wire-task"
         assert appended[-1]["content"] == ANSWER_NOTE + (
-            "Synthetic shared streamed reply" if calls else "Please clarify your request."
+            "I'm your digital assistant \u2013 Synthetic shared streamed reply"
+            if calls
+            else "Please clarify your request."
         )
         socket.send_json({"type": "stop", "sequence": 2, "sessionId": ready["sessionId"]})
         while True:
@@ -1764,7 +1766,7 @@ def test_a_cut_off_voice_request_is_partial_after_the_voice_model_spoke(
 
         client.portal.call(speak_and_delegate)
         assert len(requests) == 1
-        assert requests[0]["instructions"].endswith("Synthetic routing prompt")
+        assert "Synthetic routing prompt" in requests[0]["instructions"]
         assert [item["content"] for item in requests[0]["input"][-2:]] == [
             "[Caller, spoken] I want to change my [rest not transcribed]",
             "[Voice assistant, spoken] Sure, I'm on it.",

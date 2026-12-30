@@ -6,7 +6,7 @@ sentence when it is missing. Management has a byte-equal copy of the shared part
 """
 
 import re
-from typing import Final, Literal
+from typing import Any, Final, Literal
 
 # --- shared with management: start ---
 OPEN_MARK: Final = "\u27e6"
@@ -183,6 +183,28 @@ def voice_rule(own: str | None = None) -> str:
 
 def without_marks(text: str) -> str:
     return text.replace(OPEN_MARK, "").replace(CLOSE_MARK, "")
+
+
+def unmarked(value: Any) -> Any:
+    """A model's own input items without marks."""
+    if isinstance(value, str):
+        return without_marks(value)
+    if isinstance(value, list):
+        return [unmarked(item) for item in value]
+    if isinstance(value, dict):
+        return {key: unmarked(item) for key, item in value.items()}
+    return value
+
+
+def without_introduction(text: str) -> str:
+    """An answer without its marked half sentence, for when the voice has said it meanwhile."""
+    start = text.find(OPEN_MARK)
+    end = text.find(CLOSE_MARK, start + 1)
+    # Only at the start: a marked part inside a sentence can't be cut out of it.
+    if start < 0 or end < 0 or text[:start].strip():
+        return without_marks(text)
+    rest = without_marks(text[end + 1 :]).lstrip(" \t\r\n.,;:!\u2013\u2014-")
+    return _capital(rest) if rest.strip() else without_marks(text)
 
 
 def _said(text: str) -> bool:

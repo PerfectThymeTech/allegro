@@ -132,7 +132,8 @@ async def test_the_agent_gets_the_callers_reply_with_its_own_question_and_the_wh
         {"role": "user", "content": "[Caller, spoken] I have a problem with an invoice."},
         {
             "role": "assistant",
-            "content": "[Result given to the voice assistant] Which invoice do you mean?",
+            "content": "[Result given to the voice assistant] I'm your digital assistant \u2013 "
+            "Which invoice do you mean?",
         },
         {"role": "assistant", "content": "[Voice assistant, spoken] Which one is it?"},
         {"role": "user", "content": "[Caller, spoken] The second one."},

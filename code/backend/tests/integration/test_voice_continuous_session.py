@@ -201,7 +201,7 @@ async def test_a_delegation_accepted_before_the_welcome_move_runs_on_routing(
     assert await controller.leave_welcome(emit)
     await controller.process_next(emit=emit)
     assert not any(m["type"] == "error" for m in messages), messages
-    assert requests[-1]["instructions"].endswith("Synthetic routing prompt")
+    assert "Synthetic routing prompt" in requests[-1]["instructions"]
     await segment.close()
     await adapter.close()
 
