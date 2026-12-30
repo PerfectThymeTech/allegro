@@ -2,7 +2,7 @@
 feature: 619-listening-sounds
 gate: analyze
 round: 2
-status: open
+status: answered
 ---
 
 # Implementation approval
@@ -37,6 +37,9 @@ The trial was discarded and isn't on this branch. Approval doesn't authorize a m
 | --- | --- |
 | A | Approve: comment `@copilot Q3: A` on the pull request. |
 | B | Request changes: comment `@copilot Q3: B` and describe them, or name the agent decision to overturn. |
+
+**Answer:** A, approved at `8ec08039` with both agent decisions, by @marvinbuss in
+[his comment](https://github.com/PerfectThymeTech/allegro/pull/627#issuecomment-8219161889).
 
 The first round, C619-1 with Q1, is answered: see
 [its question and answer](https://github.com/PerfectThymeTech/allegro/blob/8ec080390eaacfcd324daff306c5c45ba49d1823/specs/619-listening-sounds/questions.md).

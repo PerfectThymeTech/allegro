@@ -1,7 +1,7 @@
 ---
 feature: 619-listening-sounds
 issue: 619
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 1
 plan: done
@@ -9,9 +9,9 @@ tasks: done
 analyze: passed
 analyze_passes: 2
 accepted_risks: 0
-approval: pending
-approved_by:
-implement: pending
+approval: approved
+approved_by: marvinbuss
+implement: in-progress
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -55,3 +55,5 @@ as a person's answer or approval.
 - 2026-12-30 — agent decision Q2 (F1 and F2, MEDIUM): correct both rows in T001 — a row must fail today for the reason it names, and the trial shows which times do that
 - 2026-12-30 — analyze pass 2: full rescan of the spec, plan, tasks, code and constitution found nothing open; every row of T001 ran in a discarded copy, today and with the design; 2 tasks in one phase, within the size limit
 - 2026-12-30 — analyze passed after 2 pass(es); waiting for approval, asked as Q3
+- 2026-12-30 — approved for implementation by marvinbuss at 8ec08039 in https://github.com/PerfectThymeTech/allegro/pull/627#issuecomment-8219161889 with both agent decisions; he also asks for T001 before T002, for one more sentence in the two documents if pull request 612 merges first and conflicts, and for Project checks as pending in the converge pass
+- 2026-12-30 — scope compared before T001: issue 619, FR-006 and FR-007 of spec 581, the approved design at 8ec08039 and the diff against main are unchanged; the sentence about the runtime belongs to FR-006 and adds no requirement; pull request 612 is still open
