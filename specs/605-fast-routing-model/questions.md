@@ -2,11 +2,14 @@
 feature: 605-fast-routing-model
 gate: clarify
 round: 1
-status: open
+status: answered
 presentation_id: P605C1
 ---
 
 # Open questions: clarify round 1
+
+Answered by @marvinbuss on 2026-12-30 with option A for Q1, Q2 and Q3 in
+[this comment](https://github.com/PerfectThymeTech/allegro/pull/638#issuecomment-8229318517).
 
 Presentation ID: **P605C1**
 
@@ -84,7 +87,9 @@ None.
 
 ## Settled
 
-None.
+- Q1: A, by @marvinbuss in [the reply](https://github.com/PerfectThymeTech/allegro/pull/638#issuecomment-8229318517), on the list of `27df803`. Covers: FR-008.
+- Q2: A, by @marvinbuss in [the reply](https://github.com/PerfectThymeTech/allegro/pull/638#issuecomment-8229318517), on the list of `27df803`. Covers: FR-012.
+- Q3: A, by @marvinbuss in [the reply](https://github.com/PerfectThymeTech/allegro/pull/638#issuecomment-8229318517), on the list of `27df803`. Covers: FR-005.
 
 ## Superseded
 

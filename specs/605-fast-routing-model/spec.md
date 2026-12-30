@@ -26,8 +26,8 @@
     "interface": {"value": "yes", "fact": "Adds an optional environment value, optional runtime settings, an optional field of an agent in the configuration, and what the runtime tells the console about its models"},
     "data": {"value": "yes", "fact": "Drafts and published versions can store the choice of an agent; stored versions without it stay as they are"},
     "access": {"value": "no", "fact": "The same editors change agents, and the runtime's existing role on the model account covers the new deployment"},
-    "security": {"value": "yes", "fact": "The protected delivery may have to accept one more kind of deletion (Q3); sign-in, network, approved hosts and the checks of model output stay the same"},
-    "privacy": {"value": "no", "fact": "The same text goes to the same account; the log gets which model answered and how long it took, and no content"},
+    "security": {"value": "yes", "fact": "The protected delivery accepts one more deletion, of the second text model only; sign-in, network, approved hosts and the checks of model output stay the same"},
+    "privacy": {"value": "no", "fact": "The same text goes to the same account; the log gets which model answered, how long it took and how much was reused, and no content"},
     "breaking": {"value": "no", "fact": "Without the new values, the plan, the model that answers and the published versions stay as they are"},
     "destructive": {"value": "no", "fact": "No data is deleted; a model deployment holds none and can be created again"},
     "irreversible": {"value": "no", "fact": "Choosing Thorough again and publishing restores the strong model"}
@@ -40,6 +40,17 @@ Acceptance scenarios: User Story 1 covers the two models and the choice, User St
 Visual decision: One labeled choice "Model" with "Thorough" and "Fast" in the fields of an agent, below its name and community, in today's page and in the new Studio. A short sentence below it says what the choice means and which one is suggested. It uses the controls that the page already has, so there is no mockup.
 
 Diagram decision: required
+
+## Clarifications
+
+### Session 2026-12-30
+
+All answers are by @marvinbuss in [the reply to P605C1](https://github.com/PerfectThymeTech/allegro/pull/638#issuecomment-8229318517).
+
+- Q: Which model does an agent use as long as nobody has chosen one? → A: Thorough. Agent Studio marks "Fast" as suggested for Routing and Welcome, and it applies once an editor chooses it and publishes. (Q1, FR-008)
+- Q: What happens when a request to the fast model fails or takes too long? → A: The same as today when the present model fails: no second attempt. The log says that it was the fast model. (Q2, FR-012)
+- Q: May the protected delivery delete the fast model once the environment file no longer names it? → A: Yes, in one deployment, like the speech model. Agents set to "Fast" then use the strong model. (Q3, FR-005)
+- The same reply adds that the log also says how much of a request the service had already read and reused, without any content. (FR-018, SC-006)
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -57,7 +68,8 @@ An editor opens Routing in Agent Studio, chooses "Fast" and publishes. From then
 2. **Given** an environment with a second model, **When** an editor opens Routing or Welcome, **Then** the choice is shown and "Fast" is suggested. For all other agents, "Thorough" is suggested.
 3. **Given** an environment without a second model, **When** an editor opens any agent, **Then** the choice isn't shown, and no text mentions it.
 4. **Given** a conversation is running, **When** an editor publishes another choice, **Then** this conversation keeps the choice it started with, and new ones use the new choice.
-5. **Given** Welcome is set to "Fast", **When** a conversation starts, **Then** its greeting comes from the fast model, in voice and in text.
+5. **Given** an environment with a second model and an agent without a choice, **When** it answers, **Then** it uses the strong model, also if it is Routing or Welcome.
+6. **Given** Welcome is set to "Fast", **When** a conversation starts, **Then** its greeting comes from the fast model, in voice and in text.
 
 ---
 
@@ -72,9 +84,9 @@ The operator adds a second text model to the environment file, next to the prese
 **Acceptance Scenarios**:
 
 1. **Given** today's environment files, **When** the operator plans, **Then** the plan has no change.
-2. **Given** a second text model in the file, **When** the operator deploys, **Then** one deployment is added in the existing account, the runtime learns its name, and the present text model stays as it is.
+2. **Given** a second text model in the file, **When** the operator deploys, **Then** one deployment is added in the existing account, the runtime learns its name, and the present text model stays as it is. Every agent still answers with the present model.
 3. **Given** a second text model with a missing or unknown value, or with the name of another deployment, **When** the file is checked or planned, **Then** both refuse it and name the value.
-4. **Given** agents set to "Fast", **When** the second model is taken out of the environment, **Then** new conversations with these agents use the strong model.
+4. **Given** agents set to "Fast", **When** the second model is taken out of the environment, **Then** the protected delivery deletes only that deployment, and new conversations with these agents use the strong model.
 
 ---
 
@@ -90,11 +102,13 @@ Every agent answers sooner, also in an environment without a second model, becau
 
 1. **Given** a request to a model has ended normally, **When** the next request goes to the same model within a short time, **Then** it uses the connection that is already open.
 2. **Given** two requests of the same agent in the same mode and version, **When** they are compared, **Then** both begin with the same instructions, and only what follows differs.
-3. **Given** a model answers, fails or is too slow, **When** the request ends, **Then** the log says which of the two models it was and how long it took, and contains no word of the conversation or the instructions.
+3. **Given** a model answers, fails or is too slow, **When** the request ends, **Then** the log says which of the two models it was and how long it took, and contains no word of the conversation or the instructions. After an answer, it also says how much of the request was reused.
 
 ### Edge Cases
 
 - The other side has closed an open connection in the meantime: the runtime notices it before it sends, where it can, and opens a new one. A request that may already have arrived is never sent again.
+- The fast model fails or is too slow: the caller hears or reads the same as when the present model fails, and the strong model isn't asked.
+- The second model is deleted while conversations run: their agents set to "Fast" can lose an answer. The guide says to choose "Thorough" and publish first.
 - A caller interrupts, or a request runs out of time: its connection isn't used again if it could still carry the old answer.
 - A conversation ends while a request still runs: the end is as clean and as quick as today.
 - The runtime's sign-in to the model is renewed: later requests use the renewed one, also on an open connection.
@@ -112,17 +126,17 @@ Every agent answers sooner, also in an environment without a second model, becau
 - **FR-002**: Without a second text model, the plan MUST have no change, and every agent MUST answer with the present model.
 - **FR-003**: The checks of the environment file and the plan MUST refuse an incomplete second model, an unknown value, or a name that another deployment has, and MUST name the value.
 - **FR-004**: The runtime MUST refuse to start with incomplete or invalid settings for the second model, instead of ignoring them.
-- **FR-005**: [NEEDS CLARIFICATION: may the protected delivery delete the second text model once the environment file no longer names it? (Q3)]
+- **FR-005**: The protected delivery MUST accept that the second text model is deleted, in one deployment, once the environment file no longer names it. It MUST still refuse to delete the present text model.
 
 **The choice**
 
 - **FR-006**: If the environment has a second text model, Agent Studio MUST show the choice "Thorough" or "Fast" for each agent, and the people who can edit the agent today MUST be able to change it. Otherwise it MUST NOT show the choice.
 - **FR-007**: Agent Studio MUST suggest "Fast" for Routing and Welcome, and "Thorough" for all others.
-- **FR-008**: [NEEDS CLARIFICATION: which model does an agent use as long as nobody has chosen one? (Q1)]
+- **FR-008**: As long as nobody has chosen a model for an agent, it MUST use the strong one. The suggestion alone changes nothing, and Agent Studio MUST show "Thorough" for such an agent.
 - **FR-009**: The choice MUST be part of the draft and of the published version, like the agent's other values: it can be reviewed, compared, restored and tested before it is published. A version without a choice MUST stay as it is.
 - **FR-010**: In voice and in text, each request of an agent MUST go to the model of that agent's choice in the version that the conversation started with. This includes the greeting of Welcome and the goodbye of its agent.
 - **FR-011**: An agent set to "Fast" MUST answer with the strong model if the environment has no second one. The log MUST say so.
-- **FR-012**: [NEEDS CLARIFICATION: what happens when a request to the fast model fails? (Q2)]
+- **FR-012**: When a request to the fast model fails or takes too long, the same MUST happen as with the present model. The runtime MUST NOT ask the strong model instead.
 - **FR-013**: Work that belongs to no agent MUST stay with the strong model: shortening a long conversation, judging, and the words of simulated callers.
 
 **Quicker requests**
@@ -134,7 +148,7 @@ Every agent answers sooner, also in an environment without a second model, becau
 
 **What people can see**
 
-- **FR-018**: For each request of an agent, the log MUST say which of the two models was used and how long the request took, also when it failed. It MUST NOT contain content, sign-in data or instructions.
+- **FR-018**: For each request of an agent, the log MUST say which of the two models was used and how long the request took, also when it failed. If the service reports how much of the request it reused from earlier ones, the log MUST say that number too. The log MUST NOT contain content, sign-in data or instructions.
 - **FR-019**: The guides MUST describe how to add, choose and take out a second text model, in which order to update, and the check in the Test Lab before a release.
 
 ### Key Entities
@@ -151,6 +165,7 @@ Every agent answers sooner, also in an environment without a second model, becau
 - **SC-003**: In a text conversation of five turns with one model and no interruption, only one connection to that model is opened.
 - **SC-004**: Every request of an agent in the tests has one log entry with the model and the time, and none of the entries contains a word of the conversation.
 - **SC-005**: Once an environment has a fast model, the same 20 simulated calls are held with Routing on "Thorough" and on "Fast". With "Fast", the median time of a handover is lower, and no more requests reach the wrong agent. This is checked before the release, not in this pull request.
+- **SC-006**: In a test in which the service reports a reused part, the log entry of that request has exactly this number. In `int`, the entries show whether later requests of an agent reuse more than the first one.
 
 ## Out of Scope
 

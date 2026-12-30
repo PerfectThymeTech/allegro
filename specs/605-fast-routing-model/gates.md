@@ -1,9 +1,9 @@
 ---
 feature: 605-fast-routing-model
 issue: 605
-awaiting: human
-clarify: in-progress
-clarify_rounds: 0
+awaiting: agent
+clarify: passed
+clarify_rounds: 1
 plan: pending
 tasks: pending
 analyze: pending
@@ -44,3 +44,6 @@ as a person's answer or approval.
 
 - 2026-12-30 — agent decision (visual): one labeled choice below the name and community of an agent, in both Studio pages, no mockup because it uses existing controls
 - 2026-12-30 — clarify round 1: 3 questions posted as P605C1, about the default, a failed request and the deletion
+- 2026-12-30 — scope reassessed on resume: the issue is unchanged, only specs were pushed, and the reply adds the reuse number to the log, which is recorded in FR-018 before any plan
+- 2026-12-30 — clarify round 1: 3 answered, 0 deferred, option A for Q1, Q2 and Q3 by marvinbuss in https://github.com/PerfectThymeTech/allegro/pull/638#issuecomment-8229318517
+- 2026-12-30 — clarify passed: a fresh scan of the whole spec with the three answers found no open question and no marker
