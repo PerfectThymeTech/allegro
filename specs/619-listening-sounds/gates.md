@@ -7,7 +7,7 @@ clarify_rounds: 1
 plan: done
 tasks: done
 analyze: in-progress
-analyze_passes: 0
+analyze_passes: 1
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -51,3 +51,5 @@ as a person's answer or approval.
 - 2026-12-30 — clarify scan 2: every requirement, edge case and scenario read again after the answer; nothing left to ask, clarify passed
 - 2026-12-30 — plan done: the existing rule gets the side as a parameter and the response time uses it; the plan says when the time to the answer of pull request 612 can differ; no constitution violation
 - 2026-12-30 — tasks done: two tasks, the failing rows first and then the rule with its documents
+- 2026-12-30 — analyze pass 1: every requirement and success criterion has a task, and the constitution holds; two findings in T001, found by running its rows in a discarded copy: F1 (MEDIUM), two sounds at once was listed as unchanged although it fails today when the second sound is Allegro's; F2 (LOW), the row with a short pause passes today with ordinary times
+- 2026-12-30 — agent decision Q2 (F1 and F2, MEDIUM): correct both rows in T001 — a row must fail today for the reason it names, and the trial shows which times do that
