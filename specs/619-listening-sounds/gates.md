@@ -4,9 +4,9 @@ issue: 619
 awaiting: agent
 clarify: passed
 clarify_rounds: 1
-plan: pending
-tasks: pending
-analyze: pending
+plan: done
+tasks: done
+analyze: in-progress
 analyze_passes: 0
 accepted_risks: 0
 approval: pending
@@ -49,3 +49,5 @@ as a person's answer or approval.
 - 2026-12-30 — resumed with the answer to C619-1; scope compared: issue 619, FR-006 and FR-007 of spec 581, the artifacts and the diff against main; the answer stays within the recorded scope, no new impact, no reset, main has not moved
 - 2026-12-30 — clarify round 1: 1 answered, 0 deferred; Q1 is A, answered by the maintainer in pull request comment 8218816242
 - 2026-12-30 — clarify scan 2: every requirement, edge case and scenario read again after the answer; nothing left to ask, clarify passed
+- 2026-12-30 — plan done: the existing rule gets the side as a parameter and the response time uses it; the plan says when the time to the answer of pull request 612 can differ; no constitution violation
+- 2026-12-30 — tasks done: two tasks, the failing rows first and then the rule with its documents

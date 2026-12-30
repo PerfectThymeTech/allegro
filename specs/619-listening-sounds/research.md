@@ -32,6 +32,12 @@ discarded and isn't on this branch.
 - **Alternatives considered**: no wait for such calls (changes the result of today);
   applying the rule to whole parts (the same, and a part can hold other pauses).
 
+## Turn numbers
+
+`turn_waits` compares the two sides within one stored turn. `voice_conversation.py`
+raises the number only when the caller is asked for its next words, so a sound of Allegro
+can't split one sentence of the caller into two turns. Grouping by turn stays.
+
 ## Trial
 
 Results of the judge, slowest answer and response time. "Today" was measured in the

@@ -82,7 +82,9 @@ at 9.0 s:
   a late answer passes today and fails afterwards, and a run can get a longer response
   time. That is the decision of Q1.
 - **Old and new runs differ slightly.** Stored results and response times stay (FR-005),
-  so a new run is compared with older ones that were measured without the rule.
+  so a new run is compared with older ones that were measured without the rule. The
+  slowest answer isn't stored: an older call that passed can now show 5.0 seconds next to
+  its pass.
 - **Recovery:** revert the commit. No stored data has to be restored.
 
 ## Constitution Check
