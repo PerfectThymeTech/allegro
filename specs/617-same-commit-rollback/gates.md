@@ -1,13 +1,13 @@
 ---
 feature: 617-same-commit-rollback
 issue: 617
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 1
 plan: done
 tasks: done
-analyze: pending
-analyze_passes: 0
+analyze: passed
+analyze_passes: 1
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -49,3 +49,5 @@ as a person's answer or approval.
 - 2026-12-30 — clarify passed after 1 round; fresh scan found no remaining questions
 - 2026-12-30 — plan created: three guides and one test file, no diagram
 - 2026-12-30 — tasks created: one task with the test first, as the maintainer asked
+- 2026-12-30 — analyze pass 1: every requirement is covered by T001, no findings, size within the limits. All 49 versions of the int configuration set both apps to the same commit
+- 2026-12-30 — analyze passed after 1 pass; waiting for approval
