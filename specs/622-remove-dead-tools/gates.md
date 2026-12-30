@@ -1,7 +1,7 @@
 ---
 feature: 622-remove-dead-tools
 issue: 622
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 1
 plan: done
@@ -9,8 +9,8 @@ tasks: done
 analyze: passed
 analyze_passes: 2
 accepted_risks: 0
-approval: pending
-approved_by:
+approval: approved
+approved_by: marvinbuss
 implement: pending
 converge: pending
 converge_passes: 0
@@ -60,3 +60,5 @@ as a person's answer or approval.
 - 2026-12-30 — analyze pass 2 at a89b5bb3: no findings; the corrected docs check was rehearsed with eight link cases and gave the six expected notes
 - 2026-12-30 — analyze passed after 2 pass(es); waiting for approval
 - 2026-12-30 — approval question Q8 posted for the design at a89b5bb3; it lists the current agent decisions and names the deletion of the shared workflow file
+- 2026-12-30 — approved for implementation by marvinbuss at 4be01ec3, with the agent decisions of Q8 and the deletion of the release workflow, in https://github.com/PerfectThymeTech/allegro/pull/636#issuecomment-8228715806
+- 2026-12-30 — scope reassessed on resume: issue, approved design and artifacts agree, no code changed yet; main moved by 628, 608 and 635, without a conflict and without a new use of the removed names
