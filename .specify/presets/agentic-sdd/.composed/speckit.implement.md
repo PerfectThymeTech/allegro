@@ -109,14 +109,10 @@ In this section, `gates.py <subcommand>` means
    evidence names to exact supporting text. Logging binds the comparison to
    the staged snapshot. Never replace deleted scope or weaken the full path.
 8. **Pause cleanly** when the budget says stop:
-   - Make sure every finished task is committed and pushed.
-   - Merge the default branch: `git fetch origin <default>` and
-     `git merge --no-edit origin/<default>`. The pull request's checks test
-     the merge. Rerun only the tests that a conflict you resolved affects.
    - Keep `implement=in-progress awaiting=agent` (also `converge=in-progress`
      when the converge loop sent you here), and log the pause:
      `gates.py log "paused after <last finished task>: session time budget"`.
-   - Commit and push the ledger, run `__SPECKIT_COMMAND_AGENTIC_PR__` so the
+   - Commit everything, push once, run `__SPECKIT_COMMAND_AGENTIC_PR__` so the
      status block shows the progress and the pause, and end the session.
    - Under **How to continue**, say that the next session resumes from the
      ticked tasks. When the repository has automatic continuation on (the

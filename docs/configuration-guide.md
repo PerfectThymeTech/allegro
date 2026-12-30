@@ -1233,7 +1233,9 @@ or tester alone when `TESTER_ONLY_TESTS` permits it.
 - **Voice:** Check **Audio devices** and the recording disclosure, if offered,
   before pressing the mic. The recording choice starts off each time. Permission
   denial leaves Text available. Outside interactive controls, Space invokes
-  the available mic action. During Voice, **Mute microphone** stops capture;
+  the available mic action. During Voice, the mic button and the small **Mute microphone**
+  both turn your microphone off and on again. A screen reader calls the mic button
+  **Mute the microphone** or **Unmute the microphone**, which is what a press does.
   **Mute replies** silences playback without hiding transcripts. The status next to the
   mic says what is going on: **Listening**, **Hearing you** while you speak, **Checking**
   while the agents work on your request, with the seconds after 3 seconds, **Speaking**

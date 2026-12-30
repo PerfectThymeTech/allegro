@@ -188,8 +188,10 @@ const createLabEngine = (events, authorized = null) =>
         choose.tabIndex = choose.disabled ? -1 : 0;
         if (leaves) choose.focus();
         mic.disabled = !live && (!this.canStart() || this.probing);
-        mic.ariaLabel = live ? "Listening" : "Start voice";
-        mic.ariaPressed = live ? String(!this.budget.muted) : null;
+        const muted = live && this.budget.muted;
+        mic.ariaLabel = !live ? "Start voice" :
+            muted ? "Unmute the microphone" : "Mute the microphone";
+        mic.dataset.microphone = !live ? "" : muted ? "off" : "on";
         this.element("mutes").hidden = !live;
         this.element("mute").ariaPressed = String(live && this.budget.muted);
         this.element("mute-output").ariaPressed = String(live && this.outputMuted);
