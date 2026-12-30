@@ -360,6 +360,8 @@ def test_an_answer_with_a_slow_first_word_is_sent_once(
         wait_for(lambda: commentary(provider, REQUEST))
         time.sleep(first_word)
         assert len(commentary(provider, REQUEST)) == 1
+        # A browser that sends nothing for 10 s ends the call, and the real limit takes almost that.
+        browser.capture()
         speak(endpoint, "This sentence")
         wait_for(lambda: len(results()) == 1, timeout=10)
         # Long enough for a second attempt after these words.
