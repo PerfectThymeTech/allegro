@@ -5,8 +5,8 @@ awaiting: agent
 clarify: passed
 clarify_rounds: 1
 plan: done
-tasks: pending
-analyze: pending
+tasks: done
+analyze: in-progress
 analyze_passes: 0
 accepted_risks: 0
 approval: pending
@@ -53,3 +53,4 @@ as a person's answer or approval.
 - 2026-12-30 — agent decision Q6: Speaking stays for up to 600 ms after the last audible sound — otherwise the status flickers at every pause in a sentence
 - 2026-12-30 — clarify passed after 1 round(s); fresh scan found no remaining questions
 - 2026-12-30 — plan created or updated
+- 2026-12-30 — tasks created: 5 tasks, the first one is the failing browser test
