@@ -501,6 +501,16 @@ def finding_state(thread: dict, decides: Callable[[str], bool]) -> FindingState:
     return FindingState(entry, "human", "unproven")
 
 
+def answered_by_person(thread: dict, decides: Callable[[str], bool]) -> bool:
+    """Whether a person's latest decision on the finding is `triage: fixed` or `triage: reject`."""
+    for comment in reversed(thread["comments"][1:]):
+        author = comment.get("author") or {}
+        if (not comment.get("isMinimized") and DECISION.search(comment["body"]) and author.get("__typename") == "User"
+                and _kind(comment) != "explain" and decides(_login(author))):
+            return _kind(comment) in ("fixed", "reject")
+    return False
+
+
 def root_revision(comment: dict) -> str:
     """The finding's revision a publication guard binds: its edit time and the hash of its text."""
     body = comment.get("body") if isinstance(comment.get("body"), str) else ""
@@ -788,6 +798,7 @@ def validate_live_decisions(repo: str, number: int, decides: Callable[[str], boo
     changed = [g for g in guards if not unchanged(g, *live.get(g["thread"], (None, None)))]
     url = f"{os.environ.get('GITHUB_SERVER_URL') or 'https://github.com'}/{repo}/pull/{number}"
     items = json.loads(Path(os.environ["GH_AW_AGENT_OUTPUT"]).read_text(encoding="utf-8"))["items"]
+    items = triage_decisions.use_replied_threads(guards, items)
     kept, items = triage_decisions.leave_out(guards, changed, items, url)
     triage_decisions.check_inline_outputs(kept, items, url=url,
                                           ended=ended_while_quiet(Path(os.environ["GH_AW_AGENT_OUTPUT"])))
@@ -1172,9 +1183,12 @@ def main() -> int:
     except (HistoryIncomplete, PermissionUnavailable) as err:
         print(f"::error::{history_error(err)}")
         return 1
-    except triage_decisions.RoundStopped as err:
-        # The finish job finds this annotation by its title. `%` starts an escape in workflow commands.
-        print(f"::error title=Review triage stopped::{str(err).replace('%', '%25')}")
+    except ValueError as err:
+        if "--verify-decisions" in sys.argv:
+            reason = str(err) if isinstance(err, triage_decisions.RoundStopped) else (
+                f"{triage_decisions.quoted(str(err))} Add `sdd:re-triage` to try again.")
+            # The finish job finds this annotation by its title. `%` starts an escape in workflow commands.
+            print(f"::error title=Review triage stopped::{reason.replace('%', '%25')}")
         raise
 
 

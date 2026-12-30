@@ -286,9 +286,10 @@ that passed the whole workflow, `browser`, `runtime`, images, Terraform and E2E 
 job `Changed files` decides this; in doubt, everything runs. `native` and candidate history always
 run, because they read `specs/`: the secret scan, the tooling tests, the documentation check and
 the comparison of the published records contract with its approved source. A new check that reads
-`specs/` belongs in `native` too. Merge groups and dispatches always run everything, so the merge
-queue tests the complete result. A push to `main` skips the same five jobs if the merge queue has just
-tested exactly this commit; a direct push runs them. `Harness checks`, `Dependency review` and
+`specs/` belongs in `native` too. The merge queue skips the same five jobs if a green CI run of the
+same PR has tested exactly the same files outside `specs/`; if `main` moved since that run, everything
+runs. A push to `main` skips them if the merge queue has just passed for exactly this commit; a direct
+push runs them. Dispatches always run everything. `Harness checks`, `Dependency review` and
 `SDD gates` remain independently required. No tests, platform-specific feature acceptance
 or release evidence requirements change. Ubuntu success is not Windows evidence.
 

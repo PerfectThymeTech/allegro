@@ -126,13 +126,20 @@ def running(pr: dict, runs: list[dict]) -> list[str]:
     return sorted(found)
 
 
+def started_workflows(pr: dict, runs: list[dict]) -> list[str]:
+    """The project's unfinished workflows for the head commit. A check of theirs can still be missing: GitHub lists a
+    job only when the jobs before it are done."""
+    return sorted({run["name"] for run in runs if run.get("head_sha") == pr["headRefOid"] and run.get("path") not in RUNNING})
+
+
 def check_provider(check: dict) -> int | None:
     suite = check.get("checkSuite") or {}
     return (suite.get("app") or {}).get("databaseId")
 
 
-def check_problems(required: dict[str, set[int]], checks: list[dict]) -> list[str]:
+def check_problems(required: dict[str, set[int]], checks: list[dict], started: list[str]) -> list[str]:
     problems = []
+    waits = f" yet (running: {', '.join(f'`{name}`' for name in started)})" if started else ""
     for name, providers in sorted(required.items()):
         contexts = sorted((c for c in checks if c.get("name") == name), key=lambda c: c.get("databaseId") or 0)
         for provider in sorted(providers) if providers else [None]:
@@ -141,7 +148,7 @@ def check_problems(required: dict[str, set[int]], checks: list[dict]) -> list[st
             # Two events can start the same check. One run then cancels the other, which says nothing about the check.
             newest = ([c for c in runs if c["conclusion"] != "CANCELLED"] or runs or [None])[-1]
             if not newest:
-                problems.append(f"{label} hasn't started")
+                problems.append(f"{label} hasn't started{waits}")
             elif newest["conclusion"] in UNFINISHED:
                 problems.append(f"{label} is running")
             elif newest["conclusion"] not in PASSED:
@@ -158,16 +165,19 @@ def blocked_reason(required: dict[str, set[int]], checks: list[dict]) -> str:
             else "GitHub blocks the merge for a reason that this overview doesn't know")
 
 
-def missing(pr: dict, required: dict[str, set[int]], checks: list[dict], findings: int, active: list[str]) -> list[str]:
+def missing(pr: dict, required: dict[str, set[int]], checks: list[dict], findings: int, active: list[str],
+            started: list[str]) -> list[str]:
     """What the pull request still needs before a person can merge it; empty when nothing is missing."""
     problems = ["to be marked ready for review"] if pr["isDraft"] else []
+    if auto_continue.NEEDS_INPUT_LABEL in {label["name"] for label in pr["labels"]["nodes"]}:
+        problems.append(f"a person's answer (`{auto_continue.NEEDS_INPUT_LABEL}`)")
     if pr["mergeable"] == "CONFLICTING":
         problems.append(f"conflicts with `{pr['baseRefName']}`")
     elif pr["mergeable"] == "UNKNOWN":
         problems.append("GitHub is still checking for conflicts, look again in a minute")
     elif pr["mergeStateStatus"] == "BEHIND":
         problems.append(f"needs the latest `{pr['baseRefName']}`")
-    problems += check_problems(required, checks)
+    problems += check_problems(required, checks, started)
     if findings:
         problems.append(f"{findings} open finding{'s' * (findings > 1)}")
     problems += [f"{what} is running" for what in active]
@@ -193,8 +203,8 @@ def finding_line(thread: dict, decides: Callable[[str], bool]) -> str:
 
 
 def describe(pr: dict, required: dict[str, set[int]], checks: list[dict], findings: list[str], active: list[str],
-             default: str) -> list[str]:
-    queue, problems = pr["mergeQueueEntry"], missing(pr, required, checks, len(findings), active)
+             started: list[str], default: str) -> list[str]:
+    queue, problems = pr["mergeQueueEntry"], missing(pr, required, checks, len(findings), active, started)
     state = (f"merge queue, place {queue['position']} ({queue['state'].lower().replace('_', ' ')})" if queue
              else "READY TO MERGE" if not problems else "draft" if pr["isDraft"] else "not ready")
     auto = ", merges by itself once ready" if pr["autoMergeRequest"] and not queue else ""
@@ -218,7 +228,8 @@ def status(repo: str, default: str) -> int:
                            owner=owner, name=name, oid=pr["headRefOid"])
             threads = sweep.fetch_threads(repo, pr["number"], head=pr["headRefOid"])
             findings = [line for thread in threads if (line := finding_line(thread, decides))]
-            return True, describe(pr, required[pr["baseRefName"]], checks, findings, running(pr, runs), default)
+            return True, describe(pr, required[pr["baseRefName"]], checks, findings, running(pr, runs),
+                                  started_workflows(pr, runs), default)
         except (Stop, sweep.HistoryIncomplete, sweep.PermissionUnavailable, subprocess.CalledProcessError) as err:
             return False, [f"#{pr['number']} {pr['headRefOid'][:8]} unknown: {pr['title']}", f"    {reason(err)}"]
 

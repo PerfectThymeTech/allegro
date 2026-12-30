@@ -97,8 +97,9 @@ This section belongs to the project: template upgrades keep it. Add the rules
 that you would otherwise repeat in every approval. The SDD agents follow them.
 They can't weaken a rule of the constitution or skip a gate.
 
-Also name your commands here: the quick check after each task, and the full suite
-that converge runs when CI isn't finished. The second one must run every test,
+Also name your quick check after each task and your full suite here. If a check of
+CI that the merge requires runs every test, name that check: converge can then
+finish while it still runs. Otherwise name the command that runs every test,
 because converge accepts no partial run.
 
 `<ci>` below is
@@ -112,11 +113,9 @@ because converge accepts no partial run.
   run `<ci> frontend` once first. If another management test needs the
   prepared frontend, run `<ci> test --only management-core` instead; it leaves
   out the browser tests.
-- **Full suite:** the green `Project checks` of CI for the pushed commit. If CI
-  isn't finished, run `<ci> check`, `<ci> frontend`, `<ci> test` and
-  `<ci> e2e`. If you changed Terraform, images or `docs/`, wait for CI: these
-  commands don't cover them completely. `<ci> quick` never counts as the full
-  suite, because it runs only the unit and contract tests.
+- Full suite: the check `Project checks`.
+- **`<ci> quick`** never counts as the full suite, because it runs only the unit
+  and contract tests.
 - **One heavy command at a time.** The management tests depend on time and fail
   when something else uses the machine.
 - **Evidence in the gate ledger:** write plain sentences without `@`, backticks,
@@ -289,8 +288,11 @@ a repair.
 - Test what you changed. After each task, run the project's quick check (named in
   *This project's working rules*, otherwise its linter) and the tests that the
   task names. Leave the full suite to CI, unless CI has none. Only converge needs
-  its result: a finished green run for the pushed head counts, otherwise run the
-  suite there yourself.
+  its result: a green run for the pushed head counts, or a running one if *This
+  project's working rules* name its check. Otherwise run the suite there yourself.
+- While CI tests your code, don't push a commit that changes only `specs/`: it
+  cancels that run. Push it with the next code commit, or at the end of converge
+  or of the session.
 - Choose the simplest test that proves the behavior. Put cases with the same
   setup into one table.
 - Respect the session budget: run `gates.py budget --feature-dir <dir>`
