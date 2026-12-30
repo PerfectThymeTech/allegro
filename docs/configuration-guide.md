@@ -726,9 +726,11 @@ Open **Settings** (`/settings`); it needs the editor role. It groups the service
 
 - **Voice**: the voice drop-down lists the runtime's voice catalog grouped by language, labeled
   like "Quartz — English (Australian), feminine", with the environment default marked. The idle
-  timeout is an integer from 30 to 120 seconds. The voice conversation instructions, voice
-  platform rules, voice global prompt and the quiet update on delegation switch are described
-  below.
+  timeout is an integer from 30 to 120 seconds, for voice calls. After this long without a word,
+  Allegro asks whether the caller is still there. It ends the call after the same time again. If
+  the caller asked for a moment, Allegro asks after 60 seconds at the earliest. The voice
+  conversation instructions, voice platform rules, voice global prompt and the quiet update on
+  delegation switch are described below.
 - **Text**: the reply length limit is an integer from 1 to the runtime's limit; it applies to text
   replies and delegated work, not to spoken output. The text platform rules and text global
   prompt are described below.

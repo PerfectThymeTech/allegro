@@ -30,6 +30,11 @@ from management_app.state.status import StatusState
 
 Document = dict[str, Any]
 IDLE_RANGE = (30, 120)
+# What both settings pages say after the range (feature 584).
+IDLE_HELP = (
+    "For voice calls. After this long without a word, Allegro asks whether the caller is still "
+    "there. It ends the call after the same time again."
+)
 
 
 def voice_label(voice: Document, default: str) -> str:

@@ -17,6 +17,7 @@ from types import SimpleNamespace
 import pytest
 from starlette.websockets import WebSocketDisconnect
 
+from tests.contract.test_text_endpoint import endpoint as text_endpoint
 from tests.contract.test_voice_endpoint import (
     authority_slots,
     general_commentary,
@@ -33,6 +34,8 @@ from tests.unit.test_admission import authority_store as authority_store
 from tests.unit.test_admission import live_case as live_case
 from tests.unit.test_admission import signed_test_permit as signed_test_permit
 from tests.unit.test_conversation import text_execution_case as text_execution_case
+
+__all__ = ["text_endpoint"]
 
 pytestmark = pytest.mark.usefixtures("answers_are_spoken")
 
@@ -150,6 +153,15 @@ def to_idle_limit(endpoint, clock):
     return slot
 
 
+def past_the_question(endpoint, clock, provider):
+    """A silent caller is asked first (feature 584); then the clock moves to the next limit."""
+    from caller_runtime.services.idle_question import QUESTION
+
+    to_idle_limit(endpoint, clock)
+    wait_for(lambda: said(provider, QUESTION))
+    return to_idle_limit(endpoint, clock)
+
+
 def said(provider, text):
     return [event for event in general_commentary(provider) if event["content"] == text]
 
@@ -219,7 +231,7 @@ def test_silence_until_the_idle_limit_ends_with_the_goodbye_agents_words(
         browser.capture()
         wait_for(lambda: forwarded(provider) == 1)
         settle(endpoint)
-        slot = to_idle_limit(endpoint, clock)
+        slot = past_the_question(endpoint, clock, provider)
         wait_for(lambda: said(provider, GOODBYE))
         closing = authority_slots(endpoint)[0]
         assert (closing.phase, closing.closing.reason) == ("closing", "inactivity")
@@ -278,7 +290,7 @@ def test_gpt_live_streaming_silence_does_not_keep_the_call_busy(endpoint, admiss
         streamer.start()
         try:
             time.sleep(0.6)
-            to_idle_limit(endpoint, clock)
+            past_the_question(endpoint, clock, provider)
             wait_for(lambda: said(provider, GOODBYE))
         finally:
             streaming.clear()
@@ -295,22 +307,259 @@ def test_the_idle_goodbye_starts_before_the_gates_refuse_with_a_clock_skew(
 ):
     # On int (skew 1 s) every gate refused from 1 s before the idle limit, so with the goodbye
     # due at that same moment the open microphone's next frame ended the call (2026-12-07).
+    from caller_runtime.services.idle_question import QUESTION
+
     service, clock = admission_case[0], admission_case[3]
     service._skew = 1
     endpoint.controls["goodbye"] = GOODBYE
     with endpoint.connect() as socket:
         browser, provider = start(endpoint, socket)
         settle(endpoint)
-        slot = authority_slots(endpoint)[0]
-        clock.advance((slot.idle_expires_at - clock.utc_now()).total_seconds() - 2.5)
-        browser.capture()
-        wait_for(lambda: said(provider, GOODBYE))
+        for line in (QUESTION, GOODBYE):
+            slot = authority_slots(endpoint)[0]
+            clock.advance((slot.idle_expires_at - clock.utc_now()).total_seconds() - 2.5)
+            browser.capture()
+            wait_for(lambda line=line: said(provider, line))
         assert authority_slots(endpoint)[0].closing.reason == "inactivity"
         speak(endpoint, GOODBYE)
         events = browser.until_ended()
         assert (events[-1]["type"], events[-1]["code"]) == ("ended", "inactivity"), events
     [end] = end_events(endpoint)
     assert outcome(end) == ("success", "inactivity", "delivered", "false")
+
+
+def idle_questions(endpoint):
+    return [
+        event
+        for event in endpoint.client.app.state.telemetry.events
+        if event["event"] == "test.idle.question"
+    ]
+
+
+def renewed_now(endpoint, clock):
+    return (authority_slots(endpoint)[0].last_user_at or NEVER) >= clock.utc_now()
+
+
+def test_an_answer_goes_on_with_the_call_and_a_later_silence_gets_its_own_question(
+    endpoint, admission_case
+):
+    from caller_runtime.services.idle_question import QUESTION
+
+    clock = admission_case[3]
+    endpoint.controls["goodbye"] = GOODBYE
+    with endpoint.connect() as socket:
+        browser, provider = start(endpoint, socket)
+        browser.capture()
+        wait_for(lambda: forwarded(provider) == 1)
+        settle(endpoint)
+        past_the_question(endpoint, clock, provider)
+        caller_says(endpoint, "Yes, I am here")
+        wait_for(lambda: renewed_now(endpoint, clock))
+        # The request that follows is handled like any other.
+        provider_event(
+            endpoint,
+            {
+                "type": "session.delegation.created",
+                "delegation": {"id": "delegation-after", "type": "delegation", "target": "client"},
+                "offset_ms": 40,
+            },
+        )
+        wait_for(
+            lambda: [
+                event
+                for event in provider.sent
+                if event["type"] == "session.commentary.append"
+                and event["delegation_id"] == "delegation-after"
+            ]
+        )
+        wait_for(lambda: not endpoint.runtime._sessions[browser.ready["sessionId"]].working)
+        time.sleep(0.6)
+        to_idle_limit(endpoint, clock)
+        wait_for(lambda: len(said(provider, QUESTION)) == 2)
+        assert not end_events(endpoint) and not said(provider, GOODBYE)
+        to_idle_limit(endpoint, clock)
+        wait_for(lambda: said(provider, GOODBYE))
+        speak(endpoint, GOODBYE)
+        assert browser.until_ended()[-1]["code"] == "inactivity"
+    assert [(event["outcome"], event["reason_code"]) for event in idle_questions(endpoint)] == [
+        ("success", "asked"),
+        ("success", "asked"),
+    ]
+
+
+def test_the_second_idle_limit_counts_from_the_end_of_the_question(endpoint, admission_case):
+    from caller_runtime.services.idle_question import QUESTION
+
+    clock = admission_case[3]
+    endpoint.controls["goodbye"] = GOODBYE
+    with endpoint.connect() as socket:
+        browser, provider = start(endpoint, socket)
+        settle(endpoint)
+        to_idle_limit(endpoint, clock)
+        wait_for(lambda: said(provider, QUESTION))
+        asked = authority_slots(endpoint)[0].idle_expires_at
+        clock.advance(10)
+        speak(endpoint, "Are you still there?")
+        while (frame := socket.receive()).get("bytes") is None:
+            pass
+        _protocol, generation, sequence = struct.unpack(">BII", frame["bytes"][:9])
+        browser.command(
+            {"type": "audio.played", "generation": generation, "audioSequence": sequence}
+        )
+        wait_for(lambda: renewed_now(endpoint, clock))
+        spoken = authority_slots(endpoint)[0].idle_expires_at
+        assert spoken == asked + timedelta(seconds=10)
+        clock.advance((asked - clock.utc_now()).total_seconds())
+        time.sleep(0.6)
+        assert not said(provider, GOODBYE)
+        to_idle_limit(endpoint, clock)
+        wait_for(lambda: said(provider, GOODBYE))
+
+
+def test_a_caller_who_asked_for_a_moment_gets_60_seconds(endpoint, admission_case, monkeypatch):
+    """The call of issue 584, with the idle limit of 30 seconds that `int` has."""
+    from caller_runtime.domain.configuration import RevisionSnapshot
+    from caller_runtime.services.idle_question import QUESTION
+
+    settings = RevisionSnapshot.conversation_settings
+    monkeypatch.setattr(
+        RevisionSnapshot,
+        "conversation_settings",
+        lambda self: settings(self) | {"idleTimeoutSeconds": 30},
+    )
+    clock = admission_case[3]
+    endpoint.controls["goodbye"] = GOODBYE
+    with endpoint.connect() as socket:
+        browser, provider = start(endpoint, socket)
+        assert authority_slots(endpoint)[0].idle_seconds == 30
+        browser.capture()
+        wait_for(lambda: forwarded(provider) == 1)
+        settle(endpoint)
+        caller_says(endpoint, "One moment, I have to look for it.")
+        speak(endpoint, "No problem. Take your time.")
+        while (frame := socket.receive()).get("bytes") is None:
+            pass
+        _protocol, generation, sequence = struct.unpack(">BII", frame["bytes"][:9])
+        browser.command(
+            {"type": "audio.played", "generation": generation, "audioSequence": sequence}
+        )
+        time.sleep(1)
+        quiet = clock.utc_now()
+        # The idle limit passes twice, and the call only stays open.
+        for _limit in range(2):
+            to_idle_limit(endpoint, clock)
+            wait_for(lambda: renewed_now(endpoint, clock))
+        assert clock.utc_now() - quiet > timedelta(seconds=50)
+        clock.advance((quiet - clock.utc_now()).total_seconds() + 59.5)
+        time.sleep(0.6)
+        assert not general_commentary(provider)
+        clock.advance(1)
+        wait_for(lambda: said(provider, QUESTION))
+        assert authority_slots(endpoint)[0].phase == "active"
+        to_idle_limit(endpoint, clock)
+        wait_for(lambda: said(provider, GOODBYE))
+        speak(endpoint, GOODBYE)
+        assert browser.until_ended()[-1]["code"] == "inactivity"
+    [event] = idle_questions(endpoint)
+    assert (event["outcome"], event["reason_code"], event["moment"]) == ("success", "asked", "true")
+
+
+def test_a_question_that_cannot_be_sent_still_ends_the_call(endpoint, admission_case, monkeypatch):
+    from caller_runtime.adapters.gpt_live import GptLiveSession
+    from caller_runtime.services.idle_question import QUESTION
+
+    clock = admission_case[3]
+    endpoint.controls["goodbye"] = GOODBYE
+    append = GptLiveSession.append_context
+
+    async def refused(self, delegation_id, content, **options):
+        if content == QUESTION:
+            raise PermissionError("live_context_unavailable")
+        return await append(self, delegation_id, content, **options)
+
+    monkeypatch.setattr(GptLiveSession, "append_context", refused)
+    with endpoint.connect() as socket:
+        browser, provider = start(endpoint, socket)
+        settle(endpoint)
+        to_idle_limit(endpoint, clock)
+        wait_for(lambda: idle_questions(endpoint))
+        assert authority_slots(endpoint)[0].phase == "active"
+        to_idle_limit(endpoint, clock)
+        wait_for(lambda: said(provider, GOODBYE))
+        speak(endpoint, GOODBYE)
+        assert browser.until_ended()[-1]["code"] == "inactivity"
+    [event] = idle_questions(endpoint)
+    assert (event["outcome"], event["reason_code"]) == ("failure", "unavailable")
+
+
+def test_a_question_is_withheld_when_the_caller_speaks_before_it_is_sent(
+    endpoint, admission_case, monkeypatch
+):
+    from caller_runtime.adapters.gpt_live import GptLiveSession
+    from caller_runtime.services import conversation
+    from caller_runtime.services.idle_question import QUESTION
+
+    clock = admission_case[3]
+    waiting, go = threading.Event(), threading.Event()
+    send = GptLiveSession._send
+
+    async def slow(self, event, **options):
+        if event.get("content") == QUESTION:
+            waiting.set()
+            await asyncio.to_thread(go.wait, 30)
+        return await send(self, event, **options)
+
+    monkeypatch.setattr(GptLiveSession, "_send", slow)
+    monkeypatch.setattr(conversation, "QUESTION_SEND_SECONDS", 30)
+    with endpoint.connect() as socket:
+        browser, provider = start(endpoint, socket)
+        browser.capture()
+        wait_for(lambda: forwarded(provider) == 1)
+        settle(endpoint)
+        to_idle_limit(endpoint, clock)
+        wait_for(waiting.is_set)
+        clock.advance(1)
+        caller_says(endpoint, "I have it now")
+        wait_for(lambda: renewed_now(endpoint, clock))
+        go.set()
+        time.sleep(0.6)
+        assert not said(provider, QUESTION) and not idle_questions(endpoint)
+        # The next silence gets a question of its own.
+        to_idle_limit(endpoint, clock)
+        wait_for(lambda: idle_questions(endpoint))
+        assert len(said(provider, QUESTION)) == 1
+        assert authority_slots(endpoint)[0].phase == "active"
+    assert [event["reason_code"] for event in idle_questions(endpoint)] == ["asked"]
+
+
+def test_the_time_limit_comes_between_the_question_and_the_goodbye_for_silence(
+    endpoint, admission_case
+):
+    clock = admission_case[3]
+    endpoint.controls["goodbye"] = GOODBYE
+    limit = clock.utc_now() + timedelta(seconds=160)
+    with endpoint.connect() as socket:
+        browser, provider = start(endpoint, socket, permit={"authExpiresAt": limit.isoformat()})
+        settle(endpoint)
+        to_idle_limit(endpoint, clock)
+        wait_for(lambda: idle_questions(endpoint))
+        slot = authority_slots(endpoint)[0]
+        assert slot.idle_expires_at > limit - timedelta(seconds=25)
+        clock.advance((limit - clock.utc_now()).total_seconds() - 24.5)
+        wait_for(lambda: said(provider, GOODBYE))
+        assert authority_slots(endpoint)[0].closing.reason == "other"
+        speak(endpoint, GOODBYE)
+        assert browser.until_ended()[-1]["code"] == "ended_by_server"
+    assert len(idle_questions(endpoint)) == 1
+
+
+def test_a_silent_text_conversation_gets_no_question(text_endpoint):
+    assert text_endpoint.post(1).status_code == 200
+    for _limit in range(2):
+        text_endpoint.clock.advance(130)
+        time.sleep(0.6)
+    telemetry = text_endpoint.runtime._telemetry
+    assert not [event for event in telemetry.events if event["event"] == "test.idle.question"]
 
 
 def test_the_time_limit_goodbye_cancels_the_open_request_and_drops_its_answer(
@@ -391,7 +640,7 @@ def test_the_fallback_guidance_stands_in_when_no_goodbye_text_is_ready(
     with endpoint.connect() as socket:
         browser, provider = start(endpoint, socket)
         settle(endpoint)
-        to_idle_limit(endpoint, clock)
+        past_the_question(endpoint, clock, provider)
         wait_for(lambda: said(provider, session_end.FALLBACK_GOODBYE))
         speak(endpoint, "Goodbye!")
         events = browser.until_ended()
@@ -414,7 +663,7 @@ def test_close_by_ends_the_call_and_records_the_goodbye_as_not_delivered(
     with endpoint.connect() as socket:
         browser, provider = start(endpoint, socket)
         settle(endpoint)
-        to_idle_limit(endpoint, clock)
+        past_the_question(endpoint, clock, provider)
         wait_for(lambda: said(provider, GOODBYE))
         # GPT-Live never speaks it.
         events = browser.until_ended()

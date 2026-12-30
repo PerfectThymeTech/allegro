@@ -25,6 +25,7 @@ from management_app.pages.community_agent import NOTICE_SECONDS
 from management_app.services.default_prompts import TEXT_LIMITS
 from management_app.state.settings import (
     ALL_LANGUAGES,
+    IDLE_HELP,
     SECTION_LABELS,
     SETTING_LABELS,
     SettingsState,
@@ -288,8 +289,7 @@ def _timing() -> rx.Component:
         rx.el.div(
             _setting(
                 "idleTimeoutSeconds",
-                "30 to 120 seconds. A conversation ends after this long without the caller "
-                "speaking or writing.",
+                f"30 to 120 seconds. {IDLE_HELP}",
                 rx.cond(
                     STATE.idle_seconds > 0,
                     slider(

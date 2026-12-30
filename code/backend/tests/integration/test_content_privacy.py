@@ -164,8 +164,24 @@ async def test_browser_speech_audio_transcripts_and_provider_bodies_remain_volat
         await controller.accept_transcript(
             await segment.next_event(), generation=1, input_audio_accepted=True
         )
+        answer = "synthetic-private-allegro-answer"
+        await socket.events.put(
+            json.dumps(
+                {
+                    "type": "session.output_transcript.delta",
+                    "delta": answer,
+                    "start_ms": 40,
+                    "end_ms": 60,
+                }
+            )
+        )
+        await controller.accept_transcript(
+            await segment.next_event(), generation=1, input_audio_accepted=True
+        )
+        assert answer in repr(vars(controller.idle_question))
         assert controller.retained_bytes > 0
         await controller.close()
+        assert answer not in repr(vars(controller.idle_question))
         captured = (
             json.dumps(telemetry.events)
             + caplog.text
@@ -176,6 +192,7 @@ async def test_browser_speech_audio_transcripts_and_provider_bodies_remain_volat
         )
         for marker in (
             transcript["delta"],
+            answer,
             "synthetic-private-live-prompt",
             "synthetic-live-token",
             base64.b64encode(audio).decode(),

@@ -893,6 +893,37 @@ def test_server_side_end_events_use_closed_sets_without_content(caplog):
         telemetry.close()
 
 
+def test_the_question_to_a_silent_caller_is_logged_without_words():
+    """Feature 584 (FR-008): `test.idle.question` tells whether it was sent, nothing more."""
+    telemetry = Telemetry("caller-runtime", "local")
+    try:
+        for outcome, reason, moment in (
+            ("success", "asked", True),
+            ("failure", "unavailable", False),
+        ):
+            telemetry.event(
+                "test.idle.question",
+                outcome,
+                mode="speech",
+                reason=reason,
+                fields={"moment": moment},
+            )
+        assert [
+            (event["outcome"], event["reason_code"], event["moment"]) for event in telemetry.events
+        ] == [("success", "asked", "true"), ("failure", "unavailable", "false")]
+        for fields in ({"moment": "Take your time."}, {"question": "Are you still there?"}):
+            with pytest.raises(ValueError, match="unsafe_test_field"):
+                telemetry.event(
+                    "test.idle.question", "success", mode="speech", reason="asked", fields=fields
+                )
+        with pytest.raises(ValueError, match="unsafe_test_metadata"):
+            telemetry.event(
+                "test.idle.question", "success", mode="speech", reason="Are you still there?"
+            )
+    finally:
+        telemetry.close()
+
+
 def test_delivery_events_carry_only_the_reason():
     """Feature 542 (FR-005): an answer was sent again (success) or not delivered (failure)."""
     telemetry = Telemetry("caller-runtime", "local")
