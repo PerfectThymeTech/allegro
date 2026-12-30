@@ -18,7 +18,7 @@ No task renews a secret or changes a workflow, Terraform or the identity script.
   Check: `<tools> tests/test_check_environment.py` fails only in the cases of the new test that expect a failure.
 - [ ] T002 [US1] Fix `L84` in `code/tools/scripts/check_environment.py`, *The check* in the plan with the results in `data-model.md` (FR-001 to FR-005); rerun `code/tools/tests/test_check_environment.py::test_the_sign_in_secret_needs_more_than_14_days`
   Don't change the test of T001. In the same commit, update the *Sign-in secret* entry in `docs/runbooks/environment-bring-up.md` as listed under *The runbook* in the plan (FR-006).
-  Check: `<tools> tests/test_check_environment.py` and `<ci> check` pass. Read the runbook entry against the four points of the plan.
+  Check: `<tools> tests/test_check_environment.py` and `<ci> check` pass. The documentation check of CI passes too: `uv run --project code/tools --locked python code/tools/scripts/verify_docs.py`, after `<ci> frontend` once for its browser. Read the runbook entry against the four points of the plan.
 
 ## Dependencies and execution order
 
