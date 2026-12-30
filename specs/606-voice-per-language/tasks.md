@@ -17,7 +17,7 @@ deployed first and all other stories need it.
 **Independent test**: With a German voice, a call expected in German requests it and one in English
 doesn't.
 
-- [ ] T001 [US2] Load both settings and choose the voice of the language (FR-006, FR-007, FR-008, FR-010, FR-014) in `code/backend/src/caller_runtime/domain/configuration.py`, `domain/visibility.py`, `domain/voices.py` and `composition.py`
+- [X] T001 [US2] Load both settings and choose the voice of the language (FR-006, FR-007, FR-008, FR-010, FR-014) in `code/backend/src/caller_runtime/domain/configuration.py`, `domain/visibility.py`, `domain/voices.py` and `composition.py`
   Fields: data-model.md `ConversationSettings.expectedLanguage` and `ConversationSettings.languageVoices`. Accept them with the next free schema version. The rule is one function in `domain/voices.py`; without a language in the permit the setting counts, otherwise English.
   First write a table in `code/backend/tests/unit/test_voices.py`: no choice, German with a German voice, English with a German voice, a picked voice, a voice that left the catalog, a language that left the catalog. Add a call with each result to `code/backend/tests/integration/test_live_composition.py`, one that switches the language and keeps the voice, and the form and the schema version to `code/backend/tests/unit/test_configuration_cache.py`. Expected failure: the settings are refused as unknown.
   Documents: the rule and the fallback in `docs/conversation-endpoints.md`, *Conversation settings*; the order of the update and the way back in `docs/runbooks/configuration.md`, in a section like *Schema 2.3.0 Rollback Order* (FR-017).

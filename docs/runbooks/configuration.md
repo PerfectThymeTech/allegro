@@ -124,6 +124,20 @@ Management writes schema `2.3.0` only when a revision carries an agent `descript
 Stored text conversations of history version 2 are not read by an earlier runtime; they expire
 with their `ttl`.
 
+## Schema 2.4.0 Rollout and Rollback Order
+
+Management writes schema `2.4.0` only when a revision carries `expectedLanguage` or
+`languageVoices` (feature 606). A runtime from before feature 606 refuses such a revision and keeps
+serving the last one it loaded. Deploy the runtime first, then management.
+
+To roll back:
+
+1. With the current management, publish the content again without both settings: on Channels, set
+   "Expected language" to English and every voice for a single language to "Same as otherwise".
+   Confirm `schemaVersion` is no longer `2.4.0` and that the runtime loads the revision.
+2. Roll management back.
+3. Roll the runtime back.
+
 ## Conditional Store Recovery
 
 The Cosmos adapter requests Strong reads in the exact organization partition. The owner must

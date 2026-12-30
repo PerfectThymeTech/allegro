@@ -63,6 +63,7 @@ from caller_runtime.domain.conversation import (
 )
 from caller_runtime.domain.ports import ContainerPort, CredentialPort, RecordContainerPort
 from caller_runtime.domain.voice_commands import LIVE_MODEL, LiveModel, for_model
+from caller_runtime.domain.voices import call_voice
 from caller_runtime.observability import Telemetry, slot_failure
 from caller_runtime.recovery import Released
 from caller_runtime.services import modality_defaults
@@ -754,7 +755,7 @@ class ConversationRuntime:
                 if slot.mode == "speech" and caller is None:
                     await controller.prepare()
                 if slot.mode == "speech":
-                    voice = permit.voice or str(chosen.get("voice", self.options.voice))
+                    _, voice = call_voice(chosen, picked=permit.voice, otherwise=self.options.voice)
                     live = GptLiveAdapter(
                         endpoint=self.options.live_endpoint,
                         approved_hosts=self.options.approved_hosts,

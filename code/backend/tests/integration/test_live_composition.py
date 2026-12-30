@@ -6,6 +6,7 @@ import time
 from types import SimpleNamespace
 from typing import Any
 
+import httpx
 import pytest
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
@@ -31,12 +32,16 @@ from tests.contract.test_caller_voice_endpoint import connect as connect_caller
 from tests.contract.test_caller_voice_endpoint import opened
 from tests.contract.test_modality_defaults import EARLIER_VOICE_TEXTS
 from tests.contract.test_voice_endpoint import endpoint as endpoint
+from tests.contract.test_voice_endpoint import next_event, opened_voice, wait_for
 from tests.integration.test_conversation import reviewed_runtime_options as reviewed_runtime_options
+from tests.integration.test_voice_session_end import caller_says, forwarded
+from tests.integration.test_voice_session_end import start as start_call
 from tests.unit.test_admission import admission_case as admission_case
 from tests.unit.test_admission import authority_store as authority_store
 from tests.unit.test_admission import live_case as live_case
 from tests.unit.test_admission import signed_test_permit as signed_test_permit
 from tests.unit.test_agent_composition import layered
+from tests.unit.test_configuration_cache import rehashed, schema_two_one
 from tests.unit.test_conversation import text_execution_case as text_execution_case
 
 PUBLIC_PEM = (
@@ -295,3 +300,57 @@ def test_only_a_shipped_voice_text_gets_the_words_for_the_model(
             assert text.replace("Generate <|SpawnThinking|>", "Delegate to the backend") in sent
         else:
             assert sent.startswith(text + LIVE_DELEGATION_SUFFIX)
+
+
+GERMAN = {"voice": "quartz", "expectedLanguage": "German", "languageVoices": {"German": "nuri"}}
+
+
+def publish(endpoint, document, **settings) -> None:
+    document = schema_two_one(document, **settings)
+    document["schemaVersion"] = "2.4.0"
+    rehashed(document)
+    endpoint.runtime._configuration._transport = httpx.MockTransport(
+        lambda _request: httpx.Response(200, json=document, headers={"etag": '"published"'})
+    )
+    endpoint.clock.advance(31)
+
+
+@pytest.mark.parametrize(
+    ("settings", "permit", "voice"),
+    [
+        ({}, {}, "marin"),
+        (GERMAN, {}, "nuri"),
+        ({"voice": "quartz", "languageVoices": {"German": "nuri"}}, {}, "quartz"),
+        (GERMAN, {"voice": "ripple"}, "ripple"),
+        (GERMAN | {"languageVoices": {"German": "gone"}}, {}, "quartz"),
+        ({"expectedLanguage": "Klingon", "languageVoices": {"Klingon": "gone"}}, {}, "marin"),
+    ],
+)
+def test_a_call_requests_the_voice_of_its_language(
+    endpoint, runtime_revision_v2, settings, permit, voice
+) -> None:
+    publish(endpoint, runtime_revision_v2(2), **settings)
+    with endpoint.connect() as call:
+        call.send_json(endpoint.message(1, permit=permit))
+        assert call.receive_json()["type"] == "ready"
+        assert opened_voice(endpoint.provider_sockets[-1]) == voice
+
+
+def test_the_voice_stays_when_the_caller_speaks_another_language(
+    endpoint, runtime_revision_v2
+) -> None:
+    publish(
+        endpoint,
+        runtime_revision_v2(2),
+        **GERMAN | {"languageVoices": {"English": "willow", "German": "nuri"}},
+    )
+    with endpoint.connect() as socket:
+        call, provider = start_call(endpoint, socket)
+        call.capture()
+        wait_for(lambda: forwarded(provider))
+        caller_says(endpoint, "Can we go on in English, please?", end_ms=20)
+        next_event(socket, "transcript.delta")
+        call.command({"type": "stop"})
+        call.until_ended()
+    assert len(endpoint.provider_sockets) == 1 and opened_voice(provider) == "nuri"
+    assert not any("willow" in json.dumps(event) for event in provider.sent)

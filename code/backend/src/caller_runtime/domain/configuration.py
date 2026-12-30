@@ -153,8 +153,18 @@ class _Connection(_Strict):
     reviewedCapabilityCatalog: list[_ReviewedCapability]
 
 
+VoiceId = Annotated[str, Field(pattern=r"^[a-z][a-z0-9_-]{0,63}$")]
+# Schema 2.4.0 (feature 606): the name of a language in the voice catalog, such as "German".
+Language = Annotated[str, Field(pattern=r"^[A-Z][a-z]{1,31}$")]
+
+
 class _ConversationSettings(_Strict):
-    voice: Annotated[str, Field(pattern=r"^[a-z][a-z0-9_-]{0,63}$")] | None = None
+    voice: VoiceId | None = None
+    expectedLanguage: Language | None = None
+    # Only the form is checked: a voice that left the catalog must not keep a version from loading.
+    languageVoices: dict[Language, VoiceId] | None = Field(
+        default=None, min_length=1, max_length=20
+    )
     maxOutputTokens: int | None = Field(default=None, ge=1, le=MAX_OUTPUT_TOKENS)
     idleTimeoutSeconds: int | None = Field(default=None, ge=IDLE_SECONDS[0], le=IDLE_SECONDS[1])
     voiceInstructions: Instructions = None
@@ -176,7 +186,7 @@ class _ConversationSettings(_Strict):
 class _Revision(_Strict):
     id: Identifier
     organizationId: Literal["default"]
-    schemaVersion: Literal["2.0.0", "2.1.0", "2.2.0", "2.3.0"]
+    schemaVersion: Literal["2.0.0", "2.1.0", "2.2.0", "2.3.0", "2.4.0"]
     revisionNumber: int = Field(ge=1)
     createdAt: datetime
     createdBy: Identifier

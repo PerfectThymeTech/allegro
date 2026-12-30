@@ -1160,6 +1160,19 @@ that session's life, so a later publication changes only new sessions. An absent
 environment default; `maxOutputTokens` is capped at `CALLER_MAX_OUTPUT_TOKENS`. A revision with a
 voice outside the catalog or a value outside the limits is refused when the runtime installs it.
 
+Schema 2.4.0 adds two optional values for voice calls: `expectedLanguage`, the name of a language in
+the voice catalog such as `German`, and `languageVoices`, one voice for single languages such as
+`{"German": "nuri"}`. A call chooses its voice once, when it starts:
+
+1. the voice that was picked for this call,
+2. the voice in `languageVoices` for the language of the call, while the catalog has it,
+3. `voice`, otherwise the environment default.
+
+The language of a call is `expectedLanguage`, or English without it. If the caller speaks another
+language, the voice stays and speaks that language. The runtime checks only the form of both values:
+a voice or a language that left the catalog doesn't keep a version from loading, and the call then
+uses the voice that is used otherwise.
+
 ## Observability
 
 Both endpoints emit the same event names with a `kind` attribute (`text` or `voice`). Events carry

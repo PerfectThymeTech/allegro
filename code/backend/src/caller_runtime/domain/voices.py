@@ -7,8 +7,9 @@ Source: "Managing GPT-Live sessions, Voice options"
 The table names no model, so the same voices apply to every GPT-Live model.
 """
 
+from collections.abc import Mapping
 from dataclasses import dataclass
-from typing import Final, Literal
+from typing import Any, Final, Literal
 
 Presentation = Literal["Feminine", "Masculine"]
 
@@ -32,6 +33,7 @@ class Voice:
 
 
 DEFAULT_VOICE: Final = "marin"
+DEFAULT_LANGUAGE: Final = "English"
 
 CATALOG: Final[tuple[Voice, ...]] = (
     Voice("marin", "Marin", "English", None, None),
@@ -61,3 +63,15 @@ CATALOG: Final[tuple[Voice, ...]] = (
 
 def voice_ids() -> frozenset[str]:
     return frozenset(entry.id for entry in CATALOG)
+
+
+def call_voice(
+    settings: Mapping[str, Any], *, picked: str | None, otherwise: str
+) -> tuple[str, str]:
+    """The language and the voice that a call starts with (feature 606). A picked voice wins, then
+    the voice of the language while the catalog has it, then the voice that is used otherwise."""
+    language: str = settings.get("expectedLanguage") or DEFAULT_LANGUAGE
+    fitting = (settings.get("languageVoices") or {}).get(language)
+    if fitting not in voice_ids():
+        fitting = None
+    return language, picked or fitting or settings.get("voice") or otherwise
