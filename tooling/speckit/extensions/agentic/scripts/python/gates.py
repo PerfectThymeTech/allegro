@@ -1068,16 +1068,15 @@ def _due_stage(data: dict, tasks: list[str], through: str) -> int:
 # convergence.py's assess result. Only an eligible full pass with complete coverage,
 # no repairs and every applicable check successful can back the final proof. A check that the
 # merge waits for may still be pending; convergence.py decides that.
-PASS_RESULT_FIELDS = {"type", "reason", "checked", "omitted", "missing", "checks", "failed", "repairs",
-                      "next", "eligible"}
+PASS_RESULT_FIELDS = {"checked", "missing", "checks", "failed", "repairs", "next", "eligible"}
 
 
 def _eligible_pass(result) -> bool:
     return (isinstance(result, dict) and set(result) == PASS_RESULT_FIELDS
-            and result["type"] == "full" and result["next"] == "eligible" and result["eligible"] is True
+            and result["next"] == "eligible" and result["eligible"] is True
             and isinstance(result["checked"], list) and bool(result["checked"])
             and all(_substantive(key) for key in result["checked"])
-            and result["omitted"] == [] and result["missing"] == [] and result["failed"] == []
+            and result["missing"] == [] and result["failed"] == []
             and isinstance(result["checks"], dict) and bool(result["checks"])
             and all(outcome in ("success", "pending") for outcome in result["checks"].values())
             and result["repairs"] == {"action": "none"})

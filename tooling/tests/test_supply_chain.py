@@ -516,7 +516,7 @@ while (($#)); do
   shift
 done
 url="${url%%\\?*}"
-jq -r "${query}" "${ANSWERS}/${url//\\//_}.json"
+jq -r "${query}" "${ANSWERS}/${url//\\//_}.json" | tr -d '\\r'; exit "${PIPESTATUS[0]}"  # On Windows, jq writes CRLF.
 """, encoding="utf-8", newline="\n")
             gh.chmod(0o755)
             script, output = Path(tmp, "step.sh"), Path(tmp, "output")

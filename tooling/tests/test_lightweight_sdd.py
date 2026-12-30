@@ -882,7 +882,13 @@ class StageTest(ScopeHistory):
                 self.gates("set", "converge=converged", "converge_passes=1")
                 self.check("--require", "merge", missing="current scope")
                 (self.feature / "gates.md").write_text(history)
-        self.gates("log", proof_entry(self.feature, "Checked the private count.", valid))
+        # What repeats or nobody reads can be left out (#528, #535).
+        selection = {key: value for key, value in valid["selection"].items() if key != "inventory"}
+        inputs = {key: selection["snapshot"]["inputs"][key] for key in ("spec", "plan", "tasks", "constitution")}
+        selection["snapshot"] = {**selection["snapshot"], "inputs": inputs}
+        short = {key: value for key, value in valid.items() if key not in ("current", "checked")}
+        short.update(selection=selection, applicable={}, results={"unit tests": {"outcome": "success"}})
+        self.gates("log", proof_entry(self.feature, "Checked the private count.", short))
         self.check("--through", "completion")
         self.gates("set", "converge=converged", "converge_passes=1")
         self.check("--require", "merge")
