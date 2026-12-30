@@ -5,13 +5,13 @@ awaiting: agent
 clarify: passed
 clarify_rounds: 1
 plan: done
-tasks: pending
-analyze: pending
+tasks: done
+analyze: passed
 analyze_passes: 2
 accepted_risks: 0
-approval: pending
-approved_by:
-implement: pending
+approval: approved
+approved_by: marvinbuss
+implement: in-progress
 converge: pending
 converge_passes: 3
 converge_gap_passes: 1
@@ -97,3 +97,5 @@ as a person's answer or approval.
 - 2026-12-30 — converged after 3 pass(es); tests green
 - 2026-12-30 — resumed for two review threads, ordered by marvinbuss in https://github.com/PerfectThymeTech/allegro/pull/588#issuecomment-8213164591. Main is merged first, with harness 2.7.0. Scope compared again with the issue, the approved design and the full diff: the only change is the ordered addition to the plan about what remains of the risk
 - 2026-12-30 — design gates reopened after review: marvinbuss ordered the addition to the plan. It says what the marks do not protect against, and it links the independent review of security and trust: https://github.com/PerfectThymeTech/allegro/pull/588#issuecomment-8213164027. Result of that review: acceptable with changes for the use in int by one person with made-up data, with one minor finding, which this addition fixes
+- 2026-12-30 — tasks and analyze checked again for the addition: it adds no requirement and no work, spec and tasks still fit without a change, no question is open and there is no finding
+- 2026-12-30 — approval by marvinbuss: he approved exactly this addition to the plan in https://github.com/PerfectThymeTech/allegro/pull/588#issuecomment-8213164591 and wrote that everything else of the approved design stays
