@@ -940,7 +940,11 @@ the language of the greeting.
   don't count if they belong to another word, as in "your chatbot password"; "your chatbot for
   orders" counts. Passing somebody on to another AI doesn't count either, as in "I can connect you
   to an AI for billing" or "Ich verbinde Sie mit unserem digitalen Assistenten".
-- **Language.** A greeting is in English unless your Welcome prompt asks for another language.
+- **Language.** A greeting is in the expected language of the call, or in English if none is
+  chosen, unless your Welcome prompt asks for another language. If the text is too short to show
+  its language, a call that is expected in German gets the German words. In a call in a language
+  other than English and German, Allegro is asked to say the same in that language; only if it
+  leaves that out does the application add your own words, or otherwise the English default words.
 - **Honest answers.** When somebody asks whether they talk to a person or a machine, Allegro says
   in one sentence that it is an AI and goes on with the request. A fixed line in the instructions
   of the voice and of every agent asks for it, whatever your own texts say.

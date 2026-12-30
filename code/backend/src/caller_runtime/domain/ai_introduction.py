@@ -284,9 +284,12 @@ def _said(text: str) -> bool:
     return any(char.isalpha() for char in text[start:end]) and language(clean) == "unclear"
 
 
-def _addition(text: str, own: str | None) -> str:
+def _addition(text: str, own: str | None, expected: str | None) -> str:
     """The words to add to this text, with "I'm" where its language allows it."""
     spoken = language(text)
+    # A short German text is often unclear; in a German call, it's German (feature 606).
+    if spoken == "unclear" and expected == "German":
+        spoken = "de"
     own = words_in_use(own)
     # Own words in the other of the two languages would mix them in one sentence.
     if own is None or {spoken, _own_language(own)} == {"en", "de"}:
@@ -312,12 +315,15 @@ def _sentence_end(text: str, *, start: int = 0) -> re.Match[str] | None:
     return None
 
 
-def complete_greeting(text: str, own: str | None = None) -> str:
-    """The greeting without marks; it says once that it is an AI."""
+def complete_greeting(text: str, own: str | None = None, *, expected: str | None = None) -> str:
+    """The greeting without marks; it says once that it is an AI.
+
+    `expected` is the language of the call, for a text that doesn't show its own.
+    """
     clean = without_marks(text).strip()
     if _said(text):
         return clean
-    added = _addition(clean, own)
+    added = _addition(clean, own, expected)
     if not clean:
         return _capital(added) + "."
     end = _sentence_end(clean)
@@ -336,10 +342,18 @@ class FirstAnswer:
     Holds the start until the marked half sentence or the first sentence is complete, at most
     200 characters, and puts the words directly before the answer when they are missing. `said`
     tells whether the voice has said it itself by then; the marked half sentence is left out then.
+    `expected` is the language of the call, as for `complete_greeting`.
     """
 
-    def __init__(self, own: str | None = None, said: Callable[[], bool] = lambda: False) -> None:
+    def __init__(
+        self,
+        own: str | None = None,
+        said: Callable[[], bool] = lambda: False,
+        *,
+        expected: str | None = None,
+    ) -> None:
         self._own = own
+        self._expected = expected
         self._voice_said = said
         # How much of the text it takes until it has said it; 0 while it hasn't, or needn't.
         self.said_by = 0
@@ -390,7 +404,7 @@ class FirstAnswer:
             return without_introduction(held)
         if not _said(held):
             clean = clean.lstrip()
-            added = _capital(_addition(clean, self._own))
+            added = _capital(_addition(clean, self._own, self._expected))
             # A dash keeps the words and the first sentence one spoken piece.
             clean = added + (".\n\n" if _OWN_PARAGRAPH.match(clean) else " \u2013 ") + clean
         self.said_by = len(clean)

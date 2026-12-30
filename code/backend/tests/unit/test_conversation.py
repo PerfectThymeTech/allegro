@@ -1254,6 +1254,44 @@ def test_welcome_hands_over_to_routing_after_the_text_greeting_and_never_runs_a_
     asyncio.run(scenario())
 
 
+def test_the_first_answer_of_a_german_call_says_in_german_that_it_is_an_ai(
+    live_case, text_execution_case
+):
+    from caller_runtime.services.conversation import ConversationExecutor
+    from caller_runtime.services.conversation_policy import ConversationPolicy
+
+    service, repository, clock, socket, opened = live_case
+    setup, emit, messages, requests, controls, entered, release, adapter = text_execution_case
+
+    async def scenario():
+        original, segment = await opened()
+        slot = await service.check_output(original.session_id, original.owner_epoch, generation=1)
+        controller = ConversationExecutor(
+            policy=ConversationPolicy(
+                slot=slot, snapshot=service.configuration.pin(), admission=service
+            ),
+            text_adapter=adapter,
+            utc_now=clock.utc_now,
+            language="German",
+        )
+        delegation = {"id": "delegation-german", "type": "delegation", "target": "client"}
+        created = {
+            "type": "session.delegation.created",
+            "delegation": delegation,
+            "offset_ms": 10,
+        }
+        event = segment.protocol.accept(json.dumps(created))
+        await controller.submit_delegation(segment, event, task_text="Synthetic clear request")
+        assert await controller.process_next(emit=emit)
+        assert [e["content"] for e in socket.sent if e["type"] == "session.commentary.append"] == [
+            ANSWER_NOTE + "Ich bin Ihr digitaler Assistent \u2013 Synthetic shared streamed reply"
+        ]
+        await segment.close()
+        await controller.close()
+
+    asyncio.run(scenario())
+
+
 @pytest.mark.parametrize("clear", [False, True])
 def test_speech_delegation_uses_shared_executor_and_exact_id_without_guessing(
     live_case, text_execution_case, clear

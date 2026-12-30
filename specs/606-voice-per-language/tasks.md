@@ -89,7 +89,7 @@ German and open Channels.
 
 ## Phase 5: Fit with the neighbor
 
-- [ ] T010 Check the fit with #613 (FR-009) in `code/backend/tests/unit/test_greeting.py`
+- [X] T010 Check the fit with #613 (FR-009) in `code/backend/tests/unit/test_greeting.py`
   If #613 is on main by then, merge main, keep both changes in the shared lines, take the next free schema version, and first write a test that a German call asks for a German greeting with the German words that say it is an AI. If #613 isn't on main, change nothing and log that #613 adds this test and takes the next version.
   Check: `uv run --directory code/backend --no-sync python -m pytest -q tests/unit/test_greeting.py tests/contract/test_modality_defaults.py tests/unit/test_agent_composition.py` passes.
 

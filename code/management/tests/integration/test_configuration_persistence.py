@@ -679,6 +679,11 @@ def test_earlier_revisions_project_the_defaults_and_move_to_2_2_0_only_with_a_ne
         ({"announceAgentChanges": True}, "2.3.0"),
         ({"announceAgentChanges": True, "expectedLanguage": "German"}, "2.5.0"),
         ({"languageVoices": {"German": "nuri"}}, "2.5.0"),
+        ({"aiIntroduction": "your virtual concierge assistant"}, "2.4.0"),
+        (
+            {"aiIntroduction": "your virtual concierge assistant", "expectedLanguage": "German"},
+            "2.5.0",
+        ),
     ],
 )
 def test_2_5_0_is_written_only_with_a_voice_or_language_of_calls(

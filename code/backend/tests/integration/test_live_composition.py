@@ -34,7 +34,12 @@ from tests.contract.test_caller_voice_endpoint import connect as connect_caller
 from tests.contract.test_caller_voice_endpoint import opened
 from tests.contract.test_modality_defaults import EARLIER_VOICE_TEXTS
 from tests.contract.test_voice_endpoint import endpoint as endpoint
-from tests.contract.test_voice_endpoint import next_event, opened_voice, wait_for
+from tests.contract.test_voice_endpoint import (
+    general_commentary,
+    next_event,
+    opened_voice,
+    wait_for,
+)
 from tests.integration.test_conversation import reviewed_runtime_options as reviewed_runtime_options
 from tests.integration.test_voice_session_end import caller_says, forwarded
 from tests.integration.test_voice_session_end import start as start_call
@@ -380,8 +385,11 @@ def test_the_voice_stays_when_the_caller_speaks_another_language(
     assert not any("willow" in json.dumps(event) for event in provider.sent)
 
 
-@pytest.mark.parametrize("language", ["English", "German"])
-def test_a_call_greets_in_its_language(endpoint, runtime_revision_v2, language) -> None:
+@pytest.mark.parametrize(
+    ("language", "words"),
+    [("English", "I'm your digital assistant"), ("German", "ich bin Ihr digitaler Assistent")],
+)
+def test_a_call_greets_in_its_language(endpoint, runtime_revision_v2, language, words) -> None:
     from caller_runtime.services.greeting import greeting_input
 
     publish(endpoint, runtime_revision_v2(2), **GERMAN | {"expectedLanguage": language})
@@ -395,6 +403,11 @@ def test_a_call_greets_in_its_language(endpoint, runtime_revision_v2, language) 
             return [request for request in requests if request.get("input") == prompt]
 
         wait_for(asked)
+        wait_for(lambda: general_commentary(provider))
+    # The model left out that it is an AI: the call says it once, in its language.
+    assert [event["content"] for event in general_commentary(provider)] == [
+        f"Synthetic greeting, {words}."
+    ]
     start = f"Start in {language}."
     assert start in provider.start["session"]["instructions"]
     assert start in asked()[0]["instructions"]

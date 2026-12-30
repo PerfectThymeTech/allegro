@@ -467,7 +467,7 @@ class ConversationExecutor:
             ),
             prompt=greeting_input(mode, self._own_words(), self.language),
         )
-        return complete_greeting(greeting, self._own_words())
+        return complete_greeting(greeting, self._own_words(), expected=self.language)
 
     async def open_text(
         self, emit: Callable[[dict[str, Any]], Awaitable[None]], *, started: float
@@ -1665,7 +1665,9 @@ class ConversationExecutor:
                 first = (
                     None
                     if self._introduced()
-                    else FirstAnswer(self._own_words(), lambda: self.introduced)
+                    else FirstAnswer(
+                        self._own_words(), lambda: self.introduced, expected=self.language
+                    )
                     if slot.mode == "speech"
                     else FirstAnswer(self._own_words())
                 )
