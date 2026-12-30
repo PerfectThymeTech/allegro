@@ -4,7 +4,7 @@ issue: 654
 awaiting: agent
 clarify: passed
 clarify_rounds: 1
-plan: pending
+plan: done
 tasks: pending
 analyze: pending
 analyze_passes: 0
@@ -49,3 +49,5 @@ as a person's answer or approval.
 - 2026-12-30 — agent decision Q5: the longest time runs from the first attempt, also when the second one is heard, and is left out without any sound — only so it shows voices that start later than 4 seconds
 - 2026-12-30 — agent decision Q6: a turn that is dropped only after both attempts had no sound stays silent in the count, and so does one whose voice starts still later — both attempts failed as Q2 describes
 - 2026-12-30 — clarify passed after 1 round; fresh scan found no remaining questions
+- 2026-12-30 — clarify reopened for one edge case: late words count as said only until the caller is asked again, part of agent decision Q6; fresh scan found nothing else
+- 2026-12-30 — plan created or updated: the event of the first attempt comes first and stands alone, as the maintainer asked

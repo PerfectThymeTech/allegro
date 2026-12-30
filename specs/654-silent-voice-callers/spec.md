@@ -126,8 +126,9 @@ that starts late.
   second attempt. The turn doesn't count as silent, and it doesn't restart the count.
 - Allegro goes on only after both attempts had no sound: the turn stays silent in the
   count.
-- The voice starts only after a turn was counted as silent: the sound is heard, the words
-  count as said, and the turn stays silent in the count.
+- The voice starts only after a turn was counted as silent: the sound is heard, and the
+  turn stays silent in the count. The words count as said if the caller hasn't been asked
+  again yet.
 - The caller chose to wait or has no words: there is nothing to say, so the turn
   isn't silent.
 - Long words go to the voice in several parts: the turn has sound as soon as the
