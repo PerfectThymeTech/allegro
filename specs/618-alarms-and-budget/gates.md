@@ -11,7 +11,7 @@ analyze_passes: 2
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: in-progress
+implement: done
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -61,3 +61,5 @@ as a person's answer or approval.
 - 2026-12-30 — T002: the unchanged reproducer passes in both applications, 6 cases each. Terraform checks pass with 210 tests, and the quick check passes after formatting the helper of T001. Scope compared with the approved design, unchanged
 - 2026-12-30 — T003: before the change the module tests stopped at the missing budget and the misspelled name was not reported. Now 12 module tests, 38 composition tests and 130 tests of the environment check pass, and so does the quick check. The module gained an output for the budget, because the tests of the root can read only outputs. Scope unchanged
 - 2026-12-30 — T004: before the change one delivery test and the module run for the log alarms failed, because the plan was blocked and the latency alarm still existed. Now 95 delivery tests and 12 module tests pass, and so does the quick check. Replacing one of the two objects or deleting any other alarm stays blocked. Scope unchanged
+- 2026-12-30 — scope reassessment after T004: compared the issue, the approved design at commit b38e513 and the full diff. Spec and plan are unchanged, only the four boxes in the tasks are ticked. The changes touch the monitoring module, its wiring, the delivery and environment checks, their tests and the documents, as planned. No new impact, no gate reopens
+- 2026-12-30 — implementation complete
