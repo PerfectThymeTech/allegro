@@ -2,7 +2,7 @@
 feature: 604-say-ai-once
 gate: analyze
 round: 5
-status: open
+status: answered
 ---
 
 # Approval of the corrected plan

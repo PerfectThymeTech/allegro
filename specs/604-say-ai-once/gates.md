@@ -1,7 +1,7 @@
 ---
 feature: 604-say-ai-once
 issue: 604
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 1
 plan: done
@@ -9,9 +9,9 @@ tasks: done
 analyze: passed
 analyze_passes: 5
 accepted_risks: 0
-approval: pending
-approved_by:
-implement: pending
+approval: approved
+approved_by: marvinbuss
+implement: in-progress
 converge: pending
 converge_passes: 2
 converge_gap_passes: 0
@@ -92,3 +92,5 @@ as a person's answer or approval.
 - 2026-12-30 — analyze passed after 5 pass(es); waiting for approval
 - 2026-12-30 — Project checks failed on the previous head in run 4710 (https://github.com/PerfectThymeTech/allegro/actions/runs/52770406676): nine backend tests in test_answer_delivery and test_turn_timing still expected answers without the introduction. They were missing from the lists of affected tests. Only their expectations changed, the runtime did not. All 62 tests of the two files pass.
 - 2026-12-30 — Project checks are pending in run 4734 (https://github.com/PerfectThymeTech/allegro/actions/runs/52782996970). The push of this entry starts a newer run with the same code. All 493 other backend integration tests pass here as well.
+- 2026-12-30 — approved for implementation by @marvinbuss: the corrected sentence in the plan at commit 6f3d02bb and the four fixes (comment 8226231392)
+- 2026-12-30 — scope compared with issue 604, the approval and the whole diff: unchanged. The approval asks for one small addition within FR-002 and needs no further approval for it: the word for, also in the other languages of the check, may follow AI and words with bot. The maintainer asked not to merge main now
