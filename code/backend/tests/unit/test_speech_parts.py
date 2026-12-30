@@ -5,6 +5,7 @@ from caller_runtime.services.speech_parts import (
     QUIET_HANDOVER,
     answer_parts,
     first_sentence,
+    rest_begun,
     split_reply,
 )
 
@@ -133,3 +134,28 @@ def test_the_first_sentence_is_complete_once_the_next_one_begins(first, rest):
     # Written letter by letter, it is found once and never changes.
     found = [first_sentence(text[:length]) for length in range(len(text) + 1)]
     assert found == [""] * (len(first) + 1) + [first] * len(rest) if first else not any(found)
+
+
+@pytest.mark.parametrize(
+    ("said", "begun"),
+    [
+        ("", False),
+        ("Your order left", False),
+        ("Your order left the warehouse this morning.", False),
+        ("Okay. Your order left", False),
+        ("Your order left the warehouse this morning. It", True),
+        # Interrupted in the first sentence, GPT-Live goes on with the rest.
+        ("Your order left It arrives to", False),
+        ("Your order left. It arrives tomorrow", True),
+        ("your order LEFT - it arrives, tomorrow", True),
+        # In doubt it has begun: other words for the same sentence, or a text without spaces.
+        ("The parcel that you have ordered is on its way", True),
+        (
+            "ご注文の商品は今朝倉庫を出ましたので明日の午前中にはお届けできる予定です。どうぞよろしく",
+            True,
+        ),
+    ],
+)
+def test_the_rest_has_begun_with_its_first_words_or_more_words_than_the_first_sentence(said, begun):
+    first, rest = "Your order left the warehouse this morning. ", "It arrives tomorrow before noon."
+    assert rest_begun(said, first, rest) is begun

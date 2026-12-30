@@ -81,6 +81,8 @@ class Call:
         self.written.set()
         self.at, self.helpers = 0, []
         self.tool_calls, self.pauses = [], []
+        # How many times GPT-Live drops the rest of an answer instead of saying it.
+        self.drops = 0
 
     async def open(self, live_case):
         from caller_runtime.domain.conversation import SessionLimits, WorkBudget
@@ -135,6 +137,9 @@ class Call:
 
     async def speak(self, text):
         await self.words.wait()
+        if text.startswith(REST_NOTE) and self.drops:
+            self.drops -= 1
+            return
         self.at += 100
         for note in NOTES:
             text = text.removeprefix(note)
@@ -542,6 +547,96 @@ async def test_a_first_sentence_that_nobody_hears_is_sent_once_more_and_then_all
     assert call.given == [FIRST_NOTE + FIRST] * 2
     assert call.results() == [(True, FIRST + REST)]
     assert [event["outcome"] for event in call.events("test.delivery")] == ["success", "failure"]
+    await call.finish(before)
+
+
+ONCE, AGAIN = [FIRST_NOTE + FIRST, REST_NOTE + REST], [FIRST_NOTE + FIRST, *[REST_NOTE + REST] * 2]
+SPOKEN, LOST_REST = [(False, FIRST + REST)], [(False, FIRST), (True, REST)]
+FAILS = [("failure", "caller_spoke")]
+# How often the rest is dropped, what happens then, what the voice gets, the history, the log.
+REST_LOST = {
+    "nothing": (1, ONCE, SPOKEN, []),
+    "a sound": (1, AGAIN, SPOKEN, [("success", "caller_spoke")]),
+    "a sound, dropped twice": (
+        2,
+        AGAIN,
+        LOST_REST,
+        [("success", "caller_spoke"), ("failure", "no_words")],
+    ),
+    "a sound, then its words": (1, ONCE, SPOKEN, []),
+    "stop": (1, ONCE, LOST_REST, FAILS),
+    "a sound, then stop": (1, ONCE, LOST_REST, FAILS),
+    "stop, then its words": (1, ONCE, SPOKEN, []),
+    "a new request": (1, ONCE, LOST_REST, [("failure", "newer_request")]),
+    "a sound, then goodbye": (1, ONCE, LOST_REST, [("failure", "closing")]),
+    "goodbye": (1, ONCE, SPOKEN, []),
+    # As before this check, a given answer stays an answer when the caller hangs up.
+    "a sound, then the end": (1, ONCE, SPOKEN, []),
+}
+
+
+@pytest.mark.parametrize("then", REST_LOST)
+async def test_a_rest_that_a_sound_of_the_caller_stops_is_given_once_more(
+    live_case, call, monkeypatch, then
+):
+    from caller_runtime.services import conversation
+
+    monkeypatch.setattr(conversation, "ANSWER_START_SECONDS", 0.3)
+    before = asyncio.all_tasks()
+    call.drops, given, results, logged = REST_LOST[then]
+    await call.open(live_case)
+    controller = call.controller
+    pause = call.write()
+    await call.ask()
+    call.read()
+    call.words.set()
+    work = asyncio.create_task(controller.process_next(emit=call.emit))
+    await pause.reached.wait()
+    await until(lambda: controller._early is not None and controller._early.given)
+    assert controller.working
+    pause.go.set()
+    await until(lambda: call.given == ONCE)
+
+    async def caller(text):
+        call.at += 100
+        # Only accepted audio counts as heard, as in a call.
+        spoken = {"delta": text, "start_ms": call.at, "end_ms": call.at + 50}
+        await controller.accept_transcript(
+            {"type": "session.input_transcript.delta", **spoken},
+            generation=controller.policy.slot.generation,
+            input_audio_accepted=True,
+        )
+        if text == "Stop.":
+            controller.interrupt_speech()
+
+    await asyncio.sleep(0.05)
+    # Nothing is left to write; that the voice says it is only watched.
+    assert not controller.working
+    if "a sound" in then:
+        await caller("Okay.")
+    if "stop" in then:
+        await caller("Stop.")
+    if "its words" in then:
+        call.at += 100
+        await say(controller, "assistant", REST, call.at, call.at + 50)
+    if then == "a new request":
+        await caller("And")
+        await call.ask_again()
+    if "goodbye" in then:
+        assert controller.begin_closing() is False
+    if "the end" in then:
+        await asyncio.sleep(0.05)
+        work.cancel()
+    await asyncio.wait({work}, timeout=4)
+    assert work.done() and work.cancelled() is ("the end" in then)
+    assert call.given == given
+    assert call.results() == results
+    delivery = [(event["outcome"], event["reason_code"]) for event in call.events("test.delivery")]
+    assert delivery == logged
+    assert controller._early is None and not controller._speaking
+    if then == "a new request":
+        await controller.process_next(emit=call.emit)
+        assert call.given[: len(given)] == given
     await call.finish(before)
 
 

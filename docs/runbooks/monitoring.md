@@ -172,7 +172,7 @@ voice got it. These fields show what that saves (feature 587):
 | `handover` | At least one handover was applied in this turn |
 | `early` | The voice got the first sentence before the agent had finished |
 | `written_seconds` | From the caller's last words until the agent had finished the answer; missing if it never did |
-| `pause_seconds` | The silence before the rest of an early answer; missing if the rest wasn't spoken, or followed without a pause |
+| `pause_seconds` | The silence before the rest of an early answer; missing if the rest wasn't spoken, or followed without a pause. It can also be a natural pause between two sentences, so a short value alone doesn't mean that the agent was slow |
 
 Lines from before this change don't have the fields. That means unknown, not zero.
 
@@ -245,8 +245,8 @@ structured schema (`event`, `outcome`, `reason_code`, `kind` = `voice` or `text`
 | `test.greeting` | failure | `deadline` | `greeting_seconds` (time of first audio, or 5.0 if none) | Voice: no greeting audio within 5 s, the request was cancelled. Text: the greeting arrived late |
 | `test.greeting` | success | `skipped` | none | Voice only: the caller spoke or a delegation arrived before the greeting |
 | `test.speech_parts` | success | `ready` | `parts`, `dropped_parts` | A spoken reply needed more than one part, or parts were dropped |
-| `test.delivery` | success | `caller_spoke`, `no_words` | none | Voice only: nobody heard an answer, so it was sent once more (feature 542). `no_words` means no word of GPT-Live within 4 seconds. If words come later but before the second attempt, the answer counts as heard and there is no event |
-| `test.delivery` | failure | `caller_spoke`, `no_words`, `newer_request`, `closing`, `budget` | none | Voice only: an answer was not delivered. The reason says why it was lost, or why it wasn't sent again |
+| `test.delivery` | success | `caller_spoke`, `no_words` | none | Voice only: nobody heard an answer (feature 542) or its rest after an early first sentence (feature 587), so it was sent once more. `no_words` means no word of GPT-Live within 4 seconds. If words come later but before the second attempt, the answer counts as heard and there is no event |
+| `test.delivery` | failure | `caller_spoke`, `no_words`, `newer_request`, `closing`, `budget` | none | Voice only: an answer, or its rest after an early first sentence, was not delivered. For a rest, `caller_spoke` can also mean that the caller said "stop". The reason says why it was lost, or why it wasn't sent again |
 | `test.progress` | success | `still_working`, `waiting_for_input`, `completed`, `failed`, `cancellation_confirmed` | none | Text only: a progress update was delivered |
 | `test.progress` | failure | `rate_limited`, `stale` | none | Text only: an update was suppressed |
 | `test.progress` | failure | `fallback_line` | none | Voice only: the work failed and the fixed failure line was spoken |

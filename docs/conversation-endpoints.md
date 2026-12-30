@@ -455,8 +455,8 @@ working agents get those (see [configuration guide](configuration-guide.md#setti
   own fixed text: this is the beginning of the answer and more follows. The rest comes in one go
   when the agent has finished, with a fixed text that says it continues the answer. An answer
   without a second sentence, or whose first sentence still waits for GPT-Live's own words when the
-  agent has finished, is given as a whole, as above. No sentence is given twice as part of one
-  answer; only a first part that nobody heard is sent once more (see below).
+  agent has finished, is given as a whole, as above. No sentence that was heard is given again;
+  only a first part or a rest that nobody heard is sent once more (see below).
   - **A tool or a handover after the first sentence.** A sentence that isn't on its way yet is
     withdrawn. One that is on its way is sent to its end before the tool or the handover starts.
     The history keeps it as the result the caller heard, and a new [wait](#waits) begins. The next
@@ -465,6 +465,13 @@ working agents get those (see [configuration guide](configuration-guide.md#setti
   - **An interruption.** When the caller speaks or a newer request arrives, the rest is dropped and
     summarized in the quiet note, as for spoken parts. After "okay" or "mm-hmm" the rest still
     comes; "stop", "no" and every other word drop it.
+  - **A rest that nobody heard.** GPT-Live can drop the rest when the caller makes a sound just as
+    it arrives. The runtime therefore watches its words, without holding anything up. If the
+    caller was heard after the rest was sent and GPT-Live then says nothing of it for 4 seconds,
+    the rest is sent once more, as described below. It isn't after "stop" or another real word, a
+    newer request or the end of the call. A rest that stays unheard is recorded as
+    `not_delivered`; the first sentence stays in the history as heard. In doubt, for example when
+    GPT-Live uses other words, the rest counts as heard, so that nothing is said twice.
   - **A failure, the work budget or the end of the call.** Nothing more of the answer is sent. What
     was heard stays in the history, and the failure line follows as usual.
 

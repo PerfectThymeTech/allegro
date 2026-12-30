@@ -102,6 +102,23 @@ def first_sentence(text: str) -> str:
     return ""
 
 
+def rest_begun(said: str, sentence: str, rest: str) -> bool:
+    """Whether GPT-Live's words since the first sentence reach the rest of the answer.
+
+    They do with more words, or letters and digits, than the sentence has, or with the first words
+    of the rest. In doubt the rest counts as begun, so that nothing is said twice.
+    """
+    heard, spoken, following = (
+        [word for part in text.split() if (word := re.sub(r"[\W_]+", "", part).casefold())]
+        for text in (said, sentence, rest)
+    )
+    return (
+        len(heard) > len(spoken)
+        or len("".join(heard)) > len("".join(spoken))
+        or "".join(following[:3]) in "".join(heard)
+    )
+
+
 def dropped_note(remaining: str) -> list[str]:
     """Quiet note for the parts an interruption dropped: at most 1,500 bytes in 3 parts."""
     if not isinstance(remaining, str):

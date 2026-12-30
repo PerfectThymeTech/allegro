@@ -92,6 +92,7 @@ from caller_runtime.services.speech_parts import (
     answer_parts,
     dropped_note,
     first_sentence,
+    rest_begun,
 )
 from caller_runtime.services.turn_timing import TurnTiming
 from caller_runtime.services.wait_feedback import EndReason, WaitFeedback
@@ -312,6 +313,10 @@ class ConversationExecutor:
         self._interrupted = asyncio.Event()
         # The first sentence of the running step, from its first words on until it is settled.
         self._early: StepSpeech | None = None
+        # GPT-Live's words since the voice got the first sentence, and whether no rest is watched.
+        self._said = ""
+        self._watched = asyncio.Event()
+        self._watched.set()
         self._cleanup_observations = cleanup_observations
         self._telemetry = telemetry
         # One correlation id per session for its events (FR-018).
@@ -923,6 +928,8 @@ class ConversationExecutor:
                     self._lines_unspoken = max(0, self._lines_unspoken - 1)
                 self._assistant_words_at = heard
                 self._first_speaker = self._first_speaker or "assistant"
+                if self._speaking:
+                    self._said += event["delta"]
             elif input_audio_accepted and self.after_request(generation, event["end_ms"]):
                 self._caller_words_at = heard
                 self._first_speaker = self._first_speaker or "caller"
@@ -972,8 +979,8 @@ class ConversationExecutor:
 
     @property
     def working(self) -> bool:
-        """A delegation is accepted or running."""
-        return self.queue.busy
+        """A delegation is accepted or running. A given answer whose rest is only watched isn't."""
+        return self.queue.busy and self._watched.is_set()
 
     def begin_closing(self) -> bool:
         """Refuse new delegations; a running one is dropped. True if one was running.
@@ -982,7 +989,7 @@ class ConversationExecutor:
         after closing began) and nothing of it is spoken.
         """
         self._closing_started = True
-        cancelled = self.queue.busy
+        cancelled = self.working
         self.queue.close()
         return cancelled
 
@@ -1003,6 +1010,8 @@ class ConversationExecutor:
             for agent in self.policy.snapshot.for_runtime()["agents"]
             if agent["agentId"] == self.policy.visibility.lifecycle_target("goodbye")
         )
+        # A given answer joins the history when its watch ends, which closing makes at once.
+        await self._watched.wait()
         if self._open_speech is not None:
             self.flush_speech()
         inputs = [
@@ -1958,15 +1967,21 @@ class ConversationExecutor:
             await self._early_ended(speech)
         if speech is not None and speech.began:
             rest = answer_parts(reply.lstrip()[len(speech.sentence) :], REST_NOTE)
-            whole = len(speech.given) == len(speech.parts)
+            begun = len(speech.parts)
+            whole = len(speech.given) == begun
             speech.parts = [*speech.parts, *rest]
+            newest, sent = self._newest_request, time.monotonic()
             try:
                 if whole:
                     await self._give(item, speech, rest, note=REST_NOTE)
+                if speech.event_id is not None:
+                    await segment.acknowledged(speech.event_id, within=0)
+                    speech.event_id = None
+                await self._note_dropped(item, speech)
+                if len(speech.given) > begun:
+                    await self._rest_spoken(item, speech, begun, sent, newest)
             finally:
                 self._speaking = False
-            if speech.event_id is not None:
-                await segment.acknowledged(speech.event_id, within=0)
         else:
             self._early = None
             # The answer's first output ends the wait's remarks (R10).
@@ -1982,11 +1997,7 @@ class ConversationExecutor:
                 await self._give(item, speech, speech.parts, note=ANSWER_NOTE, more_time=more_time)
             finally:
                 self._speaking = False
-        if speech.interrupted:
-            for note in dropped_note(speech.dropped):
-                await segment.append_context(
-                    item.receipt.delegation_id, note, quiet=True, work=work
-                )
+            await self._note_dropped(item, speech)
         self._early = None
         dropped = len(speech.parts) - len(speech.given)
         if self._telemetry is not None and (len(speech.parts) > 1 or dropped):
@@ -2001,6 +2012,75 @@ class ConversationExecutor:
                 )
         return speech.heard, speech.dropped
 
+    async def _note_dropped(self, item: WorkItem, speech: StepSpeech) -> None:
+        """An interruption dropped the rest: GPT-Live gets it as one quiet note."""
+        if speech.interrupted:
+            for note in dropped_note(speech.dropped):
+                await speech.segment.append_context(
+                    item.receipt.delegation_id, note, quiet=True, work=item.receipt.work
+                )
+
+    async def _rest_spoken(
+        self,
+        item: WorkItem,
+        speech: StepSpeech,
+        begun: int,
+        sent: float,
+        newest: tuple[str, int, float] | None,
+    ) -> None:
+        """Watch whether GPT-Live says the rest, the parts from `begun` on, sent at `sent`.
+
+        When the caller was heard and it stays silent, the rest is given once more. A caller who
+        said more than a listening sound doesn't get it again. An unheard rest leaves `given`."""
+        self.policy.answered(self.policy.slot.active_agent_id)
+        self._watched.clear()
+        try:
+            lost = await self._rest_lost(item, speech, begun, sent, newest)
+            if lost is None:
+                return
+            rest = speech.parts[begun:]
+            speech.given = speech.given[:begun]
+            if lost == "caller_spoke" and not self._interrupted.is_set():
+                await self._give(item, speech, rest, note=REST_NOTE, again=lost)
+                await self._note_dropped(item, speech)
+            else:
+                self._event("test.delivery", "failure", reason=lost)
+        except asyncio.CancelledError:
+            # The call ends; what was given before stays recorded, as without this check.
+            if self._early is speech and not self._failed:
+                self._early = None
+                self._record_spoken(item, speech.heard, speech.dropped)
+            raise
+
+    async def _rest_lost(
+        self,
+        item: WorkItem,
+        speech: StepSpeech,
+        begun: int,
+        sent: float,
+        newest: tuple[str, int, float] | None,
+    ) -> str | None:
+        """Why GPT-Live didn't begin the rest, or None when it did or nothing speaks against it.
+
+        Only a caller who was heard after `sent` can have made GPT-Live drop it."""
+        rest = "".join(speech.parts[begun:])
+        while not rest_begun(self._said, speech.sentence, rest):
+            caller = self._caller_words_at > sent
+            words = max(sent, self._caller_words_at, self._assistant_words_at)
+            reason = None
+            if self._closing_started or self._failed:
+                reason = "closing"
+            elif self._newest_request != newest:
+                reason = "newer_request"
+            elif time.monotonic() - words >= ANSWER_START_SECONDS:
+                reason = "caller_spoke"
+            if reason is not None:
+                return reason if caller else None
+            if self._nearly_spent(item.receipt.work):
+                return None
+            await asyncio.sleep(0.05)
+        return None
+
     async def _give(
         self,
         item: WorkItem,
@@ -2010,10 +2090,12 @@ class ConversationExecutor:
         note: str,
         more: bool = False,
         more_time: Callable[[], None] | None = None,
+        again: str | None = None,
     ) -> None:
         """Send parts of at most 500 bytes, with `note` before the first of them and each after
         the previous one's acknowledgement or 2 s. An interruption, the end of the work budget
-        or a first part that nobody hears stops them. `more` says that others follow later."""
+        or a first part that nobody hears stops them. `more` says that others follow later;
+        `again` is why the same parts were lost before, so this is their second attempt."""
         work, segment = item.receipt.work, speech.segment
         task_id, delegation_id = item.receipt.task_id, item.receipt.delegation_id
 
@@ -2026,10 +2108,14 @@ class ConversationExecutor:
                     speech.withdrawn or self._closing_started or self._failed
                 ):
                     return False
+                if again is not None and still is not None and self._interrupted.is_set():
+                    # "Stop" came in the meantime: the caller doesn't want the rest.
+                    return False
                 if still is not None and not still():
                     return False
                 if not speech.began:
                     speech.began = True
+                    self._said = ""
                     self.end_waits("answer", task_id)
                     self._speaking = True
                     self._interrupted.clear()
@@ -2051,7 +2137,16 @@ class ConversationExecutor:
         for index, part in enumerate(parts):
             last = not more and index == len(parts) - 1
             text = note + part if index == 0 and part.strip() else part
-            if speech.given:
+            if again is not None and index == 0:
+                self._first_speaker = None
+                if not await self._once_more(
+                    item,
+                    partial(send, text, last),
+                    over=partial(self._nearly_spent, work),
+                    lost=again,
+                ):
+                    return
+            elif speech.given:
                 await self._part_taken(speech, work)
                 if work.remaining(self.utc_now()) <= PART_MARGIN_SECONDS:
                     # The work budget is spent; the rest is dropped without a note.
@@ -2108,8 +2203,17 @@ class ConversationExecutor:
             # Withdrawn before it was written: nobody waits for its words.
             return False
         lost = await self._lost(sent, newest)
-        if lost is None:
-            return True
+        return lost is None or await self._once_more(item, send, over=over, lost=lost)
+
+    async def _once_more(
+        self,
+        item: WorkItem,
+        send: Callable[[Callable[[], bool] | None], Awaitable[bool]],
+        *,
+        over: Callable[[], bool],
+        lost: str,
+    ) -> bool:
+        """The second and last attempt of `_deliver`, after the first one was `lost`."""
 
         def wanted() -> bool:
             return not self._heard() and self._refused(item, over) is None
@@ -2121,15 +2225,17 @@ class ConversationExecutor:
             # doesn't cut its later parts.
             self._first_speaker = None
             self._interrupted.clear()
+            self._said = ""
             return True
 
         await self._quiet(item, over)
         newest, sent = self._newest_request, time.monotonic()
         if wanted() and await send(still):
             self._event("test.delivery", "success", reason=lost)
-            lost = await self._lost(sent, newest)
-            if lost is None:
+            missed = await self._lost(sent, newest)
+            if missed is None:
                 return True
+            lost = missed
         elif self._heard():
             return True
         else:
@@ -2374,6 +2480,7 @@ class ConversationExecutor:
                     self._commit_item_entries()
                 self._current_item = None
                 self._processing_task = None
+                self._watched.set()
             if self._telemetry is not None:
                 self._telemetry.event(
                     "test.latency",
@@ -2436,6 +2543,7 @@ class ConversationExecutor:
         self.history.clear()
         self._item_entries.clear()
         self._open_speech = None
+        self._said = ""
         self._request_speech.clear()
         self.speech_fragments.clear()
         self.idle_question.clear()
