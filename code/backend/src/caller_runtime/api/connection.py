@@ -193,6 +193,7 @@ INTERNAL_ERRORS: dict[str, PublicError] = {
             "test_runtime_unavailable": "runtime_unavailable",
             "speech_transition_unavailable": "runtime_unavailable",
             "history_unavailable": "history_unavailable",
+            "progress_unavailable": "runtime_unavailable",
             "work_unavailable": "runtime_unavailable",
         },
     ),

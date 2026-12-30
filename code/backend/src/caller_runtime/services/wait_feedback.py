@@ -2,18 +2,19 @@
 
 One `WaitFeedback` per open voice delegation. When no answer output has come 2.5 s after the
 delegation, the runtime appends a remark cue as `session.commentary.append` with the delegation
-id, and GPT-Live says it in the conversation's language; then one every 10 s after the last
-remark or agent progress report. Words that GPT-Live says itself before the first of them count
-as the first remark: the next one comes 10 s after those words. A remark waits while the caller
-speaks or GPT-Live speaks words (a transcript delta in the last 0.5 s); output audio without a
-transcript never holds one back.
+id, and GPT-Live says it in the conversation's language. When GPT-Live says something itself
+first, that remark comes 4 s after its words. Later ones follow after 5, 6, 7 and then 8 s without
+a word of GPT-Live (feature 582). A remark waits while the caller speaks or GPT-Live speaks words
+(a transcript delta in the last 0.5 s); output audio without a transcript never holds one back.
 The wait ends at the first answer output, a failure, a cancellation, the work budget or the start
-of a server-side end, and is reported once as `test.wait`. Cues are application constants: no
-caller or model text reaches them.
+of a server-side end, and is reported once as `test.wait`. Only a remark that is really sent counts.
+The open waits of a call share one rotation of the cues. Cues are application constants: no caller
+or model text reaches them.
 """
 
 import asyncio
 import math
+from collections import deque
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from typing import Final, Literal
@@ -21,7 +22,10 @@ from typing import Final, Literal
 from caller_runtime.observability import Telemetry
 
 FIRST_REMARK_SECONDS: Final = 2.5
-REMARK_EVERY_SECONDS: Final = 10.0
+# The first remark after words that GPT-Live said itself.
+AFTER_WORDS_SECONDS: Final = 4.0
+# The pauses before the second, third and fourth remark, and before all later ones.
+REMARK_PAUSES_SECONDS: Final = (5.0, 6.0, 7.0, 8.0)
 # A transcript delta this recent means someone is speaking words.
 SPEAKING_SECONDS: Final = 0.5
 MAX_REMARKS: Final = 10
@@ -63,17 +67,20 @@ class WaitFeedback:
         self,
         *,
         started: float,
-        cue: int = 0,
+        cues: deque[str] | None = None,
         telemetry: Telemetry | None = None,
         correlation_id: str | None = None,
     ) -> None:
         self.started = started
-        self.next_cue = cue % len(REMARK_CUES)
+        # The next cue comes first; the waits of one call share this rotation.
+        self.cues = deque(REMARK_CUES) if cues is None else cues
         self.remarks = 0
         self.report: WaitReport | None = None
         self._telemetry, self._correlation_id = telemetry, correlation_id
-        # The last remark or agent progress report, and the last words of either side.
+        # The last remark of any open wait and how many there were, and the last words of either
+        # side.
         self._last: float | None = None
+        self._heard = 0
         self._first_remark: float | None = None
         self._caller = self._words = -math.inf
 
@@ -81,10 +88,11 @@ class WaitFeedback:
     def ended(self) -> bool:
         return self.report is not None
 
-    def progress(self, now: float) -> None:
-        """An agent progress report was spoken: the next remark is due 10 s later."""
+    def other_remark(self, now: float) -> None:
+        """A remark for another open wait was sent: it counts here too, for the pauses only."""
         if not self.ended:
             self._last = now
+            self._heard += 1
 
     def caller(self, now: float) -> None:
         """The caller's words arrived (an input transcript delta)."""
@@ -101,21 +109,26 @@ class WaitFeedback:
         """When the next remark may be spoken, or None when no more come."""
         if self.ended or self.remarks >= MAX_REMARKS:
             return None
-        due = (
-            max(self.started + FIRST_REMARK_SECONDS, self._words + REMARK_EVERY_SECONDS)
-            if self._last is None
-            else self._last + REMARK_EVERY_SECONDS
-        )
+        if self._last is None:
+            due = max(self.started + FIRST_REMARK_SECONDS, self._words + AFTER_WORDS_SECONDS)
+        else:
+            pause = REMARK_PAUSES_SECONDS[min(self._heard, len(REMARK_PAUSES_SECONDS)) - 1]
+            due = max(self._last, self._words) + pause
         return max(due, self._caller + SPEAKING_SECONDS, self._words + SPEAKING_SECONDS)
 
-    def remark(self, now: float) -> str | None:
-        """The cue to append now, or None when no remark is due."""
+    def due(self, now: float) -> bool:
+        """Whether a remark may be spoken now; asking counts nothing."""
         ready = self.ready_at()
-        if ready is None or now < ready:
+        return ready is not None and now >= ready
+
+    def remark(self, now: float) -> str | None:
+        """Count the remark that is sent now and return its cue, or None when none is due."""
+        if not self.due(now):
             return None
-        cue = REMARK_CUES[self.next_cue]
-        self.next_cue = (self.next_cue + 1) % len(REMARK_CUES)
+        cue = self.cues[0]
+        self.cues.rotate(-1)
         self.remarks += 1
+        self._heard += 1
         self._last = now
         if self._first_remark is None:
             self._first_remark = now
@@ -156,21 +169,25 @@ class WaitFeedback:
         over: Callable[[], bool],
         sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
     ) -> None:
-        """Append remarks on the timetable until the wait ends; `over` ends it as `budget`.
+        """Offer remarks on the timetable until the wait ends; `over` ends it as `budget`.
 
-        A remark that cannot be appended is skipped; the wait goes on.
+        `say` calls `remark` when it sends the cue. A remark that fails before that is skipped:
+        its pause passes, but it isn't counted.
         """
         while self.report is None:
             now = clock()
             if over():
                 self.end("budget", now)
                 return
-            cue = self.remark(now)
-            if cue is not None:
+            if self.due(now):
                 try:
-                    await say(cue)
+                    await say(self.cues[0])
                 except Exception:
-                    pass
-                continue
+                    if self.due(clock()):
+                        self.other_remark(clock())
+                now = clock()
             ready = self.ready_at()
-            await sleep(POLL_SECONDS if ready is None else min(POLL_SECONDS, max(0.0, ready - now)))
+            # A remark that was withheld is still due: look again after the usual time.
+            await sleep(
+                POLL_SECONDS if ready is None or ready <= now else min(POLL_SECONDS, ready - now)
+            )

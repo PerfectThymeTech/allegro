@@ -126,10 +126,7 @@ async def test_two_agent_changes_keep_one_session_start_one_generation_and_no_gr
     await delegate(controller, segment, socket, 100, "Billing, please.")
     await controller.process_next(emit=emit)
     # b-entry's sorted destinations: b-peer (handover_0), Goodbye, Routing.
-    controls["wire_actions"] = [
-        ("report_progress", {"state": "still_working", "message": "Asking a colleague."}),
-        ("handover_0", {}),
-    ]
+    controls["wire_actions"] = [("handover_0", {})]
     await say(controller, "caller", "A colleague, please.", 2000, 2100)
     await delegate(controller, segment, socket, 2100, "A colleague, please.")
     await controller.process_next(emit=emit)
@@ -145,11 +142,7 @@ async def test_two_agent_changes_keep_one_session_start_one_generation_and_no_gr
     # No greeting after an agent change: only the two answers go to their delegations.
     assert not controls.get("greeting_requests")
     commentary = [e for e in socket.sent if e["type"] == "session.commentary.append"]
-    assert [e["delegation_id"] for e in commentary] == [
-        "delegation-100",
-        "delegation-2100",
-        "delegation-2100",
-    ]
+    assert [e["delegation_id"] for e in commentary] == ["delegation-100", "delegation-2100"]
     # GPT-Live never receives tool calls, tool results or handovers (FR-013).
     sent = json.dumps(socket.sent)
     for marker in ("handover_", "function_call", "report_progress", "applied", "b-peer"):
