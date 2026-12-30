@@ -65,18 +65,45 @@ growing distances. Text conversations and the console show progress as today.
   [specs/008-allegro-platform-hardening](../008-allegro-platform-hardening/spec.md).
   FR-025 of 008 (language, changing words, no invented results) stays.
 - The 10 seconds in FR-009 of
-  [specs/542-answer-ends-wait](../542-answer-ends-wait/spec.md). Its rules about the
-  order of remarks and answer stay.
+  [specs/542-answer-ends-wait](../542-answer-ends-wait/spec.md), and that words after a
+  remark don't move the next one. Its rules about the order of remarks and answer stay.
 
 Acceptance scenarios: User Story 1 has the words that are no longer heard, User Story 2 the times of the remarks, and User Story 3 the text conversations and the console.
 
-Diagram decision: No new diagram. The existing diagram of the waits in the documentation is updated.
+Diagram decision: not required
 
-Visual decision: No mockup. The console keeps its status lines as they look today; only the words of these lines in a voice test change.
+Visual decision: No mockup and no new diagram. The console keeps its "Status:" rows between the captions, in the order in which things happen. Only their words change in a voice test. The existing diagram of the waits in the documentation is updated.
 
 ## Clarifications
 
-None yet. Round 1 is open in [questions.md](questions.md).
+### Session 2026-12-30
+
+The answers Q1 to Q4 are from
+[this comment](https://github.com/PerfectThymeTech/allegro/pull/590#issuecomment-8206854932)
+by @marvinbuss, to the [published questions](questions.md).
+
+- Q1: How long may the pauses between later remarks get? → A: 5, 6, 7, then 8 seconds
+  after the first remark. The limit of 4 seconds applies only until the first remark. An
+  answer never waits for a remark that hasn't started yet.
+- Q2: What should the status lines in the console say during a voice test? → A: The agent
+  and the tool, only in the console. They stay in the existing progress message. Issue
+  #585 adds its own message for the start and the end of a request, so this issue doesn't
+  add a second one.
+- Q3: What should happen in versions whose stored voice platform rules still ask agents to
+  report progress? → A: The change applies to them too. The application adds one fixed
+  sentence that says so, and the stored text isn't changed.
+- Q4: Should the setting "Announce agent changes" still work in voice calls when an editor
+  has switched it on? → A: Yes. Without it, no team name is heard.
+- Limit from the same comment: issue #583 rewrites the other default voice texts. This
+  issue changes only the progress rules in them.
+- Q: When has a remark "started", so that an answer waits for it? → A: Once the voice has
+  been told to say it. A remark that is only planned is dropped as soon as the answer is
+  ready. One that was already sent keeps the limits of issue 542, at most 2 seconds without
+  a word: the voice loses an answer that arrives while it starts a remark (agent decision Q5).
+- Q: From when does a pause count? → A: From the voice's last word, whoever caused it. If a
+  remark stays unspoken, from when it was sent (agent decision Q6).
+- Q: How many status lines may one request have? → A: At most 6, as many as an agent could
+  report until now, because a test ends when the console has too many rows (agent decision Q7).
 
 ## User Scenarios & Testing
 
@@ -119,10 +146,13 @@ words of the voice model itself, and check when the remarks come.
    have passed since its last word without an answer, **Then** the next remark comes.
 3. **Given** an answer that comes before the times in scenarios 1 and 2, **When** it is
    spoken, **Then** the caller has heard at most one short acknowledgement before it.
-4. **Given** a wait that goes on, **When** further remarks come, **Then** their
-   distances grow and none has the same words as the one before.
+4. **Given** a wait that goes on, **When** further remarks come, **Then** the pauses
+   before them are 5, 6, 7 and then always 8 seconds, and none has the same words as the
+   one before.
 5. **Given** a due remark, **When** the caller or the voice is speaking, **Then** the
    remark waits, as today.
+6. **Given** a remark that is planned but not sent, **When** the answer is ready, **Then**
+   the answer doesn't wait for it and the remark never comes.
 
 ---
 
@@ -140,19 +170,25 @@ the status lines.
 1. **Given** a text conversation, **When** an agent works on a request, **Then** its
    progress reports appear and stay in the history as today.
 2. **Given** a voice test in the console, **When** an agent or a tool is working,
-   **Then** the console shows a status line, and the voice doesn't say it.
+   **Then** the console shows a status line with the names of the agent and the tool, such
+   as "Billing Desk is working on it" or "Billing Desk is using get_invoice", and the voice
+   doesn't say it.
 
 ### Edge Cases
 
-- A version has its own stored voice platform rules, which still ask for progress
-  reports: open, see Q3.
-- An editor has switched on the announcement of agent changes: open, see Q4.
+- A version has its own stored voice texts, which still ask for progress reports: its
+  voice agents can't report either, and a fixed sentence tells them so. Without the
+  sentence, an agent could try to report, and the request would fail.
+- An editor has switched on the announcement of agent changes: the new agent still says
+  who is helping, also in voice calls.
 - Two requests of the same caller are open: a remark for one also counts for the other,
   as today.
 - The answer is ready while a remark is being spoken: the answer waits for its end within
   the existing limits, as required by issue 542.
-- Several tools run at the same time or the same tool runs repeatedly: the status lines
-  don't flood the console, and no line is repeated directly after itself.
+- The voice says something of its own between two remarks: the pause starts again after
+  its last word.
+- The same tool runs repeatedly: no line is repeated directly after itself, and a request
+  has at most 6 status lines.
 - The work reaches its limit of 30 seconds: the remarks end and the fixed sentence for a
   failure follows, as today.
 
@@ -160,26 +196,34 @@ the status lines.
 
 ### Functional Requirements
 
-- **FR-001**: In a voice call, agents MUST NOT be able to report progress, and the
-  default voice platform rules MUST NOT ask for it.
+- **FR-001**: In a voice call, agents MUST NOT be able to report progress, in any version,
+  and the default voice platform rules MUST NOT ask for it. If another text of the version
+  still asks for it, the application MUST add one fixed sentence that says that agents don't
+  report progress in voice calls. It MUST NOT change the stored text.
 - **FR-002**: In a voice call, the voice model MUST NOT be given words to say about a
-  tool, an internal step, a handover or a team.
+  tool, an internal step, a handover or a team. The only exception is the announcement
+  that an editor has switched on with "Announce agent changes".
 - **FR-003**: A question of an agent to the caller MUST be given to the voice model
   exactly once, unless it is sent again under the rules of issue 542 because nobody
   heard it.
 - **FR-004**: The first remark MUST come 2.5 seconds after the request when the voice
   has said nothing itself, and otherwise 4 seconds after the last word that the voice
   said itself.
-- **FR-005**: Later remarks MUST come at growing distances. Q1 decides the distances.
+- **FR-005**: Later remarks MUST come after pauses of 5, 6, 7 and then always 8 seconds
+  without a word of the voice. An answer MUST NOT wait for a remark that hasn't been sent
+  yet. For one that has been sent, FR-006 of issue 542 stays as it is.
 - **FR-006**: Remarks MUST be short, MUST NOT have the same words twice in a row, and
   MUST follow FR-025 of feature 008.
 - **FR-007**: In a voice test, the application MUST show status lines in the console
-  itself. They MUST be fixed texts without words of the call and MUST NOT be spoken.
-  Q2 decides what they say.
+  itself, one when an agent starts to work on a request and one when it uses a tool. They
+  MUST be fixed texts with only the names of the agent and the tool, MUST NOT have words of
+  the call and MUST NOT be spoken. They MUST use the existing progress message, at most 6
+  times per request and never twice in a row with the same text.
 - **FR-008**: Text conversations MUST keep the reports, status lines, history entries
   and platform rules of today.
 - **FR-009**: The default texts in the runtime and in the management application MUST
-  stay equal.
+  stay equal, and the console MUST show the added sentence from FR-001 where it shows an
+  agent's instructions. Default texts other than the progress rules MUST NOT change.
 - **FR-010**: The documentation of progress, waits and their diagram MUST describe the
   new behavior.
 
@@ -203,6 +247,9 @@ the status lines.
   only SC-004 shows what it says.
 - In voice, status lines aren't added to the shared history. The agent's question or
   answer is already there.
+- Issue #585 (pull request #591) owns the message for the start and the end of a request,
+  and issue #583 (pull request #592) owns the other default voice texts. The three can be
+  merged in any order.
 - Because prompts and tools change, a check with simulated calls in `int` is recorded
   before the release (constitution, Principle XVIII).
 

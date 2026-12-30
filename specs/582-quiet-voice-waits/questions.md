@@ -2,11 +2,15 @@
 feature: 582-quiet-voice-waits
 gate: clarify
 round: 1
-status: open
+status: answered
 presentation_id: P582C1
 ---
 
 # Open questions: clarify round 1
+
+**Answered** by @marvinbuss in
+[this comment](https://github.com/PerfectThymeTech/allegro/pull/590#issuecomment-8206854932):
+Q1: A, Q2: A, Q3: A, Q4: A. The answers are in the [spec](spec.md#clarifications).
 
 Presentation ID: **P582C1**
 
