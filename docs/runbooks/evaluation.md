@@ -123,7 +123,7 @@ with calls, that a newer image made. It reads older ones as before.
 
 | Container | Content | Kept |
 | --- | --- | --- |
-| `evaluation-control` | Datasets, judges, simulated callers | No expiry |
+| `evaluation-control` | Datasets, judges, simulated callers, the limits for the time to the answer | No expiry |
 | `evaluation-records` | Runs, tries, their conversations and results | 30 days after the last change |
 | `evaluation-records` | Jobs for generated speech | 30 days after the last change |
 | `evaluation-records` | The counter that numbers the runs and jobs | No expiry, by its own `ttl` of `-1` |

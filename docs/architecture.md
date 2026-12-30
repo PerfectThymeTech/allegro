@@ -59,7 +59,8 @@ The management app contains one module that stores callers, datasets and judges 
 agents, runs the text cases of datasets from a queue, lets judges score the finished conversations,
 makes spoken cases from text ones and lets simulated callers write to the live version or speak with it. It has no public API or service of its own. The Datasets, [Judges](management-frontend.md#judges) and
 [Simulated callers](management-frontend.md#simulated-callers) pages call it directly, and later
-pages will too.
+pages will too. It also keeps the limits for the [time to the answer](management-frontend.md#time-to-the-answer)
+as one record beside the items, with the same roles, versions and audit records.
 
 ```mermaid
 flowchart LR
