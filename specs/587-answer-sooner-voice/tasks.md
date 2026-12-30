@@ -76,7 +76,7 @@ waits starts at once.
 **Independent test**: with GPT-Live's own words for an answer and an "Okay" of the caller, the
 rest is given once; with a second request already waiting, that one starts without a delay.
 
-- [ ] T013 [US1] Count a new stretch of GPT-Live's words as the beginning of the rest in `code/backend/src/caller_runtime/services/conversation.py`, step 20 of the plan (FR-002)
+- [X] T013 [US1] Count a new stretch of GPT-Live's words as the beginning of the rest in `code/backend/src/caller_runtime/services/conversation.py`, step 20 of the plan (FR-002)
   Tests first, in `integration/test_early_answer.py`. First the example of the review: the agent writes "Ihre Bestellung mit der Nummer 4711 hat unser Lager heute Morgen verlassen. Sie kommt morgen an.", GPT-Live says "Ihre Bestellung 4711 ist heute früh raus. Morgen ist sie bei Ihnen." with a pause between the sentences, the caller says "Okay" and waits: the rest is given once and stays in the history as given. Then: a pause that began before the rest was sent counts too, and a stretch that began before it doesn't, so a dropped rest is still given once more. Update `docs/conversation-endpoints.md`.
   Check: `<pytest> tests/unit/test_speech_parts.py tests/integration/test_early_answer.py` and `<check>` pass.
 - [ ] T014 [US1] Don't watch the rest when another request already waits in `code/backend/src/caller_runtime/services/conversation.py`, step 21 of the plan (FR-006)

@@ -640,6 +640,76 @@ async def test_a_rest_that_a_sound_of_the_caller_stops_is_given_once_more(
     await call.finish(before)
 
 
+# The example of the review: GPT-Live says all of it, in no more words than the first sentence has.
+WRITTEN = "Ihre Bestellung mit der Nummer 4711 hat unser Lager heute Morgen verlassen. "
+WRITTEN_REST = "Sie kommt morgen an."
+SAID, SAID_REST = "Ihre Bestellung 4711 ist heute früh raus.", " Morgen ist sie bei Ihnen."
+# When the pause of GPT-Live begins, what it says after it, and how often it gets the rest.
+OWN_WORDS = {
+    "the rest, after a pause": ("after", SAID_REST, 1),
+    "the rest, the pause began before it was sent": ("before", SAID_REST, 1),
+    # The second half of the first sentence came after a pause, but before the rest was sent.
+    "nothing, the first sentence had a pause": ("within", "", 2),
+}
+
+
+@pytest.mark.parametrize("case", OWN_WORDS)
+async def test_a_rest_that_gpt_live_says_in_fewer_words_is_not_given_again(
+    live_case, call, monkeypatch, case
+):
+    from caller_runtime.services import conversation
+
+    monkeypatch.setattr(conversation, "ANSWER_START_SECONDS", 0.3)
+    before = asyncio.all_tasks()
+    pause_began, own, times = OWN_WORDS[case]
+    call.controls["reply"] = WRITTEN + WRITTEN_REST
+    await call.open(live_case)
+    controller = call.controller
+    pause = call.write(WRITTEN + WRITTEN_REST[:4])
+    await call.ask()
+    call.read()
+
+    async def words(text, speaker="output"):
+        call.at += 100
+        # Only accepted audio counts as heard, as in a call.
+        spoken = {"delta": text, "start_ms": call.at, "end_ms": call.at + 50}
+        await controller.accept_transcript(
+            {"type": f"session.{speaker}_transcript.delta", **spoken},
+            generation=controller.policy.slot.generation,
+            input_audio_accepted=speaker == "input",
+        )
+
+    # GPT-Live speaks here with its own words; the helper never says what it was given.
+    work = asyncio.create_task(controller.process_next(emit=call.emit))
+    await pause.reached.wait()
+    await until(lambda: call.sent.is_set())
+    if pause_began == "within":
+        await words(SAID[:16])
+        await asyncio.sleep(0.15)
+        await words(SAID[16:])
+    else:
+        await words(SAID)
+    await until(lambda: controller._early.given)
+    if pause_began == "before":
+        await asyncio.sleep(0.15)
+    pause.go.set()
+    rest = REST_NOTE + WRITTEN_REST
+    await until(lambda: call.given == [FIRST_NOTE + WRITTEN, rest])
+    if pause_began == "after":
+        await asyncio.sleep(0.15)
+    if own:
+        await words(own)
+    await words("Okay.", "input")
+    if times == 2:
+        await until(lambda: call.given.count(rest) == 2)
+        await words(SAID_REST)
+    await asyncio.wait_for(work, 4)
+    assert call.given == [FIRST_NOTE + WRITTEN, *[rest] * times]
+    assert call.results() == [(False, WRITTEN + WRITTEN_REST)]
+    assert len(call.events("test.delivery")) == times - 1
+    await call.finish(before)
+
+
 @pytest.mark.parametrize("hold", ["the write", "the rest"])
 async def test_no_remark_comes_after_the_first_sentence(live_case, call, monkeypatch, hold):
     """Neither one of this request nor one of the request that waits behind it."""

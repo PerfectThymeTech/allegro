@@ -470,8 +470,10 @@ working agents get those (see [configuration guide](configuration-guide.md#setti
     caller was heard after the rest was sent and GPT-Live then says nothing of it for 4 seconds,
     the rest is sent once more, as described below. It isn't after "stop" or another real word, a
     newer request or the end of the call. A rest that stays unheard is recorded as
-    `not_delivered`; the first sentence stays in the history as heard. In doubt, for example when
-    GPT-Live uses other words, the rest counts as heard, so that nothing is said twice.
+    `not_delivered`; the first sentence stays in the history as heard. GPT-Live has begun the rest
+    when it says more words than the first sentence has, or the first words of the rest, or when it
+    speaks again after a pause of 0.5 seconds. In doubt the rest counts as heard, so that nothing
+    is said twice.
   - **A failure, the work budget or the end of the call.** Nothing more of the answer is sent. What
     was heard stays in the history, and the failure line follows as usual.
 

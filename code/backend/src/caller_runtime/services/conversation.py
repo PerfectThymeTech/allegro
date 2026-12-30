@@ -361,6 +361,8 @@ class ConversationExecutor:
         self.idle_question = IdleQuestion()
         # When GPT-Live's last words arrived (an output transcript delta), on the monotonic clock.
         self._assistant_words_at = -math.inf
+        # Whether it spoke again after a pause since the rest of an answer was sent.
+        self._spoke_again = False
         # The same for the caller's words that follow the newest request (feature 542).
         self._caller_words_at = -math.inf
         # Who spoke first after an answer was sent: GPT-Live (it was heard) or the caller.
@@ -926,6 +928,7 @@ class ConversationExecutor:
                 if heard - self._assistant_words_at >= wait_feedback.SPEAKING_SECONDS:
                     # After a pause, GPT-Live speaks the next line.
                     self._lines_unspoken = max(0, self._lines_unspoken - 1)
+                    self._spoke_again = True
                 self._assistant_words_at = heard
                 self._first_speaker = self._first_speaker or "assistant"
                 if self._speaking:
@@ -2062,9 +2065,10 @@ class ConversationExecutor:
     ) -> str | None:
         """Why GPT-Live didn't begin the rest, or None when it did or nothing speaks against it.
 
-        Only a caller who was heard after `sent` can have made GPT-Live drop it."""
+        Only a caller who was heard after `sent` can have made GPT-Live drop it. GPT-Live uses its
+        own words, so speaking again after a pause counts as well."""
         rest = "".join(speech.parts[begun:])
-        while not rest_begun(self._said, speech.sentence, rest):
+        while not self._spoke_again and not rest_begun(self._said, speech.sentence, rest):
             caller = self._caller_words_at > sent
             words = max(sent, self._caller_words_at, self._assistant_words_at)
             reason = None
@@ -2154,6 +2158,8 @@ class ConversationExecutor:
                 if self._interrupted.is_set():
                     speech.interrupted = True
                     return
+                if index == 0:
+                    self._spoke_again = False
                 if not await send(text, last):
                     return
             elif not await self._deliver(
