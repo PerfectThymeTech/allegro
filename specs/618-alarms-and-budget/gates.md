@@ -1,13 +1,13 @@
 ---
 feature: 618-alarms-and-budget
 issue: 618
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 1
 plan: done
 tasks: done
-analyze: in-progress
-analyze_passes: 1
+analyze: passed
+analyze_passes: 2
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -53,3 +53,5 @@ as a person's answer or approval.
 - 2026-12-30 — agent decision Q5 (C1, C2, U2, LOW): the tasks also name the storage of evaluation, the module overview and the README of the contracts — the documents then match the change
 - 2026-12-30 — agent decision Q6 (C3, LOW): the plan names how a later month is protected instead of adding a setting for the start — the delivery would block a replacement, so a mistake is loud
 - 2026-12-30 — analyze pass 1: 5 findings, all fixed by agent decisions; tasks updated
+- 2026-12-30 — analyze passed after 2 pass(es); waiting for approval
+- 2026-12-30 — approval asked as Q7 for the design at commit b38e513
