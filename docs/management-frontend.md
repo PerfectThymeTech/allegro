@@ -1943,7 +1943,7 @@ doesn't send, store or log any of it.
 | The volume | When |
 | --- | --- |
 | Goes down | Three of the last five 20 ms pieces of the microphone reach a level of 0.1, after a pause of the caller of at least 600 ms, and the voice was heard in the last 600 ms |
-| Goes back up in about half a second | The caller has been quiet for 600 ms, or 5 seconds are over. After the 5 seconds it goes down again only after a new pause of the caller |
+| Goes back up in about half a second | The caller has been quiet for 600 ms, the microphone is muted, or 5 seconds are over. After the 5 seconds it goes down again only after a new pause of the caller |
 | Is full again for the next answer | The voice hasn't been heard for 600 ms, for example because the voice model stopped it, or a handover dropped the waiting sound |
 
 ```mermaid
@@ -1951,10 +1951,13 @@ stateDiagram-v2
     [*] --> Full: voice test starts
     Full --> Lowered: caller starts while the voice is heard
     Lowered --> Full: caller quiet for 600 ms
+    Lowered --> Full: microphone muted
     Lowered --> Full: 5 seconds over
     Lowered --> Full: voice stopped or handover
 ```
 
+While the microphone is muted, the volume never goes down. While **Mute replies** is on, the voice
+stays silent whatever the caller does, because both volume steps apply one after the other.
 A caller who already spoke when the voice began doesn't lower it. The level of 0.1 is higher than the
 0.03 of **Hearing you**, so that the voice's own echo from the loudspeaker stays below it. All
 numbers are constants at the top of the file. Only a

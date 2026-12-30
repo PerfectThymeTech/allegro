@@ -35,9 +35,16 @@ class LabVolume {
         return this.step;
     }
 
-    // The shared engine names the microphone Off at every end.
+    // The shared engine names the microphone Active, Muted or Off, and Off at every end.
     capture(value) {
-        if (value === "Off") this.clear();
+        if (value === "Off") {
+            this.clear();
+            return;
+        }
+        // While the microphone is off, nobody can interrupt.
+        this.levels = [];
+        this.callerAt = null;
+        this.update();
     }
 
     level(peak) {

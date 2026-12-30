@@ -220,6 +220,49 @@ def test_the_volume_comes_back(loud, goes_on):
     nothing_left_behind(loud)
 
 
+def muted_while_lowered(loud):
+    loud.lower()
+    loud.press()
+    rising = loud.talk(480, caller=CALLER)
+    assert 0.3 < rising[3] < 0.8
+    assert rising == sorted(rising)
+    assert rising[-1] == pytest.approx(1, abs=0.05)
+
+
+def sound_while_muted(loud):
+    loud.press()
+    assert loud.talk(1000, caller=CALLER) == [1] * 26
+
+
+def unmuted_again(loud):
+    # The caller speaks until the press, and right after the next one.
+    loud.lower()
+    loud.press()
+    assert loud.talk(QUICK_MS)[-1] > 0.5
+    loud.press()
+    assert loud.talk(QUICK_MS, caller=CALLER)[-1] == pytest.approx(LOWERED, abs=0.01)
+
+
+def muted_sound(loud):
+    loud.talk(400)
+    loud.page.evaluate("() => lab.muteOutput()")
+    # The existing step stays silent while the caller speaks and stops.
+    volumes = loud.talk(400, caller=CALLER) + loud.talk(1600)
+    assert volumes == [0] * len(volumes)
+    loud.page.evaluate("() => lab.muteOutput()")
+    assert loud.page.evaluate("() => lab.gain.gain.value") == 1
+    assert loud.volume == pytest.approx(1, abs=0.01)
+
+
+@pytest.mark.parametrize(
+    "goes_on", [muted_while_lowered, sound_while_muted, unmuted_again, muted_sound]
+)
+def test_muting_works_as_before(loud, goes_on):
+    goes_on(loud)
+    assert loud.page.evaluate("() => lab.terminal") is False
+    nothing_left_behind(loud)
+
+
 def test_the_volume_changes_without_a_jump(page):
     from management_app.components.lab_volume_js import LAB_VOLUME_CODE
 

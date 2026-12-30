@@ -29,7 +29,7 @@ share one task, because a volume that only goes down would spoil every answer.
 
 **Independent test**: Mute the microphone, then Allegro, and make a sound in each case.
 
-- [ ] T002 [US3] End a lowered volume when the microphone is muted, in `code/management/management_app/components/lab_volume_js.py` and `code/management/management_app/components/lab_audio_js.py`, the last column of *Volume while the caller speaks* in `data-model.md` (FR-007, FR-008)
+- [X] T002 [US3] End a lowered volume when the microphone is muted, in `code/management/management_app/components/lab_volume_js.py` and `code/management/management_app/components/lab_audio_js.py`, the last column of *Volume while the caller speaks* in `data-model.md` (FR-007, FR-008)
   Tests first, in `code/management/tests/browser/test_lab_quieter_voice.py::test_muting_works_as_before`, one table: the microphone muted while lowered (smoothly to 1; expected failure before the change: still 0.2 right after muting); sound in the room while it is muted (always 1); unmuted (a new start lowers again); **Mute sound** on, then the caller speaks and stops (the existing volume step stays 0 throughout, and is 1 after **Mute sound** is turned off, with the new step at 1). Add both cases to the text of T001 in `docs/management-frontend.md`.
   Check: `<management> tests/browser/test_lab_quieter_voice.py tests/browser/test_lab_voice_status.py tests/browser/test_test_lab.py` and `<ci> check` pass.
 
