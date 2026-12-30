@@ -436,6 +436,6 @@ async def test_voice_a_question_for_the_second_agent_reaches_it_with_one_handove
     entries = [entry.model_dump(by_alias=True) for entry in controller.history.entries]
     assert handovers(entries) == [("bill-2", "routing")]
     assert len(streamed(requests)) == 2
-    assert commentary(socket, "delegation-100") == [ANSWER_NOTE + REPLY]
+    assert commentary(socket, "delegation-100") == [ANSWER_NOTE + FIRST_REPLY]
     await segment.close()
     await adapter.close()
