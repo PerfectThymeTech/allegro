@@ -2,7 +2,7 @@
 feature: 618-alarms-and-budget
 gate: analyze
 round: 2
-status: open
+status: answered
 ---
 
 # Approval: analyze round 2
@@ -31,7 +31,9 @@ Why it matters: implementation starts automatically once you approve.
 | A | Approve: start implementation |
 | B | Request changes (describe them, or name an agent decision to overturn) |
 
-To approve, comment `@copilot approve` on the pull request.
+**Answer:** A, approved by [@marvinbuss](https://github.com/PerfectThymeTech/allegro/pull/628#issuecomment-8219431933)
+for the design at `b38e513`, with the agent decisions Q4 to Q6, no new diagram and the Standard track.
+The currency and the right to write budgets are checked before the budget is switched on.
 
 Worth knowing before you decide:
 
