@@ -9,7 +9,7 @@ The commands are in [quickstart.md](quickstart.md).
 
 **Independent test**: the static tests pass, and a run started by hand is green.
 
-- [ ] T001 [US1] Reproduce `FR-001` (`docs/testing.md#windows-validation`) with `code/tools/tests/test_static_checks.py::test_windows_validation_is_independent_and_runs_only_what_can_differ`; expected failure: the workflow still has the steps `frontend`, the complete `test`, `verify_failure_gate.py`, `verify_docs.py` and `audit_dependencies.py`; fix task T002
+- [X] T001 [US1] Reproduce `FR-001` (`docs/testing.md#windows-validation`) with `code/tools/tests/test_static_checks.py::test_windows_validation_is_independent_and_runs_only_what_can_differ`; expected failure: the workflow still has the steps `frontend`, the complete `test`, `verify_failure_gate.py`, `verify_docs.py` and `audit_dependencies.py`; fix task T002
   Rename the existing test of the Windows workflow and shorten its list to
   preparation, checks and `test --only management-core`. In
   `test_native_ci_collects_complete_apps_docs_and_no_live_endurance`, require that

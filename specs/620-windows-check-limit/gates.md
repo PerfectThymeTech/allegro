@@ -11,7 +11,7 @@ analyze_passes: 2
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: pending
+implement: in-progress
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -57,3 +57,5 @@ as a person's answer or approval.
 - 2026-12-30 — approved for implementation by @marvinbuss
 - 2026-12-30 — Q3 answered A for the design at 4f926082, with agent decision Q2: https://github.com/PerfectThymeTech/allegro/pull/629#issuecomment-8219521941
 - 2026-12-30 — resumed after approval: issue 620, the approved design and the full diff were compared; scope and design are unchanged, nothing outside the feature directory has changed, main has nothing new
+- 2026-12-30 — before T001: scope compared with issue 620 and the approved design, unchanged. Both new expectations fail because of the extra Windows steps; the other 248 static tests pass
+- 2026-12-30 — reproduction {"requirement":"docs/testing.md#windows-validation","test":"code/tools/tests/test_static_checks.py::test_windows_validation_is_independent_and_runs_only_what_can_differ","revision":"snapshot:606b064ab5c3fec73dae9ae5dc0e97f38c9a78bedaa6f0e6006a311a9f685d30","expected":"The nightly Windows check runs preparation, the checks and the console tests without a browser, finishes within its limit, and one run started by hand is green.","actual":"The workflow still runs the frontend step, the complete test, the test of the failure handling, the documentation check and the audit.","result":"fail"}

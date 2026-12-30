@@ -2035,7 +2035,7 @@ def test_repository_history_is_an_independent_complete_dispatch_report():
                 assert re.fullmatch(r"[\w/-]+@[0-9a-f]{40}", step["uses"])
 
 
-def test_windows_validation_is_independent_and_runs_the_full_native_suite() -> None:
+def test_windows_validation_is_independent_and_runs_only_what_can_differ() -> None:
     workflows = SCRIPTS.parents[2] / ".github/workflows"
     ci = yaml.load((workflows / "ci.yml").read_text(), Loader=yaml.BaseLoader)
     source = (workflows / "windows-validation.yml").read_text(encoding="utf-8")
@@ -2056,11 +2056,7 @@ def test_windows_validation_is_independent_and_runs_the_full_native_suite() -> N
     assert [step["run"].removeprefix(prefix) for step in job["steps"] if "run" in step] == [
         "ci.py prepare",
         "ci.py check",
-        "ci.py frontend",
-        "ci.py test",
-        "verify_failure_gate.py",
-        "verify_docs.py",
-        "audit_dependencies.py",
+        "ci.py test --only management-core",
     ]
 
 
@@ -2542,11 +2538,15 @@ def test_native_ci_collects_complete_apps_docs_and_no_live_endurance(monkeypatch
         "test --only management-browser-${{ matrix.half }}",
         "test --only backend",
     ]
-    # Apart from the split suites, the jobs together run exactly the Windows steps.
-    complete = windows["jobs"]["windows"]["steps"]
-    assert [s for s in complete if "ci.py test" not in s.get("run", "")] == [
-        s for s in steps if "ci.py test" not in s.get("run", "")
-    ]
+    # The three jobs share their setup.
+    setup = native["steps"][:5]
+    assert setup[-1]["run"].endswith("ci.py prepare")
+    for name in ("browser", "runtime"):
+        assert workflow["jobs"][name]["steps"][:5] == setup
+    # Every Windows step equals a step of `native`, in the same order.
+    subset = windows["jobs"]["windows"]["steps"]
+    assert subset == [s for s in native["steps"] if s in subset]
+    assert subset[:5] == setup
     executed = [step["run"] for step in steps if "run" in step]
     assert any("verify_docs.py" in command for command in executed)
     assert any("audit_dependencies.py" in command for command in executed)
