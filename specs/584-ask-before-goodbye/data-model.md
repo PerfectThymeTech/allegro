@@ -8,7 +8,7 @@ In memory only, per call, until the call ends:
 | Value | Set | Cleared |
 | --- | --- | --- |
 | Question asked | When the question is sent, or sending it failed | When the caller speaks |
-| Allegro's words since the caller last spoke, and when the first of them began | With each piece of Allegro's words | When the caller speaks after that beginning |
+| Allegro's words since the caller last spoke, and when the first of them began | With each piece of Allegro's words | When the caller speaks after that beginning, or on a new connection of the voice model |
 | Quiet since | When both sides became quiet | When Allegro speaks or works |
 
 The idle limit in the shared store is renewed more often in a silent call: once with the

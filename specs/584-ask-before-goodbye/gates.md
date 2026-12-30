@@ -7,7 +7,7 @@ clarify_rounds: 1
 plan: done
 tasks: done
 analyze: in-progress
-analyze_passes: 0
+analyze_passes: 1
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -51,3 +51,5 @@ as a person's answer or approval.
 - 2026-12-30 — plan created or updated
 - 2026-12-30 — tasks created or updated
 - 2026-12-30 — analyze started
+- 2026-12-30 — agent decision Q3 (A1 and A2, LOW): the plan says that times are compared only within one connection of the voice model, with a test, and T004 names all documents about idle time — both close gaps and change no behavior of the spec
+- 2026-12-30 — plan and tasks updated after analyze pass 1

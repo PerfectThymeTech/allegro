@@ -50,7 +50,8 @@ The paths of steps 1 to 4 are below `code/backend/src/caller_runtime/`.
 
    Words of the caller that count reset "asked". They also clear Allegro's words, but only
    if they ended after Allegro began to speak, because "One moment" can arrive after
-   "Take your time".
+   "Take your time". The times are compared only within one connection of the voice model:
+   a new connection starts its clock at zero, so the caller's words there always clear them.
 2. **Use in the call**, `api/voice.py`: the loop that starts the goodbye (`ender`) asks this
    object only when the reason is inactivity. The time limit, the sign-in and the size limit
    go straight to the goodbye as today (FR-006). After the question, and while it waits, the
