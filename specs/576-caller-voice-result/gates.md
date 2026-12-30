@@ -11,7 +11,7 @@ analyze_passes: 1
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: pending
+implement: in-progress
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -47,3 +47,5 @@ as a person's answer or approval.
 - 2026-12-30 — analyze passed after 1 pass(es): no open finding, 2 tasks, all requirements covered. One LOW gap was fixed in research.md: the error while the voice session is closed has now been tried. Waiting for approval
 - 2026-12-30 — asked for the implementation approval in questions.md
 - 2026-12-30 — approved for implementation by @marvinbuss: Q1 A for the design at 94527a9, https://github.com/PerfectThymeTech/allegro/pull/579#issuecomment-8205308800
+- 2026-12-30 — scope reassessed before T001: main merged with 575, which changes a load test and docs/capacity.md only. The issue, the approved design and the caller's side in the code are the same as at the approval. Scope unchanged
+- 2026-12-30 — reproduction {"requirement":"specs/363-voice-callers/contracts/caller-voice.md#ws-v1evaluationcaller-voice-runtime","test":"code/backend/tests/contract/test_caller_voice_endpoint.py::test_a_regular_ending_stays_when_the_console_is_gone_before_ended","revision":"snapshot:fbe680bc516a429af4be3c9f86d50fe19610d280f63739577c25faa4284057e5","expected":"When the console ended the call with stop or the time limit was reached, the event of the caller's side is success with the reason stopped or time_limit, also if the connection is gone before ended was sent. Every other ending stays a failure.","actual":"In both cases, stop and the time limit, the event of the caller's side is failure with the reason failed, because the goodbye to the closed connection replaced the result.","result":"fail"}

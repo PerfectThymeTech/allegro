@@ -11,7 +11,7 @@ ledger, not here.
 
 **Independent test**: The regression of T001.
 
-- [ ] T001 [US1] Reproduce `ws-v1evaluationcaller-voice-runtime` (FR-001) with `code/backend/tests/contract/test_caller_voice_endpoint.py::test_a_regular_ending_stays_when_the_console_is_gone_before_ended`; expected failure: the event is `failure` with the reason `failed`; fix task T002
+- [X] T001 [US1] Reproduce `ws-v1evaluationcaller-voice-runtime` (FR-001) with `code/backend/tests/contract/test_caller_voice_endpoint.py::test_a_regular_ending_stays_when_the_console_is_gone_before_ended`; expected failure: the event is `failure` with the reason `failed`; fix task T002
   Two cases (SC-001): the console sends `stop`, and the time limit is reached. In both, sending fails from then on, as on a real server whose other side has closed. The one event must be `success` with the reason `stopped` or `time_limit`.
   Check: `uv run --directory code/backend --no-sync python -m pytest -q tests/contract/test_caller_voice_endpoint.py -k gone_before_ended` fails for both cases because of the outcome and the reason.
 - [ ] T002 [US1] Fix `ws-v1evaluationcaller-voice-runtime` (FR-001) in `code/backend/src/caller_runtime/api/caller_voice.py`; rerun `code/backend/tests/contract/test_caller_voice_endpoint.py::test_a_regular_ending_stays_when_the_console_is_gone_before_ended`

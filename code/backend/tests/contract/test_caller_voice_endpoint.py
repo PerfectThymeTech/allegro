@@ -9,6 +9,7 @@ import hashlib
 import json
 import logging
 import struct
+import threading
 import time
 from unittest.mock import AsyncMock
 
@@ -107,6 +108,33 @@ def until(socket, kind):
             raise WebSocketDisconnect(frame["code"], frame["reason"])
         if frame.get("text") and (event := json.loads(frame["text"]))["type"] == kind:
             return event
+
+
+def goodbye(endpoint, sending):
+    """Let `sending` run before each message of the runtime reaches the console."""
+    app = endpoint.client.app
+
+    async def console(scope, receive, send):
+        async def sent(message):
+            await sending(message)
+            await send(message)
+
+        await app(scope, receive, sent)
+
+    endpoint.client._transport.app = console
+
+
+def end(endpoint, socket, ready, result):
+    if result == "stopped":
+        send(socket, ready, 1, "stop")
+    else:
+        endpoint.clock.advance(601)
+
+
+def logged(endpoint):
+    events = endpoint.client.app.state.telemetry.events
+    (line,) = [e for e in events if e["event"] == "evaluation.caller_voice"]
+    return line["outcome"], line["reason_code"]
 
 
 def released(endpoint):
@@ -351,6 +379,24 @@ def test_every_failure_frees_the_place(endpoint, asked, cause, monkeypatch):
         elif cause == "silent":
             assert until(socket, "error")["code"] == "internal_error"
     released(endpoint)
+
+
+@pytest.mark.parametrize("result", ["stopped", "time_limit"])
+def test_a_regular_ending_stays_when_the_console_is_gone_before_ended(endpoint, result):
+    gone = threading.Event()
+
+    async def sending(message):
+        # Like the real server, once the other side has closed.
+        if gone.is_set():
+            raise OSError
+
+    goodbye(endpoint, sending)
+    with connect(endpoint) as socket:
+        ready = opened(endpoint, socket)
+        gone.set()
+        end(endpoint, socket, ready, result)
+        released(endpoint)
+    assert logged(endpoint) == ("success", result)
 
 
 def test_a_silent_caller_stays_connected_and_the_call_ends_at_ten_minutes(endpoint, monkeypatch):
