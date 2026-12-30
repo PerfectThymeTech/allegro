@@ -11,7 +11,7 @@ analyze_passes: 2
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: pending
+implement: in-progress
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -60,3 +60,5 @@ as a person's answer or approval.
 - 2026-12-30 — approved for implementation by @marvinbuss
 - 2026-12-30 — approval source: comment 8205481944 on pull request 578, for the design at e92eedc9, including the decision about the short moment
 - 2026-12-30 — scope comparison before the tasks: issue, approved design and diff compared; design unchanged since e92eedc9, no new impact
+- 2026-12-30 — reproduction {"requirement":"specs/549-record-simulated-calls/spec.md#FR-001","test":"code/management/tests/unit/test_quality_state.py::test_the_choice_to_record_is_off_each_time_the_question_opens","revision":"snapshot:c65dabbe11c240f3c1258bd3ac2e63e5d548386c1c5943cb395ad56b4cd1184c","expected":"After somebody leaves or reloads Quality while the question before a run is open, the next visit shows no question, and the next one asked for has the numbers of now and Record the calls off.","actual":"After a new visit the question before a run was still open, with the problem of before.","result":"fail"}
+- 2026-12-30 — T001: the two unit tests of Quality and the browser test of Simulated callers in both rows failed, each because the question was still open; the other 33 unit tests and the quick check passed

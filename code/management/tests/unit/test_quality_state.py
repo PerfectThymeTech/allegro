@@ -470,6 +470,26 @@ def test_the_choice_to_record_is_off_each_time_the_question_opens(opened):
         state.choose_recording(True)
         state.keep_waiting()
         await ask(state)
+        # Left open with a problem, and one more voice caller on the next visit.
+        state.choose_recording(True)
+        state.problems = ["Made-up problem"]
+        opened.answers["draft"] = replace(seen(), parts=replace(parts, voices=callers(2)))
+        await opened.open()
+        assert (state.asks_to_start, state.problems) == (False, [])
+        await ask(state)
+        assert state.start["calls"].startswith("2 calls")
+
+    asyncio.run(scenario())
+
+
+def test_a_new_visit_closes_the_question_before_a_cancel(opened):
+    async def scenario():
+        opened.answers["draft"] = seen(going_on=run_of(state="active", item="waiting"))
+        await opened.open()
+        opened.state.act_on_run("cancel")
+        assert opened.state.asks_to_cancel
+        await opened.open()
+        assert not opened.state.asks_to_cancel
 
     asyncio.run(scenario())
 
