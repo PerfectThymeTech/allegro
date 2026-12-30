@@ -11,7 +11,7 @@ analyze_passes: 1
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: pending
+implement: in-progress
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -51,3 +51,5 @@ as a person's answer or approval.
 - 2026-12-30 — approval question Q1 posted for the design at 6983a2e9
 - 2026-12-30 — approved for implementation by @marvinbuss
 - 2026-12-30 — approval source: https://github.com/PerfectThymeTech/allegro/pull/589#issuecomment-8207375293 for the design at ccd3ff73, which has the same spec, plan and tasks as 6983a2e9; the visual decision is confirmed; the pull request stays a draft until a person has read the code
+- 2026-12-30 — scope comparison before the tasks: issue, linked specs 551, 007 and 008, approved design and diff compared; design unchanged since ccd3ff73, no new impact
+- 2026-12-30 — reproduction {"requirement":"specs/551-voice-request-check/spec.md#FR-001","test":"code/backend/tests/integration/test_voice_records.py::test_the_callers_words_count_when_the_voice_clock_is_far_ahead","revision":"snapshot:ff42355e75680a1431d1d8de06a462c4d18ec970b91eb15e05ad8d7d6d283f13","expected":"However far the voice service's clock is ahead, the caller's words count while caller audio was forwarded in the last 10 seconds: the active agent gets the request, the idle limit is renewed and speech in progress is interrupted.","actual":"The caller was asked to clarify the request instead of getting the answer of the agent, because the words did not count.","result":"fail"}

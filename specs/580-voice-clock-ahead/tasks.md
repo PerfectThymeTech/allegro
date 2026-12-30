@@ -11,7 +11,7 @@ ledger, not here.
 
 **Independent test**: The regression test of T001.
 
-- [ ] T001 [US1] Reproduce `FR-001` with `code/backend/tests/integration/test_voice_records.py::test_the_callers_words_count_when_the_voice_clock_is_far_ahead`; expected failure: the caller is asked to clarify the request instead of getting the agent's answer; fix task T002
+- [X] T001 [US1] Reproduce `FR-001` with `code/backend/tests/integration/test_voice_records.py::test_the_callers_words_count_when_the_voice_clock_is_far_ahead`; expected failure: the caller is asked to clarify the request instead of getting the agent's answer; fix task T002
   Add one test with the voice service's clock 60 seconds ahead and caller audio just forwarded (FR-001 to FR-004; SC-001). A request is answered by the agent and the idle limit is renewed. While Allegro speaks, later words interrupt. At the end, words without recently forwarded audio don't count. The log has exactly two `test.speech.unobserved` entries, one for each case. Change no existing test in this task.
   Check: `uv run --directory code/backend --no-sync python -m pytest -q tests/integration/test_voice_records.py -k clock_is_far_ahead` must fail for the stated reason, not in setup. `uv run --project code/tools --locked python code/tools/scripts/ci.py check` passes.
 - [ ] T002 [US1] Fix `FR-001` in `code/backend/src/caller_runtime/api/voice.py`; rerun `code/backend/tests/integration/test_voice_records.py::test_the_callers_words_count_when_the_voice_clock_is_far_ahead`
