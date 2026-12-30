@@ -34,7 +34,7 @@ here. Each check comes from [quickstart.md](quickstart.md).
 
 **Independent test**: Calls with fixed times in the judge's table.
 
-- [ ] T004 [US3] Leave listening sounds out in `code/management/management_app/services/turn_taking.py` (FR-006, FR-007, SC-003)
+- [X] T004 [US3] Leave listening sounds out in `code/management/management_app/services/turn_taking.py` (FR-006, FR-007, SC-003)
   First add rows to the table in `code/management/tests/unit/test_turn_taking.py`: "Mm-hmm" and then "Okay." while the agent goes on, also in a pause of less than 1 second; a Hindi and a Korean sound; and as today: "Yes" and "Stop" over the agent, a sound of more than 1 second, three words, "Okay." after the end of an answer, a sound that begins before the agent, and real words after a listening sound. Each row checks the verdict and the slowest answer. Then add the function and the list of `data-model.md`, and describe listening sounds in `docs/management-frontend.md` and in the part on Turn-taking of `docs/architecture.md` (FR-008).
   Check: `uv run --directory code/management --no-sync python -m pytest -q tests/unit/test_turn_taking.py` passes; the rows with a listening sound fail without the change. `ci.py check` passes as in T002.
 
