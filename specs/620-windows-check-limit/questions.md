@@ -2,7 +2,7 @@
 feature: 620-windows-check-limit
 gate: analyze
 round: 2
-status: open
+status: answered
 ---
 
 # Implementation approval
@@ -41,3 +41,8 @@ Approval doesn't authorize a merge.
 
 The first round, C620-1 with Q1, is answered: see
 [its question and answer](https://github.com/PerfectThymeTech/allegro/blob/4f926082c9dd67e4bafc1c65c09ab028b97e1311/specs/620-windows-check-limit/questions.md).
+
+**Answer:** A, approved at `4f926082` with the agent decision Q2, by @marvinbuss on
+2026-12-30 ([comment](https://github.com/PerfectThymeTech/allegro/pull/629#issuecomment-8219521941)).
+Copilot does T001 to T004 and stops. The maintainer starts the Windows run for T005, and
+converge comes together with T005.
