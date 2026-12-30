@@ -20,7 +20,7 @@ ledger, not here.
 
 ## Phase 2: Verification
 
-- [ ] T003 Verify the voice calls (FR-001 to FR-005; SC-001, SC-002): run `uv run --directory code/backend --no-sync python -m pytest -q` with the `test_voice*.py`, `test_conversation.py` and `test_answer_delivery.py` files of `code/backend/tests/integration`, `code/backend/tests/unit/test_observability.py` and `code/backend/tests/contract/test_voice_endpoint.py`. With the check of forwarded audio removed, the timing test of T002 must fail; undo that afterwards. In the pull request, name SC-003 as the check in `int` after the next deployment.
+- [X] T003 Verify the voice calls (FR-001 to FR-005; SC-001, SC-002): run `uv run --directory code/backend --no-sync python -m pytest -q` with the `test_voice*.py`, `test_conversation.py` and `test_answer_delivery.py` files of `code/backend/tests/integration`, `code/backend/tests/unit/test_observability.py` and `code/backend/tests/contract/test_voice_endpoint.py`. With the check of forwarded audio removed, the timing test of T002 must fail; undo that afterwards. In the pull request, name SC-003 as the check in `int` after the next deployment.
   Check: all tests pass, and Project checks are green before merge.
 
 ## Dependencies and execution order

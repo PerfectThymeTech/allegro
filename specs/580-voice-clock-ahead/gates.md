@@ -11,8 +11,8 @@ analyze_passes: 1
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: in-progress
-converge: pending
+implement: done
+converge: in-progress
 converge_passes: 0
 converge_gap_passes: 0
 updated: 2026-12-30
@@ -56,3 +56,6 @@ as a person's answer or approval.
 - 2026-12-30 — regression {"requirement":"specs/551-voice-request-check/spec.md#FR-001","test":"code/backend/tests/integration/test_voice_records.py::test_the_callers_words_count_when_the_voice_clock_is_far_ahead","revision":"snapshot:e9422823ebdd324ac649d1a0e005cc1ec275314108d104333b2920faf3353cd5","expected":"However far the voice service's clock is ahead, the caller's words count while caller audio was forwarded in the last 10 seconds: the active agent gets the request, the idle limit is renewed and speech in progress is interrupted.","actual":"However far the voice service's clock is ahead, the caller's words count while caller audio was forwarded in the last 10 seconds: the active agent gets the request, the idle limit is renewed and speech in progress is interrupted.","result":"pass"}
 - 2026-12-30 — T002: the regression test passed 12 of 12 runs alone and 12 of 12 while other tests were running; the 186 tests of test_conversation.py and test_turn_timing.py and the quick check passed
 - 2026-12-30 — scope comparison after T002: issue, approved design and diff compared; design unchanged since ccd3ff73, no new impact
+- 2026-12-30 — T003: 528 tests of voice, conversation, answer delivery, logging and the voice endpoint passed on the code of 3bc9a054, and the regression test passed again. With the check of forwarded audio removed, both rows of the timing test failed, because the stray words opened a second turn; the change was undone. SC-003 is named in the pull request as the check in int after the next deployment
+- 2026-12-30 — scope comparison before convergence: issue, comments, linked specs 551, 007 and 008, approved design and full diff compared; design unchanged since ccd3ff73, no new impact
+- 2026-12-30 — implementation complete
