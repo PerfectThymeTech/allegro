@@ -9,7 +9,7 @@ The commands are in [quickstart.md](quickstart.md).
 
 **Independent test**: the step stops exactly the old runs of a mixed list.
 
-- [ ] T001 [US1] Reproduce `FR-001` with `code/tools/tests/test_ci_policy.py::test_queue_cleanup_stops_only_older_runs_of_the_same_pull_request`; expected failure: `.github/workflows/queue-cleanup.yml` doesn't exist; fix task T002
+- [X] T001 [US1] Reproduce `FR-001` with `code/tools/tests/test_ci_policy.py::test_queue_cleanup_stops_only_older_runs_of_the_same_pull_request`; expected failure: `.github/workflows/queue-cleanup.yml` doesn't exist; fix task T002
   Run the real step with a `gh` function that answers from a list and records the requests.
   Three tests, each seen to fail for this reason:
   - **Selection** (`FR-001` to `FR-003`, `FR-007`): one list with old waiting and running

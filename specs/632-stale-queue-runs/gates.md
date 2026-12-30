@@ -11,7 +11,7 @@ analyze_passes: 1
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: pending
+implement: in-progress
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -56,3 +56,4 @@ as a person's answer or approval.
 - 2026-12-30 — resumed with the approval; issue, its comments, linked rule, approved design and diff compared: nothing changed since the approval question
 - 2026-12-30 — Q6: approved for implementation by marvinbuss, also as owner of the pipeline and its security: https://github.com/PerfectThymeTech/allegro/pull/637#issuecomment-8229317784
 - 2026-12-30 — marvinbuss confirmed that no forced second request is needed, and asked converge to record Project checks as pending with its run instead of waiting for it
+- 2026-12-30 — T001: the 8 new tests fail because the workflow file for the cleanup does not exist, as expected; the 125 older tests of the file pass
