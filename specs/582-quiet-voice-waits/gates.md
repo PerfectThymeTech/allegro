@@ -1,7 +1,7 @@
 ---
 feature: 582-quiet-voice-waits
 issue: 582
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 1
 plan: done
@@ -9,8 +9,8 @@ tasks: done
 analyze: passed
 analyze_passes: 2
 accepted_risks: 0
-approval: pending
-approved_by:
+approval: approved
+approved_by: marvinbuss
 implement: pending
 converge: pending
 converge_passes: 0
@@ -56,3 +56,5 @@ as a person's answer or approval.
 - 2026-12-30 — agent decision Q9 (T1, MEDIUM): the first fix also runs three management test files, and the new times also change and run one load test — they use what these tasks change
 - 2026-12-30 — analyze passed after 2 pass(es); waiting for approval
 - 2026-12-30 — approval question Q10 posted for the design in revision ac3fdbef
+- 2026-12-30 — approval: marvinbuss approved the spec, plan and tasks with Q10 in https://github.com/PerfectThymeTech/allegro/pull/590#issuecomment-8207371856, including decisions Q5 to Q9; all four tasks and converge in one session, the pull request stays a draft
+- 2026-12-30 — scope compared before implementation: the issue, the restored contract, the approved design and the diff match; no new impact

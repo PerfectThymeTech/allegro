@@ -2,7 +2,7 @@
 feature: 582-quiet-voice-waits
 gate: analyze
 round: 3
-status: open
+status: answered
 ---
 
 # Approval to implement
