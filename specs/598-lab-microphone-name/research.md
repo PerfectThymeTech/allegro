@@ -31,9 +31,9 @@ The change was tried in a copy outside the repository. No code changed on this b
 
 ## The tests
 
-- **Decision**: change the existing test of the voice controls, and check the name in the existing test that
-  goes through every state of the status.
-- **Rationale**: both already run a voice test on the real page. No new file or fixture is needed.
+- **Decision**: change the existing test of the voice controls, and check the name in two more existing tests:
+  the one that goes through every state of the status, and the one that restarts a voice test.
+- **Rationale**: all three already run a voice test on the real page. No new file or fixture is needed.
 - **Observed**: the changed test of the controls fails today with "Actual value: Listening". With the change,
   all 229 tests of the files in [quickstart.md](quickstart.md) pass.
 - **Note**: "Unmute the microphone" contains "mute the microphone", and Playwright ignores case and accepts

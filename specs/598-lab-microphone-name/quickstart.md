@@ -17,6 +17,7 @@ uv run --project code/tools --locked python code/tools/scripts/ci.py check
 | The small control is "pressed" while the microphone is off, and not while it is on | FR-003 |
 | In forced colors, the button has its outline while the microphone is on, and none while it is off | FR-004 |
 | While it is off, the button has the light color | FR-004 |
+| After a muted test the button says "Start voice", and in the next test "Mute the microphone" | FR-001, edge cases |
 | In every state of the status, muted or not, the name follows only the microphone, and Axe finds nothing | FR-001, SC-003 |
 
 By hand, with a screen reader: start a voice test, move to the button, press it, and read it again.
