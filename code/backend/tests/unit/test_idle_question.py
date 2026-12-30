@@ -61,6 +61,19 @@ def test_an_answer_leads_to_a_new_question_in_the_next_silence():
 
 
 @pytest.mark.parametrize(
+    ("sent", "steps"), [(False, [("ask", 27), ("goodbye", 54)]), (True, [("goodbye", 27)])]
+)
+def test_a_request_withholds_only_a_question_that_is_not_sent_yet(sent, steps):
+    call = Call(30)
+    assert call.silence(27) == [("ask", 27)]
+    call.question.sent = sent
+    call.question.request()
+    assert call.question.asked is sent
+    call.silence(10, listening=False)
+    assert call.silence(200) == steps
+
+
+@pytest.mark.parametrize(
     "words",
     [
         "No problem. Take your time.",
