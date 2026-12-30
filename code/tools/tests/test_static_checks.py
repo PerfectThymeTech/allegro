@@ -1788,7 +1788,7 @@ def test_workflow_has_unprivileged_native_jobs() -> None:
     workflow = yaml.load(source, Loader=yaml.BaseLoader)
     assert workflow["permissions"] == {"contents": "read"}
     assert workflow["on"] == {
-        "pull_request": {"types": ["opened", "synchronize", "reopened", "ready_for_review"]},
+        "pull_request": {"types": ["opened", "synchronize", "reopened"]},
         "merge_group": {"types": ["checks_requested"]},
         "push": {"branches": ["main"]},
         "workflow_dispatch": "",
@@ -1956,9 +1956,7 @@ def test_candidate_history_is_required_even_for_drafts_and_dispatch():
         (SCRIPTS.parents[2] / ".github/workflows/ci.yml").read_text(), Loader=yaml.BaseLoader
     )
     events = workflow["on"]
-    assert {"opened", "synchronize", "reopened", "ready_for_review"} <= set(
-        events["pull_request"]["types"]
-    )
+    assert events["pull_request"]["types"] == ["opened", "synchronize", "reopened"]
     assert events["merge_group"]["types"] == ["checks_requested"]
     assert events["push"]["branches"] == ["main"]
     jobs = workflow["jobs"]

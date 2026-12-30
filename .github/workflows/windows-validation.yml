@@ -18,7 +18,7 @@ jobs:
     name: Windows validation (windows-2022)
     runs-on: windows-2022
     timeout-minutes: 55
-    # Only what can differ on Windows. test_static_checks.py checks that each step equals one of `native` in ci.yml.
+    # test_static_checks.py checks parity with the native, browser and runtime steps in ci.yml.
     steps:
       - name: Check out source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -44,5 +44,13 @@ jobs:
         run: uv run --project code/tools --locked python code/tools/scripts/ci.py prepare
       - name: Check source and tooling regressions
         run: uv run --project code/tools --locked python code/tools/scripts/ci.py check
-      - name: Test the management console without the browser tests
-        run: uv run --project code/tools --locked python code/tools/scripts/ci.py test --only management-core
+      - name: Prepare real frontend and Chromium
+        run: uv run --project code/tools --locked python code/tools/scripts/ci.py frontend
+      - name: Test both applications and responsive shell
+        run: uv run --project code/tools --locked python code/tools/scripts/ci.py test
+      - name: Prove starter assertion failure and restoration
+        run: uv run --project code/tools --locked python code/tools/scripts/verify_failure_gate.py
+      - name: Validate documentation and render Mermaid
+        run: uv run --project code/tools --locked python code/tools/scripts/verify_docs.py
+      - name: Audit hashed Python and resolved frontend dependencies
+        run: uv run --project code/tools --locked python code/tools/scripts/audit_dependencies.py
