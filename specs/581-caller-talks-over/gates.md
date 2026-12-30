@@ -1,13 +1,13 @@
 ---
 feature: 581-caller-talks-over
 issue: 581
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 1
 plan: done
 tasks: done
-analyze: in-progress
-analyze_passes: 1
+analyze: passed
+analyze_passes: 2
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -56,3 +56,6 @@ as a person's answer or approval.
 - 2026-12-30 — agent decision Q7 (F3, LOW): a caller that chose to wait has nothing to drop — it has no words
 - 2026-12-30 — plan and tasks updated for pass 1
 - 2026-12-30 — correction for pass 1: it read tasks.md from the working tree, because commit 4a1d0d89 was pushed without that file; pass 2 repeats the whole scan on a commit that has every artifact
+- 2026-12-30 — analyze pass 2: no finding, 4 tasks, all requirements covered, on commit 847d1b66
+- 2026-12-30 — analyze passed after 2 pass(es); waiting for approval
+- 2026-12-30 — clarify round 1 as presented is kept in https://github.com/PerfectThymeTech/allegro/blob/847d1b6647c6645102c0e3fec0ef40f6510269c6/specs/581-caller-talks-over/questions.md
