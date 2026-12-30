@@ -1,13 +1,13 @@
 ---
 feature: 604-say-ai-once
 issue: 604
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 1
 plan: done
 tasks: done
-analyze: in-progress
-analyze_passes: 3
+analyze: passed
+analyze_passes: 4
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -61,3 +61,5 @@ as a person's answer or approval.
 - 2026-12-30 — agent decision Q12 (F9, LOW): the data model counts words that went out earlier in the same text request as said — it now matches the plan
 - 2026-12-30 — analyze pass 3: one MEDIUM finding, caused by the fix of pass 2; a trial run of all backend tests here was stopped after 500 seconds at 29 percent, while the end-to-end tests passed in 38 seconds
 - 2026-12-30 — agent decision Q13 (F10, MEDIUM), replaces Q11: tasks T003 to T006 run the affected backend tests and the end-to-end tests, Project checks runs the complete suite, and existing tests may change only in expected texts — all backend tests take too long for a check after each task
+- 2026-12-30 — analyze passed after 4 pass(es); waiting for approval
+- 2026-12-30 — approval question Q14 posted for design commit 3a941980
