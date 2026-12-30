@@ -4,9 +4,9 @@ issue: 602
 awaiting: agent
 clarify: passed
 clarify_rounds: 1
-plan: pending
-tasks: pending
-analyze: pending
+plan: done
+tasks: done
+analyze: in-progress
 analyze_passes: 0
 accepted_risks: 0
 approval: pending
@@ -46,6 +46,8 @@ as a person's answer or approval.
 - 2026-12-30 — clarify round 1: 7 question(s) posted
 - 2026-12-30 — clarify round 1: 7 answered, 0 deferred
 - 2026-12-30 — agent decision Q8: one number for turns without a time — a failed answer sends no event, so a split would be a guess
-- 2026-12-30 — agent decision Q9: the line of the Turn-taking judge says Slowest first sound — it measures up to there
+- 2026-12-30 — agent decision Q9: the line of the Turn-taking judge says Longest wait for a sound — it measures up to the first sound, and own words keep it apart from the new times
 - 2026-12-30 — agent decision Q10: kept limits alone never make a run pass — a release still needs a judge that blocks
 - 2026-12-30 — clarify passed after 1 round(s); fresh scan found no remaining questions
+- 2026-12-30 — plan created or updated
+- 2026-12-30 — tasks created or updated

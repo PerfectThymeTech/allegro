@@ -61,7 +61,7 @@ All answers of round 1 are from @marvinbuss in [this comment](https://github.com
 - The same comment asks for a calm page: one sentence about the limits is the main information of a run, and the values, differences and counts come below it. (Visual decision, FR-014)
 - The same comment asks to use the times that the runtime already measures and to measure nothing a second time. (FR-002)
 - Q: Does a run count turns without an answer and turns whose time is missing separately? → A: No, as one number with its possible reasons, because a failed answer can't be told apart from a lost measurement. (FR-007) (agent decision Q8)
-- Q: What does the line of the Turn-taking judge say, now that a conversation has a real time to the answer? → A: "Slowest first sound" instead of "Slowest answer", because that is what it measures. Its value and its limit stay. (FR-003) (agent decision Q9)
+- Q: What does the line of the Turn-taking judge say, now that a conversation has a real time to the answer? → A: "Longest wait for a sound" instead of "Slowest answer", because the judge measures up to the first sound that reaches the caller. Its own words keep it apart from the new times. Its value and its limit stay. (FR-003) (agent decision Q9)
 - Q: Can kept limits alone release a draft whose run has no result of a judge that blocks? → A: No. A missed limit can fail a run, but a run passes only with such a judge, as today. (FR-016) (agent decision Q10)
 
 ## User Scenarios & Testing *(mandatory)*
@@ -147,7 +147,7 @@ An editor sees how the times differ from the run before.
 
 - **FR-001 Time to the answer**: The time runs from the end of the caller's words to the first spoken word of the real answer. Greetings, remarks during a wait, progress updates and lines that say something failed aren't the answer.
 - **FR-002 Same start**: The time to the first sound ends with the first thing the caller hears, a remark or the answer. Both times of a turn come from the same measurement in the runtime and start at the same moment, so the answer is never shown as earlier than the first sound.
-- **FR-003 Conversation**: Each spoken conversation shows its slowest first sound and its slowest answer, and in which turn the slowest answer was. The line of the Turn-taking judge says "Slowest first sound", because it measures up to there.
+- **FR-003 Conversation**: Each spoken conversation shows its slowest first sound and its slowest answer, and in which turn the slowest answer was. The line of the Turn-taking judge says "Longest wait for a sound", because that is what it measures.
 - **FR-004 Groups**: An answer belongs to "with a handover" if at least one handover took place in that turn. Every other answer belongs to "without", also when no other agent worked on it.
 - **FR-005 Values of a run**: For each group a finished run shows the time that half of the answers keep, the time that 90 % keep, and the number of answers.
 - **FR-006 Too few answers**: A group with fewer than 10 answers says "Too few answers" and how many there were, instead of a value. Its limits can't be judged.
