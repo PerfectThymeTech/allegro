@@ -193,6 +193,8 @@ variable "app_environment" {
         short_name      = string
         email_receivers = map(string)
       })
+      # Monthly cost of the models that sends an e-mail at 80 % and 100 %; no budget without it.
+      monthly_model_budget = optional(number)
       alerts = object({
         owner          = string
         runbook_url    = string

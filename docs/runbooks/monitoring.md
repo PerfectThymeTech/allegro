@@ -3,7 +3,8 @@
 ## Feature 002 Application Alerts
 
 Both services classify bounded metadata-only `test.alert` events locally. This is separate
-from the environment alerts below, which the deployment configures in the workspace.
+from the environment alerts below, which the deployment configures in the workspace. One of
+those reads these events: `dependency failures` fires on the reason `dependency_failures`.
 
 | Fixed Reason | Trigger | Accountable Response |
 |--------------|---------|----------------------|
@@ -449,6 +450,8 @@ flowchart LR
     Metrics --> Platform["Metric alerts"]
     Query --> Group["Action group"]
     Platform --> Group
+    Models["Cost of the models"] --> Budget["Optional monthly budget"]
+    Budget -->|"80 % and 100 %"| Group
     Group --> Owner["Alert owner and runbook"]
 ```
 
@@ -458,18 +461,42 @@ flowchart LR
 | `restarts` per app | Platform metric `RestartCount` | The total exceeds `alerts.restart_count` | Read the start reason code in the logs ([Application live mode](application-live-mode.md)); a loop of `settings_*` codes means a bad deployment, roll back |
 | `replicas` per app | Platform metric `Replicas` | The minimum drops below 1 | The app is not running; the revision is unhealthy or the environment is failing; run the environment check and roll back if needed |
 | `cpu` and `memory` per app | Platform metrics `CpuPercentage`, `MemoryPercentage` | The average exceeds `alerts.cpu_percent` or `alerts.memory_percent` | Check for a stuck session; the apps have one replica, so a sustained value means the container size needs review |
-| `dependency failures` | Log query over the apps' structured events | More than `alerts.dependency_count` events with a failure outcome and the dependency category | Check the named dependency (data store, vault, Foundry account) and the private endpoint state |
-| `latency` | Log query over `latency_ms` in the structured events | More than five events slower than `alerts.latency_ms` | Compare with model latency; the deployment has no measured capacity target ([capacity](../capacity.md)) |
+| `dependency failures` | Log query over `test.alert` with `reason_code=dependency_failures` ([application alerts](#feature-002-application-alerts)) | The first such event in 15 minutes | Find the event in the workspace; `service` names the app, and its `test.*` events with `reason_code=unavailable` just before name the failed step. Then check the dependency (data store, vault, Foundry account) and the private endpoint state |
 | `handover-failures` | Log query over `test.handover` | More than 20 % of at least 10 handovers refused | Follow [Handover failures](#handover-failures) |
 | `record-drops` | Runtime `conversation_record.write` with `reason_code=dropped` | More than one affected five-minute bin in 15 minutes | Follow [Conversation record drops](#conversation-record-drops) |
+| `budget-models` (optional) | Azure budget on the actual cost of the account with the models | The cost of the month reaches 80 % and 100 % of `monthly_model_budget` | Look at the cost of the account in Azure and decide whether to switch [evaluation](evaluation.md) off; nothing stops by itself |
 
 The log-query alerts match the structured event fields the applications write. A change to those fields needs
-a change to the queries.
+a change to the queries. For `dependency failures`, a test in each application applies the deployed query to a
+line that the application really logged, so such a change fails there.
 
 Alerts evaluate on the platform. Nothing here proves that a notification reached a person: after the first
 deployment the owner fires the check's `alert-test` (`check_environment.py --test-alert`), confirms receipt and
 records it in the [acceptance record](../acceptance/int-environment.md). Until then the alerts are configured, not
 shown to deliver.
+
+### Cost warning for the models
+
+The budget counts only the account with the models. **It doesn't watch any other cost**, such as the container
+apps, the logs or the storage of evaluation. It only informs and stops nothing. Azure updates the cost with a
+delay of hours to a day, so an e-mail can arrive after the limit is passed.
+
+**Switch on:**
+
+1. Check once that Azure bills the subscription in euros. The amount is in the billing currency.
+2. Check that the identity of the deployment may write budgets (`Microsoft.Consumption/budgets/write`;
+   Contributor includes it). Without the right, the apply fails.
+3. Add the amount to `app_environment.monitoring` in the environment file, for example
+   `"monthly_model_budget": 50`, and deploy as in [Terraform delivery](terraform-delivery.md).
+4. Look for one budget to add in the job summary of the plan. If it isn't there, the setting didn't arrive.
+5. A few days after the models were used, compare the budget in Azure with the cost of the account. If the budget
+   stays at 0, its filter doesn't match how Azure books the models.
+
+A plan from the last day of a month may be refused when it is applied in the next one: plan again.
+
+**Change or switch off:** Change the amount, or take the setting out, and deploy. Without the setting, the
+deployment [deletes the budget](terraform-delivery.md). Do this before you go back to a version that
+doesn't know the setting.
 
 ## Metric Contract
 
@@ -543,8 +570,12 @@ durable receipt, an action-group acknowledgment or a live monitoring acceptance 
    without an incident record and replacement monitoring.
 3. After a deployment, run the environment check with `--test-alert` and record the receipt.
 4. Application-level events (`cleanup_uncertain`, `dependency_failures`, `latency_high`) are classified inside the
-   services as described at the top of this guide; they reach the workspace through the console logs and the log
-   queries above.
+   services as described at the top of this guide and reach the workspace through the console logs. Only
+   `dependency_failures` raises an environment alert; look up the other two in the logs. Latency has no alert,
+   because no target is agreed for it. The first plan for `int` with this change (#618) contains one alarm changed
+   (`dependency-failures`), one alarm deleted (`latency`) and nothing else from it.
+5. Expect up to three e-mails for one failure: the log-query alerts look at the last 15 minutes every 5 minutes.
+   More of them mean that the failure goes on.
 
 ## Local Verification
 

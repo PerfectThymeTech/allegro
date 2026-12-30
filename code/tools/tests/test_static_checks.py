@@ -3,6 +3,7 @@
 import json
 import os
 import re
+import runpy
 import secrets
 import shlex
 import shutil
@@ -588,6 +589,17 @@ def test_nested_generation_uses_the_outer_fallback_lock(generation, monkeypatch)
                 assert (inner / relative / "package-lock.json").read_bytes() == b"fallback"
                 assert not (inner / relative / "bun.lock").exists()
     assert (lock / "bun.lock").read_bytes() == b"sha512-reviewed\n"
+
+
+def test_workspace_has_the_alarm_query_that_management_tests_read(generation):
+    ci, _ = generation
+    code = SCRIPTS.parents[1]
+    helper = runpy.run_path(str(code / "contracts/alert_query.py"))
+    relative = "code" / helper["MODULE"].relative_to(code)
+    (ci.ROOT / relative).parent.mkdir(parents=True)
+    (ci.ROOT / relative).write_text("query")
+    with ci.management_workspace() as work:
+        assert (work / relative).read_text() == "query"
 
 
 @pytest.mark.parametrize("link", ["local", "input"])
