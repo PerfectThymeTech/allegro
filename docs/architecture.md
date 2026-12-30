@@ -746,8 +746,10 @@ sequenceDiagram
 ```
 
 The session clock starts at `ready`, not at first speech. Agent changes never reset it.
-Workers compress five-second windows off the audio path. When full, refuse a new recording;
-on overflow or storage failure stop recording, not the call. Management reads under one ETag
+Workers compress five-second windows off the audio path. When full, refuse a new recording.
+A failed write is repeated for up to 30 seconds with its position in the recording as the
+condition, so storage never keeps a part twice. On overflow or a longer storage failure stop
+recording, not the call. Management reads under one ETag
 and mixes only on demand. It completes non-stream audit before releasing the response; a
 stream reserves before the first byte and completes after delivery or disconnect.
 

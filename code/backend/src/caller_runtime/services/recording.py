@@ -20,6 +20,9 @@ from caller_runtime.services.recording_media import LIMIT, RATE, WINDOW, Directi
 
 MAX_WORKERS = 5
 DRAIN_SECONDS = 15
+# The sound of both directions while a write is repeated: 30 seconds and the first attempt.
+QUEUE_FRAMES = 6144
+QUEUE_BYTES = 3 * 1024**2
 
 
 class Reservation(Protocol):
@@ -234,7 +237,7 @@ class _Capture:
         at = self._elapsed()
         if at >= LIMIT:
             self.release("duration_limit")
-        elif len(self._frames) >= 512 or self._queued + len(pcm) > 256 * 1024:
+        elif len(self._frames) >= QUEUE_FRAMES or self._queued + len(pcm) > QUEUE_BYTES:
             self.release("queue_full")
         else:
             self._frames.append((at, direction, pcm))

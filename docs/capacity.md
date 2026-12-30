@@ -711,8 +711,9 @@ network, attempts, timeouts and failures alongside the aggregates below. Do not 
 ### Resource and cost checks
 
 Each replica permits five recording workers including finalizers and five management media
-requests. Each recorder queues at most 512 frames and 256 KiB PCM; each track stops at
-28 MiB compressed or 600 s. Five-second paired windows yield about one append/s for five
+requests. Each recorder queues at most 6,144 frames and 3 MiB PCM, so that sound can wait
+while a failed write is repeated for up to 30 seconds; five recorders hold at most 15 MiB.
+Each track stops at 28 MiB compressed or 600 s. Five-second paired windows yield about one append/s for five
 continuous calls, plus starts and finalization (at most 122 writes per full call, under
 96 MiB per object with headers and indexes). Overload stops recording, not the call.
 The environment owner must price observed stored bytes per call × daily volume × retained
