@@ -216,3 +216,183 @@ def test_images_step_recognizes_only_a_version_tag_as_a_release(tmp_path, ref, v
     )
     tags = f"sha-{commit} {version}".rstrip()
     assert output.read_text(encoding="utf-8") == f"tags={tags}\nversion={version}\n"
+
+
+def queue_cleanup():
+    return yaml.load(
+        (WORKFLOWS / "queue-cleanup.yml").read_text(encoding="utf-8"), Loader=yaml.BaseLoader
+    )
+
+
+BASE, NEW, OLD = "a" * 40, "b" * 40, "c" * 40
+QUEUE_BRANCH = f"gh-readonly-queue/main/pr-6-{BASE}"
+CI_ID = 11
+
+
+def queue_run(number, **changes):
+    """An old run of #6, unless changed. Its ID is its run number; None removes a field."""
+    run = {
+        "id": number,
+        "run_number": number,
+        "workflow_id": CI_ID,
+        "event": "merge_group",
+        "status": "in_progress",
+        "head_branch": QUEUE_BRANCH,
+        "head_sha": OLD,
+        **changes,
+    }
+    return {name: value for name, value in run.items() if value is not None}
+
+
+# Answers like GitHub and notes each request to stop a run.
+FAKE_GH = """
+gh() {
+  case "$*" in
+    "api repos/o/r/actions/workflows/ci.yml/runs?event=merge_group&per_page=100")
+      cat "${LIST}" ;;
+    "api --method POST repos/o/r/actions/runs/"*"/cancel")
+      local run="${4%/cancel}"
+      echo "${run##*/}" >>"${REQUESTS}"
+      [[ " ${ENDED} ${REFUSED} " != *" ${run##*/} "* ]] ;;
+    "api repos/o/r/actions/runs/"*" --jq .status")
+      if [[ " ${ENDED} " == *" ${2##*/} "* ]]; then echo completed; else echo in_progress; fi ;;
+    *) echo "unexpected: gh $*" >&2; return 2 ;;
+  esac
+}
+"""
+
+
+def run_queue_cleanup(tmp_path, runs, branch=QUEUE_BRANCH, workflow=CI_ID, ended="", refused=""):
+    """Run the real step for the new run 100. Return its exit code, output and requests."""
+    (step,) = queue_cleanup()["jobs"]["cleanup"]["steps"]
+    bash = shutil.which("bash")
+    if not bash or not shutil.which("jq"):
+        if os.environ.get("GITHUB_ACTIONS") == "true":
+            pytest.fail("bash and jq are required in CI")
+        pytest.skip("bash or jq is not installed")
+    listed, requests, script = (tmp_path / name for name in ("list.json", "requests", "step.sh"))
+    if runs is not None:
+        listed.write_text(json.dumps({"workflow_runs": runs}), encoding="utf-8")
+    requests.touch()
+    script.write_text(FAKE_GH + step["run"], encoding="utf-8", newline="\n")
+    run = subprocess.run(
+        [bash, "-e", script.as_posix()],
+        env={
+            **os.environ,
+            "GITHUB_REPOSITORY": "o/r",
+            "BRANCH": branch,
+            "SHA": NEW,
+            "NUMBER": "100",
+            "WORKFLOW": str(workflow),
+            "LIST": listed.as_posix(),
+            "REQUESTS": requests.as_posix(),
+            "ENDED": ended,
+            "REFUSED": refused,
+        },
+        capture_output=True,
+        text=True,
+        timeout=30,
+        check=False,
+    )
+    return run.returncode, run.stdout, [int(line) for line in requests.read_text().split()]
+
+
+@pytest.mark.parametrize(
+    ("new_run", "stopped", "code"),
+    [
+        ({}, [99, 98, 97], 0),
+        ({"branch": "gh-readonly-queue/main/pr-6-"}, [], 1),
+        ({"branch": f"gh-readonly-queue/release/pr-6-{BASE}"}, [], 1),
+        # Another workflow with the same name counts its own runs
+        ({"workflow": 12}, [], 0),
+    ],
+)
+def test_queue_cleanup_stops_only_older_runs_of_the_same_pull_request(
+    tmp_path, new_run, stopped, code
+):
+    present = [
+        queue_run(101),
+        queue_run(100, head_sha=NEW),
+        queue_run(96, head_sha=NEW),
+        queue_run(95, head_branch=f"gh-readonly-queue/main/pr-60-{BASE}"),
+        queue_run(94, head_branch=f"gh-readonly-queue/main/pr-16-{BASE}"),
+        queue_run(93, head_branch="main", event="push"),
+        queue_run(92, head_branch="copilot/pr-6", event="pull_request"),
+        queue_run(91, event="workflow_dispatch"),
+        queue_run(90, event="push"),
+        queue_run(89, status="completed"),
+        queue_run(88, head_branch=f"{QUEUE_BRANCH}-x"),
+        queue_run(87, head_branch=f"x/{QUEUE_BRANCH}"),
+        queue_run(86, workflow_id=13),
+        *(
+            queue_run(number, **{field: None})
+            for number, field in enumerate(
+                ("head_branch", "head_sha", "run_number", "status", "event", "workflow_id"), 80
+            )
+        ),
+    ]
+    old = [
+        queue_run(99),
+        queue_run(98, status="queued"),
+        queue_run(97, head_branch=f"gh-readonly-queue/main/pr-6-{OLD}"),
+    ]
+    result, _, requests = run_queue_cleanup(tmp_path, [*present, *old], **new_run)
+    assert (result, requests) == (code, stopped)
+
+
+@pytest.mark.parametrize(
+    ("runs", "answers", "requests", "code"),
+    [
+        ([queue_run(99), queue_run(98)], {"ended": "99"}, [99, 98], 0),
+        ([queue_run(99), queue_run(98)], {"refused": "99"}, [99, 98], 1),
+        # The list can't be read
+        (None, {}, [], 1),
+    ],
+)
+def test_queue_cleanup_shows_errors_and_goes_on(tmp_path, runs, answers, requests, code):
+    result, output, sent = run_queue_cleanup(tmp_path, runs, **answers)
+    assert (result, sent) == (code, requests)
+    assert ("::error::" in output) == bool(code)
+
+
+def test_queue_cleanup_has_the_only_right_to_stop_runs_and_blocks_no_merge():
+    config = queue_cleanup()
+    assert config["on"] == {
+        "workflow_run": {
+            "workflows": ["Foundation CI"],
+            "types": ["requested"],
+            "branches": ["gh-readonly-queue/main/**"],
+        }
+    }
+    assert config["permissions"] == {}
+    (job,) = config["jobs"].values()
+    assert job["if"] == "github.event.workflow_run.event == 'merge_group'"
+    assert job["permissions"] == {"actions": "write"}
+    (step,) = job["steps"]
+    assert "uses" not in step and "${{" not in step["run"]
+    assert step["env"] == {
+        "GH_TOKEN": "${{ github.token }}",
+        "BRANCH": "${{ github.event.workflow_run.head_branch }}",
+        "SHA": "${{ github.event.workflow_run.head_sha }}",
+        "NUMBER": "${{ github.event.workflow_run.run_number }}",
+        "WORKFLOW": "${{ github.event.workflow_run.workflow_id }}",
+    }
+
+    rules = json.loads((ROOT / "tooling/repo/rulesets/main.json").read_text())["rules"]
+    (checks,) = (r["parameters"] for r in rules if r["type"] == "required_status_checks")
+    assert job["name"] not in {check["context"] for check in checks["required_status_checks"]}
+
+    ci = yaml.load((WORKFLOWS / "ci.yml").read_text(encoding="utf-8"), Loader=yaml.BaseLoader)
+    assert ci["name"] == "Foundation CI"
+    assert all(
+        ci_job.get("permissions", {}).get("actions") != "write" for ci_job in ci["jobs"].values()
+    )
+
+
+def test_ruleset_and_guide_keep_the_long_waiting_time_of_the_queue():
+    """The harness says 60 minutes. On a busy day the queue then removes passing pull requests."""
+    rules = json.loads((ROOT / "tooling/repo/rulesets/main.json").read_text())["rules"]
+    (queue,) = (rule["parameters"] for rule in rules if rule["type"] == "merge_queue")
+    guide = " ".join((ROOT / "docs/setup.md").read_text(encoding="utf-8").split())
+    assert queue["check_response_timeout_minutes"] == 180
+    assert "The queue waits up to 180 minutes" in guide

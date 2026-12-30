@@ -341,6 +341,13 @@ request to the queue.
 - You can select **Merge when ready** before the checks finish. GitHub then
   queues the pull request once they pass. **Disable auto-merge** or **Remove
   from queue** takes it back.
+- When GitHub rebuilds the queue, it starts new test runs, and
+  [Queue cleanup](../.github/workflows/queue-cleanup.yml) stops the older runs
+  of the same pull request. They end as cancelled or failed, which is no fault.
+  One can still show as running for some minutes without using a runner,
+  because its short last job, `Project checks`, waits for one. The runs of a
+  pull request that left the queue go on. You can cancel them under
+  **Actions**.
 - The pull request's title and description become the commit message, and the
   merge closes the issue.
 - **Optional:** with GitHub's Agent Merge (**Watch and fix** in the merge box),
