@@ -2,7 +2,7 @@
 feature: 583-natural-voice-texts
 gate: clarify
 round: 1
-status: open
+status: answered
 presentation_id: P583C1
 ---
 
@@ -91,7 +91,14 @@ None.
 
 ## Settled
 
-None.
+@marvinbuss answered all four questions in [this comment](https://github.com/PerfectThymeTech/allegro/pull/592#issuecomment-8207073807).
+
+- **Q1**: Option A.
+- **Q2**: Option A.
+- **Q3**: Option A. A question that the voice can answer itself, such as "what did you
+  say?", never gets an acknowledgement.
+- **Q4**: Option A. The 20 calls of runs 20 and 21 are the baseline. The maintainer repeats
+  them after the deployment and records the result.
 
 ## Superseded
 

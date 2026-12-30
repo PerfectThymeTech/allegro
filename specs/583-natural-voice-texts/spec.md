@@ -70,7 +70,23 @@ Visual decision: No mockup. Only the wording in existing text boxes of the conso
 
 ## Clarifications
 
-None yet. Round 1 is open in [questions.md](questions.md).
+### Session 2026-12-30
+
+@marvinbuss answered round 1 (P583C1) in [this comment](https://github.com/PerfectThymeTech/allegro/pull/592#issuecomment-8207073807).
+
+- Q1: When may the voice leave English at the start of a call? → A: A short phrase of two
+  or more clear words in another language is enough for the first change. After that, only a
+  whole sentence changes the language.
+- Q2: Does the new language rule also apply to text conversations? → A: Yes. Nothing else in
+  the text rules changes.
+- Q3: When may the voice acknowledge? → A: Only when something must be looked up or done,
+  and not in two answers in a row. A question that the voice can answer itself, such as
+  "what did you say?", never gets an acknowledgement.
+- Q4: Which result must the check in `int` reach? → A: The one in SC-003, compared with the
+  20 calls of runs 20 and 21. The maintainer repeats them after the deployment and records
+  the result.
+- Scope → A: Only the texts named in the issue change, so that the change fits together with
+  issue #582 (progress rules) and issue #586 (words for handing over work).
 
 ## User Scenarios & Testing
 
@@ -94,7 +110,9 @@ company, and ask for an order number and an amount. Listen to the language and t
    caller hears "eight, one, five", in their language.
 4. **Given** an answer with a longer order, invoice or phone number, **When** the voice
    says it, **Then** the caller hears single digits in small groups.
-5. **Given** an answer with an amount or a date, **When** the voice says it, **Then** it
+5. **Given** a call that has just begun, **When** the caller says "Ja, Rechnung bitte",
+   **Then** the conversation goes on in German. After only "Ja" it stays in English.
+6. **Given** an answer with an amount or a date, **When** the voice says it, **Then** it
    sounds as people say it, for example "forty-nine euros ninety".
 
 ---
@@ -110,10 +128,11 @@ isn't possible.
 
 **Acceptance Scenarios**:
 
-1. **Given** a question that needs a longer answer, **When** the voice acknowledges it,
+1. **Given** a request that must be looked up or done, **When** the voice acknowledges it,
    **Then** it says at most a few words, in changing wording, and names no result.
-2. **Given** a question with a short answer, **When** the voice answers, **Then** no
-   acknowledgement comes first.
+2. **Given** a question that the voice can answer itself, such as "what did you say?", or an
+   acknowledgement in the answer before, **When** the voice answers, **Then** it starts with
+   the answer.
 3. **Given** a wish to be transferred, **When** the result isn't known yet, **Then** the
    voice doesn't say that the transfer will happen.
 4. **Given** something that isn't possible, **When** the voice says so, **Then** it says
@@ -146,11 +165,11 @@ interrupt an answer with a correction.
 
 ### Edge Cases
 
-- The caller's first words are only a greeting or a single word in another language: open,
-  see Q1.
+- The caller's first words are only a single word, a name or a number in another language:
+  the voice stays in English until a clear phrase or a whole sentence follows.
 - The caller asks for another language, for example "Can we speak German?": the voice
   changes to it. That is a clear wish, not a stray word.
-- A text conversation, which has the same language rule: open, see Q2.
+- A text conversation: the same language rule applies to what the user writes.
 - The caller pauses in the middle of a number: the voice waits for the rest.
 - A number has letters, such as "AB-1042": letters are said one by one, then the digits.
 - The voice gets a remark or a check-in from the application during a silence: it says
@@ -167,12 +186,14 @@ interrupt an answer with a correction.
 
 - **FR-001**: The default texts MUST say that the conversation stays in the caller's
   language, and that a name, a number, an accent or a single word never changes it. Only
-  a whole sentence in another language, or a clear request for one, does. Q1 decides about the first words of a call.
+  a whole sentence in another language, or a clear request for one, does. Only at the start,
+  before the caller has said a whole sentence, two or more clear words are enough.
 - **FR-002**: The new language rule MUST be the same for the speaking voice and the
-  agents behind it. Q2 decides whether it also applies to text conversations.
+  agents behind it, and for text conversations. Nothing else in the text rules changes.
 - **FR-003**: The default texts MUST allow at most a few words as an acknowledgement
-  before a longer answer, in changing wording, and none before a short answer. Q3 decides
-  what counts as longer.
+  when something must be looked up or done, in changing wording, and not in two answers in a
+  row. They MUST ask the voice to start with the answer otherwise, also when it can answer
+  by itself.
 - **FR-004**: The default texts MUST forbid announcing or promising a result, such as a
   transfer, before the application has reported it.
 - **FR-005**: The default texts MUST ask for moderate, short listening sounds while the
@@ -192,9 +213,9 @@ interrupt an answer with a correction.
   work MUST keep their headings.
 - **FR-011**: The default texts of the runtime and the console MUST stay equal.
 - **FR-012**: The default voice instructions and the default voice platform rules MUST
-  each grow by at most 25 percent, and stay within the existing limits.
+  each grow by at most 25 percent through this change, and stay within the existing limits.
 - **FR-013**: Texts that a workflow has stored itself MUST NOT change. The rules for
-  progress and handovers MUST NOT change either.
+  progress, for handovers and for handing over work to the application MUST NOT change either.
 - **FR-014**: The documentation of the default texts MUST describe the new behavior.
 
 ## Success Criteria
@@ -202,8 +223,11 @@ interrupt an answer with a correction.
 - **SC-001**: Automated tests find every rule of FR-001 to FR-009 in the default texts,
   and fail with the texts of today.
 - **SC-002**: The tests for equal copies, limits, structure and stored texts pass.
-- **SC-003**: A repeat of the 20 simulated calls in `int` with the new texts reaches the
-  result that Q4 decides. It is recorded before the release.
+- **SC-003**: The 20 simulated calls of runs 20 and 21, some of them in German, are repeated
+  in `int` with the new texts. In all calls there is no wrong change of the language, no
+  promise is taken back, every order number is correct, and the caller is heard. A phrase
+  such as "I'll check that" comes before at most one in three answers. The maintainer
+  records the result before the release.
 
 ## Assumptions
 
@@ -217,6 +241,8 @@ interrupt an answer with a correction.
   the check in `int` also confirms that callers are still heard.
 - The check in `int` needs a deployment, so it follows the merge and precedes the release
   (constitution, Principle XVIII). The maintainer starts it.
+- The application's own remarks during a wait can also sound like "I'll check that". They
+  belong to issue #582, so the check says whether that change was deployed too.
 
 ## Non-goals
 
