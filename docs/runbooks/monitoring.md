@@ -147,7 +147,7 @@ words, yes/no values and durations only.
 | Event | Service | Outcome and reason | Fields | Meaning |
 |-------|---------|--------------------|--------|---------|
 | `test.turn` | Runtime | `success` for `completed` and `interrupted`; `failure` for `failed` | `kind`; `delegated`, `estimated`; the whole time in `value` with `measurement` `turn_seconds`; `start_seconds`, `agents_seconds`, `answer_seconds` as fields of their own | Where the time went: before the agents, in them and after them. A failed or interrupted turn has the time so far. Seconds stop at 600 |
-| `test.turn_timing.dropped` | Management | none | the mode | The console received a timing event it couldn't validate and dropped it. The conversation went on |
+| `test.turn_timing.dropped` | Management | none | the mode | The console received a timing event it couldn't validate and dropped it. The conversation went on. In a call of a simulated caller, the turn then counts as one without a time |
 
 ```kusto
 ContainerAppConsoleLogs_CL

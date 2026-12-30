@@ -17,6 +17,7 @@ from management_app.services.turn_taking import longest_wait, taken
 from management_app.services.voice_conversation import Speaker, VoiceCall, mixed
 from tests.evaluation_double import TURN_TAKING_JUDGE
 from tests.integration.test_evaluation_runs import NOW, play
+from tests.unit.test_turn_timing import PLANTED, spoken
 from tests.voice_double import LOUD, QUIET, Voices
 
 
@@ -123,8 +124,10 @@ async def call(
     keep=None,
     go_on=None,
     watch=None,
+    telemetry=None,
+    held_calls=None,
 ):
-    """Hold a call; what was kept, and how it ended."""
+    """Hold a call; what was kept, and how it ended. `held_calls` gets the call itself."""
     loop, kept = asyncio.get_running_loop(), []
 
     def clock():
@@ -140,7 +143,7 @@ async def call(
         kept.append((turn, speaker, agent, text, begun, ended))
 
     talks = Talks(None, clock, issuer="made-up", audience="made-up", tenant_id="made-up")
-    client = voices.client(clock)
+    client = voices.client(clock, telemetry)
     side = talks.permit(
         "evaluation-voice-caller", "simulated_caller", mode="speech", described="0" * 64
     )
@@ -161,6 +164,8 @@ async def call(
             watch=watch or nothing,
             closing={"agent-goodbye"},
         )
+        if held_calls is not None:
+            held_calls.append(held)
         try:
             ending = await held.hold()
         except Ended as end:
@@ -677,3 +682,185 @@ def test_a_voice_that_is_too_loud_with_the_noise_is_limited():
         assert all(min(samples) > 20000 for samples in spoken)
 
     play(scenario)
+
+
+def times(allegro, *timings):
+    for timing in timings:
+        allegro.put("turn.timing", timing=timing)
+
+
+async def timed_call(voices, **options):
+    """Hold a call; the turn, answer and first sound of each time, and the turns without one."""
+    held = []
+    _, ending = await call(voices, held_calls=held, **options)
+    found = [(turn, time.total_ms, time.first_sound_ms) for turn, time in held[0].times]
+    return found, held[0].untimed, ending
+
+
+def test_an_answer_after_a_handover_belongs_to_the_turn_in_which_it_was_heard():
+    async def scenario():
+        async def after_a_remark(allegro):
+            await allegro.say("One moment")
+            await asyncio.sleep(3)
+            allegro.sound()
+            times(allegro, spoken(totalMs=8400, firstSoundMs=1900))
+            await allegro.say("Your card is on its way")
+
+        async def at_once(allegro):
+            allegro.sound()
+            times(allegro, spoken(totalMs=900))
+            await allegro.say("Yes")
+
+        lines = [("go_on", "A card"), ("wait", ""), ("go_on", "Sure?"), ("goal_reached", "Bye")]
+        voices = Voices(lines, [after_a_remark, at_once])
+        # An older runtime doesn't tell the first sound.
+        assert await timed_call(voices) == ([(1, 8400, 1900), (2, 900, None)], 0, "goal_reached")
+
+    play(scenario)
+
+
+def test_an_answer_without_a_handover_belongs_to_the_turn_before():
+    first, last = (spoken(delegated=False, totalMs=ms, firstSoundMs=ms) for ms in (700, 800))
+
+    async def scenario():
+        async def second(allegro):
+            # The runtime tells it when it hears the next words, some time before its answer.
+            times(allegro, first)
+            await asyncio.sleep(0.2)
+            await allegro.say("Two")
+
+        voices = Voices([("go_on", "A"), ("go_on", "B"), ("goal_reached", "Bye")], ["One", second])
+        voices.last_times = [last]
+        assert await timed_call(voices) == ([(1, 700, 700), (2, 800, 800)], 0, "goal_reached")
+        # A second stop would be one too many.
+        assert [sent["type"] for sent in voices.allegro.controls].count("stop") == 1
+
+    play(scenario)
+
+
+def test_an_answer_right_after_a_remark_belongs_to_the_turn_before_too():
+    guess = spoken(estimated=True, totalMs=2000, firstSoundMs=500)
+
+    async def scenario():
+        async def second(allegro):
+            times(allegro, guess)
+            await asyncio.sleep(0.2)
+            allegro.sound()
+            times(allegro, spoken(totalMs=600, firstSoundMs=600))
+            await allegro.say("Two")
+
+        voices = Voices([("go_on", "A"), ("go_on", "B")], ["One moment. One", second])
+        found, untimed, _ = await timed_call(voices, turns=2)
+        assert (found, untimed) == ([(1, 2000, 500), (2, 600, 600)], 0)
+
+    play(scenario)
+
+
+def test_a_time_without_a_fitting_turn_is_left_out():
+    async def scenario():
+        voices = Voices([("go_on", "A card"), ("goal_reached", "Bye")])
+
+        async def greet():
+            times(voices.allegro, spoken(), spoken(delegated=False))
+            await voices.allegro.say("Hello")
+
+        async def interrupted(allegro):
+            await allegro.say("One")
+            times(allegro, spoken(interrupted=True, totalMs=None, firstSoundMs=None))
+
+        voices.greet, voices.answers = greet, [interrupted]
+        # The last words before a hang-up aren't heard, so they don't wait for an answer.
+        assert await timed_call(voices) == ([], 1, "goal_reached")
+
+    play(scenario)
+
+
+def test_an_interruption_keeps_the_time_of_the_answer_that_it_cuts_off():
+    async def scenario():
+        async def long(allegro):
+            allegro.sound()
+            times(allegro, spoken(totalMs=900, firstSoundMs=900))
+            allegro.interrupted()
+            await allegro.say("Your card")
+
+        voices = Voices([("go_on", "A card"), ("goal_reached", "")], [long])
+        assert (await timed_call(voices))[:2] == ([(1, 900, 900)], 0)
+
+    play(scenario)
+
+
+def test_the_end_waits_at_most_a_second_for_the_last_time():
+    async def scenario():
+        loop, voices = asyncio.get_running_loop(), Voices([("go_on", "A card")])
+        voices.silent = True
+        over = []
+
+        async def kept(turn, speaker, *_):
+            over.append(loop.time())
+
+        found, untimed, ending = await timed_call(voices, turns=1, keep=kept)
+        assert (found, untimed, ending) == ([], 1, "turn_limit")
+        # The caller is asked once more, half a second, and `call` looks a second after the end.
+        assert loop.time() - over[-1] == pytest.approx(2.5, abs=0.2)
+
+    play(scenario)
+
+
+def test_a_call_that_broke_waits_for_no_time():
+    async def scenario():
+        voices = Voices(answers=[fails])
+        assert (await timed_call(voices))[2] == "conversation_broke"
+        assert [sent["type"] for sent in voices.allegro.controls].count("stop") <= 1
+
+    play(scenario)
+
+
+@pytest.mark.parametrize(
+    "fields",
+    [
+        {"timing": spoken(transcript=PLANTED)},
+        {"timing": spoken(totalMs=1, firstSoundMs=2)},
+        {"timing": PLANTED},
+        {"timing": spoken(), "words": PLANTED},
+        {"timing": spoken(), "generation": 2},
+        {"timing": spoken(), "generation": True},
+        {},
+    ],
+)
+def test_a_wrong_time_is_logged_without_its_values_and_the_call_goes_on(fields):
+    dropped = []
+    telemetry = SimpleNamespace(diagnostic=lambda name, **said: dropped.append((name, said)))
+
+    async def scenario():
+        async def answer(allegro):
+            await allegro.say("One")
+            allegro.put("turn.timing", **fields)
+
+        voices = Voices([("go_on", "A card"), ("goal_reached", "")], [answer])
+        assert await timed_call(voices, telemetry=telemetry) == ([], 1, "goal_reached")
+
+    play(scenario)
+    ((name, said),) = dropped
+    assert name == "test.turn_timing.dropped" and said["mode"] == "speech"
+    assert said.keys() == {"mode", "correlation_id"} and PLANTED not in str(said)
+
+
+def test_only_the_side_of_the_agents_asks_for_times():
+    dropped = []
+    telemetry = SimpleNamespace(diagnostic=lambda *_, **__: dropped.append(1))
+
+    async def scenario():
+        voices = Voices([("go_on", "A card"), ("goal_reached", "")])
+        reply = voices.reply
+
+        async def unasked(turn):
+            times(voices.caller, spoken())
+            await reply(turn)
+
+        voices.reply = unasked
+        assert (await timed_call(voices, telemetry=telemetry))[0] == []
+        assert voices.allegro.start["settings"] == {"turnTiming": True}
+        assert "settings" not in voices.caller.start
+
+    play(scenario)
+    assert not dropped

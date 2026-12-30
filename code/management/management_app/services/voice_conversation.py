@@ -18,6 +18,7 @@ from management_app.adapters.backend_errors import BackendRefusal
 from management_app.adapters.caller_voice_client import Choice, audible, samples_of
 from management_app.models.evaluation import Caller
 from management_app.models.evaluation_runs import CallerEnding, Stretch
+from management_app.models.test_session import TurnTiming
 from management_app.services.caller_background import noise_steps
 from management_app.services.evaluation_talk import Ended, Talk
 
@@ -54,11 +55,12 @@ class Side(Protocol):
     @property
     def sound_left(self) -> bool: ...
     async def read(self) -> str: ...
-    def play(self) -> tuple[list[tuple[str, str]], bytes, int | None]: ...
+    def play(self) -> tuple[list[tuple[str, Any]], bytes, int | None]: ...
     async def hear(self, pcm: bytes) -> None: ...
     async def played(self, sequence: int) -> None: ...
     async def send(self, kind: str, **fields: Any) -> None: ...
     async def drop(self, turn: str) -> None: ...
+    async def stop(self) -> list[TurnTiming]: ...
 
 
 @dataclass(slots=True)
@@ -270,6 +272,16 @@ class VoiceCall:
         self._interrupted = 0
         self._spoke_at = self._start
         self._heard_until = self._asked_until = self._asked_at = self._start
+        # The turns that Allegro heard, and the last one in which it was heard itself.
+        self._said: set[int] = set()
+        self._answered = 0
+        # The time to each answer, with its turn, once `hold` has returned.
+        self.times: list[tuple[int, TurnTiming]] = []
+
+    @property
+    def untimed(self) -> int:
+        """The turns whose answer has no time, or that got none."""
+        return len(self._said - {turn for turn, _ in self.times})
 
     async def hold(self) -> CallerEnding:
         """Until the first ending and until `keep` has every part; nothing else goes on after it."""
@@ -288,6 +300,8 @@ class VoiceCall:
             for task in tasks:
                 task.cancel()
             self._parts.shutdown()
+            if self._over.exception() is None:
+                self._timed(await self._answering.stop())
             await storing
             return await self._over
         finally:
@@ -384,6 +398,8 @@ class VoiceCall:
         if sound_played is not None:
             await self._answering.played(sound_played)
 
+        times = [value for kind, value in answer if kind == "time"]
+        answer = [found for found in answer if found[0] != "time"]
         turn = self._turn + self._expected
         if part := self._caller.step(now, turn, words, voice):
             self._parts.put_nowait(part)
@@ -391,8 +407,13 @@ class VoiceCall:
         if self._expected and self._caller.part is not None:
             self._turn, self._expected, self._unheard = turn, False, None
             self._spoke_at = self._caller.part.started
+            if not self._speaking.leaving:
+                self._said.add(turn)
         part = self._agent.step(now, self._turn, answer, sound)
         self._talk.agent = self._agent.agent
+        if self._agent.part is not None:
+            self._answered = self._agent.part.turn
+        self._timed(times)
         if part is not None:
             self._parts.put_nowait(part)
             self._heard_until = part.stopped
@@ -411,6 +432,16 @@ class VoiceCall:
         if self._caller_is_next(now) or self._caller_interrupts(now):
             self._ready.set()
         return False
+
+    def _timed(self, times: list[TurnTiming]) -> None:
+        """Give each time its turn. The greeting is no answer, so it takes none."""
+        for timing in times:
+            # The time of an answer without a handover, or right after a remark, can come only
+            # when the caller speaks again. It then belongs to the turn before.
+            current = timing.delegated and self._agent.stopped > self._spoke_at
+            turn = self._turn if current else self._answered
+            if turn in self._said and timing.total_ms is not None:
+                self.times.append((turn, timing))
 
     def _caller_is_next(self, now: float) -> bool:
         if self._caller.part or self._agent.part or self._speaking.sound_left:

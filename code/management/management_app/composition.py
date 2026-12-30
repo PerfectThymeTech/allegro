@@ -1067,6 +1067,7 @@ async def compose_management(
                     audience=request.tests.runtime_audience,
                     credential=resolved.tests.credential,
                     permits=TurnPermits(signer, test_clock),
+                    telemetry=telemetry,
                 )
                 startup.evaluation = EvaluationTask(
                     api.state.evaluation_runs,
