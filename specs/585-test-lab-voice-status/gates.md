@@ -12,9 +12,9 @@ accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
 implement: done
-converge: pending
-converge_passes: 0
-converge_gap_passes: 0
+converge: in-progress
+converge_passes: 1
+converge_gap_passes: 1
 updated: 2026-12-30
 ---
 
@@ -87,3 +87,10 @@ as a person's answer or approval.
 - 2026-12-30 — regression run on the final code: the first test passes alone, and all 114 tests of the two voice files and the Test Lab page pass. The next record repeats the expected outcome word for word, because the check reads it so. The record of T002 used its own words
 - 2026-12-30 — regression {"requirement":"specs/132-test-lab-conversation/spec.md#FR-004","test":"code/management/tests/browser/test_lab_voice_status.py::test_the_voice_status_follows_the_call","revision":"snapshot:1b1aad5bb4ac4b26946e5928c44de72be897bd4d2eeb4fec51ca6fd4b6a4df9d","expected":"During a voice test, one small status next to the microphone says Listening, Hearing you, Checking, Speaking or Muted, whichever is true now.","actual":"During a voice test, one small status next to the microphone says Listening, Hearing you, Checking, Speaking or Muted, whichever is true now.","result":"pass"}
 - 2026-12-30 — implementation complete
+- 2026-12-30 — scope comparison before converge: the issue, the approved design with the 1.5 second change and the full diff agree. No code outside the design. Scope, track and evidence unchanged
+- 2026-12-30 — converge pass 1 at commit 6ec5363, first and full comparison of 59 keys with code and tests: one gap, next repair. FR-012, MEDIUM: every test of the new event has a stand-in on one side. The tests in code/e2e run the console without v2, so its new setting never reaches the real runtime there. Everything else is met. Project checks were still queued: https://github.com/PerfectThymeTech/allegro/actions/runs/52673821399
+- 2026-12-30 — scope comparison for T006: a test for the approved contract between both apps, without a change of product code. Scope, track and evidence unchanged
+- 2026-12-30 — T006 checked: the new test passes and fails without either side, that is when the console does not ask and when the runtime sends no end. All 25 tests of code/e2e and the quick check passed, and the new test passed 20 times with 5 runs at the same time. Before that the installed copies of both apps in code/e2e were renewed, because one was older than the last merge
+- 2026-12-30 — regression run after T006: all 18 tests of the two voice files passed
+- 2026-12-30 — regression {"requirement":"specs/132-test-lab-conversation/spec.md#FR-004","test":"code/management/tests/browser/test_lab_voice_status.py::test_the_voice_status_follows_the_call","revision":"snapshot:0ac900e9f9cba884580bf8e0bf334da0961f02d10a9bc9fd03553ec0e9b76ba5","expected":"During a voice test, one small status next to the microphone says Listening, Hearing you, Checking, Speaking or Muted, whichever is true now.","actual":"During a voice test, one small status next to the microphone says Listening, Hearing you, Checking, Speaking or Muted, whichever is true now.","result":"pass"}
+- 2026-12-30 — implementation complete again, with T006

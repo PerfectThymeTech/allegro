@@ -268,6 +268,15 @@ def management_environment() -> dict[str, str]:
     }
 
 
+V2_SHELL = {
+    "CALLER_MANAGEMENT_SHELL": "v2",
+    "CALLER_ENVIRONMENT_CODE": "INT",
+    "CALLER_ENVIRONMENT_NAME": "Synthetic test",
+    "CALLER_ENVIRONMENT_DESCRIPTION": "Isolated · test only",
+    "CALLER_TENANT_DISPLAY_NAME": "Fixture organization",
+}
+
+
 def runtime_environment() -> dict[str, str]:
     return {
         "CALLER_MODE": "live",
@@ -307,6 +316,7 @@ def load[T](monkeypatch: pytest.MonkeyPatch, values: dict[str, str], settings: t
         "CALLER_RECORDING_ENVIRONMENT",
         "CALLER_TEST_RECORDING_ENABLED",
         "CALLER_EVALUATION_STORAGE",
+        *V2_SHELL,
     }:
         monkeypatch.delenv(name, raising=False)
     for name, value in values.items():
@@ -324,6 +334,7 @@ class Journey:
         recording: bool | None = None,
         evaluation: dict[str, Any] | None = None,
         evaluation_storage: str = "enabled",
+        v2: bool = False,
     ) -> None:
         self.model_requests: list[dict[str, Any]] = []
         self.choices: list[dict[str, Any]] = []
@@ -343,6 +354,8 @@ class Journey:
             runtime.update(binding, CALLER_TEST_RECORDING_ENABLED=str(recording).lower())
         if evaluation is not None:
             management["CALLER_EVALUATION_STORAGE"] = evaluation_storage
+        if v2:
+            management.update(V2_SHELL)
         management_settings = load(monkeypatch, management, ManagementSettings)
         monkeypatch.setenv(
             "CALLER_REVIEWED_FINGERPRINT",
@@ -704,6 +717,26 @@ class Live:
         pass
 
 
+class Delegating(Live):
+    """A Live peer that hands over one request when it hears the caller, and says the answer."""
+
+    async def send(self, raw):
+        match json.loads(raw)["type"]:
+            case "session.input_audio.append":
+                await self.words("input", "Where is my order?")
+                request = {"id": "delegation-1", "type": "delegation", "target": "client"}
+                event = {"type": "session.delegation.created", "delegation": request}
+                await self.events.put(json.dumps({**event, "offset_ms": 20}))
+            case "session.commentary.append":
+                await self.words("output", MODEL_REPLY)
+            case _:
+                await super().send(raw)
+
+    async def words(self, side, text):
+        event = {"type": f"session.{side}_transcript.delta", "delta": text}
+        await self.events.put(json.dumps({**event, "start_ms": 0, "end_ms": 20}))
+
+
 class Blob:
     """One append blob shared by the actual writer and reader SDK adapters."""
 
@@ -734,7 +767,9 @@ class Blob:
         self.metadata, self.data = None, b""
 
 
-def speech(client, api, headers, request_record):
+@contextmanager
+def voice_test(client, api, headers, **fields):
+    """A ready voice test: the tester's socket, its `ready` message and its ticket."""
     with ExitStack() as stack:
         # Route the relay's real authenticated upgrade back through the same ASGI portal.
         async def connect(url, *, additional_headers, subprotocols, **options):
@@ -755,9 +790,7 @@ def speech(client, api, headers, request_record):
             return SimpleNamespace(send=send, recv=recv, close=AsyncMock())
 
         api.state.management_startup.test_relay._factory = connect
-        payload = {"mode": "speech", "requestId": "voice-e2e"}
-        if request_record:
-            payload["record"] = True
+        payload = {"mode": "speech", "requestId": "voice-e2e", **fields}
         ticket = client.post("/v1/console/tickets", json=payload, headers=headers)
         assert ticket.status_code == 200
         with connected(
@@ -774,19 +807,25 @@ def speech(client, api, headers, request_record):
                 }
             )
             ready = receive_until(socket, "ready")[-1]
-            assert receive_until(socket, "audio.credit")[-1]["availableSamples"] >= 480
-            frame = struct.pack(">BII", 1, ready["generation"], 1)
-            socket.send_bytes(frame + CALLER)
-            for _ in range(20):
-                packet = socket.receive()
-                if packet.get("bytes"):
-                    break
-                assert "text" in packet
-                assert json.loads(packet["text"])["type"] in {"audio.credit", "agent.changed"}
-            assert packet["bytes"] == frame + ASSISTANT
-            socket.send_json({"type": "stop", "sequence": 1, "sessionId": ready["sessionId"]})
-            assert receive_until(socket, "ended")[-1]["cleanupStatus"] == "complete"
-        return ready, ticket
+            yield socket, ready, ticket
+
+
+def speech(client, api, headers, request_record):
+    fields = {"record": True} if request_record else {}
+    with voice_test(client, api, headers, **fields) as (socket, ready, ticket):
+        assert receive_until(socket, "audio.credit")[-1]["availableSamples"] >= 480
+        frame = struct.pack(">BII", 1, ready["generation"], 1)
+        socket.send_bytes(frame + CALLER)
+        for _ in range(20):
+            packet = socket.receive()
+            if packet.get("bytes"):
+                break
+            assert "text" in packet
+            assert json.loads(packet["text"])["type"] in {"audio.credit", "agent.changed"}
+        assert packet["bytes"] == frame + ASSISTANT
+        socket.send_json({"type": "stop", "sequence": 1, "sessionId": ready["sessionId"]})
+        assert receive_until(socket, "ended")[-1]["cleanupStatus"] == "complete"
+    return ready, ticket
 
 
 class Voice(Live):
@@ -1192,3 +1231,32 @@ def test_tester_voice_through_both_apps(monkeypatch, enabled, request_record):
             assert content not in evidence
         for pcm in (CALLER, ASSISTANT):
             assert repr(pcm) not in evidence and base64.b64encode(pcm).decode() not in evidence
+
+
+def test_the_console_asks_the_runtime_when_a_voice_request_starts_and_ends(monkeypatch):
+    """Console v2 needs both events for its voice status (issue 585)."""
+    world = Journey(monkeypatch, v2=True)
+    world.live.side_effect = lambda *a, **kw: Delegating()
+    world.publish(PUBLISHED_PROMPT)
+    api = world.management.api
+    api.state.ready = True
+    with (
+        TestClient(Hosts(world.runtime, api), base_url=MANAGEMENT_ORIGIN) as client,
+        voice_test(client, api, bearer_headers()) as (socket, ready, _ticket),
+    ):
+        receive_until(socket, "audio.credit")
+        socket.send_bytes(struct.pack(">BII", 1, ready["generation"], 1) + CALLER)
+        states = []
+        # Without an event, the runtime ends the silent call, and the test fails.
+        while len(states) < 2:
+            message = json.loads(socket.receive_text())
+            assert message["type"] not in {"error", "ended"}, message
+            if message["type"] == "request.status":
+                states.append(message)
+        socket.send_json({"type": "stop", "sequence": 1, "sessionId": ready["sessionId"]})
+        states += [m for m in receive_until(socket, "ended") if m["type"] == "request.status"]
+
+    assert [message["state"] for message in states] == ["started", "ended"]
+    for message in states:
+        assert message.keys() == {"type", "sessionId", "sequence", "generation", "state"}
+        assert message["sessionId"] == ready["sessionId"]

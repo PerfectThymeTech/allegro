@@ -614,6 +614,8 @@ fake stores, a local identity authority and a streamed model. One test publishes
 it as a tester application, requests a signed ticket, runs a text turn through the console socket and the
 runtime, and checks the stored history and the one correlation id in both apps' events. The suite also
 exercises voice and recording, including a recorded call of a simulated caller that its starter plays.
+With Console v2 on, `test_the_console_asks_the_runtime_when_a_voice_request_starts_and_ends` checks that
+the console's settings reach the runtime and that both `request.status` events come back.
 To reproduce the CI job from a clean checkout, run from the repository root:
 
 ```sh

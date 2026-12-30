@@ -44,3 +44,9 @@ No task changes `code/backend/src/caller_runtime/services/conversation.py`.
 T001 to T005, one after the other. T001 and T002 are pushed together, so that the branch stays green.
 T004 needs T003: the console may ask only for what the runtime knows. After T004 the status is complete
 without motion.
+
+## Phase 3: Convergence
+
+- [X] T006 [US1] Test the setting and both events through the real runtime and the real console in `code/e2e/tests/test_live_journey.py` per FR-012 (partial)
+  With Console v2 on, a tester starts a voice test and the voice model hands over one request. Expected: the runtime accepts the settings that the console really sends, and the browser's connection gets `request.status` with `started` and then `ended`, each once and with exactly the fields of the contract. The test fails if the console doesn't ask, or if the runtime doesn't send. Name it in the end-to-end section of `docs/testing.md`. Record the results in the ledger.
+  Check: `uv run --project code/tools --locked python code/tools/scripts/ci.py e2e` and `<ci> check` pass.
