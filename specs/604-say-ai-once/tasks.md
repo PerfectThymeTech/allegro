@@ -23,7 +23,7 @@ fixed before the next task is ticked.
 
 ## Phase 1: Setup
 
-- [ ] T001 Merge `origin/main` into the branch, and compare what #594 and #608 changed with the files in `specs/604-say-ai-once/plan.md`
+- [X] T001 Merge `origin/main` into the branch, and compare what #594 and #608 changed with the files in `specs/604-say-ai-once/plan.md`
   If one of them has merged, keep its version and add only the parts of this plan. If a decision of the plan no longer fits, stop and reopen the plan.
   Check: `uv run --project code/tools --locked python code/tools/scripts/ci.py prepare` and `check` pass.
 

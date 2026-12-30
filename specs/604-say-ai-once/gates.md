@@ -11,7 +11,7 @@ analyze_passes: 4
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: pending
+implement: in-progress
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -65,3 +65,4 @@ as a person's answer or approval.
 - 2026-12-30 — approval question Q14 posted for design commit 3a941980
 - 2026-12-30 — approved for implementation by @marvinbuss: design commit 3a941980 with the agent decisions of Q14 (comment 8217112904)
 - 2026-12-30 — scope compared with issue 604, the approval and main: same outcome and same impacts. Notes of the approval: take over the version of pull request 594 of live_instructions, and in voice the half sentence and the first sentence of an answer are one spoken piece, which the approved design already gives because the voice gets the complete answer
+- 2026-12-30 — T001: main has nothing new since the plan, and pull requests 594 and 608 are still open, so the plan fits as it is. Prepare and check pass. Scope compared with the approved design: unchanged.
