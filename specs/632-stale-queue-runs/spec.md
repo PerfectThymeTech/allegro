@@ -18,7 +18,7 @@ the same pull request there. Nothing stops a run of a present group or of `main`
   "expected": "When a new test run starts for a pull request in the merge queue, the older runs of the same pull request in the queue stop by themselves, and no run of a present group or of main is stopped.",
   "source": null,
   "impact": {
-    "internalOnly": {"value": "no", "fact": "Maintainers see old runs of the queue end as cancelled; the applications do not change."},
+    "internalOnly": {"value": "no", "fact": "Maintainers see old runs of the queue end as cancelled or failed; the applications do not change."},
     "intentChanged": {"value": "yes", "fact": "FR-009 of spec 226 forbids cancelling any run of a merge group, and issue 632 asks for exactly that when the group is replaced."},
     "interaction": {"value": "no", "fact": "No user interface is involved."},
     "interface": {"value": "no", "fact": "No API, command or name of a required check changes."},
@@ -60,6 +60,23 @@ From the runs of the test workflow in the queue on 30 December 2026, up to 17:02
 - The waiting time of the queue has been 180 minutes instead of 60 since 14:09 UTC
   ([comment by @marvinbuss](https://github.com/PerfectThymeTech/allegro/issues/632)).
   The checked-in ruleset still says 60.
+
+## Clarifications
+
+### Session 2026-12-30
+
+- Q1: May old runs of the queue be stopped although FR-009 of spec 226 forbids it? → Yes,
+  from a separate small workflow that always uses the version on `main`. This spec
+  replaces FR-009 only for old runs of the queue
+  ([@marvinbuss](https://github.com/PerfectThymeTech/allegro/pull/637#issuecomment-8228756481))
+- Q2: Change the waiting time in the checked-in ruleset and the guide here? → Yes, both
+  ([@marvinbuss](https://github.com/PerfectThymeTech/allegro/pull/637#issuecomment-8228756481))
+- Q3: Also stop runs of a pull request that left the queue? → No, only when a newer run of
+  the same pull request starts
+  ([@marvinbuss](https://github.com/PerfectThymeTech/allegro/pull/637#issuecomment-8228756481))
+- Q4: What counts as stopped, if a run still shows as running after the request? → That it
+  holds no runner any more. Its last job may still wait for one; no second, forced
+  request (agent decision Q4)
 
 ## User Scenarios & Testing
 
@@ -123,8 +140,8 @@ trust its list of gaps.
 
 - **FR-001**: When a test run starts for a pull request in the merge queue, the older test
   runs of the same pull request in the queue that are waiting or running MUST be stopped
-  without a person.
-  [NEEDS CLARIFICATION: Q1, this contradicts FR-009 of spec 226]
+  without a person. The version on `main` MUST decide what is stopped, never the version
+  of a pull request.
 - **FR-002**: A run MUST be stopped only if it is proven to be a run of the queue, for
   exactly the same pull request, for another commit, and older than the new run. Without
   this proof it MUST go on.
@@ -135,20 +152,34 @@ trust its list of gaps.
 - **FR-005**: Only the one job that stops runs may get the permission for it, and it MUST
   NOT run code of the pull request.
 - **FR-006**: The required checks MUST keep their names and pass conditions.
-- **FR-007**: Runs of a pull request that left the queue
-  [NEEDS CLARIFICATION: Q3, they have no newer run].
+- **FR-007**: Runs of a pull request that left the queue and has no newer run MUST go on.
+  A maintainer can still stop them by hand.
 - **FR-008**: The checked-in ruleset and the setup guide MUST name the waiting time of
-  180 minutes. [NEEDS CLARIFICATION: Q2, here or in the harness]
+  180 minutes, and the guide MUST say why.
 - **FR-009**: `docs/testing.md` MUST say that the test of the failure handling has no
   separate step on Windows, but that the tests of the tools in `ci.py check` still start
   it once.
-- **FR-010**: The guide to the queue MUST say that older runs stop by themselves, and
-  that such a run ends as cancelled without being a fault.
+- **FR-010**: The guide to the queue MUST say that older runs stop by themselves, that
+  such a run can still show as running for some minutes, because its short last job waits
+  for a runner, and that ending as cancelled or failed is no fault.
+
+### Replaced rule
+
+This spec replaces **FR-009** of [spec 226](../226-ci-delivery-latency/spec.md), and
+scenario 3 of its User Story 2, **only for old runs of the merge queue**: an older run that
+FR-002 proves to be replaced may be stopped. Everything else there stays:
+
+- Runs of present groups, of other pull requests, of `main` and runs started by hand are
+  never stopped.
+- `Foundation CI` itself still can't cancel anything.
+
+The files of spec 226 stay unchanged.
 
 ## Success Criteria
 
-- **SC-001**: In the first rebuild of the queue after the merge, at most one run per
-  pull request is still running 5 minutes after the job that stops old runs has started.
+- **SC-001**: In the first rebuild of the queue after the merge, 5 minutes after the job
+  that stops old runs has started, no older run of the same pull request holds a runner.
+  Only its last job, `Project checks`, may still wait for one and then run for a few seconds.
 - **SC-002**: No run of a present group or of `main` is stopped by this change.
 - **SC-003**: The live ruleset, the checked-in ruleset and the guide name the same
   waiting time.

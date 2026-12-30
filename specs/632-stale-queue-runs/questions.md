@@ -2,7 +2,7 @@
 feature: 632-stale-queue-runs
 gate: clarify
 round: 1
-status: open
+status: answered
 presentation_id: P632-1
 ---
 
@@ -76,7 +76,12 @@ None.
 
 ## Settled
 
-None.
+@marvinbuss answered all three questions in [one comment](https://github.com/PerfectThymeTech/allegro/pull/637#issuecomment-8228756481), for the presentation P632-1:
+
+- Q1: A. The new spec replaces FR-009 of spec 226 only for old runs of the merge queue;
+  spec 226 stays unchanged.
+- Q2: A.
+- Q3: A.
 
 ## Record for the agent
 
