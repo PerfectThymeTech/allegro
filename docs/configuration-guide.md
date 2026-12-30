@@ -463,7 +463,7 @@ signed permits, twenty publications/new starts, retained pins and current-grant 
 with controlled external ports. Native CI and actual Foundry identity/deployment/features/
 quota/region/lifecycle/retention, supported physical devices and real-duration five-manager
 capacity remain separate evidence gates. No actual provider call, deployment or excluded
-phone/hosting integration is implied, and the management browser console is not yet implemented.
+phone/hosting integration is implied.
 
 ## Identity and Permissions
 
