@@ -1,7 +1,7 @@
 ---
 feature: 598-lab-microphone-name
 issue: 598
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 1
 plan: done
@@ -9,8 +9,8 @@ tasks: done
 analyze: passed
 analyze_passes: 2
 accepted_risks: 0
-approval: pending
-approved_by:
+approval: approved
+approved_by: marvinbuss
 implement: pending
 converge: pending
 converge_passes: 0
@@ -53,3 +53,5 @@ as a person's answer or approval.
 - 2026-12-30 — plan and tasks updated for Q2; analyze pass 1 found 1 finding, F1, fixed
 - 2026-12-30 — analyze passed after 2 pass(es); waiting for approval
 - 2026-12-30 — approval requested as Q3 for the design at commit b813a7b
+- 2026-12-30 — approved for implementation by @marvinbuss for the design at commit b813a7b, with both small additions: https://github.com/PerfectThymeTech/allegro/pull/607#issuecomment-8216622645
+- 2026-12-30 — scope compared on resume: issue 598, the approved design at b813a7b and the diff match; only feature documents changed so far, main has nothing newer, and the impacts stay the same

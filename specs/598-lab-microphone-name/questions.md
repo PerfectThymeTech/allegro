@@ -2,7 +2,7 @@
 feature: 598-lab-microphone-name
 gate: analyze
 round: 3
-status: open
+status: answered
 ---
 
 # Open questions: approval to implement
@@ -29,3 +29,5 @@ Design to approve, at commit `b813a7b`:
 [plan](https://github.com/PerfectThymeTech/allegro/blob/b813a7b54a9173dc1360300295c80e6ae704974d/specs/598-lab-microphone-name/plan.md) and
 [tasks](https://github.com/PerfectThymeTech/allegro/blob/b813a7b54a9173dc1360300295c80e6ae704974d/specs/598-lab-microphone-name/tasks.md).
 The answered question Q1 is in the [earlier list](https://github.com/PerfectThymeTech/allegro/blob/b813a7b54a9173dc1360300295c80e6ae704974d/specs/598-lab-microphone-name/questions.md).
+
+**Answer:** Approved by marvinbuss on 2026-12-30, with both small additions: [comment](https://github.com/PerfectThymeTech/allegro/pull/607#issuecomment-8216622645).
