@@ -34,7 +34,7 @@ here.
   - Extend the five-slot scenario with one short fault through the real store: all five recordings are complete, the queues stay within the limit, and the delay of the sound stays within the tolerance of that scenario.
 
   Check: `uv run --directory code/backend --no-sync python -m pytest -q tests/integration/test_recording_failures.py tests/load/test_recording_capacity.py` fails only in the case of the write that recovers late and in the one that is cancelled at 15 seconds.
-- [ ] T005 [US2] Let a write under way use the time up to 15 seconds after the call in `code/backend/src/caller_runtime/services/recording.py`, and correct `docs/capacity.md` (FR-004, FR-007, FR-009)
+- [X] T005 [US2] Let a write under way use the time up to 15 seconds after the call in `code/backend/src/caller_runtime/services/recording.py`, and correct `docs/capacity.md` (FR-004, FR-007, FR-009)
   In `docs/capacity.md`, name the memory with its objects, call the 122 writes logical writes, and say that repeated attempts come on top for requests, throttling and cost.
   Check: the command of T004 passes together with `tests/unit/test_recording_store.py`, and `uv run --project code/tools --locked python code/tools/scripts/ci.py check` passes before the push.
 

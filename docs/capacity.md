@@ -712,12 +712,16 @@ network, attempts, timeouts and failures alongside the aggregates below. Do not 
 
 Each replica permits five recording workers including finalizers and five management media
 requests. Each recorder queues at most 6,144 frames and 3 MiB PCM, so that sound can wait
-while a failed write is repeated for up to 30 seconds; five recorders hold at most 15 MiB.
+while a failed write is repeated for up to 30 seconds. Five recorders hold at most 15 MiB of
+sound, about 19 MiB with its objects, before the encoders and the storage client. The sound can
+stay in memory for the call and up to 15 s after it.
 Each track stops at 28 MiB compressed or 600 s. Five-second paired windows yield about one append/s for five
-continuous calls, plus starts and finalization (at most 122 writes per full call, under
-96 MiB per object with headers and indexes). Overload stops recording, not the call.
+continuous calls, plus starts and finalization (at most 122 logical writes per full call, under
+96 MiB per object with headers and indexes). During a fault, repeated attempts come on top of
+these writes for requests, throttling and cost. Overload stops recording, not the call.
 The environment owner must price observed stored bytes per call × daily volume × retained
-days (30 plus deletion lag), read/range, list, write and delete transactions, private endpoint
+days (30 plus deletion lag), read/range, list, write (with repeated attempts) and delete
+transactions, private endpoint
 traffic, encoder and decoder CPU, audit RU including checkpoints, diagnostics and alert
 ingestion. Include one cross-partition `call-audit` existence query per bound management
 replica per minute (one scalar result at most, two-second deadline). Measure RU and latency

@@ -11,8 +11,8 @@ analyze_passes: 3
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: in-progress
-converge: pending
+implement: done
+converge: in-progress
 converge_passes: 1
 converge_gap_passes: 0
 updated: 2026-12-30
@@ -81,3 +81,6 @@ as a person's answer or approval.
 - 2026-12-30 — approved for implementation by @marvinbuss, who described and approved these changes of the spec and the plan: https://github.com/PerfectThymeTech/allegro/pull/597#issuecomment-8212697277. Worked out from that description: the known limit of a late write near the end, and the rollout, checks and recovery that the Enhanced track asks for
 - 2026-12-30 — scope compared before T004: the changes of the spec, plan and tasks are the ones the maintainer described; main has no conflict and was not merged, as asked
 - 2026-12-30 — T004: before the fix only the two cases of the late write fail, because the recording ends 13 seconds after the call; the other 32 tests of the two files pass, among them the deadline of 30 seconds and the five calls at once
+- 2026-12-30 — T005: the 59 tests of the three named files pass, and the repository check passes with 1701 tests and 12 skipped; doubling the 30 seconds, not cutting the last attempt, always waiting 15 seconds and waiting 16 seconds fail a test each
+- 2026-12-30 — timing: 5 repeats of the limit tests passed with every CPU busy; the five calls at once passed 6 of 6 times alone, and missed the 10 percent tolerance in 1 of 2 runs while every CPU was busy
+- 2026-12-30 — implementation complete: 5 of 5 tasks; converge is open again and needs green Project checks for the new head; the complete suites were not run in this session, as asked by the maintainer

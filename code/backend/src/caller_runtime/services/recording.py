@@ -255,10 +255,15 @@ class _Capture:
         self._wake.set()
         loop = asyncio.get_running_loop()
         self._deadline = loop.time() + DRAIN_SECONDS
-        # Reserve one last bounded append for a known prefix, never an uncertain write.
+        # Reserve one last bounded append for a known prefix, never an uncertain write. A write
+        # under way leaves no such prefix, so it may use the reserved time itself.
         self._reaper = loop.call_at(self._deadline - min(2, DRAIN_SECONDS / 2), self._expire)
 
-    def _expire(self) -> None:
+    def _expire(self, final: bool = False) -> None:
+        if self._seal is None and not final:
+            loop = asyncio.get_running_loop()
+            self._reaper = loop.call_at(self._deadline, self._expire, True)
+            return
         self._reason = self._reason or "drain"
         if self.task:
             self.task.cancel()
