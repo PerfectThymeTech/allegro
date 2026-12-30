@@ -2,7 +2,7 @@
 feature: 603-quiet-when-caller-speaks
 issue: 603
 awaiting: agent
-clarify: in-progress
+clarify: passed
 clarify_rounds: 1
 plan: pending
 tasks: pending
@@ -48,3 +48,7 @@ as a person's answer or approval.
 - 2026-12-30 — plan input from the same comment, kept for the plan: a ramp of a few hundredths of a second down and a slower smooth one up, without a click; the level and the times as named constants in one place; the maintainer tests with real loudspeakers after the next deployment to int, which does not block the merge; pull request 607 stays untouched; after the clarification go on with plan, tasks and analysis, then wait for the approval
 - 2026-12-30 — clarify round 1: marvinbuss confirmed Q1 A, Q2 B, Q3 A and Q4 A with presentation P603-1, and the notes for the plan still apply; the reconciliation settled all four, so FR-002, FR-004, FR-005 and FR-006 in the spec change and the later gates stay pending (https://github.com/PerfectThymeTech/allegro/pull/611#issuecomment-8216362861)
 - 2026-12-30 — clarify round 1: 4 answered, 0 deferred
+- 2026-12-30 — agent decision Q5: after the limit of 5 seconds the volume stays full until the caller has been quiet for 0.6 seconds — a steady noise would otherwise make it go down and up all the time
+- 2026-12-30 — agent decision Q6: Allegro counts as stopped after 0.6 seconds without sound — the status Speaking of issue 585 uses the same time, and shorter pauses between sentences are common
+- 2026-12-30 — agent decision Q7: existing tests keep their expectations, only the stand-in for the browser sound learns a smooth change of the volume — it offers no such function today and would end the made-up call
+- 2026-12-30 — clarify passed after 1 round(s); fresh scan found no remaining questions

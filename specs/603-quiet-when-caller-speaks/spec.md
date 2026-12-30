@@ -106,7 +106,10 @@ the microphone muted, then with **Mute sound** on.
   volume isn't lowered. Only a caller who starts while Allegro is heard lowers it.
 - **Pauses between the caller's words**: the volume doesn't go up and down with each word.
 - **A second sound while the volume rises**: it goes down again from where it is.
-- **Allegro pauses for a moment between two sentences**: this isn't a confirmed interruption.
+- **Allegro pauses for a moment between two sentences**: up to 0.6 s isn't a confirmed
+  interruption, so the volume stays as it is.
+- **A television or other steady noise**: it lowers the volume at most once, for 5 s, until
+  the noise has stopped.
 - **Handover to another agent, end or lost connection**: as today. A new voice test starts
   at full volume.
 
@@ -119,11 +122,12 @@ the microphone muted, then with **Mute sound** on.
   wait for the server.
 - **FR-002 How quiet**: The lowered volume MUST be about a fifth of the full volume, each
   time (Q1).
-- **FR-003 Stop**: When the voice model stops, the answer MUST end as today. The next
-  answer MUST start at full volume.
+- **FR-003 Stop**: When the voice model stops, the answer MUST end as today. Allegro counts
+  as stopped after 0.6 s without sound. What it says after that MUST start at full volume (Q6).
 - **FR-004 Go on**: When the voice model doesn't stop, the volume MUST go back to full
   smoothly as soon as the caller has been quiet for 0.6 s. It MUST go back after 5 s at the
-  latest, even if the sound goes on (Q2).
+  latest, even if the sound goes on (Q2). After those 5 s it MUST stay full until the caller
+  has been quiet for 0.6 s and starts again (Q5).
 - **FR-005 Nothing lost**: No part of the answer may be dropped, repeated or reordered
   because of the lower volume. Allegro MUST go on speaking meanwhile, so some words are
   played at the lower volume (Q3).
@@ -163,7 +167,8 @@ There are only two volumes, and the requirements say what leads from one to the 
 - **SC-004**: With an echo of Allegro's own voice, with a muted microphone, and with
   **Mute sound** on, the tests find no change from today.
 - **SC-005**: The existing tests of the voice status, the previous test page and the voice
-  connection pass unchanged.
+  connection pass with the same expectations. Only the stand-in for the browser's sound may
+  learn to change the volume smoothly (Q7).
 
 ## Assumptions
 
@@ -193,3 +198,11 @@ Answers by [@marvinbuss](https://github.com/PerfectThymeTech/allegro/pull/611#is
 - Q4 (FR-006): How should the page keep Allegro's own voice from the loudspeaker from
   lowering the volume? → While Allegro is heard, the caller has to be clearly louder than
   for "Hearing you". The plan sets the exact level.
+- Q5 (FR-004): May the volume go down again after the 5 seconds while the same sound goes
+  on? → No. The caller has to be quiet for 0.6 seconds first. Otherwise a television would
+  make the volume go down and up all the time (agent decision Q5).
+- Q6 (FR-003): When does the page take Allegro's silence for the end of its answer? → After
+  0.6 seconds, like the status "Speaking". A shorter pause between two sentences changes
+  nothing (agent decision Q6).
+- Q7 (SC-005): May the existing tests change? → Their expectations may not. The stand-in for
+  the browser's sound knows no smooth change of the volume yet and learns it (agent decision Q7).
