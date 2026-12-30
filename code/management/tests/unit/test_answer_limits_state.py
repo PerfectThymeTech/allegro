@@ -149,6 +149,38 @@ def test_a_conflict_keeps_the_entered_values_and_shows_the_current_ones(opened):
     asyncio.run(scenario())
 
 
+def test_a_form_opened_again_during_a_save_replaces_only_limits_that_it_has_shown(opened):
+    state, service = opened()
+
+    async def scenario():
+        save_limits, go_on = service.save_limits, asyncio.Event()
+
+        async def slow_save(*arguments):
+            await go_on.wait()
+            return await save_limits(*arguments)
+
+        service.save_limits = slow_save
+        fill(state)
+        saving = asyncio.create_task(save(state))
+        await asyncio.sleep(0)
+        state.close()
+        fill(state, ENTERED | {"directMostMs": "9"})
+        theirs = SUGGESTED.model_copy(update={"direct_most_ms": 5000, "blocks": True, "version": 1})
+        service.current = theirs
+        go_on.set()
+        await saving
+        # The page knows the newer limits now, but this form doesn't say so.
+        assert state.rule.endswith("blocks a release.") and state.editing and not state.notice
+        await save(state)
+        assert service.current == theirs
+        assert "90 % within 5 s" in state.notice and "blocks a release." in state.notice
+        assert state.form["directMostMs"] == "9"
+        await save(state)
+        assert (service.current.version, service.current.direct_most_ms) == (2, 9000)
+
+    asyncio.run(scenario())
+
+
 def test_a_lost_answer_counts_as_saved_only_if_the_limits_are_stored(opened):
     state, service = opened()
 

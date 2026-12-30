@@ -857,7 +857,7 @@ run. A measured time that would look the same as its limit has two decimals.
   one for half of the answers. After a mistake nothing is saved, and the focus moves to the first field with
   a problem.
 - If somebody else has changed the limits, the form says so, shows them and keeps what you entered.
-  **Save** then replaces theirs.
+  **Save** then replaces theirs. It never replaces limits that the form hasn't shown.
 - **A missed limit blocks a release** is off at first, so a limit is only advice. When it's on, a run that
   misses a limit [doesn't pass](#quality). A limit that couldn't be checked never blocks, and the release
   then says that the limits weren't checked.

@@ -52,6 +52,8 @@ class AnswerLimitsState(rx.State):
     unclear: bool = False
     _limits: AnswerLimits | None = None
     _opened: int = 0
+    # The version of the limits that the open form has shown; a save replaces only this one.
+    _expected: int = 0
 
     @rx.event
     def load(self) -> Any:
@@ -114,6 +116,7 @@ class AnswerLimitsState(rx.State):
         self.form = {name: plain_seconds(stored[name]).removesuffix(" s") for name in FIELDS}
         self.edits = dict.fromkeys(FIELDS, 0)
         self.blocks, self.saved, self.editing = self._limits.blocks, "", True
+        self._expected = self._limits.version
 
     @rx.event
     def close(self) -> None:
@@ -136,7 +139,7 @@ class AnswerLimitsState(rx.State):
             if not self.editing or self.unclear or self._limits is None:
                 return None
             self.problems, self.notice = {}, ""
-            expected, opened = self._limits.version, self._opened
+            expected, opened = self._expected, self._opened
             try:
                 actor, service = evaluation_page.editing(
                     evaluation_page.app_state(), self.router.session
@@ -184,6 +187,7 @@ class AnswerLimitsState(rx.State):
                     "It can't be confirmed that the limits were saved. Save again in a moment."
                 )
             elif lost and current and current.version != expected:
+                self._expected = self._limits.version
                 self.notice = (
                     f"Not saved. Somebody else has changed the limits. Now they are: {self.rule} "
                     "Your values are still here. Save again to replace the others."
