@@ -1,13 +1,13 @@
 ---
 feature: 605-fast-routing-model
 issue: 605
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 1
 plan: done
-tasks: pending
-analyze: pending
-analyze_passes: 4
+tasks: done
+analyze: passed
+analyze_passes: 5
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -91,3 +91,6 @@ as a person's answer or approval.
 - 2026-12-30 — scope compared with issue 605, the design approved at 7fc46f45, the request and the full diff: same scope, no new impact. The spec and the tasks never named the time of a quiet connection and stay as they are
 - 2026-12-30 — gates reopened because the plan changed in three places: a quiet connection is not used again after 45 seconds, where it said 60 seconds
 - 2026-12-30 — review findings 1 and 3: the two new checks failed before the change and pass after it. The four affected test files pass with 99 tests, and the quick check passed. Findings 2, 4, 5 and 6 are corrected in the guides, the contract, the data model and the research
+- 2026-12-30 — analyze pass 5: no findings; all requirements, edge cases, the plan, all tasks, the design files, the size and the constitution were read again after the change of the plan
+- 2026-12-30 — analyze passed after 5 pass(es); waiting for approval
+- 2026-12-30 — approval requested as Q9 for the design at 25300822. The request for the six findings asks for the change of the plan, but it is no separate approval of the changed plan, so the approval of Q8 is not carried over. The converge pass waits for the reply

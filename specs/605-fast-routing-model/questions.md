@@ -1,38 +1,26 @@
 ---
 feature: 605-fast-routing-model
 gate: analyze
-round: 4
-status: answered
+round: 5
+status: open
 ---
 
-# Implementation approval
+# Approval of the changed plan
 
-The analysis took four passes, and the last one found nothing left to fix. No code has changed yet. Answer in one pull
-request comment: `@copilot Q8: A`. The answered rounds are
-[round 1](https://github.com/PerfectThymeTech/allegro/blob/f33f458a2383944e08b28534ff3a2a1f7abf76bb/specs/605-fast-routing-model/questions.md)
-and [round 3](https://github.com/PerfectThymeTech/allegro/blob/7fc46f45cb376325dfa4d2d53ae0be18d4f5910a/specs/605-fast-routing-model/questions.md).
+All six findings of the independent review are fixed. One of them changed the approved plan, so the plan needs its
+approval again. Answer in one pull request comment: `@copilot Q9: A`. The first approval is
+[Q8](https://github.com/PerfectThymeTech/allegro/blob/dff379c62372034877e59b4865967b1b05f28978/specs/605-fast-routing-model/questions.md).
 
-## Q8: Implementation approval
+## Q9: Implementation approval
 
-**Question:** Do you approve the spec, plan and tasks at `7fc46f45` for implementation, and defer the platform review of a second text model (its cost, its quota and its allowed deletion) to #273, with you as owner, due before a second text model is added to any environment? Approving also confirms these agent decisions: Look: one choice "Model" below an agent's name and community, no mockup (it uses controls the page already has); Q4: two tests are now named that were missing, a draft with a choice in the Test Lab and the recorded hash of a fast request (both follow from the spec); Q5: two places in the guides are now named, the new setting and choosing "Thorough" before the model is taken out (the spec asks for both); Q6: one link is corrected (your answer to Q7 replaced the rest of Q6).
+**Question:** Do you approve the spec, plan and tasks at `25300822`? Since your approval of `7fc46f45`, only the plan changed, in three places: a quiet connection isn't used again after 45 seconds, where it said 60. Approving also keeps what you confirmed with Q8: the platform review of a second text model waits for #273 with you as owner, and these agent decisions stay: Look: one choice "Model" below an agent's name and community, no mockup; Q4: two tests that were missing are named; Q5: two places in the guides are named; Q6: one link is corrected.
 
-Why it matters:
+Why it matters: the code already has the 45 seconds, and its tests pass. The short converge pass needs this approval. Your
+request asked for the change, but an approval has to be a comment of its own for the changed plan.
 
-- **Two things change in every environment after the merge:** a conversation keeps its connections open, and the log
-  gets one entry for each request of an agent. Everything else needs a second text model first, and no environment gets
-  one here.
-- **The start of a voice call needs nothing more.** The check before the call opens the first connection, and the
-  greeting uses it, also with Welcome on "Fast".
-- **Read `connection_reused` at the first handover of a conversation.** After a wait in vain, a second connection is
-  open. Later handovers then show `true`, although they also lost 50 ms.
-- **Tests can't show how much time this saves.** The real service isn't measured yet. The log in `int` will show it.
-
-The work is seven tasks: [the setting, the field, Agent Studio, Terraform, the delivery, the connections and the log](https://github.com/PerfectThymeTech/allegro/blob/7fc46f45cb376325dfa4d2d53ae0be18d4f5910a/specs/605-fast-routing-model/tasks.md).
-
-**Recommended:** Option A: every agent keeps the present model until you add a second one and choose "Fast".
+**Recommended:** Option A: the change is the one you asked for, and [nothing else in the plan differs](https://github.com/PerfectThymeTech/allegro/compare/7fc46f45...25300822).
 
 | Option | Description |
 | --- | --- |
-| A | Approve: start implementation, and defer the platform review to #273 |
+| A | Approve: run the converge pass |
 | B | Request changes: describe them, or name an agent decision to overturn |
-| C | Do the platform review first, then start implementation |
