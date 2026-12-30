@@ -26,7 +26,7 @@ The commands are in [quickstart.md](quickstart.md).
     a required check in `tooling/repo/rulesets/main.json`. Only the one job has
     `actions: write`, without any `uses` and without an expression inside the script. No job
     of `ci.yml` has `actions: write`.
-- [ ] T002 [US1] Fix `FR-001` in `.github/workflows/queue-cleanup.yml`; rerun `code/tools/tests/test_ci_policy.py::test_queue_cleanup_stops_only_older_runs_of_the_same_pull_request`
+- [X] T002 [US1] Fix `FR-001` in `.github/workflows/queue-cleanup.yml`; rerun `code/tools/tests/test_ci_policy.py::test_queue_cleanup_stops_only_older_runs_of_the_same_pull_request`
   Add the workflow as the plan describes.
   Check: all of `test_ci_policy.py` and `ci.py check` pass.
 

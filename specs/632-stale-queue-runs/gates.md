@@ -57,3 +57,6 @@ as a person's answer or approval.
 - 2026-12-30 — Q6: approved for implementation by marvinbuss, also as owner of the pipeline and its security: https://github.com/PerfectThymeTech/allegro/pull/637#issuecomment-8229317784
 - 2026-12-30 — marvinbuss confirmed that no forced second request is needed, and asked converge to record Project checks as pending with its run instead of waiting for it
 - 2026-12-30 — T001: the 8 new tests fail because the workflow file for the cleanup does not exist, as expected; the 125 older tests of the file pass
+- 2026-12-30 — T002: by mistake the workflow file was already pushed with the commit of T001; the failing tests were seen before the file existed
+- 2026-12-30 — T002: one test listed a run that the renamed workflow may rightly stop, so its workflow ID was corrected; then all 133 tests of the file and the quick check passed
+- 2026-12-30 — T002: each of 18 single changes to the conditions, errors and rights of the workflow makes a test fail; with the real list of queue runs and a stand-in for GitHub, the step chose exactly the two older runs of pull request 630 and not the two newer ones

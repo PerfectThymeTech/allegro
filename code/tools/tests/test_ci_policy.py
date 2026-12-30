@@ -323,7 +323,7 @@ def test_queue_cleanup_stops_only_older_runs_of_the_same_pull_request(
         queue_run(89, status="completed"),
         queue_run(88, head_branch=f"{QUEUE_BRANCH}-x"),
         queue_run(87, head_branch=f"x/{QUEUE_BRANCH}"),
-        queue_run(86, workflow_id=12),
+        queue_run(86, workflow_id=13),
         *(
             queue_run(number, **{field: None})
             for number, field in enumerate(
