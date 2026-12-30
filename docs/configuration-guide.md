@@ -975,6 +975,12 @@ then uses one of the two:
 | "Thorough" | no field | the strong model |
 | "Fast" | `"model": "fast"` | the fast model; the strong one if the environment has no second |
 
+- **Model** is below the name and community of an agent. The sentence below it suggests "Fast" for
+  Welcome and Routing, and "Thorough" for every other agent. The suggestion changes nothing until an
+  editor chooses it and publishes.
+- The choice is hidden without a second model, and also while the runtime can't be reached. A stored
+  choice stays as it is.
+- The comparison of two versions shows "Model" with "Thorough" and "Fast".
 - The choice counts for every step for which the agent is responsible, in voice and in text. The
   greeting follows the choice of Welcome, the goodbye that of Goodbye.
 - The check before a voice call, shortening a long conversation, the judges and the words of

@@ -232,6 +232,27 @@ def test_only_a_version_with_a_fast_agent_has_the_field_and_the_new_schema_versi
     asyncio.run(scenario())
 
 
+def test_restoring_a_version_keeps_its_text_models(publication_store, graph_v2):
+    from management_app.adapters.configuration_repository import graph_document
+
+    repository, _container = publication_store
+
+    async def scenario():
+        _first, etag = await repository.initialize(graph_v2, actor_id="manager-fixture")
+        fast = copy.deepcopy(graph_v2)
+        fast["agents"][1]["model"] = "fast"
+        chosen, etag = await repository.publish(fast, if_match=etag, actor_id="manager-fixture")
+        _later, etag = await repository.publish(graph_v2, if_match=etag, actor_id="manager-fixture")
+        earlier = graph_document(await repository.read_revision(chosen["id"]))
+        restored, _etag = await repository.publish(
+            earlier, if_match=etag, actor_id="manager-fixture"
+        )
+        assert restored["agents"] == chosen["agents"]
+        assert restored["schemaVersion"] == chosen["schemaVersion"] == "2.4.0"
+
+    asyncio.run(scenario())
+
+
 def test_agent_stamps_follow_changes_across_three_publications(publication_store, graph_v2):
     from management_app.adapters.configuration_repository import graph_document
     from management_app.services.configuration_validation import encoded

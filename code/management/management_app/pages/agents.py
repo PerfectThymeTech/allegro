@@ -137,8 +137,52 @@ def delete_control(agent: ObjectVar[dict[str, Any]], on_delete: EventHandler) ->
     )
 
 
+def model_control(agent: ObjectVar[dict[str, Any]], prefix: Any) -> rx.Component:
+    """The text model of an agent, only where the environment has a second, faster one."""
+    identifier = agent["agentId"].to(str) + "-model"
+    invalid = ERRORS.contains(prefix + "model")
+    return cast(
+        rx.Component,
+        rx.cond(
+            Editor.has_fast_model,
+            rx.el.div(
+                field_control(
+                    "Model",
+                    rx.el.select(
+                        rx.el.option("Thorough", value="thorough"),
+                        rx.el.option("Fast", value="fast"),
+                        id=identifier,
+                        value=agent["model"].to(str),
+                        on_change=EDIT_AGENT(agent["agentId"].to(str), "model"),
+                        aria_invalid=invalid,
+                        aria_describedby=rx.cond(
+                            invalid,
+                            identifier + "-hint " + identifier + "-error",
+                            identifier + "-hint",
+                        ),
+                        padding=f"{var('v-9')} 10px",
+                        border=f"1px solid {var('control-line')}",
+                        border_radius=var("r-legacy-4"),
+                        width="100%",
+                    ),
+                    identifier,
+                    prefix + "model",
+                ),
+                rx.text(
+                    agent["modelHint"].to(str),
+                    id=identifier + "-hint",
+                    size="2",
+                    color=var("fg-muted"),
+                    margin_top=var("v-6"),
+                ),
+                width="100%",
+            ),
+        ),
+    )
+
+
 def agent_fields(agent: ObjectVar[dict[str, Any]]) -> tuple[rx.Component, ...]:
-    """Name, community, the texts and, for a pre-defined agent, Restore default."""
+    """Name, community, model, the texts and, for a pre-defined agent, Restore default."""
     identifier = agent["agentId"].to(str)
     prefix = "agents[" + agent["index"].to(str) + "]."
     name_id, prompt_id = identifier + "-name", identifier + "-prompt"
@@ -188,6 +232,7 @@ def agent_fields(agent: ObjectVar[dict[str, Any]]) -> tuple[rx.Component, ...]:
             spacing="4",
             width="100%",
         ),
+        model_control(agent, prefix),
         field_control(
             "Prompt",
             rx.el.textarea(

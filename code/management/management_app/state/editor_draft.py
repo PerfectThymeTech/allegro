@@ -164,6 +164,15 @@ class EditorDraft:
             else:
                 agent.pop(name, None)
             return
+        if name == "model":
+            # "Thorough" is the default, so it is not stored (schema 2.4.0).
+            if value == "fast":
+                agent[name] = value
+            elif value == "thorough":
+                agent.pop(name, None)
+            else:
+                raise ValueError("invalid_model")
+            return
         if name not in {"name", "prompt", "enabled", "communityId"}:
             raise ValueError("protected_role")
         if agent["role"] != "ordinary" and name in {"enabled", "communityId"}:
