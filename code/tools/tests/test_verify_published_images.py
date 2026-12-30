@@ -122,6 +122,117 @@ def test_the_images_publish_only_from_this_repository_under_the_organization_pat
     assert OLD_PATH not in source
 
 
+VERSION = "v1.2.3"
+OTHER = "sha256:" + "c" * 64
+PUBLISHED = {("runtime", TAG): DIGEST, ("management", TAG): OTHER}
+
+
+def registry_with(tags):
+    """A registry with both images: a digest per tag, or the status or error it answers with."""
+
+    def respond(request):
+        assert request.method == "GET", "the checks only read"
+        if request.url.path == "/token":
+            return httpx.Response(200, json={"token": "synthetic-token"})
+        _, _, _, _, image, _, tag = request.url.path.split("/")
+        answer = tags.get((image, tag), 404)
+        if isinstance(answer, Exception):
+            raise answer
+        if isinstance(answer, int):
+            return httpx.Response(answer)
+        return httpx.Response(200, headers={"Docker-Content-Digest": answer})
+
+    return httpx.Client(transport=httpx.MockTransport(respond))
+
+
+def release_check(module, tags, monkeypatch, tmp_path):
+    output = tmp_path / "output"
+    monkeypatch.setenv("GITHUB_OUTPUT", str(output))
+    arguments = ["--operation", "release-check", "--image", IMAGE, "--tag", VERSION]
+    code = module.main([*arguments, "--source", TAG], client=registry_with(tags))
+    return code, output.read_text(encoding="utf-8") if output.exists() else ""
+
+
+@pytest.mark.parametrize(
+    "versions,missing",
+    [
+        ({}, "true"),
+        ({("management", VERSION): OTHER}, "true"),
+        ({("runtime", VERSION): DIGEST}, "false"),
+        ({("runtime", VERSION): DIGEST, ("management", VERSION): OTHER}, "false"),
+    ],
+)
+def test_a_release_check_says_whether_the_image_needs_the_version(
+    module, monkeypatch, tmp_path, versions, missing
+):
+    code, output = release_check(module, PUBLISHED | versions, monkeypatch, tmp_path)
+    assert (code, output) == (0, f"digest={DIGEST}\nmissing={missing}\n")
+
+
+@pytest.mark.parametrize(
+    "tags,reason",
+    [
+        ({("runtime", VERSION): OTHER}, "published_image_tag_exists"),
+        ({("management", VERSION): DIGEST}, "published_image_tag_exists"),
+        *(
+            ({(image, tag): answer}, "published_image_lookup_failed")
+            for image in ("runtime", "management")
+            for tag in (TAG, VERSION)
+            for answer in (401, 403, 500, httpx.ConnectError("unreachable"), "sha256:short")
+        ),
+    ],
+)
+def test_a_release_check_stops_on_another_digest_or_an_unclear_answer(
+    module, monkeypatch, tmp_path, capsys, tags, reason
+):
+    assert release_check(module, PUBLISHED | tags, monkeypatch, tmp_path) == (2, "")
+    assert f'"reason": "{reason}"' in capsys.readouterr().out
+
+
+@pytest.mark.parametrize(
+    "missing,names",
+    [
+        (["runtime"], "runtime"),
+        (["management"], "management"),
+        (["runtime", "management"], "runtime and management"),
+    ],
+)
+def test_a_release_check_says_to_publish_the_commit_first(
+    module, monkeypatch, tmp_path, capsys, missing, names
+):
+    tags = {key: value for key, value in PUBLISHED.items() if key[0] not in missing}
+    assert release_check(module, tags, monkeypatch, tmp_path) == (2, "")
+    output = capsys.readouterr().out
+    assert '"reason": "published_image_commit_missing"' in output
+    assert (
+        f"::error::This commit has no published image yet for {names}: "
+        "publish the commit from main first, then run the release again.\n"
+    ) in output
+
+
+@pytest.mark.parametrize("tag,source", [(TAG, TAG), (VERSION, VERSION), (VERSION, "latest")])
+def test_a_release_check_accepts_only_a_version_and_a_commit(module, tag, source):
+    with pytest.raises(ValueError, match="published_image_reference_invalid"):
+        module.release_check(registry_with(PUBLISHED), IMAGE, tag, source)
+
+
+@pytest.mark.parametrize(
+    "arguments", [["release-check"], ["tag-free", "--source", TAG]], ids=["missing", "unused"]
+)
+def test_the_source_is_required_for_a_release_and_rejected_where_it_has_no_use(module, arguments):
+    with pytest.raises(SystemExit):
+        module.main(["--image", IMAGE, "--tag", VERSION, "--operation", *arguments])
+
+
+def test_the_digest_report_compares_with_the_source(module):
+    equal = registry_with(PUBLISHED | {("runtime", VERSION): DIGEST})
+    assert module.digest(equal, IMAGE, VERSION, TAG)["digest"] == DIGEST
+    different = registry_with(PUBLISHED | {("runtime", VERSION): OTHER})
+    assert module.digest(different, IMAGE, VERSION)["digest"] == OTHER
+    with pytest.raises(ValueError, match="published_image_digest_mismatch"):
+        module.digest(different, IMAGE, VERSION, TAG)
+
+
 def images_job():
     import yaml
 
