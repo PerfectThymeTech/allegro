@@ -36,7 +36,7 @@ once with a temporary change that isn't committed, and sees the test fail (SC-00
 - [X] T004 [US2] Replace the waits in `test_live_now.py` and `test_overview.py`, step 4 of the plan (FR-002, FR-004)
   Compare the time of each request, not only their number, so that a request that comes too early is noticed.
   Check: `<pytest>` passes for both files, and the test of T001 lists 8 places.
-- [ ] T005 [US2] Replace the three waits in `test_theme.py`, step 4 of the plan (FR-002, FR-004)
+- [X] T005 [US2] Replace the three waits in `test_theme.py`, step 4 of the plan (FR-002, FR-004)
   The tests of this file that prove that its own checks notice a fault stay as strict as they are.
   Check: `<pytest>test_theme.py` passes, and the test of T001 lists 5 places.
 - [ ] T006 [US2] Replace the waits in `test_channels_page.py`, `test_studio.py` and `test_test_lab.py`, step 4 of the plan (FR-002, FR-004)

@@ -405,9 +405,22 @@ def test_the_loading_view_paints_the_resolved_background(
 HOME = "Welcome to Allegro"
 
 
+# A path that no page asks for.
+LATER = "/_later"
+
+
+def let_time_pass(page: Page) -> None:
+    """500 ms on the page's clock, then the answer to a request that follows whatever they started.
+
+    The test installs the clock before the page loads.
+    """
+    page.clock.run_for(500)
+    page.evaluate("path => fetch(path, {cache: 'no-store'}).then(answer => answer.text())", LATER)
+
+
 def stored_theme(page: Page) -> str | None:
     """`localStorage.theme`, read once a write that follows the first load would have landed."""
-    page.wait_for_timeout(500)
+    let_time_pass(page)
     return page.evaluate("localStorage.getItem('theme')")
 
 
@@ -440,6 +453,7 @@ def test_the_url_cannot_choose_the_theme(browser: Browser, theme_host, signed, t
     linked = OTHER[theme]
     # What a query-free load of `/` leaves in a fresh context.
     context = new_context(browser, theme_host, theme)
+    context.clock.install()
     if signed:
         sign_in(context, theme_host)
     page = open_page(context, theme_host)
@@ -450,6 +464,7 @@ def test_the_url_cannot_choose_the_theme(browser: Browser, theme_host, signed, t
     assert left != linked, left
     # A fresh context: the link leaves the same, and the OS still decides on the next visit.
     context = new_context(browser, theme_host, theme)
+    context.clock.install()
     if signed:
         sign_in(context, theme_host)
     page = open_linked(context, theme_host, linked, signed)
@@ -459,6 +474,7 @@ def test_the_url_cannot_choose_the_theme(browser: Browser, theme_host, signed, t
     context.close()
     # A conflicting stored choice survives the link and still wins over it and the OS.
     context = new_context(browser, theme_host, linked, theme)
+    context.clock.install()
     if signed:
         sign_in(context, theme_host)
     page = open_linked(context, theme_host, linked, signed)
@@ -480,6 +496,7 @@ def test_the_link_check_rejects_a_saved_url_value(browser: Browser, theme_host, 
     context = new_context(
         browser, theme_host, linked if seeded else theme, theme if seeded else None
     )
+    context.clock.install()
     page = open_linked(context, theme_host, linked, signed=False)
     left = stored_theme(page)
     assert (left == theme) if seeded else (left != linked), left
@@ -513,14 +530,15 @@ def requests_while_switching(page: Page, start: str) -> list[Request]:
     for expected in (OTHER[start], start, OTHER[start]):
         button.click()
         expect_theme(page, expected)
-    page.wait_for_timeout(500)
-    return list(requests)
+    let_time_pass(page)
+    return [request for request in requests if urlsplit(request.url).path != LATER]
 
 
 @pytest.mark.parametrize("scheme", ["light", "dark"])
 def test_switching_never_sends_the_theme_to_the_server(browser: Browser, theme_host, scheme):
     chosen = OTHER[scheme]
     context = new_context(browser, theme_host, scheme)
+    context.clock.install()
     sign_in(context, theme_host)
     sent: list[str] = []
     page = context.new_page()
@@ -550,7 +568,7 @@ def test_switching_never_sends_the_theme_to_the_server(browser: Browser, theme_h
     tab.on("websocket", lambda socket: socket.on("framesent", lambda data: sent.append(data)))
     tab.goto(theme_host["ui"] + "/communities", wait_until="networkidle")
     expect_theme(tab, chosen)
-    tab.wait_for_timeout(500)
+    let_time_pass(tab)
     assert len({urlsplit(request.frame.url).path for request in loads}) >= 2, "two loads"
     for request in loads:
         expect_no_theme_in(request)
@@ -581,6 +599,7 @@ def test_the_switching_check_rejects_a_request_that_sends_the_theme(
 ):
     """Self-check: requests sent only on a switch, with the theme in the path or a header."""
     context = new_context(browser, theme_host, scheme)
+    context.clock.install()
     sign_in(context, theme_host)
     context.route("**/_probe/**", lambda route: route.fulfill(status=204))
     page = open_page(context, theme_host)
