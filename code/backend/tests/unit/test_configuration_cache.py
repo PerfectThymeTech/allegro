@@ -338,6 +338,26 @@ def test_composed_instructions_over_36_kib_are_refused_on_load(cache, runtime_re
     assert cache.install(rehashed(document), etag='"composed-fits"')
 
 
+def test_a_full_voice_text_still_loads_with_the_line_about_reports(cache, runtime_revision_v2):
+    from caller_runtime.domain.configuration import COMPOSED_LIMIT, compose_instructions
+    from caller_runtime.services.modality_defaults import NO_PROGRESS_RULE
+
+    asks = "Call `report_progress` first."
+    settings = RESOLVED_SETTINGS | {
+        "voicePlatformRules": asks + "r" * (8 * 1024 - len(asks)),
+        "voiceGlobalPrompt": "g" * 8 * 1024,
+    }
+    document = schema_two_one(runtime_revision_v2(), **settings)
+    document["agents"][0]["prompt"] = "p" * 16 * 1024
+    document["agents"][0]["voiceAddition"] = "a" * (4 * 1024 - 6)
+    snapshot = cache.install(rehashed(document), etag='"line-on-top"')
+    composed = compose_instructions(snapshot.for_runtime(), document["agents"][0], "speech")
+    assert len(composed) == COMPOSED_LIMIT + len("\n" + NO_PROGRESS_RULE)
+    document["agents"][0]["voiceAddition"] += "a"
+    with pytest.raises(ValueError, match="invalid_configuration_snapshot"):
+        cache.install(rehashed(document), etag='"too-long"')
+
+
 @pytest.mark.parametrize("version", ["2.0.0", "2.1.0", "2.2.0", "2.3.0"])
 def test_schema_2_3_0_loads_and_older_revisions_still_load(cache, runtime_revision_v2, version):
     document = schema_two_one(runtime_revision_v2(), **RESOLVED_SETTINGS)

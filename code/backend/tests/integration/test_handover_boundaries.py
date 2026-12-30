@@ -247,7 +247,7 @@ async def test_the_receiving_agent_gets_only_its_own_tools_and_handoffs(
     expected = {item.name: item.description for item in destinations(snapshot, "tech-1")}
     assert handover_tools(received) == expected
     others = {tool["name"] for tool in received["tools"]} - set(expected)
-    assert others <= {"report_progress"}
+    assert others == ({"report_progress"} if mode == "text" else set())
     await finish(session, adapter)
 
 
