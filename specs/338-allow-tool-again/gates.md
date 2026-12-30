@@ -1,13 +1,13 @@
 ---
 feature: 338-allow-tool-again
 issue: 338
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 1
 plan: done
 tasks: done
-analyze: in-progress
-analyze_passes: 1
+analyze: passed
+analyze_passes: 2
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -59,3 +59,6 @@ as a person's answer or approval.
 - 2026-12-30 — agent decision Q8 (F2 LOW, F3 LOW): T001 also tests another connection or destination, and T002 a conversation that started while the tool was off - both are in the spec and had no test
 - 2026-12-30 — agent decision Q9 (F4, LOW): the plan names the image tags pinned for int as the checkpoint for the activation - merging deploys nothing
 - 2026-12-30 — tasks checked against the changed plan: still 3 tasks, each with one more test
+- 2026-12-30 — analyze pass 2: no finding, 3 tasks, all requirements covered, on commit f5b7dc55
+- 2026-12-30 — analyze passed after 2 pass(es); waiting for approval
+- 2026-12-30 — approval asked as Q10; before it, the independent review agent that the owner starts reviews the design for security (Q4). The list of clarify round 1 stays in commit 9dcb03f4
