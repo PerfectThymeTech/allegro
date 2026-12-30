@@ -27,7 +27,7 @@
     "data": {"value": "yes", "fact": "Drafts and published versions can store the choice of an agent; stored versions without it stay as they are"},
     "access": {"value": "no", "fact": "The same editors change agents, and the runtime's existing role on the model account covers the new deployment"},
     "security": {"value": "yes", "fact": "The protected delivery accepts one more deletion, of the second text model only; sign-in, network, approved hosts and the checks of model output stay the same"},
-    "privacy": {"value": "no", "fact": "The same text goes to the same account; the log gets which model answered, how long it took and how much was reused, and no content"},
+    "privacy": {"value": "no", "fact": "The same text goes to the same account; the log gets which model answered, how long it took, how much was reused and whether a connection was already open, and no content"},
     "breaking": {"value": "no", "fact": "Without the new values, the plan, the model that answers and the published versions stay as they are"},
     "destructive": {"value": "no", "fact": "No data is deleted; a model deployment holds none and can be created again"},
     "irreversible": {"value": "no", "fact": "Choosing Thorough again and publishing restores the strong model"}
@@ -45,12 +45,17 @@ Diagram decision: required
 
 ### Session 2026-12-30
 
-All answers are by @marvinbuss in [the reply to P605C1](https://github.com/PerfectThymeTech/allegro/pull/638#issuecomment-8229318517).
+The first three answers are by @marvinbuss in [the reply to P605C1](https://github.com/PerfectThymeTech/allegro/pull/638#issuecomment-8229318517).
 
 - Q: Which model does an agent use as long as nobody has chosen one? → A: Thorough. Agent Studio marks "Fast" as suggested for Routing and Welcome, and it applies once an editor chooses it and publishes. (Q1, FR-008)
 - Q: What happens when a request to the fast model fails or takes too long? → A: The same as today when the present model fails: no second attempt. The log says that it was the fast model. (Q2, FR-012)
 - Q: May the protected delivery delete the fast model once the environment file no longer names it? → A: Yes, in one deployment, like the speech model. Agents set to "Fast" then use the strong model. (Q3, FR-005)
 - The same reply adds that the log also says how much of a request the service had already read and reused, without any content. (FR-018, SC-006)
+
+The next answer is by @marvinbuss in [the reply to P605A3](https://github.com/PerfectThymeTech/allegro/pull/638#issuecomment-8229803291).
+
+- Q: Should a request that directly follows another one wait briefly for the open connection? → A: Yes, for at most 50 ms. Only then does it open another one. (Q7, FR-014)
+- The same reply adds that the log also says whether a request used an open connection, as one yes/no value. (FR-018, SC-004)
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -102,11 +107,12 @@ Every agent answers sooner, also in an environment without a second model, becau
 
 1. **Given** a request to a model has ended normally, **When** the next request goes to the same model within a short time, **Then** it uses the connection that is already open.
 2. **Given** two requests of the same agent in the same mode and version, **When** they are compared, **Then** both begin with the same instructions, and only what follows differs.
-3. **Given** a model answers, fails or is too slow, **When** the request ends, **Then** the log says which of the two models it was and how long it took, and contains no word of the conversation or the instructions. After an answer, it also says how much of the request was reused.
+3. **Given** a model answers, fails or is too slow, **When** the request ends, **Then** the log says which of the two models it was and how long it took, and contains no word of the conversation or the instructions. It also says whether the request used an open connection and, after an answer, how much of it was reused.
 
 ### Edge Cases
 
 - The other side has closed an open connection in the meantime: the runtime notices it before it sends, where it can, and opens a new one. A request that may already have arrived is never sent again.
+- A request directly follows another one, as in a handover, and the end of the last answer hasn't arrived yet: it waits for the connection for at most 50 ms, and then uses or opens another one.
 - The fast model fails or is too slow: the caller hears or reads the same as when the present model fails, and the strong model isn't asked.
 - The second model is deleted while conversations run: their agents set to "Fast" can lose an answer. The guide says to choose "Thorough" and publish first.
 - A caller interrupts, or a request runs out of time: its connection isn't used again if it could still carry the old answer.
@@ -141,14 +147,14 @@ Every agent answers sooner, also in an environment without a second model, becau
 
 **Quicker requests**
 
-- **FR-014**: Requests to either model MUST reuse an open connection where one is available. The limits for hosts, size, time and sign-in MUST stay as they are.
+- **FR-014**: Requests to either model MUST reuse an open connection where one is available. If the previous answer of the conversation is still ending, a request MUST wait for its connection for at most 50 ms, and then use or open another one. The limits for hosts, size, time and sign-in MUST stay as they are.
 - **FR-015**: A reused connection MUST NOT cause a request to be sent twice, and an answer MUST NOT reach another request or conversation.
 - **FR-016**: In every request of an agent, the parts that are the same for all agents MUST come first, then the agent's own parts, then the conversation. The words that an agent receives MUST NOT change.
 - **FR-017**: The number of requests that a conversation may have open at once, and how a running request is ended, MUST stay as they are.
 
 **What people can see**
 
-- **FR-018**: For each request of an agent, the log MUST say which of the two models was used and how long the request took, also when it failed. If the service reports how much of the request it reused from earlier ones, the log MUST say that number too. The log MUST NOT contain content, sign-in data or instructions.
+- **FR-018**: For each request of an agent, the log MUST say which of the two models was used and how long the request took, also when it failed. If the service reports how much of the request it reused from earlier ones, the log MUST say that number too. As one yes/no value, it MUST say whether the request used a connection that was already open. The log MUST NOT contain content, sign-in data or instructions.
 - **FR-019**: The guides MUST describe how to add, choose and take out a second text model, in which order to update, and the check in the Test Lab before a release.
 
 ### Key Entities
@@ -163,7 +169,7 @@ Every agent answers sooner, also in an environment without a second model, becau
 - **SC-001**: For every environment file of today, the plan has 0 changes.
 - **SC-002**: In a test in voice and one in text, all of Routing's requests go to the fast model and all of the specialist's to the strong one.
 - **SC-003**: In a text conversation of five turns with one model and no interruption, only one connection to that model is opened.
-- **SC-004**: Every request of an agent in the tests has one log entry with the model and the time, and none of the entries contains a word of the conversation.
+- **SC-004**: Every request of an agent in the tests has one log entry with the model, the time and whether it used an open connection, and none of the entries contains a word of the conversation.
 - **SC-005**: Once an environment has a fast model, the same 20 simulated calls are held with Routing on "Thorough" and on "Fast". With "Fast", the median time of a handover is lower, and no more requests reach the wrong agent. This is checked before the release, not in this pull request.
 - **SC-006**: In a test in which the service reports a reused part, the log entry of that request has exactly this number. In `int`, the entries show whether later requests of an agent reuse more than the first one.
 

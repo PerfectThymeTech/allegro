@@ -31,4 +31,4 @@
 
 ## Notes
 
-Q1 (FR-008), Q2 (FR-012) and Q3 (FR-005) in [questions.md](../questions.md) are answered.
+Q1 (FR-008), Q2 (FR-012), Q3 (FR-005) and Q7 (FR-014) in [questions.md](../questions.md) are answered.

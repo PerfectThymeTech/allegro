@@ -1,7 +1,7 @@
 ---
 feature: 605-fast-routing-model
 issue: 605
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 1
 plan: done
@@ -56,3 +56,8 @@ as a person's answer or approval.
 - 2026-12-30 — agent decision Q6 (F6, MEDIUM; F5, LOW): a request that follows at once does not wait for the connection and may open a second one, and one link is corrected — waiting would add time to a handover, and FR-014 asks for reuse only where a connection is available
 - 2026-12-30 — tasks updated after the correction of the plan
 - 2026-12-30 — analyze pass 3: 1 HIGH finding posted as Q7 in P605A3, about waiting for an open connection, because the fix of Q6 conflicts with SC-003
+- 2026-12-30 — scope reassessed on resume: the issue is unchanged, only specs were pushed, and the reply adds one yes or no value to the log and a wait of at most 50 ms, both recorded in FR-014 and FR-018 before the plan changes
+- 2026-12-30 — analyze round 3: Q7 answered with option A by marvinbuss in https://github.com/PerfectThymeTech/allegro/pull/638#issuecomment-8229803291, which replaces the connection part of agent decision Q6
+- 2026-12-30 — clarify passed again: a fresh scan of the whole spec with the answer to Q7 found no open question and no marker
+- 2026-12-30 — plan updated with the wait, the first connection of a voice call and how to read the new log value; a trial showed that only the first handover of a conversation tells whether the wait helps
+- 2026-12-30 — tasks updated: the wait and the start of a call in T006, the new log value in T007; no task was added or removed

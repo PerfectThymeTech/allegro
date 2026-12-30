@@ -11,7 +11,8 @@
 - **Open connections.** Today the runtime opens a new connection for each request. Now a conversation keeps its
   connections open between requests, for both models.
 - **The order of the instructions** is already right. A test keeps it that way, and no instruction changes.
-- **One log entry for each request of an agent**, with the model, the time and the number of reused tokens.
+- **One log entry for each request of an agent**, with the model, the time, whether it used an open connection, and the
+  number of reused tokens.
 
 The plan builds on `main` with #608: the first sentence is spoken while the agent still writes, and Routing hands over
 directly. Neither changes.
@@ -26,7 +27,7 @@ Impact: on merge no environment gets a value, so every agent keeps the present m
 
 Rollout: this change adds no fast model. A later change does, after the platform review under *Risks and deferred reviews*: first update the console and the runtime, then add `text_fast` to the environment file, then choose "Fast" for Routing in a draft, test it in the Test Lab and publish. The recorded comparison of SC-005 and Principle XVIII comes before a release.
 
-Success and failure checks: tests prove that without the value the plan, the settings, the status, the stored versions and the requests are those of today; that Routing uses the fast model and a specialist the strong one, in voice and in text; that five turns open one connection; and that no request is sent twice after an interruption or a closed connection. After a deployment, `check_environment.py` compares the setting and the deployments with the file. In `int`, the change has failed if the new log entries show more failures than before, or if handovers with "Fast" aren't quicker or reach the wrong agent more often.
+Success and failure checks: tests prove that without the value the plan, the settings, the status, the stored versions and the requests are those of today; that Routing uses the fast model and a specialist the strong one, in voice and in text; that five turns open one connection; that the greeting of a voice call uses a connection that is already open; and that no request is sent twice after an interruption or a closed connection. After a deployment, `check_environment.py` compares the setting and the deployments with the file. In `int`, the change has failed if the new log entries show more failures than before, or if handovers with "Fast" aren't quicker or reach the wrong agent more often. The wait of 50 ms has failed if the first handover of a conversation usually shows `connection_reused` as `false`; then it can go again.
 
 Recovery: choose "Thorough" and publish, or restore the earlier version. That works at once for new conversations and needs no deployment. Taking `text_fast` out of the file also returns every agent to the strong model. For the connections, going back to the earlier image is enough, because they leave nothing behind. An earlier image refuses a version with "Fast", so publish without it first.
 
@@ -72,7 +73,7 @@ Checked before and after design; no violation.
 - **III**: each task changes its documents in the same commit, including the diagram.
 - **IX**: tests come first in each task, for what can break.
 - **X**: Enhanced, with the disabled-increment exception under *Risks and deferred reviews*.
-- **XI**: a person answered Q1 to Q3. Implementation waits for a person's approval.
+- **XI**: a person answered Q1 to Q3 and Q7. Implementation waits for a person's approval.
 - **XIII**: only this feature's directory, `code/` and `docs/` change, no shared asset.
 - **XVI**: one optional model and one optional field, no list of models and no rule engine.
 - **XVII**: one more control of a kind that the page already has.
@@ -118,9 +119,14 @@ request and closes it afterwards, so each request sets up a new encrypted connec
   trial showed it: with a pool, five requests still opened five connections, and with reading on, one. So the runtime
   reads the rest in the background, for at most one second. The answer isn't held back, and the end of a conversation
   doesn't wait for it: it cuts the rest.
-- **A request that follows at once doesn't wait either.** In a handover, the next request can start before the rest is
-  read. It then opens a second connection, and later requests use both. So a conversation with handovers can have more
-  than one connection, and its first handover may save less than later ones.
+- **A request that follows at once waits for at most 50 ms** (Q7). In a handover or after a tool, the next request can
+  start before the rest is read. It goes on as soon as the rest is there. After 50 ms it opens a second connection, or
+  uses that one if it's already there. The wait comes before the request is counted as open, and within its time
+  limit. It's one constant, so it's easy to remove.
+- **The first connection of a voice call is opened by the check before the call.** This request to the strong model
+  exists today and runs before the voice starts and before the caller hears anything. The greeting comes next and uses
+  the same adapter, so it finds this connection open, also when Welcome is "Fast", because both models have the same
+  address. Nothing more is needed. In a text conversation there is no such check, so the greeting opens the first one.
 - **Cutting a request closes its connection**, as today. A conversation still counts a cut request as ended only after
   that.
 - **Nothing is sent twice**: no retries, as today. Before a connection is used again, the library checks whether the
@@ -163,8 +169,21 @@ This part stays small, so that #613 and #634 fit: **one test and no other change
 
 One entry, `test.model.request`, for each request of an agent: which model, the role of the agent, the time, how it
 ended, and after an answer the tokens read and reused. It also says whether it was the agent's first request in this
-conversation, so that the gain of later ones can be seen. The fields are closed lists and numbers, so no content fits
-in ([contract](contracts/text-models.md#log-entry)). Today's entries stay as they are.
+conversation, so that the gain of later ones can be seen. One yes/no value, `connection_reused`, says whether the
+request used an open connection. The HTTP library reports when it opens one, so this needs no private code. The
+fields are closed lists, yes/no values and numbers, so no content fits in
+([contract](contracts/text-models.md#log-entry)). Today's entries stay as they are.
+
+**Does the wait of 50 ms pay off?** The first handover of a conversation shows it, because only one connection is open
+then. Look at the entries with `first` as `true` and the role `routing` or `ordinary`:
+
+- **Hardly any has `connection_reused` as `false`**: the open connection was free in time, so the wait can stay.
+- **About one in each conversation has `false`**: the wait is in vain and goes.
+- **Don't count later handovers.** By then a second connection can be open. They show `true` even if they waited in vain
+  ([trial](research.md#wait-for-the-connection)).
+- `false` is normal for the greeting of a text conversation, after an interruption, and after more than 60 seconds
+  without a request.
+- `true` alone doesn't say that the wait was needed. `request_seconds` includes the wait.
 
 ### Terraform, checks and delivery (US2)
 
@@ -183,6 +202,8 @@ in ([contract](contracts/text-models.md#log-entry)). Today's entries stay as the
 | One pool for the whole runtime | Fewer connections, but one conversation could disturb another, and none could close its own at its end |
 | HTTP/2 | Another library, and a cut request would leave its connection open |
 | Wait for the end of the stream before the answer goes on | It would add time to every answer |
+| Never wait for the connection | Q7 was answered with A |
+| Open a connection in advance for the greeting | The check before a voice call already does |
 | Store "Thorough" too | Two ways to say the same, and an earlier release would refuse such a version |
 | Store the suggestion | Q1 was answered with A |
 | Ask the strong model when the fast one fails | Q2 was answered with A |
@@ -198,6 +219,7 @@ in ([contract](contracts/text-models.md#log-entry)). Today's entries stay as the
 | The service closes a quiet connection sooner than 60 seconds | The library notices it before sending and opens a new one. A test closes it from the other side |
 | It closes in the same moment as the request is sent | The request fails as it does today and isn't sent again. The log shows how often. Then a shorter time helps |
 | #613 or #634 merges first with schema 2.4.0 | The field takes the next free number: one constant and one accepted version in each application |
+| The service ends its answers slowly, so the wait is in vain | Such a request loses at most 50 ms. The log shows it, and removing the wait is one line |
 | Reuse stays at 0 | No harm: nothing depends on it. The number shows it |
 
 **Disabled increment** (constitution, Principle X). No environment gets a fast model here, and the tests of *Success

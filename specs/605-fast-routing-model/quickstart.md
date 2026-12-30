@@ -38,9 +38,10 @@ value, and the last command prints nothing.
 uv run --directory code/backend --no-sync python -m pytest -q tests/integration/test_model_connections.py tests/unit/test_agent_composition.py tests/unit/test_observability.py
 ```
 
-Expected: five turns open one connection to a local server. After an interruption, no request arrives twice and no old
-answer appears. Each request of an agent has one entry with the number that the server reported, and no entry has a word
-of the conversation.
+Expected: five turns open one connection to a local server, and the greeting of a voice call uses the one of the check
+before it. After an interruption, no request arrives twice and no old answer appears. Each request of an agent has one
+entry with the number that the server reported and whether it used an open connection. No entry has a word of the
+conversation.
 
 ## Later, in an environment with a fast model
 
@@ -50,4 +51,5 @@ Not part of this pull request. The steps are in `docs/runbooks/platform.md`, *Fa
 2. Hold the 20 simulated calls of SC-005 with "Thorough" and with "Fast", and compare the time of a handover and the
    requests that reach the wrong agent.
 3. Read `test.model.request` in the log: `model`, `request_seconds`, and `cached_tokens` where `first` is `true` and
-   where it's `false`.
+   where it's `false`. For the wait of 50 ms, read `connection_reused` at the first handover of a conversation, as in
+   [the plan](plan.md#the-log-us3). That needs no fast model.

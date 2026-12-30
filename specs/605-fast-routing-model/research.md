@@ -50,6 +50,44 @@ Read in the code of `main` with #608, unless a source is linked. No open questio
 - **Alternatives considered**: reading on inside the transport when it is closed. It would also run after a
   cancellation, where the connection must close.
 
+## Wait for the connection
+
+- **Decision**: a request waits for the end of the previous answer for at most 50 ms (Q7).
+- **Two trials** on 2026-12-30, as above, with five streamed requests that each follow at once:
+
+| The answer ends after | Connections without a wait | Connections with a wait of up to 50 ms |
+| --- | --- | --- |
+| 0 ms | 1 | 1 |
+| 5 ms | 4 and 5 | 1, waited 5 ms |
+| 50 ms | 5 | 1, waited 50 ms |
+| 500 ms | 5 | 5, waited 50 ms each time |
+
+- **A third trial** on the same day, in which the model also takes 250 ms before it answers, as a real one takes time:
+
+| The answer ends after | Wait of up to 50 ms | Used an open connection, request 1 to 5 |
+| --- | --- | --- |
+| 5 ms | no | no, no, yes, yes, yes |
+| 5 ms | yes | no, yes, yes, yes, yes |
+| 300 ms | yes, in vain each time | no, **no**, yes, yes, yes |
+
+- **What follows**: after a wait in vain, the second connection serves the later requests. They report an open
+  connection although they lost 50 ms. So only the first handover of a conversation shows whether the wait helps.
+- **Not measured**: how quickly the real service ends an answer. The log shows it in `int`.
+
+## Was the connection already open?
+
+- **Decision**: one yes/no value from the `trace` extension of the HTTP library. It reports
+  `connection.connect_tcp.started` when a request opens a connection, and nothing of the kind when it uses an open one.
+- **The trials** above: the number of `false` values was the number of connections that the server counted.
+- **Alternatives considered**: reading the state of the pool, which is private and says nothing about a single request.
+
+## Which request opens the first connection
+
+- **Voice**: `composition.py` calls `prepare()` before it starts the voice. That sends the check `ready` to the strong
+  model and reads the whole answer. Only then can the greeting ask, through the same adapter.
+- **Text**: there is no check, so the greeting opens it.
+- **A trial** on 2026-12-30: a check with one model name, then a greeting with another one, needed one connection.
+
 ## Never twice
 
 - **Decision**: `retries=0` and `max_retries=0`, as today.

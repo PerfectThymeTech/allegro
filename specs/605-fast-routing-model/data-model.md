@@ -57,7 +57,7 @@ Worked out when the page is shown and never stored: "Fast" for the roles `welcom
 
 | From | To | When |
 | --- | --- | --- |
-| none | in use | A request finds no free one |
+| none | in use | A request finds no free one. Before it looks, it waits for at most 50 ms if the last answer is still being read |
 | in use | free | The whole answer was read |
 | in use | closed | The request was cut or failed on the way, or its answer broke the size limit |
 | free | in use | The next request of the same conversation, to either model |

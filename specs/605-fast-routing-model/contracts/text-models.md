@@ -69,11 +69,13 @@ the time of the entry, the service and `kind` (`text` or `voice`). Its own field
 | `first` | `true` for the first request of this agent in the conversation, otherwise `false` |
 | `outcome` | `success` with `ready` and `interrupted`, as for a turn; `failure` with the other two |
 | `reason_code` | `ready`, `unavailable` (failed), `deadline` (too slow), `interrupted` (cut because the caller went on or the conversation ended) |
-| `request_seconds` | From sending to the end of the answer, or to the moment when the runtime stopped waiting |
+| `connection_reused` | `true` if the request used a connection that was already open, `false` if it had to open one |
+| `request_seconds` | From the moment the request is ready to the end of the answer, or to the moment when the runtime stopped waiting. A wait for the connection and opening a new one count too |
 | `input_tokens` | After an answer: tokens the model read |
 | `cached_tokens` | After an answer: how many of them it reused. 0 also when the service reports none |
 
-- A request that never was sent has no entry; today's entries name that failure.
+- A request that never was sent has no entry, also when it was cut while it waited for the connection. Today's entries
+  name such a failure.
 - The two token fields are missing when there was no answer or the answer had no usage.
 - No name of a deployment, no identifier of an agent and no text.
 - `test.usage` and `test.model.failure` stay as they are, and the new entry triggers no alert.

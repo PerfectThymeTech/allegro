@@ -2,7 +2,7 @@
 feature: 605-fast-routing-model
 gate: analyze
 round: 3
-status: open
+status: answered
 presentation_id: P605A3
 ---
 
@@ -57,6 +57,7 @@ None.
 
 ## Settled
 
+- Q7: A, by @marvinbuss in [the reply](https://github.com/PerfectThymeTech/allegro/pull/638#issuecomment-8229803291).
 - Q1, Q2 and Q3: A, by @marvinbuss in [the reply](https://github.com/PerfectThymeTech/allegro/pull/638#issuecomment-8229318517). The full list is in [round 1](https://github.com/PerfectThymeTech/allegro/blob/f33f458a2383944e08b28534ff3a2a1f7abf76bb/specs/605-fast-routing-model/questions.md).
 - Q4, Q5 and Q6 are agent decisions in the [ledger](gates.md). You confirm or overturn them with the approval. Q7 decides again about the connection part of Q6.
 
