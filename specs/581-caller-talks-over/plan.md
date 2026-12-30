@@ -80,6 +80,20 @@ Success and failure checks: After the deployment to int, a person starts 20 voic
 
 Recovery: Revert the commits and deploy both apps again. No stored data has to be restored.
 
+**What remains.** The words now reach the caller's voice as an instruction. An independent
+[review](https://github.com/PerfectThymeTech/allegro/pull/588#issuecomment-8213164027) of
+security and trust accepts this for the use in `int` by one person with made-up data:
+
+- The marks stop the text from closing them. They don't prove that the voice model never
+  follows the text.
+- An instruction that was sent stays in the session after its words are dropped, so it
+  could influence later turns of the same test call and its result.
+- At worst, the simulated caller says something else or stays silent. It has no tools, no
+  credentials and no access to other calls.
+- A result with a simulated caller is therefore no proof against deliberate manipulation.
+  The owners' review stays due before anybody else gets access, before real callers and
+  before any other environment.
+
 ## Constitution Check
 
 Checked before and after the design; no violations.
