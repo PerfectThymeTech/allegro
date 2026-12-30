@@ -10,7 +10,7 @@ import pytest
 
 from caller_runtime.domain.ai_introduction import AGENT_RULE, answer_request
 from caller_runtime.services import modality_defaults
-from caller_runtime.services.speech_parts import ANSWER_NOTE, REST_NOTE
+from caller_runtime.services.speech_parts import ANSWER_NOTE, FIRST_NOTE, REST_NOTE
 from tests.doubles import model_capped, model_reply, model_stream
 from tests.unit.test_admission import admission_case as admission_case
 from tests.unit.test_admission import authority_store as authority_store
@@ -1414,7 +1414,10 @@ def test_long_speech_reply_is_delivered_in_paced_parts(
         assert WORK_FAILED_LINE not in json.dumps(spoken)
         if scenario_name in {"acknowledged", "unacknowledged"}:
             begun = "I'm your digital assistant \u2013 "
-            assert "".join(e["content"] for e in spoken) == ANSWER_NOTE + begun + LONG_SPOKEN_REPLY
+            cut = len(LONG_SPOKEN_REPLY) // 30
+            assert spoken[0]["content"] == FIRST_NOTE + begun + LONG_SPOKEN_REPLY[:cut]
+            rest = "".join(e["content"] for e in spoken[1:])
+            assert rest == REST_NOTE + LONG_SPOKEN_REPLY[cut:]
             assert len(spoken) >= 5 and not notes
             assert all("event_id" in e for e in spoken[:-1]) and "event_id" not in spoken[-1]
         elif scenario_name == "interrupted":

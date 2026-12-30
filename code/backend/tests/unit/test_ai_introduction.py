@@ -277,7 +277,7 @@ def test_a_first_answer_in_pieces_says_it_once(text, expected, size):
         sent += first.feed(text[start : start + size])
         assert sent or len(taken) < intro.HOLD_LIMIT
     sent += first.finish()
-    assert sent == expected == intro.complete_answer(text)
+    assert sent == expected
     assert intro.OPEN_MARK not in sent and intro.CLOSE_MARK not in sent
 
 
@@ -291,7 +291,8 @@ def test_a_first_answer_in_pieces_says_it_once(text, expected, size):
     ],
 )
 def test_a_first_answer_keeps_its_language_with_own_words_in_the_other_one(text, own, words):
-    assert intro.complete_answer(text, own) == f"{words} \u2013 {text}"
+    first = intro.FirstAnswer(own)
+    assert first.feed(text) + first.finish() == f"{words} \u2013 {text}"
 
 
 def test_the_requests_name_the_words_in_use():
@@ -324,3 +325,26 @@ def test_a_models_own_items_lose_their_marks_at_every_depth():
 )
 def test_an_answer_leaves_out_what_the_voice_said_meanwhile(answer, left):
     assert intro.without_introduction(answer) == left
+    for size in (1, 3, 500):
+        first = intro.FirstAnswer(said=lambda: True)
+        pieces = [answer[start : start + size] for start in range(0, len(answer), size)]
+        assert "".join(map(first.feed, pieces)) + first.finish() == left
+        assert first.said_by == 0
+
+
+@pytest.mark.parametrize("size", [1, 3, 500])
+@pytest.mark.parametrize(
+    ("text", "begins"),
+    [
+        ("Your order ships tomorrow. Anything else?", f"{EN} \u2013 Your order ships tomorrow. "),
+        ("\u27e6I'm an AI\u27e7, and it is paid. Anything else?", "I'm an AI"),
+        (
+            "Good morning to you all! \u27e6I'm an AI\u27e7. It's paid.",
+            "Good morning to you all! I'm an AI",
+        ),
+    ],
+)
+def test_a_first_answer_knows_where_it_has_said_it(text, begins, size):
+    first = intro.FirstAnswer()
+    sent = "".join(first.feed(text[start : start + size]) for start in range(0, len(text), size))
+    assert sent[: first.said_by] == begins

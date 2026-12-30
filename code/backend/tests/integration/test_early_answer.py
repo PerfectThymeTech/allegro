@@ -469,9 +469,9 @@ async def test_no_first_sentence_starts_once_an_action_was_called(
         ended.append(controller._early)
         called.set()
 
-    def start(item, sentence):
+    def start(item, sentence, **options):
         started.append(sentence)
-        return start_early(item, sentence)
+        return start_early(item, sentence, **options)
 
     monkeypatch.setattr(controller, "_gate", late)
     monkeypatch.setattr(controller, "_speech_before_action", before_action)
@@ -904,3 +904,157 @@ async def test_a_text_conversation_streams_its_answer_as_before(text_execution_c
     assert messages[-1]["type"] == "text.completed"
     assert [entry.content for entry in controller.history.entries][-1] == text
     await controller.close()
+
+
+# Without a greeting, the first answer says that this is an AI (feature 604).
+AI = "I'm your digital assistant"
+ADDED = AI + " \u2013 "
+MARKED = f"\u27e6{AI}\u27e7, and your order left the warehouse this morning. "
+JOINED = AI + ", and your order left the warehouse this morning. "
+SAID_BY_THE_VOICE = "Hi, " + AI + "."
+# What the agent writes first, when the voice says it itself, and the early sentence.
+FIRST_ANSWERS = {
+    "marked by the agent": (MARKED, None, JOINED),
+    "left out by the agent": (FIRST, None, ADDED + FIRST),
+    "after a first sentence without it": (
+        "Good morning to you all! " + MARKED,
+        None,
+        "Good morning to you all! " + JOINED,
+    ),
+    "marked, but the voice said it": (MARKED, "\u27e6I'm", "And" + JOINED.partition(", and")[2]),
+    "marked and a dash, but the voice said it": (
+        f"\u27e6{AI}\u27e7 \u2013 " + FIRST,
+        "\u27e6I'm",
+        FIRST,
+    ),
+    "left out, and the voice said it": (FIRST, FIRST[:8], FIRST),
+}
+
+
+def says_it_once(call, voice=""):
+    said = voice + "".join(call.given)
+    assert said.count(AI) == 1
+    kept = json.dumps([said, call.quiet, call.controller.history.render()], ensure_ascii=False)
+    assert "\u27e6" not in kept and "\u27e7" not in kept
+
+
+@pytest.mark.parametrize("case", FIRST_ANSWERS)
+async def test_the_early_sentence_of_a_first_answer_says_that_it_is_an_ai(live_case, call, case):
+    before = asyncio.all_tasks()
+    written, said_at, early = FIRST_ANSWERS[case]
+    call.greeted, call.controls["reply"] = False, written + REST
+    await call.open(live_case)
+    pause = call.write(said_at or written + REST[:4])
+    await call.ask()
+    call.read()
+    work = asyncio.create_task(call.controller.process_next(emit=call.emit))
+    await pause.reached.wait()
+    if said_at:
+        assert call.given == []
+        await call.hear(SAID_BY_THE_VOICE)
+        begun, pause = pause, call.write(written + REST[:4])
+        begun.go.set()
+        await pause.reached.wait()
+    call.words.set()
+    await until(lambda: call.given == [FIRST_NOTE + early])
+    assert not work.done()
+    pause.go.set()
+    await asyncio.wait_for(work, 4)
+    assert call.given == [FIRST_NOTE + early, REST_NOTE + REST]
+    assert call.results() == [(False, early + REST)]
+    says_it_once(call, SAID_BY_THE_VOICE if said_at else "")
+    await call.finish(before)
+
+
+@pytest.mark.parametrize("waits_for", ["the voice", "the write"])
+@pytest.mark.parametrize("written", [f"\u27e6{AI}\u27e7 \u2013 " + FIRST, FIRST])
+async def test_an_early_sentence_is_withdrawn_when_the_voice_says_it_before_the_write(
+    live_case, call, written, waits_for
+):
+    """The sentence with the half sentence is ready, but not on its way."""
+    before = asyncio.all_tasks()
+    call.greeted, call.controls["reply"] = False, written + REST
+    await call.open(live_case)
+    controller, lock = call.controller, call.segment._write_lock
+    pause = call.write(written + REST[:4])
+    await call.ask()
+    call.read()
+    # Words of GPT-Live hold the sentence back before its write, the lock during it.
+    if waits_for == "the voice":
+        begun, pause = pause, call.write(written[:8])
+        work = asyncio.create_task(controller.process_next(emit=call.emit))
+        await pause.reached.wait()
+        await call.hear("Hi, ")
+        go, pause = pause.go, call.write(begun.after)
+        go.set()
+        await pause.reached.wait()
+    else:
+        begun, pause = pause, call.write(written[:8])
+        work = asyncio.create_task(controller.process_next(emit=call.emit))
+        await pause.reached.wait()
+        await lock.acquire()
+        go, pause = pause.go, call.write(begun.after)
+        go.set()
+        await pause.reached.wait()
+        await asyncio.sleep(0.1)
+    await until(lambda: controller._early is not None)
+    assert call.given == []
+    await call.hear(AI + ".")
+    if lock.locked():
+        lock.release()
+    await asyncio.sleep(0.1)
+    call.words.set()
+    pause.go.set()
+    await asyncio.wait_for(work, 4)
+    assert call.given == [ANSWER_NOTE + FIRST + REST]
+    assert call.results() == SPOKEN
+    says_it_once(call, AI)
+    await call.finish(before)
+
+
+@pytest.mark.parametrize("heard", [True, False])
+@pytest.mark.parametrize("way", ACTIONS)
+async def test_the_step_after_an_early_first_answer_says_it_only_when_nobody_heard_it(
+    live_case, call, way, heard
+):
+    from caller_runtime.domain.ai_introduction import answer_request
+
+    before = asyncio.all_tasks()
+    call.greeted, controls = False, call.controls
+    controls["text_with_call"], controls["reply"] = MARKED + CHECK, NEXT
+    controls["route"] = lambda body: (
+        None
+        if len(call.requests) > 1
+        else (LOOKUP, {"inputs": {}})
+        if way == "tool"
+        else (handoff_to(body, "b-peer"), {} if way == "handover" else {"unknown": 1})
+    )
+    await call.open(live_case)
+    pause = call.write(MARKED + CHECK[:4] if heard else MARKED[:8])
+    await call.ask()
+    call.read()
+    call.words.set()
+    work = asyncio.create_task(call.controller.process_next(emit=call.emit))
+    await pause.reached.wait()
+    if heard:
+        await until(lambda: call.controller._early is not None and call.controller._early.given)
+    else:
+        # The sentence waits for these words and is withdrawn when the action starts.
+        await call.hear("One moment.")
+    pause.go.set()
+    await asyncio.wait_for(work, 4)
+    says_it_once(call)
+    sent = call.requests[-1]
+    assert (answer_request() in sent["instructions"]) is not heard
+    text = json.dumps(sent["input"], ensure_ascii=False)
+    assert "\u27e6" not in text and "\u27e7" not in text
+    if heard:
+        assert call.given == [FIRST_NOTE + JOINED, ANSWER_NOTE + NEXT]
+        assert call.results() == [(False, JOINED), (False, NEXT)]
+        assert {"role": "assistant", "content": JOINED.strip()} in sent["input"]
+        assert {"role": "developer", "content": HEARD_LINE} in sent["input"]
+    else:
+        assert call.given == [ANSWER_NOTE + ADDED + NEXT]
+        assert call.results() == [(False, ADDED + NEXT)]
+        assert HEARD_LINE not in text
+    await call.finish(before)

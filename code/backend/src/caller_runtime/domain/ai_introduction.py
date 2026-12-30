@@ -6,6 +6,7 @@ sentence when it is missing. Management has a byte-equal copy of the shared part
 """
 
 import re
+from collections.abc import Callable
 from typing import Any, Final, Literal
 
 # --- shared with management: start ---
@@ -256,6 +257,10 @@ def unmarked(value: Any) -> Any:
     return value
 
 
+# What can stand between the marked half sentence and the rest of an answer.
+_BETWEEN: Final = " \t\r\n.,;:!\u2013\u2014-"
+
+
 def without_introduction(text: str) -> str:
     """An answer without its marked half sentence, for when the voice has said it meanwhile."""
     start = text.find(OPEN_MARK)
@@ -263,7 +268,7 @@ def without_introduction(text: str) -> str:
     # Only at the start: a marked part inside a sentence can't be cut out of it.
     if start < 0 or end < 0 or text[:start].strip():
         return without_marks(text)
-    rest = without_marks(text[end + 1 :]).lstrip(" \t\r\n.,;:!\u2013\u2014-")
+    rest = without_marks(text[end + 1 :]).lstrip(_BETWEEN)
     return _capital(rest) if rest.strip() else without_marks(text)
 
 
@@ -329,11 +334,15 @@ class FirstAnswer:
     """The first answer of a conversation without a greeting, taken in pieces of any size.
 
     Holds the start until the marked half sentence or the first sentence is complete, at most
-    200 characters, and puts the words directly before the answer when they are missing.
+    200 characters, and puts the words directly before the answer when they are missing. `said`
+    tells whether the voice has said it itself by then; the marked half sentence is left out then.
     """
 
-    def __init__(self, own: str | None = None) -> None:
+    def __init__(self, own: str | None = None, said: Callable[[], bool] = lambda: False) -> None:
         self._own = own
+        self._voice_said = said
+        # How much of the text it takes until it has said it; 0 while it hasn't, or needn't.
+        self.said_by = 0
         self._held = ""
         self._open = True
 
@@ -355,6 +364,11 @@ class FirstAnswer:
         held = self._held
         if len(held) >= HOLD_LIMIT:
             return True
+        if self._voice_said():
+            begun = held.lstrip()
+            # What follows the marked half sentence shows where the answer begins without it.
+            rest = begun.partition(CLOSE_MARK)[2] if begun.startswith(OPEN_MARK) else begun
+            return bool(rest.lstrip(_BETWEEN))
         start = held.find(OPEN_MARK)
         if start >= 0:
             return held.find(CLOSE_MARK, start) >= 0
@@ -372,15 +386,12 @@ class FirstAnswer:
         if not clean.strip():
             self._open = True
             return ""
-        if _said(held):
-            return clean
-        clean = clean.lstrip()
-        added = _capital(_addition(clean, self._own))
-        # A dash keeps the words and the first sentence one spoken piece.
-        return added + (".\n\n" if _OWN_PARAGRAPH.match(clean) else " \u2013 ") + clean
-
-
-def complete_answer(text: str, own: str | None = None) -> str:
-    """A whole first answer without marks; it says once that it is an AI."""
-    first = FirstAnswer(own)
-    return first.feed(text) + first.finish()
+        if self._voice_said():
+            return without_introduction(held)
+        if not _said(held):
+            clean = clean.lstrip()
+            added = _capital(_addition(clean, self._own))
+            # A dash keeps the words and the first sentence one spoken piece.
+            clean = added + (".\n\n" if _OWN_PARAGRAPH.match(clean) else " \u2013 ") + clean
+        self.said_by = len(clean)
+        return clean

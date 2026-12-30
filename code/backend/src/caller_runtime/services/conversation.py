@@ -38,7 +38,6 @@ from caller_runtime.adapters.strict_json import unique_object
 from caller_runtime.domain.ai_introduction import (
     FirstAnswer,
     answer_request,
-    complete_answer,
     complete_greeting,
     says_ai,
     unmarked,
@@ -226,6 +225,8 @@ class StepSpeech:
     began: bool = False
     withdrawn: bool = False
     interrupted: bool = False
+    # The sentence says that this is an AI: not needed once the voice has said it (feature 604).
+    introduces: bool = False
     # The parts GPT-Live got, once it has spoken the first one.
     given: list[str] = field(default_factory=list)
     given_at: float = 0.0
@@ -1653,7 +1654,13 @@ class ConversationExecutor:
                 inputs = [*base, *own]
                 if self._context_bytes(inputs) > HISTORY_LIMIT:
                     raise PermissionError("conversation_context_limit")
-                first = None if self._introduced() else FirstAnswer(self._own_words())
+                first = (
+                    None
+                    if self._introduced()
+                    else FirstAnswer(self._own_words(), lambda: self.introduced)
+                    if slot.mode == "speech"
+                    else FirstAnswer(self._own_words())
+                )
                 asked = "" if first is None else "\n\n" + answer_request(self._own_words())
                 registry = build_agents(
                     self.policy.snapshot,
@@ -1702,6 +1709,8 @@ class ConversationExecutor:
                     ),
                 )
                 reply = []
+                # The reply as the caller hears it: with the half sentence and without marks.
+                voiced: list[str] = []
                 step_start = len(self._item_entries)
                 early: StepSpeech | None = None
                 # The function calls this step produced, by name: they pair entries by call id.
@@ -1777,14 +1786,17 @@ class ConversationExecutor:
                                 raise PermissionError("conversation_context_limit")
                             if slot.mode == "speech":
                                 reply.append(delta)
+                                voiced.append(delta if first is None else first.feed(delta))
+                                said_by = 0 if first is None else first.said_by
                                 # Text that is read after its action has started comes too late.
                                 if (
-                                    first is None
-                                    and early is None
+                                    early is None
                                     and not actions.called
-                                    and (sentence := first_sentence("".join(reply)))
+                                    and (sentence := first_sentence("".join(voiced), said_by))
                                 ):
-                                    early = self._start_early(item, sentence)
+                                    early = self._start_early(
+                                        item, sentence, introduces=said_by > 0
+                                    )
                                 continue
                             reply.append(delta if first is None else first.feed(delta))
                             await show(reply[-1], slot)
@@ -1861,22 +1873,17 @@ class ConversationExecutor:
                         if segment is None:
                             raise PermissionError("stale_generation")
                         if first is not None:
-                            # The voice can have said it itself while the agent worked.
-                            answer = (
-                                without_introduction(answer)
-                                if self.introduced
-                                else complete_answer(answer, self._own_words())
-                            )
+                            voiced.append(first.finish())
                         self.timing.written(item.receipt.task_id)
                         delivered, dropped = await self._speak(
                             item,
                             segment,
-                            answer,
+                            "".join(voiced),
+                            first_answer=None if first is None else answer,
                             # A heard answer isn't cut off as failed work.
                             more_time=partial(limit.reschedule, deadline + ANSWER_START_SECONDS),
                         )
                         if delivered.strip():
-                            self.introduced = True
                             self.policy.answered(slot.active_agent_id)
                         self._record_spoken(item, delivered, dropped)
                     else:
@@ -1954,16 +1961,24 @@ class ConversationExecutor:
         if self._speaking and not self._interrupted.is_set():
             self._interrupted.set()
 
-    def _start_early(self, item: WorkItem, sentence: str) -> StepSpeech | None:
+    def _start_early(
+        self, item: WorkItem, sentence: str, *, introduces: bool = False
+    ) -> StepSpeech | None:
         """Give the first sentence of a step to the voice while the agent writes the rest."""
         segment = self._speech.get(item.receipt.task_id)
         if segment is None:
             return None
         sentence = sentence.lstrip()
-        speech = StepSpeech(segment, answer_parts(sentence, FIRST_NOTE), sentence)
+        speech = StepSpeech(
+            segment, answer_parts(sentence, FIRST_NOTE), sentence, introduces=introduces
+        )
 
         def over() -> bool:
-            return speech.withdrawn or self._nearly_spent(item.receipt.work)
+            return (
+                speech.withdrawn
+                or (introduces and self.introduced)
+                or self._nearly_spent(item.receipt.work)
+            )
 
         async def speak() -> None:
             await self._others_spoken(over)
@@ -2038,6 +2053,8 @@ class ConversationExecutor:
 
     def _record_spoken(self, item: WorkItem, delivered: str, dropped: str) -> None:
         if delivered.strip():
+            # A first answer says that this is an AI, also when a tool or a handover follows.
+            self.introduced = True
             self._record_item(item, "delegation_result", delivered)
         if dropped.strip():
             self._record_item(item, "delegation_result", dropped, delivery="not_delivered")
@@ -2048,12 +2065,14 @@ class ConversationExecutor:
         segment: GptLiveSession,
         reply: str,
         *,
+        first_answer: str | None = None,
         more_time: Callable[[], None],
     ) -> tuple[str, str]:
         """Speak a complete answer, or what follows its first sentence. When nobody hears the
         first part, the whole answer is dropped; an interruption drops the rest into one quiet
         note. `more_time` is called once the first part is sent: only the check of its first word
-        may pass the work budget. Returns the parts sent and the parts dropped."""
+        may pass the work budget. `first_answer` is a first answer as the agent wrote it, for when
+        the voice has said meanwhile that it is an AI. Returns the parts sent and dropped."""
         if self._closing_started:
             # The goodbye is being said; an answer that arrives now is dropped (R9).
             raise PermissionError("session_closing")
@@ -2089,6 +2108,8 @@ class ConversationExecutor:
             await self._others_spoken(partial(self._nearly_spent, work))
             if self._closing_started:
                 raise PermissionError("session_closing")
+            if first_answer is not None and self.introduced:
+                reply = without_introduction(first_answer)
             # A blank reply goes to the adapter unchanged, which refuses it as before.
             speech = StepSpeech(segment, answer_parts(reply) or [reply], began=True)
             self._speaking = True
@@ -2194,6 +2215,9 @@ class ConversationExecutor:
                 if speech.task is not None and (
                     speech.withdrawn or self._closing_started or self._failed
                 ):
+                    return False
+                if speech.introduces and self.introduced and not speech.began:
+                    # The voice has said it itself: the whole answer follows without it.
                     return False
                 if again is not None and still is not None and self._interrupted.is_set():
                     # "Stop" came in the meantime: the caller doesn't want the rest.
