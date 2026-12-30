@@ -1,7 +1,7 @@
 ---
 feature: 576-caller-voice-result
 issue: 576
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 0
 plan: done
@@ -45,3 +45,4 @@ as a person's answer or approval.
 - 2026-12-30 — clarify passed after 0 round(s): the full scan found no open choice. Issue 576 decides both regular endings, the failures that stay and the place of the test. To be confirmed with the approval: the result also stays when the goodbye is too slow or the runtime is shut down during it, and an unexpected error while the voice session is closed stays a failure
 - 2026-12-30 — plan and tasks written: two tasks. The planned fix was tried in a scratch copy outside the repository. research.md has the results and what the trial did not cover
 - 2026-12-30 — analyze passed after 1 pass(es): no open finding, 2 tasks, all requirements covered. One LOW gap was fixed in research.md: the error while the voice session is closed has now been tried. Waiting for approval
+- 2026-12-30 — asked for the implementation approval in questions.md
