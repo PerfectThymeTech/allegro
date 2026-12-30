@@ -78,6 +78,9 @@ The [research](research.md) has the trials and the rejected alternatives. The
 - **Create sent twice by the HTTP client**: if the connection is lost during the first
   attempt to create, the client may repeat it unseen and get "already exists". The recording
   then ends as `collision`. Treating this as our own could write into a foreign recording.
+- **A fault of almost 30 seconds**: attempts start 1 to 3 seconds apart, and none may end
+  after the 30 seconds. If the storage works again only in the last 3 seconds, the recording
+  can still end as incomplete. A later last attempt would break SC-002.
 - **Two long faults in a row**: if the second one starts before the queue is empty, the
   limit can be reached before 30 seconds.
 

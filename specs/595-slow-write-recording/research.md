@@ -30,6 +30,25 @@ trial compressed synthetic noise with half a CPU, the default of a replica.
 
 Pauses of 0.1, 0.25 and 0.5 seconds between the windows didn't shorten the longest pause.
 
+## The planned change in a trial
+
+The planned loop and queue ran in a copy of the backend, through the real recording code and a
+synthetic append blob that checks positions. The times of the store were shortened, except in
+the last row.
+
+| Case | Code of today | Planned change |
+| --- | --- | --- |
+| An append without an answer that didn't arrive | `recording.failed` | complete, each part once |
+| An append answered with 503 | `recording.failed` | complete, each part once |
+| An append that arrived without an answer | `recording.failed` | complete, each part once |
+| A create that arrived without an answer | `recording.failed` | complete, each part once |
+| Two faults with a successful write between them | `recording.failed` | complete, each part once |
+| A lasting fault, without an answer or with 503 | `recording.failed` at the first one | `recording.failed` at the end of the allowed time, with the storage as reason |
+| The call ends and the fault lasts | not tried | `recording.failed` 13 seconds after the call, with the storage as reason |
+
+Of the existing recording tests, 24 passed and 4 failed. The four expect the old limits of the
+queue or that one failed attempt ends the recording; T002 adapts them.
+
 ## Decisions
 
 **D1: Repeat in our own function.** It serves creating and appending, and it can tell
@@ -51,8 +70,8 @@ a second task for at most 15 MiB.
 
 **D4: Don't slow down the catching up.** The trial shows no gain.
 
-**D5: Fixed pause of 1 second.** One recording is one writer with at most about ten attempts,
-so a growing pause has no use.
+**D5: Fixed pause of 1 second.** One recording has one writer, and one fault has about 10
+attempts if they time out and about 30 if they fail at once. A growing pause has no use.
 
 **D6: One log line for each survived fault.** It appears when the storage works again.
 

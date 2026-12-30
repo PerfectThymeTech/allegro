@@ -4,10 +4,10 @@ issue: 595
 awaiting: agent
 clarify: passed
 clarify_rounds: 1
-plan: pending
-tasks: pending
-analyze: pending
-analyze_passes: 0
+plan: done
+tasks: done
+analyze: in-progress
+analyze_passes: 1
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -46,3 +46,7 @@ as a person's answer or approval.
 - 2026-12-30 — clarify round 1: 3 question(s) posted
 - 2026-12-30 — clarify round 1: 3 answered, 0 deferred. The reply names no presentation ID; P595-C1 is the only list ever posted, the reply came after it and answers every question by its number
 - 2026-12-30 — clarify passed after 1 round(s); fresh scan found no remaining questions
+- 2026-12-30 — plan and tasks written; the design was tried in scratch scripts, no code changed
+- 2026-12-30 — analyze pass 1: 1 finding (F1, LOW): the plan did not say that storage which works again in the last 3 of the 30 seconds can be too late
+- 2026-12-30 — agent decision Q4 (F1, LOW): name it as a known limit of the plan — a later last attempt would break SC-002, and more attempts gain little
+- 2026-12-30 — tasks checked against the changed plan: no task changes; a trial of the planned change in a scratch copy is in research.md
