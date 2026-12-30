@@ -72,7 +72,7 @@ name back.
 ```text
 code/management/management_app/components/lab_audio_js.py   name and mark
 code/management/management_app/pages/test_lab.py            two style rules of the button
-code/management/tests/browser/test_test_lab.py              the test that fails today
+code/management/tests/browser/test_test_lab.py              the test that fails today, and the name after a restart
 code/management/tests/browser/test_lab_voice_bars.py        the name in every state of the status
 docs/configuration-guide.md, docs/management-frontend.md    the two actions
 ```
