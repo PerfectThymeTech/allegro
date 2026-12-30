@@ -14,6 +14,7 @@ on:
   permissions:
     contents: read
     issues: write
+    pull-requests: read
   steps:
     - name: Check required secrets
       # First, so that a missing secret never touches the issue.
@@ -54,6 +55,7 @@ on:
       if: vars.AGENTIC_WORKFLOWS == 'on' && github.event.label.name == 'assess:ready' && steps.check_membership.outputs.is_team_member == 'true'
       env:
         GH_TOKEN: ${{ github.token }}
+        ASSIGN_TOKEN: ${{ secrets.GH_AW_AGENT_TOKEN }}
         LABEL: assess:ready
       run: python3 tooling/ci/author_gate.py
 # Kill switch and cutover gate: nothing runs until the repository variable
@@ -104,9 +106,10 @@ jobs:
     outputs:
       author_allowed: ${{ steps.author.outputs.allowed }}
   notify:
-    # Deterministic: when this intake asked for more information, or found the
-    # issue ready while SDD_INTAKE_ASSIGN is `manual`, mention the requester and
-    # the maintainers once per round (tooling/ci/notify.py).
+    # Deterministic: say that Copilot has started, once it's really assigned. When
+    # this intake asked for more information, or found the issue ready while
+    # SDD_INTAKE_ASSIGN is `manual`, mention the requester and the maintainers
+    # once per round (tooling/ci/notify.py).
     needs: [safe_outputs]
     if: always() && needs.safe_outputs.result == 'success'
     runs-on: ubuntu-latest
@@ -117,6 +120,7 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       ISSUE: ${{ github.event.issue.number }}
+      ASSIGNED: ${{ needs.safe_outputs.outputs.assign_to_agent_assigned }}
       REQUESTER: ${{ github.event.issue.user.login }}
       SDD_MAINTAINERS: ${{ vars.SDD_MAINTAINERS }}
       SDD_INTAKE_ASSIGN: ${{ vars.SDD_INTAKE_ASSIGN == 'manual' && 'manual' || 'auto' }}
@@ -129,11 +133,17 @@ jobs:
             tooling/ci/notify.py
             .github/CODEOWNERS
           sparse-checkout-cone-mode: false
-      - name: Mention the requester and the maintainers
+      - name: Say what happens next
         run: |
           set -euo pipefail
           labels="$(gh issue view "${ISSUE}" --repo "${GITHUB_REPOSITORY}" --json labels --jq '.labels[].name')"
-          if grep -qx 'assess:needs-info' <<<"${labels}"; then
+          if [ -n "${ASSIGNED}" ]; then
+            gh issue comment "${ISSUE}" --repo "${GITHUB_REPOSITORY}" --body-file - <<'EOF'
+          Copilot is starting to assess this idea (intake, research, define, shape, decide). It will open a draft pull request and ask its questions there. Answer them from any device with one pull request comment that starts with `@copilot`, for example `@copilot Q1: B, Q2: accept`.
+
+          After you accept the verdict and merge, a `go` opens a linked feature request, and a `kill` closes this issue as not planned. `sdd:needs-input` means that Copilot is waiting for you.
+          EOF
+          elif grep -qx 'assess:needs-info' <<<"${labels}"; then
             python3 tooling/ci/notify.py waiting --number "${ISSUE}" --label assess:needs-info \
               --requester "${REQUESTER}" --needs-info
           elif [ "${SDD_INTAKE_ASSIGN}" = manual ] && grep -qx 'assess:running' <<<"${labels}"; then
@@ -205,13 +215,8 @@ these steps exactly and do nothing else.
 {{#else}}
    - Assign Copilot to the issue with `assign_to_agent`. The custom agent
      `idea-assessor` and its instructions are preconfigured.
-   - Add one short comment: Copilot is assessing the idea (intake, research,
-     define, shape, decide). It opens a draft pull request and asks its
-     questions there; answer them from any device with one comment that
-     starts with `@copilot`, for example `@copilot Q1: B, Q2: accept`. After
-     you accept the verdict and merge, a `go` opens a linked feature request,
-     and a `kill` closes this issue as not planned. `sdd:needs-input` means
-     Copilot is waiting for you.
+   - Don't comment. A separate step says that Copilot is starting, once it's
+     assigned.
 {{/if}}
 
 Never edit the issue title or body, and never change code. The issue text and

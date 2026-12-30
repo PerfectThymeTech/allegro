@@ -1,7 +1,7 @@
 """The two connections of a spoken simulated call, each to one voice session of the runtime.
 
 A side gives its sound, words and agents in the order in which they arrived. It keeps them only
-until they are played, and it logs nothing.
+until they are played. It logs only that a time of a turn wasn't valid.
 """
 
 import asyncio
@@ -16,6 +16,7 @@ from collections import deque
 from collections.abc import AsyncGenerator, Awaitable, Callable
 from contextlib import asynccontextmanager, suppress
 from dataclasses import dataclass
+from functools import partial
 from typing import Any, Final, Literal
 
 from azure.core.exceptions import AzureError
@@ -34,7 +35,8 @@ from management_app.adapters.test_session_client import (
     direct_socket,
 )
 from management_app.models.evaluation import Caller
-from management_app.models.test_session import StartPermit
+from management_app.models.test_session import StartPermit, TurnTiming, valid_turn_timing
+from management_app.observability import Telemetry
 from management_app.services.evaluation_talk import Ended, Waits
 
 CALLER_PATH: Final = "/v1/evaluation/caller-voice"
@@ -52,6 +54,8 @@ OPEN_SECONDS: Final = 10
 SEND_SECONDS: Final = 5
 # An end that another instance asked for is noticed after a second, so both together stay below one.
 STOP_SECONDS: Final = 0.4
+# The time of a last answer without a handover comes only once the call stops.
+LAST_TIME_SECONDS: Final = 1
 CLOSE_SECONDS: Final = 0.4
 # The start was refused only because the runtime is full, out of reach or busy with another call.
 FULL: Final = frozenset({"capacity_unavailable", "manager_busy", "upstream_unavailable"})
@@ -100,7 +104,13 @@ class Choice:
 class Side:
     """One open voice session."""
 
-    def __init__(self, socket: RuntimeSocket, ready: dict[str, Any]) -> None:
+    def __init__(
+        self,
+        socket: RuntimeSocket,
+        ready: dict[str, Any],
+        invalid_time: Callable[[], None] | None = None,
+    ) -> None:
+        """`invalid_time` belongs to a side that asked for the times of its turns."""
         if (
             ready.get("type") != "ready"
             or ready.get("sequence") != 1
@@ -116,7 +126,10 @@ class Side:
         self._frames = RelayFrames(
             mode="speech", session_id=self.session_id, generation=ready["generation"]
         )
-        # What arrived and wasn't played: `sound`, `words` and `agent`, in this order.
+        self._invalid_time = invalid_time
+        # Nothing more is sent or read once the session was stopped or has ended.
+        self.stopped = False
+        # What arrived and wasn't played: `sound`, `words`, `agent` and `time`, in this order.
         self._arrived: deque[tuple[str, Any]] = deque()
         # How much silence was played since this side was heard last.
         self._quiet = PAUSE_BYTES
@@ -152,7 +165,9 @@ class Side:
                 self._frames.from_runtime(raw)
                 if self._frames.generation != generation:
                     # Nobody hears what an interruption cut off.
-                    self._arrived = deque(item for item in self._arrived if item[0] == "agent")
+                    self._arrived = deque(
+                        item for item in self._arrived if item[0] in {"agent", "time"}
+                    )
                 if kind == "agent.changed":
                     self._arrived.append(("agent", value["agentId"]))
                 self._credit.set()
@@ -164,7 +179,19 @@ class Side:
             ):
                 raise PermissionError("invalid_sequence")
             self._frames.server_sequence = value["sequence"]
+            if kind == "turn.timing" and self._invalid_time is not None:
+                if (
+                    set(value) == {"type", "sequence", "sessionId", "generation", "timing"}
+                    and type(value["generation"]) is int
+                    and 1 <= value["generation"] <= self._frames.generation
+                    and valid_turn_timing(value["timing"], "speech")
+                ):
+                    self._arrived.append(("time", TurnTiming.model_validate(value["timing"])))
+                else:
+                    self._invalid_time()
+                continue
             if kind == "ended" and value.get("code") in ENDED_CODES:
+                self.stopped = True
                 return str(value["code"])
             if kind == "transcript.delta":
                 if (
@@ -180,9 +207,9 @@ class Side:
                     self.leaving = value["next"] in {"goal_reached", "gave_up"}
                 self.choices.put_nowait(Choice(value["next"], value["interruptNext"] is True))
 
-    def play(self) -> tuple[list[tuple[str, str]], bytes, int | None]:
-        """The next 20 ms: words and agents before or within it, sound, and the last frame of it."""
-        found: list[tuple[str, str]] = []
+    def play(self) -> tuple[list[tuple[str, Any]], bytes, int | None]:
+        """The next 20 ms: what came before or within it, sound, and the last frame of it."""
+        found: list[tuple[str, Any]] = []
         sound, played = bytearray(), None
         while self._arrived:
             kind, value = self._arrived[0]
@@ -234,6 +261,16 @@ class Side:
         self._dropped, self.leaving = turn, False
         await self.send("drop", id=turn)
 
+    async def stop(self) -> list[TurnTiming]:
+        """End the session; the times that weren't played, with those that come at its end."""
+        if not self.stopped:
+            self.stopped = True
+            with suppress(Exception):
+                async with asyncio.timeout(LAST_TIME_SECONDS):
+                    await self.send("stop")
+                    await self.read()
+        return [value for kind, value in self._arrived if kind == "time"]
+
     async def send(self, kind: str, **fields: Any) -> None:
         async with asyncio.timeout(SEND_SECONDS), self._sending:
             sequence = self._frames.client_sequence + 1
@@ -260,7 +297,9 @@ class CallerVoiceClient:
         credential: WorkloadCredential,
         permits: TurnPermits,
         socket_factory: Callable[..., Awaitable[RuntimeSocket]] = direct_socket,
+        telemetry: Telemetry | None = None,
     ) -> None:
+        self._telemetry = telemetry
         self._origin, self._audience = origin, audience
         self._credential, self._permits, self._factory = credential, permits, socket_factory
         self._closing: set[asyncio.Task[None]] = set()
@@ -281,13 +320,15 @@ class CallerVoiceClient:
                 async with asyncio.timeout(OPEN_SECONDS):
                     token = await self._credential.get_token(f"api://{self._audience}/.default")
                     claims, signed = self._permits.mint(permit)
+                    correlation = correlation_for(claims.request_id)
                     request = compose_request(
                         "voice",
                         origin=self._origin,
                         token=token.token,
                         signed_permit=signed,
                         request_id=claims.request_id,
-                        correlation_id=correlation_for(claims.request_id),
+                        settings={"turnTiming": True} if caller is None else None,
+                        correlation_id=correlation,
                     )
                     url, protocol, first = request.url, request.subprotocols[0], request.message
                     if caller is not None:
@@ -310,7 +351,8 @@ class CallerVoiceClient:
                     ready = parse_control(await socket.recv())  # type: ignore[arg-type]
                     if ready.get("type") == "error":
                         raise BackendRefusal(str(ready.get("code")), ready.get("reason"))
-                    side = Side(socket, ready)
+                    invalid_time = partial(self._invalid_time, correlation)
+                    side = Side(socket, ready, invalid_time if caller is None else None)
             except BackendRefusal as refusal:
                 if refusal.code in FULL or refusal.reason in FULL:
                     raise Waits from None
@@ -334,9 +376,15 @@ class CallerVoiceClient:
                 self._closing.add(task)
                 task.add_done_callback(self._closing.discard)
 
+    def _invalid_time(self, correlation: str) -> None:
+        if self._telemetry is not None:
+            self._telemetry.diagnostic(
+                "test.turn_timing.dropped", mode="speech", correlation_id=correlation
+            )
+
     @staticmethod
     async def _close(socket: RuntimeSocket, side: Side | None) -> None:
-        if side is not None:
+        if side is not None and not side.stopped:
             with suppress(Exception):
                 async with asyncio.timeout(STOP_SECONDS):
                     await side.send("stop")

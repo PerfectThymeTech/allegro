@@ -16,16 +16,21 @@ Order of operations:
 3. With the conversation locked, check every comment. If any comes from
    someone else, remove the label, comment, and unlock the issue again if this
    gate locked it.
+4. If Copilot already has an open pull request for the issue, remove the label
+   and link it. Otherwise take Copilot off the issue: assigning it starts a
+   session only if it isn't assigned yet.
 
 Runs in the workflows' pre-activation job, before any AI. Environment:
-GITHUB_EVENT_PATH, GITHUB_REPOSITORY, GITHUB_OUTPUT, GH_TOKEN, LABEL (the ready
-label), optional DRY_RUN=1. Output: allowed=true|false.
+GITHUB_EVENT_PATH, GITHUB_REPOSITORY, GITHUB_OUTPUT, GH_TOKEN, ASSIGN_TOKEN (the
+token that assigns Copilot), LABEL (the ready label), optional DRY_RUN=1.
+Output: allowed=true|false.
 """
 
 from __future__ import annotations
 
 import json
 import os
+import re
 import subprocess
 import sys
 
@@ -116,6 +121,26 @@ def plan_comments(number: int, label: str, comments: list[dict], locked_here: bo
     return False, "comments from " + ", ".join(f"@{login}" for login in outsiders), commands
 
 
+def plan_restart(repo: str, number: int, label: str, pulls: list[dict]) -> tuple[bool, str, list[list[str]]]:
+    """Decide from the open pull requests whether Copilot may start on the issue. Pure: no I/O."""
+    # The author can be the person who assigned Copilot, so its branch in this repository tells. In a fork, anyone can
+    # choose that name.
+    own = [pull for pull in pulls if pull["headRefName"].startswith("copilot/") and not pull["isCrossRepository"]]
+    pull = next((pull["url"] for pull in own if (
+        any(issue["url"].endswith(f"/{repo}/issues/{number}") for issue in pull["closingIssuesReferences"])
+        or re.search(rf"(?m)^Refs #{number}\b", pull["body"] or ""))), "")
+    if not pull:
+        return True, "Copilot has no open pull request for it", []
+    n = str(number)
+    return False, f"Copilot already has an open pull request: {pull}", [
+        ["issue", "edit", n, "--repo", "{repo}", "--remove-label", label],
+        ["issue", "comment", n, "--repo", "{repo}", "--body",
+         f"Copilot already has an open pull request for this issue: {pull}. I didn't start it again and removed "
+         f"`{label}`.\n\n- To go on there, comment `@copilot continue` on the pull request.\n"
+         f"- To start over, close the pull request and add `{label}` again."],
+    ]
+
+
 def gh(args: list[str], repo: str, dry_run: bool) -> None:
     args = [part.replace("{repo}", repo) for part in args]
     if dry_run:
@@ -128,6 +153,24 @@ def fetch_comments(repo: str, number: int) -> list[dict]:
     out = subprocess.run(["gh", "api", "--paginate", "--slurp", f"repos/{repo}/issues/{number}/comments?per_page=100"],
                          check=True, capture_output=True, text=True, encoding="utf-8").stdout
     return [comment for page in json.loads(out or "[]") for comment in page]
+
+
+def fetch_pulls(repo: str) -> list[dict]:
+    out = subprocess.run(["gh", "pr", "list", "--repo", repo, "--state", "open", "--limit", "1000", "--json",
+                          "url,headRefName,isCrossRepository,body,closingIssuesReferences"],
+                         check=True, capture_output=True, text=True, encoding="utf-8").stdout
+    return json.loads(out)
+
+
+def unassign_copilot(repo: str, number: int) -> None:
+    # GitHub ignores a name that it can't remove, such as `Copilot`, so check what's left.
+    out = subprocess.run(["gh", "api", "-X", "DELETE", f"repos/{repo}/issues/{number}/assignees",
+                          "-f", "assignees[]=copilot-swe-agent[bot]"],
+                         check=True, capture_output=True, text=True, encoding="utf-8",
+                         env={**os.environ, "GH_TOKEN": os.environ["ASSIGN_TOKEN"]}).stdout
+    if any(assignee["login"] in TRUSTED_BOTS for assignee in json.loads(out)["assignees"]):
+        raise SystemExit("::error::Copilot is still assigned, so a new assignment wouldn't start a session. "
+                         "Remove Copilot from the issue's assignees and add the label again.")
 
 
 def main() -> int:
@@ -147,11 +190,16 @@ def main() -> int:
             gh(["api", "-X", "PUT", f"repos/{{repo}}/issues/{number}/lock", "--silent"], repo, dry_run)
         allowed, comment_reason, commands = plan_comments(number, label, fetch_comments(repo, number), locked_here)
         reason = f"{reason}; {comment_reason}"
+        if allowed:
+            allowed, restart_reason, commands = plan_restart(repo, number, label, fetch_pulls(repo))
+            reason = f"{reason}; {restart_reason}"
+        if allowed and not dry_run:
+            unassign_copilot(repo, number)
     print(f"{'Allowed' if allowed else 'Blocked'}: {reason}.")
     for command in commands:
         gh(command, repo, dry_run)
     if not allowed:
-        print(f"::notice title=Author gate::Removed {label}: {reason}. A maintainer can re-file the request.")
+        print(f"::notice title=Author gate::Removed {label}: {reason}.")
     output = os.environ.get("GITHUB_OUTPUT")
     if output:
         with open(output, "a", encoding="utf-8") as fh:

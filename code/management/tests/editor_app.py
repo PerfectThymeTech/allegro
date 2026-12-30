@@ -57,13 +57,17 @@ from management_app.api.voice_samples import clips
 from management_app.api.voice_samples import create_router as voice_samples_router
 from management_app.health import create_health_api
 from management_app.management_app import create_app, editor_asgi
+from management_app.models.answer_limits import SUGGESTED
 from management_app.models.capabilities import ApprovedCapabilities
 from management_app.models.evaluation import EvaluationRefused, TurnTakingJudge, parse
 from management_app.models.evaluation_runs import (
+    AnswerGroup,
+    AnswerTime,
     Counts,
     JudgeRef,
     Message,
     Run,
+    RunAnswers,
     RunCaller,
     RunDraft,
     RunFigures,
@@ -83,6 +87,7 @@ from management_app.security import (
     TokenVerifier,
     create_auth_router,
 )
+from management_app.services.answer_times import judged_by
 from management_app.services.audit import AuditService
 from management_app.services.caller_runs import CallerConversation, Latest, Overview, Score
 from management_app.services.caller_tries import Conversation
@@ -97,7 +102,7 @@ from management_app.services.judging import Choice, ModelPlaces
 from management_app.services.notifications import Notifications
 from management_app.services.overview_kpis import OverviewKpis
 from management_app.services.overview_traffic import OverviewTraffic
-from management_app.services.quality_comparison import Comparison, LiveRun
+from management_app.services.quality_comparison import Comparison, EarlierTimes, LiveRun
 from management_app.services.quality_runs import Parts, QualityOverview, Trend
 from management_app.services.run_summary import summarize
 from management_app.services.run_target import Target
@@ -966,6 +971,12 @@ class MadeUpQuality(MadeUpRuns):
     """Runs on an editor's draft; a tester sees the same result as one of the live version."""
 
     changed = failing = passing = False
+    # Whether the calls kept the times of their answers.
+    timed = False
+    # The limits with which the run started.
+    limits = None
+    # The times of the run that the shown one is compared with.
+    earlier = None
     live_run = None
 
     def __init__(self) -> None:
@@ -1028,6 +1039,11 @@ class MadeUpQuality(MadeUpRuns):
         seen = await super().overview(actor)
         draft = Target("draft", "", 14) if actor.editor else None
         live = Target("live", "made-up", 13)
+        latest = seen.latest and replace(seen.latest, figures=self.figures())
+        if latest and self.limits:
+            found = judged_by(self.limits, latest.figures.answers)
+            summary = replace(latest.summary, applied=self.limits, limits=found)
+            latest = replace(latest, summary=summary)
         if draft and self.wish == "live":
             return QualityOverview(
                 target=live,
@@ -1050,10 +1066,11 @@ class MadeUpQuality(MadeUpRuns):
             parts=self.parts(seen.callers),
             going_on=seen.going_on,
             busy="quality" if seen.going_on else None,
-            latest=seen.latest and replace(seen.latest, figures=self.measured(33, 1840)),
+            latest=latest,
             outdated=self.changed,
             limited=[],
             comparison=comparison,
+            earlier=self.earlier,
             trend=Trend([67, 33], [1240, 1840]),
             deletable=next((run.recordings for run in self.runs if run.ended_at), None)
             if actor.editor
@@ -1085,6 +1102,16 @@ class MadeUpQuality(MadeUpRuns):
             items.append(item.model_copy(update={"recording": recording}) if recording else item)
         self.runs[-1] = run.changed(items=items, recordings="a" * 32, purpose="quality")
 
+    def figures(self):
+        """The first call has the slowest answer without a handover, the second one with it."""
+        figures = self.measured(33, 1840)
+        if not self.timed:
+            return figures
+        handover = AnswerGroup(count=12, half_ms=4149, most_ms=8400, slowest=2, slowest_ms=8900)
+        direct = AnswerGroup(count=3, slowest=1, slowest_ms=2500)
+        answers = RunAnswers(handover=handover, direct=direct, untimed=1, estimated=2)
+        return figures.model_copy(update={"answers": answers})
+
     @staticmethod
     def measured(rate, time):
         return RunFigures(pass_rate=rate, response_ms=time, voice_turns=20)
@@ -1099,6 +1126,9 @@ class MadeUpQuality(MadeUpRuns):
             about = {"spoken": True, "recording": recording}
             ended = run.ended_at and run.ended_at - self.ago
             about |= {"started_at": run.started_at - self.ago, "ended_at": ended}
+            if self.timed:
+                times = {"turn": 1, "answer_ms": 8900, "first_sound_ms": 900}
+                about["answers"] = [AnswerTime(**times, handover=True, estimated=False)]
             return replace(found, caller_id=self.caller.id, **about)
         return replace(
             found,
@@ -1108,12 +1138,20 @@ class MadeUpQuality(MadeUpRuns):
         )
 
 
+async def _set_limits(**changed: int) -> None:
+    service = api.state.evaluation
+    stored = await service.limits(SOMEONE)
+    content = SUGGESTED.model_copy(update=changed).model_dump(by_alias=True, exclude={"version"})
+    await service.save_limits(SOMEONE, content, stored.version)
+
+
 @api.get("/_test/quality/{step}")
 async def fixture_quality(step: str):
     """Set the page up, let its run go on or end, change the draft, or let reading fail or work."""
     if step == "new":
         double = MadeUpQuality()
         api.state.quality_runs = lambda _digest, wish="draft": double.wishing(wish)
+        await _set_limits()
         return {"step": step}
     runs, now = api.state.quality_runs(""), datetime.now(UTC)
     if step == "next":
@@ -1128,6 +1166,17 @@ async def fixture_quality(step: str):
         runs.failing = step == "fail"
     elif step == "pass":
         runs.passing = True
+    elif step == "times":
+        runs.timed = True
+    elif step == "earlier":
+        handover = AnswerGroup(count=11, half_ms=4100, most_ms=6400, slowest=1, slowest_ms=7000)
+        times = RunAnswers(handover=handover, direct=AnswerGroup(count=0), untimed=0, estimated=0)
+        runs.earlier = EarlierTimes(2, times)
+    elif step == "limited":
+        runs.limits = SUGGESTED
+    elif step == "limits":
+        # Somebody else saves other limits.
+        await _set_limits(direct_most_ms=5000)
     elif step == "advise":
         advising = {"gate": False}
         runs.judges = {ref: judge.model_copy(update=advising) for ref, judge in runs.judges.items()}

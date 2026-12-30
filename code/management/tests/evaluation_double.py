@@ -16,6 +16,7 @@ from management_app.adapters.evaluation_run_store import (
     DATASET_RUN,
     DATASET_RUNS,
     DRAFT_RUN,
+    EARLIER_REVISION_RUN,
     FINISHED_REVISION_RUN,
     ITEM_MESSAGES,
     LAST_JOB,
@@ -405,7 +406,20 @@ class RecordsDouble(_Double):
                     if query == DRAFT_RUN
                     else row["revisionId"] == values["@revision"]
                 )
-                and (query != FINISHED_REVISION_RUN or row["state"] == "finished")
+                and (
+                    query != FINISHED_REVISION_RUN
+                    or (row["state"] == "finished" and "draft" not in row)
+                )
+            )[-1:]
+        elif query == EARLIER_REVISION_RUN:
+            found = sorted(
+                row["number"]
+                for row in runs
+                if _quality(row)
+                and row["state"] == "finished"
+                and row["revisionId"] == values["@revision"]
+                and "draft" not in row
+                and row["number"] < values["@number"]
             )[-1:]
         elif query == DATASET_RUN:
             found = sorted(

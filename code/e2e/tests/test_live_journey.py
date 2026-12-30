@@ -835,6 +835,7 @@ class Voice(Live):
     def __init__(self, texts: tuple[str, ...]) -> None:
         super().__init__()
         self.texts, self.line, self.answering = texts, None, None
+        self.started = 0.0
 
     async def send(self, raw: str) -> None:
         message = json.loads(raw)
@@ -853,10 +854,15 @@ class Voice(Live):
             case _:
                 await super().send(raw)
                 if message["type"] == "session.start":
+                    self.started = time.monotonic()
                     self.line = asyncio.create_task(self.silence())
 
     async def answer(self) -> None:
-        await asyncio.sleep(0.4)
+        await asyncio.sleep(0.1)
+        heard = (time.monotonic() - self.started) * 1000
+        words = {"delta": "Heard words.", "start_ms": max(0, heard - 200), "end_ms": heard}
+        await self.put("session.input_transcript.delta", **words)
+        await asyncio.sleep(0.3)
         await self.say(MODEL_REPLY)
 
     async def say(self, text: str) -> None:
@@ -1096,6 +1102,11 @@ def test_a_simulated_caller_speaks_with_allegro_through_both_apps(monkeypatch, r
         (1, "Routing", MODEL_REPLY),
         (2, None, thanks),
     ]
+    # The runtime's own times of the one answer, which it said 0.3 s after the caller's words.
+    (answer,) = found.answers
+    assert (answer.turn, answer.handover) == (1, False)
+    assert answer.first_sound_ms is not None
+    assert 250 <= answer.first_sound_ms <= answer.answer_ms < 5000
     times = [at for said in found.messages for at in (said.started_at, said.stopped_at)]
     assert None not in times and times == sorted(times)
     assert paths == ["/v1/evaluation/caller-voice", "/v1/conversations/voice"]

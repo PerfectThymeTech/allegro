@@ -6,12 +6,19 @@ never the submitted text. Results name the author of a version, but never show t
 
 import asyncio
 import re
-from collections.abc import Callable, Iterator, Mapping
+from collections.abc import Awaitable, Callable, Iterator, Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any
 
-from management_app.adapters.evaluation_store import EvaluationStore, Item, Version, VersionInfo
+from management_app.adapters.evaluation_store import (
+    EvaluationStore,
+    Item,
+    StoredLimits,
+    Version,
+    VersionInfo,
+)
+from management_app.models.answer_limits import SUGGESTED, AnswerLimits, parse_limits
 from management_app.models.evaluation import (
     ITEM_ID,
     ITEM_LIMITS,
@@ -83,6 +90,13 @@ class FullVersion:
 class Change:
     item: ItemView
     # The change is stored, but its audit record isn't yet. The item's next change writes it first.
+    audit_pending: bool
+
+
+@dataclass(frozen=True, slots=True)
+class LimitsChange:
+    limits: AnswerLimits
+    # As for an item: the next change writes a missing audit record first.
     audit_pending: bool
 
 
@@ -217,6 +231,37 @@ class EvaluationService:
             )
             return await self._commit(item, None, etag)
 
+    async def limits(self, actor: Actor) -> AnswerLimits:
+        """The limits for the time to the answer, the suggested ones if nobody has saved any."""
+        self._require_reader(actor)
+        found = await self._store.limits()
+        return found[0].values if found else SUGGESTED
+
+    async def save_limits(
+        self, actor: Actor, content: object, expected_version: int
+    ) -> LimitsChange:
+        """Store other limits; `expected_version` 0 means that the editor saw the suggested ones."""
+        self._require_editor(actor)
+        values = parse_limits(content)
+        async with self._changes:
+            found = await self._store.limits()
+            current, etag = found or (None, None)
+            if (current.version if current else 0) != expected_version:
+                raise EvaluationRefused("conflict")
+            if current is not None and await self._pending(self._store.record_limits(current)):
+                raise EvaluationRefused("audit_pending")
+            saved = StoredLimits(
+                **values.model_dump(),
+                version=expected_version + 1,
+                changed_at=self._clock(),
+                changed_by=actor.key,
+                changed_by_name=actor.name,
+            )
+            if not await self._store.commit_limits(saved, etag):
+                raise EvaluationRefused("conflict")
+            pending = await self._pending(self._store.record_limits(saved))
+            return LimitsChange(saved.values, pending)
+
     async def items(self, actor: Actor, kind: Kind) -> list[ItemView]:
         """The items that aren't archived, newest change first."""
         self._require_reader(actor)
@@ -326,8 +371,13 @@ class EvaluationService:
             raise EvaluationRefused("audit_pending")
 
     async def _audit_pending(self, item: Item) -> bool:
+        return await self._pending(self._store.record(item))
+
+    @staticmethod
+    async def _pending(record: Awaitable[None]) -> bool:
+        """Whether this audit record can't be written now."""
         try:
-            await self._store.record(item)
+            await record
         except EvaluationRefused:
             return True
         return False

@@ -12,7 +12,7 @@ from management_app.adapters.caller_voice_client import (
     caller_text,
 )
 from management_app.models.evaluation import Caller
-from management_app.models.evaluation_runs import CallerEnding
+from management_app.models.evaluation_runs import MAX_ANSWERS, AnswerTime, CallerEnding
 from management_app.models.recording import RECORDING
 from management_app.models.test_session import StartPermit
 from management_app.services.evaluation_talk import Talk, Talks
@@ -31,6 +31,22 @@ def _recording(said: Any, permit: StartPermit) -> str | None:
         return None
     known = RECORDING.fullmatch(found) and found.startswith(f"r_{asked.run_id}_")
     return found if known else None
+
+
+def _timed(call: VoiceCall) -> dict[str, Any]:
+    """The fields of the ended conversation that hold the times to its answers."""
+    answers = [
+        AnswerTime(
+            turn=turn,
+            answer_ms=timing.total_ms,
+            first_sound_ms=timing.first_sound_ms,
+            handover=any(handover.result == "applied" for handover in timing.handovers),
+            estimated=timing.estimated,
+        )
+        for turn, timing in call.times[:MAX_ANSWERS]
+        if timing.total_ms is not None
+    ]
+    return {"answers": answers, "untimed": call.untimed}
 
 
 async def hold_call(
@@ -72,7 +88,10 @@ async def hold_call(
             closing=closing,
             listeners=listeners,
         )
-        return await call.hold()
+        try:
+            return await call.hold()
+        finally:
+            talk.timed = _timed(call)
 
 
 async def checked[Result](

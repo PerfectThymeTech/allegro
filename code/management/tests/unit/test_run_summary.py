@@ -1,14 +1,19 @@
 """What passed in a run, as one table of made-up conversations and results."""
 
+import asyncio
 from datetime import UTC, datetime
+from types import SimpleNamespace
+from unittest.mock import AsyncMock
 
 import pytest
 
+from management_app.models.answer_limits import SUGGESTED
 from management_app.models.evaluation import EvaluationDamaged, parse
 from management_app.models.evaluation import summary as stored
-from management_app.models.evaluation_runs import Counts, Run
+from management_app.models.evaluation_runs import AnswerGroup, Counts, Run, RunAnswers, RunFigures
 from management_app.models.judging import Finding, Result, unjudged_call
 from management_app.services.judging import Talk
+from management_app.services.run_reading import latest_of
 from management_app.services.run_summary import summarize
 from tests.evaluation_double import (
     HANDOVER_JUDGE,
@@ -42,10 +47,12 @@ VERSIONS = {
 }
 
 
-def summary(judges, talks, *, state="finished", scored=True, cases=(), case_judges=(), **call):
-    """Count the talks of one caller, each a state or the outcomes by judge, then the cases.
+def made(
+    judges, talks, *, state="finished", scored=True, cases=(), case_judges=(), kept=None, **call
+):
+    """A run with the talks of one caller, each a state or the outcomes by judge, then the cases.
 
-    With `channel="voice"` the talks are calls.
+    With `channel="voice"` the talks are calls. `kept` has the limits and the figures of the run.
     """
     items, results = [], []
     for position, talk in enumerate([*talks, *cases]):
@@ -112,8 +119,14 @@ def summary(judges, talks, *, state="finished", scored=True, cases=(), case_judg
         items=items,
         callers=callers,
         judges=[{"id": IDS[name], "version": 1} for name in case_judges] or None,
+        **(kept or {}),
     )
-    return summarize(run, results, VERSIONS)
+    return run, results
+
+
+def summary(judges, talks, **options):
+    """Count what `made` returns."""
+    return summarize(*made(judges, talks, **options), VERSIONS)
 
 
 @pytest.mark.parametrize(
@@ -304,3 +317,65 @@ def test_a_judge_that_cannot_be_read_gives_no_verdict(monkeypatch):
     monkeypatch.delitem(VERSIONS, (IDS["gate"], 1))
     with pytest.raises(EvaluationDamaged):
         summary(["gate"], [PASS])
+
+
+def limited(most_ms, *, blocks, count=10):
+    """The suggested limits, and answers of which 90 % with a handover came within this time."""
+    enough = {"half_ms": 1000, "most_ms": most_ms} if count >= 10 else {}
+    slow = AnswerGroup(count=count, slowest=0, slowest_ms=9000, **enough)
+    answers = RunAnswers(handover=slow, direct=AnswerGroup(count=0), untimed=0, estimated=0)
+    figures = RunFigures(pass_rate=None, response_ms=None, voice_turns=0, answers=answers)
+    limits = SUGGESTED.model_copy(update={"blocks": blocks})
+    return {"quality": True, "limits": limits, "figures": figures}
+
+
+@pytest.mark.parametrize(
+    ("judges", "talk", "kept", "verdict", "late"),
+    [
+        (["gate"], PASS, limited(6001, blocks=True), "failed", 1),
+        (["gate"], FAIL, limited(6001, blocks=True), "failed", 1),
+        (["advice"], {"advice": "pass"}, limited(6001, blocks=True), "failed", 1),
+        ([], {}, limited(6001, blocks=True), "failed", 1),
+        # As advice a limit changes nothing.
+        (["gate"], PASS, limited(6001, blocks=False), "passed", 0),
+        (["advice"], {"advice": "pass"}, limited(6001, blocks=False), "no_verdict", 0),
+        # Kept limits help no judge and replace none.
+        (["gate"], PASS, limited(6000, blocks=True), "passed", 0),
+        (["gate"], FAIL, limited(6000, blocks=True), "failed", 0),
+        (["advice"], {"advice": "pass"}, limited(6000, blocks=True), "no_verdict", 0),
+        # What can't be judged counts as not missed: too few answers, no times, an older run.
+        (["gate"], PASS, limited(9000, blocks=True, count=9), "passed", 0),
+        (["gate"], PASS, limited(9000, blocks=True) | {"figures": None}, "passed", 0),
+        (["gate"], PASS, limited(9000, blocks=True) | {"limits": None}, "passed", 0),
+    ],
+)
+def test_a_missed_limit_fails_a_run_only_if_it_blocks(judges, talk, kept, verdict, late):
+    found = summary(judges, [talk], channel="voice", kept=kept)
+    assert (found.verdict, len(found.late)) == (verdict, late)
+
+
+def test_an_early_end_has_no_verdict_from_a_limit():
+    late = limited(9000, blocks=True) | {"figures": None}
+    ended = {"state": "cancelled", "channel": "voice", "kept": late}
+    assert summary(["gate"], [PASS, "cancelled"], **ended).verdict == "cancelled"
+    waiting = {"scored": False, "channel": "voice", "kept": late}
+    assert summary(["gate"], [{}], **waiting).verdict == "scoring"
+
+
+def test_a_summary_that_was_read_before_it_was_scored_is_judged_again():
+    """Without a judge the scores are complete before the figures are stored."""
+
+    async def scenario():
+        kept = limited(9000, blocks=True)
+        runs = SimpleNamespace(store=SimpleNamespace(results=AsyncMock(return_value=[])))
+        early, stored_later = (
+            made([], [{}], channel="voice", kept=kept | figures)[0]
+            for figures in ({"figures": None}, {})
+        )
+        known = await latest_of(runs, early, None)
+        assert (known.summary.scored, known.summary.verdict) == (True, "no_verdict")
+        latest = await latest_of(runs, stored_later, known)
+        assert (latest.summary.verdict, latest.figures) == ("failed", kept["figures"])
+        assert await latest_of(runs, stored_later, latest) is latest
+
+    asyncio.run(scenario())

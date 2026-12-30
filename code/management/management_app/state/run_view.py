@@ -16,7 +16,13 @@ from management_app.services.evaluation import Actor
 from management_app.services.evaluation_runs import is_call
 from management_app.services.quality_comparison import Label
 from management_app.services.run_reading import CallerConversation, Latest, Score
-from management_app.services.run_summary import ConversationSummary, RunSummary, passes
+from management_app.services.run_summary import (
+    ConversationSummary,
+    RunSummary,
+    RunVerdict,
+    passes,
+)
+from management_app.state.answer_times import limit_name, waits_of
 from management_app.state.caller_try import RESULTS as ENDINGS
 from management_app.state.caller_try import SIGN_IN, shown_messages, storing, why
 from management_app.state.judge_try import CAUSES as CASE_CAUSES
@@ -31,9 +37,10 @@ CAUSES = CASE_CAUSES | {
     "agent_silent": "The agent said nothing in this call.",
     "sound_gone": "The sound of this call is gone, so nobody could listen to it in time.",
 }
+JUDGE_BELOW = "A judge that can block a release is below its threshold."
 VERDICTS = {
     "passed": ("Passed", "Every judge that can block a release reached its threshold."),
-    "failed": ("Failed", "A judge that can block a release is below its threshold."),
+    "failed": ("Failed", JUDGE_BELOW),
     "no_verdict": ("No verdict", "No conversation has a judge that can block a release."),
     "scoring": ("Scoring goes on", "The conversations have ended. The judges aren't done yet."),
     "cancelled": ("Cancelled", "An editor cancelled this run, so it has no verdict."),
@@ -75,6 +82,17 @@ def progress(run: RunDetails, sentences: Mapping[str, str]) -> dict[str, Any]:
         "done": "Waiting" if run.state == "waiting" else f"{done} of {total} done",
         "percent": done * 100 // total,
     }
+
+
+def verdict_of(summary: RunSummary, verdict: RunVerdict) -> tuple[str, str]:
+    """The label and the sentence of a verdict. One that failed says whether by judge or limit."""
+    label, sentence = VERDICTS[verdict]
+    if verdict != "failed" or not summary.late:
+        return label, sentence
+    limits = "limits that block" if len(summary.late) > 1 else "a limit that blocks"
+    named = ", ".join(limit_name(limit) for limit in summary.late)
+    missed = f"The answers miss {limits} a release: {named}."
+    return label, f"{sentence} {missed}" if summary.below else missed
 
 
 def beside(summary: RunSummary) -> list[str]:
@@ -159,6 +177,17 @@ def failure_rows(
     ]
 
 
+def caller_names(latest: Latest) -> list[str]:
+    """The caller of each conversation of the run, by its position."""
+    names = {caller.id: caller.name for caller in latest.callers}
+    return [
+        names.get(item.simulated_caller.id, "Simulated caller")
+        if isinstance(item, CallerItem)
+        else latest.cases.get(item.position, "Dataset case")
+        for item in latest.run.items
+    ]
+
+
 def recorded_rows(latest: Latest) -> list[dict[str, str]]:
     """Every recorded call of the run, in the form of a failed conversation."""
     names = {caller.id: caller.name for caller in latest.callers}
@@ -194,7 +223,7 @@ def _score(score: Score) -> dict[str, str]:
         "outcome": outcome,
         "tone": "" if result.outcome == "not_applicable" else tone,
         "reason": reason,
-        "slowest": f"Slowest answer: {wait / 1000:.1f} s" if wait is not None else "",
+        "slowest": f"Longest wait for a sound: {wait / 1000:.1f} s" if wait is not None else "",
     }
 
 
@@ -209,7 +238,7 @@ def _heading(shown: CallerConversation) -> dict[str, str]:
         "recording": shown.recording or "",
         "started": shown.started_at.isoformat() if shown.started_at else "",
         "left": storing(shown.ended_at),
-    }
+    } | (waits_of(shown.answers) if shown.spoken else {})
     if shown.dataset and not shown.reason:
         return about | {"sentence": f"A test case of {shown.dataset}."}
     ending = ENDINGS[shown.ending or ("error" if shown.reason else "cancelled")]
@@ -282,6 +311,11 @@ class RunView(rx.State, mixin=True):
         latest = self._seen.latest if self._seen else None
         return recorded_rows(latest) if latest else []
 
+    def _listed(self, name: str) -> set[str]:
+        """The positions of the conversations that this list offers to open."""
+        rows = self.recorded_calls if name == "call" else self.failures
+        return {row["position"] for row in rows}
+
     def _labels(self) -> Mapping[int, Label] | None:
         """How each failure compares with the live version, on a page that compares them."""
         return None
@@ -340,11 +374,10 @@ class RunView(rx.State, mixin=True):
 
     @rx.event(background=True)
     async def open_conversation(self, position: str, listed: str = "failure") -> None:
-        """Open a conversation of one of the two lists. `listed` names the one with the button."""
+        """Open a conversation of a list. `listed` names the one with the button."""
         async with self:
             latest = self._seen.latest if self._seen else None
-            rows = self.recorded_calls if listed == "call" else self.failures
-            if latest is None or position not in {row["position"] for row in rows}:
+            if latest is None or position not in self._listed(listed):
                 return
             wanted = latest.run.number, int(position)
             self._reading, self.transcript, self.scores = wanted, [], []

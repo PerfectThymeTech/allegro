@@ -11,7 +11,13 @@ from typing import Any, Literal, cast
 import reflex as rx
 
 from management_app.models.evaluation import EvaluationRefused
-from management_app.models.evaluation_runs import COPY_ID, RUN_CALLS, RUN_ITEMS, RunDetails
+from management_app.models.evaluation_runs import (
+    COPY_ID,
+    RUN_CALLS,
+    RUN_ITEMS,
+    RunAnswers,
+    RunDetails,
+)
 from management_app.services.audible_latency import seconds, tenths
 from management_app.services.evaluation import Actor
 from management_app.services.evaluation_runs import is_call
@@ -23,17 +29,27 @@ from management_app.services.run_reading import Latest
 from management_app.services.run_summary import RunSummary
 from management_app.services.run_target import Target
 from management_app.state import evaluation_page
+from management_app.state.answer_limits import AnswerLimitsState
+from management_app.state.answer_times import (
+    GROUPS,
+    answer_notes,
+    answer_rows,
+    compared_with,
+    limits_rule,
+    limits_sentence,
+)
 from management_app.state.run_view import (
     FAILED_START,
     SECONDS,
     SHOWN_FAILURES,
     STOPS,
-    VERDICTS,
     RunView,
     beside,
+    caller_names,
     change,
     many,
     progress,
+    verdict_of,
 )
 from management_app.state.test_revision import limited_sentence
 
@@ -140,7 +156,7 @@ def banner_of(seen: QualityOverview) -> dict[str, str]:
             "title": f"The result of {name} can't be read",
             "detail": f"Something of run {run.number} is missing or damaged. Run all again.",
         }
-    label, sentence = VERDICTS[summary.verdict]
+    label, sentence = verdict_of(summary, summary.verdict)
     if state == "none":
         return none | {"detail": STOPS.get(run.reason or "", sentence)}
     if state == "scoring":
@@ -167,12 +183,11 @@ def _numbers(seen: QualityOverview) -> dict[str, Any]:
     summary = latest.summary
     if summary.verdict not in {"passed", "failed", "no_verdict"}:
         return {}
-    gates = [judge for judge in summary.judges if judge.gate and judge.counted]
     return (
         {
             "rate": _rate(summary),
             "response": _response(latest),
-            "below": f"{sum(judge.below for judge in gates)} of {len(gates)}",
+            "below": f"{len(summary.below)} of {len(summary.gates)}",
             "ended": latest.run.ended_at.isoformat(),
             "beside": " · ".join(beside(summary)),
         }
@@ -304,6 +319,67 @@ class QualityState(RunView, rx.State):
         if self._seen is None or self.banner["state"] in {"loading", "running", "none", "damaged"}:
             return None
         return self._seen.latest.summary if self._seen.latest else None
+
+    def _listed(self, name: str) -> set[str]:
+        if name not in GROUPS:
+            return super()._listed(name)
+        return {
+            row["position"] for row in self.answer_rows if row["listed"] == name and row["slowest"]
+        }
+
+    def _measured(self) -> RunAnswers | None:
+        """The times of the shown run, also beside a result that is out of date."""
+        latest = self._seen.latest if self._seen else None
+        return latest.figures.answers if latest and latest.figures else None
+
+    @rx.var
+    def answers_state(self) -> str:
+        """Whether the shown run has times. It is empty for a run that needs none."""
+        latest = self._seen.latest if self._seen else None
+        if latest is None or not self.banner.get("response"):
+            return ""
+        return "measured" if self._measured() else "unmeasured"
+
+    @rx.var
+    def answer_rows(self) -> list[dict[str, str]]:
+        measured = self._measured() if self.answers_state else None
+        if measured is None or self._seen is None or self._seen.latest is None:
+            return []
+        latest = self._seen.latest
+        limits = latest.summary.limits if latest.summary else []
+        missed = {limit.group for limit in limits if limit.state == "missed"}
+        return [
+            row | {"missed": "true" if GROUPS[row["listed"]][0] in missed else ""}
+            for row in answer_rows(measured, caller_names(latest), self._seen.earlier)
+        ]
+
+    @rx.var
+    def answers_compared(self) -> str:
+        """The run whose times stand next to those of the shown one."""
+        if self._seen is None or self.answers_state != "measured":
+            return ""
+        comparison = self._seen.comparison
+        if comparison and comparison.state == "scoring":
+            return NOTES["scoring"].format(self.choices["live"])
+        draft = self._seen.target.kind == "draft"
+        return compared_with(self._seen.earlier, target_name(self._seen.live), draft=draft)
+
+    @rx.var
+    def answers_verdict(self) -> dict[str, str]:
+        """Whether the shown run keeps its limits, and which limits these are."""
+        latest = self._seen.latest if self._seen else None
+        if latest is None or latest.summary is None or not self.answers_state:
+            return {"text": "", "rule": ""}
+        applied = latest.summary.applied
+        return {
+            "text": limits_sentence(latest.summary, self._measured()),
+            "rule": limits_rule(applied) if applied else "",
+        }
+
+    @rx.var
+    def answer_notes(self) -> list[str]:
+        measured = self._measured() if self.answers_state else None
+        return answer_notes(measured) if measured else []
 
     @rx.var
     def loading(self) -> bool:
@@ -474,7 +550,7 @@ class QualityState(RunView, rx.State):
             self.can_edit = evaluation_page.actor_of(state, session, mutation=False).editor
         except Exception:
             self.can_edit = False  # The read below says why.
-        return type(self).read_runs
+        return [type(self).read_runs, AnswerLimitsState.load]
 
     @rx.event
     def choose(self, target: Literal["draft", "live"]) -> Any:

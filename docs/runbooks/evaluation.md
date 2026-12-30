@@ -101,19 +101,59 @@ The runtime gets nothing. Use made-up data only.
 
 1. Add a **Turn-taking** judge and choose it for a simulated caller with voice. Leave **Can block a
    release** off. With the goal of 2.0 seconds, almost every call failed in the first measurements.
-2. Make a run with calls, then open some conversations. **Slowest answer** next to the result helps to
+2. Make a run with calls, then open some conversations. **Longest wait for a sound** next to the result helps to
    choose a limit that fits.
 3. Set the limit, make another run, and only then switch the gate on.
 
 **Not applicable** with "This call is older than this check, so its times weren't kept." means that the
 call was made before the console measured the times. Such calls don't count.
 
-**Going back to an older image:** it can't read any voice call that a newer image stored, also when no
+## Choose limits for the time to the answer
+
+1. Leave the limits as advice at first. Then a run says whether it keeps them, but no release is blocked.
+2. Make some runs with calls and compare their times with the limits. A limit needs at least 10 answers
+   of its kind, with a handover or without. With fewer it isn't checked and blocks nothing.
+3. Change the limits if they don't fit, make another run, and only then switch on that a missed limit
+   blocks a release.
+
+A change applies from the next run. To release a version again that only missed a limit, switch the block
+off or correct the limit, and then start a new run: the old run keeps its result.
+
+Until the first handover of a call, the time of an answer without a handover can be too short, because
+the runtime can only estimate when the caller stopped speaking. Leave some room in these limits.
+
+### If the limits can't be read
+
+A damaged record `answer-limits` in `evaluation-control` stops the start of every Quality run with
+calls. The page can't repair it, because saving reads the record first.
+
+1. Correct the record in place: valid values, a `version` that is one higher than before (see the
+   last record in `evaluation-audit`), and yourself and the time in `changedBy`, `changedByName` and
+   `changedAt`, because the next save writes the audit record of this version from them.
+2. Don't delete it. The versions would start again at 1, and the audit records of the next changes would
+   be missing, because records with these names can exist already.
+3. Open Quality, check the limits and save them once. This also writes the audit record.
+
+## Go back to an older image
+
+An older image can't read any voice call that a newer image stored, also when no
 Turn-taking judge was used, because every new call keeps its times.
 
-1. Let running calls end, or cancel them.
-2. Archive all **Turn-taking** judges before you change the image. Then the Judges page and the start of
-   runs work again. This doesn't make the calls readable.
+The same applies to an image from before the **time to the answer**
+([#602](https://github.com/PerfectThymeTech/allegro/issues/602)): it can't read the calls, and the runs
+with calls, that a newer image made. It reads older ones as before. Until you deploy the newer image
+again, this has three effects:
+
+- A run with calls that is still open never ends, and no Quality run and no run with callers can start.
+- Quality can't show a version or a draft whose newest run has calls from the newer image, and no run
+  can start there.
+- A simulated caller whose last try was a call with the newer image can't be shown or tried again.
+
+1. Let open runs end and be scored, or cancel them. Let running tries end, too.
+2. Only for an image from before the
+   [Turn-taking judge](https://github.com/PerfectThymeTech/allegro/issues/373): archive all **Turn-taking**
+   judges before you change the image. Then the Judges page and the start of runs work again. This can't
+   be undone and doesn't make the calls readable.
 3. To read the calls, and runs that used such a judge, deploy the newer image again. Until they expire,
    nothing is lost.
 
@@ -121,7 +161,7 @@ Turn-taking judge was used, because every new call keeps its times.
 
 | Container | Content | Kept |
 | --- | --- | --- |
-| `evaluation-control` | Datasets, judges, simulated callers | No expiry |
+| `evaluation-control` | Datasets, judges, simulated callers, the limits for the time to the answer | No expiry |
 | `evaluation-records` | Runs, tries, their conversations and results | 30 days after the last change |
 | `evaluation-records` | Jobs for generated speech | 30 days after the last change |
 | `evaluation-records` | The counter that numbers the runs and jobs | No expiry, by its own `ttl` of `-1` |
