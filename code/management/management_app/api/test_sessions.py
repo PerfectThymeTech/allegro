@@ -243,7 +243,8 @@ def create_router(
                         # Only the catalog was too slow; 504 is for the limit of the request.
                         raise HTTPException(503, "test_unavailable") from None
                     if control.voice not in {None, *(voice["id"] for voice in catalog)} or (
-                        control.language not in {None, *(voice["language"] for voice in catalog)}
+                        control.language is not None
+                        and control.language not in {voice["language"] for voice in catalog}
                     ):
                         raise HTTPException(422, "invalid_test_request")
                 waiting = turns.setdefault(

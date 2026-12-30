@@ -237,14 +237,23 @@ def create_router(
                     raise HTTPException(422, "unsupported_configuration_parameters")
                 if_match = publication_condition(request)
                 payload = await read_graph(request)
-                current = await repository.read_active()
-                previous = current[0] if current is not None else None
-                issues = validator.validate(payload, previous_revision=previous, publishing=True)
+                issues = validator.validate(payload, publishing=True)
+                voices = any(issue["rule_id"] == "conversation_voice" for issue in issues)
+                confirmed = request.headers.get(CONFIRMATION_HEADER) == "confirmed"
+                previous = None
+                if voices or not (issues or confirmed):
+                    current = await repository.read_active()
+                    previous = current[0] if current is not None else None
+                if voices:
+                    # Voices that are already published stay valid without the catalog.
+                    issues = validator.validate(
+                        payload, previous_revision=previous, publishing=True
+                    )
                 if issues:
                     raise ConfigurationRejected(issues)
                 # Platform rules and voice instructions change only with the Settings page's
                 # explicit confirmation (FR-030, FR-037).
-                if request.headers.get(CONFIRMATION_HEADER) != "confirmed":
+                if not confirmed:
                     unconfirmed = validator.confirmation_issues(payload, previous)
                     if unconfirmed:
                         raise ConfigurationRejected(unconfirmed)
