@@ -1754,6 +1754,7 @@ class ConversationExecutor:
                         segment = self._speech.get(item.receipt.task_id)
                         if segment is None:
                             raise PermissionError("stale_generation")
+                        self.timing.written(item.receipt.task_id)
                         delivered, dropped = await self._speak(
                             item,
                             segment,
@@ -1892,6 +1893,7 @@ class ConversationExecutor:
         if self._early is None:
             return
         spoke = await self._end_early(item)
+        self.timing.taken_back(item.receipt.task_id)
         await self._gate(item)
         if spoke and item.receipt.delegation_id is not None:
             self._start_wait(item.receipt.task_id, item.receipt.delegation_id, item.receipt.work)
@@ -2021,7 +2023,7 @@ class ConversationExecutor:
                     self.end_waits("answer", task_id)
                     self._speaking = True
                     self._interrupted.clear()
-                self.timing.handed_over(task_id)
+                self.timing.handed_over(task_id, early=more)
                 return True
 
             if not await segment.append_context(

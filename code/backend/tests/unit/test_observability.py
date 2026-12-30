@@ -1037,6 +1037,10 @@ def test_turn_events_hold_only_closed_words_flags_and_durations():
         "start_seconds": 0.7,
         "agents_seconds": 1.3,
         "answer_seconds": 0.35,
+        "handover": True,
+        "early": True,
+        "written_seconds": 2.6,
+        "pause_seconds": 0.4,
     }
 
     def turn(outcome="success", reason="completed", **changes):
@@ -1068,6 +1072,10 @@ def test_turn_events_hold_only_closed_words_flags_and_durations():
                 "value": "2.35",
                 "delegated": "true",
                 "agents_seconds": "1.3",
+                "handover": "true",
+                "early": "true",
+                "written_seconds": "2.6",
+                "pause_seconds": "0.4",
             }.items()
         )
         for changes in (
@@ -1076,6 +1084,9 @@ def test_turn_events_hold_only_closed_words_flags_and_durations():
             {"delegated": "yes"},
             {"start_seconds": 601.0},
             {"answer_seconds": "0.35"},
+            {"early": 1.0},
+            {"pause_seconds": 601.0},
+            {"written": 2.6},
         ):
             with pytest.raises(ValueError, match="unsafe_test_field"):
                 turn(**changes)

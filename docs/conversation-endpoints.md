@@ -833,6 +833,12 @@ The runtime logs every turn as `test.turn`, whether or not the client asked (see
 answer audio, `answer_seconds` records the wait up to that point. The console drops an event it
 can't validate and the conversation goes on.
 
+**An answer whose first sentence is spoken early** begins with the first word of that sentence. It
+counts once the agent has finished the answer and that word was spoken. The event and the log entry
+come when the rest begins or the turn ends, and always before those of the next turn. If the
+caller speaks again, the request fails or the call ends sooner, the turn has no answer. A sentence
+before a tool or a handover isn't the answer: the time runs on.
+
 ## Speech model in the status
 
 A runtime with `CALLER_AUDIO_DEPLOYMENT` adds `"audio": {"deployment": "<name>"}` to `GET /v1/status`. Without the

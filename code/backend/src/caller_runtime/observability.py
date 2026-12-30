@@ -222,6 +222,10 @@ TEST_FIELDS: dict[str, dict[str, frozenset[str] | type[bool] | type[float]]] = {
         "start_seconds": float,
         "agents_seconds": float,
         "answer_seconds": float,
+        "handover": bool,
+        "early": bool,
+        "written_seconds": float,
+        "pause_seconds": float,
     },
 }
 OPERATIONS = (

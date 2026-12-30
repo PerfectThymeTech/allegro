@@ -146,7 +146,7 @@ words, yes/no values and durations only.
 
 | Event | Service | Outcome and reason | Fields | Meaning |
 |-------|---------|--------------------|--------|---------|
-| `test.turn` | Runtime | `success` for `completed` and `interrupted`; `failure` for `failed` | `kind`; `delegated`, `estimated`; the whole time in `value` with `measurement` `turn_seconds`; `start_seconds`, `agents_seconds`, `answer_seconds` as fields of their own | Where the time went: before the agents, in them and after them. A failed or interrupted turn has the time so far. Seconds stop at 600 |
+| `test.turn` | Runtime | `success` for `completed` and `interrupted`; `failure` for `failed` | `kind`; `delegated`, `estimated`; the whole time in `value` with `measurement` `turn_seconds`; `start_seconds`, `agents_seconds`, `answer_seconds` as fields of their own; `handover`, and for voice `early`, `written_seconds`, `pause_seconds` (below) | Where the time went: before the agents, in them and after them. A failed or interrupted turn has the time so far. Seconds stop at 600 |
 | `test.turn_timing.dropped` | Management | none | the mode | The console received a timing event it couldn't validate and dropped it. The conversation went on |
 
 ```kusto
@@ -161,6 +161,32 @@ ContainerAppConsoleLogs_CL
     p90_answer = percentile(todouble(entry["answer_seconds"]), 90)
     by kind = tostring(entry["kind"]), delegated = tostring(entry["delegated"]),
     reason = tostring(entry["reason_code"])
+```
+
+In voice the first sentence of an answer is spoken while the agent still writes, and the answer
+begins with its first spoken word. `start_seconds` plus `agents_seconds` is the time at which the
+voice got it. These fields show what that saves (feature 587):
+
+| Field | Meaning |
+|-------|---------|
+| `handover` | At least one handover was applied in this turn |
+| `early` | The voice got the first sentence before the agent had finished |
+| `written_seconds` | From the caller's last words until the agent had finished the answer; missing if it never did |
+| `pause_seconds` | The silence before the rest of an early answer; missing if the rest wasn't spoken, or followed without a pause |
+
+Lines from before this change don't have the fields. That means unknown, not zero.
+
+```kusto
+ContainerAppConsoleLogs_CL
+| where Log_s has "test.turn"
+| extend entry = parse_json(Log_s)
+| where tostring(entry["event"]) == "test.turn" and tostring(entry["kind"]) == "voice"
+| where tostring(entry["reason_code"]) == "completed" and tostring(entry["delegated"]) == "true"
+| summarize n = count(), p50_turn = percentile(todouble(entry["value"]), 50),
+    p90_turn = percentile(todouble(entry["value"]), 90),
+    p90_written = percentile(todouble(entry["written_seconds"]), 90),
+    p90_pause = percentile(todouble(entry["pause_seconds"]), 90)
+    by early = tostring(entry["early"]), handover = tostring(entry["handover"])
 ```
 
 `test.turn_timing.dropped` points at a runtime and a console from different versions.
