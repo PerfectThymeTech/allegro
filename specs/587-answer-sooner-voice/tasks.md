@@ -82,7 +82,7 @@ rest is given once; with a second request already waiting, that one starts witho
 - [X] T014 [US1] Don't watch the rest when another request already waits in `code/backend/src/caller_runtime/services/conversation.py`, step 21 of the plan (FR-006)
   Test first, in `integration/test_early_answer.py`: a second request arrives before the first sentence is written; after the rest was sent, that request starts without the time of the watch, and the rest stays in the history as given. Update `docs/conversation-endpoints.md`.
   Check: `<pytest> tests/unit tests/contract tests/integration` and `<check>` pass.
-- [ ] T015 [US1] Say in `docs/runbooks/monitoring.md` that `work_seconds` includes the watch and that `turn_seconds` is the value to compare with earlier calls, step 22 of the plan (FR-012)
+- [X] T015 [US1] Say in `docs/runbooks/monitoring.md` that `work_seconds` includes the watch and that `turn_seconds` is the value to compare with earlier calls, step 22 of the plan (FR-012)
   Check: `<check>` passes.
 
 ## Dependencies and execution order

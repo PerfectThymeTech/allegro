@@ -176,6 +176,11 @@ voice got it. These fields show what that saves (feature 587):
 
 Lines from before this change don't have the fields. That means unknown, not zero.
 
+To compare with earlier calls, use `turn_seconds`, the `value` of `test.turn`. Don't use
+`work_seconds` of `test.latency` for that: since feature 587 it includes the time in which the
+runtime watches whether the rest of an early answer is spoken. It can therefore be several seconds
+longer although the caller didn't wait for it.
+
 ```kusto
 ContainerAppConsoleLogs_CL
 | where Log_s has "test.turn"

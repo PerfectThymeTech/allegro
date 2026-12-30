@@ -11,7 +11,7 @@ analyze_passes: 5
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: in-progress
+implement: done
 converge: pending
 converge_passes: 1
 converge_gap_passes: 0
@@ -101,3 +101,5 @@ as a person's answer or approval.
 - 2026-12-30 — approved for implementation by marvinbuss in https://github.com/PerfectThymeTech/allegro/pull/608#issuecomment-8222423593: he decided the points himself, asked for them in the plan and as tasks, and wrote that no new approval is needed. Details beyond his words are decisions of the agent: a pause that began before the rest was sent counts too, and an answer without a watch counts as given
 - 2026-12-30 — T013: before the fix the example of the review got its rest twice, also when the pause began before the rest was sent; both pass now, and a dropped rest is still given once more. The 122 tests of the two named files and the quick check pass
 - 2026-12-30 — T014: before the fix a request that already waited started only after the watch of the rest; now it starts at once. All 2854 unit, contract and integration tests of the backend and the quick check pass
+- 2026-12-30 — T015: the runbook names the watch in work_seconds and turn_seconds as the value to compare. The quick check passes
+- 2026-12-30 — implementation complete: T013 to T015. The round ends here, as the maintainer asked. Converge and the merge of main follow in one more round on his request, once 594 and 613 are in main. The pull request stays a draft
