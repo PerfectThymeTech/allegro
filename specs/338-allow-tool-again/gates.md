@@ -4,8 +4,8 @@ issue: 338
 awaiting: agent
 clarify: passed
 clarify_rounds: 1
-plan: pending
-tasks: pending
+plan: done
+tasks: done
 analyze: pending
 analyze_passes: 0
 accepted_risks: 0
@@ -50,3 +50,6 @@ as a person's answer or approval.
 - 2026-12-30 — agent decision Q6: the audit record of a lift does not name the lifted blocks - the same as for setting a block, and naming them needs new fields for both actions
 - 2026-12-30 — clarify rescan after round 1: one gap fixed (a scenario for the read of the blocks), nothing left to ask
 - 2026-12-30 — clarify passed after 1 round
+- 2026-12-30 — plan written with research, data model, contract, quickstart and threat analysis; the owner chose in Q4 that an independent review agent reviews the design for security before the approval, see https://github.com/PerfectThymeTech/allegro/pull/610#issuecomment-8216364063
+- 2026-12-30 — constitution X: Enhanced track; rationale is a changed security rule, planned proof is T001 before any code change, the review by people is deferred with owner marvinbuss and issue #297, and it is due before others get access, before tools run on real data and before any other environment
+- 2026-12-30 — tasks written: 3 tasks, the proof comes first
