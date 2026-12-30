@@ -13,13 +13,15 @@ measured in `int`.
 | Runtime stops the handler during the goodbye | `failure`, `disconnected` | `success`, `stopped` |
 | Goodbye takes longer than one second, after `stop` or the time limit | close code 4502 | close code 1000, `success` |
 | Connection breaks without `stop` | not run with this check | `failure`, `disconnected` |
+| Closing the voice session fails after `stop` | `failure`, `failed` | `failure`, `failed` |
 | Voice model fails, unusable answer, silent console, wrong message | not run with this check | `failure`, `failed` |
 
-With the fix, all 22 tests of the changed test file passed. Without it, the five cases in the first
-four rows failed and the other 17 passed.
+With the fix, all 23 tests of the changed test file passed. Without it, the five cases in the first
+four rows failed and the other 18 passed.
 
-**Not covered**: the repository check, the other backend tests, an error while the voice
-session is closed, and a real server. T002 and CI run the first two.
+**Not covered**: the repository check, the other backend tests and a real server. T002 and CI
+run the first two. The error while the voice session is closed was only tried here. The
+tasks add no test for it, because its handling doesn't change.
 
 ## Decisions
 
