@@ -54,6 +54,7 @@ def lab_host(editor_host_factory):
             "lab-choice-dark",
             "lab-choice-text",
             "lab-choice-newer",
+            "lab-choice-language",
             "lab-revision-light",
             "lab-revision-dark",
             "lab-revision-more",
@@ -440,11 +441,12 @@ def voice_page(browser, lab_host, request):
         const nativeFetch = window.fetch;
         window.fetch = (url, init) => {
             if (url === '/v1/console/tickets') {
-                const {mode, record = false, voice = null, revision = null} =
+                const {mode, record = false, voice = null, revision = null, language = null} =
                     JSON.parse(init.body);
                 media.tickets.push([mode, record, media.requests]);
                 (media.revisions ??= []).push(revision);
                 (media.voices ??= []).push(voice);
+                (media.languages ??= []).push(language);
             }
             return nativeFetch(url, init);
         };
@@ -756,6 +758,51 @@ def test_lab_voice_choice_restarts_a_voice_session_only_after_confirmation(voice
     assert page.evaluate("copied") == page.locator("#test-session-revision").inner_text()
     page.get_by_role("button", name="End", exact=True).press("Enter")
     expect(status).to_have_text("Ended")
+
+
+@pytest.fixture
+def german_voice(lab_host):
+    """A live revision with a voice of its own for German."""
+    with api_client(lab_host, "frame-one") as client:
+        client.get("/v1/status").raise_for_status()
+        active = client.get("/v2/configuration").json()
+    graph = {name: active[name] for name in GRAPH_FIELDS if name in active}
+    voices = {"conversationSettings": {"languageVoices": {"German": "nuri"}}}
+    publish_graph(lab_host, graph | voices, "frame-one")
+    try:
+        yield
+    finally:
+        publish_graph(lab_host, graph, "frame-one")
+
+
+@pytest.mark.parametrize("voice_page", ["lab-choice-language"], indirect=True)
+def test_lab_starts_one_voice_test_in_german_with_the_keyboard(german_voice, voice_page):
+    page = voice_page
+    install_synthetic_microphone(page)
+    voice = page.locator("#test-voice-choice")
+    language = page.locator("#test-language-choice")
+    expect(language).to_have_accessible_name("Expected language: Published language")
+    expect(voice).to_contain_text("Marin")
+    tab_to(page, language)
+    choose_next(page, "g", "German")
+    expect(language).to_have_accessible_name("Expected language: German")
+    expect(language).to_be_focused()
+    expect(voice).to_contain_text("Nuri")
+    tab_to(page, page.locator("#test-voice-action"))
+    page.keyboard.press("Space")
+    expect(page.locator("#test-status")).to_have_text("Live")
+    assert page.evaluate("[media.languages, media.voices]") == [["German"], [None]]
+    expect(language).to_be_disabled()
+    expect(page.locator("#test-language-reason")).to_contain_text("next test")
+    expect(voice).to_contain_text("Nuri")
+    page.get_by_role("tab", name="Session").click()
+    expect(page.get_by_role("tabpanel")).to_contain_text("Nuri")
+    page.get_by_role("button", name="End", exact=True).click()
+    expect(language).to_be_enabled()
+    # A text test has no expected language, and the choice is gone after a reload.
+    page.reload(wait_until="networkidle")
+    expect(language).to_contain_text("Published language")
+    expect(voice).to_contain_text("Marin")
 
 
 @pytest.mark.parametrize("voice_page", ["lab-choice-text"], indirect=True)

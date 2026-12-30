@@ -70,6 +70,7 @@ class TicketRequest(TestMetadata):
     request_id: Identifier = Field(alias="requestId")
     record: bool = False
     voice: VoiceId | None = None
+    language: Language | None = None
     revision: RevisionChoice | None = None
 
     @model_validator(mode="after")
@@ -78,6 +79,8 @@ class TicketRequest(TestMetadata):
             raise ValueError("invalid_recording_choice")
         if "voice" in self.model_fields_set and (self.mode != "speech" or self.voice is None):
             raise ValueError("invalid_voice_choice")
+        if "language" in self.model_fields_set and (self.mode != "speech" or self.language is None):
+            raise ValueError("invalid_language_choice")
         if "revision" in self.model_fields_set and self.revision is None:
             raise ValueError("invalid_revision_choice")
         return self
@@ -296,6 +299,8 @@ class ConsoleSnapshot(TestMetadata):
     conversation_id: Identifier | None = Field(default=None, alias="conversationId")
     # Only a voice picked for this test; the published voice is not told to every tester.
     voice: VoiceId | None = None
+    # Only a language picked for this test.
+    language: Language | None = None
     agent_id: Identifier | None = Field(default=None, alias="agentId")
     community_id: Identifier | None = Field(default=None, alias="communityId")
     generation: int = Field(default=1, ge=1, le=2**32 - 1)

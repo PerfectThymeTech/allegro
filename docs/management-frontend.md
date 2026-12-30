@@ -1958,6 +1958,14 @@ catalog no longer has the voice. The browser sends it with the next voice ticket
 configuration, another session or a caller. A confirmed restart ends the session
 once; the next one needs a fresh press of the microphone.
 
+**Expected language** (`language_picker` in the same component) lists the languages of the
+voice catalog. Its choice lives and goes to the server like that of the voice, as `language` in
+the ticket request. `published_voice` in `state/test_session.py` applies the
+rule of a call (`services/voice_choice.py`) to the revision that is tested, so “Published voice” names
+the voice that the chosen language really gets. The choice is fixed while a voice test runs, and
+the facts of that test use the language it started with. A tester without the editor role
+still sees only “Published voice”.
+
 **Revision** is `components/lab_revision.py` with its rows and sentences in
 `state/test_revision.py`. `LabServices.list_revisions` reads the published revisions
 page by page. The server reduces a row to number and date for testers without the editor

@@ -1281,6 +1281,13 @@ or tester alone when `TESTER_ONLY_TESTS` permits it.
   mic says what is going on: **Listening**, **Hearing you** while you speak, **Checking**
   while the agents work on your request, with the seconds after 3 seconds, **Speaking**
   while you hear the voice, and **Muted** while your microphone is off.
+- **Expected language:** **Expected language** in the header lists the languages of the
+  voices. A voice session that you start with a language uses it like a call that is
+  expected in this language: with [its own voice](#voice-and-text-behavior-schema-220) if it has one, and with a
+  greeting in this language. **Published language** uses the setting of the revision that
+  you test. The choice applies like that of the voice only to your own voice sessions, and
+  a voice that you pick yourself counts before the voice of the language. During a voice
+  session it can't be changed: end the session first.
 - **Voice choice:** **Voice** in the header lists the voices of the catalog. A choice
   applies only to your own voice sessions, until you change it or leave or reload
   the page. It is never saved, and callers keep the published voice. Editors see

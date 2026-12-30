@@ -225,6 +225,7 @@ CONTROL_CODE = r"""
                 "agentId", "expiresAt", "idleExpiresAt", "generation"]
                 .map(key => [key, value[key]]));
             if (this.voice) this.snapshot.voice = this.voice;
+            if (this.language) this.snapshot.language = this.language;
             // Only Test Lab shows the id: a voice session is its conversation, and text gets
             // the id with its first turn.
             if (this.events.voice && this.mode === "speech")
@@ -764,13 +765,16 @@ class CallerTestEngine {
             this.element("record")?.ariaChecked === "true";
         // Only Test Lab offers a voice; without one the published voice speaks.
         this.voice = mode === "speech" && this.events.voice?.() || null;
+        // The same for the expected language; without one that of the revision counts.
+        this.language = mode === "speech" && this.events.language?.() || null;
         // It also offers an earlier revision; without one the live revision answers.
         this.revision = this.events.revision?.() || null; this.revisionAsked = false;
         this.terminal = false; const epoch = ++this.epoch;
         // A kept conversation of a call the service ended goes with the next test.
         this.purge();
         this.mode = mode; this.authenticated = false;
-        this.snapshot = this.voice ? {voice: this.voice} : {};
+        this.snapshot = {...(this.voice ? {voice: this.voice} : {}),
+            ...(this.language ? {language: this.language} : {})};
         this.playbackUnavailable = false; this.outputMuted = false;
         this.clientSequence = this.serverSequence = 0;
         this.sentBytes = this.muteLimit = 0; this.muteTimers = [];
@@ -799,6 +803,7 @@ class CallerTestEngine {
                 headers: {"Content-Type": "application/json", "X-CSRF-Token": identity.csrf},
                 body: JSON.stringify({mode, requestId, ...(this.record ? {record: true} : {}),
                     ...(this.voice ? {voice: this.voice} : {}),
+                    ...(this.language ? {language: this.language} : {}),
                     ...(this.revision ?
                         {revision: this.revision === ":draft" ? {kind: "draft"} :
                             {kind: "published", revisionId: this.revision}} : {})}),

@@ -591,13 +591,13 @@ const createLabEngine = (events, authorized = null) =>
 }(events);
 
 function CallerLabAudio({
-    authorized, voice, revision, restarts, names, savable, replays, replay, blocked,
+    authorized, voice, language, revision, restarts, names, savable, replays, replay, blocked,
     onBegin, onControl, onSaveCase, onReplay, onTurn, onJudgeTurn, onConversation, onWriteCaller
 }) {
     const callbacks = useRef(), running = useRef(null);
     callbacks.current = {
         onBegin, onControl, onSaveCase, onReplay, onTurn, onJudgeTurn, onConversation,
-        onWriteCaller, voice, revision
+        onWriteCaller, voice, language, revision
     };
     useEffect(() => {
         if (!authorized) return;
@@ -607,6 +607,7 @@ function CallerLabAudio({
             turn: (...shown) => callbacks.current.onTurn?.(...shown),
             conversation: answered => callbacks.current.onConversation?.(answered),
             voice: () => callbacks.current.voice,
+            language: () => callbacks.current.language,
             revision: () => callbacks.current.revision,
             recorded: id => window.__callerRecordings?.accept(id),
             follow: (status, terminal) => window.__callerRecordings?.follow(status, terminal)
@@ -719,10 +720,12 @@ function CallerLabAudio({
             if (!event.repeat) engine.sendDraft();
         }, options);
         action.addEventListener("pointerdown", event => event.preventDefault(), options);
-        // Sending moves the composer, so a second press can land beside the button.
-        action.parentElement.addEventListener("pointerdown", event => {
-            if (event.target === event.currentTarget) event.preventDefault();
-        }, options);
+        // Sending moves the composer, so a second press can land beside the button, or above the
+        // composer in the empty part of the conversation.
+        for (const area of [action.parentElement, action.parentElement.parentElement])
+            area.addEventListener("pointerdown", event => {
+                if (event.target === event.currentTarget) event.preventDefault();
+            }, options);
         action.querySelector("button").addEventListener("click", () => engine.sendDraft(), options);
         document.addEventListener("visibilitychange", () => {
             if (document.visibilityState !== "visible") engine.leave();

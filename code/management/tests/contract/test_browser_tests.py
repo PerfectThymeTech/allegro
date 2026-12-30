@@ -718,7 +718,12 @@ def ticket_api(browser_identity, signing_key, monkeypatch):
         )
     )
     client.app.state.fetch_voices = AsyncMock(
-        return_value={"supportedVoices": [{"id": "marin"}, {"id": "quartz"}]}
+        return_value={
+            "supportedVoices": [
+                {"id": "marin", "language": "English"},
+                {"id": "quartz", "language": "German"},
+            ]
+        }
     )
     try:
         yield client, identity, ticket, signer, clock, ticks, telemetry
@@ -953,7 +958,7 @@ def test_speech_ticket_binds_each_choice_to_request_and_cookie(ticket_api, recor
     assert client.post(path, json=body, headers=headers).status_code == (409 if record else 200)
 
 
-def test_speech_ticket_signs_a_catalog_voice_for_its_own_request(ticket_api):
+def test_speech_ticket_signs_a_catalog_choice_for_its_own_request(ticket_api):
     client, identity, ticket, signer, *_ = ticket_api
     headers = browser_headers(identity, ticket)
     path, catalog = "/v1/console/tickets", client.app.state.fetch_voices
@@ -971,21 +976,35 @@ def test_speech_ticket_signs_a_catalog_voice_for_its_own_request(ticket_api):
     assert "voice" not in claims(client.post(path, json=plain, headers=headers))
     # Without a pick, a start doesn't depend on the runtime's status.
     catalog.assert_not_awaited()
-    picked = {"mode": "speech", "requestId": "picked-voice", "voice": "quartz"}
-    response = client.post(path, json=picked, headers=headers)
-    assert claims(response)["voice"] == "quartz"
-    assert client.post(path, json=picked, headers=headers).json() == response.json()
-    for other in ({"voice": "marin"}, {}):
-        body = {"mode": "speech", "requestId": "picked-voice"} | other
-        conflict = client.post(path, json=body, headers=headers)
-        assert conflict.status_code == 409
-        assert conflict.json()["code"] == "test_request_conflict"
+    for name, value, other in (("voice", "quartz", "marin"), ("language", "German", "English")):
+        picked = {"mode": "speech", "requestId": f"picked-{name}"}
+        response = client.post(path, json=picked | {name: value}, headers=headers)
+        signed = claims(response)
+        assert {key: signed[key] for key in ("voice", "language") if key in signed} == {name: value}
+        again = client.post(path, json=picked | {name: value}, headers=headers)
+        assert again.json() == response.json()
+        for changed in ({name: other}, {}):
+            conflict = client.post(path, json=picked | changed, headers=headers)
+            assert conflict.status_code == 409
+            assert conflict.json()["code"] == "test_request_conflict"
 
 
 @pytest.mark.parametrize(
-    "extra", [{"voice": "alloy"}, {"voice": None}, {"voice": 1}, {"mode": "text", "voice": "marin"}]
+    "extra",
+    [
+        {"voice": "alloy"},
+        {"voice": None},
+        {"voice": 1},
+        {"mode": "text", "voice": "marin"},
+        {"language": "French"},
+        {"language": "german"},
+        {"language": None},
+        {"language": 1},
+        {"mode": "text", "language": "German"},
+        {"voice": "marin", "language": "French"},
+    ],
 )
-def test_ticket_refuses_a_voice_outside_the_catalog_or_a_voice_test(ticket_api, extra):
+def test_ticket_refuses_a_choice_outside_the_catalog_or_a_voice_test(ticket_api, extra):
     client, identity, ticket, *_ = ticket_api
     response = client.post(
         "/v1/console/tickets",
@@ -996,12 +1015,13 @@ def test_ticket_refuses_a_voice_outside_the_catalog_or_a_voice_test(ticket_api, 
     assert response.json()["code"] == "invalid_test_request"
 
 
-def test_ticket_with_a_voice_needs_a_readable_catalog(ticket_api):
+@pytest.mark.parametrize("choice", [{"voice": "marin"}, {"language": "German"}])
+def test_ticket_with_a_choice_needs_a_readable_catalog(ticket_api, choice):
     client, identity, ticket, *_ = ticket_api
     client.app.state.fetch_voices.side_effect = ConnectionError("private-runtime-detail")
     response = client.post(
         "/v1/console/tickets",
-        json={"mode": "speech", "requestId": "no-catalog", "voice": "marin"},
+        json={"mode": "speech", "requestId": "no-catalog"} | choice,
         headers=browser_headers(identity, ticket),
     )
     assert response.status_code == 503 and "private" not in response.text

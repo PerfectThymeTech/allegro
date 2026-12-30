@@ -68,6 +68,65 @@ TRIGGER_STYLE = {
 }
 
 
+def _language(name: rx.Var[str]) -> rx.Component:
+    return cast(
+        rx.Component,
+        rx.select.item(
+            name,
+            rx.cond(Session.language_value == name, icon("i-check", size=14)),
+            value=name,
+            text_value=name,
+            class_name="allegro-control allegro-option",
+        ),
+    )
+
+
+def language_picker() -> rx.Component:
+    return cast(
+        rx.Component,
+        rx.el.div(
+            rx.select.root(
+                rx.select.trigger(
+                    rx.el.span("Expected language", color=var("fg-muted")),
+                    rx.el.span(Session.language_name),
+                    icon("i-chev-d", size=14),
+                    id="test-language-choice",
+                    aria_label="Expected language: " + Session.language_name,
+                    aria_describedby="test-language-reason",
+                    class_name="allegro-control allegro-select",
+                    style=TRIGGER_STYLE,
+                ),
+                rx.select.content(
+                    rx.select.item(
+                        "Published language",
+                        rx.cond(Session.language_value == PUBLISHED, icon("i-check", size=14)),
+                        value=PUBLISHED,
+                        class_name="allegro-control allegro-option",
+                    ),
+                    rx.foreach(Session.languages, _language),
+                    position="popper",
+                    align="start",
+                    class_name="allegro-popup",
+                ),
+                value=Session.language_value,
+                on_change=Session.pick_language,
+                disabled=Session.language_disabled != "",
+            ),
+            rx.el.span(
+                Session.language_note,
+                id="test-language-reason",
+                color=var("fg-muted"),
+                font_size=var("fs-12"),
+            ),
+            display="flex",
+            flex_wrap="wrap",
+            align_items="center",
+            gap=f"{var('v-8')} {var('sp-8')}",
+            min_width="0",
+        ),
+    )
+
+
 def voice_picker() -> rx.Component:
     return cast(
         rx.Component,

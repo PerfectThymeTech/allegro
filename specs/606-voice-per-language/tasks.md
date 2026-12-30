@@ -57,7 +57,7 @@ doesn't.
 **Independent test**: Run one test per way with a German voice, and read the voice in each
 conversation.
 
-- [ ] T006 [US3] Choose the expected language of a voice test in Test Lab (FR-011) in `code/management/management_app/models/test_session.py`, `api/test_sessions.py`, `state/test_session.py`, `components/lab_voice.py` and `components/live_audio_js.py`
+- [X] T006 [US3] Choose the expected language of a voice test in Test Lab (FR-011) in `code/management/management_app/models/test_session.py`, `api/test_sessions.py`, `state/test_session.py`, `components/lab_voice.py` and `components/live_audio_js.py`
   Field: data-model.md `StartPermit.language`. The answers for a wrong language, an unreadable catalog and a repeated request are in the contract. The chip "Published voice" names the voice that the rule gives; people who only test still see "Published voice", because they don't receive the settings.
   First write these answers in `code/management/tests/contract/test_browser_tests.py`, next to those for a picked voice, and the voice of the chip for each language, an own pick, a draft and an earlier version in `code/management/tests/unit/test_test_session_state.py`, and one test started in German in `code/management/tests/browser/test_test_lab.py`. Expected failure: the request refuses the unknown field.
   Documents: `docs/management-frontend.md`, *Test Lab page*, and `docs/configuration-guide.md`, *Test Lab conversation*.
