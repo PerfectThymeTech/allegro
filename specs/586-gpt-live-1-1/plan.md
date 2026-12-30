@@ -98,7 +98,8 @@ Names, values and refusals are in [the contract](contracts/voice-model.md), fiel
 
 - **Two equal places**: `live` and `live_alternate` have the same fields and rules. Either can be taken out when it
   isn't in use, so the next model can take its place. That is why `live` gets a `count`, and a `moved` block keeps
-  the existing deployment.
+  the existing deployment. Both get the raw type that `audio` has, with the same validation. The typed object of
+  today would drop an unknown field without a word.
 - **Order**: text, `live`, `live_alternate`, speech model, because the account accepts one change at a time.
 - **Settings only when needed**: the runtime gets the two settings only if the deployment in use isn't exactly
   `gpt-live-1` with the model `gpt-live-1`. So today's settings stay the same.
@@ -136,6 +137,7 @@ session.
 | Risk | Answer |
 | --- | --- |
 | Foundry's answer for `gpt-live-1.1` has a field that the runtime doesn't know | The call fails with the existing reason, and the first check finds it. Switch back. Tests can't show this |
+| A voice of the catalog is missing in Foundry for a later model | Not expected: the table of voices isn't limited to one model. The first check uses the voices of the workflows. Switch back |
 | The voice stops handing over requests | The Test Lab check covers it before release. Switch back |
 | The new words read oddly in one shipped sentence: "Only Delegate to the backend does." | Accepted: the words are those of the issue. #583 can reword the sentence |
 | A small edit makes a shipped text an own one, so it keeps the old command | Wanted: an author's text is never changed. The guide says which words to change |

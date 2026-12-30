@@ -10,6 +10,16 @@ Read in the code at the start of this change, unless a source is linked. No open
   ([regions](https://learn.microsoft.com/en-us/azure/foundry/foundry-models/concepts/models-sold-directly-by-azure-region-availability)).
 - **Alternatives considered**: any model name. A model with other words would then start with the wrong ones.
 
+## The voices
+
+- **Decision**: the catalog of voices stays the same for all three models.
+- **Rationale**: the
+  [table of voices](https://developers.openai.com/api/docs/guides/live-conversations#voice-options), read on
+  2026-12-30, has every voice of the catalog and names no model. The default `marin` is the same too. Foundry's
+  [overview](https://learn.microsoft.com/en-us/azure/foundry/openai/concepts/gpt-live) lists no voices, so the first
+  check after a switch confirms it.
+- **Alternatives considered**: a catalog for each model. No source shows a difference.
+
 ## The words
 
 - **Decision**: `Generate <|SpawnThinking|>` becomes `Delegate to the backend`, and `Do not generate <|SpawnThinking|>`

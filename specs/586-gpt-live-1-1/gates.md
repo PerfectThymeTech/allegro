@@ -6,8 +6,8 @@ clarify: passed
 clarify_rounds: 1
 plan: done
 tasks: done
-analyze: pending
-analyze_passes: 0
+analyze: in-progress
+analyze_passes: 1
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -48,3 +48,10 @@ as a person's answer or approval.
 - 2026-12-30 — clarify passed after 1 round; a fresh scan of the changed spec found no remaining questions; no agent decisions in clarify
 - 2026-12-30 — plan created or updated: two equal places for a voice deployment, one choice, one module for the words
 - 2026-12-30 — tasks created or updated: five tasks, the words first, then settings, Terraform, delivery and scripts
+- 2026-12-30 — analyze pass 1 at 50cc83f: 6 findings. F4 HIGH, no choice in it: the third task shortens the names of the fields, and the citation rule wants each one written out; the approval question names this fix
+- 2026-12-30 — agent decision Q4 (F1, MEDIUM): the second task also changes the contract test of the settings, the third one then expects them in Terraform — otherwise the push of the second task fails
+- 2026-12-30 — agent decision Q5 (F2, LOW): the last task names the existing test of the voice samples, and the quickstart runs it and the test of the default prompts — both were missing there
+- 2026-12-30 — agent decision Q6 (F3, LOW): the second task names the binding hash of the adapter — it has the model name fixed and stays identical for gpt-live-1
+- 2026-12-30 — agent decision Q7 (F5, LOW): the catalog of voices stays the same for all three models — the current table of OpenAI has every voice of the catalog and names no model
+- 2026-12-30 — agent decision Q8 (F6, LOW): both places in Terraform get the raw type of the speech model with the same validation — the typed object of today drops an unknown field, and the contract says it is refused
+- 2026-12-30 — plan and tasks updated with the fixes of pass 1; the scope and the design stay the same, so the tasks were corrected and not written anew

@@ -6,7 +6,8 @@ providers, and models are stand-ins, so no Azure access is needed.
 ## Tests
 
 ```bash
-uv run --directory code/backend --no-sync python -m pytest -q tests/unit/test_voice_commands.py tests/unit/test_delegation_update.py tests/unit/test_caller_voice.py tests/unit/test_live_settings.py tests/contract/test_modality_defaults.py tests/contract/test_gpt_live.py tests/contract/test_status_endpoint.py tests/integration/test_live_composition.py tests/integration/test_voice_delegation_context.py
+uv run --directory code/backend --no-sync python -m pytest -q tests/unit/test_voice_commands.py tests/unit/test_delegation_update.py tests/unit/test_caller_voice.py tests/unit/test_live_settings.py tests/unit/test_create_voice_samples.py tests/contract/test_modality_defaults.py tests/contract/test_gpt_live.py tests/contract/test_status_endpoint.py tests/integration/test_live_composition.py tests/integration/test_voice_delegation_context.py
+uv run --directory code/management --no-sync python -m pytest -q tests/unit/test_default_prompts.py
 uv run --project code/tools --no-sync python -m pytest -q code/tools/tests/test_terraform_delivery.py code/tools/tests/test_validate_environment.py code/tools/tests/test_check_environment.py code/tools/tests/test_application_settings_contract.py code/tools/tests/test_probes.py
 uv run --project code/tools --locked python code/tools/scripts/verify_terraform.py check
 uv run --project code/tools --locked python code/tools/scripts/ci.py check
