@@ -5,7 +5,7 @@ awaiting: agent
 clarify: passed
 clarify_rounds: 1
 plan: done
-tasks: pending
+tasks: done
 analyze: pending
 analyze_passes: 0
 accepted_risks: 0
@@ -50,3 +50,4 @@ as a person's answer or approval.
 - 2026-12-30 — clarify passed after 1 round(s); fresh scan found no remaining questions
 - 2026-12-30 — the word check and the first answer were tried in a scratch script outside the repository; no code changed
 - 2026-12-30 — plan written: one greeting request as today, a local check, a fixed line for honest answers and one optional setting with schema 2.4.0
+- 2026-12-30 — eight tasks written, tests first in each
