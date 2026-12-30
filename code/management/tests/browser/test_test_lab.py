@@ -11,7 +11,7 @@ from tests.browser.test_command_palette import wait_until
 from tests.browser.test_configuration_editor import api_client, publish_graph
 from tests.browser.test_drafts import save
 from tests.browser.test_frame import DISPLAY, USERS, signed_in
-from tests.browser.test_theme import MOTION, expect_theme, new_context, tab_to
+from tests.browser.test_theme import MOTION, expect_theme, new_context, tab_to, token
 from tests.conftest import (
     EXPECT_TIMEOUT_MS,
     capability_graph_document,
@@ -726,6 +726,8 @@ def test_lab_voice_choice_restarts_a_voice_session_only_after_confirmation(voice
         expect(choice).to_contain_text("Marin")
         expect(status).to_have_text("Live")
     assert page.evaluate("media.stopped") == 0
+    mic.click()
+    expect(mic).to_have_accessible_name("Unmute the microphone")
     pick_voice(page, "Quartz")
     expect(dialog.get_by_role("button", name="Cancel")).to_be_focused()
     page.keyboard.press("Tab")
@@ -734,12 +736,14 @@ def test_lab_voice_choice_restarts_a_voice_session_only_after_confirmation(voice
     expect(choice).to_contain_text("Quartz")
     expect(mic).to_be_focused()
     expect(status).to_have_text("Press the mic to start Voice.")
+    expect(mic).to_have_accessible_name("Start voice")
     expect(choice).to_be_enabled()
     # One stop, and nothing starts or records before the tester presses the microphone.
     assert page.evaluate("media.stopped === 1 && media.tickets.length === 1")
     expect(page.get_by_role("switch", name="Record this session")).not_to_be_checked()
     page.keyboard.press("Enter")
     expect(status).to_have_text("Live")
+    expect(mic).to_have_accessible_name("Mute the microphone")
     assert page.evaluate("media.voices") == [None, "quartz"]
     # The voice in use asks nothing.
     pick_voice(page, "Quartz")
@@ -1378,25 +1382,48 @@ def test_lab_voice_controls_are_local_and_playback_stays_paced(voice_page):
     expect(page.locator("#test-record-note")).to_have_text("This session is not recorded.")
     expect(page.get_by_label("Message", exact=True)).not_to_be_editable()
     assert page.evaluate("media.tickets") == [["speech", True, 1]]
-    mic = page.get_by_role("button", name="Listening")
+    mic = page.locator("#test-voice-action")
     mute = page.get_by_role("button", name="Mute microphone")
     output = page.get_by_role("button", name="Mute replies")
-    expect(mic).to_have_attribute("aria-pressed", "true")
+    light = token(page, "surface-2")
+
+    def says(name):
+        """The button names the action, and only its look shows whether the microphone is on."""
+        muted = name == "Unmute the microphone"
+        expect(mic).to_have_accessible_name(name)
+        assert mic.get_attribute("aria-pressed") is None
+        if muted:
+            expect(mic).to_have_css("background-color", light)
+        else:
+            expect(mic).not_to_have_css("background-color", light)
+        page.emulate_media(forced_colors="active")
+        expect(mic).to_have_css("outline-style", "none" if muted else "solid")
+        page.emulate_media(forced_colors="none")
+
+    says("Mute the microphone")
     output.click()
     expect(output).to_have_attribute("aria-pressed", "true")
     page.wait_for_function("media.frames > 0 && media.commands.includes('audio.played')")
     assert page.evaluate("media.gain.gain.value === 0 && media.track.enabled")
     mute.click()
     expect(mute).to_have_attribute("aria-pressed", "true")
-    expect(mic).to_have_attribute("aria-pressed", "false")
+    says("Unmute the microphone")
     assert page.evaluate("!media.track.enabled")
     thread = page.get_by_role("region", name="Conversation")
     thread.dispatch_event("keydown", {"key": " ", "repeat": True})
-    expect(mic).to_have_attribute("aria-pressed", "false")
+    says("Unmute the microphone")
     thread.press("Space")
-    expect(mic).to_have_attribute("aria-pressed", "true")
+    says("Mute the microphone")
     expect(mute).to_have_attribute("aria-pressed", "false")
     assert page.evaluate("media.track.enabled && media.gain.gain.value === 0")
+    mic.click()
+    says("Unmute the microphone")
+    expect(mute).to_have_attribute("aria-pressed", "true")
+    assert not page.evaluate("media.track.enabled")
+    mic.click()
+    says("Mute the microphone")
+    expect(mute).to_have_attribute("aria-pressed", "false")
+    assert page.evaluate("media.track.enabled")
     output.press("Space")
     expect(output).to_have_attribute("aria-pressed", "false")
     assert page.evaluate("media.gain.gain.value === 1 && media.requests === 1")
