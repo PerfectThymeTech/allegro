@@ -2,9 +2,9 @@
 feature: 581-caller-talks-over
 issue: 581
 awaiting: agent
-clarify: in-progress
+clarify: passed
 clarify_rounds: 1
-plan: pending
+plan: done
 tasks: pending
 analyze: pending
 analyze_passes: 0
@@ -46,3 +46,7 @@ as a person's answer or approval.
 - 2026-12-30 — clarify round 1: 3 question(s) posted
 - 2026-12-30 — resumed with the answers of round 1; compared the issue, the linked specs 363 and 155, the artifacts and the diff: only feature documents exist, scope and evidence stay unchanged
 - 2026-12-30 — clarify round 1: 3 answered, 0 deferred, by marvinbuss in https://github.com/PerfectThymeTech/allegro/pull/588#issuecomment-8206826550
+- 2026-12-30 — agent decision Q4: the agent is speaking from the first to the last sound of its answer, pauses under 1 second included — the same border as the parts of the transcript
+- 2026-12-30 — agent decision Q5: new words wait until the voice has finished the dropped ones — otherwise the caller would say the dropped words first
+- 2026-12-30 — clarify passed after 1 round(s); fresh scan found no remaining questions
+- 2026-12-30 — plan created or updated

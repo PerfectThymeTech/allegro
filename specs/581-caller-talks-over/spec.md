@@ -153,8 +153,9 @@ listening sound while the agent speaks.
 
 - The agent goes on again and again: the caller drops its words each time. The
   limits of minutes and the end by Allegro still end the call.
-- Dropped words don't count as a turn of the caller, also not for the limit of turns, don't appear in the
-  transcript, and aren't treated as said when the caller decides again.
+- Dropped words don't count as a turn of the caller, also not for the limit of turns,
+  don't appear in the transcript, and aren't treated as said when the caller decides
+  again.
 - Sound of dropped words that arrives late isn't played, also not in front of the
   next words. These wait until the voice has finished the dropped ones.
 - A caller makes a listening sound and then goes on with real words: only the sound
@@ -189,9 +190,9 @@ listening sound while the agent speaks.
   sounds that never answer a question, such as "mm-hm", "uh-huh", "hm" and "ah", and
   "okay" in its forms. "Yes", "right", "stop" and their translations aren't in it.
 - **FR-007 Judge**: A listening sound that begins while the agent is speaking, pauses
-  of less than 1 second within its answer included, counts as no interruption, no overlapping
-  speech and no turn that waits for an answer, also for the slowest answer. At any
-  other time it is a turn as today.
+  of less than 1 second within its answer included, counts as no interruption, no
+  overlapping speech and no turn that waits for an answer, also for the slowest
+  answer. At any other time it is a turn as today.
 - **FR-008 Documentation**: The maintained documentation describes when the caller
   drops its words, how its voice gets them, and what a listening sound is.
 
