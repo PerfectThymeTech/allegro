@@ -15,6 +15,8 @@ allowed.
 | `sku` | One of the deployment types that are accepted for `live` today |
 | `capacity` | A whole number of at least 1 |
 
+The name `gpt-live-1` stays reserved for a voice deployment, because the runtime refuses it for the text model.
+
 ## `app_environment.model.live_in_use`: the one that speaks
 
 Optional. The `deployment` of one of the two places. Without it, `live` is used. If `live` is missing, it's required.

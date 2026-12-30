@@ -24,6 +24,7 @@ The capacity is an example. The rules of each field are in [data-model.md](../da
 | --- | --- | --- |
 | A field is missing, unknown or invalid, or the model isn't one of the three | the field | refuses |
 | A deployment name is used twice | the `deployment` of the later one in the order text, `live`, `live_alternate`, `audio` | refuses |
+| The text or speech model's deployment is called `gpt-live-1`, also when no voice deployment is | its `deployment`, as today | refuses |
 | `live_in_use` names no voice deployment of the file | `app_environment.model.live_in_use` | refuses |
 | `live` is missing and `live_in_use` too, with `live_alternate` there | `app_environment.model.live_in_use` | refuses |
 | Both places are missing | `app_environment.model.live` | refuses |

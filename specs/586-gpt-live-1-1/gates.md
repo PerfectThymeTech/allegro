@@ -7,7 +7,7 @@ clarify_rounds: 1
 plan: done
 tasks: done
 analyze: in-progress
-analyze_passes: 1
+analyze_passes: 2
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -55,3 +55,5 @@ as a person's answer or approval.
 - 2026-12-30 — agent decision Q7 (F5, LOW): the catalog of voices stays the same for all three models — the current table of OpenAI has every voice of the catalog and names no model
 - 2026-12-30 — agent decision Q8 (F6, LOW): both places in Terraform get the raw type of the speech model with the same validation — the typed object of today drops an unknown field, and the contract says it is refused
 - 2026-12-30 — plan and tasks updated with the fixes of pass 1; the scope and the design stay the same, so the tasks were corrected and not written anew
+- 2026-12-30 — analyze pass 2 at ff4e9d3: 1 finding, C1 MEDIUM
+- 2026-12-30 — agent decision Q9 (C1, MEDIUM): the name gpt-live-1 stays reserved for a voice deployment, in the check of the files and in Terraform — the runtime refuses it for the text model, so the plan has to refuse it first
