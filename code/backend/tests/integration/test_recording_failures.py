@@ -5,13 +5,16 @@ import base64
 import json
 import struct
 import threading
+import time
 import zlib
 from datetime import UTC, datetime
-from unittest.mock import AsyncMock, Mock
+from unittest.mock import AsyncMock, Mock, patch
 
 import pytest
+from azure.core.exceptions import HttpResponseError, ResourceExistsError
 
-from caller_runtime.adapters.recording_store import StoreError, Writer
+from caller_runtime.adapters import recording_store
+from caller_runtime.adapters.recording_store import RecordingStore, StoreError
 from caller_runtime.domain.recording import RecordingStart
 from caller_runtime.services import recording, recording_media
 from caller_runtime.services.recording import RecordingPool
@@ -65,17 +68,14 @@ def recording_events(endpoint):
 def test_live_call_exchanges_audio_and_frees_slot_despite_failure(
     endpoint, fault, monkeypatch, caplog
 ):
-    store, blob = AsyncMock(), AsyncMock()
+    store = AsyncMock()
+    if fault == "storage_timeout":
+        # The fault outlasts the call, and the recording ends 2 seconds after its release.
+        store, blob = store_with_faults(dict.fromkeys(range(1, 999), "lost"), monkeypatch, FAULT=30)
+        monkeypatch.setattr(recording, "DRAIN_SECONDS", 2)
     pool = capture_pool(store, endpoint.runtime._telemetry, lambda: 0)
     endpoint.recorder.reserve.side_effect = pool.reserve
-    if fault == "storage_timeout":
-
-        async def stalled(*args, **kwargs):
-            await asyncio.Event().wait()
-
-        blob.append_block.side_effect = stalled
-        store.create.return_value = Writer(blob)
-    elif fault == "storage_unavailable":
+    if fault == "storage_unavailable":
         store.create.side_effect = StoreError(fault)
     elif fault == "codec":
         monkeypatch.setattr(
@@ -94,6 +94,8 @@ def test_live_call_exchanges_audio_and_frees_slot_despite_failure(
             wait_for(lambda: any(e["type"] == "session.input_audio.append" for e in provider.sent))
             if fault in {"codec", "storage_unavailable"}:
                 wait_for(lambda: len(recording_events(endpoint)) == 2)
+            elif fault == "storage_timeout":
+                wait_for(lambda: blob.requests > 1)  # the call goes on during repeated writes
             provider_event(
                 endpoint,
                 {"type": "session.output_audio.delta", "delta": base64.b64encode(PCM).decode()},
@@ -109,7 +111,6 @@ def test_live_call_exchanges_audio_and_frees_slot_despite_failure(
                 stop(socket, ready)
         wait_for(lambda: not authority_slots(endpoint))
         if fault == "storage_timeout":
-            wait_for(lambda: blob.append_block.await_count)
             assert len(recording_events(endpoint)) == 1  # slot released before storage timeout
         wait_for(lambda: len(recording_events(endpoint)) == 2)
         started, failure = recording_events(endpoint)
@@ -119,7 +120,7 @@ def test_live_call_exchanges_audio_and_frees_slot_despite_failure(
         assert "synthetic-codec-detail" not in logs
         assert ready["recording"]["id"] not in logs and base64.b64encode(PCM).decode() not in logs
         if fault == "storage_timeout":
-            blob.append_block.assert_awaited_once()
+            assert not blob.created
             assert failure["duration_ms"] == "0"  # no acknowledged media
         if fault == "disconnect":
             data, seal = store.create.return_value.append.await_args_list
@@ -264,10 +265,11 @@ def assert_ended(pool, worker, telemetry, reason):
 
 
 @pytest.mark.anyio
-@pytest.mark.parametrize("size,count", [(2, 512), (960, 256 * 1024 // 960)])
+@pytest.mark.parametrize("size,count", [(2, 6144), (960, 3 * 1024**2 // 960)])
 async def test_saturation_seals_only_the_fifo_prefix(capture, size, count):
-    pool, worker, _, store, telemetry = capture
+    pool, worker, clock, store, telemetry = capture
     for n in range(count + 2):
+        clock.return_value = n * 20 * 10**6
         worker.offer("caller", struct.pack("<H", n) * (size // 2))
     assert len(worker._frames) == count and worker._queued == count * size
     worker.release()
@@ -276,7 +278,7 @@ async def test_saturation_seals_only_the_fifo_prefix(capture, size, count):
     *data, seal = store.create.return_value.append.await_args_list
     assert index(seal.args[0])["state"] == "incomplete"
     assert b"".join(window(block.args[0])["caller"]["pcm"] for block in data) == b"".join(
-        struct.pack("<H", n) * (size // 2) for n in range(count)
+        (struct.pack("<H", n) * (size // 2)).ljust(960, b"\0") for n in range(count)
     )
 
 
@@ -417,3 +419,208 @@ async def test_cancelled_shutdown_can_be_rejoined_and_closes_store_once(capture)
     assert_ended(pool, worker, telemetry, "drain")
     assert index(store.create.return_value.append.await_args.args[0])["state"] == "incomplete"
     assert pool.reserve(ITEM, metrics=None) is None
+
+
+def http_error(status, code=None):
+    error = HttpResponseError("synthetic")
+    error.status_code, error.error_code = status, code
+    return error
+
+
+class AppendBlob:
+    """Storage with a fault for some requests: lost, arrived without an answer, or 503."""
+
+    def __init__(self, faults):
+        self.faults, self.requests = faults, 0
+        self.created, self.blocks = False, []
+
+    async def _answer(self, store):
+        self.requests += 1
+        fault = self.faults.get(self.requests)
+        if fault == "503":
+            raise http_error(503)
+        if fault != "lost":
+            store()
+        if fault:
+            await asyncio.Event().wait()
+
+    async def create_append_blob(self, **_):
+        def store():
+            if self.created:
+                raise ResourceExistsError("synthetic")
+            self.created = True
+
+        await self._answer(store)
+
+    async def append_block(self, block, *, appendpos_condition):
+        def store():
+            if appendpos_condition != sum(map(len, self.blocks)):
+                raise http_error(412, "AppendPositionConditionNotMet")
+            self.blocks.append(block)
+
+        await self._answer(store)
+
+
+def store_with_faults(faults, monkeypatch, **seconds):
+    """The real store with short times, in front of a synthetic blob."""
+    for name, value in ({"ATTEMPT": 0.05, "PAUSE": 0.02, "FAULT": 0.4} | seconds).items():
+        monkeypatch.setattr(recording_store, f"{name}_SECONDS", value, raising=False)
+    blob = AppendBlob(faults)
+    with patch.object(recording_store, "ContainerClient") as client:
+        client.return_value.get_blob_client = Mock(return_value=blob)
+        client.return_value.close = AsyncMock()
+        return RecordingStore("https://synthetic.blob.core.windows.net", Mock(), Mock()), blob
+
+
+def record_with_faults(faults, monkeypatch, **seconds):
+    """Start a recording of three windows and offer all its sound."""
+    store, blob = store_with_faults(faults, monkeypatch, **seconds)
+    telemetry, clock = Mock(), Mock(return_value=0)
+    pool = capture_pool(store, telemetry, clock)
+    worker = pool.reserve(ITEM, metrics=None)
+    worker.start()
+    sound = [struct.pack("<H", n) * 480 for n in (1, 2, 3)]
+    for n, pcm in enumerate(sound):
+        clock.return_value = n * 6 * 10**9
+        worker.offer("caller", pcm)
+    return pool, worker, blob, telemetry, sound
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    "faults",
+    [
+        pytest.param({2: "lost"}, id="append-lost"),
+        pytest.param({2: "503"}, id="append-refused"),
+        pytest.param({2: "arrived"}, id="append-arrived"),
+        pytest.param({1: "arrived"}, id="create-arrived"),
+        pytest.param({2: "arrived", 5: "lost"}, id="two-faults"),
+    ],
+)
+async def test_a_short_storage_fault_leaves_the_recording_complete(faults, monkeypatch):
+    pool, worker, blob, telemetry, sound = record_with_faults(faults, monkeypatch)
+    worker.release()
+    async with asyncio.timeout(5):
+        await asyncio.wait({worker.task})
+    await pool.close()
+    assert telemetry.event.call_args.args == ("recording.finished", "success")
+    assert blob.requests > max(faults)
+    *data, seal = blob.blocks
+    assert index(seal)["state"] == "complete"
+    stored = b"".join(window(block)["caller"]["pcm"] for block in data)
+    # The three parts start at 0, 6 and 12 seconds of the call, with silence between them.
+    silence = bytes(6 * 48_000 - len(PCM))
+    assert stored == silence.join(sound)
+
+
+REAL = {"ATTEMPT": 2, "PAUSE": 1, "FAULT": 30}
+
+
+@pytest.fixture
+async def seconds(monkeypatch):
+    """Stop the time of the loop, so that only the test moves it."""
+    loop, now = asyncio.get_running_loop(), [0.0]
+    monkeypatch.setattr(loop, "time", lambda: now[0])
+
+    async def until(end, task):
+        """Go on in quarters of a second; return when the task ended, or None."""
+        while not task.done() and now[0] < end:
+            now[0] += 0.25
+            for _ in range(20):
+                await asyncio.sleep(0)
+        return now[0] if task.done() else None
+
+    return until
+
+
+async def reached(blob, request):
+    """Wait for the encoder's thread, which needs real time."""
+    for _ in range(5000):
+        if blob.requests >= request:
+            return
+        await asyncio.to_thread(time.sleep, 0.001)
+    raise AssertionError(f"request {request} missing")
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    ("faults", "reason", "ended"),
+    [
+        pytest.param(dict.fromkeys(range(3, 999), "lost"), "storage_timeout", 32, id="lost"),
+        pytest.param(dict.fromkeys(range(3, 999), "503"), "storage_unavailable", 29, id="refused"),
+        # The attempt at 29 seconds would get no answer until 31.
+        pytest.param(
+            dict.fromkeys(range(3, 32), "503") | dict.fromkeys(range(32, 999), "lost"),
+            "storage_timeout",
+            30,
+            id="last-attempt-cut",
+        ),
+    ],
+)
+async def test_a_lasting_storage_fault_ends_the_recording_with_its_stored_part(
+    faults, reason, ended, monkeypatch, seconds
+):
+    pool, worker, blob, telemetry, sound = record_with_faults(faults, monkeypatch, **REAL)
+    await reached(blob, 3)
+    # The time counts from the first failed attempt: at 2 seconds without an answer, at 0 with 503.
+    assert await seconds(40, worker.task) == ended  # the call itself goes on
+    await pool.close()
+    assert_ended(pool, worker, telemetry, reason)
+    (block,) = blob.blocks
+    assert window(block)["caller"]["pcm"].startswith(sound[0])
+    assert index(block)["samples"] == recording_media.WINDOW
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("recovers", [True, False])
+async def test_a_write_under_way_may_use_all_the_time_after_the_call(
+    recovers, monkeypatch, seconds
+):
+    # One attempt each second from 0. Request 17, at 14 seconds after the call, is stored or
+    # gets no answer.
+    faults = dict.fromkeys(range(3, 17), "503") | ({} if recovers else {17: "lost"})
+    pool, worker, blob, telemetry, sound = record_with_faults(faults, monkeypatch, **REAL)
+    worker.release()
+    await reached(blob, 3)
+    assert await seconds(13.75, worker.task) is None
+    if recovers:
+        assert await seconds(14, worker.task) is None
+        await reached(blob, 19)
+        await asyncio.wait({worker.task})
+        await pool.close()
+        assert telemetry.event.call_args.args == ("recording.finished", "success")
+        *data, seal = blob.blocks
+        assert index(seal)["state"] == "complete"
+        stored = b"".join(window(block)["caller"]["pcm"] for block in data)
+        assert stored == bytes(6 * 48_000 - len(PCM)).join(sound)
+    else:
+        assert await seconds(20, worker.task) == 15
+        await pool.close()
+        assert_ended(pool, worker, telemetry, "storage_unavailable")
+        (block,) = blob.blocks
+        assert window(block)["caller"]["pcm"].startswith(sound[0])
+
+
+@pytest.mark.anyio
+async def test_a_closing_block_that_can_be_written_ends_the_recording_at_13_seconds(
+    capture, monkeypatch, seconds
+):
+    pool, worker, _, store, telemetry = capture
+    encoding, resume = threading.Event(), threading.Event()
+
+    def stalled(*_):
+        encoding.set()
+        assert resume.wait(5)
+        yield from ()
+
+    monkeypatch.setattr(recording_media.Encoder, "push", stalled)
+    worker.offer("caller", PCM)
+    worker.release()
+    try:
+        assert await asyncio.to_thread(encoding.wait, 3)
+        assert await seconds(20, worker.task) == 13
+        assert_ended(pool, worker, telemetry, "drain")
+        (seal,) = store.create.return_value.append.await_args_list
+        assert index(seal.args[0])["state"] == "failed"  # no sound was stored
+    finally:
+        resume.set()

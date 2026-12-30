@@ -872,7 +872,8 @@ class ConversationRuntime:
                     # Optional capture must not make the conversation runtime unavailable.
                     with suppress(Exception):
                         recorder.open(
-                            RecordingStore(recorder.endpoint, self._credential), telemetry
+                            RecordingStore(recorder.endpoint, self._credential, telemetry),
+                            telemetry,
                         )
                 self._running = True
                 refresh = asyncio.create_task(self._configuration.run(stop))
