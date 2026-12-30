@@ -11,7 +11,7 @@ analyze_passes: 3
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: in-progress
+implement: done
 converge: in-progress
 converge_passes: 1
 converge_gap_passes: 1
@@ -80,3 +80,4 @@ as a person's answer or approval.
 - 2026-12-30 — paused in converge after pass 0: session time budget
 - 2026-12-30 — resumed: converge pass 1
 - 2026-12-30 — converge pass 1, full, first comparison of head ba7fac46 with the approved design of 3e5a8cf0: all 58 keys checked (15 FR, 9 acceptance scenarios, 4 SC, 8 plan decisions, 5 tasks, 9 principles, 8 test groups). One LOW gap at T003: the comment beside the two voice settings in test_application_settings_contract.py says that Terraform does not set them yet, but it does since T003. The assertions are right. CI was still running, so no check counts as proof. Next is repair: T003 reopened
+- 2026-12-30 — T003 repaired: the comment now says when Terraform sets the two voice settings. The 21 tests of the file and ci.py check pass. No code or assertion changed

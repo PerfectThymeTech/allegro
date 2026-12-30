@@ -33,7 +33,7 @@ DRAFT_APPROVAL = "CALLER_DRAFT_APPROVAL"
 QUALITY_GATE = "CALLER_QUALITY_GATE"
 # Terraform sets it only for an environment that names a speech model.
 AUDIO_DEPLOYMENT = "CALLER_AUDIO_DEPLOYMENT"
-# The runtime reads them; Terraform doesn't set them yet.
+# Terraform sets them only if the voice in use isn't `gpt-live-1`, deployed under that name.
 VOICE_MODEL = {"CALLER_LIVE_DEPLOYMENT", "CALLER_LIVE_MODEL"}
 INTERNAL = {
     "instance_id",
