@@ -1,7 +1,7 @@
 ---
 feature: 620-windows-check-limit
 issue: 620
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 1
 plan: done
@@ -11,7 +11,7 @@ analyze_passes: 3
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: in-progress
+implement: done
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -80,3 +80,7 @@ as a person's answer or approval.
 - 2026-12-30 — waiting for the result of the Windows run on dfe1e0e5, which the maintainer started: https://github.com/PerfectThymeTech/allegro/actions/runs/52746499240. Then the regression with the new citation, T005 and converge follow
 - 2026-12-30 — the failing test was repeated with the new citation at 71763f9b, which has the old Windows workflow and the final test file. The same test passes on the current code; its regression entry waits for the green Windows run, because its wording names that run
 - 2026-12-30 — reproduction {"requirement":"specs/222-faster-mermaid-validation/spec.md#FR-013","test":"code/tools/tests/test_static_checks.py::test_windows_validation_is_independent_and_runs_only_what_can_differ","revision":"commit:71763f9bcebf4e5cc6acbbcea894ad5945907309","expected":"The nightly Windows check runs preparation, the checks and the console tests without a browser, finishes within its limit, and one run started by hand is green.","actual":"The workflow still runs the frontend step, the complete test, the test of the failure handling, the documentation check and the audit.","result":"fail"}
+- 2026-12-30 — resumed for T005 and converge: issue 620, the approved design and the full diff were compared; scope and design are unchanged, no new impact, evidence stays standard. The one new commit on main causes no conflict and was not merged
+- 2026-12-30 — T005: the Windows run started by hand is green for dfe1e0e5, which has the final workflow; later commits change only this feature directory. The job took 19 min 53 s, so it ended 35 minutes before its limit: https://github.com/PerfectThymeTech/allegro/actions/runs/52746499240
+- 2026-12-30 — regression {"requirement":"specs/222-faster-mermaid-validation/spec.md#FR-013","test":"code/tools/tests/test_static_checks.py::test_windows_validation_is_independent_and_runs_only_what_can_differ","revision":"snapshot:167e4930accf000f8d326dc01674223ddc77b457c7567df14df73eb57189f2c9","expected":"The nightly Windows check runs preparation, the checks and the console tests without a browser, finishes within its limit, and one run started by hand is green.","actual":"The nightly Windows check runs preparation, the checks and the console tests without a browser, finishes within its limit, and one run started by hand is green.","result":"pass"}
+- 2026-12-30 — implementation complete: 5 of 5 tasks

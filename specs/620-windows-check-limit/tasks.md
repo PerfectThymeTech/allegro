@@ -44,7 +44,7 @@ The commands are in [quickstart.md](quickstart.md).
 
 ## Phase 4: Proof on Windows (US1)
 
-- [ ] T005 [US1] Confirm one green run of `.github/workflows/windows-validation.yml` on this branch (`SC-001`, `SC-002`)
+- [X] T005 [US1] Confirm one green run of `.github/workflows/windows-validation.yml` on this branch (`SC-001`, `SC-002`)
   A maintainer starts it after T004 is pushed; the agent can't start workflows.
   Check: the run tested the commit with the final workflow, is green and took less
   than 45 minutes. Its link and duration go to the ledger history.
